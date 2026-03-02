@@ -33,6 +33,13 @@ Existing client scope assignments are not removed by this change.
 Administrators should review dynamically registered clients for unintended scope assignments and remove them through the Admin Console or Admin REST API.
 All nodes handling client registration requests must be upgraded for the check to apply consistently.
 
+=== Valid characters for identifiers
+// https://github.com/keycloak/keycloak/issues/46736
+
+Identifiers like realm names, client scopes and client IDs can no longer contain ASCII control characters.
+The character range 0x00-0x1F is no longer allowed, which includes characters such as tab (0x09), line feed (0x0A), carriage return (0x0D) and escape (0x1B).
+Update your existing identifiers before upgrading.
+
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
 
