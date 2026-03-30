@@ -46,6 +46,17 @@ Once that limit is reached, {project_name} logs a warning once and no metrics wi
 Existing metrics will still count events.
 To change the limit, use the SPI options of the `micrometer-user-event-metrics` provider.
 
+== Handling empty metric tags
+
+By default, {project_name} allows empty metric tag values (e.g. `idp=""`).
+Some monitoring systems reject metrics with empty labels as they do not comply with the https://prometheus.io/docs/specs/prw/remote_write_spec/#labels[Prometheus Remote-Write specification].
+
+To replace empty tag values with `none`, set the `event-metrics-user-allow-empty-tags` option to `false`:
+
+<@kc.start parameters="... --event-metrics-user-allow-empty-tags=false ..."/>
+
+With this setting, a metric like `keycloak_user_events_total{event="login",error="",idp=""}` becomes `keycloak_user_events_total{event="login",error="none",idp="none"}`.
+
 See <@links.observability id="metrics-for-troubleshooting-keycloak"/> for a description of the metrics collected.
 
 </@tmpl.guide>
