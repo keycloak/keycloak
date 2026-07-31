@@ -512,6 +512,14 @@ public class StandardBaseTokenExchangeV2Test extends AbstractBaseTokenExchangeTe
     }
 
     @Test
+    public void testResourceIgnoredWithoutResourceIndicatorsFeature() {
+        String accessToken = resourceOwnerLogin(john.getUsername(), "password", "subject-client", "secret").getAccessToken();
+        AccessTokenResponse response = oauth.tokenExchangeRequest(accessToken).client("requester-client", "secret")
+                .resource("https://unknown1", "https://unknown2").send();
+        assertAudiencesAndScopes(response, john, List.of("requester-client", "target-client1"), List.of("default-scope1"));
+    }
+
+    @Test
     public void testUnavailableAudienceRequested() {
         String accessToken = resourceOwnerLogin("john", "password","subject-client", "secret").getAccessToken();
         // request invalid client audience

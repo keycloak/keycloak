@@ -122,6 +122,16 @@ audience::
   values of this parameter are allowed, which means that you want the token to contain multiple audiences to be used by `requester-client` in multiple different services. For example
   `audience=target-client1&audience=target-client2` can be used in the request. More details in <<_standard-token-exchange-scope,the section about scopes and audiences>>.
 
+resource::
+  _OPTIONAL._ The absolute URI of the target service, as defined in https://datatracker.ietf.org/doc/html/rfc8707[Resource Indicators for OAuth 2.0 (RFC 8707)].
+  This parameter is processed only if the experimental `resource-indicators` feature is enabled.
+  The value must be a custom audience added to the token by an `Audience` mapper, the `resource_url` client attribute of a client in the token audience, or `urn:client:<client_id>` for a client in the token audience.
+  If the value does not match any of these, or if the parameter is repeated, the request is rejected with the `invalid_target` error.
+  The `aud` claim of the issued access token then contains only the requested resource, or the client ID if the `urn:client:` form is used.
+  If an ID token is requested, the resource is still checked, but the `aud` claim of the ID token does not change.
+  The `audience` parameter is not required when `resource` is used.
+  If both are sent, the resource is checked after the audiences are filtered by the `audience` parameter, so omit `audience` when the resource is a custom audience.
+
 A successful response is returned in the JSON format. It contains similar parameters such as the response from other grants. The following are some token exchange specifics of the more notable parameters:
 
 access_token::
@@ -289,7 +299,8 @@ image::token-exchange-switch-refresh.png[Enabling refresh token in Token Exchang
 * Token exchange never creates a new <@links.serveradmin id="managing-sessions" anchor="managing-user-sessions" title="user session"/>. In case that `requested_token_type` is a refresh token, it may eventually create a new client session in the user session
 for the requester client (if the client session was not yet created).
 
-* {project_name} Token exchange does not yet have support for the `resource` parameter.
+* The `resource` parameter is supported only if the experimental `resource-indicators` feature is enabled, and only with a single value.
+If the feature is disabled, {project_name} ignores the parameter.
 
 * In the terminology of https://datatracker.ietf.org/doc/html/rfc8693#name-delegation-vs-impersonation[RFC 8693], standard token exchange supports impersonation while preserving the subject of the token.
 Standard token exchange does not support the `requested_subject` parameter.

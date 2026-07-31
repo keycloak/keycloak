@@ -45,6 +45,7 @@ import org.keycloak.protocol.oidc.TokenExchangeContext;
 import org.keycloak.protocol.oidc.TokenManager;
 import org.keycloak.protocol.oidc.encode.AccessTokenContext;
 import org.keycloak.protocol.oidc.encode.TokenContextEncoderProvider;
+import org.keycloak.protocol.oidc.resourceindicators.ResourceIndicatorConstants;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.AccessTokenResponse;
 import org.keycloak.representations.IDToken;
@@ -278,9 +279,28 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
         return scope;
     }
 
+    // The grant accepts repeated "resource" parameters, but resource indicators can bind a token to a single resource only.
+    // Without the feature the parameter is not processed at all, so repeating it is not an error.
+    private String getRequestedResource() {
+        List<String> resources = params.getResource();
+        if (resources == null || resources.isEmpty()) {
+            return null;
+        }
+
+        if (resources.size() > 1 && Profile.isFeatureEnabled(Profile.Feature.RESOURCE_INDICATORS)) {
+            event.detail(Details.REASON, ResourceIndicatorConstants.ERROR_MULTIPLE_RESOURCES);
+            event.error(Errors.INVALID_REQUEST);
+            throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_TARGET,
+                    ResourceIndicatorConstants.ERROR_MULTIPLE_RESOURCES, Response.Status.BAD_REQUEST);
+        }
+
+        return resources.get(0);
+    }
+
     @Override
     protected Response exchangeClientToOIDCClient(UserModel targetUser, UserSessionModel targetUserSession, String requestedTokenType,
                                                   List<ClientModel> targetAudienceClients, String scope, AccessToken subjectToken) {
+        String requestedResource = getRequestedResource();
         RootAuthenticationSessionModel rootAuthSession = new AuthenticationSessionManager(session).createAuthenticationSession(realm, false);
         AuthenticationSessionModel authSession = createSessionModel(rootAuthSession, targetUser, client, scope);
         boolean isOfflineSession = targetUserSession.isOffline();
@@ -323,6 +343,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
 
             validateConsents(targetUser, scope);
             clientSessionCtx.setAttribute(Constants.GRANT_TYPE, OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE);
+            clientSessionCtx.setAttribute(OAuth2Constants.RESOURCE, requestedResource);
 
             TokenContextEncoderProvider encoder = session.getProvider(TokenContextEncoderProvider.class);
 
