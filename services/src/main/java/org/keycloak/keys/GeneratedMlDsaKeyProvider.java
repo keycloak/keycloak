@@ -58,7 +58,7 @@ public class GeneratedMlDsaKeyProvider implements KeyProvider {
 
     @Override
     public Stream<KeyWrapper> getKeysStream() {
-        return Stream.of(key);
+        return Stream.ofNullable(key);
     }
 
     protected static KeyWrapper createKeyWrapper(ComponentModel model, KeyPair keyPair, String algorithm) {
