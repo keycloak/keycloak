@@ -5,11 +5,11 @@ import {
 } from "@keycloak/keycloak-ui-shared";
 import {
   Button,
-  Chip,
-  ChipGroup,
   Dropdown,
   DropdownItem,
   DropdownList,
+  Label,
+  LabelGroup,
   MenuToggle,
   OverflowMenu,
   OverflowMenuContent,
@@ -18,6 +18,7 @@ import {
   OverflowMenuGroup,
   OverflowMenuItem,
 } from "@patternfly/react-core";
+
 import {
   EditAltIcon,
   EllipsisVIcon,
@@ -231,13 +232,13 @@ export const ResourcesTab = ({ isShared = false }: ResourcesTabProps) => {
               {isShared ? (
                 <Td>
                   {resource.scopes.length > 0 && (
-                    <ChipGroup categoryName={t("permissions")}>
+                    <LabelGroup categoryName={t("permissions")}>
                       {resource.scopes.map((scope) => (
-                        <Chip key={scope.name} isReadOnly>
+                        <Label variant="outline" key={scope.name} >
                           {scope.displayName || scope.name}
-                        </Chip>
+                        </Label>
                       ))}
-                    </ChipGroup>
+                    </LabelGroup>
                   )}
                 </Td>
               ) : (
@@ -246,14 +247,14 @@ export const ResourcesTab = ({ isShared = false }: ResourcesTabProps) => {
                     <OverflowMenuContent>
                       <OverflowMenuGroup groupType="button">
                         <OverflowMenuItem>
-                          <Button
+                          <Button icon={<ShareAltIcon />}
                             data-testid={`share-${resource.name}`}
                             variant="link"
                             onClick={() =>
                               toggleOpen(resource._id, "shareDialogOpen", true)
                             }
                           >
-                            <ShareAltIcon /> {t("share")}
+                             {t("share")}
                           </Button>
                         </OverflowMenuItem>
                         <OverflowMenuItem>

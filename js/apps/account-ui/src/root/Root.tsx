@@ -91,7 +91,7 @@ export const Root = () => {
             new URL(context.environment.baseUrl).pathname,
           ),
           element: (
-            <Page header={<Header />} sidebar={<PageNav />} isManagedSidebar>
+            <Page masthead={<Header />} sidebar={<PageNav />} isManagedSidebar>
               <Suspense fallback={<LoadingSpinner />}>
                 <Outlet />
               </Suspense>
