@@ -43,6 +43,11 @@ export const ExtendedNonDiscoverySettings = () => {
         <SwitchField label="passMaxAge" field="config.passMaxAge" />
         <SwitchField label="passCurrentLocale" field="config.uiLocales" />
         <SwitchField
+          label="passPrompt"
+          field="config.passPrompt"
+          defaultValue="true"
+        />
+        <SwitchField
           field="config.backchannelSupported"
           label="backchannelLogout"
         />

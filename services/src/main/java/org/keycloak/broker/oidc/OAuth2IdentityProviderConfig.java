@@ -139,6 +139,14 @@ public class OAuth2IdentityProviderConfig extends IdentityProviderModel {
         getConfig().put("uiLocales", String.valueOf(uiLocales));
     }
 
+    public boolean isPassPrompt() {
+        return !"false".equals(getConfig().get("passPrompt"));
+    }
+
+    public void setPassPrompt(boolean passPrompt) {
+        getConfig().put("passPrompt", String.valueOf(passPrompt));
+    }
+
     public String getPrompt() {
         return getConfig().get("prompt");
     }
