@@ -1,16 +1,23 @@
 package org.keycloak.tests.ssf.transmitter;
 
-
 import java.util.UUID;
 
+import jakarta.ws.rs.ClientErrorException;
+import jakarta.ws.rs.NotFoundException;
+
+import org.keycloak.admin.client.Keycloak;
 import org.keycloak.common.Profile;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ModelDuplicateException;
 import org.keycloak.models.RealmModel;
+import org.keycloak.representations.idm.ErrorRepresentation;
+import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.ssf.Ssf;
 import org.keycloak.ssf.transmitter.stream.storage.client.ClientStreamStore;
+import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
@@ -38,8 +45,33 @@ public class SsfClientStreamIdCollisionTests {
     @InjectRealm(config = CollisionRealm.class)
     ManagedRealm realm;
 
+    @InjectAdminClient
+    Keycloak adminClient;
+
     @InjectRunOnServer
     RunOnServerClient runOnServer;
+
+    @Test
+    public void realmImportRejectsDuplicateStreamIdsInSameBatch() {
+        String streamId = UUID.randomUUID().toString();
+        RealmRepresentation rep = RealmBuilder.create()
+                .name("ssf-import-" + UUID.randomUUID())
+                .attribute(Ssf.SSF_TRANSMITTER_ENABLED_KEY, "true")
+                .clients(
+                        ClientBuilder.create("first").attribute(ClientStreamStore.SSF_STREAM_ID_KEY, streamId),
+                        ClientBuilder.create("second").attribute(ClientStreamStore.SSF_STREAM_ID_KEY, streamId))
+                .build();
+
+        ClientErrorException error = Assertions.assertThrows(ClientErrorException.class, () -> {
+            adminClient.realms().create(rep);
+            realm.cleanup().add(r -> adminClient.realm(rep.getRealm()).remove());
+        });
+        Assertions.assertEquals(409, error.getResponse().getStatus());
+        String message = error.getResponse().readEntity(ErrorRepresentation.class).getErrorMessage();
+        Assertions.assertTrue(message.contains(streamId), message);
+        Assertions.assertTrue(message.contains(rep.getRealm()), message);
+        Assertions.assertThrows(NotFoundException.class, () -> adminClient.realm(rep.getRealm()).toRepresentation());
+    }
 
     @Test
     public void streamIdMustBeUniqueAcrossClientsInSameRealm() {

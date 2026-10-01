@@ -8,6 +8,7 @@ import java.util.concurrent.ExecutorService;
 
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
+import org.keycloak.connections.jpa.support.EntityManagers;
 import org.keycloak.events.outbox.OutboxBackoff;
 import org.keycloak.events.outbox.OutboxCleanupTask;
 import org.keycloak.events.outbox.OutboxConfig;
@@ -681,6 +682,10 @@ public class DefaultSsfTransmitterProviderFactory implements SsfTransmitterProvi
         RealmModel realm = client.getRealm();
         if (realm == null) {
             return;
+        }
+        // Batch queries use COMMIT flush mode and can miss attributes set by earlier clients in this batch.
+        if (EntityManagers.isBatchMode()) {
+            EntityManagers.flush(session, false);
         }
         // Raise the page size above 1 so a collision is actually
         // visible — we only need to know whether at least one *other*
