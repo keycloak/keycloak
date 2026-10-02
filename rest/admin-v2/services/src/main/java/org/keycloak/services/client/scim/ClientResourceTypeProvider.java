@@ -21,6 +21,7 @@ import jakarta.validation.groups.Default;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.client.clienttype.ClientTypeException;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.connections.jpa.support.EntityManagers;
 import org.keycloak.events.admin.OperationType;
@@ -28,6 +29,7 @@ import org.keycloak.events.admin.ResourceType;
 import org.keycloak.events.admin.v2.AdminEventV2Builder;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientSecretConstants;
+import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
@@ -193,7 +195,8 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             proposedRepresentation.setStandardFlowEnabled(null);
             proposedRepresentation.setFrontchannelLogout(samlClient.getFrontChannelLogout());
         }
-        
+        proposedRepresentation.startRecording();
+
         try {
             if (create) {
                 session.clientPolicy().triggerOnEvent(new AdminClientRegisterContext(proposedRepresentation, permissions.adminAuth()));
@@ -211,7 +214,14 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             if (create) {
                 setupClientDefaults(client, model, proposedRepresentation);
             }
-    
+            try {
+                applyPolicyChanges(proposedRepresentation, model);
+            } catch (ClientTypeException e) {
+                // a policy write conflicting with a client type constraint is rejected, like the
+                // classic Admin REST API maps ClientTypeException to a bad request
+                throw new ServiceException(e.getMessage(), Response.Status.BAD_REQUEST);
+            }
+
             // Validate the fully populated model
             ValidationUtil.validateClient(session, model, create, r -> {
                 session.getTransactionManager().setRollbackOnly();
@@ -434,18 +444,88 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     /**
      * Creates a temporary client to convert BaseClientRepresentation to ClientRepresentation.
      * Required because client policy contexts expect ClientRepresentation (v1), but there's no
-     * direct converter from BaseClientRepresentation (v2 API).
+     * direct converter from BaseClientRepresentation (v2 API). The returned representation records
+     * the writes client policy executors make, so that they can be applied to the stored client.
      * <p>
      * For more details, see the <a href="https://github.com/keycloak/keycloak/issues/47576">keycloak#47576</a>.
      */
-    private ClientRepresentation getProposedOldRepresentation(RealmModel realm, BaseClientRepresentation client, BaseClientModelSchema schema) {
+    private RecordingClientRepresentation getProposedOldRepresentation(RealmModel realm, BaseClientRepresentation client, BaseClientModelSchema schema) {
         String clientId = client.getClientId();
         SimpleClientModel tempModel = new SimpleClientModel("", realm);
         schema.populate(tempModel, client);
         var proposedRepresentation = ModelToRepresentation.toRepresentation(tempModel, session);
         proposedRepresentation.setClientId(clientId);
         proposedRepresentation.setId(null);
-        return proposedRepresentation;
+        return RecordingClientRepresentation.copyOf(proposedRepresentation);
+    }
+
+    /**
+     * Applies to the model the changes client policy executors made on the proposed
+     * representation, and nothing else. The guaranteed scope is the writes every executor shipped
+     * with Keycloak makes when auto-configuring a client: non-null writes of a field, and
+     * attribute puts. A written field with a non-null final value wins over the v2 payload, and a
+     * changed or added attribute is set, while the computed realm_client attribute is excluded,
+     * like the classic client update excludes it (RepresentationToModel.updateClientProperties).
+     * Writes beyond that scope are not guaranteed: none of the shipped executors sets a field to
+     * null, removes an attribute or mutates a collection in place, and supporting such writes
+     * belongs to #47576. The model update and the events are left to the existing code in
+     * onCreateOrUpdate, so they fire once. Every write is recorded, including writes of a value
+     * the representation already has: the temporary representation is built from the v2 payload
+     * alone, so a value that is unchanged for the representation may still differ from what the
+     * stored client has.
+     */
+    private void applyPolicyChanges(RecordingClientRepresentation rep, ClientModel model) {
+        if (rep.isTouched(RecordingClientRepresentation.FULL_SCOPE_ALLOWED) && rep.isFullScopeAllowed() != null) {
+            model.setFullScopeAllowed(rep.isFullScopeAllowed());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.CONSENT_REQUIRED) && rep.isConsentRequired() != null) {
+            model.setConsentRequired(rep.isConsentRequired());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.STANDARD_FLOW_ENABLED) && rep.isStandardFlowEnabled() != null) {
+            model.setStandardFlowEnabled(rep.isStandardFlowEnabled());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.IMPLICIT_FLOW_ENABLED) && rep.isImplicitFlowEnabled() != null) {
+            model.setImplicitFlowEnabled(rep.isImplicitFlowEnabled());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.DIRECT_ACCESS_GRANTS_ENABLED) && rep.isDirectAccessGrantsEnabled() != null) {
+            model.setDirectAccessGrantsEnabled(rep.isDirectAccessGrantsEnabled());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.FRONTCHANNEL_LOGOUT) && rep.isFrontchannelLogout() != null) {
+            model.setFrontchannelLogout(rep.isFrontchannelLogout());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.CLIENT_AUTHENTICATOR_TYPE) && rep.getClientAuthenticatorType() != null) {
+            model.setClientAuthenticatorType(rep.getClientAuthenticatorType());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.REDIRECT_URIS) && rep.getRedirectUris() != null) {
+            // like the classic client update, null and blank redirect uris are filtered out
+            // (RepresentationToModel.filterEmptyValues)
+            model.setRedirectUris(rep.getRedirectUris().stream()
+                    .filter(uri -> uri != null && !uri.isBlank())
+                    .collect(Collectors.toSet()));
+        }
+        applyChangedAttributes(rep, model);
+    }
+
+    private void applyChangedAttributes(RecordingClientRepresentation rep, ClientModel model) {
+        Map<String, String> attributes = rep.getAttributes();
+        if (attributes == null) {
+            return;
+        }
+        Map<String, String> attributesBeforeEvent = rep.attributesBeforeEvent();
+        for (Map.Entry<String, String> entry : attributes.entrySet()) {
+            String key = entry.getKey();
+            // the classic client update excludes the computed realm_client attribute
+            // (RepresentationToModel.updateClientProperties), and so does applying the executor
+            // changes here
+            if (Constants.REALM_CLIENT.equals(key)) {
+                continue;
+            }
+            String value = entry.getValue();
+            String valueBeforeEvent = attributesBeforeEvent == null ? null : attributesBeforeEvent.get(key);
+            if (value != null && !Objects.equals(valueBeforeEvent, value)) {
+                model.setAttribute(key, value);
+            }
+        }
     }
 
     private String generateClientSecretIfNeeded(BaseClientRepresentation client, ClientModel model, boolean rotateSecret) {
