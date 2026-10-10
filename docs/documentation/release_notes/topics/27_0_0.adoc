@@ -74,6 +74,11 @@ Using the new provider options `key-size`, `algorithm` and `curve` of the `jgrou
 When the stored certificate no longer matches the configuration, a node regenerates it after it has joined the cluster.
 See the upgrading guide and the caching guide for details.
 
+== Audit event for identity provider link replacement
+
+When client-initiated account linking replaces an existing link, {project_name} emits `FEDERATED_IDENTITY_OVERRIDE_LINK` with the previous and new external account IDs and usernames.
+For overrides during first broker login, the event now includes both account IDs alongside the previous and new external account usernames.
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6
