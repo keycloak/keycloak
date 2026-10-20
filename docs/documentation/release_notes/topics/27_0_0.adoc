@@ -73,3 +73,11 @@ Each accepted type of that credential therefore links its own identity.
 The claim must be unique across all trusted issuers of a type, since any of them can issue a credential with that value.
 Links to an OID4VP identity provider created by an earlier version no longer match and block the first broker login of their users, so remove them.
 Only credentials in the `dc+sd-jwt` format can be requested.
+
+= Transactional outbox
+
+== Outbox shared by multiple consumers
+
+The generic transactional outbox that backs the push delivery of the experimental SSF transmitter can now be shared by several consumers, such as an outbound SCIM provisioning extension.
+Every consumer's drainer holds its own cluster lock, deliveries run outside of database transactions under a per-entry lease, different destinations are delivered in parallel with a per-destination batch cap, and a generic Micrometer listener publishes `keycloak.outbox.*` meters.
+The `OUTBOX_ENTRY` timestamps are converted to epoch milliseconds; see the upgrading guide.
