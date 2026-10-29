@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.keycloak.component.ComponentModel;
@@ -37,6 +38,7 @@ import org.keycloak.models.UserCredentialModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.credential.PasswordCredentialModel;
 import org.keycloak.models.credential.PasswordUserCredentialModel;
+import org.keycloak.models.utils.UserModelDelegate;
 import org.keycloak.storage.ReadOnlyException;
 import org.keycloak.storage.StorageId;
 import org.keycloak.storage.UserStoragePrivateUtil;
@@ -52,6 +54,7 @@ import org.keycloak.storage.user.UserRegistrationProvider;
 import org.jboss.logging.Logger;
 
 import static org.keycloak.storage.UserStorageProviderModel.IMPORT_ENABLED;
+import static org.keycloak.utils.StreamsUtil.distinctByKey;
 import static org.keycloak.utils.StreamsUtil.paginatedStream;
 
 /**
@@ -114,9 +117,23 @@ public class UserMapStorage implements UserLookupProvider, UserStorageProvider, 
     private UserModel createUser(RealmModel realm, String username) {
         UserModel user;
         if (isImportEnabled()) {
-            user = UserStoragePrivateUtil.userLocalStorage(session).addUser(realm, username);
-            user.setEnabled(true);
-            user.setFederationLink(model.getId());
+            UserModel importedUser = UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, username);
+            if (importedUser != null && model.getId().equals(importedUser.getFederationLink())) {
+                user = importedUser;
+            } else {
+                user = UserStoragePrivateUtil.userLocalStorage(session).addUser(realm, username);
+                user.setEnabled(true);
+                user.setFederationLink(model.getId());
+            }
+            if (Boolean.parseBoolean(model.getConfig().getFirst(UserMapStorageFactory.EXCLUDE_IMPORTED_GROUP_MEMBERS))) {
+                Set<String> groups = userGroups.get(getUserIdInMap(realm, username));
+                if (groups != null) {
+                    groups.stream()
+                            .map(realm::getGroupById)
+                            .filter(Objects::nonNull)
+                            .forEach(user::joinGroup);
+                }
+            }
         } else {
             user = new AbstractUserAdapterFederatedStorage.Streams(session, realm, model) {
                 @Override
@@ -133,12 +150,30 @@ public class UserMapStorage implements UserLookupProvider, UserStorageProvider, 
 
                 @Override
                 public void leaveGroup(GroupModel group) {
-                    UserMapStorage.this.leaveGroup(realm, getUsername(), group);
+                    if (usesFederatedStorageForGroupMemberships()) {
+                        super.leaveGroup(group);
+                    } else {
+                        UserMapStorage.this.leaveGroup(realm, getUsername(), group);
+                    }
                 }
 
                 @Override
                 public void joinGroup(GroupModel group) {
-                    UserMapStorage.this.joinGroup(realm, getUsername(), group);
+                    if (usesFederatedStorageForGroupMemberships()) {
+                        super.joinGroup(group);
+                    } else {
+                        UserMapStorage.this.joinGroup(realm, getUsername(), group);
+                    }
+                }
+
+                @Override
+                protected Set<GroupModel> getGroupsInternal() {
+                    if (usesFederatedStorageForGroupMemberships()) {
+                        return Set.of();
+                    }
+                    return UserMapStorage.this.getGroupsStream(realm, username)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet());
                 }
 
                 @Override
@@ -149,6 +184,10 @@ public class UserMapStorage implements UserLookupProvider, UserStorageProvider, 
         }
 
         return user;
+    }
+
+    private boolean usesFederatedStorageForGroupMemberships() {
+        return Boolean.parseBoolean(model.getConfig().getFirst(UserMapStorageFactory.USE_FEDERATED_STORAGE_FOR_GROUP_MEMBERSHIPS));
     }
 
     @Override
@@ -312,7 +351,7 @@ public class UserMapStorage implements UserLookupProvider, UserStorageProvider, 
     @Override
     public Stream<UserModel> searchForUserStream(RealmModel realm, String search) {
         String tSearch = translateUserName(search);
-        return userPasswords.keySet().stream()
+        return filterImportedUsers(realm, userPasswords.keySet().stream())
           .sorted()
           .filter(userName -> translateUserName(userName).contains(tSearch))
           .map(userName -> createUser(realm, userName));
@@ -321,17 +360,16 @@ public class UserMapStorage implements UserLookupProvider, UserStorageProvider, 
     @Override
     public Stream<UserModel> searchForUserStream(RealmModel realm, String search, Integer firstResult, Integer maxResults) {
         String tSearch = translateUserName(search);
-        Stream<String> userStream = userPasswords.keySet().stream()
+        Stream<String> userStream = filterImportedUsers(realm, userPasswords.keySet().stream())
                 .sorted()
-                .filter(userName -> translateUserName(userName).contains(search));
+                .filter(userName -> translateUserName(userName).contains(tSearch));
 
         return paginatedStream(userStream, firstResult, maxResults).map(userName -> createUser(realm, userName));
     }
 
     @Override
     public Stream<UserModel> searchForUserStream(RealmModel realm, Map<String, String> params, Integer firstResult, Integer maxResults) {
-        Stream<String> userStream = userPasswords.keySet().stream()
-          .sorted();
+        Stream<String> userStream = filterImportedUsers(realm, userPasswords.keySet().stream()).sorted();
 
         for (Map.Entry<String, String> entry : params.entrySet()) {
             String key = entry.getKey();
@@ -357,8 +395,14 @@ public class UserMapStorage implements UserLookupProvider, UserStorageProvider, 
 
     @Override
     public Stream<UserModel> getGroupMembersStream(RealmModel realm, GroupModel group, Integer firstResult, Integer maxResults) {
-        return getMembershipStream(realm, group, firstResult == null ? -1 : firstResult, maxResults == null ? -1 : maxResults)
-          .map(userName -> createUser(realm, userName));
+        Stream<String> members = getMembershipStream(realm, group, null, null);
+        if (Boolean.parseBoolean(model.getConfig().getFirst(UserMapStorageFactory.EXCLUDE_IMPORTED_GROUP_MEMBERS))) {
+            members = members.filter(userName -> {
+                UserModel importedUser = UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, userName);
+                return importedUser == null || !model.getId().equals(importedUser.getFederationLink());
+            });
+        }
+        return paginatedStream(members, firstResult, maxResults).map(userName -> createUser(realm, userName));
     }
 
     @Override
@@ -396,13 +440,13 @@ public class UserMapStorage implements UserLookupProvider, UserStorageProvider, 
 
     @Override
     public Stream<String> getMembershipStream(RealmModel realm, GroupModel group, Integer firstResult, Integer max) {
-        Stream<String> userStream = paginatedStream(userGroups.entrySet().stream(), firstResult, max)
-          .filter(me -> me.getValue().contains(group.getId()))
-          .map(Map.Entry::getKey)
-          .filter(realmUser -> realmUser.startsWith(realm.getId()))
-          .map(realmUser -> realmUser.substring(realmUser.indexOf("/") + 1));
-
-        return userStream;
+        String realmUserPrefix = realm.getId() + "/";
+        return paginatedStream(userGroups.entrySet().stream()
+                .filter(entry -> entry.getValue().contains(group.getId()))
+                .map(Map.Entry::getKey)
+                .filter(realmUser -> realmUser.startsWith(realmUserPrefix))
+                .sorted(), firstResult, max)
+                .map(realmUser -> realmUser.substring(realmUserPrefix.length()));
     }
 
     @Override
@@ -410,12 +454,33 @@ public class UserMapStorage implements UserLookupProvider, UserStorageProvider, 
         final boolean userExists = userPasswords.containsKey(translateUserName(local.getUsername()));
         if (! userExists) {
             userGroups.remove(getUserIdInMap(realm, local.getUsername()));
+            return null;
         }
-        return userExists ? local : null;
+
+        if (Boolean.parseBoolean(model.getConfig().getFirst(UserMapStorageFactory.EXCLUDE_IMPORTED_GROUP_MEMBERS))) {
+            return local;
+        }
+
+        return new UserModelDelegate(local) {
+            @Override
+            public Stream<GroupModel> getGroupsStream() {
+                return Stream.concat(super.getGroupsStream(), UserMapStorage.this.getGroupsStream(realm, local.getUsername()))
+                        .filter(Objects::nonNull)
+                        .filter(distinctByKey(GroupModel::getId));
+            }
+        };
     }
 
     private static String translateUserName(String userName) {
         return userName == null ? null : userName.toLowerCase();
+    }
+
+    private Stream<String> filterImportedUsers(RealmModel realm, Stream<String> usernames) {
+        if (!isImportEnabled()) {
+            return usernames;
+        }
+
+        return usernames.filter(username -> UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, username) == null);
     }
 
 }
