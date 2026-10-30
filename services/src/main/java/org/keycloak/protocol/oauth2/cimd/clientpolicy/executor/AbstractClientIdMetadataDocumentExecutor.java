@@ -750,6 +750,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
         // authorization server after the registration
         // OIDC Back-Channel Logout (optional): backchannel_logout_uri, CIBA (optional): backchannel_client_notification_endpoint,
         // which the authorization server sends a request to after the registration
+        // OIDC Front-Channel Logout (optional): frontchannel_logout_uri
 
         List<String> trustedDomains = convertContentFilledList(getConfiguration().getTrustedDomains());
         verifyUriProperty(clientOIDC.getClientId(), "client_id", trustedDomains);
@@ -772,6 +773,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
 
         verifyRequestedUriProperty(clientOIDC.getBackchannelLogoutUri(), "backchannel_logout_uri", trustedDomains);
         verifyRequestedUriProperty(clientOIDC.getBackchannelClientNotificationEndpoint(), "backchannel_client_notification_endpoint", trustedDomains);
+        verifyUriPropertyIfPresent(clientOIDC.getFrontChannelLogoutUri(), "frontchannel_logout_uri", trustedDomains);
 
         URI clientIdURIfromMetadata;
         try {
@@ -797,13 +799,18 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
      */
     protected void verifyPersistedClientMetadata(final URI redirectUriURI, final ClientModel clientModel) throws ClientPolicyException {
         List<String> trustedDomains = convertContentFilledList(getConfiguration().getTrustedDomains());
-        String backchannelLogoutUrl = OIDCAdvancedConfigWrapper.fromClientModel(clientModel).getBackchannelLogoutUrl();
+        OIDCAdvancedConfigWrapper config = OIDCAdvancedConfigWrapper.fromClientModel(clientModel);
+        String backchannelLogoutUrl = config.getBackchannelLogoutUrl();
         String backchannelClientNotificationEndpoint = clientModel.getAttribute(CibaConfig.CIBA_BACKCHANNEL_CLIENT_NOTIFICATION_ENDPOINT);
+        String frontchannelLogoutUrl = config.getFrontChannelLogoutUrl();
         verifyRequestedUriProperty(backchannelLogoutUrl, "backchannel_logout_uri", trustedDomains);
         verifyRequestedUriProperty(backchannelClientNotificationEndpoint, "backchannel_client_notification_endpoint", trustedDomains);
+        if (StringUtil.isNotBlank(frontchannelLogoutUrl)) {
+            verifyUriProperty(frontchannelLogoutUrl, "frontchannel_logout_uri", trustedDomains);
+        }
 
         if (getConfiguration().isRestrictSameDomain()) {
-            List<String> l = Stream.of(backchannelLogoutUrl, backchannelClientNotificationEndpoint).filter(StringUtil::isNotBlank).toList();
+            List<String> l = Stream.of(backchannelLogoutUrl, backchannelClientNotificationEndpoint, frontchannelLogoutUrl).filter(StringUtil::isNotBlank).toList();
             validateSameDomain(l, redirectUriURI, trustedDomains);
         }
     }
@@ -950,7 +957,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
         // between the redirect_uris and the client_id or client_uri properties
 
         // same domain policy: client_id, redirect_uri, redirect_uris, client_uri, logo_uri, tos_uri,, policy_uri, jwks_uri,
-        // backchannel_logout_uri, backchannel_client_notification_endpoint
+        // backchannel_logout_uri, backchannel_client_notification_endpoint, frontchannel_logout_uri
         List<String> trustedDomains = convertContentFilledList(getConfiguration().getTrustedDomains());
         if (getConfiguration().isRestrictSameDomain() && trustedDomains != null && !trustedDomains.isEmpty()) {
             // Client Metadata verification ensures that
@@ -963,7 +970,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
             }
 
             List<String> l = Stream.of(clientOIDC.getClientId(), clientOIDC.getClientUri(), clientOIDC.getLogoUri(), clientOIDC.getTosUri(), clientOIDC.getPolicyUri(), clientOIDC.getJwksUri(),
-                            clientOIDC.getBackchannelLogoutUri(), clientOIDC.getBackchannelClientNotificationEndpoint())
+                            clientOIDC.getBackchannelLogoutUri(), clientOIDC.getBackchannelClientNotificationEndpoint(), clientOIDC.getFrontChannelLogoutUri())
                     .filter(StringUtil::isNotBlank).toList();
             validateSameDomain(l, redirectUriURI, trustedDomains);
         }
