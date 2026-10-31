@@ -27,6 +27,7 @@ single reusable fork, so all suites run in the same JVM.
 | `OidcTestSuite` | `oidc` | OpenID provider, **OpenID Connect Core** Config, Basic, Implicit and Hybrid certification plans | `client_secret_basic` / `client_secret_post`, static clients, discovery |
 | `OidcFormPostTestSuite` | `oidc` | OpenID provider, **OpenID Connect Core** Form Post Basic, Implicit and Hybrid certification plans (`response_mode=form_post`) | `client_secret_basic` / `client_secret_post`, static clients, discovery |
 | `OidcDynamicTestSuite` | `oidc` | OpenID provider, **OpenID Connect Core** Dynamic certification plan, for each of its six response types | `private_key_jwt`, clients the suite registers dynamically, discovery |
+| `OidcLogoutTestSuite` | `oidclogout` | OpenID provider, **OpenID Connect logout**: RP-Initiated, Front-Channel and Back-Channel Logout and Session Management certification plans | `client_secret_basic`, static clients, discovery |
 
 The suite/profile split is intentional: HAIP requires attestation-based client authentication, whereas the
 conformance suite's issuer modules do not permit public or `client_secret` authentication, so the non-HAIP profile
@@ -37,14 +38,20 @@ Each specification has its own package. Infrastructure the packages share, i.e. 
 the suite API client and the scripted browser interactions, lives in the test framework's `conformance-runner`
 module, and the OpenID provider tests share one Keycloak server configuration (`ConformanceServerConfig`).
 
+For back-channel logout, Keycloak itself calls the suite. The suite publishes this endpoint on its
+container-internal host, which Keycloak, running on the Docker host, cannot resolve, so the clients register it at
+the suite's address on the Docker host, and the test server trusts the suite's self-signed TLS certificate without
+hostname verification.
+
 Modules are grouped by the browser interaction and the result they are expected to finish with. Besides `PASSED`,
 a module may be expected to finish with `REVIEW` (Keycloak's error page or a second login is snapshotted for a
 human reviewer), `SKIPPED` or `WARNING`; the reasons are documented next to the module lists.
 
 Keycloak always adds the `typ` claim to the ID token, and puts the claims of a requested scope, e.g. `email`, in it even when an access token is issued for the userinfo endpoint.
 The specification permits both, but the suite warns about them, and no realm setting changes them.
-The OpenID Connect realms therefore apply a conformance test adjustment, a script based protocol mapper of this module (`src/main/resources/conformance-adjustment-oidc-id-token.js`), which documents what it changes and why: it removes `typ`, and the email claims unless the response type is `id_token` or the client requested them in the ID token with the `claims` parameter.
+The OpenID Connect Core realms therefore apply a conformance test adjustment, a script based protocol mapper of this module (`src/main/resources/conformance-adjustment-oidc-id-token.js`), which documents what it changes and why: it removes `typ`, and the email claims unless the response type is `id_token` or the client requested them in the ID token with the `claims` parameter.
 It is test configuration, not a recommended Keycloak setup; the `scripts` feature and the deployment of this module as a provider (`ConformanceServerConfig`) are only there for it.
+The OpenID Connect logout realms (`OidcLogoutRealmConfig`) do not use it, as Keycloak's end_session_endpoint rejects an ID token without `typ` as `id_token_hint`, and the logout plans do not run the modules it is for.
 The OpenID Connect tests also disable the CSS processing of the suite's browser (`browsercontrol_css_enable`), where most of their time used to go.
 
 In the Dynamic OP plan, the suite registers its clients itself through Keycloak's anonymous dynamic client registration.
@@ -57,6 +64,11 @@ Keycloak fetches some URLs the suite publishes for its clients, e.g. their `jwks
 The suite publishes them on its container internal host, which Keycloak, running on the Docker host, cannot resolve.
 The test server therefore sends the requests for that host through a tunnel in the test JVM (`SuiteTunnel` of the `conformance-runner` module) to the suite's port on the Docker host, with the `proxy-mappings` option of Keycloak's outgoing HTTP client, and trusts the suite's TLS certificate.
 The tunnel is started only when a Keycloak server configuration asks for it, so the OID4VCI and OID4VP tests do not open it.
+
+Known gaps, mostly of Keycloak:
+
+- The session check of the Session Management plan does not complete, as Keycloak's `check_session_iframe` does not
+  answer in the suite's HtmlUnit browser, so that module is disabled (`OidcSessionManagementRpInitiatedLogoutTest`).
 
 ## Prerequisites
 
@@ -79,6 +91,7 @@ Run one suite (mirrors how CI runs them, one matrix job each):
 ./mvnw package -f tests/conformance/pom.xml -Dtest=OidcTestSuite
 ./mvnw package -f tests/conformance/pom.xml -Dtest=OidcFormPostTestSuite
 ./mvnw package -f tests/conformance/pom.xml -Dtest=OidcDynamicTestSuite
+./mvnw package -f tests/conformance/pom.xml -Dtest=OidcLogoutTestSuite
 ```
 
 Run all suites together in one invocation (all suites share a single Surefire reusable fork, i.e. the same
