@@ -20,6 +20,7 @@ package org.keycloak.tests.conformance;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
@@ -32,6 +33,7 @@ import java.security.interfaces.ECPrivateKey;
 import java.security.spec.ECGenParameterSpec;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 
@@ -156,6 +158,25 @@ public final class ConformanceSigningKey {
 
     public String caCertificatePem() {
         return PemUtils.addCertificateBeginEnd(PemUtils.encodeCertificate(caCertificate));
+    }
+
+    public String certificatePem() {
+        return PemUtils.addCertificateBeginEnd(PemUtils.encodeCertificate(certificate));
+    }
+
+    public String caSubjectDn() {
+        return caCertificate.getSubjectX500Principal().getName();
+    }
+
+    public String subjectDn() {
+        return certificate.getSubjectX500Principal().getName();
+    }
+
+    // The private key PKCS#8 encoded, e.g. for the TLS client certificate the conformance suite presents
+    public String privateKeyPem() {
+        return "-----BEGIN PRIVATE KEY-----\n"
+                + Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(keyPair.getPrivate().getEncoded())
+                + "\n-----END PRIVATE KEY-----";
     }
 
     public String x509Hash() {
