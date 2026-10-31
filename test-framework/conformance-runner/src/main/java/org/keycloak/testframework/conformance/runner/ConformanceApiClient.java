@@ -29,6 +29,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import javax.net.ssl.SSLContext;
@@ -110,6 +112,16 @@ public final class ConformanceApiClient {
             }
         });
         return variants;
+    }
+
+    /**
+     * The names of the modules of a created plan.
+     */
+    public Set<String> planModules(String planName, Map<String, String> planVariant, JsonNode suiteConfig) {
+        Set<String> modules = new TreeSet<>();
+        createPlan(planName, suiteConfig, planVariant).path("modules")
+                .forEach(entry -> modules.add(entry.path("testModule").asText()));
+        return modules;
     }
 
     private static Map<String, String> variantMap(JsonNode variant) {
