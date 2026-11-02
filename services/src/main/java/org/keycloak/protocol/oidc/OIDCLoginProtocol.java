@@ -30,6 +30,7 @@ import org.keycloak.OAuthErrorException;
 import org.keycloak.TokenIdGenerator;
 import org.keycloak.authentication.AuthenticationProcessor;
 import org.keycloak.authentication.RequiredActionProvider;
+import org.keycloak.authentication.requiredactions.DeleteCredentialAction;
 import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.common.util.Time;
 import org.keycloak.connections.httpclient.HttpClientProvider;
@@ -548,7 +549,9 @@ public class OIDCLoginProtocol implements LoginProtocol {
 
     @Override
     public boolean requireReauthentication(UserSessionModel userSession, AuthenticationSessionModel authSession) {
-        return isPromptLogin(authSession) || isAuthTimeExpired(userSession, authSession) || isReAuthRequiredForKcAction(userSession, authSession);
+        return authSession.getAuthNote(DeleteCredentialAction.REAUTHENTICATION_REQUIRED) != null
+                || isPromptLogin(authSession) || isAuthTimeExpired(userSession, authSession)
+                || isReAuthRequiredForKcAction(userSession, authSession);
     }
 
     protected boolean isPromptLogin(AuthenticationSessionModel authSession) {
@@ -586,8 +589,11 @@ public class OIDCLoginProtocol implements LoginProtocol {
                 return false;
             }
             String authTime = userSession.getNote(AuthenticationManager.AUTH_TIME);
-            int authTimeInt = authTime == null ? 0 : Integer.parseInt(authTime);
             int maxAgeInt = requiredActionProvider.getMaxAuthAge(session);
+            if (DeleteCredentialAction.isRequested(authSession)) {
+                return DeleteCredentialAction.requiresReauthentication(authTime, maxAgeInt, false);
+            }
+            int authTimeInt = authTime == null ? 0 : Integer.parseInt(authTime);
             return (long) authTimeInt + maxAgeInt < Time.currentTime();
         } else {
             return false;

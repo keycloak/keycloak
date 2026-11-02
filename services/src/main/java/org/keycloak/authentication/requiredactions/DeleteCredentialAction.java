@@ -24,6 +24,7 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.Config;
+import org.keycloak.authentication.AuthenticatorUtil;
 import org.keycloak.authentication.CredentialAction;
 import org.keycloak.authentication.InitiatedActionSupport;
 import org.keycloak.authentication.RequiredActionContext;
@@ -31,6 +32,7 @@ import org.keycloak.authentication.RequiredActionFactory;
 import org.keycloak.authentication.RequiredActionProvider;
 import org.keycloak.authentication.authenticators.util.AcrStore;
 import org.keycloak.authentication.requiredactions.util.CredentialDeleteHelper;
+import org.keycloak.common.util.Time;
 import org.keycloak.credential.CredentialModel;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
@@ -41,7 +43,10 @@ import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.UserSessionModel;
 import org.keycloak.models.credential.OTPCredentialModel;
+import org.keycloak.services.managers.AuthenticationManager;
+import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.utils.StringUtil;
 
@@ -51,6 +56,51 @@ import org.keycloak.utils.StringUtil;
 public class DeleteCredentialAction implements RequiredActionProvider, RequiredActionFactory, CredentialAction {
 
     public static final String PROVIDER_ID = "delete_credential";
+    public static final String REAUTHENTICATION_REQUIRED = "DELETE_CREDENTIAL_REAUTHENTICATION_REQUIRED";
+    private static final String AUTH_TIME = "DELETE_CREDENTIAL_AUTH_TIME";
+
+    public static boolean isRequested(AuthenticationSessionModel authSession) {
+        return PROVIDER_ID.equals(authSession.getClientNote(Constants.KC_ACTION));
+    }
+
+    public static void recordAuthentication(AuthenticationSessionModel authSession, String brokerAuthTime) {
+        if (isRequested(authSession) && !AuthenticatorUtil.isSSOAuthentication(authSession)) {
+            authSession.setAuthNote(AUTH_TIME, brokerAuthTime == null ? String.valueOf(Time.currentTime()) : brokerAuthTime);
+            authSession.removeAuthNote(REAUTHENTICATION_REQUIRED);
+        }
+    }
+
+    public static boolean requiresReauthentication(String authTime, int maxAuthAge, boolean authenticatedForAction) {
+        if (authTime == null) {
+            return true;
+        }
+        if (maxAuthAge == 0) {
+            // Zero requires active authentication for each invocation, after which the normal action lifespan applies.
+            return !authenticatedForAction;
+        }
+        return Long.parseLong(authTime) < (long) Time.currentTime() - maxAuthAge;
+    }
+
+    public boolean requiresReauthenticationAtCommit(KeycloakSession session, AuthenticationSessionModel authSession) {
+        int maxAuthAge = getMaxAuthAge(session);
+        String authTime = authSession.getAuthNote(AUTH_TIME);
+        if (authTime != null) {
+            return requiresReauthentication(authTime, maxAuthAge, true);
+        }
+
+        AuthenticationManager.AuthResult cookie = AuthenticationManager.authenticateIdentityCookie(session, authSession.getRealm(), true);
+        UserSessionModel userSession = cookie != null ? cookie.session() : new AuthenticationSessionManager(session).getUserSession(authSession);
+        if (!AuthenticationManager.isSessionValid(authSession.getRealm(), userSession)
+                || userSession.getState() != UserSessionModel.State.LOGGED_IN) {
+            return true;
+        }
+        UserModel authenticatedUser = authSession.getAuthenticatedUser();
+        UserModel sessionUser = userSession.getUser();
+        if (authenticatedUser == null || sessionUser == null || !authenticatedUser.getId().equals(sessionUser.getId())) {
+            return true;
+        }
+        return requiresReauthentication(userSession.getNote(AuthenticationManager.AUTH_TIME), maxAuthAge, false);
+    }
 
     @Override
     public RequiredActionProvider create(KeycloakSession session) {

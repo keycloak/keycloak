@@ -39,6 +39,7 @@ import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.authentication.ClientAuthenticationFlowContext;
 import org.keycloak.authentication.authenticators.client.FederatedJWTClientValidator;
+import org.keycloak.authentication.requiredactions.DeleteCredentialAction;
 import org.keycloak.broker.jwtauthorizationgrant.JWTAuthorizationGrantIdentityProvider;
 import org.keycloak.broker.oidc.mappers.AbstractJsonUserAttributeMapper;
 import org.keycloak.broker.provider.AuthenticationRequest;
@@ -346,8 +347,17 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
 
         JsonWebToken idToken = validateToken(encodedIdToken);
 
+        AuthenticationSessionModel authSession = session.getContext().getAuthenticationSession();
+        String reauthenticationSince = authSession == null ? null : authSession.getAuthNote(DeleteCredentialAction.REAUTHENTICATION_REQUIRED);
+        if (reauthenticationSince != null) {
+            Object authTime = idToken.getOtherClaims().get(IDToken.AUTH_TIME);
+            if (!(authTime instanceof Number time)
+                    || time.longValue() < Long.parseLong(reauthenticationSince) - getConfig().getAllowedClockSkew()) {
+                throw new IdentityBrokerException("User not re-authenticated by the target OpenID Provider");
+            }
+        }
+
         if (Booleans.isTrue(getConfig().isPassMaxAge())) {
-            AuthenticationSessionModel authSession = session.getContext().getAuthenticationSession();
 
             if (isAuthTimeExpired(idToken, authSession)) {
                 throw new IdentityBrokerException("User not re-authenticated by the target OpenID Provider");
@@ -1022,7 +1032,10 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
 
         String maxAge = request.getAuthenticationSession().getClientNote(OIDCLoginProtocol.MAX_AGE_PARAM);
 
-        if (Booleans.isTrue(getConfig().isPassMaxAge()) && maxAge != null) {
+        if (authenticationSession.getAuthNote(DeleteCredentialAction.REAUTHENTICATION_REQUIRED) != null) {
+            uriBuilder.replaceQueryParam(OAuth2Constants.PROMPT, OIDCLoginProtocol.PROMPT_VALUE_LOGIN);
+            uriBuilder.replaceQueryParam(OIDCLoginProtocol.MAX_AGE_PARAM, 0);
+        } else if (Booleans.isTrue(getConfig().isPassMaxAge()) && maxAge != null) {
             uriBuilder.queryParam(OIDCLoginProtocol.MAX_AGE_PARAM, maxAge);
         }
 
