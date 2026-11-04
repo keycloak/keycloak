@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -596,8 +597,11 @@ public class JpaUserFederatedStorageProvider implements
     public void updateCredential(RealmModel realm, String userId, CredentialModel cred) {
         FederatedUserCredentialEntity entity = em.find(FederatedUserCredentialEntity.class, cred.getId());
         if (!checkCredentialEntity(entity, userId)) return;
-        validateDuplicateUserCredential(userId, cred.getUserLabel(), cred.getId());
         createIndex(realm, userId);
+        lockUser(userId);
+        em.flush();
+        refreshForUpdate(entity);
+        validateDuplicateUserCredential(userId, cred.getUserLabel(), cred.getId());
         entity.setCreatedDate(cred.getCreatedDate());
         entity.setType(cred.getType());
         entity.setCredentialData(cred.getCredentialData());
@@ -609,6 +613,8 @@ public class JpaUserFederatedStorageProvider implements
     public boolean updateCredential(RealmModel realm, String userId, CredentialModel oldCred, CredentialModel newCred) {
         FederatedUserCredentialEntity entity = em.find(FederatedUserCredentialEntity.class, oldCred.getId());
         if (!checkCredentialEntity(entity, userId)) return false;
+        createIndex(realm, userId);
+        lockUser(userId);
         // write pending changes first, as the refresh discards them
         em.flush();
         // Lock the row and read its current state from the database, to compare with the latest committed version.
@@ -652,8 +658,9 @@ public class JpaUserFederatedStorageProvider implements
 
     @Override
     public CredentialModel createCredential(RealmModel realm, String userId, CredentialModel cred) {
-        validateDuplicateUserCredential(userId, cred.getUserLabel(), null);
         createIndex(realm, userId);
+        lockUser(userId); // priorities of existing credentials may be shifted, see lockUser()
+        validateDuplicateUserCredential(userId, cred.getUserLabel(), null);
         FederatedUserCredentialEntity entity = new FederatedUserCredentialEntity();
         String id = cred.getId() == null ? KeycloakModelUtils.generateId() : cred.getId();
         entity.setId(id);
@@ -667,9 +674,11 @@ public class JpaUserFederatedStorageProvider implements
         entity.setRealmId(realm.getId());
         entity.setStorageProviderId(new StorageId(userId).getProviderId());
 
-        //add in linkedlist to last position
-        List<FederatedUserCredentialEntity> credentials = getStoredCredentialEntitiesStream(userId).collect(Collectors.toList());
-        int priority = credentials.isEmpty() ? JpaUserCredentialStore.PRIORITY_DIFFERENCE : credentials.get(credentials.size() - 1).getPriority() + JpaUserCredentialStore.PRIORITY_DIFFERENCE;
+        //add in linkedlist to last position (but before recovery codes)
+        List<FederatedUserCredentialEntity> credentials = getStoredCredentialEntitiesForUpdate(userId);
+        JpaUserCredentialStore.credentialsToShift(credentials, cred.getType(), FederatedUserCredentialEntity::getType).forEach(this::refreshForUpdate);
+        int priority = JpaUserCredentialStore.priorityForNewCredential(credentials, cred.getType(),
+                FederatedUserCredentialEntity::getType, FederatedUserCredentialEntity::getPriority, FederatedUserCredentialEntity::setPriority);
         entity.setPriority(priority);
 
         em.persist(entity);
@@ -678,13 +687,15 @@ public class JpaUserFederatedStorageProvider implements
 
     @Override
     public boolean removeStoredCredential(RealmModel realm, String userId, String id) {
-        FederatedUserCredentialEntity entity = em.find(FederatedUserCredentialEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
+        lockUser(userId);
+        List<FederatedUserCredentialEntity> credentials = getStoredCredentialEntitiesForUpdate(userId);
+        FederatedUserCredentialEntity entity = credentials.stream().filter(cred -> cred.getId().equals(id)).findFirst().orElse(null);
         if (!checkCredentialEntity(entity, userId)) return false;
 
-        int currentPriority = entity.getPriority();
-
-        this.getStoredCredentialEntitiesStream(userId).filter(credentialEntity -> credentialEntity.getPriority() > currentPriority)
-                .forEach(credentialEntity -> credentialEntity.setPriority(credentialEntity.getPriority() - JpaUserCredentialStore.PRIORITY_DIFFERENCE));
+        // the credentials behind the removed one move up by one position
+        List<FederatedUserCredentialEntity> behind = credentials.subList(credentials.indexOf(entity) + 1, credentials.size());
+        behind.forEach(this::refreshForUpdate);
+        behind.forEach(credentialEntity -> credentialEntity.setPriority(credentialEntity.getPriority() - JpaUserCredentialStore.PRIORITY_DIFFERENCE));
 
         em.remove(entity);
         return true;
@@ -759,6 +770,43 @@ public class JpaUserFederatedStorageProvider implements
         return closing(query.getResultStream());
     }
 
+    /**
+     * Acquire a pessimistic lock on the federated user index entry to serialize changes of the user's credentials.
+     * The lock is always taken on the user before any credential row is locked or written, in every path that writes
+     * credentials (create, update, remove, move), so that concurrent transactions acquire locks in the same order.
+     * <p>
+     * The index entry is created together with the first credential and only removed together with all data of the
+     * user, so it exists whenever there are credentials to serialize on. Without an index entry there is nothing to
+     * lock, which is fine as there are no credentials either.
+     */
+    private void lockUser(String userId) {
+        em.find(FederatedUser.class, userId, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /**
+     * Load the credentials of the user for modification, ordered by priority. Must be called after
+     * {@link #lockUser(String)}. Pending changes are flushed first, as queries do not see them in batch mode (realm
+     * import). The order of the result is current, but entities which were already managed from reads earlier in
+     * the transaction, before the user lock was acquired, may have stale state: call
+     * {@link #refreshForUpdate(FederatedUserCredentialEntity)} before reading or changing the priority of an entity.
+     */
+    private List<FederatedUserCredentialEntity> getStoredCredentialEntitiesForUpdate(String userId) {
+        em.flush();
+        return getStoredCredentialEntitiesStream(userId).collect(Collectors.toList());
+    }
+
+    /**
+     * Refresh a credential entity which is about to be modified, unless this transaction holds a lock on it already,
+     * in which case its state is current. As the whole entity is written back when it is changed, a stale entity
+     * must not be modified. The user lock serializes all writers, so the refresh reads the latest committed state.
+     * Pending changes must have been flushed before, as the refresh discards them.
+     */
+    private void refreshForUpdate(FederatedUserCredentialEntity entity) {
+        if (em.getLockMode(entity) != LockModeType.PESSIMISTIC_WRITE) {
+            em.refresh(entity);
+        }
+    }
+
     @Override
     public Stream<CredentialModel> getStoredCredentialsByTypeStream(RealmModel realm, String userId, String type) {
         TypedQuery<FederatedUserCredentialEntity> query = em.createNamedQuery("federatedUserCredentialByUserAndType", FederatedUserCredentialEntity.class)
@@ -827,50 +875,45 @@ public class JpaUserFederatedStorageProvider implements
 
     @Override
     public boolean moveCredentialTo(RealmModel realm, UserModel user, String id, String newPreviousCredentialId) {
-        // 1 - Create new list and move everything to it.
-        List<FederatedUserCredentialEntity> newList = this.getStoredCredentialEntitiesStream(user.getId()).collect(Collectors.toList());
+        return moveCredentialTo(realm, user.getId(), id, newPreviousCredentialId);
+    }
 
-        // 2 - Find indexes of our and newPrevious credential
-        int ourCredentialIndex = -1;
-        int newPreviousCredentialIndex = -1;
-        FederatedUserCredentialEntity ourCredential = null;
-        int i = 0;
-        for (FederatedUserCredentialEntity credential : newList) {
-            if (id.equals(credential.getId())) {
-                ourCredentialIndex = i;
-                ourCredential = credential;
-            } else if(newPreviousCredentialId != null && newPreviousCredentialId.equals(credential.getId())) {
-                newPreviousCredentialIndex = i;
+    @Override
+    public boolean moveCredentialTo(RealmModel realm, String userId, String id, String newPreviousCredentialId) {
+        lockUser(userId);
+        em.flush(); // queries do not see pending changes in batch mode (realm import)
+
+        // Determine the current and the requested order from a projection, without loading the entities. Often
+        // there is nothing to change, for example when the order of imported credentials is restored.
+        List<Object[]> current = em.createQuery("select c.id, c.priority from FederatedUserCredentialEntity c where c.userId = :userId order by c.priority", Object[].class)
+                .setParameter("userId", userId)
+                .getResultList();
+        List<String> currentIds = current.stream().map(row -> (String) row[0]).collect(Collectors.toList());
+        List<String> requestedIds = JpaUserCredentialStore.moveInOrder(currentIds, id, newPreviousCredentialId);
+        if (requestedIds == null) {
+            if (newPreviousCredentialId == null) {
+                logger.warnf("Can't move credential with id [%s] of user [%s] to the first position", id, userId);
+            } else {
+                logger.warnf("Can't move credential with id [%s] of user [%s] after credential with id [%s]", id, userId, newPreviousCredentialId);
             }
-            i++;
-        }
-
-        if (ourCredentialIndex == -1) {
-            logger.warnf("Not found credential with id [%s] of user [%s]", id, user.getUsername());
             return false;
         }
-
-        if (newPreviousCredentialId != null && newPreviousCredentialIndex == -1) {
-            logger.warnf("Can't move up credential with id [%s] of user [%s]", id, user.getUsername());
-            return false;
+        if (requestedIds.equals(currentIds) && JpaUserCredentialStore.hasConsecutivePriorities(current)) {
+            return true;
         }
 
-        // 3 - Compute index where we move our credential
-        int toMoveIndex = newPreviousCredentialId==null ? 0 : newPreviousCredentialIndex + 1;
-
-        // 4 - Insert our credential to new position, remove it from the old position
-        newList.add(toMoveIndex, ourCredential);
-        int indexToRemove = toMoveIndex < ourCredentialIndex ? ourCredentialIndex + 1 : ourCredentialIndex;
-        newList.remove(indexToRemove);
-
-        // 5 - newList contains credentials in requested order now. Iterate through whole list and change priorities accordingly.
+        // Change the priorities which differ from the requested order, using the current priorities of the projection
+        Map<String, Integer> currentPriorities = current.stream().collect(Collectors.toMap(row -> (String) row[0], row -> ((Number) row[1]).intValue()));
+        Map<String, FederatedUserCredentialEntity> entities = getStoredCredentialEntitiesForUpdate(userId).stream()
+                .collect(Collectors.toMap(FederatedUserCredentialEntity::getId, Function.identity()));
         int expectedPriority = 0;
-        for (FederatedUserCredentialEntity credential : newList) {
+        for (String credentialId : requestedIds) {
             expectedPriority += JpaUserCredentialStore.PRIORITY_DIFFERENCE;
-            if (credential.getPriority() != expectedPriority) {
+            FederatedUserCredentialEntity credential = entities.get(credentialId);
+            if (credential != null && currentPriorities.get(credentialId) != expectedPriority) {
+                refreshForUpdate(credential);
                 credential.setPriority(expectedPriority);
-
-                logger.tracef("Priority of credential [%s] of user [%s] changed to [%d]", credential.getId(), user.getUsername(), expectedPriority);
+                logger.tracef("Priority of credential [%s] of user [%s] changed to [%d]", credentialId, userId, expectedPriority);
             }
         }
         return true;

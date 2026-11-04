@@ -19,6 +19,7 @@ package org.keycloak.models.utils;
 
 import java.io.IOException;
 import java.util.AbstractMap;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -873,6 +874,13 @@ public class RepresentationToModel {
     public static void createCredentials(UserRepresentation userRep, KeycloakSession session, RealmModel realm, UserModel user, boolean adminRequest) {
         convertDeprecatedCredentialsFormat(userRep);
         if (userRep.getCredentials() != null) {
+            // The order among the imported credentials is restored after creating them, which is only needed (and
+            // only worth a query for the existing credentials) when more than one credential is imported.
+            boolean restoreOrder = userRep.getCredentials().size() > 1;
+            Set<String> existingCredentialIds = restoreOrder
+                    ? user.credentialManager().getStoredCredentialsStream().map(CredentialModel::getId).collect(Collectors.toSet())
+                    : Set.of();
+            List<String> createdCredentialIds = new ArrayList<>();
             for (CredentialRepresentation cred : userRep.getCredentials()) {
                 if (cred.getId() != null && user.credentialManager().getStoredCredentialById(cred.getId()) != null) {
                     continue;
@@ -884,7 +892,8 @@ public class RepresentationToModel {
                     RealmModel origRealm = session.getContext().getRealm();
                     try {
                         session.getContext().setRealm(realm);
-                        user.credentialManager().updateCredential(UserCredentialModel.password(cred.getValue(), false));
+                        user.credentialManager().updateCredentialAndGet(UserCredentialModel.password(cred.getValue(), false))
+                                .map(CredentialModel::getId).ifPresent(createdCredentialIds::add);
                     } catch (ModelException ex) {
                         PasswordPolicyNotMetException passwordPolicyNotMetException = new PasswordPolicyNotMetException(ex.getMessage(), user.getUsername(), ex);
                         passwordPolicyNotMetException.setParameters(ex.getParameters());
@@ -893,8 +902,30 @@ public class RepresentationToModel {
                         session.getContext().setRealm(origRealm);
                     }
                 } else {
-                    user.credentialManager().createCredentialThroughProvider(toModel(cred));
+                    CredentialModel created = user.credentialManager().createCredentialThroughProvider(toModel(cred));
+                    if (created != null) {
+                        createdCredentialIds.add(created.getId());
+                    }
                 }
+            }
+            if (restoreOrder) {
+                // Only credentials which did not exist before are reordered. The password of an existing user is
+                // updated in place rather than created, and must keep its position.
+                createdCredentialIds.removeAll(existingCredentialIds);
+                restoreCredentialOrder(user, createdCredentialIds);
+            }
+        }
+    }
+
+    /**
+     * Credential stores decide where a newly created credential is placed in the user's credential list (for example,
+     * recovery codes are kept last). When credentials are imported from a representation, the order of the
+     * representation is authoritative though, so re-apply it to the credentials which were just created.
+     */
+    private static void restoreCredentialOrder(UserModel user, List<String> createdCredentialIds) {
+        for (int i = 1; i < createdCredentialIds.size(); i++) {
+            if (!user.credentialManager().moveStoredCredentialTo(createdCredentialIds.get(i), createdCredentialIds.get(i - 1))) {
+                logger.debugf("Could not restore the order of credential %s of user %s", createdCredentialIds.get(i), user.getUsername());
             }
         }
     }
