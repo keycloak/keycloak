@@ -81,7 +81,7 @@ public class RealmRolesPartialImport extends AbstractPartialImport<RoleRepresent
     @Override
     public void remove(RealmModel realm, KeycloakSession session, RoleRepresentation roleRep) {
         RoleModel role = realm.getRole(getName(roleRep));
-        RoleHelper helper = new RoleHelper(realm);
+        RoleHelper helper = new RoleHelper();
         helper.deleteRole(role);
     }
 
@@ -91,10 +91,6 @@ public class RealmRolesPartialImport extends AbstractPartialImport<RoleRepresent
     }
 
     public static class RoleHelper extends RoleResource {
-        public RoleHelper(RealmModel realm) {
-            super(realm);
-        }
-
         @Override
         protected void deleteRole(RoleModel role) {
             super.deleteRole(role);

@@ -932,6 +932,8 @@ public class PermissionsTest extends AbstractPermissionsTest {
             // need to recreate for other tests
             realm.roles().create(newRole);
         }, Resource.REALM, true);
+        RoleRepresentation defaultRole = managedRealm1.admin().roles().get(Constants.DEFAULT_ROLES_ROLE_PREFIX + "-" + managedRealm1.getName()).toRepresentation();
+        invoke(realm -> realm.roles().deleteRole(defaultRole.getName()), Resource.REALM, true);
         invoke(realm -> realm.roles().get("sample-role").getRoleComposites(), Resource.REALM, false);
         invoke(realm -> realm.roles().get("sample-role").addComposites(List.of()), Resource.REALM, true);
         invoke(realm -> realm.roles().get("sample-role").deleteComposites(List.of()), Resource.REALM, true);
@@ -957,6 +959,8 @@ public class PermissionsTest extends AbstractPermissionsTest {
             RoleRepresentation temp = realm.roles().get("role-by-id").toRepresentation();
             role.setId(temp.getId());
         }, Resource.REALM, true);
+        RoleRepresentation defaultRole = managedRealm1.admin().roles().get(Constants.DEFAULT_ROLES_ROLE_PREFIX + "-" + managedRealm1.getName()).toRepresentation();
+        invoke(realm -> realm.rolesById().deleteRole(defaultRole.getId()), Resource.REALM, true);
         invoke(realm -> realm.rolesById().getRoleComposites(role.getId()), Resource.REALM, false, true);
         invoke(realm -> realm.rolesById().addComposites(role.getId(), List.of()), Resource.REALM, true);
         invoke(realm -> realm.rolesById().deleteComposites(role.getId(), List.of()), Resource.REALM, true);
