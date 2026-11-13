@@ -107,7 +107,11 @@ public class OIDCClientRepresentation extends BaseClientRepresentation {
         private String method;
 
         @Size(min = 6, max = 255)
-        @JsonPropertyDescription("Secret used to authenticate this client with Secret authentication")
+        @JsonPropertyDescription("Secret used to authenticate this client with Secret authentication. "
+                + "Only applicable to secret-based authentication methods. "
+                + "When omitted on create, the server generates a secret. "
+                + "A replace requires the secret to be provided. "
+                + "When set to null on a partial update, the server generates a new secret, even if the client did not have one")
         private String secret;
 
         @Size(max = 65536)

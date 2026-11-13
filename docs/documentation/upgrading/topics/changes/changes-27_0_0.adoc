@@ -1086,6 +1086,24 @@ This affects custom extensions that use these internal APIs:
 * The `initContainerManaged(...)`, `initEmbedded()`, `getKeysCacheConfig()` and `getCrlCacheConfig()` methods of `DefaultInfinispanConnectionProviderFactory`. Override `createEmbeddedCacheManager(KeycloakSession)` to customize the cache manager.
 * The constructor of `InfinispanClusterProvider` without the clock skew threshold parameter.
 
+=== Admin API v2 applies client defaults consistently
+// https://github.com/keycloak/keycloak/issues/49038
+
+Admin API v2 client representations now document and apply the same defaults on create (`POST`), replace (`PUT`) and partial update (`PATCH`).
+
+The `enabled` field of all clients, and the `includeAuthnStatement`, `signDocuments`, `clientSignatureRequired`, `forcePostBinding` and `frontChannelLogout` fields of SAML clients, default to `true`.
+Previously, `POST` already applied these defaults for SAML clients, but an omitted or `null` value on `PUT` or `PATCH` disabled the setting, and an omitted or `null` `enabled` disabled the client.
+
+On `PUT`, an omitted or `null` value now resolves to the default.
+On `PATCH`, an omitted field keeps its current value, and a field explicitly set to `null` resets to the default.
+To disable a setting or create a disabled client, specify `false` explicitly.
+Review existing scripts or automation that relied on omitted or `null` fields to disable these settings.
+
+The SAML `nameIdFormat` also defaults to `username` on `PUT`, as it already did on `POST`.
+On `PATCH` it is applied only if the client has a stored format, so that a client without one keeps negotiating the format with the SAML request.
+
+For SAML clients with no stored values for `includeAuthnStatement`, `signDocuments`, `clientSignatureRequired` or `forcePostBinding`, the API now returns `false`, which is the effective runtime value, instead of `null`.
+
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
 

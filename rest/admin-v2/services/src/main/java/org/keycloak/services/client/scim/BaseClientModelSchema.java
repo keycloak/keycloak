@@ -294,6 +294,20 @@ public abstract class BaseClientModelSchema<R extends BaseClientRepresentation>
         }
     }
 
+    /**
+     * Applies the defaults of the unset fields, which should match the {@code @Schema(defaultValue)}
+     * of the representation. Called prior to the representation being mapped to a model.
+     * Subclasses should call {@code super.applyDefaults} and may add defaults that are conditional.
+     *
+     * @param existing the current model, or null when the client is being created
+     * @param patch true if the representation is the current state merged with a patch
+     */
+    public void applyDefaults(R representation, ClientModel existing, boolean patch) {
+        if (representation.getEnabled() == null) {
+            representation.setEnabled(Boolean.valueOf(BaseClientRepresentation.DEFAULT_ENABLED));
+        }
+    }
+
     @Override
     public void populate(R representation, ClientModel model) {
         populate(representation, model, null, null);
