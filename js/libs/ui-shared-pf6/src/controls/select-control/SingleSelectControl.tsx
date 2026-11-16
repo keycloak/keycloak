@@ -64,7 +64,17 @@ export const SingleSelectControl = <
             variant="default"
             onClick={() => setOpen(!open)}
             onOpenChange={() => setOpen(false)}
-            selected={value}
+            selected={
+              isSelectBasedOptions(options)
+                ? options
+                    .filter((o) =>
+                      Array.isArray(value)
+                        ? value.includes(o.key)
+                        : value === o.key,
+                    )
+                    .map((o) => o.value)
+                : value
+            }
             toggle={(ref) => (
               <MenuToggle
                 id={id || name}
