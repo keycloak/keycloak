@@ -122,6 +122,7 @@ const MultiLineInput = ({
                 data-testid={"remove" + index}
                 variant={ButtonVariant.link}
                 onClick={() => remove(index)}
+                tabIndex={-1}
                 aria-label={t("remove")}
                 isDisabled={fields.length === 1 || isDisabled}
               ></Button>
@@ -132,6 +133,7 @@ const MultiLineInput = ({
               icon={<PlusCircleIcon />}
               variant={ButtonVariant.link}
               onClick={append}
+              tabIndex={-1}
               aria-label={t("add")}
               data-testid="addValue"
               isDisabled={!value || isDisabled}
