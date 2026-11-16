@@ -228,7 +228,7 @@ public class AuthZenResource {
                 yield subjectClient != null ? new ClientModelIdentity(session, subjectClient) : null;
             }
         };
-        if (request.subject().properties() != null && !request.subject().properties().isEmpty()) {
+        if (identity != null && request.subject().properties() != null && !request.subject().properties().isEmpty()) {
             identity = withSubjectProperties(identity, request.subject().properties());
         }
         return identity;
