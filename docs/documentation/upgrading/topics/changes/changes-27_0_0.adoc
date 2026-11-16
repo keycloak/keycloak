@@ -26,6 +26,22 @@ The *Test connection* action checks `SMTPUTF8` whenever *Allow UTF-8* is enabled
 Configure an SMTP server or relay that advertises `SMTPUTF8` if you need to send email with internationalized addresses.
 If all email addresses are ASCII-only, you can disable *Allow UTF-8* instead.
 
+=== Consistent RFC 9457 error responses in Admin API v2
+// https://github.com/keycloak/keycloak/issues/50671
+
+All error responses from Admin API v2 endpoints under `/admin/api/**` now consistently use the RFC 9457 Problem Details (`application/problem+json`) format.
+Previously, error responses returned varying structures including OAuth2 error shapes (`error`, `error_description`), plain strings, or HTML error pages.
+
+Every error response now returns a JSON object containing `type`, `title`, and `status`.
+Invalid input returns `type: "urn:keycloak:admin-api:v2:problem:validation-failed"` with a `violations` array of structured objects containing `field` and `message` properties instead of colon-separated strings.
+This covers bean validation, unknown fields, an unsupported protocol, a mismatched identifier, and invalid `offset`, `limit`, `sort`, `fields` and `q` query parameters.
+Creating a client with an existing UUID now returns HTTP `409 Conflict` with `type: "urn:keycloak:admin-api:v2:problem:conflict"` rather than HTTP `400 Bad Request`.
+
+The error format no longer depends on the `Accept` header of the request; error responses consistently return Problem Details in JSON format.
+An HTTP `405 Method Not Allowed` response now includes the `Allow` header listing the supported methods.
+
+Clients that parse the previous error shapes, in particular `error` and `error_description`, must be updated to read `type`, `title`, `status`, `detail` and `violations` instead.
+
 === Client scope policy checks legacy client templates
 // https://github.com/keycloak/keycloak/issues/54456
 

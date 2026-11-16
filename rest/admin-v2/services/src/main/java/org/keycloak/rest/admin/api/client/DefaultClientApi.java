@@ -7,8 +7,6 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import jakarta.annotation.Nonnull;
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 
@@ -16,13 +14,13 @@ import org.keycloak.admin.api.client.ClientApi;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.representations.admin.v2.BaseClientRepresentation;
-import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.services.DefaultKeycloakSessionFactory;
 import org.keycloak.services.PatchType;
-import org.keycloak.services.ServiceException;
 import org.keycloak.services.client.scim.ClientResourceTypeProvider;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.AdminClientViewContext;
+import org.keycloak.services.error.ProblemException;
+import org.keycloak.services.error.ProblemType;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -51,11 +49,15 @@ public class DefaultClientApi implements ClientApi {
         this.typeProvider = typeProvider;
     }
 
+    private static ProblemException clientNotFound() {
+        return new ProblemException(ProblemType.NOT_FOUND, "Cannot find the specified client");
+    }
+
     @Override
     public BaseClientRepresentation getClient() {
         try {
             BaseClientRepresentation result = Optional.ofNullable(typeProvider.get(clientId))
-                    .orElseThrow(() -> new NotFoundException("Cannot find the specified client"));
+                    .orElseThrow(DefaultClientApi::clientNotFound);
             
             // matches v1 behavior - the event is only triggered on getting a single client,
             // not on a search, nor other logic that does typeProvider.get
@@ -65,31 +67,25 @@ public class DefaultClientApi implements ClientApi {
             session.clientPolicy().triggerOnEvent(new AdminClientViewContext(typeProvider.getModel(clientId), typeProvider.getPermissions().adminAuth()));
             return result;
         } catch (ClientPolicyException e) {
-            throw new WebApplicationException(e.getErrorDetail(), Response.Status.BAD_REQUEST);
-        } catch (ServiceException e) {
-            throw e.toWebApplicationException();
-        } catch (ForbiddenException e) {
-            throw new jakarta.ws.rs.ForbiddenException();
-        } 
+            throw new ProblemException(ProblemType.POLICY_VIOLATION, e.getErrorDetail());
+        }
     }
 
     @Override
     public Response createOrUpdateClient(BaseClientRepresentation client) {
-        try {
-            var current = typeProvider.get(clientId);
-            
-            assertSameClientIds(clientId, client.getClientId());
-            
-            if (current == null) {
-                return Response.status(Response.Status.CREATED).entity(typeProvider.create(client)).build();
-            }
-            
-            return Response.status(Response.Status.OK).entity(typeProvider.update(client)).build();
-        } catch (ServiceException e) {
-            throw e.toWebApplicationException();
-        } catch (ForbiddenException e) {
-            throw new jakarta.ws.rs.ForbiddenException();
+        if (client == null) {
+            throw new ProblemException(ProblemType.MALFORMED_BODY, "A request body is required");
         }
+        // the lookup enforces access rights, including the anti-phishing check, so it must happen before any other validation
+        var current = typeProvider.get(clientId);
+
+        assertSameClientIds(clientId, client.getClientId());
+
+        if (current == null) {
+            return Response.status(Response.Status.CREATED).entity(typeProvider.create(client)).build();
+        }
+
+        return Response.status(Response.Status.OK).entity(typeProvider.update(client)).build();
     }
 
     /**
@@ -100,51 +96,45 @@ public class DefaultClientApi implements ClientApi {
     public BaseClientRepresentation patchClient(InputStream patch) {
         String contentType = session.getContext().getHttpRequest().getHttpHeaders().getHeaderString(HttpHeaders.CONTENT_TYPE);
         PatchType patchType = PatchType.getByMediaType(contentType)
-                .orElseThrow(() -> new WebApplicationException("Unsupported media type", Response.Status.UNSUPPORTED_MEDIA_TYPE));
-        
-        try {
-            var current = typeProvider.get(clientId);
-            
-            if (current == null) {
-                throw new NotFoundException("Cannot find the specified client");
-            }
-            
-            if (!typeProvider.hasPermission(current, AdminPermissionsSchema.MANAGE)) {
-                throw new jakarta.ws.rs.ForbiddenException();
-            }
-            
-            BaseClientRepresentation updated;
-            try {
-                ObjectMapper mapper = ((DefaultKeycloakSessionFactory) session.getKeycloakSessionFactory()).getObjectMapper();
-                JsonNode patchNode = switch (patchType) {
-                    case JSON_MERGE -> mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(patch, JsonNode.class);
-                    case YAML_MERGE -> YAML_MAPPER.readValue(patch, JsonNode.class);
-                };
-                if (patchNode == null || !patchNode.isObject()) {
-                    throw new WebApplicationException("Cannot replace client resource with non-object", Response.Status.BAD_REQUEST);
-                }
-                final ObjectReader objectReader = mapper.readerForUpdating(current);
-                updated = objectReader.readValue(patchNode);
-            } catch (JsonMappingException e) {
-                if (e.getPath().isEmpty()) {
-                    throw new WebApplicationException("Invalid patch", Response.Status.BAD_REQUEST);
-                }
-                var invalidField = e.getPath().stream().map(JsonMappingException.Reference::getFieldName).collect(Collectors.joining("."));
-                throw new WebApplicationException("Invalid value for %s".formatted(invalidField), Response.Status.BAD_REQUEST);
-            } catch (JsonProcessingException e) {
-                throw new WebApplicationException(e.getMessage(), Response.Status.BAD_REQUEST);
-            } catch (IOException e) {
-                throw new WebApplicationException("Unknown Error Occurred", Response.Status.INTERNAL_SERVER_ERROR);
-            }
-            
-            assertSameClientIds(clientId, updated.getClientId());
+                .orElseThrow(() -> new ProblemException(ProblemType.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type"));
 
-            return typeProvider.update(updated);
-        } catch (ServiceException e) {
-            throw e.toWebApplicationException();
-        } catch (ForbiddenException e) {
+        var current = typeProvider.get(clientId);
+
+        if (current == null) {
+            throw clientNotFound();
+        }
+
+        if (!typeProvider.hasPermission(current, AdminPermissionsSchema.MANAGE)) {
             throw new jakarta.ws.rs.ForbiddenException();
         }
+
+        BaseClientRepresentation updated;
+        try {
+            ObjectMapper mapper = ((DefaultKeycloakSessionFactory) session.getKeycloakSessionFactory()).getObjectMapper();
+            JsonNode patchNode = switch (patchType) {
+                case JSON_MERGE -> mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(patch, JsonNode.class);
+                case YAML_MERGE -> YAML_MAPPER.readValue(patch, JsonNode.class);
+            };
+            if (patchNode == null || !patchNode.isObject()) {
+                throw new ProblemException(ProblemType.INVALID_PATCH, "Cannot replace client resource with non-object");
+            }
+            final ObjectReader objectReader = mapper.readerForUpdating(current);
+            updated = objectReader.readValue(patchNode);
+        } catch (JsonMappingException e) {
+            if (e.getPath().isEmpty()) {
+                throw new ProblemException(ProblemType.INVALID_PATCH, "Invalid patch");
+            }
+            var invalidField = e.getPath().stream().map(JsonMappingException.Reference::getFieldName).collect(Collectors.joining("."));
+            throw new ProblemException(ProblemType.INVALID_PATCH, "Invalid value for %s".formatted(invalidField));
+        } catch (JsonProcessingException e) {
+            throw new ProblemException(ProblemType.MALFORMED_BODY, "Cannot parse the patch document");
+        } catch (IOException e) {
+            throw new ProblemException(ProblemType.INTERNAL_ERROR, "Unable to read the request body");
+        }
+
+        assertSameClientIds(clientId, updated.getClientId());
+
+        return typeProvider.update(updated);
     }
     
     protected void assertSameClientIds(String pathId, String payloadId) {
@@ -153,23 +143,16 @@ public class DefaultClientApi implements ClientApi {
             return;
         }
         if (!Objects.equals(pathId, payloadId)) {
-            throw new WebApplicationException("Field 'clientId' in payload does not match the provided 'clientId'", Response.Status.BAD_REQUEST);
+            throw ProblemException.invalid("clientId", "Field 'clientId' in payload does not match the provided 'clientId'");
         }
     }
 
     @Override
     public Response deleteClient() {
-        try {
-            if (typeProvider.get(clientId) == null) {
-                throw new NotFoundException("Cannot find the specified client");
-            }
-            typeProvider.delete(clientId); // TODO: not currently using the boolean return
-        } catch (ServiceException e) {
-            throw e.toWebApplicationException();
-        } catch (ForbiddenException e) {
-            // TODO: a common error handler should be considered 
-            throw new jakarta.ws.rs.ForbiddenException();
+        if (typeProvider.get(clientId) == null) {
+            throw clientNotFound();
         }
+        typeProvider.delete(clientId); // TODO: not currently using the boolean return
         return Response.noContent().build();
     }
 }

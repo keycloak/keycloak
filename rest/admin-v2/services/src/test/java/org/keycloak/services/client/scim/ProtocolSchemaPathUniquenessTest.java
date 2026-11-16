@@ -78,6 +78,16 @@ class ProtocolSchemaPathUniquenessTest {
                 "Field paths must be unique across polymorphic client representations; declare shared fields in BaseClientRepresentation instead");
     }
 
+    @Test
+    void toApiFieldNameTranslatesModelFieldNames() {
+        assertEquals("appUrl", OIDCClientModelSchema.INSTANCE.toApiFieldName("baseUrl"));
+        assertEquals("appUrl", SAMLClientModelSchema.INSTANCE.toApiFieldName("baseUrl"));
+        assertEquals("displayName", OIDCClientModelSchema.INSTANCE.toApiFieldName("name"));
+        assertEquals("redirectUris", OIDCClientModelSchema.INSTANCE.toApiFieldName("redirectUris"));
+        assertEquals("unknownField", OIDCClientModelSchema.INSTANCE.toApiFieldName("unknownField"));
+        assertNull(OIDCClientModelSchema.INSTANCE.toApiFieldName(null));
+    }
+
     private static Set<String> getPropertyNames(Class<?> clazz) {
         JavaType javaType = MAPPER.constructType(clazz);
         BeanDescription beanDesc = MAPPER.getSerializationConfig().introspect(javaType);
