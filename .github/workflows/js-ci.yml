@@ -365,6 +365,7 @@ jobs:
       - build-keycloak
       - admin-client
       - ui-shared
+      - ui-shared-pf6
       - account-ui
       - account-ui-e2e
       - admin-ui

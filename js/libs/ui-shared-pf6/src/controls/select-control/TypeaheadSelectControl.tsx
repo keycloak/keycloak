@@ -121,12 +121,14 @@ export const TypeaheadSelectControl = <
           break;
         }
 
+        const optionKey = key(focusedItem);
+
         if (!isTypeaheadMulti) {
           setFilterValue(getValue(focusedItem));
-          field.onChange(key(focusedItem));
+          field.onChange(optionKey);
         } else {
           setFilterValue("");
-          updateValue(key(focusedItem), field);
+          updateValue(optionKey, field);
         }
 
         setOpen(false);
@@ -190,7 +192,17 @@ export const TypeaheadSelectControl = <
           <Select
             {...rest}
             onOpenChange={() => setOpen(false)}
-            selected={field.value}
+            selected={
+              isSelectBasedOptions(combinedOptions)
+                ? combinedOptions
+                    .filter((o) =>
+                      Array.isArray(field.value)
+                        ? field.value.includes(o.key)
+                        : field.value === o.key,
+                    )
+                    .map((o) => o.value)
+                : field.value
+            }
             shouldFocusFirstItemOnOpen={false}
             toggle={(ref) => (
               <MenuToggle
