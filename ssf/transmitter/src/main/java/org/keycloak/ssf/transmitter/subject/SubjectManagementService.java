@@ -196,7 +196,7 @@ public class SubjectManagementService {
             return permissionResult;
         }
 
-        // Receiver-driven path: stamp the SSF §9.3 tombstone so the
+        // Receiver-driven path: stamp the SSF §9.3 tombstone for existing subscriptions so the
         // dispatcher can honor a configured grace window. Admin-driven
         // removes go through removeSubjectByAdmin and skip the stamp.
         return unregisterSubjectForNotification(clientClientId, resolution, true);
@@ -248,7 +248,7 @@ public class SubjectManagementService {
 
     /**
      * Clears the include / exclude marker for the resolved subject and,
-     * when {@code applyTombstone} is true, stamps the SSF §9.3 grace
+     * when {@code applyTombstone} is true and the subject is subscribed, stamps the SSF §9.3 grace
      * tombstone so the dispatcher can keep delivering events for the
      * configured grace window. Tombstone is intentionally skipped on
      * admin-driven removes — operator actions are trusted and take
@@ -259,7 +259,7 @@ public class SubjectManagementService {
     protected SubjectManagementResult unregisterSubjectForNotification(String callerClientId, SubjectResolution resolution, boolean applyTombstone) {
         if (resolution instanceof SubjectResolution.User u) {
             try {
-                if (applyTombstone) {
+                if (applyTombstone && SsfNotifyAttributes.isUserNotified(u.user(), callerClientId)) {
                     SsfNotifyAttributes.stampRemovedAtForUser(u.user(), callerClientId);
                 }
                 SsfNotifyAttributes.clearForUser(u.user(), callerClientId);
@@ -271,7 +271,7 @@ public class SubjectManagementService {
             return SubjectManagementResult.OK;
         }
         if (resolution instanceof SubjectResolution.Organization o) {
-            if (applyTombstone) {
+            if (applyTombstone && SsfNotifyAttributes.isOrganizationNotified(o.organization(), callerClientId)) {
                 SsfNotifyAttributes.stampRemovedAtForOrganization(o.organization(), callerClientId);
             }
             SsfNotifyAttributes.clearForOrganization(o.organization(), callerClientId);
