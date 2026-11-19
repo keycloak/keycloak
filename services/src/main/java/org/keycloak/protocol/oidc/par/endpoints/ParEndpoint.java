@@ -53,6 +53,7 @@ import org.keycloak.protocol.oidc.endpoints.request.AuthzEndpointRequestParser;
 import org.keycloak.protocol.oidc.par.ParResponse;
 import org.keycloak.protocol.oidc.par.clientpolicy.context.PushedAuthorizationRequestContext;
 import org.keycloak.protocol.oidc.par.endpoints.request.ParEndpointRequestParserProcessor;
+import org.keycloak.protocol.oidc.resourceindicators.ResourceIndicators;
 import org.keycloak.protocol.oidc.utils.ContentTypeValidationUtil;
 import org.keycloak.representations.dpop.DPoP;
 import org.keycloak.services.ErrorResponseException;
@@ -177,6 +178,7 @@ public class ParEndpoint extends AbstractParEndpoint {
 
         try {
             checker.checkInvalidRequestMessage();
+            checker.checkValidResource();
             checker.checkOIDCRequest();
             checker.checkOIDCParams();
             checker.checkPKCEParams();
@@ -278,7 +280,7 @@ public class ParEndpoint extends AbstractParEndpoint {
         // Looking the names up (instead of iterating the form) means an alias such as "sta\rte" is never stored
         for (String name : AuthzEndpointRequestParser.KNOWN_REQ_PARAMS) {
             String value = decodedFormParameters == null || IGNORED_PAR_PARAMS.contains(name)
-                    ? null : decodedFormParameters.getFirst(name);
+                    ? null : getRawValue(decodedFormParameters, name);
             if (value != null) {
                 // The raw value is stored, so that the authorization endpoint sanitizes it exactly once, as the PAR
                 // parser did when validating it. Sanitizing here as well would change the value between validation
@@ -321,6 +323,13 @@ public class ParEndpoint extends AbstractParEndpoint {
         }
 
         return params;
+    }
+
+    private static String getRawValue(MultivaluedMap<String, String> decodedFormParameters, String name) {
+        // The resource parameter can be sent multiple times, so all its values are kept, joined as the PAR parser does
+        return OIDCLoginProtocol.RESOURCE_PARAM.equals(name)
+                ? ResourceIndicators.join(decodedFormParameters.get(name))
+                : decodedFormParameters.getFirst(name);
     }
 
 }

@@ -59,7 +59,7 @@ public class ParEndpointRequestParserProcessor {
             ParEndpoint.PAR_INTERNAL_KEYS.forEach(filteredParams::remove);
 
             // PAR responds directly to the caller, so reject oversized parameters instead of silently dropping them
-            AuthzEndpointQueryStringParser parser = new AuthzEndpointQueryStringParser(session, filteredParams, false, true);
+            AuthzEndpointQueryStringParser parser = new AuthzEndpointQueryStringParser(session, filteredParams, false, true, true);
             parser.parseRequest(request);
             formParametersParsed = true;
 
