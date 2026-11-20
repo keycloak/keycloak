@@ -1,0 +1,336 @@
+/*
+ * Copyright 2016 Red Hat, Inc. and/or its affiliates
+ * and other contributors as indicated by the @author tags.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.keycloak.protocol.oidc.endpoints.request;
+
+import java.net.URI;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Set;
+
+import org.keycloak.Config;
+import org.keycloak.OAuth2Constants;
+import org.keycloak.common.Profile;
+import org.keycloak.common.crypto.CryptoIntegration;
+import org.keycloak.common.crypto.CryptoProvider;
+import org.keycloak.http.HttpRequest;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.protocol.oidc.OIDCLoginProtocol;
+import org.keycloak.protocol.oidc.OIDCProviderConfig;
+import org.keycloak.services.ErrorResponseException;
+import org.keycloak.services.resteasy.HttpRequestImpl;
+import org.keycloak.services.resteasy.ResteasyKeycloakSession;
+import org.keycloak.services.resteasy.ResteasyKeycloakSessionFactory;
+import org.keycloak.utils.ScopeUtil;
+
+import org.jboss.resteasy.mock.MockHttpRequest;
+import org.junit.BeforeClass;
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
+
+/**
+ * Unit tests for the parameter size limits of AuthzEndpointRequestParser.
+ */
+public class AuthzEndpointRequestParserSanitizationTest {
+
+    private static KeycloakSession session;
+
+    @BeforeClass
+    public static void setup() {
+        HttpRequest httpRequest = new HttpRequestImpl(
+            MockHttpRequest.create("GET", URI.create("https://keycloak.org/"),
+            URI.create("https://keycloak.org"))
+        );
+
+        Profile.defaults();
+        CryptoIntegration.init(CryptoProvider.class.getClassLoader());
+
+        Config.init(new Config.ConfigProvider() {
+            @Override
+            public String getProvider(String spi) {
+                return null;
+            }
+
+            @Override
+            public String getDefaultProvider(String spi) {
+                return null;
+            }
+
+            @Override
+            public Config.Scope scope(String... scope) {
+                return ScopeUtil.createScope(new HashMap<>());
+            }
+        });
+
+        ResteasyKeycloakSessionFactory sessionFactory = new ResteasyKeycloakSessionFactory();
+        sessionFactory.init();
+        session = new ResteasyKeycloakSession(sessionFactory);
+        session.getContext().setHttpRequest(httpRequest);
+    }
+
+    @Test
+    public void testNormalStringsUnchanged() {
+        TestParser parser = new TestParser(session);
+        parser.params.put(OIDCLoginProtocol.CLIENT_ID_PARAM, "my-client-123");
+        parser.params.put(OIDCLoginProtocol.SCOPE_PARAM, "openid profile email");
+        parser.params.put(OIDCLoginProtocol.STATE_PARAM, "abc123xyz");
+
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        parser.parseRequest(request);
+
+        assertEquals("my-client-123", request.clientId);
+        assertEquals("openid profile email", request.scope);
+        assertEquals("abc123xyz", request.state);
+    }
+
+
+    @Test
+    public void testUiLocalesNotLeakedToAdditionalParams() {
+        TestParser parser = new TestParser(session);
+        parser.params.put(OIDCLoginProtocol.UI_LOCALES_PARAM, "en-US");
+
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        parser.parseRequest(request);
+
+        assertEquals("en-US", request.uiLocales);
+        assertFalse("ui_locales must not leak into additionalReqParams",
+                request.additionalReqParams.containsKey(OIDCLoginProtocol.UI_LOCALES_PARAM));
+    }
+
+    @Test
+    public void testDisplayNotLeakedToAdditionalParams() {
+        TestParser parser = new TestParser(session);
+        parser.params.put(OAuth2Constants.DISPLAY, "page");
+
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        parser.parseRequest(request);
+
+        assertEquals("page", request.display);
+        assertFalse("display must not leak into additionalReqParams",
+                request.additionalReqParams.containsKey(OAuth2Constants.DISPLAY));
+    }
+
+
+    @Test
+    public void testOversizedKnownParamIgnoredByDefault() {
+        TestParser parser = new TestParser(session);
+        parser.params.put(OIDCLoginProtocol.STATE_PARAM, "v".repeat(OIDCProviderConfig.DEFAULT_REQ_PARAMS_DEFAULT_MAX_SIZE + 1));
+
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        parser.parseRequest(request);
+
+        assertNull(request.state);
+    }
+
+    @Test
+    public void testOversizedKnownParamRejectedWhenForcedFailFast() {
+        TestParser parser = new TestParser(session, true);
+        parser.params.put(OIDCLoginProtocol.STATE_PARAM, "v".repeat(OIDCProviderConfig.DEFAULT_REQ_PARAMS_DEFAULT_MAX_SIZE + 1));
+
+        assertThrows(ErrorResponseException.class, () -> parser.parseRequest(new AuthorizationEndpointRequest()));
+    }
+
+    @Test
+    public void testOversizedAdditionalParamRejectedWhenForcedFailFast() {
+        TestParser parser = new TestParser(session, true);
+        parser.params.put("ext", "v".repeat(OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_SIZE + 1));
+
+        assertThrows(ErrorResponseException.class, () -> parser.parseRequest(new AuthorizationEndpointRequest()));
+    }
+
+    @Test
+    public void testOversizedAdditionalParamNameIgnoredByDefault() {
+        TestParser parser = new TestParser(session);
+        parser.params.put("n".repeat(OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_SIZE + 1), "value");
+
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        parser.parseRequest(request);
+
+        assertEquals(0, request.additionalReqParams.size());
+    }
+
+    @Test
+    public void testOversizedAdditionalParamNameRejectedWhenForcedFailFast() {
+        TestParser parser = new TestParser(session, true);
+        parser.params.put("n".repeat(OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_SIZE + 1), "value");
+
+        assertThrows(ErrorResponseException.class, () -> parser.parseRequest(new AuthorizationEndpointRequest()));
+    }
+
+    @Test
+    public void testExemptParamsDoNotConsumeAdditionalParamBudget() {
+        TestParser parser = new TestParser(session, true, Set.of("jti", "iat", "exp", "nbf", "aud"));
+        parser.params.put("jti", "id");
+        parser.params.put("iat", "1");
+        parser.params.put("exp", "2");
+        parser.params.put("nbf", "3");
+        parser.params.put("aud", "audience");
+        for (int i = 0; i < OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER; i++) {
+            parser.params.put("custom_" + i, "v");
+        }
+
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        parser.parseRequest(request);
+
+        assertEquals(5 + OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER, request.additionalReqParams.size());
+    }
+
+    @Test
+    public void testExemptParamsDoNotRaiseNonExemptLimit() {
+        TestParser parser = new TestParser(session, true, Set.of("jti", "iat", "exp", "nbf", "aud"));
+        parser.params.put("jti", "id");
+        parser.params.put("exp", "2");
+        for (int i = 0; i <= OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER; i++) {
+            parser.params.put("custom_" + i, "v");
+        }
+
+        assertThrows(ErrorResponseException.class, () -> parser.parseRequest(new AuthorizationEndpointRequest()));
+    }
+
+    @Test
+    public void testReplacingExistingAdditionalParamsAtLimitIsAllowed() {
+        // e.g. PAR: the form is parsed first, then the signed request object into the same map
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        TestParser form = new TestParser(session, true);
+        TestParser requestObject = new TestParser(session, true);
+        for (int i = 0; i < OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER; i++) {
+            form.params.put("custom_" + i, "form");
+            requestObject.params.put("custom_" + i, "object");
+        }
+
+        form.parseRequest(request);
+        requestObject.parseRequest(request);
+
+        assertEquals(OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER, request.additionalReqParams.size());
+        request.additionalReqParams.values().forEach(v -> assertEquals("object", v));
+    }
+
+    @Test
+    public void testReplacingExistingAdditionalParamAtLimitIsAllowedWhenNotFailFast() {
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        TestParser form = new TestParser(session);
+        TestParser requestObject = new TestParser(session);
+        for (int i = 0; i < OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER; i++) {
+            form.params.put("custom_" + i, "form");
+        }
+        requestObject.params.put("custom_0", "object");
+
+        form.parseRequest(request);
+        requestObject.parseRequest(request);
+
+        assertEquals(OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER, request.additionalReqParams.size());
+        assertEquals("object", request.additionalReqParams.get("custom_0"));
+    }
+
+    @Test
+    public void testNewAdditionalParamAtLimitStillRejectedAfterReplacement() {
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        TestParser form = new TestParser(session, true);
+        TestParser requestObject = new TestParser(session, true);
+        for (int i = 0; i < OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER; i++) {
+            form.params.put("custom_" + i, "form");
+        }
+        requestObject.params.put("custom_0", "object");
+        requestObject.params.put("another", "v");
+
+        form.parseRequest(request);
+
+        assertThrows(ErrorResponseException.class, () -> requestObject.parseRequest(request));
+    }
+
+    @Test
+    public void testNewAdditionalParamAtLimitStillIgnoredWhenNotFailFast() {
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        TestParser form = new TestParser(session);
+        TestParser requestObject = new TestParser(session);
+        for (int i = 0; i < OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER; i++) {
+            form.params.put("custom_" + i, "form");
+        }
+        requestObject.params.put("another", "v");
+
+        form.parseRequest(request);
+        requestObject.parseRequest(request);
+
+        assertEquals(OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER, request.additionalReqParams.size());
+        assertFalse(request.additionalReqParams.containsKey("another"));
+    }
+
+    @Test
+    public void testExemptParamReplacingNonExemptDoesNotConsumeBudget() {
+        Set<String> exempt = Set.of("jti");
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        // form parser has no exemptions, so the form 'jti' is stored as a regular parameter
+        TestParser form = new TestParser(session, true);
+        TestParser requestObject = new TestParser(session, true, exempt);
+        form.params.put("jti", "form");
+        for (int i = 0; i < OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER - 1; i++) {
+            form.params.put("custom_" + i, "form");
+        }
+        requestObject.params.put("jti", "object");
+        requestObject.params.put("extra", "v");
+
+        form.parseRequest(request);
+        requestObject.parseRequest(request);
+
+        // 'jti' is exempt now, so one more non-exempt parameter fits
+        assertEquals("object", request.additionalReqParams.get("jti"));
+        assertEquals("v", request.additionalReqParams.get("extra"));
+        assertEquals(OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER + 1, request.additionalReqParams.size());
+    }
+
+    @Test
+    public void testExemptParamsStoredByEarlierParserAreNotCounted() {
+        Set<String> exempt = Set.of("jti", "exp");
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        TestParser first = new TestParser(session, true, exempt);
+        TestParser second = new TestParser(session, true, exempt);
+        first.params.put("jti", "id");
+        first.params.put("exp", "1");
+        for (int i = 0; i < OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER; i++) {
+            second.params.put("custom_" + i, "v");
+        }
+
+        first.parseRequest(request);
+        second.parseRequest(request);
+
+        assertEquals(2 + OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER, request.additionalReqParams.size());
+    }
+
+    @Test
+    public void testExemptParamStillSizeBounded() {
+        TestParser parser = new TestParser(session, true, Set.of("jti"));
+        parser.params.put("jti", "v".repeat(OIDCProviderConfig.DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_SIZE + 1));
+
+        assertThrows(ErrorResponseException.class, () -> parser.parseRequest(new AuthorizationEndpointRequest()));
+    }
+
+    @Test
+    public void testAdditionalParamOrderIsPreserved() {
+        TestParser parser = new TestParser(session);
+        List<String> names = List.of("zeta", "alpha", "mid", "beta", "omega");
+        names.forEach(n -> parser.params.put(n, "v"));
+
+        AuthorizationEndpointRequest request = new AuthorizationEndpointRequest();
+        parser.parseRequest(request);
+
+        assertEquals(names, List.copyOf(request.additionalReqParams.keySet()));
+    }
+}
