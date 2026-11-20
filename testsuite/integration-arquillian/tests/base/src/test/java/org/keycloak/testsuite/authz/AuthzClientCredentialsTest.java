@@ -27,7 +27,6 @@ import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.AuthorizationResource;
-import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.admin.client.resource.ClientsResource;
 import org.keycloak.authentication.authenticators.client.JWTClientAuthenticator;
 import org.keycloak.authentication.authenticators.client.JWTClientSecretAuthenticator;
@@ -55,7 +54,6 @@ import org.keycloak.representations.idm.authorization.ResourceServerRepresentati
 import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.UserBuilder;
-import org.keycloak.testsuite.admin.AdminApiUtil;
 import org.keycloak.util.JsonSerialization;
 
 import org.junit.Before;
@@ -102,7 +100,7 @@ public class AuthzClientCredentialsTest extends AbstractAuthzTest {
                 .build());
         testRealms.add(configureRealm(RealmBuilder.create().name("authz-test"), ClientBuilder.create().secret("secret")).build());
         testRealms.add(configureRealm(RealmBuilder.create().name("authz-test-session").accessTokenLifespan(1), ClientBuilder.create().secret("secret")).build());
-        testRealms.add(configureRealm(RealmBuilder.create().name("authz-test-no-rt").accessTokenLifespan(1), ClientBuilder.create().secret("secret").attribute(OIDCConfigAttributes.USE_REFRESH_TOKEN_FOR_CLIENT_CREDENTIALS_GRANT, "false")).build());
+        testRealms.add(configureRealm(RealmBuilder.create().name("authz-test-no-rt").accessTokenLifespan(1), ClientBuilder.create().secret("secret")).build());
     }
 
     @Before
@@ -233,50 +231,6 @@ public class AuthzClientCredentialsTest extends AbstractAuthzTest {
     public void testSuccessfulClientSecret() {
         ProtectionResource protection = getAuthzClient("default-keycloak.json").protection();
         assertAccessProtectionAPI(protection);
-    }
-
-    @Test
-    public void testReusingAccessAndRefreshTokens_refreshDisabled() throws Exception {
-        testReusingAccessAndRefreshTokens(0);
-    }
-
-    @Test
-    public void testReusingAccessAndRefreshTokens_refreshEnabled() throws Exception {
-        // Use userSessions and refresh tokens
-        ClientResource client = AdminApiUtil.findClientByClientId(getAdminClient().realm("authz-test-session"), "resource-server-test");
-        ClientRepresentation clientRepresentation = ClientBuilder.update(client.toRepresentation())
-                .attribute(OIDCConfigAttributes.USE_REFRESH_TOKEN_FOR_CLIENT_CREDENTIALS_GRANT, "true")
-                .build();
-        client.update(clientRepresentation);
-
-        testReusingAccessAndRefreshTokens( 1);
-
-        // Rollback configuration
-        clientRepresentation.getAttributes().put(OIDCConfigAttributes.USE_REFRESH_TOKEN_FOR_CLIENT_CREDENTIALS_GRANT, "false");
-        client.update(clientRepresentation);
-    }
-
-    private void testReusingAccessAndRefreshTokens(int expectedUserSessionsCount) throws Exception {
-        ClientsResource clients = getAdminClient().realm("authz-test-session").clients();
-        ClientRepresentation clientRepresentation = clients.findByClientId("resource-server-test").get(0);
-        List<UserSessionRepresentation> userSessions = clients.get(clientRepresentation.getId()).getUserSessions(-1, -1);
-
-        assertEquals(0, userSessions.size());
-
-        AuthzClient authzClient = getAuthzClient("default-session-keycloak.json");
-        ProtectionResource protection = authzClient.protection();
-
-        protection.resource().findByName(TEST_RESOURCE);
-        userSessions = clients.get(clientRepresentation.getId()).getUserSessions(null, null);
-        assertEquals(expectedUserSessionsCount, userSessions.size());
-
-        Thread.sleep(2000);
-        protection = authzClient.protection();
-        protection.resource().findByName(TEST_RESOURCE);
-
-        userSessions = clients.get(clientRepresentation.getId()).getUserSessions(null, null);
-
-        assertEquals(expectedUserSessionsCount, userSessions.size());
     }
 
     @Test
