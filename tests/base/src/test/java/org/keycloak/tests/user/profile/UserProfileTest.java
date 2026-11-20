@@ -451,13 +451,13 @@ public class UserProfileTest extends AbstractUserProfileTest {
             UserProfileProvider provider = session.getProvider(UserProfileProvider.class);
             List<ValidationError> errors = new ArrayList<>();
             attributes.put(UserModel.USERNAME, "diego");
-            attributes.put(UserModel.EMAIL, "diegø@foo.com");
+            attributes.put(UserModel.EMAIL, "diegø@foø.com");
             UserProfile profile = provider.create(UserProfileContext.UPDATE_PROFILE, attributes);
             if (success) {
                 assertTrue(profile.getAttributes().validate(UserModel.EMAIL, errors::add));
             } else {
                 assertFalse(profile.getAttributes().validate(UserModel.EMAIL, errors::add));
-                assertTrue(containsErrorMessage(errors, EmailValidator.MESSAGE_NON_ASCII_LOCAL_PART_EMAIL));
+                assertTrue(containsErrorMessage(errors, EmailValidator.MESSAGE_NON_ASCII_EMAIL));
             }
         } finally {
             realm.setSmtpConfig(originalSmtpConfig);
