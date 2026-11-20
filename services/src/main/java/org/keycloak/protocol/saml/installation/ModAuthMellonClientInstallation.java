@@ -19,6 +19,8 @@ package org.keycloak.protocol.saml.installation;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.StringReader;
+import java.io.StringWriter;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.MatchResult;
@@ -26,6 +28,13 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+
+import javax.xml.crypto.dsig.XMLSignature;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
 
 import jakarta.ws.rs.core.Response;
 
@@ -39,12 +48,24 @@ import org.keycloak.protocol.ClientInstallationProvider;
 import org.keycloak.protocol.saml.SamlClient;
 import org.keycloak.protocol.saml.SamlProtocol;
 import org.keycloak.protocol.saml.SamlService;
+import org.keycloak.saml.common.util.DocumentUtil;
+import org.keycloak.saml.common.util.TransformerUtil;
+
+import org.jboss.logging.Logger;
+import org.w3c.dom.Document;
+import org.xml.sax.ErrorHandler;
+import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
+import org.xml.sax.SAXParseException;
 
 /**
  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
  * @version $Revision: 1 $
  */
 public class ModAuthMellonClientInstallation implements ClientInstallationProvider {
+
+    private static final Logger logger = Logger.getLogger(ModAuthMellonClientInstallation.class);
+
     @Override
     public Response generateInstallation(KeycloakSession session, RealmModel realm, ClientModel client, URI serverBaseUri, boolean includeSecrets) {
         SamlClient samlClient = new SamlClient(client);
@@ -57,10 +78,10 @@ public class ModAuthMellonClientInstallation implements ClientInstallationProvid
                 .replace(' ', '_');
         try {
             zip.putNextEntry(new ZipEntry(clientDirName + "/idp-metadata.xml"));
-            zip.write(idpDescriptor.getBytes());
+            zip.write(prettyPrintXml(idpDescriptor).getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
             zip.putNextEntry(new ZipEntry(clientDirName + "/sp-metadata.xml"));
-            zip.write(spDescriptor.getBytes());
+            zip.write(prettyPrintXml(spDescriptor).getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
             if (samlClient.requiresClientSignature()) {
                 if (samlClient.getClientSigningCertificate() != null) {
@@ -134,6 +155,50 @@ public class ModAuthMellonClientInstallation implements ClientInstallationProvid
     @Override
     public String getId() {
         return "mod-auth-mellon";
+    }
+
+    private static final ErrorHandler THROWING_ERROR_HANDLER = new ErrorHandler() {
+        @Override
+        public void warning(SAXParseException e) {
+        }
+
+        @Override
+        public void error(SAXParseException e) throws SAXException {
+            throw e;
+        }
+
+        @Override
+        public void fatalError(SAXParseException e) throws SAXException {
+            throw e;
+        }
+    };
+
+    /**
+     * Indents the given XML so the files in the zip are readable. Signed documents are returned as-is, since adding
+     * whitespace would break the signature. If the XML can't be parsed, it is returned unchanged as well.
+     */
+    static String prettyPrintXml(String xml) {
+        if (xml == null || xml.isBlank()) {
+            return xml;
+        }
+        try {
+            // The builder's default error handler prints parse errors to stderr, so throw instead and let the
+            // catch below log them at debug level.
+            DocumentBuilder builder = DocumentUtil.getDocumentBuilder();
+            builder.setErrorHandler(THROWING_ERROR_HANDLER);
+            Document document = builder.parse(new InputSource(new StringReader(xml)));
+            if (document.getElementsByTagNameNS(XMLSignature.XMLNS, "Signature").getLength() > 0) {
+                return xml;
+            }
+            Transformer transformer = TransformerUtil.getTransformer();
+            transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+            StringWriter out = new StringWriter();
+            transformer.transform(new DOMSource(document), new StreamResult(out));
+            return out.toString();
+        } catch (Exception e) {
+            logger.debug("Could not format XML for mod_auth_mellon installation, using it unformatted", e);
+            return xml;
+        }
     }
 
     private static byte[] createClientSigningCertificateRfc7468Representation(String clientSigningCertificate) {
