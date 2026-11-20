@@ -3,3 +3,52 @@
 == Mitigating security threats
 
 Security vulnerabilities exist in any authentication server. See the Internet Engineering Task Force's (IETF) https://datatracker.ietf.org/doc/html/rfc6819[OAuth 2.0 Threat Model] and the https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics[OAuth 2.0 Security Best Current Practice] for more information.
+
+[[_threat_request_data_storage]]
+=== Limiting the data stored by requests
+
+Some endpoints store data on the server for a limited time for each request they receive. An attacker can send many requests to these endpoints to consume memory or storage. Endpoints that can be called without authentication are of the greatest concern.
+
+{project_name} does not provide rate limiting. It limits only the size of the data stored for each single HTTP request, through the request parameter limits of the `login-protocol` provider. Limiting the number of requests, and therefore the number of stored entries, is out of scope for {project_name}. To limit the number of requests, use a web application firewall (WAF), a reverse proxy, or a load balancer in front of {project_name}, and apply rate limits to the following paths, whether or not they require authentication. In the paths, `{realm}` is the realm name.
+
+==== Endpoints that can be called without user authentication
+
+The following endpoints do not require an authenticated user. The PAR and device authorization endpoints require client authentication, but a public client is identified only by its `client_id`, so for public clients they are effectively unauthenticated. The CIBA endpoint requires a confidential client, so a caller needs valid client credentials, but it does not require an authenticated user.
+
+[cols="3,2,3",options="header"]
+|===
+|Path |Stored data |Lifetime
+
+|`POST /realms/{realm}/protocol/openid-connect/ext/par/request`
+|Pushed authorization request parameters
+|`parRequestUriLifespan` plus the authentication session lifespan
+
+|`POST /realms/{realm}/protocol/openid-connect/auth/device`
+|Device code and user code entries, including the request parameters
+|`oauth2DeviceCodeLifespan`
+
+|`POST /realms/{realm}/protocol/openid-connect/ext/ciba/auth`
+|Authentication request entries, including the request parameters
+|Expiration time of the realm CIBA policy, plus the polling interval and 10 seconds
+
+|`GET and POST /realms/{realm}/protocol/openid-connect/auth`
+|Authentication session that holds the request parameters
+|Authentication session lifespan
+|===
+
+The size of the data for each request is limited for the PAR, device authorization, CIBA and authorization endpoints by the request parameter limits described in the following list. For the number of requests, use the rate limits described earlier.
+
+The following settings reduce the amount of data that can be stored by these endpoints:
+
+`add-req-params-max-number`::
+The maximum number of additional, non-standard request parameters that are stored for a request. This option applies to the authorization, PAR, and device authorization endpoints. The CIBA endpoint uses a fixed limit of 5 additional parameters. The default is 5. If your clients do not use custom parameters, set this option to `0`. Use the `add-req-params-max-size` option to limit the size of each additional parameter. For standard parameters, use the `req-params-default-max-size` option or the `req-params-max-size--<parameter>` option. For more details, see the `login-protocol` provider configuration in the link:{allproviderconfigguide_link}[{allproviderconfigguide_name}].
+
+`add-req-params-max-overall-size`::
+The maximum combined size of the names and values of the parameters that are stored for a request. The PAR endpoint applies this limit to all the parameters that it stores. The authorization and device authorization endpoints apply it to the additional parameters only. This limit is disabled by default (`Integer.MAX_VALUE`), so without it the size of a stored request is limited only by the limits of the individual parameters. Set it to a value that fits your largest legitimate request. It does not apply to the CIBA endpoint. This option limits the size of a single entry, not the number of entries.
+
+`parRequestUriLifespan`::
+The lifetime in seconds of the `request_uri` returned by the PAR endpoint. Unconsumed requests remain in the single-use object store for this lifespan plus the realm's authentication session lifespan. The default request URI lifespan is 60 seconds. A shorter request URI lifespan reduces only the first part of the storage lifetime. You can change this value per realm in the *Lifetime of the Request URI for Pushed Authorization Request* setting of the realm *Tokens* tab in the Admin Console.
+
+`oauth2DeviceCodeLifespan`::
+The lifetime in seconds of the device code and user code issued by the device authorization endpoint. Stored entries are removed after this time. The default is 600 seconds. A shorter lifespan reduces the number of entries stored at the same time. You can change this value per realm in the *OAuth 2.0 Device Code Lifespan* setting of the realm *Tokens* tab in the Admin Console.
+

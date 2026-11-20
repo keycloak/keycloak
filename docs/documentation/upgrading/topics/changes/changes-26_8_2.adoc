@@ -293,3 +293,5 @@ SAML protocol version 1.1 has never been supported by {project_name}. However, p
 WARNING: If you are using obsolete SAML 1.1 protocol you should stop using it as soon as possible.
 
 For information see the `login-protocol` provider configuration in the link:{allproviderconfigguide_link}[{allproviderconfigguide_name}].
+
+include::changes-next-cve-2026-112206.adoc[leveloffset=1]

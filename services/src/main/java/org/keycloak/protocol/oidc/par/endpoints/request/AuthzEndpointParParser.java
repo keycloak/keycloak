@@ -48,6 +48,13 @@ public class AuthzEndpointParParser extends AuthzEndpointRequestParser {
 
     private final KeycloakSession session;
     private final ClientModel client;
+
+    /**
+     * The request parameters stored by the PAR endpoint. The internal metadata
+     * ({@link ParEndpoint#PAR_INTERNAL_KEYS}) is removed from this map in the constructor, so that
+     * {@link #getParameter(String)}, {@link #getIntParameter(String)} and {@link #keySet()} all see the same
+     * request parameters and never the metadata.
+     */
     private final Map<String, String> requestParams;
 
     public AuthzEndpointParParser(KeycloakSession session, ClientModel client, String requestUri) {
@@ -59,23 +66,26 @@ public class AuthzEndpointParParser extends AuthzEndpointRequestParser {
             throw new RuntimeException("PAR not found, not issued or used multiple times.");
         }
 
-        // Verify that the PAR was issued for the same client that is now using it at the authorization endpoint. It is removed as it is internal parameter
-        retrievedRequest = new HashMap<>(retrievedRequest);
-        String parClientId = retrievedRequest.remove(PAR_CLIENT_ID);
+        // Work on a copy and take the internal metadata out of it, what is left are the request parameters
+        Map<String, String> params = new HashMap<>(retrievedRequest);
+        String parClientId = params.remove(PAR_CLIENT_ID);
+        String parCreatedTime = params.remove(PAR_CREATED_TIME);
+        String dpopJkt = params.remove(PAR_DPOP_PROOF_JKT);
+
+        // Verify that the PAR was issued for the same client that is now using it at the authorization endpoint
         if (parClientId != null && !parClientId.equals(client.getClientId())) {
             throw new RuntimeException("PAR was issued for a different client.");
         }
 
         RealmModel realm = session.getContext().getRealm();
         int expiresIn = realm.getParPolicy().getRequestUriLifespan();
-        long created = Long.parseLong(retrievedRequest.get(PAR_CREATED_TIME));
-        if (Time.currentTimeMillis() - created < (expiresIn * 1000L)) {
-            requestParams = retrievedRequest;
-        } else {
+        long created = Long.parseLong(parCreatedTime);
+        if (Time.currentTimeMillis() - created >= (expiresIn * 1000L)) {
             throw new RuntimeException("PAR expired.");
         }
+        requestParams = params;
+
         // If DPoP Proof existed with PAR request, its public key needs to be matched with the one with Token Request afterward
-        String dpopJkt = retrievedRequest.get(PAR_DPOP_PROOF_JKT);
         if (dpopJkt != null) {
             session.setAttribute(PAR_DPOP_PROOF_JKT, dpopJkt);
         }
@@ -109,7 +119,7 @@ public class AuthzEndpointParParser extends AuthzEndpointRequestParser {
     protected Set<String> keySet() {
         return requestParams.keySet();
     }
-    
+
     public static Map<String, String> getRequestObject(KeycloakSession session, String requestUri) {
         String key = getRequestObjectKey(requestUri);
         SingleUseObjectProvider singleUseStore = session.singleUseObjects();
