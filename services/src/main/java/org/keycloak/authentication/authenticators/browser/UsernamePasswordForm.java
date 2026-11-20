@@ -89,7 +89,9 @@ public class UsernamePasswordForm extends AbstractUsernameFormAuthenticator impl
         MultivaluedMap<String, String> formData = new MultivaluedHashMap<>();
         String loginHint = context.getAuthenticationSession().getClientNote(OIDCLoginProtocol.LOGIN_HINT_PARAM);
 
-        clearUserIfComingFromResetPassword(context);
+        if (resetUserIfComingFromResetPassword(context)) {
+            return;
+        }
         String rememberMeUsername = AuthenticationManager.getRememberMeUsername(context.getSession());
 
         if (context.getUser() != null) {
@@ -122,11 +124,16 @@ public class UsernamePasswordForm extends AbstractUsernameFormAuthenticator impl
         context.challenge(challengeResponse);
     }
 
-    private void clearUserIfComingFromResetPassword(AuthenticationFlowContext context) {
+    private boolean resetUserIfComingFromResetPassword(AuthenticationFlowContext context) {
         if ("true".equals(context.getAuthenticationSession().getAuthNote(RESET_CREDENTIAL_USER_CHOSEN))) {
-            context.clearUser();
-            context.getAuthenticationSession().removeAuthNote(RESET_CREDENTIAL_USER_CHOSEN);
+            resetFlow(context);
+            return true;
         }
+        return false;
+    }
+
+    protected void resetFlow(AuthenticationFlowContext context) {
+        context.resetFlow();
     }
 
     @Override

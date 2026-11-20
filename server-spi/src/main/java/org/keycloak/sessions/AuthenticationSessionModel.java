@@ -69,9 +69,16 @@ public interface AuthenticationSessionModel extends CommonClientSessionModel {
 
     /**
      * Sets authenticated user that is associated to the authentication session.
-     * @param user {@code UserModel} If {@code null} then {@code null} will be set to the authenticated user.
+     * The selected identity cannot change until {@link #resetAuthentication()} is called.
+     * @param user the user to select, or {@code null} if no user has been selected yet.
+     * @throws IllegalStateException if an attempt is made to change or clear the selected identity.
      */
     void setAuthenticatedUser(UserModel user);
+
+    /**
+     * Clears the selected user and all authentication progress, preserving client notes.
+     */
+    void resetAuthentication();
 
     /**
      * Returns required actions (aliases) that are attached to this client session.
