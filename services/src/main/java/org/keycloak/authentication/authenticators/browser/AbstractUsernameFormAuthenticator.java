@@ -23,6 +23,7 @@ import jakarta.ws.rs.core.Response;
 import org.keycloak.authentication.AbstractFormAuthenticator;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationFlowError;
+import org.keycloak.authentication.AuthenticationFlowException;
 import org.keycloak.authentication.authenticators.util.AuthenticatorUtils;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
@@ -60,7 +61,7 @@ public abstract class AbstractUsernameFormAuthenticator extends AbstractFormAuth
     public static final String USERNAME_HIDDEN = "USERNAME_HIDDEN";
     public static final String SESSION_INVALID = "SESSION_INVALID";
 
-    // Flag is true if user was already set in the authContext before this authenticator was triggered. In this case we skip clearing of the user after unsuccessful password authentication
+    // Flag is true if user was already set in the authContext before this authenticator was triggered. In this case the username cannot be edited.
     public static final String USER_SET_BEFORE_USERNAME_PASSWORD_AUTH = "USER_SET_BEFORE_USERNAME_PASSWORD_AUTH";
 
     @Override
@@ -157,7 +158,6 @@ public abstract class AbstractUsernameFormAuthenticator extends AbstractFormAuth
             return user;
         } else {
             // Normal login. In this case this authenticator is supposed to establish identity of the user from the provided username
-            context.clearUser();
             return getUserFromForm(context, inputData);
         }
     }
@@ -192,6 +192,11 @@ public abstract class AbstractUsernameFormAuthenticator extends AbstractFormAuth
             return user;
         }
 
+        UserModel selectedUser = context.getUser();
+        boolean conflictingUser = user != null && selectedUser != null && !selectedUser.getId().equals(user.getId());
+        if (conflictingUser) {
+            throw new AuthenticationFlowException(AuthenticationFlowError.USER_CONFLICT);
+        }
         testInvalidUser(context, user);
         return user;
     }
@@ -243,9 +248,6 @@ public abstract class AbstractUsernameFormAuthenticator extends AbstractFormAuth
             context.failureChallenge(AuthenticationFlowError.INVALID_CREDENTIALS, challengeResponse);
         }
 
-        if (clearUser) {
-            context.clearUser();
-        }
         return false;
     }
 
