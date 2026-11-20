@@ -157,6 +157,11 @@ public abstract class AbstractUserProfileTest {
             }
 
             @Override
+            public void resetAuthentication() {
+
+            }
+
+            @Override
             public Set<String> getRequiredActions() {
                 return null;
             }

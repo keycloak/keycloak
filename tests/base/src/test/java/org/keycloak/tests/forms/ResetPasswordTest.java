@@ -41,6 +41,8 @@ import org.keycloak.tests.utils.MailUtils;
 import org.keycloak.testsuite.util.MailServerConfiguration;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -208,6 +210,22 @@ public class ResetPasswordTest {
             .userId(user.getId());
 
         assertTrue(driver.page().getPageSource().contains("Happy days"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {USER_LOGIN, "unknown-user"})
+    public void resetPasswordForDisabledOrUnknownUserDoesNotSendEmail(String username) {
+        consumerRealm.updateUserWithCleanup(USER_LOGIN, user -> user.enabled(false));
+        int receivedMessages = mailServer.getReceivedMessages().length;
+        oauth.openLoginForm();
+        loginPage.resetPassword();
+        resetPasswordPage.assertCurrent();
+        resetPasswordPage.changePassword(username);
+
+        loginPage.assertCurrent();
+        assertEquals("You should receive an email shortly with further instructions.", loginPage.getSuccessMessage());
+        assertEquals(receivedMessages, mailServer.getReceivedMessages().length);
+        assertTrue(loginPage.isUsernameInputPresent());
     }
 
     @Test
