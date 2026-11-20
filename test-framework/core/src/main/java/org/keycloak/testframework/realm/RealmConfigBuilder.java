@@ -1,5 +1,6 @@
 package org.keycloak.testframework.realm;
 
+import org.keycloak.email.EmailSenderProvider;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
@@ -192,6 +193,7 @@ public class RealmConfigBuilder {
         config.put("host", host);
         config.put("port", Integer.toString(port));
         config.put("from", from);
+        config.put(EmailSenderProvider.CONFIG_ALLOW_UTF8, Boolean.TRUE.toString());
         rep.setSmtpServer(config);
         return this;
     }

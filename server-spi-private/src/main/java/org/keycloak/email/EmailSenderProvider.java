@@ -36,6 +36,11 @@ public interface EmailSenderProvider extends Provider {
         send(config, user.getEmail(), subject, textBody, htmlBody);
     }
 
+    @Deprecated(forRemoval = true, since = "26.8")
+    default boolean isAllowLegacyIdnConversion() {
+        return false;
+    }
+
     void send(Map<String, String> config, String address, String subject, String textBody, String htmlBody) throws EmailException;
 
     /**
