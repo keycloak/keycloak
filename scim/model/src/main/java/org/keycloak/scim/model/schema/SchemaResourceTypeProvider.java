@@ -14,6 +14,7 @@ import org.keycloak.scim.model.config.ServiceProviderConfigResourceTypeProvider;
 import org.keycloak.scim.model.resourcetype.ResourceTypeProviderFactory;
 import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.scim.resource.Scim;
+import org.keycloak.scim.resource.ScimOrganizationContext;
 import org.keycloak.scim.resource.schema.ModelSchema;
 import org.keycloak.scim.resource.schema.Schema;
 import org.keycloak.scim.resource.schema.Schema.Attribute;
@@ -46,7 +47,8 @@ public class SchemaResourceTypeProvider implements ScimResourceTypeProvider<Sche
     private void initializeSchemas() {
         Stream<ProviderFactory> schemas = session.getKeycloakSessionFactory().getProviderFactoriesStream(ScimResourceTypeProvider.class);
 
-        schemas.filter(providerFactory -> !(providerFactory instanceof SchemaResourceTypeProviderFactory
+        schemas.filter(providerFactory -> ScimOrganizationContext.isAvailable(session, providerFactory.getId()))
+                .filter(providerFactory -> !(providerFactory instanceof SchemaResourceTypeProviderFactory
                         || providerFactory instanceof ResourceTypeProviderFactory
                         || providerFactory instanceof ServiceProviderConfigResourceTypeProvider)
                 ).flatMap((Function<ProviderFactory, Stream<ModelSchema>>) factory -> {

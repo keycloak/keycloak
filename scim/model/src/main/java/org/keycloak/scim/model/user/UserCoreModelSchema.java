@@ -21,6 +21,7 @@ import org.keycloak.models.UserModel;
 import org.keycloak.models.utils.RoleUtils;
 import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.scim.resource.Scim;
+import org.keycloak.scim.resource.ScimOrganizationContext;
 import org.keycloak.scim.resource.schema.attribute.Attribute;
 import org.keycloak.scim.resource.spi.MembershipChange;
 import org.keycloak.scim.resource.user.Email;
@@ -169,7 +170,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                 .withModelSetter((TriConsumer<UserModel, String, Set<GroupMembership>>) (model, name, values) -> {
                     KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
                     RealmModel realm = session.getContext().getRealm();
-                    checkUserMembershipPermission(session.getContext().getPermissions(), model);
+                    checkUserMembershipPermission(ScimOrganizationContext.getPermissions(session), model);
                     List<GroupModel> remove = new ArrayList<>();
 
                     for (GroupUtils.GroupMembership membership : GroupUtils.getAllMemberships(session, model.getGroupsStream().toList())) {
@@ -188,7 +189,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                             throw new ModelValidationException("Group with id " + membership.getValue() + " not found");
                         }
 
-                        checkGroupMembershipPermission(session.getContext().getPermissions(), group);
+                        checkGroupMembershipPermission(ScimOrganizationContext.getPermissions(session), group);
                         if (!RoleUtils.isDirectMember(model.getGroupsStream(), group)) {
                             model.joinGroup(group);
                             membershipChanges.add(new MembershipChange(group, model, true));
@@ -196,7 +197,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                     }
 
                     for (GroupModel group : remove) {
-                        checkGroupMembershipPermission(session.getContext().getPermissions(), group);
+                        checkGroupMembershipPermission(ScimOrganizationContext.getPermissions(session), group);
                         if (RoleUtils.isDirectMember(model.getGroupsStream(), group)) {
                             model.leaveGroup(group);
                             membershipChanges.add(new MembershipChange(group, model, false));
@@ -218,7 +219,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                 .withModelRemover((TriConsumer<UserModel, String, Set<GroupMembership>>) (model, name, values) -> {
                     KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
                     RealmModel realm = session.getContext().getRealm();
-                    checkUserMembershipPermission(session.getContext().getPermissions(), model);
+                    checkUserMembershipPermission(ScimOrganizationContext.getPermissions(session), model);
 
                     for (GroupMembership membership : values) {
                         if (isBlank(membership.getValue())) {
@@ -230,7 +231,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                             throw new ModelValidationException("Group with id " + membership.getValue() + " not found");
                         }
 
-                        checkGroupMembershipPermission(session.getContext().getPermissions(), group);
+                        checkGroupMembershipPermission(ScimOrganizationContext.getPermissions(session), group);
                         if (RoleUtils.isDirectMember(model.getGroupsStream(), group)) {
                             model.leaveGroup(group);
                             membershipChanges.add(new MembershipChange(group, model, false));
@@ -240,7 +241,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                 .withModelAdder((TriConsumer<UserModel, String, Set<GroupMembership>>) (model, name, values) -> {
                     KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
                     RealmModel realm = session.getContext().getRealm();
-                    checkUserMembershipPermission(session.getContext().getPermissions(), model);
+                    checkUserMembershipPermission(ScimOrganizationContext.getPermissions(session), model);
 
                     for (GroupMembership membership : values) {
                         if (isBlank(membership.getValue())) {
@@ -252,7 +253,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                             throw new ModelValidationException("Group with id " + membership.getValue() + " not found");
                         }
 
-                        checkGroupMembershipPermission(session.getContext().getPermissions(), group);
+                        checkGroupMembershipPermission(ScimOrganizationContext.getPermissions(session), group);
                         if (!RoleUtils.isDirectMember(model.getGroupsStream(), group)) {
                             model.joinGroup(group);
                             membershipChanges.add(new MembershipChange(group, model, true));
