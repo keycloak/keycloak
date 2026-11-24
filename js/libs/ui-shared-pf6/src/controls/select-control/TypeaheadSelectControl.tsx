@@ -151,10 +151,14 @@ export const TypeaheadSelectControl = <
       case "ArrowDown": {
         event.preventDefault();
 
+        if (filteredOptions.length === 0) {
+          break;
+        }
+
         let indexToFocus = 0;
 
         if (event.key === "ArrowUp") {
-          if (focusedItemIndex === 0) {
+          if (focusedItemIndex <= 0) {
             indexToFocus = filteredOptions.length - 1;
           } else {
             indexToFocus = focusedItemIndex - 1;
@@ -162,7 +166,7 @@ export const TypeaheadSelectControl = <
         }
 
         if (event.key === "ArrowDown") {
-          if (focusedItemIndex === filteredOptions.length - 1) {
+          if (focusedItemIndex >= filteredOptions.length - 1) {
             indexToFocus = 0;
           } else {
             indexToFocus = focusedItemIndex + 1;
