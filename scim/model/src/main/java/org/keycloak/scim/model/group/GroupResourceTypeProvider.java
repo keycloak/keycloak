@@ -40,6 +40,7 @@ import org.keycloak.scim.filter.ScimFilterParser;
 import org.keycloak.scim.model.filter.ScimAttributeJpaExpressionResolver;
 import org.keycloak.scim.model.filter.ScimJPAPredicateEvaluator;
 import org.keycloak.scim.protocol.ForbiddenException;
+import org.keycloak.scim.resource.ScimOrganizationContext;
 import org.keycloak.scim.resource.group.Group;
 import org.keycloak.scim.resource.schema.attribute.Attribute;
 import org.keycloak.scim.resource.spi.AbstractScimResourceTypeProvider;
@@ -81,7 +82,7 @@ public class GroupResourceTypeProvider extends AbstractScimResourceTypeProvider<
 
     @Override
     protected Group createResourceTypeInstance(GroupModel model, List<String> attributes, List<String> excludedAttributes) {
-        if (session.getContext().getPermissions().isAdminGroup(model)) {
+        if (ScimOrganizationContext.getPermissions(session).isAdminGroup(model)) {
             Group group = new Group();
 
             group.addSchema(getSchema());
@@ -182,7 +183,7 @@ public class GroupResourceTypeProvider extends AbstractScimResourceTypeProvider<
     @Override
     public boolean onDelete(GroupModel model) {
         RealmModel realm = session.getContext().getRealm();
-        Permissions permissions = session.getContext().getPermissions();
+        Permissions permissions = ScimOrganizationContext.getPermissions(session);
         rejectIfAdminDescendant(model, permissions);
         return session.groups().removeGroup(realm, model);
     }
@@ -209,7 +210,7 @@ public class GroupResourceTypeProvider extends AbstractScimResourceTypeProvider<
         List<Predicate> predicates = new ArrayList<>();
 
         RealmModel realm = session.getContext().getRealm();
-        Permissions permissions = session.getContext().getPermissions();
+        Permissions permissions = ScimOrganizationContext.getPermissions(session);
 
         // When FGAP is enabled, only the eq operator is supported for members.value filters. The callback
         // verifies that the caller has VIEW permission on the specific user being matched. Other operators
@@ -258,6 +259,6 @@ public class GroupResourceTypeProvider extends AbstractScimResourceTypeProvider<
 
     @Override
     protected boolean isManageable(GroupModel model) {
-        return !session.getContext().getPermissions().isAdminGroup(model);
+        return !ScimOrganizationContext.getPermissions(session).isAdminGroup(model);
     }
 }

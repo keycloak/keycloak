@@ -5,6 +5,7 @@ import java.io.IOException;
 
 import jakarta.ws.rs.core.Response.Status;
 
+import org.keycloak.common.util.Encode;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpRequest;
 import org.keycloak.http.simple.SimpleHttpResponse;
@@ -42,11 +43,16 @@ public final class ScimClient implements AutoCloseable {
     private static final String APPLICATION_SCIM_JSON = "application/scim+json";
 
     private final SimpleHttp http;
+    private String realmUrl;
     private String baseUrl;
     private AuthorizationMethod authorizationMethod;
 
     private ScimClient(HttpClient http) {
-        this.http = SimpleHttp.create(http);
+        this(SimpleHttp.create(http));
+    }
+
+    private ScimClient(SimpleHttp http) {
+        this.http = http;
     }
 
     public static Builder create(HttpClient httpClient) {
@@ -71,6 +77,22 @@ public final class ScimClient implements AutoCloseable {
 
     public ScimSchemasClient schemas() {
         return new ScimSchemasClient(this);
+    }
+
+    /**
+     * Returns a client for the SCIM endpoint of the organization with the given alias, authorized like this client.
+     *
+     * @param alias the alias of the organization
+     * @return the client for the organization endpoint
+     */
+    public ScimClient organization(String alias) {
+        ScimClient client = new ScimClient(http);
+
+        client.realmUrl = realmUrl;
+        client.setBaseUrl(realmUrl + "/scim/organizations/" + Encode.encodePathSegmentAsIs(alias) + "/v2/");
+        client.setAuthorizationMethod(authorizationMethod);
+
+        return client;
     }
 
     /**
@@ -199,6 +221,7 @@ public final class ScimClient implements AutoCloseable {
          * @return this builder for chaining
          */
         public Builder withBaseUrl(String baseUrl) {
+            client.realmUrl = baseUrl;
             client.setBaseUrl(baseUrl + DEFAULT_API_PATH);
             return this;
         }
