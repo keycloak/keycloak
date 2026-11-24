@@ -571,6 +571,14 @@ Previously, this option was required only in the Admin Console, while existing c
 
 If you have not yet configured the Certificate Authority subject DN in your X509 authenticators, update them with the correct CA subject name (or names, in the case of user authenticators). Additionally, ensure all required CA certificates are added to the {project_name} trust store to support successful re-validation.
 
+=== Account REST endpoint for removing credential removed
+// https://github.com/keycloak/keycloak/issues/47380
+
+The `DELETE /realms/\{realm}/account/credentials/\{credentialId}` endpoint of the Account REST API has been removed.
+It has been deprecated since {project_name} 24.0.3.
+
+To remove a credential of the current user, use the `delete_credential` application-initiated action, for example by adding `kc_action=delete_credential:<credentialId>` to the login URL.
+
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
 
