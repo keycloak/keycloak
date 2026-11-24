@@ -8,6 +8,7 @@ import java.util.stream.Stream;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.scim.resource.ResourceTypeRepresentation;
+import org.keycloak.scim.resource.ScimOrganizationContext;
 import org.keycloak.scim.resource.config.ServiceProviderConfig;
 import org.keycloak.scim.resource.resourcetype.ResourceType;
 import org.keycloak.scim.resource.resourcetype.ResourceType.SchemaExtension;
@@ -57,6 +58,7 @@ public class ResourceTypeProvider implements ScimResourceTypeProvider<ResourceTy
         // If searchRequest.filter is present, the provider should respond with forbidden status to ensure that clients cannot incorrectly assume that any matching conditions specified in a filter are true.
         if (hasDiscoveryEndpointPermission(session) && (searchRequest == null || StringUtil.isBlank(searchRequest.getFilter()))) {
             return session.getKeycloakSessionFactory().getProviderFactoriesStream(ScimResourceTypeProvider.class)
+                    .filter(factory -> ScimOrganizationContext.isAvailable(session, factory.getId()))
                     .map(ScimResourceTypeProviderFactory.class::cast)
                     .map(this::toRepresentation)
                     .filter(Objects::nonNull);

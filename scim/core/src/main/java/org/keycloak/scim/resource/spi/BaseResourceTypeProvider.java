@@ -9,6 +9,7 @@ import org.keycloak.common.Profile;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.Model;
 import org.keycloak.scim.protocol.ForbiddenException;
+import org.keycloak.scim.resource.ScimOrganizationContext;
 import org.keycloak.scim.resource.schema.ModelSchema;
 
 public abstract class BaseResourceTypeProvider<M extends Model, R> implements ScimResourceTypeProvider<R> {
@@ -177,10 +178,10 @@ public abstract class BaseResourceTypeProvider<M extends Model, R> implements Sc
 
     protected boolean hasPermission(M model, String realmResourceType, String scope) {
         if (AdminPermissionsSchema.VIEW.equals(scope)) {
-            return session.getContext().getPermissions().hasPermission(model, realmResourceType, scope);
+            return ScimOrganizationContext.getPermissions(session).hasPermission(model, realmResourceType, scope);
         }
 
-        return session.getContext().getPermissions().hasPermission(model, realmResourceType, scope) && (model == null || isManageable(model));
+        return ScimOrganizationContext.getPermissions(session).hasPermission(model, realmResourceType, scope) && (model == null || isManageable(model));
     }
     
     protected boolean isManageable(M model) {
