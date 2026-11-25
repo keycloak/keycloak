@@ -17,25 +17,40 @@
 
 package org.keycloak.testsuite.model.singleUseObject;
 
+import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
+
+import org.keycloak.authentication.RequiredActionContext;
+import org.keycloak.authentication.requiredactions.util.EmailCooldownManager;
+import org.keycloak.common.ClientConnection;
 import org.keycloak.common.util.Time;
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
+import org.keycloak.events.EventBuilder;
+import org.keycloak.forms.login.LoginFormsProvider;
+import org.keycloak.http.HttpRequest;
 import org.keycloak.infinispan.util.InfinispanUtils;
 import org.keycloak.models.Constants;
 import org.keycloak.models.DefaultActionTokenKey;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.RequiredActionConfigModel;
 import org.keycloak.models.SingleUseObjectProvider;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.sessions.infinispan.InfinispanSingleUseObjectProviderFactory;
 import org.keycloak.models.sessions.infinispan.entities.SingleUseObjectValueEntity;
+import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.revoketokens.jpa.RevokedTokenExpirationAction;
+import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.testsuite.model.KeycloakModelTest;
 import org.keycloak.testsuite.model.RequireProvider;
 
@@ -241,6 +256,177 @@ public class SingleUseObjectModelTest extends KeycloakModelTest {
             assertThrows(IllegalArgumentException.class, () -> singleUseStore.putIfAbsent(key, 0));
             assertThrows(IllegalArgumentException.class, () -> singleUseStore.putIfAbsent(key, -1));
         });
+    }
+
+    @Test
+    public void testConcurrentCooldownAdmitsSingleSend() {
+        // Issue 55405: of several concurrent verify-email requests for the same user, only one may be admitted
+        // to send within the cooldown window. This drives EmailCooldownManager.addCooldownEntryIfAbsent, the
+        // method VerifyEmail relies on, rather than the putIfAbsent primitive directly, so a regression in the
+        // manager (a non-atomic check-then-write, or a write deferred to transaction commit) is caught: either
+        // would let more than one caller through here.
+        KeycloakSessionFactory factory = getFactory();
+        String keyPrefix = "test-verify-email-cooldown-" + UUID.randomUUID() + "-";
+
+        long admitted = IntStream.range(0, 20).parallel()
+                .filter(i -> KeycloakModelUtils.runJobInTransactionWithResult(factory,
+                        session -> EmailCooldownManager.addCooldownEntryIfAbsent(cooldownContext(session), keyPrefix)))
+                .count();
+        Assert.assertEquals(1, admitted);
+
+        // While the window is still open, a further request is rejected and the remaining cooldown is reported.
+        KeycloakModelUtils.runJobInTransaction(factory, session -> {
+            RequiredActionContext context = cooldownContext(session);
+            Assert.assertFalse(EmailCooldownManager.addCooldownEntryIfAbsent(context, keyPrefix));
+            Assert.assertNotNull(EmailCooldownManager.retrieveCooldownEntry(context, keyPrefix));
+        });
+
+        // Once the cooldown lifespan has elapsed, the entry is gone and a new request is admitted again.
+        setTimeOffset(EmailCooldownManager.EMAIL_RESEND_COOLDOWN_DEFAULT_SECONDS + 10);
+        try {
+            KeycloakModelUtils.runJobInTransaction(factory, session -> {
+                RequiredActionContext context = cooldownContext(session);
+                Assert.assertNull(EmailCooldownManager.retrieveCooldownEntry(context, keyPrefix));
+                Assert.assertTrue(EmailCooldownManager.addCooldownEntryIfAbsent(context, keyPrefix));
+            });
+        } finally {
+            setTimeOffset(0);
+        }
+    }
+
+    private RequiredActionContext cooldownContext(KeycloakSession session) {
+        RealmModel realm = session.realms().getRealm(realmId);
+        session.getContext().setRealm(realm);
+        UserModel user = session.users().getUserById(realm, userId);
+        return new CooldownRequiredActionContext(session, realm, user);
+    }
+
+    /**
+     * Minimal {@link RequiredActionContext} that exposes only what {@link EmailCooldownManager} reads: the
+     * session (for the single-use store), the realm and action (for the configured cooldown) and the user
+     * (for the cache key). Everything else is unused by the cooldown methods and therefore unsupported.
+     */
+    private static final class CooldownRequiredActionContext implements RequiredActionContext {
+
+        private final KeycloakSession session;
+        private final RealmModel realm;
+        private final UserModel user;
+
+        private CooldownRequiredActionContext(KeycloakSession session, RealmModel realm, UserModel user) {
+            this.session = session;
+            this.realm = realm;
+            this.user = user;
+        }
+
+        @Override
+        public KeycloakSession getSession() {
+            return session;
+        }
+
+        @Override
+        public RealmModel getRealm() {
+            return realm;
+        }
+
+        @Override
+        public UserModel getUser() {
+            return user;
+        }
+
+        @Override
+        public String getAction() {
+            return UserModel.RequiredAction.VERIFY_EMAIL.name();
+        }
+
+        @Override
+        public URI getActionUrl(String code) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public URI getActionUrl() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public LoginFormsProvider form() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Response getChallenge() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public EventBuilder getEvent() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public AuthenticationSessionModel getAuthenticationSession() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public ClientConnection getConnection() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public UriInfo getUriInfo() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public HttpRequest getHttpRequest() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public RequiredActionConfigModel getConfig() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String generateCode() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Status getStatus() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String getErrorMessage() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void challenge(Response response) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void failure(String errorMessage) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void success() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void cancel() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void ignore() {
+            throw new UnsupportedOperationException();
+        }
     }
 
     @Test
