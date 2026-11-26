@@ -215,6 +215,16 @@ public class AuthorizationTokenService {
         }
 
         try {
+            Metadata metadata = request.getMetadata();
+            boolean decisionMode = metadata != null && RESPONSE_MODE_DECISION.equals(metadata.getResponseMode());
+
+            if (decisionMode && request.getTicket() != null) {
+                CorsErrorResponseException error = new CorsErrorResponseException(request.getCors(), OAuthErrorException.INVALID_REQUEST,
+                        "Permission tickets are not supported in decision mode.", Status.BAD_REQUEST);
+                fireErrorEvent(event, Errors.INVALID_REQUEST, error);
+                throw error;
+            }
+
             PermissionTicketToken ticket = getPermissionTicket(request);
 
             request.setClaims(ticket.getClaims());
@@ -228,21 +238,36 @@ public class AuthorizationTokenService {
             }
 
             ResourceServer resourceServer = getResourceServer(ticket, request);
+            boolean hasRequestedResource = ticket.getPermissions().stream().anyMatch(permission -> permission.getResourceId() != null);
 
             Collection<Permission> permissions;
+            boolean granted;
 
-            if (request.getTicket() != null) {
+            if (decisionMode) {
+                if (hasRequestedResource) {
+                    AuthorizationProvider authorization = request.getAuthorization();
+                    GrantAllDecisionCollector decisionCollector = new GrantAllDecisionCollector(authorization, resourceServer, request);
+                    Collection<ResourcePermission> requested = createPermissions(ticket, request, resourceServer, authorization, evaluationContext, decisionCollector);
+                    authorization.evaluators().from(requested, evaluationContext).evaluate(decisionCollector);
+                    granted = decisionCollector.isGranted();
+                } else {
+                    granted = false;
+                }
+                permissions = Collections.emptyList();
+            } else if (request.getTicket() != null) {
                 permissions = evaluateUserManagedPermissions(request, ticket, resourceServer, evaluationContext);
+                granted = isGranted(ticket, request, permissions);
             } else if (ticket.getPermissions().isEmpty() && request.getRpt() == null) {
                 permissions = evaluateAllPermissions(request, resourceServer, evaluationContext);
+                granted = isGranted(ticket, request, permissions);
             } else {
-                permissions = evaluatePermissions(request, ticket, resourceServer, evaluationContext, identity);
+                permissions = evaluatePermissions(request, ticket, resourceServer, evaluationContext);
+                granted = isGranted(ticket, request, permissions);
             }
 
-            if (isGranted(ticket, request, permissions)) {
+            if (granted) {
                 AuthorizationProvider authorization = request.getAuthorization();
                 ClientModel targetClient = authorization.getRealm().getClientById(resourceServer.getClientId());
-                Metadata metadata = request.getMetadata();
                 String responseMode = metadata != null ? metadata.getResponseMode() : null;
 
                 if (responseMode != null) {
@@ -302,7 +327,7 @@ public class AuthorizationTokenService {
         return request.getClaimToken() != null && request.getKeycloakSession().getContext().getClient().isPublicClient() && request.getTicket() == null;
     }
 
-    private Collection<Permission> evaluatePermissions(KeycloakAuthorizationRequest request, PermissionTicketToken ticket, ResourceServer resourceServer, EvaluationContext evaluationContext, KeycloakIdentity identity) {
+    private Collection<Permission> evaluatePermissions(KeycloakAuthorizationRequest request, PermissionTicketToken ticket, ResourceServer resourceServer, EvaluationContext evaluationContext) {
         AuthorizationProvider authorization = request.getAuthorization();
         return authorization.evaluators()
                 .from(createPermissions(ticket, request, resourceServer, authorization, evaluationContext), evaluationContext)
@@ -517,13 +542,30 @@ public class AuthorizationTokenService {
     }
 
     private Collection<ResourcePermission> createPermissions(PermissionTicketToken ticket, KeycloakAuthorizationRequest request, ResourceServer resourceServer, AuthorizationProvider authorization, EvaluationContext context) {
+        return createPermissions(ticket, request, resourceServer, authorization, context, null);
+    }
+
+    private Collection<ResourcePermission> createPermissions(PermissionTicketToken ticket, KeycloakAuthorizationRequest request, ResourceServer resourceServer, AuthorizationProvider authorization, EvaluationContext context, GrantAllDecisionCollector expectedPermissions) {
         KeycloakIdentity identity = (KeycloakIdentity) context.getIdentity();
         StoreFactory storeFactory = authorization.getStoreFactory();
         Map<String, ResourcePermission> permissionsToEvaluate = new LinkedHashMap<>();
         ResourceStore resourceStore = storeFactory.getResourceStore();
         ScopeStore scopeStore = storeFactory.getScopeStore();
         Metadata metadata = request.getMetadata();
-        final AtomicInteger limit = metadata != null && metadata.getLimit() != null ? new AtomicInteger(metadata.getLimit()) : null;
+        final AtomicInteger limit = expectedPermissions == null && metadata != null && metadata.getLimit() != null
+                ? new AtomicInteger(metadata.getLimit()) : null;
+        String unresolvedResource = null;
+
+        if (expectedPermissions != null) {
+            for (Permission permission : ticket.getPermissions()) {
+                if (permission.getResourceId() == null) {
+                    CorsErrorResponseException error = new CorsErrorResponseException(request.getCors(), OAuthErrorException.INVALID_REQUEST,
+                            "Every permission must specify a resource ID in decision mode.", Status.BAD_REQUEST);
+                    fireErrorEvent(request.getEvent(), Errors.INVALID_REQUEST, error);
+                    throw error;
+                }
+            }
+        }
 
         for (Permission permission : ticket.getPermissions()) {
             if (limit != null && limit.get() <= 0) {
@@ -532,15 +574,29 @@ public class AuthorizationTokenService {
 
             Set<Scope> requestedScopesModel = resolveRequestedScopes(request, resourceServer, scopeStore, permission);
             String resourceId = permission.getResourceId();
+            RequestedPermission expectedPermission = expectedPermissions == null ? null : new RequestedPermission(permission.getScopes());
+            if (expectedPermission != null) {
+                expectedPermissions.addExpectedPermission(resourceId, expectedPermission);
+            }
 
             if (resourceId != null) {
-                resolveResourcePermission(request, resourceServer, identity, authorization, storeFactory, permissionsToEvaluate,
+                boolean resolved = resolveResourcePermission(request, resourceServer, identity, authorization, storeFactory, permissionsToEvaluate,
                         resourceStore,
-                        limit, permission, requestedScopesModel, resourceId);
+                        limit, permission, requestedScopesModel, resourceId, expectedPermission);
+                if (!resolved && unresolvedResource == null) {
+                    unresolvedResource = resourceId;
+                }
             } else {
                 resolveScopePermissions(request, resourceServer, authorization, permissionsToEvaluate, resourceStore, limit,
-                        requestedScopesModel);
+                        requestedScopesModel, expectedPermission);
             }
+        }
+
+        if (unresolvedResource != null && permissionsToEvaluate.isEmpty()) {
+            CorsErrorResponseException error = new CorsErrorResponseException(request.getCors(), "invalid_resource",
+                    "Resource with id [" + unresolvedResource + "] does not exist.", Status.BAD_REQUEST);
+            fireErrorEvent(request.getEvent(), Errors.INVALID_REQUEST, error);
+            throw error;
         }
 
         resolvePreviousGrantedPermissions(request, resourceServer, permissionsToEvaluate, resourceStore, scopeStore, limit);
@@ -607,7 +663,7 @@ public class AuthorizationTokenService {
     private void resolveScopePermissions(KeycloakAuthorizationRequest request,
             ResourceServer resourceServer, AuthorizationProvider authorization,
             Map<String, ResourcePermission> permissionsToEvaluate, ResourceStore resourceStore, AtomicInteger limit,
-            Set<Scope> requestedScopesModel) {
+            Set<Scope> requestedScopesModel, RequestedPermission expectedPermission) {
         AtomicBoolean processed = new AtomicBoolean();
 
         resourceStore.findByScopes(resourceServer, requestedScopesModel, resource -> {
@@ -629,6 +685,9 @@ public class AuthorizationTokenService {
                 }
             }
 
+            if (expectedPermission != null) {
+                expectedPermission.addResource(resource.getId());
+            }
             processed.compareAndSet(false, true);
         });
 
@@ -638,15 +697,29 @@ public class AuthorizationTokenService {
                     break;
                 }
                 permissionsToEvaluate.computeIfAbsent(scope.getId(), s -> new ResourcePermission(null, new ArrayList<>(Arrays.asList(scope)), resourceServer, request.getClaims()));
+                if (expectedPermission != null) {
+                    expectedPermission.addResource(null);
+                }
             }
         }
     }
 
-    private void resolveResourcePermission(KeycloakAuthorizationRequest request,
+    private boolean resolveResourcePermission(KeycloakAuthorizationRequest request,
             ResourceServer resourceServer, KeycloakIdentity identity, AuthorizationProvider authorization,
             StoreFactory storeFactory, Map<String, ResourcePermission> permissionsToEvaluate, ResourceStore resourceStore,
-            AtomicInteger limit, Permission permission, Set<Scope> requestedScopesModel, String resourceId) {
+            AtomicInteger limit, Permission permission, Set<Scope> requestedScopesModel, String resourceId, RequestedPermission expectedPermission) {
         Resource resource;
+
+        if (expectedPermission != null) {
+            resource = resourceStore.findById(resourceServer, resourceId);
+
+            if (resource == null) {
+                return false;
+            }
+
+            addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource, expectedPermission);
+            return true;
+        }
 
         if (resourceId.indexOf('-') != -1) {
             resource = resourceStore.findById(resourceServer, resourceId);
@@ -655,33 +728,34 @@ public class AuthorizationTokenService {
         }
 
         if (resource != null) {
-            addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource);
+            addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource, expectedPermission);
         } else if (resourceId.startsWith("resource-type:")) {
             // only resource types, no resource instances. resource types are owned by the resource server
             String resourceType = resourceId.substring("resource-type:".length());
             resourceStore.findByType(resourceServer, resourceType, resourceServer.getClientId(),
-                    resource1 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource1));
+                    resource1 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource1, expectedPermission));
         } else if (resourceId.startsWith("resource-type-any:")) {
             // any resource with a given type
             String resourceType = resourceId.substring("resource-type-any:".length());
             resourceStore.findByType(resourceServer, resourceType, null,
-                    resource12 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource12));
+                    resource12 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource12, expectedPermission));
         } else if (resourceId.startsWith("resource-type-instance:")) {
             // only resource instances with a given type
             String resourceType = resourceId.substring("resource-type-instance:".length());
             resourceStore.findByTypeInstance(resourceServer, resourceType,
-                    resource13 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource13));
+                    resource13 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource13, expectedPermission));
         } else if (resourceId.startsWith("resource-type-owner:")) {
             // only resources where the current identity is the owner
             String resourceType = resourceId.substring("resource-type-owner:".length());
             resourceStore.findByType(resourceServer, resourceType, identity.getId(),
-                    resource14 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource14));
+                    resource14 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource14, expectedPermission));
         } else {
+            boolean resolved = false;
             Resource ownerResource = resourceStore.findByName(resourceServer, resourceId, identity.getId());
 
             if (ownerResource != null) {
                 permission.setResourceId(ownerResource.getId());
-                addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, ownerResource);
+                resolved = addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, ownerResource, expectedPermission) != null;
             }
 
             if (!identity.isResourceServer() || !identity.getId().equals(resourceServer.getClientId())) {
@@ -718,8 +792,9 @@ public class AuthorizationTokenService {
 
                         ResourcePermission resourcePermission = addPermission(request, resourceServer, authorization,
                                 permissionsToEvaluate, limit,
-                                grantedScopesModel, grantedResource);
+                                grantedScopesModel, grantedResource, expectedPermission);
                         if (resourcePermission != null) {
+                            resolved = true;
                             Collection<Scope> permissionScopes = resourcePermission.getScopes();
                             if (permissionScopes != null) {
                                 permissionScopes.retainAll(scopes);
@@ -734,16 +809,12 @@ public class AuthorizationTokenService {
 
                 if (serverResource != null) {
                     permission.setResourceId(serverResource.getId());
-                    addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, serverResource);
-                }
-
-                if (permissionsToEvaluate.isEmpty()) {
-                    CorsErrorResponseException invalidResourceException = new CorsErrorResponseException(request.getCors(), "invalid_resource", "Resource with id [" + resourceId + "] does not exist.", Status.BAD_REQUEST);
-                    fireErrorEvent(request.getEvent(), Errors.INVALID_REQUEST, invalidResourceException);
-                    throw invalidResourceException;
+                    resolved |= addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, serverResource, expectedPermission) != null;
                 }
             }
+            return resolved;
         }
+        return true;
     }
 
     private Set<Scope> resolveRequestedScopes(KeycloakAuthorizationRequest request,
@@ -772,7 +843,7 @@ public class AuthorizationTokenService {
 
     private ResourcePermission addPermission(KeycloakAuthorizationRequest request, ResourceServer resourceServer,
             AuthorizationProvider authorization, Map<String, ResourcePermission> permissionsToEvaluate, AtomicInteger limit,
-            Set<Scope> requestedScopesModel, Resource resource) {
+            Set<Scope> requestedScopesModel, Resource resource, RequestedPermission expectedPermission) {
         ResourcePermission permission = permissionsToEvaluate.get(resource.getId());
 
         if (permission == null) {
@@ -782,6 +853,9 @@ public class AuthorizationTokenService {
             //if scopes were requested, check if the permission to evaluate resolves to any of the requested scopes.
             // if it is not the case, then the requested scope is invalid and we don't need to evaluate
             if (!requestedScopesModel.isEmpty() && permission.getScopes().isEmpty()) {
+                if (expectedPermission != null) {
+                    expectedPermission.markIncomplete();
+                }
                 return null;
             }
             permissionsToEvaluate.put(resource.getId(), permission);
@@ -790,6 +864,17 @@ public class AuthorizationTokenService {
             }
         }
 
+        if (expectedPermission != null) {
+            Set<Scope> resolvedScopes = Permissions.resolveScopes(resource, resourceServer, requestedScopesModel, authorization);
+
+            if (requestedScopesModel.isEmpty() || !resolvedScopes.isEmpty()) {
+                expectedPermission.addResource(resource.getId());
+
+                permission.getScopes().addAll(resolvedScopes);
+            } else {
+                expectedPermission.markIncomplete();
+            }
+        }
         return permission;
     }
 
@@ -936,7 +1021,7 @@ public class AuthorizationTokenService {
                     if (uri.isEmpty()) {
                         // only scopes are specified
                         addPermission("", scopes);
-                        return;
+                        continue;
                     }
 
                     List<Resource> resources = getResourceListByUri(uri, storeFactory, matchingUri, maxResults);

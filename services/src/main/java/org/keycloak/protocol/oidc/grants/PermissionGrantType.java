@@ -172,6 +172,14 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
             event.detail(Details.PERMISSION, String.join("|", permissions));
             String permissionResourceFormat = formParams.getFirst("permission_resource_format");
             boolean permissionResourceMatchingUri = Boolean.parseBoolean(formParams.getFirst("permission_resource_matching_uri"));
+            boolean decisionMode = "decision".equals(formParams.getFirst("response_mode"));
+
+            if (decisionMode && "uri".equals(permissionResourceFormat)) {
+                event.error(Errors.INVALID_REQUEST);
+                throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_REQUEST,
+                        "URI resource format is not supported in decision mode.", Response.Status.BAD_REQUEST);
+            }
+
             authorizationRequest.addPermissions(permissions, permissionResourceFormat, permissionResourceMatchingUri, maxResults);
         }
 
