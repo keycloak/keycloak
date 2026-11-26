@@ -199,6 +199,12 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
     }
 
     @Override
+    public void lockRealmForUpdate(String realmId) {
+        // Locks without refreshing, so pending changes of this transaction are kept; see RealmProvider#lockRealmForUpdate.
+        em.find(RealmEntity.class, realmId, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
     public boolean removeRealm(String id) {
         RealmEntity realm = em.find(RealmEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
         if (realm == null) {

@@ -20,6 +20,9 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedList;
@@ -126,6 +129,8 @@ import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.CommonClientSessionModel;
 import org.keycloak.sessions.CommonClientSessionModel.Action;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
+import org.keycloak.storage.ReadOnlyException;
+import org.keycloak.userprofile.LoginActivityAttributeRegistrar;
 import org.keycloak.util.TokenUtil;
 import org.keycloak.utils.RoleResolveUtil;
 
@@ -1082,7 +1087,66 @@ public class AuthenticationManager {
         // The user has successfully logged in and we can clear his/her previous login failure attempts.
         logSuccess(session, authSession);
 
-        return protocol.authenticated(authSession, userSession, clientSessionCtx);
+        Response response = protocol.authenticated(authSession, userSession, clientSessionCtx);
+
+        // protocol.authenticated() can still fail after authentication itself succeeded - e.g. a client
+        // policy rejecting the token response for an implicit/hybrid OIDC flow, or SamlProtocol failing to
+        // resolve a NameID for the user - and returns an error redirect rather than throwing, so recording
+        // has to wait until after the call and be skipped for that outcome; otherwise a failed exchange
+        // would be recorded as the user's last successful one. Details.CLIENT_POLICY_ERROR under
+        // Details.REASON is the established marker every protocol/grant type in the codebase sets on the
+        // shared event for a client-policy rejection specifically; PROTOCOL_RESPONSE_ERROR_REASON is this
+        // method's own, broader marker for any other protocol-level failure of this kind (see SamlProtocol).
+        String reason = event.getEvent().getDetails() == null ? null : event.getEvent().getDetails().get(Details.REASON);
+        if (!Details.CLIENT_POLICY_ERROR.equals(reason) && !PROTOCOL_RESPONSE_ERROR_REASON.equals(reason)) {
+            recordLastSuccessfulAuthentication(session, realm, userSession.getUser(), clientSession.getClient());
+        }
+
+        return response;
+    }
+
+    /**
+     * {@link Details#REASON} marker for a {@link LoginProtocol#authenticated} implementation that fails
+     * internally and returns an error response instead of throwing - e.g. {@link
+     * org.keycloak.protocol.saml.SamlProtocol}'s NameID-mapping failure - so {@link #redirectAfterSuccessfulFlow}
+     * can tell such a response apart from a genuine success without maintaining an allow-list of every
+     * failure a current or future {@code LoginProtocol} implementation might signal this way.
+     */
+    public static final String PROTOCOL_RESPONSE_ERROR_REASON = "protocol_response_error";
+
+    /**
+     * Records the user's last successful authentication, both as a durable per-user timestamp and
+     * as a per-client "last login" attribute compatible with the one written by the community
+     * keycloak-auditor plugin, so existing deployments of that plugin can migrate without losing
+     * continuity. Gated behind {@link Profile.Feature#USER_LAST_SUCCESSFUL_AUTHENTICATION} since it
+     * writes to the user on every successful login. Also called from non-browser grant flows (e.g.
+     * {@code ResourceOwnerPasswordCredentialsGrantType}) that issue tokens without going through
+     * {@link #redirectAfterSuccessfulFlow}.
+     */
+    public static void recordLastSuccessfulAuthentication(KeycloakSession session, RealmModel realm, UserModel user, ClientModel client) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.USER_LAST_SUCCESSFUL_AUTHENTICATION)) {
+            return;
+        }
+         try {
+             user.setLastSuccessfulAuthentication(Time.currentTimeMillis());
+         } catch (ReadOnlyException e) {
+             logger.debugf("Skipping last-successful-authentication tracking for read-only user '%s': %s", user.getUsername(), e.getMessage());
+             return;
+         }
+        try {
+            String loginTime = DateTimeFormatter.ISO_DATE_TIME.format(OffsetDateTime.now(ZoneOffset.UTC));
+            LoginActivityAttributeRegistrar.registerClientLoginAttribute(session, realm, client);
+            user.setSingleAttribute(LoginActivityAttributeRegistrar.perClientAttributeName(client), loginTime);
+        } catch (ReadOnlyException e) {
+            // Federated users backed by a read-only storage provider (e.g. LDAP without writable attribute
+            // mapping) reject attribute writes outright. Don't let that fail an otherwise valid login - the
+            // durable lastSuccessfulAuthentication field above is JPA-local and already recorded regardless.
+            logger.debugf("Skipping per-client last-login attribute for read-only user '%s': %s", user.getUsername(), e.getMessage());
+        } catch (RuntimeException e) {
+            // The per-client attribute is not worth failing an otherwise successful login over: the durable
+            // lastSuccessfulAuthentication field above is already recorded, and the write is retried on the next login.
+            logger.warnf("Skipping per-client last-login attribute for user '%s', client '%s': %s", user.getUsername(), client.getClientId(), e.getMessage());
+        }
     }
 
     /**

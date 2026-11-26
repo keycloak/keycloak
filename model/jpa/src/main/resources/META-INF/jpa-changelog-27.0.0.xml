@@ -48,6 +48,27 @@
             <replace replace="LOWER(VALUE)" with="(LOWER(VALUE))"/>
         </modifySql>
     </changeSet>
+    <changeSet author="keycloak" id="27.0.0-52319-user-last-successful-auth">
+        <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
+            <not>
+                <columnExists tableName="USER_ENTITY" columnName="LAST_SUCCESSFUL_AUTH"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="USER_ENTITY">
+            <column name="LAST_SUCCESSFUL_AUTH" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet author="keycloak" id="27.0.0-52319-user-last-successful-auth-index">
+        <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="USER_ENTITY" indexName="IDX_USER_LAST_SUCCESSFUL_AUTH"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="USER_ENTITY" indexName="IDX_USER_LAST_SUCCESSFUL_AUTH">
+            <column name="REALM_ID" type="VARCHAR(255)"/>
+            <column name="LAST_SUCCESSFUL_AUTH" type="BIGINT"/>
+        </createIndex>
+    </changeSet>
 
     <!-- On PostgreSQL BLOB is created as oid, which leaves an orphaned large object for every deleted row. Use bytea instead.
          Existing events are kept by reading their content from the large objects.

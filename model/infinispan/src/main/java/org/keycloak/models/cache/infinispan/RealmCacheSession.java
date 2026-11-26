@@ -249,6 +249,16 @@ public class RealmCacheSession implements CacheRealmProvider {
     }
 
     @Override
+    public void lockRealmForUpdate(String realmId) {
+        getRealmDelegate().lockRealmForUpdate(realmId);
+        // Invalidate so later reads in this session go to the database and see the locked, committed state.
+        RealmModel realm = getRealmDelegate().getRealm(realmId);
+        if (realm != null) {
+            registerRealmInvalidation(realmId, realm.getName());
+        }
+    }
+
+    @Override
     public void registerRealmInvalidation(String id, String name) {
         cache.realmUpdated(id, name, invalidations);
         RealmAdapter adapter = managedRealms.get(id);
