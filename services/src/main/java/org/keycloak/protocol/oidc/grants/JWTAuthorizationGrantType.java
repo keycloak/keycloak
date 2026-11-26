@@ -50,6 +50,7 @@ import org.keycloak.services.Urls;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.JWTAuthorizationGrantContext;
 import org.keycloak.services.clientpolicy.context.JWTAuthorizationGrantResponseContext;
+import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.services.managers.UserSessionManager;
 import org.keycloak.services.resources.IdentityBrokerService;
@@ -203,7 +204,10 @@ public class JWTAuthorizationGrantType extends OAuth2GrantTypeBase {
                     responseBuilder.getAccessToken().exp(authorizationGrantContext.getJWT().getExp());
                 }
             }
-            return createTokenResponse(responseBuilder, clientSessionCtx, true);
+            Response tokenResponse = createTokenResponse(responseBuilder, clientSessionCtx, true);
+            // createTokenResponse() throws for a rejected exchange, so reaching this point means tokens were issued.
+            AuthenticationManager.recordLastSuccessfulAuthentication(session, realm, user, client);
+            return tokenResponse;
         } catch (CorsErrorResponseException e) {
             throw e;
         } catch (Exception e) {

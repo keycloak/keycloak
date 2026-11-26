@@ -228,6 +228,8 @@ public class DeclarativeUserProfileProvider implements UserProfileProvider {
     @Override
     public void setConfiguration(UPConfig configuration) {
         RealmModel realm = session.getContext().getRealm();
+        // Serializes all writers of the realm-wide configuration, see LoginActivityAttributeRegistrar.
+        session.realms().lockRealmForUpdate(realm.getId());
         Optional<ComponentModel> optionalComponent = getComponentModel();
 
         // Avoid creating componentModel and then removing it right away

@@ -100,6 +100,7 @@ import org.keycloak.saml.processing.core.saml.v2.common.SAMLDocumentHolder;
 import org.keycloak.saml.processing.core.util.KeycloakKeySamlExtensionGenerator;
 import org.keycloak.services.ErrorPage;
 import org.keycloak.services.ErrorPageException;
+import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.services.managers.ResourceAdminManager;
 import org.keycloak.services.messages.Messages;
@@ -284,6 +285,14 @@ public class SamlProtocol implements LoginProtocol {
     private Response samlErrorMessage(
             AuthenticationSessionModel authSession, SamlClient samlClient, boolean isPostBinding,
             String destination, String inResponseTo, SAMLError samlError, String relayState) {
+        // Marks the shared event so AuthenticationManager.redirectAfterSuccessfulFlow (which calls
+        // authenticated() below on the success path) can tell this error response apart from a genuine
+        // success and skip recording it as the user's last successful authentication. Harmless on the
+        // other two call sites of this method (sendError/the error() override), which aren't reached from
+        // that flow.
+        if (event != null) {
+            event.detail(Details.REASON, AuthenticationManager.PROTOCOL_RESPONSE_ERROR_REASON);
+        }
         JaxrsSAML2BindingBuilder binding = new JaxrsSAML2BindingBuilder(session).relayState(relayState);
         SAML2ErrorResponseBuilder builder = new SAML2ErrorResponseBuilder().destination(destination).issuer(getResponseIssuer(realm))
                 .inResponseTo(inResponseTo)

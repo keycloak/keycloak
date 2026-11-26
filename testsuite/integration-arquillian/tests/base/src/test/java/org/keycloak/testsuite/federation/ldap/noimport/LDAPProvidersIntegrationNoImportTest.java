@@ -150,6 +150,27 @@ public class LDAPProvidersIntegrationNoImportTest extends LDAPProvidersIntegrati
     }
 
 
+    @Test
+    public void testSearchWithLastSuccessfulAuthenticationBoundsKeepsLdapUsers() {
+        testingClient.server().run(session -> {
+            LDAPTestContext ctx = LDAPTestContext.init(session);
+            RealmModel appRealm = ctx.getRealm();
+
+            LDAPTestUtils.addLDAPUser(ctx.getLdapProvider(), appRealm, "lastauthuser", "Last", "Auth", "lastauth@email.org", null, "130");
+
+            // The bounds aren't LDAP attributes: they must not make the LDAP provider drop its users. Whether a
+            // user is inside them is decided by the caller from UserModel#getLastSuccessfulAuthentication().
+            Map<String, String> attrs = Map.of(
+                    UserModel.USERNAME, "lastauthuser",
+                    UserModel.EXACT, "true",
+                    UserModel.LAST_SUCCESSFUL_AUTHENTICATION_AFTER, "0",
+                    UserModel.LAST_SUCCESSFUL_AUTHENTICATION_BEFORE, String.valueOf(Long.MAX_VALUE));
+            List<UserModel> users = session.users().searchForUserStream(appRealm, attrs).collect(Collectors.toList());
+            Assertions.assertEquals(1, users.size());
+        });
+    }
+
+
     // No need to test this in no-import mode. There won't be any users in localStorage after LDAP search
     @Test
     @Ignore
