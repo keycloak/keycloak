@@ -4,6 +4,13 @@
 Breaking changes are identified as those that might require changes for existing users to their configurations or applications.
 In minor or patch releases, {project_name} will only introduce breaking changes to fix bugs.
 
+=== Authorization decision responses require all requested permissions
+
+Authorization requests using `response_mode=decision` now require at least one requested resource and grant access only when every requested resource and scope is granted.
+Resource type selectors are no longer supported in this response mode.
+Requests that previously returned `true` for a partial grant or without an explicit resource can now be denied.
+Clients that need partial results should use `response_mode=permissions` and inspect the returned permissions.
+
 === OpenJDK 17 support removed
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.

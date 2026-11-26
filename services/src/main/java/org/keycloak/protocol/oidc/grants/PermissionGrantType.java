@@ -172,7 +172,8 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
             event.detail(Details.PERMISSION, String.join("|", permissions));
             String permissionResourceFormat = formParams.getFirst("permission_resource_format");
             boolean permissionResourceMatchingUri = Boolean.parseBoolean(formParams.getFirst("permission_resource_matching_uri"));
-            authorizationRequest.addPermissions(permissions, permissionResourceFormat, permissionResourceMatchingUri, maxResults);
+            Integer resourceLimit = "decision".equals(formParams.getFirst("response_mode")) ? null : maxResults;
+            authorizationRequest.addPermissions(permissions, permissionResourceFormat, permissionResourceMatchingUri, resourceLimit);
         }
 
         AuthorizationRequest.Metadata metadata = new AuthorizationRequest.Metadata();

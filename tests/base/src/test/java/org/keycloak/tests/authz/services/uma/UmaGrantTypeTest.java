@@ -1,9 +1,13 @@
 package org.keycloak.tests.authz.services.uma;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
 
 import org.keycloak.authorization.client.AuthzClient;
 import org.keycloak.authorization.client.Configuration;
@@ -16,6 +20,7 @@ import org.keycloak.representations.idm.authorization.PermissionRequest;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourcePermissionRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
+import org.keycloak.representations.idm.authorization.ScopePermissionRepresentation;
 import org.keycloak.testframework.annotations.InjectClient;
 import org.keycloak.testframework.annotations.InjectHttpClient;
 import org.keycloak.testframework.annotations.InjectKeycloakUrls;
@@ -39,6 +44,7 @@ import org.keycloak.tests.authz.services.config.DefaultAuthzServicesServerConfig
 import org.keycloak.tests.authz.services.config.DefaultResourceServerConfig;
 import org.keycloak.tests.common.BasicUserConfig;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+import org.keycloak.testsuite.util.oauth.PermissionGrantRequest;
 
 import org.apache.http.client.HttpClient;
 import org.junit.jupiter.api.Test;
@@ -59,6 +65,9 @@ public class UmaGrantTypeTest {
 
     @InjectUser(config = BasicUserConfig.class)
     ManagedUser user;
+
+    @InjectUser(ref = "other-user", config = OtherUserConfig.class)
+    ManagedUser otherUser;
 
     @InjectUser(config = ResourceOwnerUserConfig.class, ref = "resource-owner")
     ManagedUser resourceOwner;
@@ -295,5 +304,320 @@ public class UmaGrantTypeTest {
         assertNull(accessToken);
         assertEquals("invalid_claim_token", tokenResponse.getError());
         assertEquals("Expired token", tokenResponse.getErrorDescription());
+    }
+
+    @Test
+    public void testUnknownResourceDoesNotDependOnPermissionOrder() {
+        String idToken = getIdToken();
+
+        Permission.create(rs1)
+                .resource("resource")
+                .grant();
+
+        assertEquals(List.of("resource"), grantedResources(requestPermissions(idToken, "resource", "unknown-resource")));
+        assertEquals(List.of("resource"), grantedResources(requestPermissions(idToken, "unknown-resource", "resource")));
+    }
+
+    @Test
+    public void testResourceOwnedByAnotherUserDoesNotDependOnPermissionOrder() {
+        String idToken = getIdToken();
+
+        Permission.create(rs1)
+                .resource("resource")
+                .grant();
+
+        ResourceRepresentation otherResource = ResourceRepresentation.create().name("other-user-resource").build();
+        otherResource.setOwner(otherUser.getId());
+        try (Response response = rs1.admin().authorization().resources().create(otherResource)) {
+            assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
+
+        assertEquals(List.of("resource"), grantedResources(requestPermissions(idToken, "resource", "other-user-resource")));
+        assertEquals(List.of("resource"), grantedResources(requestPermissions(idToken, "other-user-resource", "resource")));
+    }
+
+    @Test
+    public void testInvalidResourceWhenNoRequestedResourceCanBeResolved() {
+        String idToken = getIdToken();
+
+        AccessTokenResponse tokenResponse = requestPermissions(idToken, "unknown-resource");
+        assertNull(tokenResponse.getAccessToken());
+        assertEquals("invalid_resource", tokenResponse.getError());
+        assertEquals("Resource with id [unknown-resource] does not exist.", tokenResponse.getErrorDescription());
+
+        tokenResponse = requestPermissions(idToken, "unknown-resource", "another-unknown-resource");
+        assertNull(tokenResponse.getAccessToken());
+        assertEquals("invalid_resource", tokenResponse.getError());
+        assertEquals("Resource with id [unknown-resource] does not exist.", tokenResponse.getErrorDescription());
+    }
+
+    @Test
+    public void testInvalidScopeDoesNotDependOnPermissionOrder() {
+        String idToken = getIdToken();
+
+        Permission.create(rs1)
+                .resource("resource")
+                .grant();
+
+        for (AccessTokenResponse tokenResponse : List.of(
+                requestPermissions(idToken, "unknown-resource", "resource#unknown-scope"),
+                requestPermissions(idToken, "resource#unknown-scope", "unknown-resource"))) {
+            assertNull(tokenResponse.getAccessToken());
+            assertEquals("invalid_scope", tokenResponse.getError());
+            assertEquals("One of the given scopes [unknown-scope] is invalid", tokenResponse.getErrorDescription());
+        }
+    }
+
+    @Test
+    public void testDecisionRequiresEveryRequestedResource() {
+        String idToken = getIdToken();
+        Permission.create(rs1).resource("allowed").grant();
+        Permission.create(rs1).resource("also-allowed").grant();
+        Authz.create(rs1, ResourceRepresentation.create().name("denied").build());
+
+        assertDecisionGranted(decisionRequest(idToken, null, "allowed"));
+        assertDecisionGranted(decisionRequest(idToken, null, "allowed", "also-allowed"));
+        assertDecisionDenied(decisionRequest(idToken, null));
+        assertDecisionDenied(decisionRequest(idToken, null, "allowed", "unknown"));
+        assertDecisionDenied(decisionRequest(idToken, null, "unknown", "allowed"));
+        assertDecisionDenied(decisionRequest(idToken, null, "allowed", "denied"));
+        assertDecisionDenied(decisionRequest(idToken, null, "denied", "allowed"));
+        AccessTokenResponse limited = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().claimToken(idToken).param("response_mode", "decision")
+                .param("response_permissions_limit", "1")
+                .param("permission", "allowed").param("permission", "also-allowed").send();
+        assertDecisionDenied(limited);
+        AccessTokenResponse withinLimit = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().claimToken(idToken).param("response_mode", "decision")
+                .param("response_permissions_limit", "1").param("permission", "allowed").send();
+        assertDecisionGranted(withinLimit);
+
+        String rpt = requestPermissions(idToken, "allowed").getAccessToken();
+        assertNotNull(rpt);
+        assertDecisionGranted(decisionRequest(idToken, rpt, "allowed", "also-allowed"));
+        assertDecisionDenied(decisionRequest(idToken, rpt));
+        assertDecisionDenied(decisionRequest(idToken, rpt, "allowed", "unknown"));
+        assertDecisionDenied(decisionRequest(idToken, rpt, "allowed", "denied"));
+    }
+
+    @Test
+    public void testDecisionRequiresEveryRequestedScope() {
+        String idToken = getIdToken();
+        ResourceRepresentation resource = new ResourceRepresentation();
+        resource.setName("document");
+        resource.addScope("read");
+        resource.addScope("write");
+        resource = Authz.create(rs1, resource);
+
+        ScopePermissionRepresentation permission = new ScopePermissionRepresentation();
+        permission.setName("read-document");
+        permission.addResource("document");
+        permission.addScope("read");
+        permission.addPolicy(Authz.createAlwaysGrantPolicy(rs1).getId());
+        try (Response response = rs1.admin().authorization().permissions().scope().create(permission)) {
+            assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
+
+        assertDecisionGranted(decisionRequest(idToken, null, "document#read"));
+        assertDecisionGranted(decisionRequest(idToken, null, "document#read", "#read"));
+        assertDecisionDenied(decisionRequest(idToken, null, "#read"));
+        assertDecisionDenied(decisionRequest(idToken, null, "document#read", "#write"));
+        assertDecisionDenied(decisionRequest(idToken, null, resource.getId() + "#write"));
+        assertDecisionDenied(decisionRequest(idToken, null, "document#read", resource.getId() + "#write"));
+        assertDecisionDenied(decisionRequest(idToken, null, "document#read,write"));
+        assertDecisionDenied(decisionRequest(idToken, null, "document#read,unknown"));
+
+        String rpt = requestPermissions(idToken, "document#read").getAccessToken();
+        assertNotNull(rpt);
+        assertDecisionGranted(decisionRequest(idToken, rpt, "document#read"));
+        assertDecisionDenied(decisionRequest(idToken, rpt, "document#read,write"));
+
+        String ticket = authzClient(rs1).protection().permission()
+                .create(new PermissionRequest("document", "read", "write")).getTicket();
+        AccessTokenResponse partialTicket = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().claimToken(idToken).param("ticket", ticket)
+                .param("submit_request", "false").param("response_mode", "decision").send();
+        assertDecisionDenied(partialTicket);
+
+        String scopeTicket = authzClient(rs1).protection().permission()
+                .create(new PermissionRequest(null, "read")).getTicket();
+        AccessTokenResponse scopeOnlyTicket = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().claimToken(idToken).param("ticket", scopeTicket)
+                .param("response_mode", "decision").send();
+        assertDecisionDenied(scopeOnlyTicket);
+        assertEquals("not_authorized", scopeOnlyTicket.getErrorDescription());
+    }
+
+    @Test
+    public void testDecisionWithPermissionTicket() {
+        String idToken = getIdToken();
+        Permission.create(rs1).resource("allowed").grant();
+        String ticket = authzClient(rs1).protection().permission()
+                .create(new PermissionRequest("allowed")).getTicket();
+
+        AccessTokenResponse response = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().claimToken(idToken).param("ticket", ticket)
+                .param("response_mode", "decision").send();
+        assertDecisionGranted(response);
+    }
+
+    @Test
+    public void testDecisionRejectsResourceTypeSelectors() {
+        String idToken = getIdToken();
+        ResourceRepresentation allowed = new ResourceRepresentation();
+        allowed.setName("allowed");
+        allowed.setType("document");
+        allowed.addScope("read");
+        Authz.create(rs1, allowed);
+        grantAccessTo("allowed");
+
+        for (String selector : List.of("resource-type:document", "resource-type-any:document",
+                "resource-type-instance:document", "resource-type-owner:document")) {
+            for (AccessTokenResponse response : List.of(
+                    decisionRequest(idToken, null, selector),
+                    decisionRequest(idToken, null, "allowed", selector + "#read"),
+                    oauth.client(rs1.getClientId(), rs1.getSecret()).permissionGrantRequest()
+                            .claimToken(idToken).param("response_mode", "decision")
+                            .param("response_permissions_limit", "1")
+                            .param("permission", "allowed").param("permission", selector).send())) {
+                assertEquals(Status.BAD_REQUEST.getStatusCode(), response.getStatusCode());
+                assertEquals("invalid_request", response.getError());
+            }
+        }
+
+        assertEquals(List.of("allowed"), grantedResources(requestPermissions(idToken, "resource-type-any:document")));
+    }
+
+    @Test
+    public void testDecisionResolvesAllUriPermissions() {
+        String idToken = getIdToken();
+        ResourceRepresentation first = new ResourceRepresentation();
+        first.setName("first");
+        first.setUris(Set.of("/document"));
+        first.addScope("read");
+        Authz.create(rs1, first);
+        ResourceRepresentation second = new ResourceRepresentation();
+        second.setName("second");
+        second.setUris(Set.of("/document"));
+        second.addScope("read");
+        Authz.create(rs1, second);
+        ResourceRepresentation third = new ResourceRepresentation();
+        third.setName("third");
+        third.setUris(Set.of("/other"));
+        third.addScope("read");
+        Authz.create(rs1, third);
+        ResourceRepresentation denied = new ResourceRepresentation();
+        denied.setName("denied");
+        denied.setUris(Set.of("/denied"));
+        denied.addScope("read");
+        Authz.create(rs1, denied);
+        grantAccessTo("first", "second", "third");
+
+        AccessTokenResponse granted = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().claimToken(idToken).param("response_mode", "decision")
+                .param("permission_resource_format", "uri")
+                .param("permission", "/document").param("permission", "/other").send();
+        assertDecisionGranted(granted);
+
+        AccessTokenResponse mixed = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().claimToken(idToken).param("response_mode", "decision")
+                .param("permission_resource_format", "uri")
+                .param("permission", "/document").param("permission", "/denied").send();
+        assertDecisionDenied(mixed);
+
+        AccessTokenResponse limited = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().claimToken(idToken).param("response_mode", "decision")
+                .param("permission_resource_format", "uri").param("response_permissions_limit", "1")
+                .param("permission", "/document").send();
+        assertDecisionDenied(limited);
+
+        AccessTokenResponse unknown = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().claimToken(idToken).param("response_mode", "decision")
+                .param("permission_resource_format", "uri")
+                .param("permission", "/document").param("permission", "#read").param("permission", "/unknown").send();
+        assertEquals(Status.BAD_REQUEST.getStatusCode(), unknown.getStatusCode());
+        assertEquals("invalid_resource", unknown.getError());
+    }
+
+    @Test
+    public void testPermissionsResponseIncludesResolvedGrants() {
+        Permission.create(rs1).resource("allowed").grant();
+        Permission.create(rs1).resource("also-allowed").grant();
+        String accessToken = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .doPasswordGrantRequest(user.getUsername(), user.getPassword()).getAccessToken();
+        assertNotNull(accessToken);
+
+        for (List<String> resourceNames : List.of(List.of("allowed", "unknown"), List.of("unknown", "allowed"))) {
+            AuthorizationRequest request = new AuthorizationRequest();
+            resourceNames.forEach(request::addPermission);
+            List<org.keycloak.representations.idm.authorization.Permission> permissions =
+                    authzClient(rs1).authorization(accessToken).getPermissions(request);
+            assertEquals(List.of("allowed"), permissions.stream().map(p -> p.getResourceName()).toList());
+        }
+
+        String rpt = requestPermissions(getIdToken(), "allowed").getAccessToken();
+        assertNotNull(rpt);
+        AuthorizationRequest request = new AuthorizationRequest();
+        request.setRpt(rpt);
+        request.addPermission("also-allowed");
+        List<org.keycloak.representations.idm.authorization.Permission> permissions =
+                authzClient(rs1).authorization(accessToken).getPermissions(request);
+        assertEquals(Set.of("allowed", "also-allowed"),
+                permissions.stream().map(p -> p.getResourceName()).collect(Collectors.toSet()));
+    }
+
+    private AccessTokenResponse decisionRequest(String idToken, String rpt, String... resources) {
+        PermissionGrantRequest request = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().claimToken(idToken).param("response_mode", "decision");
+        if (rpt != null) {
+            request.param("rpt", rpt);
+        }
+        for (String resource : resources) {
+            request.param("permission", resource);
+        }
+        return request.send();
+    }
+
+    private void assertDecisionGranted(AccessTokenResponse response) {
+        assertEquals(Status.OK.getStatusCode(), response.getStatusCode(), response.getErrorDescription());
+        assertEquals(Boolean.TRUE, response.getOtherClaims().get("result"));
+    }
+
+    private void assertDecisionDenied(AccessTokenResponse response) {
+        assertEquals(Status.FORBIDDEN.getStatusCode(), response.getStatusCode(), response.getErrorDescription());
+        assertEquals("access_denied", response.getError());
+    }
+
+    private String getIdToken() {
+        String idToken = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .doPasswordGrantRequest(user.getUsername(), user.getPassword())
+                .getIdToken();
+        assertNotNull(idToken);
+        return idToken;
+    }
+
+    private AccessTokenResponse requestPermissions(String idToken, String... resources) {
+        PermissionGrantRequest request = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest()
+                .claimToken(idToken);
+        for (String resource : resources) {
+            request.param("permission", resource);
+        }
+        return request.send();
+    }
+
+    private List<String> grantedResources(AccessTokenResponse tokenResponse) {
+        assertNull(tokenResponse.getError(), tokenResponse.getErrorDescription());
+        assertNotNull(tokenResponse.getAccessToken());
+        AccessToken rpt = oauth.parseToken(tokenResponse.getAccessToken(), AccessToken.class);
+        return rpt.getAuthorization().getPermissions().stream().map(p -> p.getResourceName()).toList();
+    }
+
+    public static class OtherUserConfig implements UserConfig {
+
+        @Override
+        public UserBuilder configure(UserBuilder user) {
+            return user.username("other-user").password("password").email("other@localhost").name("Other", "User");
+        }
     }
 }
