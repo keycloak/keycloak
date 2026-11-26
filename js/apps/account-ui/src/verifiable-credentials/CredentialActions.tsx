@@ -1,11 +1,6 @@
 import { useEnvironment } from "@keycloak/keycloak-ui-shared";
 import {
   Button,
-  DataListAction,
-  DataListCell,
-  DataListItem,
-  DataListItemCells,
-  DataListItemRow,
   Flex,
   FlexItem,
   Modal,
@@ -20,12 +15,11 @@ import { useTranslation } from "react-i18next";
 
 import { deleteVerifiableCredential } from "../api/methods";
 import { UserVerifiableCredentialRepresentation } from "../api/representations";
-import { formatDate, FORMAT_DATE_ONLY } from "../utils/formatDate";
 import { useAccountAlerts } from "../utils/useAccountAlerts";
 import { UserAttributesDialog } from "./UserAttributesDialog";
 import { IssuedCredentialsModal } from "./IssuedCredentialsModal";
 
-type CredentialRowProps = {
+type CredentialActionsProps = {
   credential: UserVerifiableCredentialRepresentation;
   refresh: () => void;
 };
@@ -81,7 +75,10 @@ const RevokeDialog = ({
   );
 };
 
-export const CredentialRow = ({ credential, refresh }: CredentialRowProps) => {
+export const CredentialActions = ({
+  credential,
+  refresh,
+}: CredentialActionsProps) => {
   const { t } = useTranslation();
   const context = useEnvironment();
   const { addAlert, addError } = useAccountAlerts();
@@ -159,76 +156,44 @@ export const CredentialRow = ({ credential, refresh }: CredentialRowProps) => {
           onClose={() => setShowIssuedCredentialsModal(false)}
         />
       )}
-      <DataListItem
+      <Flex
         id={`credential-${credential.credentialScopeName}`}
-        key={credential.credentialScopeName}
-        aria-label={t("verifiableCredentials")}
+        role="group"
+        aria-label={t("action")}
       >
-        <DataListItemRow>
-          <DataListItemCells
-            dataListCells={[
-              <DataListCell key="name" width={2}>
-                {credential.credentialScopeName}
-              </DataListCell>,
-              <DataListCell key="created" width={2}>
-                {credential.createdDate
-                  ? formatDate(
-                      new Date(credential.createdDate),
-                      undefined,
-                      FORMAT_DATE_ONLY,
-                    )
-                  : "—"}
-              </DataListCell>,
-              <DataListCell key="updated" width={2}>
-                {credential.updatedDate
-                  ? formatDate(
-                      new Date(credential.updatedDate),
-                      undefined,
-                      FORMAT_DATE_ONLY,
-                    )
-                  : "—"}
-              </DataListCell>,
-            ]}
-          />
-          <DataListAction
-            aria-labelledby={t("actions")}
-            aria-label={t("credentialActions")}
-            id="credentialActions"
+        <FlexItem>
+          <Button
+            id={`credential-${credential.credentialScopeName}-view-issued`}
+            variant="link"
+            isInline
+            onClick={() => setShowIssuedCredentialsModal(true)}
           >
-            <Flex>
-              <FlexItem>
-                <Button
-                  id={`credential-${credential.credentialScopeName}-view-issued`}
-                  variant="link"
-                  onClick={() => setShowIssuedCredentialsModal(true)}
-                >
-                  {t("viewIssuedCredentials")}
-                </Button>
-              </FlexItem>
-              <FlexItem>
-                <Button
-                  id={`credential-${credential.credentialScopeName}-issue`}
-                  variant="link"
-                  onClick={handleIssueToWallet}
-                  icon={<ExternalLinkAltIcon />}
-                >
-                  {t("issueToWallet")}
-                </Button>
-              </FlexItem>
-              {hasManageRole() && (
-                <FlexItem>
-                  <Button
-                    variant="link"
-                    onClick={() => setShowRevokeDialog(true)}
-                  >
-                    {t("doRevoke")}
-                  </Button>
-                </FlexItem>
-              )}
-            </Flex>
-          </DataListAction>
-        </DataListItemRow>
-      </DataListItem>
+            {t("viewIssuedCredentials")}
+          </Button>
+        </FlexItem>
+        <FlexItem>
+          <Button
+            id={`credential-${credential.credentialScopeName}-issue`}
+            variant="link"
+            isInline
+            onClick={handleIssueToWallet}
+            icon={<ExternalLinkAltIcon />}
+          >
+            {t("issueToWallet")}
+          </Button>
+        </FlexItem>
+        {hasManageRole() && (
+          <FlexItem>
+            <Button
+              variant="link"
+              isInline
+              onClick={() => setShowRevokeDialog(true)}
+            >
+              {t("doRevoke")}
+            </Button>
+          </FlexItem>
+        )}
+      </Flex>
     </>
   );
 };

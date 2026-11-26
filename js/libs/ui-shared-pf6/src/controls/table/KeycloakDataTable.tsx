@@ -593,8 +593,7 @@ export function KeycloakDataTable<T>({
           count={rowLength}
           first={first}
           max={max}
-          showBottomPagination={!compactToolbar && rowLength !== 0}
-          showDivider={!compactToolbar}
+          compactToolbar={compactToolbar}
           onNextClick={setFirst}
           onPreviousClick={setFirst}
           onPerPageSelect={(first, max) => {

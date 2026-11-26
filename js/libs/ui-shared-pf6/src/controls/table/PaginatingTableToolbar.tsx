@@ -20,8 +20,7 @@ type KeycloakPaginationProps = {
 };
 
 type TableToolbarProps = KeycloakPaginationProps & {
-  showDivider?: boolean;
-  showBottomPagination?: boolean;
+  compactToolbar?: boolean;
   searchTypeComponent?: ReactNode;
   toolbarItem?: ReactNode;
   subToolbar?: ReactNode;
@@ -74,8 +73,7 @@ const KeycloakPagination = ({
 
 export const PaginatingTableToolbar = ({
   count,
-  showDivider,
-  showBottomPagination = count !== 0,
+  compactToolbar = false,
   searchTypeComponent,
   toolbarItem,
   subToolbar,
@@ -89,7 +87,7 @@ export const PaginatingTableToolbar = ({
 }: PropsWithChildren<TableToolbarProps>) => {
   return (
     <TableToolbar
-      showDivider={showDivider}
+      showDivider={!compactToolbar}
       searchTypeComponent={searchTypeComponent}
       toolbarItem={
         <>
@@ -101,7 +99,7 @@ export const PaginatingTableToolbar = ({
       }
       subToolbar={subToolbar}
       toolbarItemFooter={
-        showBottomPagination ? (
+        !compactToolbar && count !== 0 ? (
           <ToolbarItem variant="pagination">
             <KeycloakPagination count={count} variant="bottom" {...rest} />
           </ToolbarItem>
