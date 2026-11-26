@@ -1103,6 +1103,12 @@ A deleted client is registered again from its client metadata document on its ne
 
 A new index over the table `USER_ATTRIBUTE` has been added to increase the performance for lowercase search queries.
 
+=== New index for searching users by last successful authentication
+// https://github.com/keycloak/keycloak/issues/52319
+
+A new column `LAST_SUCCESSFUL_AUTH` and a new index `IDX_USER_LAST_SUCCESSFUL_AUTH` over the table `USER_ENTITY` have been added.
+If the table has more rows than the `index-creation-threshold`, the index is not created automatically during the upgrade and has to be created manually.
+
 === Cleaning up unused large objects on PostgreSQL for multi-cluster deployments
 // https://github.com/keycloak/keycloak/issues/55605
 

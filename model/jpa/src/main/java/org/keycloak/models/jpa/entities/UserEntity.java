@@ -35,6 +35,7 @@ import jakarta.persistence.UniqueConstraint;
 import org.keycloak.models.utils.KeycloakModelUtils;
 
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.Nationalized;
@@ -55,9 +56,17 @@ import org.hibernate.annotations.Nationalized;
                 "where u.realmId = :realmId and attr.name = :name and attr.longValueHash = :longValueHash"),
         @NamedQuery(name="deleteUsersByRealm", query="delete from UserEntity u where u.realmId = :realmId"),
         @NamedQuery(name="deleteUsersByRealmAndLink", query="delete from UserEntity u where u.realmId = :realmId and u.federationLink=:link"),
-        @NamedQuery(name="unlinkUsers", query="update UserEntity u set u.federationLink = null where u.realmId = :realmId and u.federationLink=:link")
+        @NamedQuery(name="unlinkUsers", query="update UserEntity u set u.federationLink = null where u.realmId = :realmId and u.federationLink=:link"),
+        @NamedQuery(name="updateLastSuccessfulAuthenticationIfNewer", query="update UserEntity u set u.lastSuccessfulAuthentication = :timestamp " +
+                "where u.id = :id and (u.lastSuccessfulAuthentication is null or u.lastSuccessfulAuthentication < :timestamp)")
 })
 @Entity
+// Without this, any transaction that loads a UserEntity and later flushes an unrelated field
+// change writes every mapped column with the value it loaded - including lastSuccessfulAuthentication
+// - silently reverting a concurrent login's conditional UPDATE (see UserAdapter.setLastSuccessfulAuthentication)
+// if that transaction committed in between and this one commits last. Dynamic updates only include
+// columns actually changed in this entity's own transaction, so they can't clobber it.
+@DynamicUpdate
 @Table(name="USER_ENTITY", uniqueConstraints = {
         @UniqueConstraint(columnNames = { "REALM_ID", "USERNAME" }),
         @UniqueConstraint(columnNames = { "REALM_ID", "EMAIL_CONSTRAINT" })
@@ -78,6 +87,8 @@ public class UserEntity {
     protected Long createdTimestamp;
     @Column(name = "LAST_MODIFIED_TIMESTAMP")
     protected Long lastModifiedTimestamp;
+    @Column(name = "LAST_SUCCESSFUL_AUTH")
+    protected Long lastSuccessfulAuthentication;
     @Nationalized
     @Column(name = "LAST_NAME")
     protected String lastName;
@@ -157,6 +168,14 @@ public class UserEntity {
 
     public void setLastModifiedTimestamp(Long timestamp) {
         lastModifiedTimestamp = timestamp;
+    }
+
+    public Long getLastSuccessfulAuthentication() {
+        return lastSuccessfulAuthentication;
+    }
+
+    public void setLastSuccessfulAuthentication(Long timestamp) {
+        lastSuccessfulAuthentication = timestamp;
     }
 
     public String getFirstName() {

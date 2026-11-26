@@ -301,6 +301,13 @@ public class ClientModelLazyDelegate implements ClientModel {
     }
 
     @Override
+    public void setAttributeTolerateConcurrentCreate(String name, String value) {
+        // The inherited default would call this.setAttribute(), not the delegate's own override of this
+        // method - silently losing whatever atomicity the delegate provides. Forwarding explicitly keeps it.
+        getDelegate().setAttributeTolerateConcurrentCreate(name, value);
+    }
+
+    @Override
     public void removeAttribute(String name) {
         getDelegate().removeAttribute(name);
     }

@@ -245,7 +245,7 @@ public class OIDCLoginProtocol implements LoginProtocol {
         AuthenticatedClientSessionModel clientSession = clientSessionCtx.getClientSession();
 
         if (isOAuth2DeviceVerificationFlow(authSession)) {
-            return approveOAuth2DeviceAuthorization(authSession, clientSession, session);
+            return approveOAuth2DeviceAuthorization(authSession, clientSession, session, event);
         }
 
         String responseTypeParam = authSession.getClientNote(OIDCLoginProtocol.RESPONSE_TYPE_PARAM);
