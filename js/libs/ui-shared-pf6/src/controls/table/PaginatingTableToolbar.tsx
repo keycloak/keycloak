@@ -20,11 +20,15 @@ type KeycloakPaginationProps = {
 };
 
 type TableToolbarProps = KeycloakPaginationProps & {
+  showDivider?: boolean;
+  showBottomPagination?: boolean;
   searchTypeComponent?: ReactNode;
   toolbarItem?: ReactNode;
   subToolbar?: ReactNode;
   inputGroupName?: string;
   inputGroupPlaceholder?: string;
+  inputGroupValue?: string;
+  inputGroupOnChange?: (value: string) => void;
   inputGroupOnEnter?: (value: string) => void;
 };
 
@@ -70,17 +74,22 @@ const KeycloakPagination = ({
 
 export const PaginatingTableToolbar = ({
   count,
+  showDivider,
+  showBottomPagination = count !== 0,
   searchTypeComponent,
   toolbarItem,
   subToolbar,
   children,
   inputGroupName,
   inputGroupPlaceholder,
+  inputGroupValue,
+  inputGroupOnChange,
   inputGroupOnEnter,
   ...rest
 }: PropsWithChildren<TableToolbarProps>) => {
   return (
     <TableToolbar
+      showDivider={showDivider}
       searchTypeComponent={searchTypeComponent}
       toolbarItem={
         <>
@@ -92,7 +101,7 @@ export const PaginatingTableToolbar = ({
       }
       subToolbar={subToolbar}
       toolbarItemFooter={
-        count !== 0 ? (
+        showBottomPagination ? (
           <ToolbarItem variant="pagination">
             <KeycloakPagination count={count} variant="bottom" {...rest} />
           </ToolbarItem>
@@ -100,6 +109,8 @@ export const PaginatingTableToolbar = ({
       }
       inputGroupName={inputGroupName}
       inputGroupPlaceholder={inputGroupPlaceholder}
+      inputGroupValue={inputGroupValue}
+      inputGroupOnChange={inputGroupOnChange}
       inputGroupOnEnter={inputGroupOnEnter}
     >
       {children}

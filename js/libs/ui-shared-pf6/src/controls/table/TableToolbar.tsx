@@ -10,16 +10,20 @@ import { KeyboardEvent, PropsWithChildren, ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 type TableToolbarProps = {
+  showDivider?: boolean;
   toolbarItem?: ReactNode;
   subToolbar?: ReactNode;
   toolbarItemFooter?: ReactNode;
   searchTypeComponent?: ReactNode;
   inputGroupName?: string;
   inputGroupPlaceholder?: string;
+  inputGroupValue?: string;
+  inputGroupOnChange?: (value: string) => void;
   inputGroupOnEnter?: (value: string) => void;
 };
 
 export const TableToolbar = ({
+  showDivider = true,
   toolbarItem,
   subToolbar,
   toolbarItemFooter,
@@ -27,14 +31,19 @@ export const TableToolbar = ({
   searchTypeComponent,
   inputGroupName,
   inputGroupPlaceholder,
+  inputGroupValue,
+  inputGroupOnChange,
   inputGroupOnEnter,
 }: PropsWithChildren<TableToolbarProps>) => {
   const { t } = useTranslation();
-  const [searchValue, setSearchValue] = useState<string>("");
+  const [localSearchValue, setLocalSearchValue] = useState("");
+  const searchValue = inputGroupValue ?? localSearchValue;
+  const setSearchValue = inputGroupOnChange ?? setLocalSearchValue;
 
-  const onSearch = (searchValue: string) => {
-    setSearchValue(searchValue.trim());
-    inputGroupOnEnter?.(searchValue.trim());
+  const onSearch = (value: string) => {
+    const term = value.trim();
+    setSearchValue(term);
+    inputGroupOnEnter?.(term);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -57,9 +66,7 @@ export const TableToolbar = ({
                     placeholder={inputGroupPlaceholder}
                     aria-label={t("search")}
                     value={searchValue}
-                    onChange={(_, value) => {
-                      setSearchValue(value);
-                    }}
+                    onChange={(_, value) => setSearchValue(value)}
                     onSearch={() => onSearch(searchValue)}
                     onKeyDown={handleKeyDown}
                     onClear={() => onSearch("")}
@@ -76,9 +83,9 @@ export const TableToolbar = ({
           <ToolbarContent>{subToolbar}</ToolbarContent>
         </Toolbar>
       )}
-      <Divider />
+      {showDivider && <Divider />}
       {children}
-      <Toolbar>{toolbarItemFooter}</Toolbar>
+      {toolbarItemFooter && <Toolbar>{toolbarItemFooter}</Toolbar>}
     </>
   );
 };

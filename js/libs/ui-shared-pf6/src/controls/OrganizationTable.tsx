@@ -63,6 +63,7 @@ export type OrganizationTableProps = PropsWithChildren & {
     PropsWithChildren<{ organization: OrganizationRepresentation }>
   >;
   toolbarItem?: ReactNode;
+  compactToolbar?: boolean;
   isPaginated?: boolean;
   isSearching?: boolean;
   searchPlaceholderKey?: string;
@@ -75,6 +76,7 @@ export type OrganizationTableProps = PropsWithChildren & {
 export const OrganizationTable = ({
   loader,
   toolbarItem,
+  compactToolbar,
   isPaginated = false,
   isSearching = false,
   searchPlaceholderKey,
@@ -94,7 +96,9 @@ export const OrganizationTable = ({
       isSearching={isSearching}
       ariaLabelKey="organizationList"
       searchPlaceholderKey={searchPlaceholderKey}
+      searchBy="name"
       toolbarItem={toolbarItem}
+      compactToolbar={compactToolbar}
       onSelect={onSelect}
       canSelectAll={onSelect !== undefined}
       actions={[
@@ -117,10 +121,6 @@ export const OrganizationTable = ({
         {
           name: "description",
           displayKey: "description",
-        },
-        {
-          name: "membershipType",
-          displayKey: "membershipType",
         },
       ]}
       emptyState={children}
