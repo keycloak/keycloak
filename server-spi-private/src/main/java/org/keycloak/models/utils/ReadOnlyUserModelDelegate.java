@@ -146,6 +146,11 @@ public class ReadOnlyUserModelDelegate extends UserModelDelegate {
     }
 
     @Override
+    public void setLastSuccessfulAuthentication(Long timestamp) {
+        throw readOnlyException("lastSuccessfulAuthentication");
+    }
+
+    @Override
     public void joinGroup(GroupModel group) {
         throw readOnlyException("group mapping for group " + group.getName());
     }

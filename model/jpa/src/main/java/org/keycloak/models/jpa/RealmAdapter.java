@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import jakarta.persistence.EntityManager;
@@ -2180,21 +2181,39 @@ public class RealmAdapter implements StorageProviderRealmModel, JpaModel<RealmEn
     }
 
     protected void setConfig(ComponentModel model, ComponentEntity c) {
-        c.getComponentConfigs().clear();
+        // Existing rows are updated in place and only the difference is inserted or deleted. Replacing every row on
+        // each update would make a writer that read the configuration before a concurrent update delete rows that no
+        // longer exist, which fails its whole transaction.
+        Map<String, Iterator<ComponentConfigEntity>> existing = c.getComponentConfigs().stream()
+                .collect(Collectors.groupingBy(ComponentConfigEntity::getName, Collectors.toList()))
+                .entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().iterator()));
+        Set<ComponentConfigEntity> kept = new HashSet<>();
         for (String key : model.getConfig().keySet()) {
             List<String> vals = model.getConfig().get(key);
             if (vals == null) {
                 continue;
             }
+            Iterator<ComponentConfigEntity> rows = existing.getOrDefault(key, Collections.emptyIterator());
             for (String val : vals) {
-                ComponentConfigEntity config = new ComponentConfigEntity();
-                config.setId(KeycloakModelUtils.generateId());
-                config.setName(key);
-                config.setValue(val);
-                config.setComponent(c);
-                c.getComponentConfigs().add(config);
+                ComponentConfigEntity config;
+                if (rows.hasNext()) {
+                    config = rows.next();
+                    if (!Objects.equals(config.getValue(), val)) {
+                        config.setValue(val);
+                    }
+                } else {
+                    config = new ComponentConfigEntity();
+                    config.setId(KeycloakModelUtils.generateId());
+                    config.setName(key);
+                    config.setValue(val);
+                    config.setComponent(c);
+                    c.getComponentConfigs().add(config);
+                }
+                kept.add(config);
             }
         }
+        c.getComponentConfigs().removeIf(config -> !kept.contains(config));
     }
 
     @Override

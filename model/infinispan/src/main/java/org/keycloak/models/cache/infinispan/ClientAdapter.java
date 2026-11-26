@@ -306,6 +306,15 @@ public class ClientAdapter implements ClientModel, CachedObject {
     }
 
     @Override
+    public void setAttributeTolerateConcurrentCreate(String name, String value) {
+        // The inherited default would call this.setAttribute(), i.e. the plain, non-atomic override just
+        // above - silently losing the delegate's atomicity. Forwarding explicitly to the delegate's own
+        // override keeps it.
+        getDelegateForUpdate();
+        updated.setAttributeTolerateConcurrentCreate(name, value);
+    }
+
+    @Override
     public void removeAttribute(String name) {
         getDelegateForUpdate();
         updated.removeAttribute(name);

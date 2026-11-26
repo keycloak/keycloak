@@ -130,6 +130,46 @@ public class UserAdapter implements UserModel, JpaModel<UserEntity> {
     }
 
     @Override
+    public Long getLastSuccessfulAuthentication() {
+        return user.getLastSuccessfulAuthentication();
+    }
+
+    @Override
+    public void setLastSuccessfulAuthentication(Long timestamp) {
+        if (timestamp == null) {
+            user.setLastSuccessfulAuthentication(null);
+            return;
+        }
+
+        if (EntityManagers.isBatchMode()) {
+            // Batched directory import persists new users without flushing in between (see
+            // EntityManagerProxy.flushInBatchIfEnabled), and queries get COMMIT flush mode in batch mode, so
+            // the bulk UPDATE below could run before this user's own INSERT and affect zero rows - and
+            // em.refresh() would then fail outright, since the row doesn't exist in the database yet. None of
+            // this field's races are a concern for a user still pending its first insert, so fall back to a
+            // plain assignment that rides along with the rest of the batch's pending fields to the next flush.
+            user.setLastSuccessfulAuthentication(timestamp);
+            return;
+        }
+
+        // UserEntity has neither optimistic versioning nor @DynamicUpdate, so a plain field assignment here
+        // would make the next flush write every mapped column with whatever this transaction loaded them as -
+        // silently reverting a concurrent administrative change (e.g. disabling the user) that committed in
+        // between, and, for this column specifically, letting an older, slower login overwrite a newer one if
+        // it happens to commit last. A column-specific UPDATE, conditioned on the stored value not already
+        // being as new, avoids both.
+        em.createNamedQuery("updateLastSuccessfulAuthenticationIfNewer")
+                .setParameter("id", user.getId())
+                .setParameter("timestamp", timestamp)
+                .executeUpdate();
+        // Bulk HQL updates bypass the persistence context, so without this, the managed entity would keep
+        // serving its pre-update (and possibly now-stale relative to a newer concurrent login) in-memory value
+        // for the rest of this transaction, and a later flush of an unrelated field would write that stale
+        // value straight back over the column we just conditionally updated.
+        em.refresh(user);
+    }
+
+    @Override
     public boolean isEnabled() {
         return user.isEnabled();
     }

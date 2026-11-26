@@ -333,6 +333,37 @@ public class ClientAdapter implements ClientModel, JpaModel<ClientEntity> {
     }
 
     @Override
+    public void setAttributeTolerateConcurrentCreate(String name, String value) {
+        boolean exists = entity.getAttributes().stream().anyMatch(attr -> attr.getName().equals(name));
+        if (exists) {
+            // An UPDATE to an already-existing row can't collide on a unique/primary key the way the
+            // INSERT below can - at worst it's a harmless last-write-wins race between two concurrent
+            // callers, which is exactly what this method is meant to tolerate.
+            setAttribute(name, value);
+            return;
+        }
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        // A plain persist() would make a concurrent first insert of the same key fail with a duplicate key at
+        // flush, which aborts the whole transaction (e.g. on PostgreSQL) - catching it can't recover that. The
+        // conflict-safe insert resolves the race in the database instead; whichever row wins is then loaded
+        // and given this call's value, so the outcome is plain last-write-wins.
+        em.createNamedQuery("insertClientAttributeIfAbsent")
+                .setParameter("client", entity)
+                .setParameter("name", name)
+                .setParameter("value", value)
+                .executeUpdate();
+        // The bulk insert bypasses the persistence context; load the row so the in-memory collection (already
+        // initialized by the check above) stays consistent with the database for the rest of this transaction.
+        ClientAttributeEntity attr = em.find(ClientAttributeEntity.class, new ClientAttributeEntity.Key(entity, name));
+        if (attr != null) {
+            attr.setValue(value);
+            entity.getAttributes().add(attr);
+        }
+    }
+
+    @Override
     public void removeAttribute(String name) {
         Iterator<ClientAttributeEntity> it = entity.getAttributes().iterator();
         while (it.hasNext()) {

@@ -26,6 +26,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.NamedQueries;
+import jakarta.persistence.NamedQuery;
 import jakarta.persistence.Table;
 
 import org.hibernate.annotations.Nationalized;
@@ -34,6 +36,12 @@ import org.hibernate.annotations.Nationalized;
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
  */
+@NamedQueries({
+        // See ClientAdapter#setAttributeTolerateConcurrentCreate: "do nothing" makes a concurrent first insert of the
+        // same (client, name) key a 0-row no-op instead of a constraint violation that aborts the whole transaction.
+        @NamedQuery(name="insertClientAttributeIfAbsent", query="insert into ClientAttributeEntity (client, name, value) " +
+                "values (:client, :name, :value) on conflict (client, name) do nothing")
+})
 @Table(name="CLIENT_ATTRIBUTES")
 @Entity
 @IdClass(ClientAttributeEntity.Key.class)

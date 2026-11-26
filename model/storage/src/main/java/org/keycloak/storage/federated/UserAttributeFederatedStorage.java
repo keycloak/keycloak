@@ -33,6 +33,22 @@ public interface UserAttributeFederatedStorage {
     MultivaluedHashMap<String, String> getAttributes(RealmModel realm, String userId);
 
     /**
+     * Sets a single numeric attribute to {@code value}, unless it is already set to an equal or greater
+     * value, in which case this is a no-op. Intended for monotonic fields such as a last-login timestamp,
+     * where a slower, older write landing after a newer one must not revert it.
+     * <p>
+     * The default implementation is a plain get-then-set and is not atomic under concurrent writers;
+     * implementations backed by a store capable of a real conditional update (see
+     * {@code JpaUserFederatedStorageProvider}) should override this to avoid that race.
+     */
+    default void setSingleAttributeIfGreater(RealmModel realm, String userId, String name, long value) {
+        String current = getAttributes(realm, userId).getFirst(name);
+        if (current == null || Long.parseLong(current) < value) {
+            setSingleAttribute(realm, userId, name, Long.toString(value));
+        }
+    }
+
+    /**
      * Searches for federated users that have an attribute with the specified {@code name} and {@code value}.
      *
      * @param realm a reference to the realm.
