@@ -19,6 +19,7 @@ package org.keycloak.storage.adapter;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.SubjectCredentialManager;
+import org.keycloak.storage.federated.UserFederatedStorageProvider;
 
 /**
  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
@@ -33,5 +34,27 @@ public class InMemoryUserAdapter extends AbstractInMemoryUserAdapter {
     @Override
     public SubjectCredentialManager credentialManager() {
         return session.users().getUserCredentialManager(this);
+    }
+
+    // This adapter is recreated fresh on every lookup (e.g. by LDAPStorageProvider when import is
+    // disabled), so unlike the superclass' plain in-memory field, this needs to survive across requests.
+    // UserFederatedStorageProvider is the SPI meant for attaching durable data to exactly this kind of
+    // non-imported user, without requiring a local USER_ENTITY row.
+    @Override
+    public Long getLastSuccessfulAuthentication() {
+        String val = session.getProvider(UserFederatedStorageProvider.class)
+                .getAttributes(realm, getId())
+                .getFirst(AbstractUserAdapterFederatedStorage.LAST_SUCCESSFUL_AUTHENTICATION_ATTRIBUTE);
+        return val == null ? null : Long.valueOf(val);
+    }
+
+    @Override
+    public void setLastSuccessfulAuthentication(Long timestamp) {
+        UserFederatedStorageProvider federatedStorage = session.getProvider(UserFederatedStorageProvider.class);
+        if (timestamp == null) {
+            federatedStorage.removeAttribute(realm, getId(), AbstractUserAdapterFederatedStorage.LAST_SUCCESSFUL_AUTHENTICATION_ATTRIBUTE);
+        } else {
+            federatedStorage.setSingleAttribute(realm, getId(), AbstractUserAdapterFederatedStorage.LAST_SUCCESSFUL_AUTHENTICATION_ATTRIBUTE, Long.toString(timestamp));
+        }
     }
 }

@@ -55,7 +55,9 @@ import org.hibernate.annotations.Nationalized;
                 "where u.realmId = :realmId and attr.name = :name and attr.longValueHash = :longValueHash"),
         @NamedQuery(name="deleteUsersByRealm", query="delete from UserEntity u where u.realmId = :realmId"),
         @NamedQuery(name="deleteUsersByRealmAndLink", query="delete from UserEntity u where u.realmId = :realmId and u.federationLink=:link"),
-        @NamedQuery(name="unlinkUsers", query="update UserEntity u set u.federationLink = null where u.realmId = :realmId and u.federationLink=:link")
+        @NamedQuery(name="unlinkUsers", query="update UserEntity u set u.federationLink = null where u.realmId = :realmId and u.federationLink=:link"),
+        @NamedQuery(name="updateLastSuccessfulAuthenticationIfNewer", query="update UserEntity u set u.lastSuccessfulAuthentication = :timestamp " +
+                "where u.id = :id and (u.lastSuccessfulAuthentication is null or u.lastSuccessfulAuthentication < :timestamp)")
 })
 @Entity
 @Table(name="USER_ENTITY", uniqueConstraints = {
@@ -78,6 +80,8 @@ public class UserEntity {
     protected Long createdTimestamp;
     @Column(name = "LAST_MODIFIED_TIMESTAMP")
     protected Long lastModifiedTimestamp;
+    @Column(name = "LAST_SUCCESSFUL_AUTH")
+    protected Long lastSuccessfulAuthentication;
     @Nationalized
     @Column(name = "LAST_NAME")
     protected String lastName;
@@ -157,6 +161,14 @@ public class UserEntity {
 
     public void setLastModifiedTimestamp(Long timestamp) {
         lastModifiedTimestamp = timestamp;
+    }
+
+    public Long getLastSuccessfulAuthentication() {
+        return lastSuccessfulAuthentication;
+    }
+
+    public void setLastSuccessfulAuthentication(Long timestamp) {
+        lastSuccessfulAuthentication = timestamp;
     }
 
     public String getFirstName() {

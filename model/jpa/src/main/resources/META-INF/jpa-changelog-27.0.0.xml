@@ -44,5 +44,15 @@
             <replace replace="LOWER(VALUE)" with="(LOWER(VALUE))"/>
         </modifySql>
     </changeSet>
+    <changeSet author="keycloak" id="27.0.0-52319-user-last-successful-auth">
+        <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
+            <not>
+                <columnExists tableName="USER_ENTITY" columnName="LAST_SUCCESSFUL_AUTH"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="USER_ENTITY">
+            <column name="LAST_SUCCESSFUL_AUTH" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
 
 </databaseChangeLog>
