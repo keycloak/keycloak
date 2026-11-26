@@ -166,7 +166,7 @@ public abstract class AbstractResourceServerTest extends AbstractAuthzTest {
         return authorization.authorize(authorizationRequest);
     }
 
-    protected AuthorizationResponse authorizeDecision(String accessToken, Boolean matchingUri, PermissionRequest... permissions) {
+    protected AuthorizationResponse authorizeDecision(String accessToken, PermissionRequest... permissions) {
         AuthorizationRequest authorizationRequest = new AuthorizationRequest();
 
         org.keycloak.authorization.client.resource.AuthorizationResource authorization;
@@ -182,10 +182,6 @@ public abstract class AbstractResourceServerTest extends AbstractAuthzTest {
 
         Metadata metadata = new Metadata();
         metadata.setResponseMode("decision");
-        metadata.setPermissionResourceFormat("uri");
-        if (matchingUri != null)
-            metadata.setPermissionResourceMatchingUri(matchingUri);
-
         authorizationRequest.setMetadata(metadata);
 
         return authorization.authorize(authorizationRequest);

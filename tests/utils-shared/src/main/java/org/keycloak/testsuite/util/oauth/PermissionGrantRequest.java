@@ -22,7 +22,7 @@ public class PermissionGrantRequest extends AbstractHttpPostRequest<PermissionGr
     @Override
     protected void initRequest() {
         parameter(OAuth2Constants.GRANT_TYPE, OAuth2Constants.UMA_GRANT_TYPE);
-        if (!parameters.contains(OAuth2Constants.AUDIENCE)) {
+            if (parameters.stream().noneMatch(parameter -> OAuth2Constants.AUDIENCE.equals(parameter.getName()))) {
             parameter(OAuth2Constants.AUDIENCE, client.getClientId());
         }
     }
