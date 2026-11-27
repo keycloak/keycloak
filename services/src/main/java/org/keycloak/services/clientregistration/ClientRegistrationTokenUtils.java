@@ -39,6 +39,8 @@ import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.JsonWebToken;
 import org.keycloak.services.Urls;
 import org.keycloak.services.clientregistration.policy.RegistrationAuth;
+import org.keycloak.services.managers.AppAuthManager;
+import org.keycloak.services.managers.AuthenticationManager.AuthResult;
 import org.keycloak.util.TokenUtil;
 
 /**
@@ -97,8 +99,21 @@ public class ClientRegistrationTokenUtils {
         String kid;
         AccessToken jwt;
         try {
-            TokenVerifier<AccessToken> verifier = TokenVerifier.create(token, AccessToken.class)
-                    .withChecks(new TokenVerifier.RealmUrlCheck(getIssuer(session, realm)), TokenVerifier.IS_ACTIVE, new TokenRevocationCheck(session));
+            TokenVerifier<AccessToken> verifier = TokenVerifier.create(token, AccessToken.class);
+
+            if (TokenUtil.TOKEN_TYPE_BEARER.equals(verifier.getToken().getType())) {
+                // Unlike initial and registration access tokens, bearer tokens require user and session lifecycle validation.
+                AuthResult authResult = new AppAuthManager.BearerTokenAuthenticator(session)
+                        .setRealm(realm)
+                        .setTokenString(token)
+                        .authenticate();
+                if (authResult == null) {
+                    return TokenVerification.error(new RuntimeException("Failed decode token"));
+                }
+                return TokenVerification.success(verifier.getHeader().getKeyId(), authResult.token());
+            }
+
+            verifier.withChecks(new TokenVerifier.RealmUrlCheck(getIssuer(session, realm)), TokenVerifier.IS_ACTIVE, new TokenRevocationCheck(session));
 
             SignatureVerifierContext verifierContext = CryptoUtils.getSignatureProvider(session, verifier.getHeader().getAlgorithm().name()).verifier(verifier.getHeader().getKeyId());
             verifier.verifierContext(verifierContext);
@@ -112,8 +127,7 @@ public class ClientRegistrationTokenUtils {
             return TokenVerification.error(new RuntimeException("Failed decode token", e));
         }
 
-        if (!(TokenUtil.TOKEN_TYPE_BEARER.equals(jwt.getType()) ||
-                TYPE_INITIAL_ACCESS_TOKEN.equals(jwt.getType()) ||
+        if (!(TYPE_INITIAL_ACCESS_TOKEN.equals(jwt.getType()) ||
                 TYPE_REGISTRATION_ACCESS_TOKEN.equals(jwt.getType()))) {
             return TokenVerification.error(new RuntimeException("Invalid type of token"));
         }
