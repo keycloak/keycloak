@@ -55,9 +55,8 @@ import static org.keycloak.authorization.fgap.AdminPermissionsSchema.runWithoutA
 import static org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.Outcome.DENY;
 import static org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.Outcome.GRANT;
 import static org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.Outcome.INVALID;
-import static org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.Outcome.SKIP;
 import static org.keycloak.models.utils.ModelToRepresentation.buildGroupPath;
-import static org.keycloak.models.utils.RoleUtils.isDirectMember;
+
 
 /**
  * @author <a href="mailto:psilva@redhat.com">Pedro Igor</a>
@@ -96,7 +95,7 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
         }
 
         KeycloakSession session = authorizationProvider.getKeycloakSession();
-        Outcome outcome = evaluateGroups(session, realm, null, policy, groupsClaim,
+        Outcome outcome = evaluateGroups(session, realm, policy, groupsClaim,
                 Logic.NEGATIVE.equals(evaluation.getPolicy().getLogic()));
 
         if (INVALID.equals(outcome)) {
@@ -108,8 +107,7 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
         logger.debugf("Groups policy %s evaluated to %s with identity groups %s", policy.getName(), evaluation.getEffect(), groupsClaim);
     }
 
-    private Outcome evaluateGroups(KeycloakSession session, RealmModel realm, UserModel subject, GroupPolicyRepresentation policy, Entry groupsClaim, boolean negative) {
-        boolean skipped = false;
+    private Outcome evaluateGroups(KeycloakSession session, RealmModel realm, GroupPolicyRepresentation policy, Entry groupsClaim, boolean negative) {
         boolean granted = false;
         boolean hasResolvedGroup = false;
 
@@ -127,11 +125,6 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
                 continue;
             }
 
-            if (subject != null && !definition.isExtendChildren() && !isDirectMember(subject.getGroupsStream(), allowedGroup)) {
-                skipped = true;
-                continue;
-            }
-
             if (matchesGroup(session, realm, allowedGroup, definition.isExtendChildren(), groupsClaim)) {
                 if (!negative) {
                     return GRANT;
@@ -143,14 +136,8 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
         if (!hasResolvedGroup) {
             return INVALID;
         }
-        if (granted) {
-            return GRANT;
-        }
-        if (skipped) {
-            return SKIP;
-        }
 
-        return DENY;
+        return granted ? GRANT : DENY;
     }
 
     private boolean matchesGroup(KeycloakSession session, RealmModel realm, GroupModel allowedGroup, boolean extendChildren, Entry groupsClaim) {
@@ -224,11 +211,26 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
 
     @Override
     public Outcome evaluateOutcome(KeycloakSession session, Policy policy, UserModel subject) {
+        return evaluateSubjectGroups(session, policy, subject, false);
+    }
+
+    @Override
+    public Outcome evaluateMemberOutcome(KeycloakSession session, Policy policy, UserModel subject) {
+        // All member permissions are candidates, including policies for a different group of administrators.
+        return evaluateSubjectGroups(session, policy, subject, true);
+    }
+
+    private Outcome evaluateSubjectGroups(KeycloakSession session, Policy policy, UserModel subject, boolean memberScope) {
         RealmModel realm = session.getContext().getRealm();
         AuthorizationProvider authorizationProvider = session.getProvider(AuthorizationProvider.class);
         GroupPolicyRepresentation groupPolicy = representationFunction.apply(policy, authorizationProvider);
-        List<String> userGroups = resolveSubjectGroupPaths(session, subject);
-        return evaluateGroups(session, realm, subject, groupPolicy, new Entry(groupPolicy.getGroupsClaim(), userGroups),
+        String claim = groupPolicy.getGroupsClaim();
+        // Always resolve from actual memberships. The runtime evaluate() path reads the
+        // identity token claim, but partial evaluation has no token. Reading the user
+        // attribute named after groupsClaim would be untrusted — the admin can edit their
+        // own unmanaged attributes through the account console.
+        List<String> groups = resolveSubjectGroupPaths(session, subject);
+        return evaluateGroups(session, realm, groupPolicy, new Entry(claim, groups),
                 Logic.NEGATIVE.equals(policy.getLogic()));
     }
 
