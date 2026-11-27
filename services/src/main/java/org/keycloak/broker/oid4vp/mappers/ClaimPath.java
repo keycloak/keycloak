@@ -22,6 +22,7 @@ import java.util.List;
 
 import org.keycloak.utils.JsonUtils;
 
+import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
@@ -71,6 +72,7 @@ public class ClaimPath {
      * The path in DCQL notation, for example {@code ["address", "locality"]} for
      * {@code address.locality} and {@code ["nationalities", null]} for {@code nationalities[]}.
      */
+    @JsonValue
     public List<Object> toClaimsPathPointer() {
         List<Object> pointer = new ArrayList<>();
         for (Step step : steps) {
@@ -81,6 +83,27 @@ public class ClaimPath {
             }
         }
         return pointer;
+    }
+
+    /**
+     * The path in dot notation, for example {@code degrees[].type}.
+     */
+    @Override
+    public String toString() {
+        StringBuilder path = new StringBuilder();
+        for (Step step : steps) {
+            switch (step.kind()) {
+                case FIELD -> {
+                    if (!path.isEmpty()) {
+                        path.append('.');
+                    }
+                    path.append(step.field().replace(".", "\\."));
+                }
+                case ALL_ELEMENTS -> path.append("[]");
+                case FIRST_ELEMENT -> path.append("[0]");
+            }
+        }
+        return path.toString();
     }
 
     /**
@@ -121,6 +144,16 @@ public class ClaimPath {
      * element, so the result may hold several nodes. Null nodes and dead ends select nothing.
      */
     public List<JsonNode> select(JsonNode claims) {
+        List<JsonNode> selected = selectPresent(claims);
+        selected.removeIf(JsonNode::isNull);
+        return selected;
+    }
+
+    /**
+     * Selects the claims this path points to like {@link #select}, but keeps claims with a null
+     * value, as a DCQL claims path pointer selects every existing key (OID4VP 1.0 §7.1.1).
+     */
+    public List<JsonNode> selectPresent(JsonNode claims) {
         List<JsonNode> current = new ArrayList<>();
         if (claims != null) {
             current.add(claims);
@@ -146,7 +179,6 @@ public class ClaimPath {
                     }
                 }
             }
-            next.removeIf(JsonNode::isNull);
             current = next;
         }
         return current;
