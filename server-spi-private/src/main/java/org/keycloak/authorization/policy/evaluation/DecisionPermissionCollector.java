@@ -109,13 +109,17 @@ public class DecisionPermissionCollector extends AbstractDecisionCollector {
                         // deny all scopes associated with the scope-based permission if the permission is associated with the 
                         // resource or if the permission applies to any resource associated with the scopes
                         if (containsResource || policyResources.isEmpty()) {
-                            deniedScopes.addAll(policyScopes);
+                            for (Scope scope : policyScopes) {
+                                if (evaluation.isDenialApplicable(policyResult, scope)) {
+                                    deniedScopes.add(scope);
+                                }
+                            }
                         } else {
                             for (Scope scope : requestedScopes) {
                                 // check if the scope should be denied if the permission is not directly associated with a resource
                                 // this is necessary because the scope may be granted by a permission associated with a resource group
                                 // for instance, in FGAP that means the scope granted by a permission associated with a resource type
-                                if (evaluation.isDenied(policy, scope)) {
+                                if (evaluation.isDenied(policy, scope) && evaluation.isDenialApplicable(policyResult, scope)) {
                                     deniedScopes.add(scope);
                                 }
                             }

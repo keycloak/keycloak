@@ -121,6 +121,7 @@ https://www.keycloak.org/server-admin/organizations#managing-organization-domain
 https://www.keycloak.org/server-admin/organizations#_managing_organizations
 https://www.keycloak.org/server-admin/realm-access#_extending-group-permissions-to-subgroups
 https://www.keycloak.org/server-admin/realm-access#fine_grained_permissions
+https://www.keycloak.org/server-admin/realm-access#_group_hierarchy_and_permission_inheritance
 https://www.keycloak.org/server-admin/realm-access#_managing-permissions-rest-api
 https://www.keycloak.org/server-admin/roles-and-groups#_role_scope_mappings
 https://www.keycloak.org/server-admin/scim#_managing_scim

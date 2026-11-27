@@ -17,7 +17,6 @@
  */
 package org.keycloak.authorization.policy.provider.js;
 
-import java.util.function.BiFunction;
 import javax.script.ScriptContext;
 import javax.script.SimpleScriptContext;
 
@@ -36,17 +35,22 @@ class JSPolicyProvider implements PolicyProvider {
 
     private static final Logger logger = Logger.getLogger(JSPolicyProvider.class);
 
-    private final BiFunction<AuthorizationProvider, Policy, EvaluatableScriptAdapter> evaluatableScript;
+    private final JSPolicyProviderFactory factory;
 
-    JSPolicyProvider(final BiFunction<AuthorizationProvider, Policy, EvaluatableScriptAdapter> evaluatableScript) {
-        this.evaluatableScript = evaluatableScript;
+    JSPolicyProvider(JSPolicyProviderFactory factory) {
+        this.factory = factory;
+    }
+
+    @Override
+    public boolean supportsResourceIndependentEvaluation() {
+        return factory.supportsResourceIndependentEvaluation();
     }
 
     @Override
     public void evaluate(Evaluation evaluation) {
         Policy policy = evaluation.getPolicy();
         AuthorizationProvider authorization = evaluation.getAuthorizationProvider();
-        EvaluatableScriptAdapter adapter = evaluatableScript.apply(authorization, policy);
+        EvaluatableScriptAdapter adapter = factory.getEvaluatableScript(authorization, policy);
 
         try {
             SimpleScriptContext context = new SimpleScriptContext();

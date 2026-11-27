@@ -27,20 +27,35 @@ import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.authorization.model.Scope;
 import org.keycloak.authorization.permission.ResourcePermission;
+import org.keycloak.authorization.policy.evaluation.DefaultEvaluation;
 import org.keycloak.authorization.policy.evaluation.Evaluation;
 import org.keycloak.authorization.policy.evaluation.EvaluationContext;
 import org.keycloak.authorization.policy.evaluation.Realm;
+import org.keycloak.authorization.policy.evaluation.Result;
 
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.SCHEMA;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.USERS_RESOURCE_TYPE;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.VIEW;
+import static org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.isUnmatchedAllowlist;
 
-class FGAPEvaluation implements Evaluation {
+public final class FGAPEvaluation implements Evaluation {
 
     private final Evaluation evaluation;
     private final Map<Scope, Set<Resource>> scopesGrantedByResource;
 
-    FGAPEvaluation(Evaluation evaluation, Map<Scope, Set<Resource>> scopesGrantedByResource) {
+    private final GroupMemberPermissions members;
+    private final GroupMemberDecision memberDecision;
+
+    FGAPEvaluation(Evaluation evaluation, Map<Scope, Set<Resource>> scopesGrantedByResource, GroupMemberPermissions members, GroupMemberDecision memberDecision) {
+        this.members = members;
+        this.memberDecision = memberDecision;
         this.evaluation = evaluation;
         this.scopesGrantedByResource = scopesGrantedByResource;
+    }
+
+    /** Returns the permission's recorded member decision before resolving inheritance and other memberships. */
+    public GroupMemberDecision getMemberScopeDecision(Policy permission) {
+        return members.getDecision(permission);
     }
 
     @Override
@@ -74,13 +89,30 @@ class FGAPEvaluation implements Evaluation {
             return false;
         }
 
-        boolean grantedByResourceGroup = policyScopes.stream().map(Scope::getName).anyMatch(aliases::contains);
+        boolean grantedByResourceGroup = policyScopes.stream().map(Scope::getName).filter(aliases::contains)
+                .anyMatch(alias -> members.resolve(alias).decision() == GroupMemberDecision.GRANT);
 
         if (grantedByResourceGroup) {
             scopesGrantedByResource.computeIfAbsent(grantedScope, k -> new HashSet<>()).addAll(grantedPolicy.getResources());
         }
 
         return grantedByResourceGroup;
+    }
+
+    @Override
+    public boolean isDenialApplicable(Result.PolicyResult permission, Scope scope) {
+        Policy policy = permission.getPolicy();
+        if (!VIEW.equals(scope.getName()) || !USERS_RESOURCE_TYPE.equals(getPermission().getResourceType()) || !USERS_RESOURCE_TYPE.equals(policy.getResourceType())
+                || !policy.getResourceNames().equals(Set.of(USERS_RESOURCE_TYPE))) {
+            return true;
+        }
+
+        // Only view follows the same allowlist rules as user search. Other scopes still require every grant.
+        var children = permission.getAssociatedPolicies();
+        var cache = ((DefaultEvaluation) evaluation).getDecisionCache();
+        return children.isEmpty() || children.size() != policy.getAssociatedPolicies().size()
+                || children.stream().anyMatch(child -> child.getEffect() != Effect.DENY || !isUnmatchedAllowlist(child.getPolicy(),
+                        selector -> cache.getOrDefault(selector, Map.of()).get(getPermission()) == Effect.DENY));
     }
 
     @Override
@@ -115,15 +147,10 @@ class FGAPEvaluation implements Evaluation {
 
         for (Scope scope : deniedScopes) {
             if (aliases.contains(scope.getName())) {
-                if (isPermissionDeniedForSpecificResource) {
-                    // denied for a specific group resource (e.g.: a user group)
-                    // if a specific resource is denied, then it is denied
-                    return true;
-                }
-
-                // denied if not granted for the specific resource (e.g.: user) or resource type
-                // permissions granted for a specific resource have precedence over denies on a resource group
-                return !isGranted(deniedScope);
+                var resolution = members.resolve(scope.getName());
+                // A direct user grant overrides an all-groups fallback, but never a specific group denial.
+                return resolution.decision().blocksOtherGrants()
+                        && (resolution.specificDenial() || !isGranted(permission.getResource(), deniedScope));
             }
         }
 
@@ -177,7 +204,15 @@ class FGAPEvaluation implements Evaluation {
 
     @Override
     public Effect getEffect() {
-        return evaluation.getEffect();
+        if (memberDecision == null) {
+            return evaluation.getEffect();
+        }
+        // The permission collector applies the strategy to these effects before resolving membership precedence.
+        return switch (memberDecision) {
+            case GRANT -> Effect.PERMIT;
+            case EXPLICIT_DENY, NO_GRANT -> Effect.DENY;
+            case INDETERMINATE -> Effect.INVALID;
+        };
     }
 
     @Override
@@ -195,10 +230,6 @@ class FGAPEvaluation implements Evaluation {
 
     private boolean isGranted(Resource resource, Scope scope) {
         return scopesGrantedByResource.getOrDefault(scope, Set.of()).stream().anyMatch(resource::equals);
-    }
-
-    private boolean isGranted(Scope scope) {
-        return !scopesGrantedByResource.getOrDefault(scope, Set.of()).isEmpty();
     }
 
     private Resource getResourceTypeResource(Policy policy, String resourceType) {

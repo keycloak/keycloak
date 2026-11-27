@@ -39,6 +39,19 @@ A subgroup can still override an inherited permission with a permission of its o
 
 For more details, see link:{adminguide_base_link}/realm-access#_extending-group-permissions-to-subgroups[Extending group permissions to subgroups] in the {adminguide_name}.
 
+== Consistent delegated access to users who belong to several groups
+// https://github.com/keycloak/keycloak/issues/54405
+
+With fine-grained admin permissions v2, two administrators who manage different groups can each access a user who belongs to both groups.
+A positive policy that selects the other administrator withholds its grant, leaving the administrator's own group permission effective.
+An effective explicit denial on a specific group's member scope still blocks access through other memberships.
+The *Evaluation* tab shows which group permissions withheld their grants and which explicitly denied the member scope.
+
+A group permission reaches subgroup members only when *Extend to children* is enabled.
+For each membership, the nearest applicable group that grants or explicitly denies the scope decides.
+
+For more details, see link:{adminguide_base_link}/realm-access#_group_hierarchy_and_permission_inheritance[Group hierarchy and permission inheritance] in the {adminguide_name}.
+
 = Security and Standards
 
 == Post-quantum WebAuthn signatures (experimental)
