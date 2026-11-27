@@ -73,12 +73,14 @@ public class JpaWorkflowStateProvider implements WorkflowStateProvider {
         }
 
         if (entity == null) {
+            ResourceType resourceType = workflow.getSupportedType();
             entity = new WorkflowStateEntity();
             entity.setResourceId(resourceId);
             entity.setWorkflowId(workflow.getId());
             entity.setExecutionId(executionId);
             entity.setScheduledStepId(step.getId());
             entity.setScheduledStepTimestamp(Instant.now().plus(duration).toEpochMilli());
+            entity.setResourceType(resourceType != null ? resourceType.name() : null);
             em.persist(entity);
             return ScheduleResult.CREATED;
         } else {
@@ -163,7 +165,7 @@ public class JpaWorkflowStateProvider implements WorkflowStateProvider {
     }
 
     @Override
-    public void removeByResource(String resourceId, String realmId) {
+    public void removeByResource(String resourceId, String realmId, ResourceType resourceType) {
         CriteriaBuilder cb = em.getCriteriaBuilder();
         CriteriaDelete<WorkflowStateEntity> delete = cb.createCriteriaDelete(WorkflowStateEntity.class);
         Root<WorkflowStateEntity> root = delete.from(WorkflowStateEntity.class);
@@ -178,8 +180,11 @@ public class JpaWorkflowStateProvider implements WorkflowStateProvider {
                         cb.equal(component.get("providerType"), WorkflowProvider.class.getName()),
                         cb.equal(component.get("realm").get("id"), realmId)));
 
+        // also scope by resource type, so a resource of a different type with a colliding id
+        // (e.g. a user and a client sharing the same id) is not affected
         delete.where(cb.and(
                 cb.equal(root.get("resourceId"), resourceId),
+                cb.equal(root.get("resourceType"), resourceType.name()),
                 root.get("workflowId").in(workflowIdsInRealm)));
         int deletedCount = em.createQuery(delete).executeUpdate();
 

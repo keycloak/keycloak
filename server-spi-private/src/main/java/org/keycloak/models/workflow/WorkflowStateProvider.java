@@ -31,16 +31,17 @@ import org.keycloak.provider.Provider;
 public interface WorkflowStateProvider extends Provider {
 
     /**
-     * Deletes all state records associated with the given resource ID, scoped to the given realm.
+     * Deletes all state records associated with the given resource ID, scoped to the given realm and resource type.
      * </p>
      * This method removes workflow state information for the specified resource that belongs to
-     * workflows of the given realm. State records for other realms are left untouched, even when
-     * they reference a resource with the same ID.
+     * workflows of the given realm. State records for other realms, or for a resource of a different
+     * type that happens to share the same ID (e.g. a user and a client with colliding IDs), are left untouched.
      *
      * @param resourceId the ID of the resource whose state records should be deleted
      * @param realmId the ID of the realm the resource belongs to
+     * @param resourceType the type of the resource whose state records should be deleted
      */
-    void removeByResource(String resourceId, String realmId);
+    void removeByResource(String resourceId, String realmId, ResourceType resourceType);
 
     /**
      * Deletes the state record associated with a specific workflow and resource combination.
