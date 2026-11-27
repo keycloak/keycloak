@@ -99,9 +99,8 @@ public class WebAuthnPasswordlessAuthenticator extends WebAuthnAuthenticator {
 
         String username = formData.getFirst(AuthenticationManager.FORM_USERNAME);
         if (StringUtil.isNotBlank(username)) {
-            // user entered a username directly, check if user exists
-            boolean validUsername = validateUsername(context, formData, username);
-            if (!validUsername) {
+            // Check the entered username only when no user has been selected.
+            if (context.getUser() == null && !validateUsername(context, formData, username)) {
                 context.attempted();
                 return;
             }

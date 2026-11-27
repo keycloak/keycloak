@@ -18,37 +18,52 @@
 
 package org.keycloak.testsuite.x509;
 
-import org.jboss.arquillian.drone.api.annotation.Drone;
+import java.net.URI;
+
+import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.core.Response;
+
+import org.keycloak.OAuth2Constants;
+import org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel;
+import org.keycloak.common.util.KeycloakUriBuilder;
+import org.keycloak.common.util.Time;
+import org.keycloak.events.Details;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserLoginFailureModel;
+import org.keycloak.models.UserModel;
+import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
+import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testsuite.AssertEvents;
+import org.keycloak.testsuite.admin.ApiUtil;
+import org.keycloak.testsuite.pages.AppPage;
+import org.keycloak.testsuite.util.DroneUtils;
 import org.keycloak.testsuite.util.HtmlUnitBrowser;
+import org.keycloak.testsuite.util.UserBuilder;
+import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+
+import org.jboss.arquillian.drone.api.annotation.Drone;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
-import org.keycloak.OAuth2Constants;
-import org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel;
-import org.keycloak.events.Details;
-import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
-import org.keycloak.representations.idm.UserRepresentation;
-import org.keycloak.testsuite.pages.AppPage;
+import org.openqa.selenium.By;
+import org.openqa.selenium.WebDriver;
 
-import jakarta.ws.rs.core.Response;
+import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.IdentityMapperType.USERNAME_EMAIL;
+import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.IdentityMapperType.USER_ATTRIBUTE;
+import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SERIALNUMBER;
+import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SERIALNUMBER_ISSUERDN;
+import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SHA256_THUMBPRINT;
+import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTDN;
+import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTDN_EMAIL;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertEquals;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.IdentityMapperType.USERNAME_EMAIL;
-import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.IdentityMapperType.USER_ATTRIBUTE;
-import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SERIALNUMBER_ISSUERDN;
-import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SHA256_THUMBPRINT;
-import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SERIALNUMBER;
-import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTDN;
-import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTDN_EMAIL;
-
-import org.keycloak.testsuite.util.DroneUtils;
-import org.openqa.selenium.WebDriver;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 /**
  * @author <a href="mailto:brat000012001@gmail.com">Peter Nalyvayko</a>
@@ -65,6 +80,89 @@ public class X509BrowserLoginTest extends AbstractX509AuthenticationTest {
     @Before
     public void replaceTheDefaultDriver() {
         replaceDefaultWebDriver(htmlUnit);
+    }
+
+    @Test
+    public void passwordLoginUsesNewIdentityAfterIgnoringCertificate() {
+        passwordLoginUsesNewIdentityAfterRejectingCertificate("ignore");
+    }
+
+    @Test
+    public void passwordLoginUsesNewIdentityAfterDeletingCertificateUser() {
+        passwordLoginUsesNewIdentityAfterRejectingCertificate("delete");
+    }
+
+    @Test
+    public void passwordLoginUsesNewIdentityAfterLockingCertificateUser() {
+        passwordLoginUsesNewIdentityAfterRejectingCertificate("lock");
+    }
+
+    private void passwordLoginUsesNewIdentityAfterRejectingCertificate(String certificateAction) {
+        UserRepresentation certificateUser = UserBuilder.create().username("certificate-reset-user").enabled(true)
+                .addAttribute("x509_certificate_identity", "test-user@localhost").build();
+        String certificateUserId;
+        try (Response response = testRealm().users().create(certificateUser)) {
+            assertEquals(201, response.getStatus());
+            certificateUserId = ApiUtil.getCreatedId(response);
+        }
+        getCleanup().addCleanup(() -> {
+            try {
+                testRealm().users().get(certificateUserId).remove();
+            } catch (NotFoundException ignored) {
+            }
+        });
+        X509AuthenticatorConfigModel config = createLoginSubjectEmail2UsernameOrEmailConfig()
+                .setUserIdentityMapperType(USER_ATTRIBUTE).setCustomAttributeName("x509_certificate_identity");
+        assertNotNull(createConfig(browserExecution.getId(), newConfig("x509-browser-config", config.getConfig())));
+        oauth.openLoginForm();
+        assertEquals("certificate-reset-user", loginConfirmationPage.getUsernameText());
+
+        switch (certificateAction) {
+            case "ignore" -> loginConfirmationPage.ignore();
+            case "delete" -> {
+                testRealm().users().get(certificateUserId).remove();
+                loginConfirmationPage.confirm();
+            }
+            case "lock" -> {
+                testingClient.server("test").run(session -> {
+                    RealmModel realm = session.getContext().getRealm();
+                    realm.setBruteForceProtected(true);
+                    realm.setPermanentLockout(false);
+                    UserModel user = session.users().getUserById(realm, certificateUserId);
+                    UserLoginFailureModel failure = session.loginFailures().addUserLoginFailure(realm, user.getId());
+                    failure.setLastFailure(Time.currentTimeMillis());
+                    failure.incrementFailures();
+                    failure.setFailedLoginNotBefore(Time.currentTime() + 600);
+                });
+                loginConfirmationPage.confirm();
+            }
+            default -> throw new IllegalArgumentException("Unknown certificate action: " + certificateAction);
+        }
+
+        loginPage.assertCurrent();
+        assertTrue(loginPage.isUsernameInputPresent());
+        loginPage.login("keycloak", "password");
+        appPage.assertCurrent();
+        AccessTokenResponse tokens = oauth.doAccessTokenRequest(oauth.parseLoginResponse().getCode());
+        assertEquals(200, tokens.getStatusCode());
+        assertEquals(userId2, oauth.verifyToken(tokens.getAccessToken()).getSubject());
+    }
+
+    @Test
+    public void ignoredCertificateIsOfferedAgainAfterRestart() {
+        X509AuthenticatorConfigModel config = createLoginSubjectEmail2UsernameOrEmailConfig();
+        assertNotNull(createConfig(browserExecution.getId(), newConfig("x509-browser-config", config.getConfig())));
+        oauth.openLoginForm();
+        String actionUrl = driver.findElement(By.id("kc-x509-login-info")).getAttribute("action");
+        String restartUrl = KeycloakUriBuilder.fromUri(actionUrl)
+                .replacePath(URI.create(actionUrl).getPath().replaceFirst("/[^/]+$", "/restart"))
+                .replaceQueryParam("session_code").replaceQueryParam("execution").build().toString();
+
+        loginConfirmationPage.ignore();
+        loginPage.assertCurrent();
+        assertTrue(loginPage.isUsernameInputPresent());
+        driver.navigate().to(restartUrl);
+        assertEquals("test-user@localhost", loginConfirmationPage.getUsernameText());
     }
 
     @Test

@@ -20,34 +20,48 @@ package org.keycloak.testsuite.webauthn.passwordless;
 import java.io.Closeable;
 import java.io.IOException;
 import java.util.List;
-import org.hamcrest.MatcherAssert;
-import org.hamcrest.Matchers;
-import org.jboss.arquillian.graphene.page.Page;
-import org.junit.Assert;
-import org.junit.Test;
+
 import org.keycloak.WebAuthnConstants;
 import org.keycloak.authentication.authenticators.browser.UsernamePasswordFormFactory;
+import org.keycloak.authentication.authenticators.browser.WebAuthnPasswordlessAuthenticatorFactory;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
 import org.keycloak.models.Constants;
 import org.keycloak.models.credential.WebAuthnCredentialModel;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
+import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.services.messages.Messages;
 import org.keycloak.testsuite.AbstractAdminTest;
 import org.keycloak.testsuite.admin.ApiUtil;
 import org.keycloak.testsuite.arquillian.annotation.IgnoreBrowserDriver;
 import org.keycloak.testsuite.pages.SelectOrganizationPage;
+import org.keycloak.testsuite.updaters.RealmAttributeUpdater;
+import org.keycloak.testsuite.util.FlowUtil;
 import org.keycloak.testsuite.util.WaitUtils;
+import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 import org.keycloak.testsuite.webauthn.AbstractWebAuthnVirtualTest;
 import org.keycloak.testsuite.webauthn.authenticators.DefaultVirtualAuthOptions;
+
+import org.hamcrest.MatcherAssert;
+import org.hamcrest.Matchers;
+import org.jboss.arquillian.graphene.page.Page;
+import org.junit.Assert;
+import org.junit.Test;
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.NoSuchElementException;
 import org.openqa.selenium.firefox.FirefoxDriver;
+import org.openqa.selenium.virtualauthenticator.Credential;
+import org.openqa.selenium.virtualauthenticator.VirtualAuthenticator;
+
+import static org.keycloak.models.AuthenticationExecutionModel.Requirement.REQUIRED;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 
 /**
  *
@@ -73,6 +87,74 @@ public class PasskeysUsernamePasswordFormTest extends AbstractWebAuthnVirtualTes
     @Override
     public boolean isPasswordless() {
         return true;
+    }
+
+    @Test
+    public void anotherUsersAssertionCannotReusePasswordSuccess() throws IOException {
+        VirtualAuthenticator authenticator = getVirtualAuthManager().useAuthenticator(DefaultVirtualAuthOptions.PASSKEYS.getOptions())
+                .getAuthenticator();
+        try (Closeable policy = getWebAuthnRealmUpdater()
+                .setWebAuthnPolicyRequireResidentKey(Constants.WEBAUTHN_POLICY_OPTION_YES)
+                .setWebAuthnPolicyUserVerificationRequirement(Constants.WEBAUTHN_POLICY_OPTION_REQUIRED)
+                .setWebAuthnPolicyPasskeysEnabled(false).update();
+             Closeable browserFlow = new RealmAttributeUpdater(testRealm()).update()) {
+            String selectedUserId = registerImmutableUserPasskey("selected-user");
+            Credential selectedCredential = authenticator.getCredentials().get(0);
+            authenticator.removeAllCredentials();
+            String otherUserId = registerImmutableUserPasskey("other-user");
+            testingClient.server("test").run(session -> FlowUtil.inCurrentRealm(session).copyBrowserFlow("immutable-passkey-user")
+                    .inForms(forms -> forms.clear()
+                            .addAuthenticatorExecution(REQUIRED, UsernamePasswordFormFactory.PROVIDER_ID)
+                            .addAuthenticatorExecution(REQUIRED, WebAuthnPasswordlessAuthenticatorFactory.PROVIDER_ID))
+                    .defineAsBrowserFlow());
+
+            oauth.openLoginForm();
+            loginPage.assertCurrent();
+            loginPage.login("selected-user", "password");
+            webAuthnLoginPage.assertCurrent();
+            ((JavascriptExecutor) driver).executeScript("""
+                    const get = navigator.credentials.get.bind(navigator.credentials);
+                    navigator.credentials.get = options => {
+                        options.publicKey.allowCredentials = [];
+                        return get(options);
+                    };
+                    const username = document.createElement('input');
+                    username.type = 'hidden';
+                    username.name = 'username';
+                    username.value = arguments[0];
+                    document.getElementById('webauth').appendChild(username);
+                    """, "other-user");
+            events.clear();
+            webAuthnLoginPage.clickAuthenticate();
+
+            webAuthnErrorPage.assertCurrent();
+            EventRepresentation event = events.poll();
+            assertNotNull(event);
+            assertEquals(Errors.DIFFERENT_USER_AUTHENTICATED, event.getError());
+            assertEquals(Messages.WEBAUTHN_ERROR_DIFFERENT_USER, event.getDetails().get(WebAuthnConstants.AUTH_ERR_LABEL));
+            assertEquals(selectedUserId, event.getDetails().get(WebAuthnConstants.FIRST_AUTHENTICATED_USER_ID));
+            assertEquals(otherUserId, event.getDetails().get(WebAuthnConstants.AUTHENTICATED_USER_ID));
+
+            authenticator.removeAllCredentials();
+            authenticator.addCredential(selectedCredential);
+            webAuthnErrorPage.clickTryAgain();
+            webAuthnLoginPage.assertCurrent();
+            webAuthnLoginPage.clickAuthenticate();
+            AccessTokenResponse tokens = oauth.doAccessTokenRequest(oauth.parseLoginResponse().getCode());
+            assertEquals(200, tokens.getStatusCode());
+            assertEquals(selectedUserId, oauth.verifyToken(tokens.getAccessToken()).getSubject());
+        }
+    }
+
+    private String registerImmutableUserPasskey(String username) {
+        registerUser(username, "password", username + "@example.org", username + "-key", true);
+        appPage.assertCurrent();
+        assertNotNull(oauth.parseLoginResponse().getCode());
+        String userId = testRealm().users().search(username, true).get(0).getId();
+        getCleanup().addCleanup(() -> testRealm().users().get(userId).remove());
+        testRealm().users().get(userId).logout();
+        driver.manage().deleteAllCookies();
+        return userId;
     }
 
     @Test

@@ -24,6 +24,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.light.LightweightUserAdapter;
+import org.keycloak.models.session.AuthenticationSessionUtils;
 import org.keycloak.models.sessions.infinispan.entities.AuthenticationSessionEntity;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
@@ -48,12 +49,14 @@ public class AuthenticationSessionAdapter implements AuthenticationSessionModel 
     private final RootAuthenticationSessionModel parent;
     private final  SessionEntityUpdater<AuthenticationSessionEntity> updater;
     private final String tabId;
+    private final String userCacheKey;
 
     public AuthenticationSessionAdapter(KeycloakSession session, RootAuthenticationSessionModel parent, SessionEntityUpdater<AuthenticationSessionEntity> updater, String tabId) {
         this.session = session;
         this.parent = parent;
         this.updater = updater;
         this.tabId = tabId;
+        this.userCacheKey = AuthenticationSessionUtils.getUserCacheKey(parent.getId(), tabId);
     }
 
     private void update() {
@@ -291,19 +294,14 @@ public class AuthenticationSessionAdapter implements AuthenticationSessionModel 
         }
 
         if (Profile.isFeatureEnabled(Feature.TRANSIENT_USERS) && getUserSessionNotes().containsKey(SESSION_NOTE_LIGHTWEIGHT_USER)) {
-            LightweightUserAdapter cachedUser = session.getAttribute("authSession.user." + parent.getId(), LightweightUserAdapter.class);
+            LightweightUserAdapter cachedUser = session.getAttribute(userCacheKey, LightweightUserAdapter.class);
 
             if (cachedUser != null) {
                 return cachedUser;
             }
 
             LightweightUserAdapter lua = LightweightUserAdapter.fromString(session, parent.getRealm(), getUserSessionNotes().get(SESSION_NOTE_LIGHTWEIGHT_USER));
-            session.setAttribute("authSession.user." + parent.getId(), lua);
-            lua.setUpdateHandler(lua1 -> {
-                if (lua == lua1) {  // Ensure there is no conflicting user model, only the latest lightweight user can be used
-                    setUserSessionNote(SESSION_NOTE_LIGHTWEIGHT_USER, lua1.serialize());
-                }
-            });
+            AuthenticationSessionUtils.cacheLightweightUser(session, this, lua);
 
             return lua;
         } else {
@@ -313,6 +311,7 @@ public class AuthenticationSessionAdapter implements AuthenticationSessionModel 
 
     @Override
     public void setAuthenticatedUser(UserModel user) {
+        AuthenticationSessionUtils.validateUserChange(updater.getEntity().getAuthUserId(), user);
         if (user == null) {
             updater.getEntity().setAuthUserId(null);
             setUserSessionNote(SESSION_NOTE_LIGHTWEIGHT_USER, null);
@@ -322,13 +321,16 @@ public class AuthenticationSessionAdapter implements AuthenticationSessionModel 
             if (isLightweightUser(user)) {
                 LightweightUserAdapter lua = (LightweightUserAdapter) user;
                 setUserSessionNote(SESSION_NOTE_LIGHTWEIGHT_USER, lua.serialize());
-                lua.setUpdateHandler(lua1 -> {
-                    if (lua == lua1) {  // Ensure there is no conflicting user model, only the latest lightweight user can be used
-                        setUserSessionNote(SESSION_NOTE_LIGHTWEIGHT_USER, lua1.serialize());
-                    }
-                });
+                AuthenticationSessionUtils.cacheLightweightUser(session, this, lua);
             }
         }
+        update();
+    }
+
+    @Override
+    public void resetAuthentication() {
+        updater.getEntity().setAuthUserId(null);
+        AuthenticationSessionUtils.clearAuthenticationProgress(session, this);
         update();
     }
 
