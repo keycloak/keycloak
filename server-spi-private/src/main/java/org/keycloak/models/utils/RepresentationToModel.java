@@ -66,6 +66,7 @@ import org.keycloak.common.Profile;
 import org.keycloak.common.Profile.Feature;
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.common.util.ObjectUtil;
+import org.keycloak.common.util.PathMatcher;
 import org.keycloak.common.util.UriUtils;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.connections.jpa.support.EntityManagers;
@@ -1315,6 +1316,8 @@ public class RepresentationToModel {
         RealmModel realm = authorization.getRealm();
 
         for (ResourceRepresentation resource : rep.getResources()) {
+            validateUris(resource);
+
             ResourceOwnerRepresentation owner = resource.getOwner();
 
             if (owner == null) {
@@ -1335,6 +1338,21 @@ public class RepresentationToModel {
         importPolicies(authorization, resourceServer, rep.getPolicies(), null);
 
         return resourceServer;
+    }
+
+    private static void validateUris(ResourceRepresentation resource) {
+        Set<String> uris = resource.getUris();
+
+        if (uris == null) {
+            return;
+        }
+
+        for (String uri : uris) {
+            String error = PathMatcher.validateTemplate(uri);
+            if (error != null) {
+                throw new ModelValidationException("URI [" + uri + "] is not a valid template: " + error);
+            }
+        }
     }
 
     private static Policy importPolicies(AuthorizationProvider authorization, ResourceServer resourceServer, List<PolicyRepresentation> policiesToImport, String parentPolicyName) {
@@ -1472,6 +1490,7 @@ public class RepresentationToModel {
         updateResources(representation, model, authorization);
         updateScopes(representation, model, storeFactory);
         validateScopesAssociatedWithResources(representation, model, authorization);
+        validateSingleResourceForUmaPolicy(representation, model);
         updateAssociatedPolicies(representation, model, storeFactory);
 
         PolicyProviderFactory provider = authorization.getProviderFactory(model.getType());
@@ -1585,6 +1604,15 @@ public class RepresentationToModel {
             if (!resourceScopeIds.contains(scope.getId())) {
                 throw new ModelValidationException("Scope [" + scope.getName() + "] is not associated with any of the resources set to the permission");
             }
+        }
+    }
+
+    private static void validateSingleResourceForUmaPolicy(AbstractPolicyRepresentation representation, Policy policy) {
+        // a user-managed permission (type "uma") is only ever created through the Protection API with a single
+        // resource attached; multiple resources are only reachable by an administrator wiring a policy up
+        // directly through the full admin API, which is not the expected shape for this policy type
+        if ("uma".equals(policy.getType()) && policy.getResources().size() > 1) {
+            throw new ModelValidationException("A user-managed permission can only be associated with a single resource");
         }
     }
 
