@@ -59,4 +59,11 @@
         <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_ClusterEventDataToBytea"/>
     </changeSet>
 
+    <!-- Backfill RESOURCE_TYPE for rows scheduled before it was populated, so that resource-type-scoped
+         cleanup (e.g. on user/client removal) still finds and removes them. Rows whose workflow no longer
+         exists are left untouched; they are already unreachable through the workflow's own realm. -->
+    <changeSet author="keycloak" id="27.0.0-55603-workflow-state-resource-type-backfill">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_WorkflowStateResourceTypeBackfill"/>
+    </changeSet>
+
 </databaseChangeLog>
