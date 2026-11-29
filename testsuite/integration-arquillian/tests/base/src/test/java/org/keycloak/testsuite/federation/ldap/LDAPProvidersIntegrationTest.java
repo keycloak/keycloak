@@ -1714,6 +1714,7 @@ public class LDAPProvidersIntegrationTest extends AbstractLDAPTest {
             LDAPTestUtils.addLDAPUser(ctx.getLdapProvider(), ctx.getRealm(), "racer", "Racer", "Doe", "racer@email.org", null, "123");
         });
 
+        boolean importEnabled = isImportEnabled();
         testingClient.server().run(session -> {
             String realmId = LDAPTestContext.init(session).getRealm().getId();
             KeycloakSessionFactory factory = session.getKeycloakSessionFactory();
@@ -1737,6 +1738,14 @@ public class LDAPProvidersIntegrationTest extends AbstractLDAPTest {
                     userIds.add(result.get());
                 }
                 Assertions.assertEquals(1, userIds.size());
+                if (importEnabled) {
+                    KeycloakModelUtils.runJobInTransaction(factory, s -> {
+                        RealmModel realm = s.realms().getRealm(realmId);
+                        UserModel user = UserStoragePrivateUtil.userLocalStorage(s).getUserById(realm, userIds.iterator().next());
+                        Assertions.assertTrue(user.isEnabled());
+                        Assertions.assertEquals("racer@email.org", user.getEmail());
+                    });
+                }
             } catch (InterruptedException | ExecutionException e) {
                 throw new RuntimeException(e);
             } finally {
@@ -1747,6 +1756,38 @@ public class LDAPProvidersIntegrationTest extends AbstractLDAPTest {
                     Thread.currentThread().interrupt();
                 }
             }
+        });
+    }
+
+    @Test
+    public void testImportedUserIsCompleteWhenCallerRollsBack() {
+        testingClient.server().run(session -> {
+            LDAPTestContext ctx = LDAPTestContext.init(session);
+            LDAPTestUtils.addLDAPUser(ctx.getLdapProvider(), ctx.getRealm(), "rolledback", "Rolled", "Back", "rolledback@email.org", null, "123");
+        });
+
+        testingClient.server().run(session -> {
+            String realmId = LDAPTestContext.init(session).getRealm().getId();
+            KeycloakSessionFactory factory = session.getKeycloakSessionFactory();
+
+            // The caller's transaction imports the user and then rolls back
+            Assertions.assertThrows(IllegalStateException.class, () -> KeycloakModelUtils.runJobInTransaction(factory, s -> {
+                RealmModel realm = s.realms().getRealm(realmId);
+                s.getContext().setRealm(realm);
+                Assertions.assertNotNull(s.users().getUserByUsername(realm, "rolledback"));
+                throw new IllegalStateException("roll back the caller's transaction");
+            }));
+
+            KeycloakModelUtils.runJobInTransaction(factory, s -> {
+                RealmModel realm = s.realms().getRealm(realmId);
+                s.getContext().setRealm(realm);
+                UserModel local = UserStoragePrivateUtil.userLocalStorage(s).getUserByUsername(realm, "rolledback");
+                Assertions.assertNotNull(local);
+                Assertions.assertTrue(local.isEnabled());
+                Assertions.assertEquals("rolledback@email.org", local.getEmail());
+                Assertions.assertEquals("Rolled", local.getFirstName());
+                Assertions.assertNotNull(local.getFirstAttribute(LDAPConstants.LDAP_ENTRY_DN));
+            });
         });
     }
 

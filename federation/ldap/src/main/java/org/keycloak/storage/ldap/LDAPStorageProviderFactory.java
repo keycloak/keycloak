@@ -771,7 +771,8 @@ public class LDAPStorageProviderFactory implements UserStorageProviderFactory<LD
                         if (!userModelOptional.isPresent() && currentUserLocal == null) {
                             // Add new user to Keycloak
                             exists.value = false;
-                            ldapFedProvider.importUserFromLDAP(session, currentRealm, ldapUser);
+                            // This transaction is already dedicated to the user, so import in it directly
+                            ldapFedProvider.importUserFromLDAP(session, currentRealm, ldapUser, LDAPStorageProvider.ImportType.FORCED, false);
                             syncResult.increaseAdded();
 
                         } else {

@@ -717,6 +717,15 @@ public class LDAPStorageProvider implements UserStorageProvider,
     };
 
     protected UserModel importUserFromLDAP(KeycloakSession session, RealmModel realm, LDAPObject ldapUser, ImportType importType) {
+        return importUserFromLDAP(session, realm, ldapUser, importType, true);
+    }
+
+    /**
+     * @param importInOwnTransaction {@code true} to import a new local user in its own transaction, so a concurrent
+     *        import of the same user by another node or thread can't leave the caller's transaction rollback-only.
+     *        Callers that already run each import in a dedicated transaction, such as the LDAP sync, pass {@code false}.
+     */
+    UserModel importUserFromLDAP(KeycloakSession session, RealmModel realm, LDAPObject ldapUser, ImportType importType, boolean importInOwnTransaction) {
         String ldapUsername = LDAPUtils.getUsername(ldapUser, ldapIdentityStore.getConfig());
         LDAPUtils.checkUuid(ldapUser, ldapIdentityStore.getConfig());
         if (importType == null) {
@@ -725,27 +734,43 @@ public class LDAPStorageProvider implements UserStorageProvider,
 
         UserModel imported = null;
         UserModel existingLocalUser = null;
+        boolean importedInOwnTransaction = false;
         final UserProvider userProvider = UserStoragePrivateUtil.userLocalStorage(session);
         try {
             if (model.isImportEnabled()) {
                 // Search if there is already an existing user, which means the username might have changed in LDAP without Keycloak knowing about it
                 existingLocalUser = userProvider.searchForUserByUserAttributeStream(realm, LDAPConstants.LDAP_ID, ldapUser.getUuid())
                         .findFirst().orElse(null);
-                if (existingLocalUser == null) {
+                if (existingLocalUser == null && importInOwnTransaction) {
+                    OwnTransactionImport result;
                     try {
-                        imported = addUserInOwnTransaction(session, realm, ldapUsername, ldapUser);
+                        result = importUserInOwnTransaction(session, realm, ldapUsername, ldapUser);
                     } catch (ModelDuplicateException e) {
-                        logger.debugf("LDAP user [%s] was imported by another node or thread at the same time", ldapUser.getDn());
-                    }
-                    if (imported == null) {
+                        // Another node or thread imported the user at the same time, or the username or email belongs to
+                        // another user. Without a visible LDAP user, fail with the original exception, same as before.
                         existingLocalUser = userProvider.searchForUserByUserAttributeStream(realm, LDAPConstants.LDAP_ID, ldapUser.getUuid())
-                                .findFirst().orElse(null);
-                        if (existingLocalUser == null) {
-                            // The username belongs to another user, or the caller's transaction holds changes the inner one
-                            // can't see, such as a removal of the old user
-                            imported = userProvider.addUser(realm, ldapUsername);
-                        }
+                                .findFirst().orElseThrow(() -> e);
+                        logger.debugf("LDAP user [%s] was imported by another node or thread at the same time", ldapUser.getDn());
+                        result = null;
                     }
+                    UserModel user = result == null ? null : userProvider.getUserById(realm, result.userId());
+                    if (result != null && result.created()) {
+                        if (user == null) {
+                            // The import is committed, but this transaction can't see it, for example under REPEATABLE READ.
+                            // Fail this request only. A retry starts a new transaction that sees the complete user.
+                            throw new ModelDuplicateException("LDAP user [" + ldapUser.getDn() + "] was imported in another transaction that this one can't see yet");
+                        }
+                        imported = user;
+                        importedInOwnTransaction = true;
+                    } else if (user != null) {
+                        existingLocalUser = user;
+                    } else if (existingLocalUser == null) {
+                        // The username belongs to a user not linked to this LDAP user, or this transaction removed the
+                        // local user the inner one still sees. Add the user here, same as before.
+                        imported = userProvider.addUser(realm, ldapUsername);
+                    }
+                } else if (existingLocalUser == null) {
+                    imported = userProvider.addUser(realm, ldapUsername);
                 }
                 if (existingLocalUser != null) {
                     imported = existingLocalUser;
@@ -766,7 +791,9 @@ public class LDAPStorageProvider implements UserStorageProvider,
                 adapter.addDefaults();
                 imported = adapter;
             }
-            doImportUser(realm, imported, ldapUser);
+            if (!importedInOwnTransaction) {
+                doImportUser(realm, imported, ldapUser);
+            }
         } catch (ModelDuplicateException e) {
             logger.warnf(e, "Duplicated user importing from LDAP. LDAP Entry DN: [%s], LDAP_ID: [%s]", ldapUser.getDn(), ldapUser.getUuid());
             if (importType != ImportType.FORCED && existingLocalUser == null) {
@@ -783,28 +810,35 @@ public class LDAPStorageProvider implements UserStorageProvider,
         return proxy;
     }
 
+    private record OwnTransactionImport(String userId, boolean created) {}
+
     /**
-     * Adds the local user in its own transaction, so a concurrent import of the same user by another node or thread
-     * fails here with {@link ModelDuplicateException} instead of leaving the caller's transaction rollback-only.
+     * Imports the local user in its own transaction: the row and everything {@link #doImportUser} adds, so the user is
+     * either complete or not there at all. The mappers run on a provider of the inner session, so they read and write
+     * in the same transaction. A concurrent import of the same user by another node or thread fails here with
+     * {@link ModelDuplicateException} instead of leaving the caller's transaction rollback-only.
      *
-     * @return the added user, or {@code null} if a user with this username already exists
+     * @return the imported user, the same LDAP user if the inner transaction already sees it, or {@code null} if the
+     *         username belongs to a user not linked to this LDAP user
      */
-    private UserModel addUserInOwnTransaction(KeycloakSession session, RealmModel realm, String username, LDAPObject ldapUser) {
-        String userId = KeycloakModelUtils.runJobInTransactionWithResult(session.getKeycloakSessionFactory(), innerSession -> {
+    private OwnTransactionImport importUserInOwnTransaction(KeycloakSession session, RealmModel realm, String username, LDAPObject ldapUser) {
+        return KeycloakModelUtils.runJobInTransactionWithResult(session.getKeycloakSessionFactory(), innerSession -> {
             RealmModel innerTransactionRealm = innerSession.realms().getRealm(realm.getId());
             innerSession.getContext().setRealm(innerTransactionRealm);
             UserProvider innerUserProvider = UserStoragePrivateUtil.userLocalStorage(innerSession);
             // Insert only if this transaction sees no user with the same username, so it never waits on uncommitted
             // changes of the caller's transaction
-            if (innerUserProvider.getUserByUsername(innerTransactionRealm, username) != null) {
-                return null;
+            UserModel existing = innerUserProvider.getUserByUsername(innerTransactionRealm, username);
+            if (existing != null) {
+                boolean sameLdapUser = model.getId().equals(existing.getFederationLink())
+                        && ldapUser.getUuid().equals(existing.getFirstAttribute(LDAPConstants.LDAP_ID));
+                return sameLdapUser ? new OwnTransactionImport(existing.getId(), false) : null;
             }
+            LDAPStorageProvider innerProvider = (LDAPStorageProvider) innerSession.getProvider(UserStorageProvider.class, model);
             UserModel user = innerUserProvider.addUser(innerTransactionRealm, username);
-            user.setFederationLink(model.getId());
-            user.setSingleAttribute(LDAPConstants.LDAP_ID, ldapUser.getUuid());
-            return user.getId();
+            innerProvider.doImportUser(innerTransactionRealm, user, ldapUser);
+            return new OwnTransactionImport(user.getId(), true);
         });
-        return userId == null ? null : UserStoragePrivateUtil.userLocalStorage(session).getUserById(realm, userId);
     }
 
     protected LDAPObject queryByEmail(RealmModel realm, String email) {

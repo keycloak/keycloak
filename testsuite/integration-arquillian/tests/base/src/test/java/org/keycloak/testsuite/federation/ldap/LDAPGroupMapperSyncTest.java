@@ -26,6 +26,7 @@ import jakarta.ws.rs.BadRequestException;
 
 import org.keycloak.component.ComponentModel;
 import org.keycloak.models.GroupModel;
+import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.LDAPConstants;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
@@ -618,6 +619,54 @@ public class LDAPGroupMapperSyncTest extends AbstractLDAPTest {
             Assertions.assertNotNull(KeycloakModelUtils.findGroupByPath(session, realm, "/group1/group12"));
             Assertions.assertEquals(1, realm.getTopLevelGroupsStream().count());
         });
+    }
+
+    @Test
+    public void test11_lazyImportedGroupIsCompleteWhenCallerRollsBack() {
+        testingClient.server().run(session -> {
+            LDAPTestContext ctx = LDAPTestContext.init(session);
+            RealmModel realm = ctx.getRealm();
+            ComponentModel mapperModel = LDAPTestUtils.getSubcomponentByName(realm, ctx.getLdapModel(), "groupsMapper");
+            LDAPTestUtils.updateConfigOptions(mapperModel, GroupMapperConfig.PRESERVE_GROUP_INHERITANCE, "false");
+            realm.updateComponent(mapperModel);
+            String descriptionAttrName = LDAPTestUtils.getGroupDescriptionLDAPAttrName(ctx.getLdapProvider());
+            LDAPTestUtils.createLDAPGroup(session, realm, ctx.getLdapModel(), "group13", descriptionAttrName, "group13 - description");
+        });
+
+        try {
+            testingClient.server().run(session -> {
+                KeycloakSessionFactory factory = session.getKeycloakSessionFactory();
+
+                // The caller's transaction imports the group and then rolls back
+                Assertions.assertThrows(IllegalStateException.class, () -> KeycloakModelUtils.runJobInTransaction(factory, s -> {
+                    LDAPTestContext ctx = LDAPTestContext.init(s);
+                    RealmModel realm = ctx.getRealm();
+                    s.getContext().setRealm(realm);
+                    ComponentModel mapperModel = LDAPTestUtils.getSubcomponentByName(realm, ctx.getLdapModel(), "groupsMapper");
+                    RacingGroupMapper groupMapper = new RacingGroupMapper(mapperModel, LDAPTestUtils.getLdapProvider(s, ctx.getLdapModel()));
+                    Assertions.assertNotNull(groupMapper.lazyImport(realm, groupMapper.loadLDAPGroupByName("group13")));
+                    throw new IllegalStateException("roll back the caller's transaction");
+                }));
+
+                KeycloakModelUtils.runJobInTransaction(factory, s -> {
+                    LDAPTestContext ctx = LDAPTestContext.init(s);
+                    s.getContext().setRealm(ctx.getRealm());
+                    String descriptionAttrName = LDAPTestUtils.getGroupDescriptionLDAPAttrName(ctx.getLdapProvider());
+                    GroupModel group13 = KeycloakModelUtils.findGroupByPath(s, ctx.getRealm(), "/group13");
+                    Assertions.assertNotNull(group13);
+                    Assertions.assertEquals("group13 - description", group13.getFirstAttribute(descriptionAttrName));
+                });
+            });
+        } finally {
+            testingClient.server().run(session -> {
+                LDAPTestContext ctx = LDAPTestContext.init(session);
+                ComponentModel mapperModel = LDAPTestUtils.getSubcomponentByName(ctx.getRealm(), ctx.getLdapModel(), "groupsMapper");
+                LDAPTestUtils.updateConfigOptions(mapperModel, GroupMapperConfig.PRESERVE_GROUP_INHERITANCE, "true");
+                ctx.getRealm().updateComponent(mapperModel);
+                GroupLDAPStorageMapper groupMapper = LDAPTestUtils.getGroupMapper(mapperModel, ctx.getLdapProvider(), ctx.getRealm());
+                ctx.getLdapProvider().getLdapIdentityStore().remove(groupMapper.loadLDAPGroupByName("group13"));
+            });
+        }
     }
 
     /**
