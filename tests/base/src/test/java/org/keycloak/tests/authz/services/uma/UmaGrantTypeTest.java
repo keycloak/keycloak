@@ -1,10 +1,12 @@
 package org.keycloak.tests.authz.services.uma;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.keycloak.models.utils.KeycloakModelUtils;
+import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.AccessToken.Authorization;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
@@ -57,6 +59,25 @@ public class UmaGrantTypeTest {
 
     @InjectTimeOffSet
     TimeOffSet timeOffSet;
+
+    @Test
+    public void testRptWithClientCredentialsKeepsServiceAccountSession() throws IOException {
+        rs1.updateWithCleanup(client -> client.serviceAccountsEnabled(true)
+                .attribute(OIDCConfigAttributes.USE_REFRESH_TOKEN_FOR_CLIENT_CREDENTIALS_GRANT, "true"));
+        Permission.create(rs2).resource("resource").grant();
+
+        oauth.client(rs2.getClientId(), rs2.getSecret());
+        String rpt = oauth.permissionGrantRequest()
+                .client(rs1.getClientId(), rs1.getSecret())
+                .send().getAccessToken();
+        assertNotNull(rpt);
+
+        var introspection = oauth.doIntrospectionAccessTokenRequest(rpt).asTokenMetadata();
+        assertTrue(introspection.isActive());
+        var session = rs1.admin().getUserSessions(0, 1).get(0);
+        assertEquals(session.getId(), introspection.getSessionId());
+        assertEquals(Set.of(rs1.getId()), session.getClients().keySet());
+    }
 
     /**
      * A resource whose URI uses an extension-suffix wildcard must not capture a request for an unrelated path that
