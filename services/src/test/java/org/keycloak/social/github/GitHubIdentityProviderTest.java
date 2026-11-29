@@ -17,7 +17,11 @@
 package org.keycloak.social.github;
 
 import org.keycloak.broker.oidc.OAuth2IdentityProviderConfig;
+import org.keycloak.broker.oidc.mappers.AbstractJsonUserAttributeMapper;
+import org.keycloak.broker.provider.BrokeredIdentityContext;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -63,6 +67,25 @@ public class GitHubIdentityProviderTest {
         assertEquals(apiUrl + GitHubIdentityProvider.EMAIL_FRAGMENT, config.getConfig().get(GitHubIdentityProvider.EMAIL_URL_KEY));
         assertEquals(apiUrl + GitHubIdentityProvider.PROFILE_FRAGMENT, config.getUserInfoUrl());
         assertEquals(apiUrl + GitHubIdentityProvider.PROFILE_FRAGMENT, idp.getProfileEndpointForValidation(null));
+    }
+
+    /**
+     * An account that keeps its e-mail address private has none in its profile; the address resolved from the
+     * e-mail list reaches the brokered identity and the profile the mappers read alike.
+     */
+    @Test
+    public void testResolvedEmailReachesMapperProfile() throws Exception {
+        OAuth2IdentityProviderConfig config = new OAuth2IdentityProviderConfig();
+        config.setEnabled(true);
+        GitHubIdentityProvider idp = new GitHubIdentityProvider(null, config);
+        JsonNode profile = new ObjectMapper().readTree("{\"id\": 1, \"login\": \"octocat\", \"email\": null}");
+        BrokeredIdentityContext user = idp.extractIdentityFromProfile(null, profile);
+
+        idp.setResolvedEmail(user, "octocat@example.com");
+
+        assertEquals("octocat@example.com", user.getEmail());
+        JsonNode stored = (JsonNode) user.getContextData().get(AbstractJsonUserAttributeMapper.CONTEXT_JSON_NODE);
+        assertEquals("octocat@example.com", stored.get("email").asText());
     }
 
 }
