@@ -32,16 +32,20 @@ npm create keycloak-theme my-project -- --type admin
 ```
 
 This will create a new project called `my-project` with an admin ui based on the template from the quickstarts repo.
+The generated `package.json` installs `@keycloak/keycloak-admin-ui` and starts Keycloak with `--admin-dev` (or the account equivalents when `type` is `account`).
+
 After the project is created, the following commands can be used to start the server and open the ui in a browser:
 
 ```bash
 cd my-project
-npm run dev
+npm install
+npm run start-keycloak
 ```
-And then run keycloak in the background:
+
+In another terminal:
 
 ```bash
-npm run start-keycloak
+npm run dev
 ```
 
 Then open the ui in a browser:

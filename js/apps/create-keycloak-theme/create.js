@@ -90,7 +90,9 @@ function main() {
         await createProject(name, type);
         done(name);
       } catch (error) {
-        console.error(chalk.red(error instanceof Error ? error.message : error));
+        console.error(
+          chalk.red(error instanceof Error ? error.message : error),
+        );
         process.exitCode = 1;
       }
     })
@@ -144,17 +146,26 @@ async function createProject(name, type) {
   const filename = fileURLToPath(import.meta.url);
   const templateDir = join(dirname(filename), "templates");
   const templateFiles = await searchFile(templateDir, "mu");
-  templateFiles.forEach(async (file) => {
-    const dest = file.substring(templateDir.length, file.length - 3);
+  const view = {
+    name,
+    type,
+    Type: type.charAt(0).toUpperCase() + type.slice(1),
+    version: packageJson.version,
+  };
+
+  for (const file of templateFiles) {
+    const relative = file.substring(templateDir.length).replace(/^[/\\]/, "");
+    // Account-only theme FTL; keep the quickstart admin theme as-is.
+    if (type === "admin" && relative.includes(join("theme", "my-account"))) {
+      continue;
+    }
+
+    const dest = relative.substring(0, relative.length - 3);
     const destPath = join(projectDir, dest);
+    await fs.ensureDir(dirname(destPath));
     const contents = await fs.readFile(file, "utf8");
-    const data = Mustache.render(contents, {
-      name,
-      type,
-      version: packageJson.version,
-    });
-    await fs.writeFile(destPath, data);
-  });
+    await fs.writeFile(destPath, Mustache.render(contents, view));
+  }
 }
 
 async function searchFile(dir, fileName) {
