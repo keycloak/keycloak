@@ -40,6 +40,7 @@ import org.keycloak.config.HttpOptions;
 import org.keycloak.connections.infinispan.remote.RemoteInfinispanConnectionProvider;
 import org.keycloak.connections.infinispan.shutdown.ShutdownManager;
 import org.keycloak.connections.infinispan.shutdown.TopologyChangeCacheListener;
+import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.infinispan.health.ClusterHealth;
 import org.keycloak.infinispan.util.InfinispanUtils;
 import org.keycloak.marshalling.KeycloakIndexSchemaUtil;
@@ -240,6 +241,15 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
             return connectionProvider;
         }
         synchronized (this) {
+            if (connectionProvider != null) {
+                return connectionProvider;
+            }
+
+            // JDBC_PING discovery needs the database to build the configuration. A database that initializes lazily, as in the
+            // model tests, migrates the model on first use, which reads realms through the realm cache and so re-enters this
+            // method. Initializing the database first lets the nested call do the whole initialization, before a cache manager
+            // exists, instead of starting a second cache manager that is never stopped.
+            KeycloakModelUtils.runJobInTransaction(keycloakSession.getKeycloakSessionFactory(), session -> session.getProvider(JpaConnectionProvider.class));
             if (connectionProvider != null) {
                 return connectionProvider;
             }
