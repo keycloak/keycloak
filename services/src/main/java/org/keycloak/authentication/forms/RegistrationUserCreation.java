@@ -369,8 +369,10 @@ public class RegistrationUserCreation implements FormAction, FormActionFactory {
                 provider.addManagedMember(orgModel, user);
                 context.getAuthenticationSession().setRedirectUri(token.getRedirectUri());
 
-                // Delete the invitation since it has been used
                 InvitationManager invitationManager = provider.getInvitationManager();
+                Organizations.grantInvitationRoles(session, context.getRealm(), user, invitationManager.getById(token.getId()), token.getUserId());
+
+                // Delete the invitation since it has been used
                 invitationManager.remove(token.getId());
 
                 context.getEvent()
