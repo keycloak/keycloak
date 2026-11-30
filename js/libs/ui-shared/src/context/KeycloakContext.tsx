@@ -55,6 +55,18 @@ export const useEnvironment = <
   return context;
 };
 
+// Kept in its own component so that the provider does not rerender on language changes, as it
+// recreates the context on every render, which would remount the whole application.
+const LoadingSpinner = () => {
+  const { t } = useTranslation();
+  return (
+    <Spinner
+      aria-label={t("spinnerLoading")}
+      aria-valuetext={t("spinnerLoading")}
+    />
+  );
+};
+
 interface KeycloakContextProps<T extends BaseEnvironment> {
   environment: T;
   keycloak?: Keycloak;
@@ -65,7 +77,6 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
   keycloak: externalKeycloak,
   children,
 }: PropsWithChildren<KeycloakContextProps<T>>) => {
-  const { t } = useTranslation();
   KeycloakEnvContext = createKeycloakEnvContext<T>();
   const calledOnce = useRef(false);
   const [init, setInit] = useState(!!externalKeycloak);
@@ -154,12 +165,7 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
   }
 
   if (!init) {
-    return (
-      <Spinner
-        aria-label={t("spinnerLoading")}
-        aria-valuetext={t("spinnerLoading")}
-      />
-    );
+    return <LoadingSpinner />;
   }
 
   return (
