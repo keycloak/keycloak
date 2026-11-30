@@ -356,6 +356,17 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
     }
 
     @Test
+    public void testLinkOnlyIdentityProvider() {
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> {
+            rep.setLinkOnly(true);
+        });
+
+        String jwt = getIdentityProvider().encodeToken(createDefaultAuthorizationGrantToken());
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("Identity Provider is not allowed to perform a login", response, events.poll());
+    }
+
+    @Test
     public void testUserDisabled() {
         UserRepresentation userRep = user.admin().toRepresentation();
         userRep.setEnabled(false);
