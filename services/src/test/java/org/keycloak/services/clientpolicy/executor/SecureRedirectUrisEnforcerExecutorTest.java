@@ -440,6 +440,47 @@ public class SecureRedirectUrisEnforcerExecutorTest {
         ).forEach(i->checkSuccess(i, false));
     }
 
+    @Test
+    public void postLogoutLoopbackAcceptedWithOrWithoutPort_OAuth2_1() {
+        enable(ALLOW_IPV4_LOOPBACK_ADDRESS, ALLOW_IPV6_LOOPBACK_ADDRESS, ALLOW_HTTP_SCHEME, OAUTH_2_1_COMPLIANT);
+        setupConfiguration(configuration);
+        // A post-logout URI is matched against the registered list before it reaches the executor, so the
+        // registered loopback form (no port) and the runtime callback form (explicit port) are both valid.
+        Stream.of(
+                "http://127.0.0.1/oauth2redirect/example-provider",
+                "http://127.0.0.1:43321/oauth2redirect/example-provider",
+                "http://[::1]/oauth2redirect/example-provider",
+                "http://[::1]:43321/oauth2redirect/example-provider"
+        ).forEach(this::checkPostLogoutSuccess);
+    }
+
+    @Test
+    public void postLogoutHonorsOpenRedirectOverride() {
+        enable(ALLOW_OPEN_REDIRECT);
+        setupConfiguration(configuration);
+        checkPostLogoutSuccess("http://anywhere.example.com/post-logout");
+    }
+
+    @Test
+    public void postLogoutRejectsDisallowedHttp() {
+        // default config: http scheme not allowed
+        setupConfiguration(configuration);
+        try {
+            executor.verifyPostLogoutRedirectUri("http://insecure.example.com/post-logout");
+            fail();
+        } catch (ClientPolicyException e) {
+            assertEquals(SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI, e.getErrorDetail());
+        }
+    }
+
+    private void checkPostLogoutSuccess(String redirectUri) {
+        try {
+            executor.verifyPostLogoutRedirectUri(redirectUri);
+        } catch (ClientPolicyException e) {
+            fail(redirectUri + " : " + e.getErrorDetail());
+        }
+    }
+
     private void permittedDomains(String... domains) {
         ArrayNode arrayNode = JsonSerialization.mapper.createArrayNode();
         Arrays.stream(domains).forEach(arrayNode::add);
