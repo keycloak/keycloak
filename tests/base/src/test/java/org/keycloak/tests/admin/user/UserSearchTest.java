@@ -221,6 +221,11 @@ public class UserSearchTest extends AbstractUserTest {
         //case-insensitive search
         assertThat(managedRealm.admin().users().searchByAttributes(mapToSearchQuery(Map.of("test1", longValue, "test2", longValue2.toLowerCase(Locale.ENGLISH)))).stream().map(UserRepresentation::getUsername).collect(Collectors.toList()),
                 contains("user2"));
+
+        // the count endpoint must handle long values too, on their own and combined with search
+        String longValueQuery = mapToSearchQuery(Map.of("test1", longValue));
+        assertEquals(2, managedRealm.admin().users().count(null, null, null, null, null, null, null, null, null, null, longValueQuery));
+        assertEquals(1, managedRealm.admin().users().count("user1", null, null, null, null, null, null, null, null, null, longValueQuery));
     }
 
     @Test
