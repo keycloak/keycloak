@@ -15,8 +15,9 @@ The endpoint is available at:
 /realms/{realm}/scim/organizations/{alias}/v2
 ----
 
-where `\{alias}` is the alias of the organization. The endpoint supports the `/Users` resource and the discovery
-endpoints `/ServiceProviderConfig`, `/ResourceTypes`, and `/Schemas`.
+where `\{alias}` is the alias of the organization, encoded as a URL path segment. The endpoint supports the `/Users`
+resource and the discovery endpoints `/ServiceProviderConfig`, `/ResourceTypes`, and `/Schemas`. Organizations whose alias
+contains a semicolon (`;`) cannot use the endpoint, because {project_name} rejects request paths with semicolons.
 
 == Behavior
 
@@ -38,9 +39,14 @@ permission to view or manage the users of the realm:
 | Operation | Required permission
 | Read members, discovery endpoints
 | `view` on the organization
-| Create, update, and delete members
+| Create members
 | `manage` on the organization
+| Update and delete members
+| `view` and `manage` on the organization
 |===
+
+With fine-grained admin permissions, the `manage` scope on an organization does not include `view`. Grant both scopes
+to a client that updates or deletes members.
 
 The `view-organizations` and `manage-organizations` roles from the `realm-management` client grant these permissions
 for every organization in the realm. To restrict a client to a single organization, enable
