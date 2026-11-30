@@ -179,6 +179,29 @@ public class OrganizationMemberTest extends AbstractOrganizationScimTest {
     }
 
     @Test
+    public void testPaginationCountsOnlyMembers() {
+        User first = organizationA().users().create(newUser());
+        User second = organizationA().users().create(newUser());
+        organizationB().users().create(newUser());
+        createRealmUser();
+        ClientRepresentation serviceClient = createScimClient(KeycloakModelUtils.generateId());
+        String serviceAccountId = realm.admin().clients().get(serviceClient.getId()).toRepresentation().getServiceAccountUserId();
+        organization(orgA).members().addMember(serviceAccountId).close();
+
+        ListResponse<User> firstPage = organizationA().users().search(null, 1, 1);
+        ListResponse<User> secondPage = organizationA().users().search(null, 2, 1);
+        ListResponse<User> filteredPage = organizationA().users().search("userName pr", 1, 1);
+
+        assertEquals(2, firstPage.getTotalResults());
+        assertEquals(1, firstPage.getResources().size());
+        assertEquals(2, secondPage.getTotalResults());
+        assertEquals(1, secondPage.getResources().size());
+        assertEquals(Set.of(first.getId(), second.getId()), Set.of(firstPage.getResources().get(0).getId(), secondPage.getResources().get(0).getId()));
+        assertEquals(2, filteredPage.getTotalResults());
+        assertEquals(1, filteredPage.getResources().size());
+    }
+
+    @Test
     public void testOrganizationAliasIsEncoded() {
         OrganizationRepresentation special = createOrganization("org?with#special&chars=1%41");
         grantOrganization(realm.admin().clients().findByClientId("scim-org-a").get(0), special);
