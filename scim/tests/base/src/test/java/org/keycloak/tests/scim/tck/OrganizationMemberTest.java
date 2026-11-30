@@ -1,13 +1,16 @@
 package org.keycloak.tests.scim.tck;
 
 import java.util.List;
+import java.util.Set;
 
 import jakarta.ws.rs.core.Response.Status;
 
+import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.MembershipType;
 import org.keycloak.representations.idm.OrganizationRepresentation;
+import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.scim.client.ScimClient;
 import org.keycloak.scim.protocol.request.PatchRequest;
 import org.keycloak.scim.protocol.response.ListResponse;
@@ -16,6 +19,7 @@ import org.keycloak.scim.resource.resourcetype.ResourceType;
 import org.keycloak.scim.resource.schema.Schema;
 import org.keycloak.scim.resource.user.User;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.scim.client.annotations.InjectScimClient;
 
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +31,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @KeycloakIntegrationTest
 public class OrganizationMemberTest extends AbstractOrganizationScimTest {
+
+    @InjectScimClient(clientId = "scim-org-view", attachTo = "scim-org-view")
+    ScimClient viewClient;
+
+    @Test
+    public void testViewPermissionAllowsReadsOnly() {
+        OrganizationRepresentation orgC = createOrganization(KeycloakModelUtils.generateId());
+        grantOrganization(createScimClient("scim-org-view"), orgC, Set.of(AdminPermissionsSchema.VIEW));
+        String memberId = createRealmUser();
+        organization(orgC).members().addMember(memberId).close();
+        ScimClient viewOrganizationC = viewClient.organization(orgC.getAlias());
+
+        assertEquals(List.of(memberId), viewOrganizationC.users().getAll().getResources().stream().map(User::getId).toList());
+        assertFalse(viewOrganizationC.resourceTypes().getAll().getResources().isEmpty());
+
+        User changed = viewOrganizationC.users().get(memberId);
+        changed.setEmail(changed.getUserName() + "@changed.org");
+        assertStatus(Status.FORBIDDEN, () -> viewOrganizationC.users().create(newUser()));
+        assertStatus(Status.FORBIDDEN, () -> viewOrganizationC.users().update(memberId, changed));
+        assertStatus(Status.FORBIDDEN, () -> viewOrganizationC.users().patch(memberId, PatchRequest.create().replace("name.givenName", "changed").build()));
+        assertStatus(Status.FORBIDDEN, () -> viewOrganizationC.users().delete(memberId));
+
+        UserRepresentation unchanged = realm.admin().users().get(memberId).toRepresentation();
+        assertNull(unchanged.getEmail());
+        assertNull(unchanged.getFirstName());
+        assertTrue(isMember(orgC, memberId));
+    }
 
     @Test
     public void testCreatedUserBecomesMember() {
@@ -149,7 +180,7 @@ public class OrganizationMemberTest extends AbstractOrganizationScimTest {
 
     @Test
     public void testOrganizationAliasIsEncoded() {
-        OrganizationRepresentation special = createOrganization("org?with#special&chars");
+        OrganizationRepresentation special = createOrganization("org?with#special&chars=1%41");
         grantOrganization(realm.admin().clients().findByClientId("scim-org-a").get(0), special);
 
         User member = clientA.organization(special.getAlias()).users().create(newUser());

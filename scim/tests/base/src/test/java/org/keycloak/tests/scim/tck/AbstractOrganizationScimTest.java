@@ -117,6 +117,10 @@ public abstract class AbstractOrganizationScimTest extends AbstractScimTest {
     }
 
     protected void grantOrganization(ClientRepresentation client, OrganizationRepresentation organization) {
+        grantOrganization(client, organization, Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE));
+    }
+
+    protected void grantOrganization(ClientRepresentation client, OrganizationRepresentation organization, Set<String> scopes) {
         String serviceAccountId = realm.admin().clients().get(client.getId()).toRepresentation().getServiceAccountUserId();
         UserPolicyRepresentation policy = new UserPolicyRepresentation();
         policy.setName(KeycloakModelUtils.generateId());
@@ -127,7 +131,7 @@ public abstract class AbstractOrganizationScimTest extends AbstractScimTest {
         permission.setName(KeycloakModelUtils.generateId());
         permission.setResourceType(AdminPermissionsSchema.ORGANIZATIONS_RESOURCE_TYPE);
         permission.setResources(Set.of(organization.getId()));
-        permission.setScopes(Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE));
+        permission.setScopes(scopes);
         permission.addPolicy(policy.getName());
         getAdminPermissionsClient().authorization().permissions().scope().create(permission).close();
     }
