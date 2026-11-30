@@ -236,6 +236,10 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
     private void convertGroupsToInternalRep(List<LDAPObject> ldapGroups, Map<String, LDAPObject> ldapGroupsMap,
                                             List<GroupTreeResolver.Group> ldapGroupsRep) {
         String groupsRdnAttr = config.getGroupNameLdapAttribute();
+        Set<LDAPDn> knownGroupDns = ldapGroups.stream().map(LDAPObject::getDn).collect(Collectors.toSet());
+        String usersDnString = ldapProvider.getLdapIdentityStore().getConfig().getUsersDn();
+        LDAPDn usersDn = usersDnString == null ? null : LDAPDn.fromString(usersDnString);
+        LDAPDn groupsDn = LDAPDn.fromString(config.getGroupsDn());
         for (LDAPObject ldapGroup : ldapGroups) {
             String groupName = ldapGroup.getAttributeAsString(groupsRdnAttr);
             //String groupName = ldapGroup.getUuid();
@@ -243,6 +247,10 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
             if (config.isPreserveGroupsInheritance()) {
                 Set<String> subgroupNames = new HashSet<>();
                 for (LDAPDn groupDn : getLDAPSubgroups(ldapGroup)) {
+                    if (usersDn != null && isNonGroupMemberInSharedContainer(groupDn, knownGroupDns, usersDn, groupsDn)) {
+                        logger.debugf("Ignoring member '%s' of group '%s': it is not a group but an entry in the users DN shared with the groups DN", groupDn, groupName);
+                        continue;
+                    }
                     String subGroupName = groupDn.getFirstRdn().getAttrValue(groupsRdnAttr);
                     subgroupNames.add(subGroupName);
                 }
@@ -252,6 +260,18 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
 
             ldapGroupsMap.put(groupName, ldapGroup);
         }
+    }
+
+    /**
+     * When the users DN equals (or lies under) the groups DN, user entries can be members of a group and match the groups DN,
+     * but they are never returned by the group query. Such members must not be treated as missing subgroups.
+     */
+    static boolean isNonGroupMemberInSharedContainer(LDAPDn memberDn, Set<LDAPDn> knownGroupDns, LDAPDn usersDn, LDAPDn groupsDn) {
+        if (knownGroupDns.contains(memberDn)) {
+            return false;
+        }
+        boolean sharedContainer = usersDn.equals(groupsDn) || usersDn.isDescendantOf(groupsDn);
+        return sharedContainer && memberDn.isDescendantOf(usersDn);
     }
 
     private void syncFlatGroupStructure(RealmModel realm, SynchronizationResult syncResult, Map<String, LDAPObject> ldapGroupsMap) {
