@@ -2,10 +2,11 @@ package org.keycloak.scim.client;
 
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 import jakarta.ws.rs.core.Response.Status;
 
-import org.keycloak.common.util.Encode;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpRequest;
 import org.keycloak.http.simple.SimpleHttpResponse;
@@ -89,7 +90,7 @@ public final class ScimClient implements AutoCloseable {
         ScimClient client = new ScimClient(http);
 
         client.realmUrl = realmUrl;
-        client.setBaseUrl(realmUrl + "/scim/organizations/" + Encode.encodePathSegmentAsIs(alias) + "/v2/");
+        client.setBaseUrl(realmUrl + "/scim/organizations/" + URLEncoder.encode(alias, StandardCharsets.UTF_8).replace("+", "%20") + "/v2/");
         client.setAuthorizationMethod(authorizationMethod);
 
         return client;
