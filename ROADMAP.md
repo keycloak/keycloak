@@ -10,7 +10,7 @@ For more details see [GOVERNANCE.md](GOVERNANCE.md#vision).
 
 ## Release Cycle
 
-Keycloak ships approximately four minor releases per year with new features, and a major release every 2–3 years.
+Keycloak ships approximately four minor releases per year with new features, and a major release every 3–4 years.
 See [RELEASES.md](RELEASES.md) for details on versioning, backwards compatibility, and the release process.
 
 ## Feature Lifecycle
@@ -30,7 +30,7 @@ It has the following tabs:
 
 * **Popular proposals**: Features and enhancements sorted by community votes (updated daily), together with linked pull requests and milestones.
 
-The [GitHub Milestones](https://github.com/keycloak/keycloak/milestones) show estimated release dates for each release. 
+The [GitHub Milestones](https://github.com/keycloak/keycloak/milestones) show planned release dates for each release. 
 
 The [Nightly Release Notes](https://www.keycloak.org/docs/nightly/release_notes/index.html) provide information about functionality already completed for the next upcoming release. 
 
