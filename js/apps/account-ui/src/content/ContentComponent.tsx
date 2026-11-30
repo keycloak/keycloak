@@ -1,5 +1,6 @@
 import { Spinner } from "@patternfly/react-core";
 import { Suspense, lazy, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
 import { useEnvironment } from "@keycloak/keycloak-ui-shared";
 import { MenuItem } from "../root/PageNav";
@@ -50,6 +51,7 @@ type ComponentProps = {
 };
 
 const Component = ({ modulePath }: ComponentProps) => {
+  const { t } = useTranslation();
   const { environment } = useEnvironment();
 
   const Element = lazy(
@@ -57,7 +59,14 @@ const Component = ({ modulePath }: ComponentProps) => {
       import(/* @vite-ignore */ joinPath(environment.resourceUrl, modulePath)),
   );
   return (
-    <Suspense fallback={<Spinner />}>
+    <Suspense
+      fallback={
+        <Spinner
+          aria-label={t("spinnerLoading")}
+          aria-valuetext={t("spinnerLoading")}
+        />
+      }
+    >
       <Element />
     </Suspense>
   );

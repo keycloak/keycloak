@@ -99,7 +99,12 @@ export const Applications = () => {
   };
 
   if (!applications) {
-    return <Spinner />;
+    return (
+      <Spinner
+        aria-label={t("spinnerLoading")}
+        aria-valuetext={t("spinnerLoading")}
+      />
+    );
   }
 
   return (

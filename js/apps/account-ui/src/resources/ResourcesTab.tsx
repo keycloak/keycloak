@@ -105,7 +105,12 @@ export const ResourcesTab = ({ isShared = false }: ResourcesTabProps) => {
   );
 
   if (!resources) {
-    return <Spinner />;
+    return (
+      <Spinner
+        aria-label={t("spinnerLoading")}
+        aria-valuetext={t("spinnerLoading")}
+      />
+    );
   }
 
   const fetchPermissions = async (id: string) => {

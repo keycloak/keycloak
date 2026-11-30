@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { AlertProvider } from "../alerts/Alerts";
 import { stripForeignAuthResponse } from "../utils/stripForeignAuthResponse";
 import { ErrorPage } from "./ErrorPage";
@@ -64,6 +65,7 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
   keycloak: externalKeycloak,
   children,
 }: PropsWithChildren<KeycloakContextProps<T>>) => {
+  const { t } = useTranslation();
   KeycloakEnvContext = createKeycloakEnvContext<T>();
   const calledOnce = useRef(false);
   const [init, setInit] = useState(!!externalKeycloak);
@@ -152,7 +154,12 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
   }
 
   if (!init) {
-    return <Spinner />;
+    return (
+      <Spinner
+        aria-label={t("spinnerLoading")}
+        aria-valuetext={t("spinnerLoading")}
+      />
+    );
   }
 
   return (

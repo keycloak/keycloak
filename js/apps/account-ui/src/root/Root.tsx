@@ -91,7 +91,14 @@ export const Root = () => {
           ),
           element: (
             <Page header={<Header />} sidebar={<PageNav />} isManagedSidebar>
-              <Suspense fallback={<Spinner />}>
+              <Suspense
+                fallback={
+                  <Spinner
+                    aria-label={t("spinnerLoading")}
+                    aria-valuetext={t("spinnerLoading")}
+                  />
+                }
+              >
                 <Outlet />
               </Suspense>
             </Page>
@@ -108,7 +115,12 @@ export const Root = () => {
   );
 
   if (!content) {
-    return <Spinner />;
+    return (
+      <Spinner
+        aria-label={t("spinnerLoading")}
+        aria-valuetext={t("spinnerLoading")}
+      />
+    );
   }
   return <RouterProvider router={createBrowserRouter(content)} />;
 };

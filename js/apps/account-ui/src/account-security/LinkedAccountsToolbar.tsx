@@ -41,6 +41,8 @@ export const LinkedAccountsToolbar = ({
           <SearchInput
             placeholder={t("filterByName")}
             aria-label={t("filterByName")}
+            submitSearchButtonLabel={t("search")}
+            resetButtonLabel={t("reset")}
             value={nameFilter}
             onChange={(_, value) => {
               setNameFilter(value);
@@ -60,6 +62,12 @@ export const LinkedAccountsToolbar = ({
         <ToolbarItem variant="pagination">
           <Pagination
             isCompact
+            titles={{
+              paginationAriaLabel: t("pagination"),
+              toPreviousPageAriaLabel: t("previousPage"),
+              toNextPageAriaLabel: t("nextPage"),
+              perPageSuffix: t("perPage"),
+            }}
             perPageOptions={[
               { title: "5", value: 6 },
               { title: "10", value: 11 },

@@ -47,6 +47,7 @@ type MenuItemWithChildren = {
 export type MenuItem = RootMenuItem | MenuItemWithChildren;
 
 export const PageNav = () => {
+  const { t } = useTranslation();
   const [menuItems, setMenuItems] = useState<MenuItem[]>();
   const context = useEnvironment<AccountEnvironment>();
 
@@ -54,9 +55,16 @@ export const PageNav = () => {
   return (
     <PageSidebar>
       <PageSidebarBody>
-        <Nav>
+        <Nav aria-label={t("mainNavigation")}>
           <NavList>
-            <Suspense fallback={<Spinner />}>
+            <Suspense
+              fallback={
+                <Spinner
+                  aria-label={t("spinnerLoading")}
+                  aria-valuetext={t("spinnerLoading")}
+                />
+              }
+            >
               {menuItems
                 ?.filter((menuItem) =>
                   menuItem.isVisible

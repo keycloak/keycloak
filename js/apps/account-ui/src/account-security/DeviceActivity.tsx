@@ -107,7 +107,12 @@ export const DeviceActivity = () => {
   };
 
   if (!devices) {
-    return <Spinner />;
+    return (
+      <Spinner
+        aria-label={t("spinnerLoading")}
+        aria-valuetext={t("spinnerLoading")}
+      />
+    );
   }
 
   return (

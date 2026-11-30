@@ -271,7 +271,12 @@ export const SigningIn = () => {
   };
 
   if (!credentials) {
-    return <Spinner />;
+    return (
+      <Spinner
+        aria-label={t("spinnerLoading")}
+        aria-valuetext={t("spinnerLoading")}
+      />
+    );
   }
 
   const credentialUniqueCategories = [
@@ -330,7 +335,7 @@ export const SigningIn = () => {
                 </Split>
 
                 <DataList
-                  aria-label="credential list"
+                  aria-label={t("credentialList")}
                   className="pf-v5-u-mb-xl"
                   data-testid={`${container.type}/credential-list`}
                 >
