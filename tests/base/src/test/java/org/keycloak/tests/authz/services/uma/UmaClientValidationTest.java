@@ -98,7 +98,7 @@ public class UmaClientValidationTest {
 
         requestingClient.updateWithCleanup(client -> client.protocol(SamlProtocol.LOGIN_PROTOCOL));
 
-        assertRejected(request, bearerToken, "invalid_client", "Wrong client protocol.");
+        assertRejected(request, bearerToken, 400, "invalid_client", "Wrong client protocol.");
     }
 
     @ParameterizedTest
@@ -109,7 +109,12 @@ public class UmaClientValidationTest {
 
         requestingClient.updateWithCleanup(client -> client.bearerOnly(true));
 
-        assertRejected(request, bearerToken, "invalid_client", "Bearer-only not allowed");
+        if (bearerToken) {
+            assertRejected(request, true, 400, "invalid_client", "Bearer-only not allowed");
+        } else {
+            // In 26.6, switching to bearer-only clears the secret, so client authentication fails first.
+            assertRejected(request, false, 401, "unauthorized_client", "Invalid client or Invalid client credentials");
+        }
     }
 
     @ParameterizedTest
@@ -120,7 +125,7 @@ public class UmaClientValidationTest {
 
         resourceServer.updateWithCleanup(client -> client.protocol(SamlProtocol.LOGIN_PROTOCOL));
 
-        assertRejected(request, bearerToken, "invalid_request",
+        assertRejected(request, bearerToken, 400, "invalid_request",
                 "Resource server client does not use the OpenID Connect protocol: [" + resourceServer.getClientId() + "]");
     }
 
@@ -155,11 +160,11 @@ public class UmaClientValidationTest {
         return (bearerToken ? client.authorization(request.getSubjectToken()) : client.authorization()).authorize(request);
     }
 
-    private void assertRejected(AuthorizationRequest request, boolean bearerToken, String error, String description) throws IOException {
+    private void assertRejected(AuthorizationRequest request, boolean bearerToken, int expectedStatus, String error, String description) throws IOException {
         RuntimeException exception = assertThrows(RuntimeException.class, () -> authorize(request, bearerToken),
                 "UMA token issuance must reject an invalid client configuration");
         HttpResponseException response = assertInstanceOf(HttpResponseException.class, exception.getCause());
-        assertEquals(400, response.getStatusCode());
+        assertEquals(expectedStatus, response.getStatusCode());
         OAuth2ErrorRepresentation body = JsonSerialization.readValue(response.getBytes(), OAuth2ErrorRepresentation.class);
         assertEquals(error, body.getError());
         assertEquals(description, body.getErrorDescription());
