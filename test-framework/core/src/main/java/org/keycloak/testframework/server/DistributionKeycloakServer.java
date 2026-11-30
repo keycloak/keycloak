@@ -385,7 +385,7 @@ public class DistributionKeycloakServer implements KeycloakServer {
             InputStream is = process.getInputStream();
             BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
             try {
-                for (String line = br.readLine(); process.isAlive() && line != null; line = br.readLine()) {
+                for (String line = br.readLine(); line != null; line = br.readLine()) {
                     remember(line);
                     logLine(line);
                 }
