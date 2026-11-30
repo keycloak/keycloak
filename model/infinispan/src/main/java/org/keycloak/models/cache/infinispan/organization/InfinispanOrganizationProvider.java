@@ -60,8 +60,11 @@ public class InfinispanOrganizationProvider implements OrganizationProvider {
 
     public InfinispanOrganizationProvider(KeycloakSession session) {
         this.session = session;
-        this.realmCache = session.getProvider(CacheRealmProvider.class).unwrap(RealmCacheSession.class);
-        this.userCache = session.getProvider(UserCache.class).unwrap(UserCacheSession.class);
+        // a cache is missing when it is disabled
+        CacheRealmProvider realmCacheProvider = session.getProvider(CacheRealmProvider.class);
+        this.realmCache = realmCacheProvider == null ? null : realmCacheProvider.unwrap(RealmCacheSession.class);
+        UserCache userCacheProvider = session.getProvider(UserCache.class);
+        this.userCache = userCacheProvider == null ? null : userCacheProvider.unwrap(UserCacheSession.class);
         this.invitationManager = new InfinispanInvitationManager(getDelegate().getInvitationManager());
     }
 
