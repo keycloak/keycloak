@@ -75,6 +75,7 @@ import org.keycloak.util.JsonSerialization;
 import org.apache.http.Header;
 import org.apache.http.HeaderElement;
 import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.util.EntityUtils;
@@ -642,6 +643,47 @@ public class ClientRegistrationTest extends AbstractClientRegistrationTest {
         assertFalse(authzSettings.getPolicies().isEmpty());
     }
 
+    // https://github.com/keycloak/keycloak/issues/55592
+    @Test
+    @DatabaseTest
+    public void testUpdateAuthorizationSettingsRejectsInvalidResourceUri() throws ClientRegistrationException {
+        authManageClients();
+        ClientRepresentation clientRep = buildClient();
+        clientRep.setAuthorizationServicesEnabled(true);
+
+        ClientRepresentation rep = registerClient(clientRep, true);
+        rep = managedRealm.admin().clients().get(rep.getId()).toRepresentation();
+
+        assertTrue(rep.getAuthorizationServicesEnabled());
+
+        ResourceServerRepresentation authzSettings = new ResourceServerRepresentation();
+        ResourceRepresentation resource = new ResourceRepresentation("foo", "scope-a");
+
+        resource.setUris(Set.of("/api/*/info"));
+        authzSettings.setResources(List.of(resource));
+
+        rep.setAuthorizationSettings(authzSettings);
+
+        try {
+            reg.update(rep);
+            fail("Expected ClientRegistrationException — invalid resource URI template must be rejected");
+        } catch (ClientRegistrationException e) {
+            HttpErrorException cause = (HttpErrorException) e.getCause();
+            assertThat(cause.getStatusLine().getStatusCode(), is(400));
+
+            OAuth2ErrorRepresentation errorRep;
+            try {
+                errorRep = JsonSerialization.readValue(cause.getErrorResponse(), OAuth2ErrorRepresentation.class);
+            } catch (IOException ex) {
+                throw new RuntimeException(ex);
+            }
+            assertThat(errorRep.getErrorDescription(), CoreMatchers.containsString("is not a valid template"));
+        }
+
+        authzSettings = managedRealm.admin().clients().get(rep.getId()).authorization().exportSettings();
+        assertTrue(authzSettings.getResources().isEmpty());
+    }
+
     //#51340
     @Test
     public void updateProtocolViaRegistrationTokenShouldBeRejected() throws ClientRegistrationException {
@@ -1173,6 +1215,33 @@ public class ClientRegistrationTest extends AbstractClientRegistrationTest {
 
             // The alert is not executed
             assertThat(EntityUtils.toString(response.getEntity()), CoreMatchers.containsString("Unrecognized field \\\"<img src=alert(1)>\\\""));
+        }
+    }
+
+    @Test
+    public void installProviderIsRemoved() throws Exception {
+        authManageClients();
+        ClientRepresentation client = registerClient(true);
+
+        HttpGet get = new HttpGet(keycloakUrls.getBaseBuilder()
+                .path("/realms/{realm}/clients-registrations/install/{clientId}")
+                .build(managedRealm.getName(), client.getClientId()));
+        get.setHeader("Authorization", "Bearer " + getToken("manage-clients", "password"));
+
+        try (CloseableHttpResponse response = closeableHttpClient.execute(get)) {
+            assertEquals(404, response.getStatusLine().getStatusCode());
+            EntityUtils.consume(response.getEntity());
+        }
+    }
+
+    @Test
+    public void removedSamlEntityDescriptorEndpointReturnsNotFound() throws IOException {
+        HttpPost post = new HttpPost(keycloakUrls.getBaseBuilder().path("/realms/" + managedRealm.getName() + "/clients-registrations/saml2-entity-descriptor").build());
+        post.setEntity(new StringEntity("<EntityDescriptor/>"));
+        post.setHeader("Content-Type", "application/xml");
+
+        try (CloseableHttpResponse response = closeableHttpClient.execute(post)) {
+            assertThat(response.getStatusLine().getStatusCode(), is(404));
         }
     }
 
