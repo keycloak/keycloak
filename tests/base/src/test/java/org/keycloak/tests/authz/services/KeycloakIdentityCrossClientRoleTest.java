@@ -18,15 +18,15 @@ package org.keycloak.tests.authz.services;
 
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
 
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
+
+import org.keycloak.admin.client.resource.AuthorizationResource;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.common.DefaultEvaluationContext;
 import org.keycloak.authorization.common.KeycloakIdentity;
 import org.keycloak.authorization.common.TokenIdentityEnricher;
-import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.model.Scope;
@@ -36,7 +36,6 @@ import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientSessionContext;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
-import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
@@ -49,8 +48,10 @@ import org.keycloak.representations.idm.authorization.Logic;
 import org.keycloak.representations.idm.authorization.Permission;
 import org.keycloak.representations.idm.authorization.PolicyEvaluationRequest;
 import org.keycloak.representations.idm.authorization.PolicyEvaluationResponse;
-import org.keycloak.representations.idm.authorization.PolicyRepresentation;
+import org.keycloak.representations.idm.authorization.ResourceRepresentation;
+import org.keycloak.representations.idm.authorization.RolePolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ScopePermissionRepresentation;
+import org.keycloak.representations.idm.authorization.ScopeRepresentation;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.UserSessionManager;
 import org.keycloak.sessions.AuthenticationSessionModel;
@@ -111,30 +112,48 @@ public class KeycloakIdentityCrossClientRoleTest {
 
     @BeforeEach
     public void createAuthorizationConfig() {
-        runOnServer.run(KeycloakIdentityCrossClientRoleTest::setup);
-    }
-
-    public static void setup(KeycloakSession session) {
-        RealmModel realm = session.getContext().getRealm();
-        AuthorizationProvider authz = session.getProvider(AuthorizationProvider.class);
-        ClientModel clientA = realm.getClientByClientId(CLIENT_A);
+        String clientAId = realm.admin().clients().findByClientId(CLIENT_A).get(0).getId();
+        AuthorizationResource authorization = realm.admin().clients().get(clientAId).authorization();
 
         // Idempotent: the realm outlives a single test, so later invocations
         // become no-ops.
-        if (authz.getStoreFactory().getResourceServerStore().findByClient(clientA) != null) {
+        if (authorization.permissions().scope().findByName(PERMISSION) != null) {
             return;
         }
 
-        RoleModel role = realm.getClientByClientId(CLIENT_B).getRole(CLIENT_B_ROLE);
+        try (Response response = authorization.scopes().create(new ScopeRepresentation(SCOPE))) {
+            Assertions.assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
 
-        ResourceServer resourceServer = authz.getStoreFactory().getResourceServerStore().create(clientA);
-        Policy policy = createRolePolicy(authz, resourceServer, role);
+        ResourceRepresentation resource = new ResourceRepresentation(RESOURCE, SCOPE);
+        try (Response response = authorization.resources().create(resource)) {
+            Assertions.assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
 
-        Scope scope = authz.getStoreFactory().getScopeStore().create(resourceServer, SCOPE);
-        Resource resource = authz.getStoreFactory().getResourceStore()
-                .create(resourceServer, RESOURCE, resourceServer.getClientId());
-        resource.updateScopes(Set.of(scope));
-        addScopePermission(authz, resourceServer, PERMISSION, resource, scope, policy);
+        RolePolicyRepresentation policy = new RolePolicyRepresentation();
+        policy.setName(CLIENT_B_ROLE + "-policy");
+        policy.addClientRole(CLIENT_B, CLIENT_B_ROLE, true);
+        policy.setDecisionStrategy(DecisionStrategy.UNANIMOUS);
+        policy.setLogic(Logic.POSITIVE);
+        // fetchRoles is deliberately left off: with it enabled RolePolicyProvider
+        // reloads the subject and calls UserModel#hasRole, bypassing the identity
+        // altogether, so these tests would pass even without the enrichment. The
+        // default resolves the role from the identity's token claims, which is the
+        // path the helper feeds.
+        try (Response response = authorization.policies().role().create(policy)) {
+            Assertions.assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
+
+        ScopePermissionRepresentation permission = new ScopePermissionRepresentation();
+        permission.setName(PERMISSION);
+        permission.addResource(RESOURCE);
+        permission.addScope(SCOPE);
+        permission.addPolicy(policy.getName());
+        permission.setDecisionStrategy(DecisionStrategy.UNANIMOUS);
+        permission.setLogic(Logic.POSITIVE);
+        try (Response response = authorization.permissions().scope().create(permission)) {
+            Assertions.assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
     }
 
     public static void evaluateWithPlainTokenIdentity(KeycloakSession session) {
@@ -207,39 +226,6 @@ public class KeycloakIdentityCrossClientRoleTest {
         return evaluator.evaluate(resourceServer, null);
     }
 
-    private static Policy createRolePolicy(AuthorizationProvider authz, ResourceServer resourceServer, RoleModel role) {
-        PolicyRepresentation representation = new PolicyRepresentation();
-        representation.setName(role.getName() + "-policy");
-        representation.setType("role");
-        representation.setDecisionStrategy(DecisionStrategy.UNANIMOUS);
-        representation.setLogic(Logic.POSITIVE);
-        String roleValues = "[{\"id\":\"" + role.getId() + "\",\"required\": true}]";
-        Map<String, String> config = new HashMap<>();
-        config.put("roles", roleValues);
-        // fetchRoles is deliberately left off: with it enabled RolePolicyProvider
-        // reloads the subject and calls UserModel#hasRole, bypassing the identity
-        // altogether, so these tests would pass even without the enrichment. The
-        // default resolves the role from the identity's token claims, which is the
-        // path the helper feeds.
-        representation.setConfig(config);
-
-        return authz.getStoreFactory().getPolicyStore().create(resourceServer, representation);
-    }
-
-    private static Policy addScopePermission(AuthorizationProvider authz, ResourceServer resourceServer, String name,
-                                             Resource resource, Scope scope, Policy policy) {
-        ScopePermissionRepresentation representation = new ScopePermissionRepresentation();
-        representation.setName(name);
-        representation.setType("scope");
-        representation.addResource(resource.getName());
-        representation.addScope(scope.getName());
-        representation.addPolicy(policy.getName());
-        representation.setDecisionStrategy(DecisionStrategy.UNANIMOUS);
-        representation.setLogic(Logic.POSITIVE);
-
-        return authz.getStoreFactory().getPolicyStore().create(resourceServer, representation);
-    }
-
     @Test
     public void adminConsoleEvaluate_includesCrossClientRole_yieldsPermit() {
         String resourceServerId = realm.admin().clients().findByClientId(CLIENT_A).get(0).getId();
@@ -279,7 +265,10 @@ public class KeycloakIdentityCrossClientRoleTest {
             // client-a's scope appear in the tokens it issues. Without it the access token
             // would carry client-b roles via the full-scope shortcut and the cross-client
             // gap would not reproduce.
-            realm.clients(ClientBuilder.create().clientId(CLIENT_A).fullScopeEnabled(false));
+            // Authorization services are enabled so that the test provisions the fixture
+            // through the Admin REST API, the same path callers use.
+            realm.clients(ClientBuilder.create().clientId(CLIENT_A).fullScopeEnabled(false)
+                    .secret("secret").authorizationServicesEnabled(true));
 
             realm.users(UserBuilder.create().username(USER_NAME).clientRoles(CLIENT_B, CLIENT_B_ROLE));
 
