@@ -140,6 +140,13 @@ public abstract class AbstractClientRegistrationTest {
                     .emailVerified(true)
                     .clientRoles(Constants.REALM_MANAGEMENT_CLIENT_ID, AdminRoles.CREATE_CLIENT);
 
+            realm.addUser("view-clients")
+                    .name("view", "clients")
+                    .password("password")
+                    .email("view-clients@test.com")
+                    .emailVerified(true)
+                    .clientRoles(Constants.REALM_MANAGEMENT_CLIENT_ID, AdminRoles.VIEW_CLIENTS);
+
             realm.addUser("no-access")
                     .name("no", "access")
                     .password("password")
