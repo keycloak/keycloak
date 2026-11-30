@@ -30,9 +30,9 @@ It has the following tabs:
 
 * **Popular proposals**: Features and enhancements sorted by community votes (updated daily), together with linked pull requests and milestones.
 
-The [GitHub Milestones](https://github.com/keycloak/keycloak/milestones) show planned release dates for each release. 
+The [GitHub Milestones](https://github.com/keycloak/keycloak/milestones) show planned release dates for each release, though only important issues are assigned to a milestone. To find issues that were completed for a release, filter by its [`release/...` label](https://github.com/keycloak/keycloak/labels?q=release%2F), for example `release/27.0.0`.
 
-The [Nightly Release Notes](https://www.keycloak.org/docs/nightly/release_notes/index.html) provide information about functionality already completed for the next upcoming release. 
+The [Nightly Release Notes](https://www.keycloak.org/docs/nightly/release_notes/index.html) and the [Nightly Upgrading Guide](https://www.keycloak.org/docs/nightly/upgrading/) provide information about functionality already completed for the next upcoming release.
 
 ## Roadmap Change Process
 
