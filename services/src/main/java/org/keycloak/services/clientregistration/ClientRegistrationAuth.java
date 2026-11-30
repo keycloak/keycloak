@@ -30,6 +30,7 @@ import jakarta.ws.rs.core.Response;
 import org.keycloak.Config;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.authentication.AuthenticationProcessor;
+import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.common.util.ObjectUtil;
 import org.keycloak.common.util.Time;
 import org.keycloak.events.Details;
@@ -217,6 +218,7 @@ public class ClientRegistrationAuth {
                     throw notFound();
                 }
 
+                checkInternalClient(client);
                 authenticated = true;
                 authType = RegistrationAuth.AUTHENTICATED;
             } else {
@@ -330,12 +332,16 @@ public class ClientRegistrationAuth {
                     throw notFound();
                 }
 
+                checkInternalClient(client);
                 return RegistrationAuth.AUTHENTICATED;
             } else {
                 throw forbidden();
             }
         } else if (isRegistrationAccessToken()) {
             if (client != null && client.isEnabled() && client.getRegistrationToken() != null && client.getRegistrationToken().equals(jwt.getId())) {
+                if (AdminPermissionsSchema.SCHEMA.isAdminPermissionClient(realm, client.getId())) {
+                    throw forbidden();
+                }
                 return getRegistrationAuth();
             }
         }
@@ -345,6 +351,15 @@ public class ClientRegistrationAuth {
 
     public ClientInitialAccessModel getInitialAccessModel() {
         return initialAccessModel;
+    }
+
+    private void checkInternalClient(ClientModel client) {
+        boolean realmManagementClient = AdminRoles.isAdminRealm(realm.getName())
+                ? client.getClientId().endsWith(AdminRoles.APP_SUFFIX)
+                : Constants.REALM_MANAGEMENT_CLIENT_ID.equals(client.getClientId());
+        if (realmManagementClient || AdminPermissionsSchema.SCHEMA.isAdminPermissionClient(realm, client.getId())) {
+            throw forbidden();
+        }
     }
 
     private boolean hasRole(String... roles) {
