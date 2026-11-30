@@ -1,0 +1,15 @@
+// ------------------------ Notable changes ------------------------ //
+== Notable changes
+
+Notable changes may include internal behavior changes that prevent common misconfigurations, bugs that are fixed, or changes to simplify running {project_name}.
+It also lists significant changes to internal APIs.
+
+=== Cleaning up unused large objects on PostgreSQL for multi-cluster deployments
+// https://github.com/keycloak/keycloak/issues/55605
+
+When you have run a multi-cluster v2 deployment with PostgreSQL on a previous version, the database can contain unused large objects.
+Starting with this release, {project_name} no longer leaves new unused large objects behind, but it does not remove the existing ones.
+They only occupy disk space.
+
+If you want to reclaim this space, run https://www.postgresql.org/docs/current/vacuumlo.html[`vacuumlo`] against the {project_name} database after the upgrade.
+Run it only if {project_name} is the only application that uses this database, as `vacuumlo` removes all large objects that are not referenced by the database tables.
