@@ -23,6 +23,7 @@ import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpResponse;
+import org.keycloak.models.UserCredentialModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserModel.UserRemovedEvent;
 import org.keycloak.models.utils.KeycloakModelUtils;
@@ -797,6 +798,123 @@ public class UserTest extends AbstractScimTest {
         client.users().delete(id);
         assertThrows(NotFoundException.class, () -> realm.admin().users().get(id).toRepresentation());
         runOnServer.run(assertUserRemovedEventFired());
+    }
+
+    @Test
+    public void testCreateWithPassword() {
+        String password = KeycloakModelUtils.generateId();
+        User expected = createUser();
+        expected.setPassword(password);
+
+        User created = client.users().create(expected);
+
+        // RFC 7643, Section 4.1.1: the password is never returned
+        assertNull(created.getPassword());
+        assertNull(client.users().get(created.getId()).getPassword());
+        assertPassword(created.getId(), password);
+
+        // a password credential, not a user attribute
+        assertEquals(List.of("password"), realm.admin().users().get(created.getId()).credentials().stream()
+                .map(credential -> credential.getType())
+                .toList());
+        assertFalse(ofNullable(realm.admin().users().get(created.getId()).toRepresentation().getAttributes())
+                .map(attributes -> attributes.containsKey("password"))
+                .orElse(false));
+    }
+
+    @Test
+    public void testReplaceWithPassword() {
+        String password = KeycloakModelUtils.generateId();
+        User user = createUser();
+        user.setPassword(password);
+        User created = client.users().create(user);
+
+        // a full replace without the password keeps it
+        created.setPassword(null);
+        created.setDisplayName("Replaced");
+        User replaced = client.users().update(created);
+        assertNull(replaced.getPassword());
+        assertPassword(created.getId(), password);
+
+        String newPassword = KeycloakModelUtils.generateId();
+        created.setPassword(newPassword);
+        replaced = client.users().update(created);
+        assertNull(replaced.getPassword());
+        assertPassword(created.getId(), newPassword);
+        assertNotPassword(created.getId(), password);
+    }
+
+    @Test
+    public void testPatchPassword() {
+        String password = KeycloakModelUtils.generateId();
+        User user = createUser();
+        user.setPassword(password);
+        User created = client.users().create(user);
+
+        String newPassword = KeycloakModelUtils.generateId();
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("password", newPassword)
+                .build());
+
+        assertNull(client.users().get(created.getId()).getPassword());
+        assertPassword(created.getId(), newPassword);
+        assertNotPassword(created.getId(), password);
+    }
+
+    @Test
+    public void testPasswordPolicyViolation() {
+        realm.updateWithCleanup(r -> r.passwordPolicy("length(12)"));
+
+        // create: rejected, and the user is not created
+        User user = createUser();
+        user.setPassword("short");
+        ScimClientException sce = assertThrows(ScimClientException.class, () -> client.users().create(user));
+        assertInvalidValue(sce);
+        assertTrue(realm.admin().users().search(user.getUserName(), true).isEmpty());
+
+        String password = KeycloakModelUtils.generateId();
+        user.setPassword(password);
+        User created = client.users().create(user);
+
+        // full replace: rejected, the password is unchanged
+        created.setPassword("short");
+        sce = assertThrows(ScimClientException.class, () -> client.users().update(created));
+        assertInvalidValue(sce);
+        assertPassword(created.getId(), password);
+
+        // patch: rejected, the password is unchanged
+        sce = assertThrows(ScimClientException.class, () -> client.users().patch(created.getId(), PatchRequest.create()
+                .replace("password", "short")
+                .build()));
+        assertInvalidValue(sce);
+        assertPassword(created.getId(), password);
+    }
+
+    @Test
+    public void testPasswordKeptAsSent() {
+        // surrounding whitespace is part of the password, on create as with PATCH
+        String password = " " + KeycloakModelUtils.generateId() + " ";
+        User user = createUser();
+        user.setPassword(password);
+        User created = client.users().create(user);
+        assertPassword(created.getId(), password);
+        assertNotPassword(created.getId(), password.trim());
+
+        String newPassword = " " + KeycloakModelUtils.generateId() + " ";
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("password", newPassword)
+                .build());
+        assertPassword(created.getId(), newPassword);
+        assertNotPassword(created.getId(), newPassword.trim());
+    }
+
+    @Test
+    public void testBlankPassword() {
+        User user = createUser();
+        user.setPassword(" ");
+        ScimClientException sce = assertThrows(ScimClientException.class, () -> client.users().create(user));
+        assertInvalidValue(sce);
+        assertTrue(realm.admin().users().search(user.getUserName(), true).isEmpty());
     }
 
     @Test
@@ -3619,6 +3737,26 @@ public class UserTest extends AbstractScimTest {
             session.getKeycloakSessionFactory().unregister(collector);
             collector.clear();
         });
+    }
+
+    private void assertPassword(String userId, String password) {
+        runOnServer.run(session -> assertTrue(session.users()
+                .getUserById(session.getContext().getRealm(), userId)
+                .credentialManager().isValid(UserCredentialModel.password(password))));
+    }
+
+    private void assertNotPassword(String userId, String password) {
+        runOnServer.run(session -> assertFalse(session.users()
+                .getUserById(session.getContext().getRealm(), userId)
+                .credentialManager().isValid(UserCredentialModel.password(password))));
+    }
+
+    private static void assertInvalidValue(ScimClientException sce) {
+        ErrorResponse error = sce.getError();
+        assertNotNull(error);
+        assertEquals(400, error.getStatusInt());
+        assertEquals("invalidValue", error.getScimType());
+        assertNotNull(error.getDetail());
     }
 
     private static RunOnServer assertUserRemovedEventFired() {

@@ -33,7 +33,7 @@ public class ServiceProviderConfigTest extends AbstractScimTest {
         assertFalse(etag.getSupported());
         Supported changePassword = config.getChangePassword();
         assertNotNull(changePassword);
-        assertFalse(changePassword.getSupported());
+        assertTrue(changePassword.getSupported());
         Supported patch = config.getPatch();
         assertNotNull(patch);
         assertTrue(patch.getSupported());

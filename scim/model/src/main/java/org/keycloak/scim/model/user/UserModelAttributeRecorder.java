@@ -12,6 +12,7 @@ import org.keycloak.models.utils.UserModelDelegate;
 public class UserModelAttributeRecorder extends UserModelDelegate {
 
     private final Map<String, List<String>> attributes;
+    private String password;
 
     public UserModelAttributeRecorder(UserModel delegate, Map<String, List<String>> attributes) {
         super(delegate);
@@ -31,6 +32,17 @@ public class UserModelAttributeRecorder extends UserModelDelegate {
     @Override
     public void removeAttribute(String name) {
         attributes.put(name, List.of());
+    }
+
+    /**
+     * Stages a new password. It is set as a credential once the user profile is persisted.
+     */
+    public void setPassword(String password) {
+        this.password = password;
+    }
+
+    public String getPassword() {
+        return password;
     }
 
     @Override

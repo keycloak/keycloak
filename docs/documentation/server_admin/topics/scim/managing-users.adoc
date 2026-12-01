@@ -43,6 +43,10 @@ given user account. When multiple email values are submitted, only the first val
 | `externalId`
 | (custom attribute)
 | An identifier from an external system. Requires user profile configuration. See <<_scim_mapping_attributes_,Mapping attributes>>.
+
+| `password`
+| password credential
+| Sets the password of the user. Write-only, never returned. See <<_scim_setting_password_,Setting a password>>.
 |===
 
 Additional name sub-attributes (`name.middleName`, `name.honorificPrefix`, `name.honorificSuffix`) can be mapped
@@ -332,6 +336,44 @@ For scalar multivalued attributes (extension attributes without a complex type),
 NOTE: The `and` operator is not supported for any multivalued attributes because a single value cannot satisfy two conditions simultaneously. For example, `affiliation[value eq "member" and value eq "faculty"]` is logically impossible since one scalar value cannot equal both "member" AND "faculty" at the same time. For complex attributes, filtering is restricted to the `value` sub-attribute, making AND equally invalid. Use `or` to match multiple values instead: `affiliation[value eq "member" or value eq "faculty"]`.
 
 All other comparison operators are not supported.
+
+[[_scim_setting_password_]]
+== Setting a password
+
+The `password` attribute sets the password credential of the user, as the reset password endpoint of the Admin REST
+API does: the new password replaces the current one, and the current password is not required. Use it from trusted
+provisioning clients. The attribute is write-only (`mutability: writeOnly`, `returned: never`), so it is never
+included in a response, also not when requested with the `attributes` parameter.
+
+The password can be set when creating a user (`POST`), with a full replace (`PUT`), and with a `PATCH` operation:
+
+[source,bash]
+----
+curl -X PATCH http://localhost:8080/realms/myrealm/scim/v2/Users/{id} \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/scim+json" \
+  -d '{
+    "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+    "Operations": [
+      {
+        "op": "replace",
+        "path": "password",
+        "value": "{new-password}"
+      }
+    ]
+  }'
+----
+
+A `PUT` request without the `password` attribute keeps the current password.
+
+The password policy of the realm applies. A password that does not meet it, or an empty password, is rejected with a
+`400 Bad Request` response and `scimType: "invalidValue"`, and the request changes nothing.
+
+Only the password credential is affected. Other credentials of the user, such as OTP or WebAuthn, are not managed through SCIM.
+
+NOTE: A password set through SCIM is always permanent. SCIM has no equivalent of a temporary password, so the
+*Update Password* required action is not added to the user. To make the user choose a new password at the next login,
+add the required action through the Admin Console or the Admin REST API.
 
 == Managing group membership
 

@@ -23,6 +23,7 @@ import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.scim.resource.Scim;
 import org.keycloak.scim.resource.schema.attribute.Attribute;
 import org.keycloak.scim.resource.spi.MembershipChange;
+import org.keycloak.scim.resource.spi.ScimInvalidValueException;
 import org.keycloak.scim.resource.user.Email;
 import org.keycloak.scim.resource.user.GroupMembership;
 import org.keycloak.scim.resource.user.Name;
@@ -152,6 +153,28 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                             user.setActive(Boolean.parseBoolean(value.toString()));
                         }
                 )
+                .build());
+        // RFC 7643, Section 4.1.1: write-only and never returned. The value is staged and set as a
+        // credential when the user is persisted, so it passes the password policy of the realm.
+        attributes.addAll(Attribute.<UserModel, User>simple("password")
+                .writeOnly()
+                .returned(Attribute.RETURNED_NEVER)
+                .caseExact()
+                .modelAttributeResolver(Attribute::getName)
+                .withModelSetter((TriConsumer<UserModel, String, String>) (model, name, value) -> {
+                    if (value == null) {
+                        return;
+                    }
+                    if (!(model instanceof UserModelAttributeRecorder recorder)) {
+                        throw new IllegalStateException("password can only be set while the user is persisted");
+                    }
+                    if (value.isBlank()) {
+                        throw new ScimInvalidValueException("password must not be blank");
+                    }
+                    recorder.setPassword(value);
+                }, (BiConsumer<User, Object>) (user, value) -> {
+                    // never returned
+                })
                 .build());
         attributes.addAll(Attribute.<UserModel, User>simple("meta.created")
                 .timestamp()

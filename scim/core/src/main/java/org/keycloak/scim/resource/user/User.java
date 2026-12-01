@@ -52,6 +52,9 @@ public class User extends ResourceTypeRepresentation {
     @JsonProperty("emails")
     private List<Email> emails;
 
+    @JsonProperty("password")
+    private String password;
+
     @JsonProperty("groups")
     private List<GroupMembership> groups;
 
@@ -225,5 +228,13 @@ public class User extends ResourceTypeRepresentation {
             groups = new ArrayList<>();
         }
         groups.add(membership);
+    }
+
+    public String getPassword() {
+        return password;
+    }
+
+    public void setPassword(String password) {
+        this.password = password;
     }
 }
