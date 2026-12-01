@@ -145,7 +145,6 @@ import io.quarkus.deployment.builditem.HotDeploymentWatchedFileBuildItem;
 import io.quarkus.deployment.builditem.IndexDependencyBuildItem;
 import io.quarkus.deployment.builditem.LogHandlerBuildItem;
 import io.quarkus.deployment.builditem.StaticInitConfigBuilderBuildItem;
-import io.quarkus.hibernate.orm.deployment.HibernateOrmConfig;
 import io.quarkus.hibernate.orm.deployment.JpaModelPersistenceUnitContributionBuildItem;
 import io.quarkus.hibernate.orm.deployment.integration.HibernateOrmIntegrationRuntimeConfiguredBuildItem;
 import io.quarkus.hibernate.orm.deployment.integration.HibernateOrmIntegrationStaticConfiguredBuildItem;
@@ -512,12 +511,12 @@ class KeycloakProcessor {
      * {@link AdditionalPersistenceUnitBuildItem}. Quarkus is told to ignore persistence.xml
      * ({@code quarkus.hibernate-orm.persistence-xml.ignore=true}); the default persistence unit is configured through
      * {@code quarkus.hibernate-orm.*} properties (see application.properties) plus Quarkus entity auto-discovery, and
-     * user units keep working with no user-facing change.
+     * user units have Hibernate second-level and query caching disabled.
      */
     @BuildStep
     @Consume(CheckJdbcBuildStep.class)
     @Consume(CheckMultipleDatasourcesBuildStep.class)
-    void produceUserDefinedPersistenceUnits(HibernateOrmConfig hibernateOrmConfig, BuildProducer<AdditionalPersistenceUnitBuildItem> producer) {
+    void produceUserDefinedPersistenceUnits(BuildProducer<AdditionalPersistenceUnitBuildItem> producer) {
         PersistenceXmlParser parser = PersistenceXmlParser.create();
         List<URL> urls = parser.getClassLoaderService().locateResources("META-INF/persistence.xml");
         if (urls.isEmpty()) {
@@ -547,11 +546,8 @@ class KeycloakProcessor {
             }
 
             String datasourceName = getDatasourceNameFromPersistenceXml(descriptor);
-            String cachingEnabled = Boolean.toString(hibernateOrmConfig.defaultPersistenceUnit().secondLevelCachingEnabled());
             AdditionalPersistenceUnitBuildItem.Builder builder = AdditionalPersistenceUnitBuildItem.builder(puName)
-                    .dataSourceName(datasourceName)
-                    .property(AvailableSettings.USE_SECOND_LEVEL_CACHE, cachingEnabled)
-                    .property(AvailableSettings.USE_QUERY_CACHE, cachingEnabled);
+                    .dataSourceName(datasourceName);
             for (String className : descriptor.getManagedClassNames()) {
                 builder.managedClass(className);
             }
@@ -586,6 +582,10 @@ class KeycloakProcessor {
             if (sharedCacheMode != null && sharedCacheMode != SharedCacheMode.UNSPECIFIED) {
                 builder.property("jakarta.persistence.sharedCache.mode", sharedCacheMode.name());
             }
+            // User-specified PUs bypass Quarkus cache configuration and do not inherit its disabled-cache setting.
+            // Override persistence.xml too: caching is unsupported and the JCache dependencies are no longer bundled.
+            builder.property(AvailableSettings.USE_SECOND_LEVEL_CACHE, "false")
+                    .property(AvailableSettings.USE_QUERY_CACHE, "false");
             producer.produce(builder.build());
         }
     }

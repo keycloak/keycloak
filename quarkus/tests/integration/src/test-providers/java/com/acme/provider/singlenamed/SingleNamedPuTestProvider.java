@@ -26,10 +26,4 @@ public class SingleNamedPuTestProvider implements TestProvider {
         }
     }
 
-    public static class CacheDisabled extends SingleNamedPuTestProvider {
-        @Override
-        public Map<String, String> getManifestResources() {
-            return Map.of("uncached-persistence.xml", "persistence.xml", "orm.xml", "orm.xml");
-        }
-    }
 }
