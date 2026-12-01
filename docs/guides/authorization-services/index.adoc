@@ -7,6 +7,10 @@ include::../attributes.adoc[]
 :links_authorization-services_${guide.id}_url: #${guide.id}
 </#list>
 
+// Fallbacks for links to guides from other sources, which only resolve when the guides are combined on the website
+:links_securing-apps_nodejs-adapter_url: https://www.keycloak.org/securing-apps/nodejs-adapter
+:links_securing-apps_policy-enforcer_url: https://www.keycloak.org/securing-apps/policy-enforcer
+
 <#list ctx.guides as guide>
 include::${guide.template}[leveloffset=+${guide.levelOffset}]
 </#list>

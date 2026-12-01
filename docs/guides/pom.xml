@@ -139,6 +139,7 @@
                         <docinfo1>true</docinfo1>
                         <imagesdir>../images</imagesdir>
                         <attribute-missing>warn</attribute-missing>
+                        <version>${project.version}</version>
                     </attributes>
                     <logHandler>
                         <failIf>
@@ -248,6 +249,11 @@
                             <sourceDirectory>${basedir}/target/generated-guides/authorization-services</sourceDirectory>
                             <outputDirectory>
                                 ${project.build.directory}/generated-docs/authorization-services</outputDirectory>
+                            <logHandler>
+                                <failIf>
+                                    <severity>WARN</severity>
+                                </failIf>
+                            </logHandler>
                         </configuration>
                     </execution>
                     <execution>
