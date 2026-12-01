@@ -17,8 +17,11 @@
 
 package org.keycloak.cluster.jpa;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -30,7 +33,11 @@ import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.connections.jpa.util.JpaUtils;
 import org.keycloak.models.KeycloakSession;
 
+import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.jboss.logging.Logger;
+
+import static jakarta.persistence.PersistenceConfiguration.LOCK_TIMEOUT;
 
 public class JpaClusterEventStoreProvider {
 
@@ -41,6 +48,7 @@ public class JpaClusterEventStoreProvider {
        ignore those stale entries.
      */
     private static final int STALENESS_CUTOFF_SECONDS = 60;
+    private static final int DELETE_BATCH_SIZE = 1000;
 
     private final KeycloakSession session;
 
@@ -101,10 +109,32 @@ public class JpaClusterEventStoreProvider {
     }
 
     public void deleteEvents(String targetCluster, Collection<String> ids) {
-        if (ids.isEmpty()) {
-            return;
+        // bounded batches keep the number of bind parameters below the limits of the databases
+        List<String> all = new ArrayList<>(ids);
+        for (int i = 0; i < all.size(); i += DELETE_BATCH_SIZE) {
+            deleteEventsBatch(targetCluster, all.subList(i, Math.min(i + DELETE_BATCH_SIZE, all.size())));
         }
-        getEntityManager().createNamedQuery("clusterEvent.deleteByIds")
+    }
+
+    private void deleteEventsBatch(String targetCluster, Collection<String> ids) {
+        EntityManager em = getEntityManager();
+        if (isPostgreSQL(em)) {
+            // lock the rows first, so the large objects are unlinked exactly for the rows that are deleted
+            List<String> locked = em.createQuery("SELECT e.id FROM ClusterEventEntity e WHERE e.id IN :ids AND e.targetCluster = :targetCluster", String.class)
+                    .setParameter("ids", ids)
+                    .setParameter("targetCluster", targetCluster)
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                    .getResultList();
+            if (locked.isEmpty()) {
+                return;
+            }
+            ids = locked;
+            em.createQuery("SELECT cast(function('lo_unlink', e.eventData) as Integer) FROM ClusterEventEntity e WHERE e.id IN :ids AND e.targetCluster = :targetCluster", Integer.class)
+                    .setParameter("ids", ids)
+                    .setParameter("targetCluster", targetCluster)
+                    .getResultList();
+        }
+        em.createNamedQuery("clusterEvent.deleteByIds")
                 .setParameter("ids", ids)
                 .setParameter("targetCluster", targetCluster)
                 .executeUpdate();
@@ -124,11 +154,38 @@ public class JpaClusterEventStoreProvider {
                     row[2], row[1], row[0]);
         }
 
-        if (!summary.isEmpty()) {
+        if (summary.isEmpty()) {
+            return;
+        }
+
+        if (isPostgreSQL(em)) {
+            // skip rows that are locked by a consumer, they are being deleted there
+            List<Object[]> stale = em.createQuery(
+                            "SELECT e.targetCluster, e.id FROM ClusterEventEntity e WHERE e.createdAt < :timestamp", Object[].class)
+                    .setParameter("timestamp", timestampMillis)
+                    .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                    .setHint(LOCK_TIMEOUT, -2)
+                    .setHint("jakarta.persistence.lock.timeout", -2)
+                    .getResultList();
+            Map<String, List<String>> idsByTarget = new HashMap<>();
+            for (Object[] row : stale) {
+                idsByTarget.computeIfAbsent((String) row[0], k -> new ArrayList<>()).add((String) row[1]);
+            }
+            idsByTarget.forEach(this::deleteEvents);
+        } else {
             em.createNamedQuery("clusterEvent.deleteOlderThan")
                     .setParameter("timestamp", timestampMillis)
                     .executeUpdate();
         }
+    }
+
+    /**
+     * On PostgreSQL the BLOB column is an {@code oid} that references a large object, which is not removed when the row is deleted.
+     * Unlink the large objects before deleting the rows to avoid orphans.
+     */
+    private static boolean isPostgreSQL(EntityManager em) {
+        return em.getEntityManagerFactory().unwrap(SessionFactoryImplementor.class)
+                .getJdbcServices().getDialect() instanceof PostgreSQLDialect;
     }
 
     public boolean eventExists(String id) {

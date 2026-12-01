@@ -437,4 +437,17 @@
         <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_8_0_BackfillGroupOrgId"/>
     </changeSet>
 
+    <!-- Liquibase creates BLOB as a MySQL/MariaDB BLOB, which is limited to 65,535 bytes. Use LONGBLOB for larger events.
+         The NOT NULL constraint is added again, as MODIFY would otherwise drop it. -->
+    <changeSet author="keycloak" id="26.8.0-cluster-event-longblob">
+        <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
+            <or>
+                <dbms type="mysql"/>
+                <dbms type="mariadb"/>
+            </or>
+        </preConditions>
+        <modifyDataType tableName="CLUSTER_EVENT" columnName="EVENT_DATA" newDataType="LONGBLOB"/>
+        <addNotNullConstraint tableName="CLUSTER_EVENT" columnName="EVENT_DATA" columnDataType="LONGBLOB"/>
+    </changeSet>
+
 </databaseChangeLog>
