@@ -462,10 +462,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "3b1c295f-6925-4c3c-83df-50de74a5e5cb",
@@ -579,10 +576,7 @@
             "access.token.claim": "true"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "b50b31d0-d448-4c13-be2e-58238c5265b1",
@@ -696,10 +690,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "156f2936-f142-4794-85f4-4bd1f574c186",
@@ -813,10 +804,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "fd7d7b95-d481-4968-8f0d-55fc52648905",
@@ -949,10 +937,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     }
   ],
   "clientTemplates": [],

@@ -26,16 +26,16 @@ The *Test connection* action checks `SMTPUTF8` whenever *Allow UTF-8* is enabled
 Configure an SMTP server or relay that advertises `SMTPUTF8` if you need to send email with internationalized addresses.
 If all email addresses are ASCII-only, you can disable *Allow UTF-8* instead.
 
-=== Client scope policy checks legacy client templates
-// https://github.com/keycloak/keycloak/issues/54456
+=== Removal of legacy client template configuration
+// https://github.com/keycloak/keycloak/issues/55219
 
-The *Allowed Client Scopes* client registration policy now checks scopes requested through the deprecated `clientTemplate` field using the same allowlist as `defaultClientScopes` and `optionalClientScopes`.
-Legacy template names are checked after converting spaces to underscores, matching the scope name used during client creation.
-Requests for a disallowed scope are rejected with HTTP `403 Forbidden`.
+The deprecated `clientTemplate`, `useTemplateConfig`, `useTemplateScope` and `useTemplateMappers` fields have been removed from `ClientRepresentation`.
 
-Existing client scope assignments are not removed by this change.
-Administrators should review dynamically registered clients for unintended scope assignments and remove them through the Admin Console or Admin REST API.
-All nodes handling client registration requests must be upgraded for the check to apply consistently.
+Use `defaultClientScopes` and `optionalClientScopes` to configure client scopes instead.
+
+Older realm JSON exports that contain these fields on a client can fail to import.
+To prepare an older export, import it into a version that still accepts these fields and export the realm again before importing it into {project_name} 27.
+Alternatively, edit the JSON to remove the deprecated client fields and add the scope corresponding to each former `clientTemplate` to that client's `defaultClientScopes`, preserving its other scope assignments.
 
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
