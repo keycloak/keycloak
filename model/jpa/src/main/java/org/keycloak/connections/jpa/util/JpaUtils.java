@@ -21,7 +21,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -118,7 +120,25 @@ public class JpaUtils {
             String version = connection.getMetaData().getDatabaseProductVersion();
             yugabyte = version != null && version.contains("-YB-");
         }
+        if (yugabyte) {
+            verifyYugabyteReadCommitted(connection);
+        }
         emf.getProperties().put(YUGABYTE_PROPERTY, yugabyte);
+    }
+
+    /**
+     * Without the tserver flag {@code yb_enable_read_committed_isolation=true}, YugabyteDB silently runs READ COMMITTED
+     * transactions as snapshot isolation, which can't retry conflicting statements.
+     * {@code SHOW transaction_isolation} still reports the requested level, only this function reports the effective one.
+     */
+    private static void verifyYugabyteReadCommitted(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery("SELECT yb_get_effective_transaction_isolation_level()")) {
+            if (rs.next() && !"read committed".equalsIgnoreCase(rs.getString(1))) {
+                throw new IllegalStateException("YugabyteDB runs READ COMMITTED transactions as '" + rs.getString(1)
+                        + "'. Start the YugabyteDB tserver with the flag 'yb_enable_read_committed_isolation=true'.");
+            }
+        }
     }
 
     private static boolean isYugabyte(EntityManager em) {
