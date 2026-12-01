@@ -1,8 +1,23 @@
+import type { DpopAwareFetch } from "@keycloak/keycloak-admin-client";
 import { describe, expect, it, vi } from "vitest";
 import type Keycloak from "keycloak-js";
 import { createKeycloakFetch } from "./createKeycloakFetch";
 
 describe("createKeycloakFetch", () => {
+  it("returns a DpopAwareFetch that is not assignable from global fetch at the type level", () => {
+    const keycloak = {
+      token: "token",
+      fetch: vi.fn().mockResolvedValue(new Response("{}")),
+    } as unknown as Keycloak;
+
+    const fetchImpl: DpopAwareFetch = createKeycloakFetch(keycloak);
+    expect(typeof fetchImpl).toBe("function");
+
+    // @ts-expect-error global fetch is not DpopAwareFetch
+    const _notDpop: DpopAwareFetch = fetch;
+    void _notDpop;
+  });
+
   it("resyncs a stale Bearer token to the current keycloak token before fetch", async () => {
     const response = new Response("{}");
     const keycloakFetch = vi.fn().mockResolvedValue(response);

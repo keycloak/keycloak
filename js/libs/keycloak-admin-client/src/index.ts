@@ -3,8 +3,16 @@ import { RequiredActionAlias } from "./defs/requiredActionProviderRepresentation
 
 export const requiredAction = RequiredActionAlias;
 export default KeycloakAdminClient;
-export { NetworkError, fetchWithError } from "./utils/fetchWithError.js";
-export type { NetworkErrorOptions } from "./utils/fetchWithError.js";
+export {
+  NetworkError,
+  asDpopAwareFetch,
+  fetchWithError,
+} from "./utils/fetchWithError.js";
+export type {
+  DpopAwareFetch,
+  FetchLike,
+  NetworkErrorOptions,
+} from "./utils/fetchWithError.js";
 
 export type { default as OrganizationInvitationRepresentation } from "./defs/organizationInvitationRepresentation.js";
 export { OrganizationInvitationStatus } from "./defs/organizationInvitationRepresentation.js";

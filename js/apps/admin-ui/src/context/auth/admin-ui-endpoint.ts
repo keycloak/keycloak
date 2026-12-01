@@ -1,12 +1,11 @@
-import KeycloakAdminClient, {
-  fetchWithError,
-} from "@keycloak/keycloak-admin-client";
+import type { AdminClient } from "../../admin-client";
+import { fetchWithError } from "../../utils/fetchWithError";
 import { getAuthorizationHeaders } from "../../utils/getAuthorizationHeaders";
 import { joinPath } from "../../utils/joinPath";
 import { UiRealmInfo } from "./uiRealmInfo";
 
 function buildHeaders(
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   accessToken: string | undefined,
   extraHeaders: Record<string, string> = {},
 ): Headers {
@@ -18,7 +17,7 @@ function buildHeaders(
 }
 
 export async function fetchAdminUI<T>(
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   endpoint: string,
   query?: Record<string, string>,
 ): Promise<T> {
@@ -43,7 +42,7 @@ export async function fetchAdminUI<T>(
 }
 
 export async function postAdminUI<T>(
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   endpoint: string,
   body: unknown,
 ): Promise<T | undefined> {
@@ -72,7 +71,7 @@ export async function postAdminUI<T>(
 }
 
 export async function fetchRealmInfo(
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
 ): Promise<UiRealmInfo> {
   return fetchAdminUI(adminClient, `ui-ext/info`);
 }
