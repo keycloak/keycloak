@@ -61,6 +61,9 @@ image::images/retrieve-external-token-client.png[Configuration options to retrie
 
 This behavior is more aligned with other features and supported OAuth grants. The access token is passed using the `token` parameter.
 
+The {project_name} access token must represent a user linked to the requested identity provider.
+It must have been issued to the authenticated client or include that client's identifier in its `aud` claim.
+
 [source,subs="attributes+"]
 ----
 POST {kc_realms_path}/{realm-name}/broker/{provider_alias}/token HTTP/1.1
@@ -76,6 +79,21 @@ token=ey...
 The endpoint tries to obtain the external token from the user session associated to the access token. The database is only used as a fallback in case the token is not present or expired in the session.
 
 The response in V2 is always a JSON access token response, in which the parameter `access_token` is present for a successful request, and parameter `error` is added in case of a problem. Version V2 follows OAuth 2.0 specification in this regard.
+
+[[_identity-brokering-api-v2-refresh]]
+===== Refreshing OAuth2 and OIDC provider tokens
+
+For OAuth2 and OpenID Connect (OIDC) providers, token retrieval can renew an external access token using the provider's refresh-token grant.
+When the stored expiration information indicates that the token has expired or is within the configured minimum validity interval, {project_name} attempts a refresh if an external refresh token is available.
+This applies to both session tokens and tokens saved with *Store tokens*.
+The provider must support the refresh-token grant and accept the refresh token.
+
+The refreshed access token is returned to the application, while the external refresh token is retained by {project_name} according to the token storage configuration.
+If the token needs renewal but no usable refresh token is available, this grant cannot renew that token.
+Provider or network failures can also cause retrieval to fail, so applications must handle unsuccessful responses.
+When expiration information is missing, {project_name} cannot always determine when to refresh an external token.
+
+To obtain tokens through another browser authorization flow with the provider, see <<refreshing-external-tokens,Refreshing external tokens>>.
 
 [[_identity-brokering-apis-client-policies]]
 ==== Integration with client policies
