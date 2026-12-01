@@ -29,6 +29,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.remote.annotations.TestOnServer;
+import org.keycloak.tests.suites.DatabaseTest;
 
 import org.junit.jupiter.api.Assertions;
 
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Assertions;
  * that are larger than what some drivers accept for a plain binary parameter.
  */
 @KeycloakIntegrationTest
+@DatabaseTest
 public class ClusterEventStoreTest {
 
     private static final String TARGET_CLUSTER = "store-test-target";
