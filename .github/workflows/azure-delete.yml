@@ -5,15 +5,16 @@ on:
     workflows: [Keycloak CI]
     types: [completed]
 
-permissions:
-  actions: read
-
 jobs:
   delete:
     name: Delete Azure resource group
     if: >-
+      vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    permissions:
+      actions: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -24,12 +25,7 @@ jobs:
         id: azure-job
         env:
           GH_TOKEN: ${{ github.token }}
-          HAS_AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS != '' }}
         run: |
-          if [[ "$HAS_AZURE_CREDENTIALS" != "true" ]]; then
-            exit 0
-          fi
-
           azure_job=$(gh api --paginate \
             "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN_ID/attempts/$CI_RUN_ATTEMPT/jobs?per_page=100" \
             --jq '.jobs[] | select(.name == "AzureDB IT" and .conclusion != "skipped") | .id')
@@ -41,7 +37,9 @@ jobs:
         if: steps.azure-job.outputs.ran == 'true'
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Delete and verify resource group
         if: steps.azure-job.outputs.ran == 'true'
