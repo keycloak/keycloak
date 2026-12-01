@@ -196,12 +196,27 @@ public abstract class AbstractModelSchema<M extends Model, R extends ResourceTyp
                 scimName = attribute.getSimpleName();
             }
 
-            Object value = getJsonValue(valueNode, scimName);
+            Object value = attribute.isWriteOnly() ? getRawValue(valueNode, scimName) : getJsonValue(valueNode, scimName);
 
             if (value != null) {
                 setValue(model, attribute, value);
             }
         }
+    }
+
+    /**
+     * Returns the value of a top-level attribute as sent, unlike {@link org.keycloak.utils.JsonUtils#getJsonValue},
+     * which trims text and drops blank text. A write-only attribute such as {@code password} must reach the model
+     * unchanged, so that a blank value can be rejected and surrounding whitespace is kept, as with PATCH.
+     */
+    private Object getRawValue(ObjectNode node, String name) {
+        JsonNode value = node.get(name);
+
+        if (value == null || value.isNull()) {
+            return null;
+        }
+
+        return value.isTextual() ? value.textValue() : value;
     }
 
     private void populateResourceType(R resource, M model, List<String> requestedAttributes, List<String> excludedAttributes) {

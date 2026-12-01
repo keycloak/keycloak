@@ -34,7 +34,7 @@ public class ServiceProviderConfigResourceTypeProvider implements SingletonResou
         config.setPatch(Supported.TRUE);
         config.setEtag(Supported.FALSE);
         config.setAuthenticationSchemes(List.of());
-        config.setChangePassword(Supported.FALSE);
+        config.setChangePassword(Supported.TRUE);
         config.setCreatedTimestamp(Time.currentTimeMillis());
         config.setSort(Supported.FALSE);
         config.setFilter(getFilterSupport());
