@@ -108,6 +108,8 @@ public class DefaultPermissions implements Permissions {
                 return model == null ? users.canManage() : users.canManage((UserModel) model);
             } else if (AdminPermissionsSchema.MANAGE_GROUP_MEMBERSHIP.equals(scope)) {
                 return model != null && users.canManageGroupMembership((UserModel) model);
+            } else if (AdminPermissionsSchema.RESET_PASSWORD.equals(scope)) {
+                return model != null && users.canResetPassword((UserModel) model);
             } else if (AdminPermissionsSchema.QUERY.equals(scope)) {
                 return users.canQuery();
             }

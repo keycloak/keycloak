@@ -909,6 +909,30 @@ public class UserTest extends AbstractScimTest {
     }
 
     @Test
+    public void testRemovePasswordRejected() {
+        String password = KeycloakModelUtils.generateId();
+        User user = createUser();
+        user.setPassword(password);
+        User created = client.users().create(user);
+
+        ScimClientException sce = assertThrows(ScimClientException.class, () -> client.users().patch(created.getId(), PatchRequest.create()
+                .remove("password")
+                .build()));
+        assertInvalidValue(sce);
+        assertPassword(created.getId(), password);
+
+        // a remove does not go through after a password was staged by the same request either
+        String newPassword = KeycloakModelUtils.generateId();
+        sce = assertThrows(ScimClientException.class, () -> client.users().patch(created.getId(), PatchRequest.create()
+                .add("password", newPassword)
+                .remove("password")
+                .build()));
+        assertInvalidValue(sce);
+        assertPassword(created.getId(), password);
+        assertNotPassword(created.getId(), newPassword);
+    }
+
+    @Test
     public void testBlankPassword() {
         User user = createUser();
         user.setPassword(" ");

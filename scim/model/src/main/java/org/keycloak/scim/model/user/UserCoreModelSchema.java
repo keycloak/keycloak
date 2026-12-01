@@ -175,6 +175,13 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                 }, (BiConsumer<User, Object>) (user, value) -> {
                     // never returned
                 })
+                // PATCH remove, also as the first half of a PATCH replace; rejected when the user is persisted
+                // unless a new password follows
+                .withModelRemover((model, name, values) -> {
+                    if (model instanceof UserModelAttributeRecorder recorder) {
+                        recorder.removePassword();
+                    }
+                })
                 .build());
         attributes.addAll(Attribute.<UserModel, User>simple("meta.created")
                 .timestamp()

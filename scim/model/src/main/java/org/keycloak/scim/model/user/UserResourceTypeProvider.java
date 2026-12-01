@@ -174,15 +174,28 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
     }
 
     private void updatePassword(UserModelAttributeRecorder recorder) {
+        if (recorder.isPasswordRemoved()) {
+            // SCIM sets or replaces the password, it does not delete the credential
+            throw new ScimInvalidValueException("password cannot be removed");
+        }
+
         String password = recorder.getPassword();
 
         if (password == null) {
             return;
         }
 
+        UserModel user = recorder.getDelegate();
+
+        // as the admin API: managing a user does not imply resetting its password
+        if (!session.getContext().getPermissions().hasPermission(user, AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.RESET_PASSWORD)) {
+            recorder.setPassword(null);
+            throw new ForbiddenException();
+        }
+
         try {
             // as the admin API does when it resets a password; the password policy of the realm applies
-            recorder.getDelegate().credentialManager().updateCredential(UserCredentialModel.password(password, false));
+            user.credentialManager().updateCredential(UserCredentialModel.password(password, false));
         } catch (ModelException me) {
             // e.g. PasswordPolicyNotMetException; its message is a key of the message bundle
             throw new ScimInvalidValueException(me.getMessage(), me.getParameters());
