@@ -4,6 +4,7 @@ import {
   debeerify,
   setUserProfileServerError,
   useEnvironment,
+  LoadingSpinner,
 } from "@keycloak/keycloak-ui-shared";
 import {
   ActionGroup,
@@ -12,7 +13,6 @@ import {
   Button,
   ExpandableSection,
   Form,
-  Spinner,
 } from "@patternfly/react-core";
 import { ExternalLinkSquareAltIcon } from "@patternfly/react-icons";
 import { TFunction } from "i18next";
@@ -91,12 +91,7 @@ export const PersonalInfo = () => {
   };
 
   if (!userProfileMetadata) {
-    return (
-      <Spinner
-        aria-label={t("spinnerLoading")}
-        aria-valuetext={t("spinnerLoading")}
-      />
-    );
+    return <LoadingSpinner />;
   }
 
   const allFieldsReadOnly = () =>

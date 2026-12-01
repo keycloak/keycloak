@@ -1,4 +1,3 @@
-import { Spinner } from "@patternfly/react-core";
 import Keycloak from "keycloak-js";
 import {
   PropsWithChildren,
@@ -10,8 +9,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTranslation } from "react-i18next";
 import { AlertProvider } from "../alerts/Alerts";
+import { LoadingSpinner } from "../controls/LoadingSpinner";
 import { stripForeignAuthResponse } from "../utils/stripForeignAuthResponse";
 import { ErrorPage } from "./ErrorPage";
 import { Help } from "./HelpContext";
@@ -53,18 +52,6 @@ export const useEnvironment = <
       "no environment provider in the hierarchy make sure to add the provider",
     );
   return context;
-};
-
-// Kept in its own component so that the provider does not rerender on language changes, as it
-// recreates the context on every render, which would remount the whole application.
-const LoadingSpinner = () => {
-  const { t } = useTranslation();
-  return (
-    <Spinner
-      aria-label={t("spinnerLoading")}
-      aria-valuetext={t("spinnerLoading")}
-    />
-  );
 };
 
 interface KeycloakContextProps<T extends BaseEnvironment> {

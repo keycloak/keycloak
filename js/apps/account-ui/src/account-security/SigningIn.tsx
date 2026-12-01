@@ -14,7 +14,6 @@ import {
   DropdownItem,
   MenuToggle,
   PageSection,
-  Spinner,
   Split,
   SplitItem,
   Title,
@@ -26,7 +25,7 @@ import {
 } from "@patternfly/react-icons";
 import { CSSProperties, Fragment, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { useEnvironment } from "@keycloak/keycloak-ui-shared";
+import { useEnvironment, LoadingSpinner } from "@keycloak/keycloak-ui-shared";
 import { getCredentials } from "../api/methods";
 import {
   CredentialContainer,
@@ -271,12 +270,7 @@ export const SigningIn = () => {
   };
 
   if (!credentials) {
-    return (
-      <Spinner
-        aria-label={t("spinnerLoading")}
-        aria-valuetext={t("spinnerLoading")}
-      />
-    );
+    return <LoadingSpinner />;
   }
 
   const credentialUniqueCategories = [
