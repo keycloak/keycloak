@@ -11,7 +11,6 @@
 :archivebasename: keycloak
 :authorizationguide_name: Authorization Services Guide
 :authorizationguide_name_short: Authorization Services
-:authorizationguide_link: {project_doc_base_url}/authorization_services/
 :developerguide_name: Server Developer Guide
 :developerguide_link: {project_doc_base_url}/server_development/
 :section: guide

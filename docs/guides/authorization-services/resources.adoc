@@ -29,6 +29,7 @@ From this list, you can also directly create a permission by clicking *Create Pe
 [NOTE]
 Before creating permissions for your resources, be sure you have already defined the policies that you want to associate with the permission.
 
+[[creating-resources]]
 == Creating resources
 
 Creating a resource is straightforward and generic. Your main concern is the granularity of the resources you create. In other words, resources can
@@ -93,6 +94,7 @@ a resource and to provide additional information to policies when evaluating per
 Each attribute is a key and value pair where the value can be a set of one or many strings. Multiple values can be defined for an attribute by separating each value with a comma.
 
 
+[[typed-resources]]
 === Typed resources
 
 The type field of a resource can be used to group different resources together, so they can be protected using a common set of permissions.
@@ -105,7 +107,7 @@ However, resources can also be associated with users, so you can create permissi
 
 === Managing resources remotely
 
-Resource management is also exposed through the <@links.authorizationservices id="services" anchor="_protection_api" title="Protection API"/> to allow resource servers to remotely manage their resources.
+Resource management is also exposed through the <@links.authorizationservices id="services" anchor="authz-protection-api" title="Protection API"/> to allow resource servers to remotely manage their resources.
 
 When using the Protection API, resource servers can be implemented to manage resources owned by their users. In this case, you can
 specify the user identifier to configure a resource as belonging to a specific user.

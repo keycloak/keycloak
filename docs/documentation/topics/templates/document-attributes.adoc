@@ -44,10 +44,10 @@
 :authorizationguide_link: https://www.keycloak.org/guides#authorization-services
 :authorizationguide_policies_link: https://www.keycloak.org/authorization-services/policies
 :authorizationguide_permissions_link: https://www.keycloak.org/authorization-services/permissions
-:authorizationguide_obtaining_permissions_link: https://www.keycloak.org/authorization-services/services#_obtaining_permissions
-:authorizationguide_service_authorization_api_link: https://www.keycloak.org/authorization-services/services#_discovering_authorization_services_endpoints_and_metadata
-:authorizationguide_resource_server_enable_authorization_link: https://www.keycloak.org/authorization-services/resource-server#_enabling_authorization_services
-:authorizationguide_resource_create_link: https://www.keycloak.org/authorization-services/resources#_creating_resources
+:authorizationguide_obtaining_permissions_link: https://www.keycloak.org/authorization-services/services#obtaining-permissions
+:authorizationguide_service_authorization_api_link: https://www.keycloak.org/authorization-services/services#discovering-endpoints-and-metadata
+:authorizationguide_resource_server_enable_authorization_link: https://www.keycloak.org/authorization-services/resource-server#enabling-authorization-services
+:authorizationguide_resource_create_link: https://www.keycloak.org/authorization-services/resources#creating-resources
 :adminguide_name: Server Administration Guide
 :adminguide_name_short: Server Administration
 :adminguide_link: {project_doc_base_url}/server_admin/

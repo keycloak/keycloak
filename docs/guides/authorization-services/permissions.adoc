@@ -65,7 +65,7 @@ The <<_permission_decision_strategies, Decision Strategy>> for this permission.
 
 === Typed resource permission
 
-Resource permissions can also be used to define policies that are to be applied to all resources with a given <@links.authorizationservices id="resources" anchor="_typed_resources" title="type"/>. This form of resource-based permission can be useful when you have resources sharing common access requirements and constraints.
+Resource permissions can also be used to define policies that are to be applied to all resources with a given <@links.authorizationservices id="resources" anchor="typed-resources" title="type"/>. This form of resource-based permission can be useful when you have resources sharing common access requirements and constraints.
 
 Frequently, resources within an application can be categorized (or typed) based on the data they encapsulate or the functionality they provide. For example, a financial application can manage different banking accounts where each one belongs to a specific customer. Although they are different banking accounts, they share common security requirements and constraints that are globally defined by the banking organization. With typed resource permissions, you can define common policies to apply to all banking accounts, such as:
 

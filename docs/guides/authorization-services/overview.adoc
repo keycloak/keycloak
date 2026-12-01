@@ -51,13 +51,13 @@ From a design perspective, Authorization Services is based on a well-defined set
 * **Policy Administration Point (PAP)**
 +
 Provides a set of UIs based on the {project_name} Administration Console to manage resource servers, resources, scopes, permissions, and policies.
-Part of this is also accomplished remotely through the use of the <@links.authorizationservices id="services" anchor="_protection_api" title="Protection API"/>.
+Part of this is also accomplished remotely through the use of the <@links.authorizationservices id="services" anchor="authz-protection-api" title="Protection API"/>.
 +
 
 * **Policy Decision Point (PDP)**
 +
 Provides a distributable policy decision point to where authorization requests are sent and policies are evaluated accordingly with the permissions being requested.
-For more information, see <@links.authorizationservices id="services" anchor="_obtaining_permissions" title="Obtaining permissions"/>.
+For more information, see <@links.authorizationservices id="services" anchor="obtaining-permissions" title="Obtaining permissions"/>.
 +
 
 * **Policy Enforcement Point (PEP)**
@@ -94,7 +94,7 @@ A resource can be a web page, a RESTFul resource, a file in your file system, an
 
 For instance, you might have a _Bank Account_ resource that represents all banking accounts and use it to define the authorization policies that are common to all banking accounts. However, you might want to define specific policies for _Alice Account_ (a resource instance that belongs to a customer), where only the owner is allowed to access some information or perform an operation.
 
-Resources can be managed using the {project_name} Administration Console or the <@links.authorizationservices id="services" anchor="_protection_api" title="Protection API"/>. In the latter case, resource servers are able to manage their resources remotely.
+Resources can be managed using the {project_name} Administration Console or the <@links.authorizationservices id="services" anchor="authz-protection-api" title="Protection API"/>. In the latter case, resource servers are able to manage their resources remotely.
 
 Scopes usually represent the actions that can be performed on a resource, but they are not limited to that. You can also use scopes to represent one or more attributes within a resource.
 
@@ -145,7 +145,7 @@ the access token with permissions is called a Requesting Party Token or RPT for 
 
 [role="_additional-resources"]
 .Additional resources
-* <@links.authorizationservices id="services" anchor="_obtaining_permissions" title="Obtaining permissions"/>
+* <@links.authorizationservices id="services" anchor="obtaining-permissions" title="Obtaining permissions"/>
 
 ==== Protection API
 
@@ -170,7 +170,7 @@ When using the UMA protocol, the issuance of Permission Tickets by the Protectio
 
 [role="_additional-resources"]
 .Additional resources
-* <@links.authorizationservices id="services" anchor="_protection_api" title="Protection API"/>
+* <@links.authorizationservices id="services" anchor="authz-protection-api" title="Protection API"/>
 
 [[_overview_terminology]]
 == Terminology
@@ -236,6 +236,7 @@ policy providers, and you can create your own policy types to support your speci
 
 {project_name} provides an SPI (Service Provider Interface) that you can use to plug in your own policy provider implementations.
 
+[[permission-ticket]]
 === Permission ticket
 
 A permission ticket is a special type of token defined by the User-Managed Access (UMA) specification that provides an opaque structure whose form is determined by the authorization server. This
@@ -245,6 +246,6 @@ In UMA, permission tickets are crucial to support person-to-person sharing and a
 
 In the UMA workflow, permission tickets are issued by the authorization server to a resource server, which returns the permission ticket to the client trying to access a protected resource. Once the client receives the ticket, it can make a request for an RPT (a final token holding authorization data) by sending the ticket back to the authorization server.
 
-For more information on permission tickets, see <@links.authorizationservices id="services" anchor="_user_managed_access" title="User-managed access"/> and the https://docs.kantarainitiative.org/uma/wg/oauth-uma-grant-2.0-09.html[UMA] specification.
+For more information on permission tickets, see <@links.authorizationservices id="services" anchor="user-managed-access" title="User-managed access"/> and the https://docs.kantarainitiative.org/uma/wg/oauth-uma-grant-2.0-09.html[UMA] specification.
 
 </@tmpl.guide>

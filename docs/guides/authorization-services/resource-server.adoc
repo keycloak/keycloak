@@ -50,6 +50,7 @@ http://{host}:{port}/my-resource-server
 .Client Settings
 image::resource-server/client-settings.png[alt="Client Settings"]
 
+[[enabling-authorization-services]]
 == Enabling authorization services
 
 You can turn your OIDC client into a resource server and enable fine-grained authorization.

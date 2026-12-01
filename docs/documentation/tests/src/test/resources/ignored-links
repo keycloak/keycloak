@@ -58,5 +58,5 @@ https://developer.linkedin.com*
 # Will fail until authorization services guide is published in 27
 https://www.keycloak.org/guides#authorization-services
 https://www.keycloak.org/authorization-services/policies
-https://www.keycloak.org/authorization-services/services#_obtaining_permissions
-https://www.keycloak.org/authorization-services/services#_discovering_authorization_services_endpoints_and_metadata
+https://www.keycloak.org/authorization-services/services#obtaining-permissions
+https://www.keycloak.org/authorization-services/services#discovering-endpoints-and-metadata
