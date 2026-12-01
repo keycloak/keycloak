@@ -145,6 +145,7 @@ public class KcRegCreateTest extends AbstractRegCliTest {
             assertExitCodeAndStreamSizes(exe, 0, 1, 2);
             String generatedClientId = exe.stdoutLines().get(0);
             Assertions.assertFalse(generatedClientId.isBlank(), "only clientId returned");
+            Assertions.assertTrue(handler.loadConfig().sessionRealmConfigData().getClients().containsKey(generatedClientId));
 
             // simple create, default output
             exe = execute("create --insecure --config '" + configFile.getName() + "' -s client_name=my_client4");

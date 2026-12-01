@@ -61,16 +61,14 @@ class KcRegUpdateTest extends AbstractRegCliTest {
 
 
             // Another merge update - test deleting an attribute, deleting a list item and adding a list item
-            exe = execute("update " + clientId + " --config '" + configFile.getName() + "' -o -d redirect_uris -s grant_types+=authorization_code -s grant_types+=refresh_token -d grant_types[0]");
+            exe = execute("update " + clientId + " --config '" + configFile.getName() + "' -o -d redirect_uris" +
+                    " -s redirect_uris+=http://localhost:8980/myapp -s redirect_uris+=http://localhost:8981/myapp -d 'redirect_uris[0]'");
 
             assertExitCodeAndStdErrSize(exe, 0, 0);
 
             client = JsonSerialization.readValue(exe.stdout(), OIDCClientRepresentation.class);
 
-            Assertions.assertTrue(client.getRedirectUris() == null || client.getRedirectUris().isEmpty(), "redirect_uris is empty");
-            // OIDC may keep authorization_code when response_types still imply the standard flow.
-            Assertions.assertTrue(client.getGrantTypes().contains("refresh_token"), "grant_types contains refresh_token");
-            Assertions.assertTrue(client.getGrantTypes().contains("authorization_code"), "grant_types contains authorization_code");
+            Assertions.assertEquals(Arrays.asList("http://localhost:8981/myapp"), client.getRedirectUris(), "redirect_uris");
 
 
 
