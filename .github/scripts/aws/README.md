@@ -26,6 +26,18 @@ The job is also skipped for pull requests.
 `aurora-delete.yml` is started with `gh workflow run` on the ref of the original run.
 The trust policy therefore needs to allow the `sub` claim for that ref as well.
 
+## Running the job in a fork
+
+The job also runs in a fork on pushes, as long as the fork has its own AWS setup:
+
+1. Create the OIDC provider and the role in your own AWS account as described above.
+   In the trust policy, use your fork in the `sub` claim, for example `repo:<user>/keycloak:ref:refs/heads/<branch>`, or `repo:<user>/keycloak:*` for a throwaway account.
+2. In the fork, set the repository variable `AWS_AURORA_ROLE_ARN` under Settings, Secrets and variables, Actions, Variables.
+3. Enable GitHub Actions in the fork and push a branch.
+
+The resources are created in your AWS account and incur costs.
+Check that `aurora-delete.yml` ran after the job, and delete leftover resources manually otherwise.
+
 ## References
 
 * [Configuring OpenID Connect in Amazon Web Services](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
