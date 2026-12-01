@@ -26,29 +26,29 @@ resources, scopes, permissions and policies, helping developers to extend or int
 
 The discovery document can be obtained from:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X GET \
-  http://\{host}:\{port}/realms/\{realm-name}/.well-known/uma2-configuration
+  http://{host}:{port}/realms/{realm-name}/.well-known/uma2-configuration
 ----
 
-Where `\{host}:\{port}` is the hostname (or IP address) and port where {project_name} is running and `\{realm-name}` is the name of
+Where `+{host}:{port}+` is the hostname (or IP address) and port where {project_name} is running and `+{realm-name}+` is the name of
 a realm in {project_name}.
 
 As a result, you should get a response as follows:
 
-[source,json,subs="attributes+"]
+[source,json]
 ----
 {
 
     // some claims are expected here
 
     // these are the main claims in the discovery document about Authorization Services endpoints location
-    "token_endpoint": "http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token",
-    "token_introspection_endpoint": "http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token/introspect",
-    "resource_registration_endpoint": "http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set",
-    "permission_endpoint": "http://\{host}:\{port}/realms/\{realm-name}/authz/protection/permission",
-    "policy_endpoint": "http://\{host}:\{port}/realms/\{realm-name}/authz/protection/uma-policy"
+    "token_endpoint": "http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token",
+    "token_introspection_endpoint": "http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token/introspect",
+    "resource_registration_endpoint": "http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set",
+    "permission_endpoint": "http://{host}:{port}/realms/{realm-name}/authz/protection/permission",
+    "policy_endpoint": "http://{host}:{port}/realms/{realm-name}/authz/protection/uma-policy"
 }
 ----
 
@@ -180,13 +180,13 @@ If the authorization request does not map to any permission, a `403` HTTP status
 
 Example of an authorization request when a client is seeking access to two resources protected by a resource server.
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token \
-  -H "Authorization: Bearer \{access_token}" \
+  http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token \
+  -H "Authorization: Bearer {access_token}" \
   --data "grant_type=urn:ietf:params:oauth:grant-type:uma-ticket" \
-  --data "audience=\{resource_server_client_id}" \
+  --data "audience={resource_server_client_id}" \
   --data "permission=Resource A#Scope A" \
   --data "permission=Resource B#Scope B"
 ----
@@ -195,38 +195,38 @@ Example of an authorization request when a client is seeking access to any resou
 NOTE: This will not evaluate the permissions for all resources. Instead, the permissions for resources owned by the resource server, owned by the requesting user,
 and explicitly granted to the requesting user by other owners are evaluated.
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token \
-  -H "Authorization: Bearer \{access_token}" \
+  http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token \
+  -H "Authorization: Bearer {access_token}" \
   --data "grant_type=urn:ietf:params:oauth:grant-type:uma-ticket" \
-  --data "audience=\{resource_server_client_id}"
+  --data "audience={resource_server_client_id}"
 ----
 
 Example of an authorization request when a client is seeking access to a UMA protected resource after receiving a permission ticket from
 the resource server as part of the authorization process:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token \
-  -H "Authorization: Bearer \{access_token}" \
+  http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token \
+  -H "Authorization: Bearer {access_token}" \
   --data "grant_type=urn:ietf:params:oauth:grant-type:uma-ticket" \
-  --data "ticket=\{permission_ticket}
+  --data "ticket={permission_ticket}
 ----
 
 If {project_name} assessment process results in issuance of permissions, it issues the RPT with which it has associated
 the permissions:
 
 .{project_name} responds to the client with the RPT
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 HTTP/1.1 200 OK
 Content-Type: application/json
 ...
 {
-    "access_token": "\{rpt}",
+    "access_token": "{rpt}",
 }
 ----
 
@@ -255,11 +255,11 @@ grant type, clients can use any of these authentication methods:
 Clients should send an access token as a Bearer credential in an HTTP Authorization header to the token endpoint.
 +
 .Example: an authorization request using an access token to authenticate to the token endpoint
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token \
-  -H "Authorization: Bearer \{access_token}" \
+  http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token \
+  -H "Authorization: Bearer {access_token}" \
   --data "grant_type=urn:ietf:params:oauth:grant-type:uma-ticket"
 ----
 +
@@ -274,10 +274,10 @@ the resources and scopes to which User A has access.
 Clients can use any of the client authentication methods supported by {project_name}. For instance, client_id/client_secret or JWT.
 +
 .Example: an authorization request using client id and client secret to authenticate to the token endpoint
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token \
+  http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token \
   -H "Authorization: Basic cGhvdGg6L7Jl13RmfWgtkk==pOnNlY3JldA==" \
   --data "grant_type=urn:ietf:params:oauth:grant-type:uma-ticket"
 ----
@@ -290,16 +290,16 @@ claims available to your policies when evaluating permissions.
 If you are obtaining permissions from the server *without* using a permission ticket (UMA flow), you can send
 an authorization request to the token endpoint as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token \
+  http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token \
   --data "grant_type=urn:ietf:params:oauth:grant-type:uma-ticket" \
   --data "claim_token=ewogICAib3JnYW5pemF0aW9uIjogWyJhY21lIl0KfQ==" \
   --data "claim_token_format=urn:ietf:params:oauth:token-type:jwt" \
-  --data "client_id=\{resource_server_client_id}" \
-  --data "client_secret=\{resource_server_client_secret}" \
-  --data "audience=\{resource_server_client_id}"
+  --data "client_id={resource_server_client_id}" \
+  --data "client_secret={resource_server_client_secret}" \
+  --data "audience={resource_server_client_id}"
 ----
 
 The `claim_token` parameter expects a BASE64 encoded JSON with a format similar to the example below:
@@ -379,11 +379,11 @@ The resource server sends a response back to the client with a permission `ticke
 of a {project_name} server to where the ticket should be sent in order to obtain an RPT.
 
 .Resource server responds with a permission ticket
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 HTTP/1.1 401 Unauthorized
-WWW-Authenticate: UMA realm="\{realm-name}",
-    as_uri="https://\{host}:\{port}/realms/\{realm-name}",
+WWW-Authenticate: UMA realm="{realm-name}",
+    as_uri="https://{host}:{port}/realms/{realm-name}",
     ticket="016f84e8-f9b9-11e0-bd6f-0021cc6004de"
 ----
 
@@ -394,26 +394,26 @@ Now that the client has a permission ticket and also the location of a {project_
 to obtain the location of the token endpoint and send an authorization request.
 
 .Client sends an authorization request to the token endpoint to obtain an RPT
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token \
-  -H "Authorization: Bearer \{access_token}" \
+  http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token \
+  -H "Authorization: Bearer {access_token}" \
   --data "grant_type=urn:ietf:params:oauth:grant-type:uma-ticket" \
-  --data "ticket=\{permission_ticket}
+  --data "ticket={permission_ticket}
 ----
 
 If {project_name} assessment process results in issuance of permissions, it issues the RPT with which it has associated
 the permissions:
 
 .{project_name} responds to the client with the RPT
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 HTTP/1.1 200 OK
 Content-Type: application/json
 ...
 {
-    "access_token": "\{rpt}",
+    "access_token": "{rpt}",
 }
 ----
 
@@ -457,13 +457,13 @@ In some situations, client applications may want to start an asynchronous author
 being requested decide whether or not access should be granted. For that, clients can use the `submit_request` request parameter along
 with an authorization request to the token endpoint:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token \
-  -H "Authorization: Bearer \{access_token}" \
+  http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token \
+  -H "Authorization: Bearer {access_token}" \
   --data "grant_type=urn:ietf:params:oauth:grant-type:uma-ticket" \
-  --data "ticket=\{permission_ticket} \
+  --data "ticket={permission_ticket} \
   --data "submit_request=true"
 ----
 
@@ -548,12 +548,12 @@ image::service/rs-uma-protection-role.png[alt="Service Account granted with uma_
 
 Resource servers can obtain a PAT from {project_name} like any other OAuth2 access token. For example, using curl:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
     -H "Content-Type: application/x-www-form-urlencoded" \
-    -d 'grant_type=client_credentials&client_id=\{client_id}&client_secret=\{client_secret}' \
-    "http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token"
+    -d 'grant_type=client_credentials&client_id={client_id}&client_secret={client_secret}' \
+    "http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token"
 ----
 
 The example above is using the *client_credentials* grant type to obtain a PAT from the server. As a result, the server returns a response similar to the following:
@@ -580,17 +580,17 @@ which requires a _client_id_ and a _client_secret_. You can choose to use any su
 
 Resource servers can manage their resources remotely using a UMA-compliant endpoint.
 
-[source,subs="attributes+"]
+[source]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set
+http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set
 ----
 
 This endpoint provides operations outlined as follows (entire path omitted for clarity):
 
 * Create resource set description: POST /resource_set
-* Read resource set description: GET /resource_set/\{_id}
-* Update resource set description: PUT /resource_set/\{_id}
-* Delete resource set description: DELETE /resource_set/\{_id}
+* Read resource set description: GET /resource_set/+{_id}+
+* Update resource set description: PUT /resource_set/+{_id}+
+* Delete resource set description: DELETE /resource_set/+{_id}+
 * List resource set descriptions: GET /resource_set
 
 For more information about the contract for each of these operations, see https://docs.kantarainitiative.org/uma/wg/oauth-uma-federated-authz-2.0-09.html#reg-api[UMA Resource Registration API].
@@ -599,10 +599,10 @@ For more information about the contract for each of these operations, see https:
 
 To create a resource you must send an HTTP POST request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -v -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set \
+  http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set \
   -H 'Authorization: Bearer '$pat \
   -H 'Content-Type: application/json' \
   -d '{
@@ -621,10 +621,10 @@ curl -v -X POST \
 By default, the owner of a resource is the resource server. If you want to define a different owner, such as a
 specific user, you can send a request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -v -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set \
+  http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set \
   -H 'Authorization: Bearer '$pat \
   -H 'Content-Type: application/json' \
   -d '{
@@ -641,10 +641,10 @@ By default, resources created via Protection API can not be managed by resource 
 
 To create resources and allow resource owners to manage these resources, you must set `ownerManagedAccess` property as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -v -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set \
+  http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set \
   -H 'Authorization: Bearer '$pat \
   -H 'Content-Type: application/json' \
   -d '{
@@ -658,10 +658,10 @@ curl -v -X POST \
 
 To update an existing resource, send an HTTP PUT request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -v -X PUT \
-  http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set/\{resource_id} \
+  http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set/{resource_id} \
   -H 'Authorization: Bearer '$pat \
   -H 'Content-Type: application/json' \
   -d '{
@@ -677,10 +677,10 @@ curl -v -X PUT \
 
 To delete an existing resource, send an HTTP DELETE request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -v -X DELETE \
-  http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set/\{resource_id} \
+  http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set/{resource_id} \
   -H 'Authorization: Bearer '$pat
 ----
 
@@ -688,51 +688,51 @@ curl -v -X DELETE \
 
 To query the resources by `id`, send an HTTP GET request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set/\{resource_id}
+http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set/{resource_id}
 ----
 
 To query resources given a `name`, send an HTTP GET request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set?name=Alice Resource
+http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set?name=Alice Resource
 ----
 
 By default, the `name` filter will match any resource with the given pattern. To restrict the query to only return resources with an exact match, use:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set?name=Alice Resource&exactName=true
+http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set?name=Alice Resource&exactName=true
 ----
 
 To query resources given an `uri`, send an HTTP GET request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set?uri=/api/alice
+http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set?uri=/api/alice
 ----
 
 To query resources given an `owner`, send an HTTP GET request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set?owner=alice
+http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set?owner=alice
 ----
 
 To query resources given an `type`, send an HTTP GET request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set?type=albums
+http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set?type=albums
 ----
 
 To query resources given an `scope`, send an HTTP GET request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/resource_set?scope=read
+http://{host}:{port}/realms/{realm-name}/authz/protection/resource_set?scope=read
 ----
 
 When querying the server for permissions use parameters `first` and `max` results to limit the result.
@@ -742,9 +742,9 @@ When querying the server for permissions use parameters `first` and `max` result
 
 Resource servers using the UMA protocol can use a specific endpoint to manage permission requests. This endpoint provides a UMA-compliant flow for registering permission requests and obtaining a permission ticket.
 
-[source,subs="attributes+"]
+[source]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/permission
+http://{host}:{port}/realms/{realm-name}/authz/protection/permission
 ----
 
 A <@links.authorizationservices id="overview" anchor="permission-ticket" title="permission ticket"/> is a special security token type representing a permission request. Per the UMA specification, a permission ticket is:
@@ -774,15 +774,15 @@ privacy and user controlled access to their resources.
 
 To create a permission ticket, send an HTTP POST request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/authz/protection/permission \
+  http://{host}:{port}/realms/{realm-name}/authz/protection/permission \
   -H 'Authorization: Bearer '$pat \
   -H 'Content-Type: application/json' \
   -d '[
   {
-    "resource_id": "\{resource_id}",
+    "resource_id": "{resource_id}",
     "resource_scopes": [
       "view"
     ]
@@ -792,15 +792,15 @@ curl -X POST \
 
 When creating tickets you can also push arbitrary claims and associate these claims with the ticket:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://\{host}:\{port}/realms/\{realm-name}/authz/protection/permission \
+  http://{host}:{port}/realms/{realm-name}/authz/protection/permission \
   -H 'Authorization: Bearer '$pat \
   -H 'Content-Type: application/json' \
   -d '[
   {
-    "resource_id": "\{resource_id}",
+    "resource_id": "{resource_id}",
     "resource_scopes": [
       "view"
     ],
@@ -818,17 +818,17 @@ with the permission ticket.
 
 ===== Creating permission ticket
 
-To grant permissions for a specific resource with id \{resource_id} to a user with id \{user_id}, as an owner of the resource send an HTTP POST request as follows:
+To grant permissions for a specific resource with id +{resource_id}+ to a user with id +{user_id}+, as an owner of the resource send an HTTP POST request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-     http://\{host}:\{port}/realms/\{realm-name}/authz/protection/permission/ticket \
+     http://{host}:{port}/realms/{realm-name}/authz/protection/permission/ticket \
      -H 'Authorization: Bearer '$access_token \
      -H 'Content-Type: application/json' \
      -d '{
-       "resource": "\{resource_id}",
-       "requester": "\{user_id}",
+       "resource": "{resource_id}",
+       "requester": "{user_id}",
        "granted": true,
        "scopeName": "view"
      }'
@@ -836,9 +836,9 @@ curl -X POST \
 
 ===== Getting permission tickets
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-curl http://\{host}:\{port}/realms/\{realm-name}/authz/protection/permission/ticket \
+curl http://{host}:{port}/realms/{realm-name}/authz/protection/permission/ticket \
      -H 'Authorization: Bearer '$access_token
 ----
 
@@ -855,16 +855,16 @@ You can use any of these query parameters:
 
 ===== Updating permission ticket
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X PUT \
-     http://\{host}:\{port}/realms/\{realm-name}/authz/protection/permission/ticket \
+     http://{host}:{port}/realms/{realm-name}/authz/protection/permission/ticket \
      -H 'Authorization: Bearer '$access_token \
      -H 'Content-Type: application/json' \
      -d '{
-       "id": "\{ticket_id}"
-       "resource": "\{resource_id}",
-       "requester": "\{user_id}",
+       "id": "{ticket_id}"
+       "resource": "{resource_id}",
+       "requester": "{user_id}",
        "granted": false,
        "scopeName": "view"
      }'
@@ -872,9 +872,9 @@ curl -X PUT \
 
 ===== Deleting permission ticket
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-curl -X DELETE http://\{host}:\{port}/realms/\{realm-name}/authz/protection/permission/ticket/\{ticket_id} \
+curl -X DELETE http://{host}:{port}/realms/{realm-name}/authz/protection/permission/ticket/{ticket_id} \
      -H 'Authorization: Bearer '$access_token
 ----
 
@@ -886,9 +886,9 @@ servers on behalf of their users.
 
 The Policy API is available at:
 
-[source,subs="attributes+"]
+[source]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/uma-policy/\{resource_id}
+http://{host}:{port}/realms/{realm-name}/authz/protection/uma-policy/{resource_id}
 ----
 
 This API is protected by a bearer token that must represent a consent granted by the user to the resource server to manage permissions on his behalf. The bearer token can be a regular access token obtained from the
@@ -902,10 +902,10 @@ where audience is the resource server
 
 To associate a permission with a specific resource you must send a HTTP POST request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://localhost:8180/realms/photoz/authz/protection/uma-policy/\{resource_id} \
+  http://localhost:8180/realms/photoz/authz/protection/uma-policy/{resource_id} \
   -H 'Authorization: Bearer '$access_token \
   -H 'Cache-Control: no-cache' \
   -H 'Content-Type: application/json' \
@@ -922,10 +922,10 @@ any user with a role `people-manager` should be granted with the `read` scope.
 
 You can also create policies using other access control mechanisms, such as using groups:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://localhost:8180/realms/photoz/authz/protection/uma-policy/\{resource_id} \
+  http://localhost:8180/realms/photoz/authz/protection/uma-policy/{resource_id} \
   -H 'Authorization: Bearer '$access_token \
   -H 'Cache-Control: no-cache' \
   -H 'Content-Type: application/json' \
@@ -939,10 +939,10 @@ curl -X POST \
 
 Or a specific client:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://localhost:8180/realms/photoz/authz/protection/uma-policy/\{resource_id} \
+  http://localhost:8180/realms/photoz/authz/protection/uma-policy/{resource_id} \
   -H 'Authorization: Bearer '$access_token \
   -H 'Cache-Control: no-cache' \
   -H 'Content-Type: application/json' \
@@ -956,10 +956,10 @@ curl -X POST \
 
 Or even using a custom policy using JavaScript:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
-  http://localhost:8180/realms/photoz/authz/protection/uma-policy/\{resource_id} \
+  http://localhost:8180/realms/photoz/authz/protection/uma-policy/{resource_id} \
   -H 'Authorization: Bearer '$access_token \
   -H 'Cache-Control: no-cache' \
   -H 'Content-Type: application/json' \
@@ -975,10 +975,10 @@ It is also possible to set any combination of these access control mechanisms.
 
 To update an existing permission, send an HTTP PUT request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X PUT \
-  http://localhost:8180/realms/photoz/authz/protection/uma-policy/\{permission_id} \
+  http://localhost:8180/realms/photoz/authz/protection/uma-policy/{permission_id} \
   -H 'Authorization: Bearer '$access_token \
   -H 'Content-Type: application/json' \
   -d '{
@@ -1002,10 +1002,10 @@ curl -X PUT \
 
 To remove a permission associated with a resource, send an HTTP DELETE request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X DELETE \
-  http://localhost:8180/realms/photoz/authz/protection/uma-policy/\{permission_id} \
+  http://localhost:8180/realms/photoz/authz/protection/uma-policy/{permission_id} \
   -H 'Authorization: Bearer '$access_token
 ----
 
@@ -1013,30 +1013,30 @@ curl -X DELETE \
 
 To query the permissions associated with a resource, send an HTTP GET request as follows:
 
-[source,subs="attributes+"]
+[source]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/uma-policy?resource=\{resource_id}
+http://{host}:{port}/realms/{realm-name}/authz/protection/uma-policy?resource={resource_id}
 ----
 
 To query the permissions given its name, send an HTTP GET request as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/uma-policy?name=Any people manager
+http://{host}:{port}/realms/{realm-name}/authz/protection/uma-policy?name=Any people manager
 ----
 
 To query the permissions associated with a specific scope, send an HTTP GET request as follows:
 
-[source,subs="attributes+"]
+[source]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/uma-policy?scope=read
+http://{host}:{port}/realms/{realm-name}/authz/protection/uma-policy?scope=read
 ----
 
 To query all permissions, send an HTTP GET request as follows:
 
-[source,subs="attributes+"]
+[source]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/authz/protection/uma-policy
+http://{host}:{port}/realms/{realm-name}/authz/protection/uma-policy
 ----
 
 When querying the server for permissions use parameters `first` and `max` results to limit the result.
@@ -1087,19 +1087,19 @@ There are two main use cases where token introspection can help you:
 
 The token introspection is essentially a https://datatracker.ietf.org/doc/html/rfc7662[OAuth2 token introspection]-compliant endpoint from which you can obtain information about an RPT.
 
-[source,subs="attributes+"]
+[source]
 ----
-http://\{host}:\{port}/realms/\{realm-name}/protocol/openid-connect/token/introspect
+http://{host}:{port}/realms/{realm-name}/protocol/openid-connect/token/introspect
 ----
 
 To introspect an RPT using this endpoint, you can send a request to the server as follows:
 
-[source,bash,subs="attributes+"]
+[source,bash]
 ----
 curl -X POST \
     -H "Authorization: Basic aGVsbG8td29ybGQtYXV0aHotc2VydmljZTpzZWNyZXQ=" \
     -H "Content-Type: application/x-www-form-urlencoded" \
-    -d 'token_type_hint=requesting_party_token&token=\{RPT}' \
+    -d 'token_type_hint=requesting_party_token&token={RPT}' \
     "http://localhost:8080/realms/hello-world-authz/protocol/openid-connect/token/introspect"
 ----
 
