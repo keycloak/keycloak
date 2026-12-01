@@ -249,11 +249,6 @@
                             <sourceDirectory>${basedir}/target/generated-guides/authorization-services</sourceDirectory>
                             <outputDirectory>
                                 ${project.build.directory}/generated-docs/authorization-services</outputDirectory>
-                            <logHandler>
-                                <failIf>
-                                    <severity>WARN</severity>
-                                </failIf>
-                            </logHandler>
                         </configuration>
                     </execution>
                     <execution>

@@ -26,7 +26,6 @@ The following procedure contains two sections:
 [#multi-cluster-aurora-create]
 === Create Aurora database Cluster
 
-:aurora-writer-url-id: aurora-writer-url
 include::../partials/aurora/aurora-multiaz-create-procedure.adoc[]
 
 [#multi-cluster-establish-peering-connection-with-rosa-cluster]

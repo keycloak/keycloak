@@ -11,8 +11,9 @@ The following procedure contains two sections:
 [#${parent}-aurora-create]
 === Create Aurora database Cluster
 
-:aurora-writer-url-id: ${parent}-aurora-writer-url
+:aurora-single-site:
 include::../partials/aurora/aurora-multiaz-create-procedure.adoc[]
+:aurora-single-site!:
 
 [#${parent}-establish-peering-connection-with-rosa-cluster]
 === Establish Peering Connection with ROSA cluster
