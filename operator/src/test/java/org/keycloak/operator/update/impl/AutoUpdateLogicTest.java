@@ -7,6 +7,8 @@ import java.util.stream.Stream;
 
 import org.keycloak.operator.Constants;
 import org.keycloak.operator.controllers.KeycloakUpdateJobDependentResource;
+import org.keycloak.operator.crds.v2beta1.deployment.Keycloak;
+import org.keycloak.operator.update.UpdateType;
 import org.keycloak.operator.update.impl.AutoUpdateLogic.Outcome;
 
 import io.fabric8.kubernetes.api.model.ContainerStatus;
@@ -17,10 +19,13 @@ import io.fabric8.kubernetes.api.model.apps.StatefulSet;
 import io.fabric8.kubernetes.api.model.apps.StatefulSetBuilder;
 import io.fabric8.kubernetes.api.model.batch.v1.Job;
 import io.fabric8.kubernetes.api.model.batch.v1.JobBuilder;
+import io.fabric8.kubernetes.client.dsl.NamespaceableResource;
+import io.javaoperatorsdk.operator.api.reconciler.Context;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -127,6 +132,33 @@ public class AutoUpdateLogicTest {
         assertEquals(AutoUpdateLogic.NO_INSTANCES_REASON, AutoUpdateLogic.noInstancesReason(finished));
         assertEquals(AutoUpdateLogic.NO_INSTANCES_REASON, AutoUpdateLogic.noInstancesReason(new StatefulSetBuilder().build()));
         assertEquals(AutoUpdateLogic.NO_INSTANCES_REASON, AutoUpdateLogic.noInstancesReason(null));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testJobIsDeletedWithoutInstances() {
+        // a retained job only matches the desired spec, so its result must not be reused for another current StatefulSet
+        Context<Keycloak> context = Mockito.mock(Context.class, Mockito.RETURNS_DEEP_STUBS);
+        Mockito.when(context.managedWorkflowAndDependentResourceContext().get(Mockito.anyString(), Mockito.eq(StatefulSet.class)))
+                .thenReturn(Optional.of(statefulSet(0)));
+        Mockito.when(context.managedWorkflowAndDependentResourceContext().getMandatory(Mockito.anyString(), Mockito.eq(StatefulSet.class)))
+                .thenReturn(statefulSet(2));
+        var job = new JobBuilder().build();
+        Mockito.when(context.getSecondaryResource(Job.class)).thenReturn(Optional.of(job));
+        NamespaceableResource<Job> resource = Mockito.mock(NamespaceableResource.class, Mockito.RETURNS_DEEP_STUBS);
+        Mockito.when(context.getClient().resource(job)).thenReturn(resource);
+        var logic = new AutoUpdateLogic(context, new Keycloak(), null);
+
+        assertTrue(logic.onUpdate().isPresent());
+        Mockito.verify(resource.lockResourceVersion()).delete();
+        Mockito.verify(context.managedWorkflowAndDependentResourceContext(), Mockito.never())
+                .put(Mockito.anyString(), Mockito.any(UpdateType.class));
+
+        // the recreate is decided once the job is gone
+        Mockito.when(context.getSecondaryResource(Job.class)).thenReturn(Optional.empty());
+        assertTrue(logic.onUpdate().isEmpty());
+        Mockito.verify(context.managedWorkflowAndDependentResourceContext())
+                .put(Mockito.anyString(), Mockito.eq(UpdateType.RECREATE));
     }
 
     @Test
