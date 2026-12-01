@@ -48,6 +48,7 @@ public class JpaClusterEventStoreProvider {
        ignore those stale entries.
      */
     private static final int STALENESS_CUTOFF_SECONDS = 60;
+    private static final int DELETE_BATCH_SIZE = 1000;
 
     private final KeycloakSession session;
 
@@ -108,9 +109,14 @@ public class JpaClusterEventStoreProvider {
     }
 
     public void deleteEvents(String targetCluster, Collection<String> ids) {
-        if (ids.isEmpty()) {
-            return;
+        // bounded batches keep the number of bind parameters below the limits of the databases
+        List<String> all = new ArrayList<>(ids);
+        for (int i = 0; i < all.size(); i += DELETE_BATCH_SIZE) {
+            deleteEventsBatch(targetCluster, all.subList(i, Math.min(i + DELETE_BATCH_SIZE, all.size())));
         }
+    }
+
+    private void deleteEventsBatch(String targetCluster, Collection<String> ids) {
         EntityManager em = getEntityManager();
         if (isPostgreSQL(em)) {
             // lock the rows first, so the large objects are unlinked exactly for the rows that are deleted
