@@ -265,6 +265,10 @@ public class TokenExchangeDelegationProvider extends StandardTokenExchangeProvid
         if (!client.getId().equals(actorUser.getServiceAccountClientLink())) {
             throw delegationRejected("Actor token subject is not the service account of the requesting client");
         }
+
+        if (actorAccessToken.getOtherClaims().containsKey(IDToken.ACT)) {
+            throw delegationRejected("The actor_token cannot carry an act claim when continuing a delegation chain");
+        }
     }
 
     /**

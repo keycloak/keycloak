@@ -327,6 +327,22 @@ public class ClientDelegationChainTest {
     }
 
     @Test
+    public void actorTokenWithActClaimRejectedOnChainedHop() {
+        addChainPolicy(chainingEnabled());
+        addHardcodedMapper(MCP_CLIENT_ID, hardcodedClaimMapper(HARDCODED_ACT_MAPPER, ACT + "." + SUBJECT));
+
+        AccessTokenResponse loginRes = login(AGENT_DELEGATION_SCOPE);
+        AccessTokenResponse hop1 = assertExchangeSucceeds(AGENT_CLIENT_ID, AGENT_CLIENT_SECRET, loginRes.getAccessToken(), MCP_CLIENT_ID, 1, null);
+
+        String actorToken = clientCredentialsToken(MCP_CLIENT_ID, MCP_CLIENT_SECRET);
+        Assertions.assertEquals("hardcoded-actor", actClaim(oauth.verifyToken(actorToken)).get(SUBJECT));
+        assertExchangeRejected(MCP_CLIENT_ID, MCP_CLIENT_SECRET, hop1.getAccessToken(), actorToken,
+                "The actor_token cannot carry an act claim when continuing a delegation chain");
+
+        logout(loginRes.getRefreshToken());
+    }
+
+    @Test
     public void actorTokenOfAnotherClientRejected() {
         addChainPolicy(chainingEnabled());
 
