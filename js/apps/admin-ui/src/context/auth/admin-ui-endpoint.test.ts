@@ -1,9 +1,12 @@
-import KeycloakAdminClient from "@keycloak/keycloak-admin-client";
+import KeycloakAdminClient, {
+  asDpopAwareFetch,
+} from "@keycloak/keycloak-admin-client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AdminClient } from "../../admin-client";
 import { fetchAdminUI, postAdminUI } from "./admin-ui-endpoint";
 
 describe("admin-ui-endpoint", () => {
-  let adminClient: KeycloakAdminClient;
+  let adminClient: AdminClient;
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -12,7 +15,7 @@ describe("admin-ui-endpoint", () => {
       baseUrl: "http://localhost:8080",
       realmName: "test",
       requestOptions: { headers: { "X-Custom-Header": "custom" } },
-      fetch: fetchMock,
+      fetch: asDpopAwareFetch(fetchMock),
     });
     adminClient.registerTokenProvider({
       getAccessToken: () => Promise.resolve("token"),

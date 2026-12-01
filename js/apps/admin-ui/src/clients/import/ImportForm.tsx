@@ -1,4 +1,4 @@
-import { fetchWithError } from "@keycloak/keycloak-admin-client";
+import { fetchWithError } from "../../utils/fetchWithError";
 import type ClientRepresentation from "@keycloak/keycloak-admin-client/lib/defs/clientRepresentation";
 import {
   ActionGroup,

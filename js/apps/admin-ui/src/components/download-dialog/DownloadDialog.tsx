@@ -1,4 +1,4 @@
-import { fetchWithError } from "@keycloak/keycloak-admin-client";
+import { fetchWithError } from "../../utils/fetchWithError";
 import { HelpItem, useFetch, useHelp } from "@keycloak/keycloak-ui-shared";
 import {
   Form,

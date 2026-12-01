@@ -1,3 +1,7 @@
+import {
+  asDpopAwareFetch,
+  type DpopAwareFetch,
+} from "@keycloak/keycloak-admin-client";
 import type Keycloak from "keycloak-js";
 
 /**
@@ -10,8 +14,8 @@ import type Keycloak from "keycloak-js";
  * the server rejects. Re-syncing a stale `Bearer` header to the current token closes that
  * race. Non-Bearer schemes (for example `DPoP`) are left unchanged.
  */
-export function createKeycloakFetch(keycloak: Keycloak): typeof fetch {
-  return (input, init) => {
+export function createKeycloakFetch(keycloak: Keycloak): DpopAwareFetch {
+  return asDpopAwareFetch((input, init) => {
     const headers = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined),
     );
@@ -28,5 +32,5 @@ export function createKeycloakFetch(keycloak: Keycloak): typeof fetch {
     }
 
     return keycloak.fetch(input, { ...init, headers });
-  };
+  });
 }

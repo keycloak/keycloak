@@ -2,6 +2,21 @@ const ERROR_FIELDS = ["error", "errorMessage"];
 
 export type FetchLike = typeof globalThis.fetch;
 
+declare const dpopAwareFetchBrand: unique symbol;
+
+/**
+ * Fetch implementation known to attach DPoP proofs (e.g. from {@link asDpopAwareFetch}
+ * / `createKeycloakFetch`). Distinct from plain {@link FetchLike} so console call sites
+ * cannot pass global `fetch` by mistake.
+ */
+export type DpopAwareFetch = FetchLike & {
+  readonly [dpopAwareFetchBrand]: true;
+};
+
+export function asDpopAwareFetch(fetchImpl: FetchLike): DpopAwareFetch {
+  return fetchImpl as DpopAwareFetch;
+}
+
 export type NetworkErrorOptions = { response: Response; responseData: unknown };
 
 export class NetworkError extends Error {
