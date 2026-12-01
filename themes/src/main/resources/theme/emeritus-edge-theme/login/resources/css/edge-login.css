@@ -1,0 +1,115 @@
+/*
+ * Login-specific adjustments for the shared Edge shell.
+ */
+
+#kc-content-wrapper > .edge-heading:empty {
+  display: none;
+}
+
+#kc-content-wrapper > .edge-help {
+  margin-top: -16px;
+  margin-bottom: 20px;
+}
+
+#kc-content-wrapper > .edge-footer:empty {
+  display: none;
+}
+
+.edge-login-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 24px;
+  margin-top: -4px;
+  font-size: 13px;
+}
+
+.edge-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--edge-ink-70);
+  cursor: pointer;
+}
+
+.edge-checkbox input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--edge-green);
+}
+
+.edge-login-link {
+  font-weight: 600;
+  text-align: right;
+}
+
+.edge-instructions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 24px;
+  color: var(--edge-ink-70);
+  font-size: 14px;
+}
+
+.edge-instructions p {
+  margin: 0;
+}
+
+.edge-instructions--result {
+  min-height: 48px;
+  justify-content: center;
+}
+
+.edge-form-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.edge-form-actions .edge-button {
+  flex: 1 1 0;
+}
+
+@media (max-width: 440px) {
+  .edge-login-options {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .edge-login-link {
+    text-align: left;
+  }
+
+  .edge-form-actions {
+    flex-direction: column-reverse;
+  }
+}
+
+.edge-social {
+  margin-top: 24px;
+}
+
+.edge-social-label {
+  margin: 0 0 12px;
+  color: var(--edge-ink-70);
+  font-size: 13px;
+  text-align: center;
+}
+
+.edge-social-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edge-alert--info {
+  border-color: var(--edge-border-strong);
+  background: var(--edge-page);
+  color: var(--edge-ink-70);
+}

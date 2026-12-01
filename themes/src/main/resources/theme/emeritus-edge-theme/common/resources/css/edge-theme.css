@@ -1,0 +1,416 @@
+/* Emeritus Edge shared theme styles.
+ *
+ * The selectors in this file are intentionally independent of Keycloak's
+ * default class names. Edge-owned FreeMarker templates will use these
+ * primitives, while unused Keycloak pages may continue to inherit from the
+ * parent theme.
+ */
+
+:root {
+  --edge-green: #00BE6D;
+  --edge-green-hover: #00A862;
+  --edge-green-text: #007A47;
+  --edge-green-tint: #E9F8F0;
+  --edge-navy: #0A2837;
+  --edge-navy-2: #12384B;
+  --edge-ink: #0A2837;
+  --edge-ink-70: #4A5A64;
+  --edge-ink-50: #5B6B75;
+  --edge-on-navy: #C9D4DA;
+  --edge-page: #F4F6F8;
+  --edge-surface: #FFFFFF;
+  --edge-border: #E3E8EC;
+  --edge-border-strong: #D3DAE0;
+  --edge-focus: #2F6FEB;
+  --edge-error: #A3261E;
+  --edge-error-tint: #FDECEC;
+  --edge-warning: #7A4D00;
+  --edge-warning-tint: #FFF4E0;
+  --edge-radius: 12px;
+  --edge-radius-lg: 16px;
+  --edge-radius-sm: 8px;
+  --edge-shadow: 0 1px 2px rgba(10, 40, 55, 0.04);
+  --edge-font: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--edge-page);
+  color: var(--edge-ink);
+  font-family: var(--edge-font);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--edge-green-text);
+}
+
+a:hover {
+  color: #005C35;
+}
+
+:focus-visible {
+  outline: 2px solid var(--edge-focus);
+  outline-offset: 2px;
+}
+
+.edge-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.edge-skip-link {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 10;
+  transform: translateY(-150%);
+  padding: 8px 12px;
+  border-radius: var(--edge-radius-sm);
+  background: var(--edge-surface);
+  color: var(--edge-ink);
+  box-shadow: var(--edge-shadow);
+}
+
+.edge-skip-link:focus {
+  transform: none;
+}
+
+.edge-page {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+}
+
+.edge-brand-panel {
+  display: flex;
+  flex: 1 1 420px;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  min-height: 100vh;
+  padding: 48px 56px;
+  background: var(--edge-navy);
+  color: var(--edge-surface);
+}
+
+.edge-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--edge-surface);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.edge-brand-mark {
+  display: block;
+  width: auto;
+  max-width: 220px;
+  height: 44px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.edge-brand-accent {
+  display: inline-block;
+  width: 5px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--edge-green);
+}
+
+.edge-brand-copy {
+  max-width: 520px;
+}
+
+.edge-brand-copy h1,
+.edge-brand-copy h2 {
+  max-width: 520px;
+  margin: 0;
+  color: var(--edge-surface);
+  font-size: clamp(30px, 3.4vw, 44px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+
+.edge-brand-copy p {
+  max-width: 520px;
+  margin: 18px 0 0;
+  color: var(--edge-on-navy);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.edge-brand-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+  color: var(--edge-on-navy);
+  font-size: 14px;
+}
+
+.edge-brand-step strong {
+  display: block;
+  color: var(--edge-surface);
+  font-size: 22px;
+}
+
+.edge-main {
+  display: flex;
+  flex: 1 1 480px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 48px 24px;
+}
+
+.edge-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 0;
+}
+
+.edge-card--surface {
+  padding: 32px;
+  border: 1px solid var(--edge-border);
+  border-radius: var(--edge-radius-lg);
+  background: var(--edge-surface);
+  box-shadow: var(--edge-shadow);
+}
+
+.edge-heading {
+  margin: 0 0 6px;
+  color: var(--edge-ink);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.edge-subtitle {
+  margin: 0 0 24px;
+  color: var(--edge-ink-70);
+  font-size: 15px;
+}
+
+.edge-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.edge-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.edge-field label {
+  color: var(--edge-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.edge-field input,
+.edge-field select,
+.edge-field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--edge-border-strong);
+  border-radius: 10px;
+  background: var(--edge-surface);
+  color: var(--edge-ink);
+  font: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.edge-field textarea {
+  min-height: 104px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+  resize: vertical;
+}
+
+.edge-field input:focus,
+.edge-field select:focus,
+.edge-field textarea:focus {
+  border-color: var(--edge-navy);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(10, 40, 55, 0.08);
+}
+
+.edge-field--error input,
+.edge-field--error select,
+.edge-field--error textarea {
+  border-color: var(--edge-error);
+}
+
+.edge-help {
+  margin: 0;
+  color: var(--edge-ink-70);
+  font-size: 12px;
+}
+
+.edge-error-text {
+  margin: 0;
+  color: var(--edge-error);
+  font-size: 12px;
+}
+
+.edge-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 50px;
+  gap: 8px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--edge-navy);
+  color: var(--edge-surface);
+  font: 600 15px var(--edge-font);
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+
+.edge-button:hover {
+  background: var(--edge-navy-2);
+}
+
+.edge-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.edge-button--green {
+  background: var(--edge-green);
+  color: #062014;
+}
+
+.edge-button--green:hover {
+  background: var(--edge-green-hover);
+}
+
+.edge-button--secondary {
+  border-color: var(--edge-border-strong);
+  background: var(--edge-surface);
+  color: var(--edge-ink);
+}
+
+.edge-button--secondary:hover {
+  background: #F1F4F6;
+}
+
+.edge-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+  margin-top: 20px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.edge-alert {
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--edge-radius-sm);
+  font-size: 13px;
+}
+
+.edge-alert--error {
+  border-color: #F2C4C0;
+  background: var(--edge-error-tint);
+  color: var(--edge-error);
+}
+
+.edge-alert--success {
+  border-color: #B8E6CD;
+  background: var(--edge-green-tint);
+  color: var(--edge-green-text);
+}
+
+.edge-alert--warning {
+  border-color: #F0D39D;
+  background: var(--edge-warning-tint);
+  color: var(--edge-warning);
+}
+
+.edge-footer {
+  margin-top: 28px;
+  color: var(--edge-ink-50);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .edge-page {
+    display: block;
+  }
+
+  .edge-brand-panel {
+    min-height: auto;
+    padding: 28px 24px;
+    gap: 28px;
+  }
+
+  .edge-brand-copy h1,
+  .edge-brand-copy h2 {
+    font-size: 30px;
+  }
+
+  .edge-brand-copy p {
+    font-size: 15px;
+  }
+
+  .edge-brand-steps {
+    gap: 18px;
+  }
+
+  .edge-main {
+    min-height: calc(100vh - 260px);
+    padding: 32px 20px 48px;
+  }
+
+  .edge-card--surface {
+    padding: 24px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

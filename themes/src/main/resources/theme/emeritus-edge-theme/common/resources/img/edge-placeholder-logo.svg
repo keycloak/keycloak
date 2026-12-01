@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80" role="img" aria-labelledby="title desc">
+  <title id="title">Emeritus Edge placeholder logo</title>
+  <desc id="desc">Temporary text placeholder for the Emeritus Edge logo</desc>
+  <rect width="320" height="80" rx="12" fill="#0A2837"/>
+  <rect x="24" y="22" width="8" height="36" rx="3" fill="#00BE6D"/>
+  <text x="52" y="51" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="28" font-weight="700">Emeritus Edge</text>
+</svg>

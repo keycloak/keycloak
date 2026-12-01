@@ -1,0 +1,5 @@
+/*
+ * Email HTML uses inline-safe styles in html/template.ftl because many mail
+ * clients strip external stylesheets. Keep this file for Keycloak clients or
+ * future email-specific additions that can safely be loaded as a resource.
+ */
