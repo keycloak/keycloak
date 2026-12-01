@@ -55,4 +55,41 @@ See the token expiration rules in <<_standard-token-exchange-expiration,token ex
 A refresh token can allow access beyond the subject token's expiration.
 Review the refresh-token restrictions and session implications in the Token exchange - Additional details section of <<_standard-token-exchange-details,Token exchange - Additional details>> before enabling refresh-token issuance.
 
+[[_token-exchange-use-cases-jwt-grant]]
+== Using an external identity to call a {project_name}-protected API
+
+In the external-to-internal flow of Token Exchange V1, an application exchanged a token from an external identity provider for a {project_name} access token to call a local API on behalf of the same user.
+Use JWT Authorization Grant when a confidential client can present a signed JWT assertion that the destination realm accepts for that user.
+The realm must trust the issuer and permit the client to use that identity provider for the grant.
+If the original access token was issued by the same realm, see <<_token-exchange-use-cases-standard,Standard token exchange within a realm>>.
+
+=== Calling an API through a gateway
+
+A user signs in to an application with an external identity provider.
+To call an API on the user's behalf, the application's gateway previously exchanged the provider's token for a local access token using Token Exchange V1.
+With JWT Authorization Grant, the gateway presents a signed assertion from the provider when it authenticates at the destination realm's token endpoint.
+It uses the returned access token to call the API.
+See <@links.securingapps id="jwt-authorization-grant" /> for the assertion requirements and an example request.
+
+=== Calling an API in realm B for a user signed in to realm A
+
+With V1, a service could present a token from realm A directly to realm B.
+If the service starts with a user's access token intended for that service in A, it first uses Standard Token Exchange in A to obtain an assertion whose audience identifies B's authorization server.
+It then presents that assertion using JWT Authorization Grant in B and calls the API with the access token issued by B.
+See <@links.securingapps id="oauth-identity-authorization-chaining-across-domains" /> for the two-realm configuration.
+
+=== Calling your API after social login
+
+If your backend exchanged a Google access token with V1, have it submit the Google *ID token* obtained during sign-in as the JWT assertion.
+Its audience must be accepted by the configured Google identity provider.
+See <<jwt-authorization-grant.adoc#_jwt-authorization-grant-google,JWT Authorization Grant for Google Identity Provider>>.
+If a social provider supplies only an opaque access token, use browser-based link:{adminguide_link}#_identity_broker[identity brokering] to sign the user in to {project_name}.
+
+=== Applications that relied on V1 user creation or refresh tokens
+
+If V1 imported the user on the first exchange, arrange for browser-based identity brokering or provision the account and its federated identity link before the first grant request.
+JWT Authorization Grant requires an existing, enabled user linked to the provider.
+If your client relied on a V1 refresh token, it must obtain another access token with a valid assertion when the current access token expires.
+See <<token-exchange-migration.adoc#_migration-external-internal,Migrating external-internal Token Exchange V1>> for provisioning options and before-and-after token requests.
+
 </@tmpl.guide>
