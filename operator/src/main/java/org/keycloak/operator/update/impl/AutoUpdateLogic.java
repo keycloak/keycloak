@@ -90,6 +90,13 @@ public class AutoUpdateLogic extends BaseUpdateLogic {
     Optional<UpdateControl<Keycloak>> onUpdate() {
         if (hasNoInstances(ContextUtils.getCurrentStatefulSet(context).orElse(null), ContextUtils.getDesiredStatefulSet(context))) {
             // no instances to keep available, and a pending update without a check result must not block scaling to zero.
+            var existingJob = context.getSecondaryResource(Job.class);
+            if (existingJob.isPresent()) {
+                // its result is only valid for the StatefulSet it was computed against, so it must not be reused later
+                Log.debug("Deleting Update Job, as there are no instances to keep available");
+                context.getClient().resource(existingJob.get()).lockResourceVersion().delete();
+                return Optional.of(UpdateControl.noUpdate());
+            }
             decideRecreateUpdate(noInstancesReason(ContextUtils.getCurrentStatefulSet(context).orElse(null)));
             return Optional.empty();
         }
