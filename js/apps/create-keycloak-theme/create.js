@@ -166,6 +166,41 @@ async function createProject(name, type) {
     const contents = await fs.readFile(file, "utf8");
     await fs.writeFile(destPath, Mustache.render(contents, view));
   }
+
+  // The admin quickstart still imports AccountEnvironment, which the admin UI
+  // package does not export. Align the generated sources with AdminEnvironment.
+  if (type === "admin") {
+    await fixAdminEnvironmentImports(projectDir);
+  }
+}
+
+async function fixAdminEnvironmentImports(projectDir) {
+  const appTsx = join(projectDir, "src", "App.tsx");
+  if (await fs.pathExists(appTsx)) {
+    const contents = await fs.readFile(appTsx, "utf8");
+    const updated = contents.replaceAll(
+      "AccountEnvironment",
+      "AdminEnvironment",
+    );
+    if (updated !== contents) {
+      await fs.writeFile(appTsx, updated);
+    }
+  }
+
+  const environmentTs = join(projectDir, "src", "environment.ts");
+  if (await fs.pathExists(environmentTs)) {
+    const contents = await fs.readFile(environmentTs, "utf8");
+    if (contents.includes("BaseEnvironment")) {
+      await fs.writeFile(
+        environmentTs,
+        `import { AdminEnvironment } from "@keycloak/keycloak-admin-ui";
+import { getInjectedEnvironment } from "@keycloak/keycloak-ui-shared";
+
+export const environment = getInjectedEnvironment<AdminEnvironment>();
+`,
+      );
+    }
+  }
 }
 
 async function searchFile(dir, fileName) {
