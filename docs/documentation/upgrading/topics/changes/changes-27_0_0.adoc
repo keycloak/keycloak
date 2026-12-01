@@ -404,6 +404,16 @@ Applications that loaded their `keycloak.json` anonymously from the removed endp
 
 The `default` client registration provider remains deprecated and is not affected by this change.
 
+=== `kcreg` uses the OpenID Connect registration endpoint by default
+// https://github.com/keycloak/keycloak/issues/55462
+
+The Client Registration CLI (`kcreg`) now uses the OpenID Connect dynamic client registration endpoint when `-e` / `--endpoint` is omitted.
+The `-e` option accepts only `oidc` (or `openid-connect`).
+Values such as `default` and `saml2` are rejected.
+Use OIDC JSON field names (for example `client_name`, `redirect_uris`) with `kcreg`.
+Do not set `client_id` on create; the OpenID Connect registration endpoint assigns it.
+For Keycloak JSON client representations, use the Admin REST API or `kcadm`.
+
 === SAML Entity Descriptor client registration endpoint removed
 // https://github.com/keycloak/keycloak/issues/53478
 
@@ -413,7 +423,7 @@ Requests to `/realms/<realm>/clients-registrations/saml2-entity-descriptor` now 
 The following related APIs have also been removed:
 
 * The `ClientRegistration.saml()` method and the `ClientRegistration.SAMLClientRegistration` class in the Java client registration API.
-* The `saml2` endpoint type of the `kcreg` command-line tool. `kcreg create -e saml2` is no longer accepted, and `kcreg create` no longer treats an XML input document as a SAML entity descriptor. Use JSON input, or the `default` and `oidc` endpoint types.
+* The `saml2` endpoint type of the `kcreg` command-line tool. `kcreg create -e saml2` is no longer accepted, and `kcreg create` no longer treats an XML input document as a SAML entity descriptor. Use OIDC JSON input with `kcreg`, or the Admin REST API / `kcadm` for other formats.
 
 To create a client from a SAML entity descriptor, convert the descriptor with the Admin REST API (`POST /admin/realms/<realm>/client-description-converter`), then create the returned client representation (`POST /admin/realms/<realm>/clients`).
 The conversion endpoint itself is not affected by this change.
@@ -551,6 +561,15 @@ that was never a valid template, since nothing enforced the rule where it was st
 the error above instead of silently storing it. Correct the URI before re-importing: a wildcard belongs only at
 the end of the pattern or as a file-extension suffix, for example `+/api/*+` or `+/api/*.json+`, never in the
 middle of a path such as `+/api/*/info+`.
+
+=== X509 client and user authentication requires CA Subject DN to be compulsory
+// https://github.com/keycloak/keycloak/issues/50939
+
+In previous releases, the X509 client and user authenticators were updated to include the **Certificate Authority subject DN** option. This parameter identifies the trusted anchor CA for the presented certificate, preventing interference with unrelated CAs in the installation (as the trust store and mTLS store in {project_name} are shared across all realms).
+
+Previously, this option was required only in the Admin Console, while existing configurations continued to work for backward compatibility. Starting with this release, the option is strictly required at login. Any authentication attempt where the CA subject DN is missing will fail. Consequently, re-validating the certificate chain on the {project_name} side is now compulsory.
+
+If you have not yet configured the Certificate Authority subject DN in your X509 authenticators, update them with the correct CA subject name (or names, in the case of user authenticators). Additionally, ensure all required CA certificates are added to the {project_name} trust store to support successful re-validation.
 
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
@@ -970,6 +989,34 @@ The internal Infinispan classes that only supported this API have been removed a
 This includes the `AuthenticationSessionAuthNoteUpdateEvent` cluster event, the site-related fields of `WrapperClusterEvent`, and the `siteId` field of `SessionClusterEvent`.
 These classes are not part of the supported SPI.
 
+=== `UserSessionPersisterProvider` method removed and default methods made abstract
+// https://github.com/keycloak/keycloak/issues/55097
+
+The following unused method has been removed from the `UserSessionPersisterProvider` interface in the `keycloak-model-storage-private` module:
+
+* `loadUserSessionsStream(Integer firstResult, Integer maxResults, boolean offline, String lastUserSessionId)`
+
+This method was only used to load all sessions from the database in bulk, and no longer has any callers.
+The named queries `findUserSessionsOrderedById` and `findClientSessionsOrderedByIdInterval` that supported it have been removed as well.
+For read-only access to sessions in a single realm, use `readOnlyUserSessionStream(RealmModel realm, boolean offline)` instead.
+Unlike the removed method, it excludes sessions past the idle timeout and does not provide pagination or mutable session models.
+
+The following method previously had a default implementation that delegated to other methods.
+The default implementation has been removed, and the method is now abstract:
+
+* `removeUserSessions(RealmModel realm)`
+
+The following methods previously had a default implementation that threw an exception.
+The default implementations have been removed, and the methods are now abstract:
+
+* `findUserSessionsByUserId(RealmModel realm, UserModel user, boolean offline)`
+* `loadUserSessionsStreamByBrokerSessionId(RealmModel realm, String brokerSessionId, boolean offline)`
+
+The method `removeUserSessions(RealmModel realm, boolean offline)` was never called by {project_name} and has been removed from the interface.
+
+If you have a custom implementation of `UserSessionPersisterProvider` from the `keycloak-model-storage-private` module, remove the `@Override` of the removed methods, and implement the methods that are now abstract.
+Note that `removeUserSessions(RealmModel realm)` previously called `removeUserSessions(realm, true)` and `removeUserSessions(realm, false)`, so your implementation needs to remove both offline and online sessions.
+
 === Deprecated single-token refresh-token methods removed from `AuthenticatedClientSessionModel`
 // https://github.com/keycloak/keycloak/issues/55096
 
@@ -983,3 +1030,13 @@ These methods were deprecated in favor of keyed methods that support refresh tok
 
 The removed methods were default no-op implementations that returned `null` or `0` and had no production callers.
 Custom implementations of `AuthenticatedClientSessionModel` that override these methods must remove the overrides and use the keyed replacement methods instead.
+
+=== X.509 user authenticator provider option `legacy-critical-behavior` is removed
+
+The legacy startup option for X.509 user authenticators, `--spi-authenticator--auth-x509-client-username-form--legacy-critical-behavior`, has been removed in this release. This option was originally introduced because {project_name} incorrectly validated the configured purposes for key usage and extended key usage extensions in user certificates. Although that behavior was a bug, the provider option was added as a fallback to maintain backward compatibility. Starting with this release, the option is removed, and certificate key and extended key usages are always validated correctly.
+
+=== Removal of the `Allow regex pattern comparison` option in the X.509 client authenticator
+
+The previously deprecated **Allow regex pattern comparison** option has been removed from the X.509 client authenticator. When using X.509 client authentication, this option allowed you to configure a regular expression, rather than an exact Distinguished Name (DN), to match the subject DN of a presented certificate to a client. This option has been removed to ensure clients are unambiguously identified by their certificates.
+
+If you were still using a regular expression, update your configuration to use the exact subject DN instead. Otherwise, authentication will fail in this release of {project_name}.
