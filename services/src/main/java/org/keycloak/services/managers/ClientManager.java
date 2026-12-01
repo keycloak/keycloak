@@ -24,7 +24,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
@@ -90,11 +89,6 @@ public class ClientManager {
             }
         }
 
-
-        // remove default mappers if there is a template
-        if (rep.getProtocolMappers() == null && rep.getClientTemplate() != null) {
-            client.getProtocolMappersStream().collect(Collectors.toList()).forEach(client::removeProtocolMapper);
-        }
         return client;
 
     }

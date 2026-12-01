@@ -463,10 +463,7 @@
             "access.token.claim": "true"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "0b49cd8c-e03f-4499-9531-89d20d8d621a",
@@ -575,10 +572,7 @@
             "attribute.name": "Role"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "e6739ccd-4113-4c1f-a2a8-eccef1d5bba9",
@@ -687,10 +681,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "d8262b3f-02e4-409e-97fc-ee5532e0801e",
@@ -803,10 +794,7 @@
             "access.token.claim": "true"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "clientId": "migration-saml-client",
@@ -950,10 +938,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "1a156d5a-8446-42e3-ac88-aa44b228b100",
@@ -1080,10 +1065,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "e908e55c-7cfe-46de-8c86-9ed6c65c11d9",
