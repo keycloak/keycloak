@@ -97,9 +97,13 @@ public class GuideMojo extends AbstractMojo {
             for (Path guidePath : guidePaths) {
                 Guide guide = parser.parse(srcDir, guidePath);
                 if (guide != null) {
-                    String prefix = ":links_" + dirName + "_" + guide.getId();
-                    lines.add(prefix + "_name@: " + guide.getTitle());
-                    lines.add(prefix + "_url@: https://www.keycloak.org/" + dirName + "/" + guide.getId());
+                    String prefix = "links_" + dirName + "_" + guide.getId();
+                    lines.add("ifndef::" + prefix + "_name[]");
+                    lines.add(":" + prefix + "_name: " + guide.getTitle());
+                    lines.add("endif::[]");
+                    lines.add("ifndef::" + prefix + "_url[]");
+                    lines.add(":" + prefix + "_url: https://www.keycloak.org/" + dirName + "/" + guide.getId());
+                    lines.add("endif::[]");
                 }
             }
         }
