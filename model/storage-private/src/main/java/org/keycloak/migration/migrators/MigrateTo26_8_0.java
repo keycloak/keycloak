@@ -142,17 +142,6 @@ public class MigrateTo26_8_0 extends RealmMigration {
                     }
                 }
 
-                if ("ANY".equals(orgDomain)) {
-                    Set<String> existingNames = result.stream()
-                            .map(OrganizationDomainModel::getName)
-                            .collect(Collectors.toSet());
-                    for (String excluded : excludedDomains) {
-                        if (!existingNames.contains(excluded)) {
-                            result.add(new OrganizationDomainModel(excluded, false, null, false));
-                        }
-                    }
-                }
-
                 org.setDomains(result);
 
                 config.remove(MigrationUtils.ORGANIZATION_DOMAIN_ATTRIBUTE);
