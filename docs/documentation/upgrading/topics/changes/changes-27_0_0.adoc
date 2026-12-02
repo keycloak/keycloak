@@ -922,6 +922,15 @@ A deleted client is registered again from its client metadata document on its ne
 
 A new index over the table `USER_ATTRIBUTE` has been added to increase the performance for lowercase search queries.
 
+=== Cleaning up unused large objects on PostgreSQL for multi-cluster deployments
+// https://github.com/keycloak/keycloak/issues/55605
+
+When you have run a multi-cluster v2 deployment with PostgreSQL on a previous version, the database can contain unused large objects.
+These objects are not removed automatically, and they only occupy disk space.
+
+If you want to reclaim this space, run https://www.postgresql.org/docs/current/vacuumlo.html[`vacuumlo`] against the {project_name} database after the upgrade.
+Run it only if {project_name} is the only application that uses this database, as `vacuumlo` removes all large objects that are not referenced by the database tables.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 
