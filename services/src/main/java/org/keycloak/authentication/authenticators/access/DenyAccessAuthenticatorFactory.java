@@ -54,7 +54,7 @@ public class DenyAccessAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public String getReferenceCategory() {
-        return null;
+        return PROVIDER_ID;
     }
 
     @Override
