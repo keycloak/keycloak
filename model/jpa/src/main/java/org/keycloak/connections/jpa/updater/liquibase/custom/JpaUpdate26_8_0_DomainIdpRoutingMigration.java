@@ -23,7 +23,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 import liquibase.exception.CustomChangeException;
 import liquibase.statement.core.DeleteStatement;
@@ -169,7 +168,6 @@ public class JpaUpdate26_8_0_DomainIdpRoutingMigration extends CustomKeycloakTas
         String orgDomainTable = database.correctObjectName("ORG_DOMAIN", Table.class);
         String idpInternalId = link.idpInternalId();
         String orgId = link.organizationId();
-        Set<String> existingDomainNames = new HashSet<>();
 
         // Get all domains for this org (ORG_ID is directly on ORG_DOMAIN).
         // Do not filter on ORG_DOMAIN.IDP_ID: that column is added by an earlier changeset of the same
@@ -184,7 +182,6 @@ public class JpaUpdate26_8_0_DomainIdpRoutingMigration extends CustomKeycloakTas
                 while (domRs.next()) {
                     String domainId = domRs.getString(1);
                     String domainName = domRs.getString(2);
-                    existingDomainNames.add(domainName);
                     if (!excludedDomains.contains(domainName)) {
                         statements.add(new UpdateStatement(null, null, orgDomainTable)
                                 .addNewColumnValue("IDP_ID", idpInternalId)
@@ -194,20 +191,6 @@ public class JpaUpdate26_8_0_DomainIdpRoutingMigration extends CustomKeycloakTas
                     }
                 }
             }
-        }
-
-        // Create unrouted ORG_DOMAIN rows for excluded patterns not already present
-        for (String excludedPattern : excludedDomains) {
-            if (existingDomainNames.contains(excludedPattern)) {
-                continue;
-            }
-            statements.add(new InsertStatement(null, null, orgDomainTable)
-                    .addColumnValue("ID", UUID.randomUUID().toString())
-                    .addColumnValue("NAME", excludedPattern)
-                    .addColumnValue("VERIFIED", false)
-                    .addColumnValue("REALM_ID", link.realmId())
-                    .addColumnValue("ORG_ID", orgId)
-                    .addColumnValue("AUTO_REDIRECT", false));
         }
     }
 
