@@ -802,12 +802,6 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- twitter api -->
-        <dependency>
-            <groupId>org.twitter4j</groupId>
-            <artifactId>twitter4j-core</artifactId>
-        </dependency>
-
         <!-- dbus-java for SSSD -->
         <dependency>
             <groupId>com.github.hypfvieh</groupId>

@@ -56,11 +56,6 @@
             <groupId>org.keycloak</groupId>
             <artifactId>keycloak-model-infinispan</artifactId>
         </dependency>
-        <!-- identity providers -->
-        <dependency>
-            <groupId>org.twitter4j</groupId>
-            <artifactId>twitter4j-core</artifactId>
-        </dependency>
         <!-- ldap federation api -->
         <dependency>
             <groupId>org.keycloak</groupId>

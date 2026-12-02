@@ -8,7 +8,7 @@
 * OAuth 2.0 support.
 * SAML support.
 * Identity Brokering - Authenticate with external OpenID Connect or SAML Identity Providers.
-* Social Login - Enable login with Google, GitHub, Facebook, Twitter, and other social networks.
+* Social Login - Enable login with Google, GitHub, Facebook, X, and other social networks.
 * User Federation - Sync users from LDAP and Active Directory servers.
 * Kerberos bridge - Automatically authenticate users that are logged-in to a Kerberos server.
 * Admin Console for central management of users, roles, role mappings, clients and configuration.

@@ -1181,7 +1181,7 @@ new access token.
 
 These types of changes required a configured identity provider in the Admin Console.
 
-NOTE:  SAML identity providers are not supported at this time.  Twitter tokens cannot be exchanged either.
+NOTE:  SAML identity providers are not supported at this time.
 
 NOTE: A combination of <<_standard-token-exchange,Standard Token Exchange V2>> and <@links.securingapps id="jwt-authorization-grant" /> is recommended instead of the legacy external to internal Token Exchange. See <@links.securingapps id="oauth-identity-authorization-chaining-across-domains" /> for more information about how those two supported features can be used to substitute the legacy Token Exchange.
 

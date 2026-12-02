@@ -252,10 +252,9 @@ public class ExportImportUtil {
         // Test social linking
         UserResource socialUser = realmRsc.users().get(findByUsername(realmRsc, "mySocialUser").getId());
         List<FederatedIdentityRepresentation> socialLinks = socialUser.getFederatedIdentity();
-        Assertions.assertEquals(3, socialLinks.size());
+        Assertions.assertEquals(2, socialLinks.size());
         boolean facebookFound = false;
         boolean googleFound = false;
-        boolean twitterFound = false;
         FederatedIdentityRepresentation facebookIdentityRep = null;
         for (FederatedIdentityRepresentation federatedIdentityRep : socialLinks) {
             if ("facebook1".equals(federatedIdentityRep.getIdentityProvider())) {
@@ -267,13 +266,9 @@ public class ExportImportUtil {
                 googleFound = true;
                 Assertions.assertEquals("google1", federatedIdentityRep.getUserId());
                 Assertions.assertEquals("mySocialUser@gmail.com", federatedIdentityRep.getUserName());
-            } else if ("twitter1".equals(federatedIdentityRep.getIdentityProvider())) {
-                twitterFound = true;
-                Assertions.assertEquals("twitter1", federatedIdentityRep.getUserId());
-                Assertions.assertEquals("twuser1", federatedIdentityRep.getUserName());
             }
         }
-        Assertions.assertTrue(facebookFound && twitterFound && googleFound);
+        Assertions.assertTrue(facebookFound && googleFound);
 
         // make sure the username format is the same when importing
         UserResource socialUserLowercase = realmRsc.users().get(findByUsername(realmRsc, "lowercasesocialuser").getId());
@@ -291,9 +286,9 @@ public class ExportImportUtil {
 
         // Test remove/add social link
         socialUser.removeFederatedIdentity("facebook1");
-        Assertions.assertEquals(2, socialUser.getFederatedIdentity().size());
+        Assertions.assertEquals(1, socialUser.getFederatedIdentity().size());
         socialUser.addFederatedIdentity("facebook1", facebookIdentityRep);
-        Assertions.assertEquals(3, socialUser.getFederatedIdentity().size());
+        Assertions.assertEquals(2, socialUser.getFederatedIdentity().size());
 
         // Test smtp config
         Map<String, String> smtpConfig = realm.getSmtpServer();
@@ -304,7 +299,7 @@ public class ExportImportUtil {
 
         // Test identity providers
         List<IdentityProviderRepresentation> identityProviders = realmRsc.identityProviders().findAll();
-        Assertions.assertEquals(4, identityProviders.size());
+        Assertions.assertEquals(3, identityProviders.size());
         IdentityProviderRepresentation google = null;
         for (IdentityProviderRepresentation idpRep : identityProviders) {
             if (idpRep.getAlias().equals("google1")) google = idpRep;
