@@ -38,11 +38,6 @@ import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
-import org.keycloak.protocol.oidc.mappers.HardcodedRole;
-import org.keycloak.protocol.oidc.mappers.UserAttributeMapper;
-import org.keycloak.protocol.oidc.mappers.UserPropertyMapper;
-import org.keycloak.protocol.saml.mappers.UserAttributeStatementMapper;
-import org.keycloak.protocol.saml.mappers.UserPropertyAttributeStatementMapper;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ClientScopeRepresentation;
 import org.keycloak.representations.idm.ComponentRepresentation;
@@ -57,7 +52,7 @@ import org.keycloak.services.clientregistration.policy.RegistrationAuth;
 import org.keycloak.services.clientregistration.policy.impl.ClientDisabledClientRegistrationPolicyFactory;
 import org.keycloak.services.clientregistration.policy.impl.ClientScopesClientRegistrationPolicyFactory;
 import org.keycloak.services.clientregistration.policy.impl.MaxClientsClientRegistrationPolicyFactory;
-import org.keycloak.services.clientregistration.policy.impl.ProtocolMappersClientRegistrationPolicyFactory;
+import org.keycloak.services.clientregistration.policy.impl.ScopeClientRegistrationPolicyFactory;
 import org.keycloak.services.clientregistration.policy.impl.TrustedHostClientRegistrationPolicyFactory;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.util.ApiUtil;
@@ -472,15 +467,15 @@ public class ClientRegistrationPoliciesTest extends AbstractClientRegistrationTe
             return rep;
         }));
 
-        // test that ProtocolMappersClientRegistrationPolicy provider contains available protocol mappers
-        ComponentTypeRepresentation protMappersRep = providersMap.get(ProtocolMappersClientRegistrationPolicyFactory.PROVIDER_ID);
-        List<String> availableMappers = getProviderConfigProperty(protMappersRep, ProtocolMappersClientRegistrationPolicyFactory.ALLOWED_PROTOCOL_MAPPER_TYPES);
-
-        List<String> someExpectedMappers = Arrays.asList(UserAttributeStatementMapper.PROVIDER_ID,
-                UserAttributeMapper.PROVIDER_ID,
-                UserPropertyAttributeStatementMapper.PROVIDER_ID,
-                UserPropertyMapper.PROVIDER_ID, HardcodedRole.PROVIDER_ID);
-        Assertions.assertTrue(availableMappers.containsAll(someExpectedMappers));
+        // test that the retired policies are not available and the full scope policy is retained
+        Assertions.assertFalse(providersMap.containsKey("default-roles"));
+        Assertions.assertFalse(providersMap.containsKey("allowed-protocol-mappers"));
+        Assertions.assertTrue(providersMap.containsKey(ScopeClientRegistrationPolicyFactory.PROVIDER_ID));
+        for (String authType : List.of(getPolicyAnon(), getPolicyAuth())) {
+            Assertions.assertNull(findPolicyByProviderAndAuth("default-roles", authType));
+            Assertions.assertNull(findPolicyByProviderAndAuth("allowed-protocol-mappers", authType));
+            Assertions.assertNotNull(findPolicyByProviderAndAuth(ScopeClientRegistrationPolicyFactory.PROVIDER_ID, authType));
+        }
 
         // test that clientScope provider contains just the default client scopes
         ComponentTypeRepresentation clientScopeRep = providersMap.get(ClientScopesClientRegistrationPolicyFactory.PROVIDER_ID);

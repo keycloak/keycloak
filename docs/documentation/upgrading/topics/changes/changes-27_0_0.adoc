@@ -49,23 +49,15 @@ When a redirect URI is rejected, {project_name} displays an error page instead o
 Review affected client configurations and use literal loopback addresses where appropriate, or ensure that legitimate hostnames satisfy the configured scheme and permitted-domain rules.
 Existing registrations are not automatically rewritten or removed.
 
-=== Client registration policies restrict default roles and full scope (CVE-2026-109081)
+=== Client registration policies restrict full scope (CVE-2026-109081)
 // https://github.com/keycloak/keycloak/issues/54702
 
 The built-in OpenID Connect Dynamic Client Registration endpoint does not accept `defaultRoles` or `fullScopeAllowed`.
 Use the Admin REST API to update the realm's default-role composite or to set `fullScopeAllowed` on a client.
-Keep the client registration policies in place when making these changes through the Admin REST API.
 
-The policies still apply to custom registration providers that expose these fields:
-
-* A *Default Roles Disabled* client registration policy is added to both the anonymous and authenticated client registration policies (including during migration of existing realms).
-While this policy is present, create or update requests that would add, change, or remove roles in the realm `default-roles-<realm>` composite through `defaultRoles` are rejected with HTTP `403 Forbidden`.
-* The existing *Full Scope Disabled* policy (`scope`) is also added to the authenticated client registration policies (it was already present for anonymous registration).
-The policy disables full scope on newly registered clients, including those registered through the built-in endpoint.
-For custom providers that expose `fullScopeAllowed`, updates that try to enable it are rejected with HTTP `403 Forbidden`.
-
-This migration installs a new client registration policy provider that earlier nodes do not know.
-A rolling upgrade is therefore not supported for this change; shut down the cluster and upgrade all nodes together (or use a recreate update) so that older nodes never process Dynamic Client Registration requests against the new policy components.
+The existing *Full Scope Disabled* policy (`scope`) is also added to the authenticated client registration policies (it was already present for anonymous registration), including during migration of existing realms.
+The policy runs during dynamic client registration and disables full scope on newly registered clients.
+It does not apply to the Admin REST API: a caller with client-management permission can still change `fullScopeAllowed` on a client.
 
 === PAR metadata omitted when PAR is disabled
 
@@ -464,8 +456,16 @@ The outer `ClientRegistration` methods `create(ClientRepresentation)`, `get(Stri
 Use `reg.oidc()` with `OIDCClientRepresentation` for OIDC registration, or the Admin REST API for {project_name} Client Representations.
 The Admin REST API requires an administrator access token with appropriate client-management permissions and does not accept initial access tokens or registration access tokens.
 
-Client registration policies that still apply to OIDC remain available, including protocol-mapper filtering after client creation.
-The default-roles policy is retained for existing realm components and custom registration providers; OIDC metadata does not expose `defaultRoles`.
+=== Client registration policies not applicable to OpenID Connect removed
+// https://github.com/keycloak/keycloak/issues/55463
+
+The *Default Roles Disabled* (`default-roles`) and *Allowed Protocol Mapper Types* (`allowed-protocol-mappers`) client registration policies have been removed.
+The OpenID Connect registration endpoint is the only built-in client registration provider.
+It does not accept `defaultRoles` or client protocol mappers, so these policies no longer have any effect.
+Existing policy components of these types are deleted from the anonymous and authenticated client registration policies when the realm is migrated, and they are skipped when a realm is imported from a JSON file.
+No action is required.
+
+The *Full Scope Disabled* policy and the other client registration policies are not affected.
 
 === Kerberos password authentication accepts only allowed realms
 // https://github.com/keycloak/keycloak/issues/54271
