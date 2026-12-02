@@ -79,3 +79,12 @@ if ! grep -q '.Values.operator.affinity' "${DEPLOYMENT_TEMPLATE}"; then
   mv "${DEPLOYMENT_TEMPLATE}.tmp" "${DEPLOYMENT_TEMPLATE}"
   echo "post-process-helm-chart: added affinity, nodeSelector and tolerations to the Deployment template"
 fi
+
+if ! grep -q '^  affinity:' "${VALUES_FILE}"; then
+  awk '
+    { print }
+    /^operator:/ { print "  affinity: {}"; print "  nodeSelector: {}"; print "  tolerations: []" }
+  ' "${VALUES_FILE}" > "${VALUES_FILE}.tmp"
+  mv "${VALUES_FILE}.tmp" "${VALUES_FILE}"
+  echo "post-process-helm-chart: added affinity, nodeSelector and tolerations defaults to values.yaml"
+fi
