@@ -1658,3 +1658,8 @@ A leftover server-wide `--spi-login-protocol--openid-connect--allow-token-intros
 After upgrading, a client that relied on one of these options to introspect an access token outside its audience gets an inactive (`"active": false`) response instead, and a client that relied on the UserInfo option receives an HTTP 401 response for a lightweight access token.
 To introspect an access token, add the introspecting client to the token's audience, for example with an _Audience_ protocol mapper or the _Audience Resolve_ protocol mapper.
 To call UserInfo with a lightweight access token, exchange it for a full access token with link:{securing_apps_token_exchange_link}[Token Exchange], or call the token introspection endpoint instead.
+
+=== PostgreSQL 14 (end of life)
+
+PostgreSQL 14 reached end of life in November 2026 and is no longer supported.
+Upgrade your database to PostgreSQL 15 or later.
