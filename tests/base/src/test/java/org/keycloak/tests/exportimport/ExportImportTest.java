@@ -67,6 +67,7 @@ import org.keycloak.testframework.remote.providers.runonserver.FetchOnServer;
 import org.keycloak.testframework.remote.providers.runonserver.FetchOnServerWrapper;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
+import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.tests.utils.Assert;
 import org.keycloak.tests.utils.JsonTestUtils;
 import org.keycloak.testsuite.util.runonserver.ExportImportHelper;
@@ -237,6 +238,28 @@ public class ExportImportTest {
         RealmResource testRealmRealm = adminClient.realm(REALM_NAME);
 
         ExportImportUtil.assertDataImportedInRealm(adminClient, runOnServerMaster, testRealmRealm.toRepresentation());
+    }
+
+    @Test
+    @DatabaseTest
+    public void testImportDropsRetiredClientRegistrationPolicies() {
+        for (String realmName : List.of("import-retired-policies-unversioned", "import-retired-policies-versioned")) {
+            importRealmFromFile(realmName + ".json");
+            Assertions.assertTrue(isRealmPresent(realmName), "Imported realm hasn't been found!");
+            try {
+                List<ComponentRepresentation> policies = adminClient.realm(realmName).components()
+                        .query(adminClient.realm(realmName).toRepresentation().getId(),
+                                "org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy");
+                Assertions.assertTrue(policies.stream().noneMatch(p -> "default-roles".equals(p.getProviderId())
+                        || "allowed-protocol-mappers".equals(p.getProviderId())), "Retired policies must not be imported");
+                ComponentRepresentation maxClients = policies.stream()
+                        .filter(p -> "max-clients".equals(p.getProviderId()))
+                        .findFirst().orElseThrow();
+                Assertions.assertEquals("42", maxClients.getConfig().getFirst("max-clients"));
+            } finally {
+                removeRealm(realmName);
+            }
+        }
     }
 
     @Test
