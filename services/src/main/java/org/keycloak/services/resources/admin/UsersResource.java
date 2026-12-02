@@ -16,6 +16,9 @@
  */
 package org.keycloak.services.resources.admin;
 
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -68,6 +71,7 @@ import org.keycloak.services.resources.KeycloakOpenAPI;
 import org.keycloak.services.resources.admin.fgap.AdminPermissionEvaluator;
 import org.keycloak.services.resources.admin.fgap.UserPermissionEvaluator;
 import org.keycloak.services.util.DateUtil;
+import org.keycloak.userprofile.LoginActivityAttributeRegistrar;
 import org.keycloak.userprofile.UserProfile;
 import org.keycloak.userprofile.UserProfileProvider;
 import org.keycloak.utils.GroupUtils;
@@ -299,7 +303,9 @@ public class UsersResource {
             @Parameter(description = "Boolean which defines whether the params \"last\", \"first\", \"email\" and \"username\" must match exactly") @QueryParam("exact") Boolean exact,
             @Parameter(description = "A query to search for custom attributes, in the format 'key1:value2 key2:value2'") @QueryParam("q") String searchQuery,
             @Parameter(description = "Only return users created after (inclusive) the given date, in ISO-8601 format (yyyy-MM-dd) or epoch milliseconds") @QueryParam("createdAfter") String createdAfter,
-            @Parameter(description = "Only return users created before (inclusive) the given date, in ISO-8601 format (yyyy-MM-dd) or epoch milliseconds") @QueryParam("createdBefore") String createdBefore) {
+            @Parameter(description = "Only return users created before (inclusive) the given date, in ISO-8601 format (yyyy-MM-dd) or epoch milliseconds") @QueryParam("createdBefore") String createdBefore,
+            @Parameter(description = "Only return users who last successfully authenticated after (inclusive) the given date, in ISO-8601 format (yyyy-MM-dd) or epoch milliseconds") @QueryParam("lastSuccessfulAuthenticationAfter") String lastSuccessfulAuthenticationAfter,
+            @Parameter(description = "Only return users who last successfully authenticated before (inclusive) the given date, in ISO-8601 format (yyyy-MM-dd) or epoch milliseconds") @QueryParam("lastSuccessfulAuthenticationBefore") String lastSuccessfulAuthenticationBefore) {
         UserPermissionEvaluator userPermissionEvaluator = auth.users();
 
         userPermissionEvaluator.requireQuery();
@@ -331,13 +337,15 @@ public class UsersResource {
                     attributes.put(UserModel.EMAIL_VERIFIED, emailVerified.toString());
                 }
                 addCreatedTimestampConditions(attributes, createdAfter, createdBefore);
+                addLastSuccessfulAuthenticationConditions(attributes, lastSuccessfulAuthenticationAfter, lastSuccessfulAuthenticationBefore);
 
                 return searchForUser(attributes, realm, userPermissionEvaluator, briefRepresentation, firstResult,
                         maxResults, false);
             }
         } else if (last != null || first != null || email != null || username != null || emailVerified != null
                 || idpAlias != null || idpUserId != null || enabled != null || exact != null || !searchAttributes.isEmpty()
-                || createdAfter != null || createdBefore != null) {
+                || createdAfter != null || createdBefore != null
+                || lastSuccessfulAuthenticationAfter != null || lastSuccessfulAuthenticationBefore != null) {
                     Map<String, String> attributes = new HashMap<>();
                     if (last != null) {
                         attributes.put(UserModel.LAST_NAME, last);
@@ -367,6 +375,7 @@ public class UsersResource {
                         attributes.put(UserModel.EXACT, exact.toString());
                     }
                     addCreatedTimestampConditions(attributes, createdAfter, createdBefore);
+                    addLastSuccessfulAuthenticationConditions(attributes, lastSuccessfulAuthenticationAfter, lastSuccessfulAuthenticationBefore);
 
                     attributes.putAll(searchAttributes);
 
@@ -436,7 +445,9 @@ public class UsersResource {
             @Parameter(description = "Boolean which defines whether the params \"last\", \"first\", \"email\" and \"username\" must match exactly") @QueryParam("exact") Boolean exact,
             @Parameter(description = "A query to search for custom attributes, in the format 'key1:value2 key2:value2'") @QueryParam("q") String searchQuery,
             @Parameter(description = "Only return users created after (inclusive) the given date, in ISO-8601 format (yyyy-MM-dd) or epoch milliseconds") @QueryParam("createdAfter") String createdAfter,
-            @Parameter(description = "Only return users created before (inclusive) the given date, in ISO-8601 format (yyyy-MM-dd) or epoch milliseconds") @QueryParam("createdBefore") String createdBefore) {
+            @Parameter(description = "Only return users created before (inclusive) the given date, in ISO-8601 format (yyyy-MM-dd) or epoch milliseconds") @QueryParam("createdBefore") String createdBefore,
+            @Parameter(description = "Only return users who last successfully authenticated after (inclusive) the given date, in ISO-8601 format (yyyy-MM-dd) or epoch milliseconds") @QueryParam("lastSuccessfulAuthenticationAfter") String lastSuccessfulAuthenticationAfter,
+            @Parameter(description = "Only return users who last successfully authenticated before (inclusive) the given date, in ISO-8601 format (yyyy-MM-dd) or epoch milliseconds") @QueryParam("lastSuccessfulAuthenticationBefore") String lastSuccessfulAuthenticationBefore) {
         UserPermissionEvaluator userPermissionEvaluator = auth.users();
         userPermissionEvaluator.requireQuery();
 
@@ -463,6 +474,7 @@ public class UsersResource {
                 parameters.put(UserModel.EMAIL_VERIFIED, emailVerified.toString());
             }
             addCreatedTimestampConditions(parameters, createdAfter, createdBefore);
+            addLastSuccessfulAuthenticationConditions(parameters, lastSuccessfulAuthenticationAfter, lastSuccessfulAuthenticationBefore);
             // search /users equivalent to this doesn't include service-accounts so counting shouldn't as well
             parameters.put(UserModel.INCLUDE_SERVICE_ACCOUNT, "false");
             if (userPermissionEvaluator.canView()) {
@@ -476,7 +488,8 @@ public class UsersResource {
             }
         } else if (last != null || first != null || email != null || username != null || emailVerified != null
                 || idpAlias != null || idpUserId != null || enabled != null || exact != null || !searchAttributes.isEmpty()
-                || createdAfter != null || createdBefore != null) {
+                || createdAfter != null || createdBefore != null
+                || lastSuccessfulAuthenticationAfter != null || lastSuccessfulAuthenticationBefore != null) {
             Map<String, String> parameters = new HashMap<>();
             if (last != null) {
                 parameters.put(UserModel.LAST_NAME, last);
@@ -506,6 +519,7 @@ public class UsersResource {
                 parameters.put(UserModel.EXACT, exact.toString());
             }
             addCreatedTimestampConditions(parameters, createdAfter, createdBefore);
+            addLastSuccessfulAuthenticationConditions(parameters, lastSuccessfulAuthenticationAfter, lastSuccessfulAuthenticationBefore);
             parameters.putAll(searchAttributes);
             // search /users equivalent to this does include service-accounts so we should be explicit
             parameters.put(UserModel.INCLUDE_SERVICE_ACCOUNT, "true");
@@ -545,6 +559,97 @@ public class UsersResource {
         return new UserProfileResource(session, auth, adminEvent);
     }
 
+    /**
+     * Idempotent migration helper for deployments previously using the community keycloak-auditor
+     * SPI plugin. For every user in the given page with a non-null {@code aud_usr_last-login}
+     * attribute (an ISO-8601 {@link OffsetDateTime} string, as written by that plugin) and no
+     * {@code lastSuccessfulAuthentication} value yet, parses that attribute and populates the
+     * native field. Never overwrites an already-set value, so it's safe to run again after native
+     * tracking has started. Does not remove the legacy attribute.
+     * <p>
+     * Processes one bounded page at a time (default {@value Constants#DEFAULT_MAX_RESULTS} users)
+     * rather than the whole realm, so it doesn't materialize every user into memory or hold a single
+     * transaction open for the entire realm on large deployments. Callers migrating a large realm
+     * should repeatedly call this with {@code first} advanced to the returned {@code nextFirstResult}
+     * until it comes back {@code -1}.
+     */
+    @Path("migrate-last-login")
+    @POST
+    @NoCache
+    @Produces(MediaType.APPLICATION_JSON)
+    @APIResponses(value = {
+        @APIResponse(responseCode = "200", description = "OK"),
+        @APIResponse(responseCode = "400", description = "Bad Request"),
+        @APIResponse(responseCode = "403", description = "Forbidden")
+    })
+    @Tag(name = KeycloakOpenAPI.Admin.Tags.USERS)
+    @Operation(summary = "Backfill lastSuccessfulAuthentication from the keycloak-auditor plugin's aud_usr_last-login attribute",
+               description = "Idempotent, paginated migration helper for deployments previously using the community keycloak-auditor SPI plugin. " +
+                       "Call repeatedly with 'first' set to the previous response's 'nextFirstResult' until that comes back -1.")
+    public LastSuccessfulAuthenticationMigrationResult migrateLastLoginAttribute(
+            @Parameter(description = "Pagination offset") @QueryParam("first") Integer firstResult,
+            @Parameter(description = "Maximum users to migrate in this call (defaults to " + Constants.DEFAULT_MAX_RESULTS + ")") @QueryParam("max") Integer maxResults) {
+        auth.users().requireManage();
+
+        if (!Profile.isFeatureEnabled(Profile.Feature.USER_LAST_SUCCESSFUL_AUTHENTICATION)) {
+            throw new BadRequestException("The 'user-last-successful-authentication' feature is not enabled");
+        }
+
+        int first = firstResult != null ? firstResult : 0;
+        int max = maxResults != null ? maxResults : Constants.DEFAULT_MAX_RESULTS;
+
+        if (first < 0) {
+            throw new BadRequestException("'first' must not be negative");
+        }
+        if (max <= 0) {
+            // max <= 0 is treated by the underlying query as "unlimited" (negative) or as a non-advancing
+            // continuation (zero), either of which breaks the endpoint's bounded-page guarantee.
+            throw new BadRequestException("'max' must be a positive number");
+        }
+
+        Map<String, String> searchParams = Map.of(UserModel.INCLUDE_SERVICE_ACCOUNT, "true");
+
+        List<UserModel> page;
+        try (Stream<UserModel> users = session.users().searchForUserStream(realm, searchParams, first, max)) {
+            page = users.toList();
+        }
+
+        int migrated = 0;
+        int skipped = 0;
+
+        for (UserModel user : page) {
+            if (user.getLastSuccessfulAuthentication() != null) {
+                continue;
+            }
+            String legacyValue = user.getFirstAttribute(LoginActivityAttributeRegistrar.LEGACY_GLOBAL_LAST_LOGIN_ATTRIBUTE);
+            if (legacyValue == null || legacyValue.isBlank()) {
+                continue;
+            }
+            try {
+                long millis = OffsetDateTime.parse(legacyValue, DateTimeFormatter.ISO_DATE_TIME).toInstant().toEpochMilli();
+                user.setLastSuccessfulAuthentication(millis);
+                migrated++;
+            } catch (DateTimeParseException e) {
+                logger.warnf("Could not parse legacy '%s' attribute value '%s' for user '%s': %s",
+                        LoginActivityAttributeRegistrar.LEGACY_GLOBAL_LAST_LOGIN_ATTRIBUTE, legacyValue, user.getId(), e.getMessage());
+                skipped++;
+            }
+        }
+
+        // Based on whether the underlying page came back full, not on a separate total-user count:
+        // getUsersCount() only counts locally-stored users, while searchForUserStream() above also
+        // enumerates query-only providers like non-imported LDAP - on a realm backed by one of those,
+        // the count would undershoot the real population and end the migration after its first page.
+        // This also sidesteps that count drifting mid-migration as LDAP users get imported into local
+        // storage along the way.
+        int nextFirstResult = page.size() == max ? first + max : -1;
+
+        return new LastSuccessfulAuthenticationMigrationResult(migrated, skipped, nextFirstResult);
+    }
+
+    public record LastSuccessfulAuthenticationMigrationResult(int migratedUsers, int skippedUsers, int nextFirstResult) {
+    }
+
     private static void addCreatedTimestampConditions(Map<String, String> attributes, String createdAfter, String createdBefore) {
         if (createdAfter != null) {
             try {
@@ -562,6 +667,23 @@ public class UsersResource {
         }
     }
 
+    private static void addLastSuccessfulAuthenticationConditions(Map<String, String> attributes, String lastSuccessfulAuthenticationAfter, String lastSuccessfulAuthenticationBefore) {
+        if (lastSuccessfulAuthenticationAfter != null) {
+            try {
+                attributes.put(UserModel.LAST_SUCCESSFUL_AUTHENTICATION_AFTER, String.valueOf(DateUtil.toStartOfDay(lastSuccessfulAuthenticationAfter)));
+            } catch (Throwable t) {
+                throw new BadRequestException("Invalid value for 'lastSuccessfulAuthenticationAfter', expected format is yyyy-MM-dd or an Epoch timestamp");
+            }
+        }
+        if (lastSuccessfulAuthenticationBefore != null) {
+            try {
+                attributes.put(UserModel.LAST_SUCCESSFUL_AUTHENTICATION_BEFORE, String.valueOf(DateUtil.toEndOfDay(lastSuccessfulAuthenticationBefore)));
+            } catch (Throwable t) {
+                throw new BadRequestException("Invalid value for 'lastSuccessfulAuthenticationBefore', expected format is yyyy-MM-dd or an Epoch timestamp");
+            }
+        }
+    }
+
     private Stream<UserRepresentation> searchForUser(Map<String, String> attributes, RealmModel realm, UserPermissionEvaluator usersEvaluator, Boolean briefRepresentation, Integer firstResult, Integer maxResults, Boolean includeServiceAccounts) {
         attributes.put(UserModel.INCLUDE_SERVICE_ACCOUNT, includeServiceAccounts.toString());
 
@@ -572,7 +694,39 @@ public class UsersResource {
             }
         }
 
-        return session.runAsReadOnly(() -> toRepresentation(realm, usersEvaluator, briefRepresentation, session.users().searchForUserStream(realm, attributes, firstResult, maxResults)));
+        return session.runAsReadOnly(() -> {
+            Stream<UserModel> userModels = session.users().searchForUserStream(realm, attributes, firstResult, maxResults);
+            userModels = filterByLastSuccessfulAuthenticationBounds(userModels, attributes);
+            return toRepresentation(realm, usersEvaluator, briefRepresentation, userModels);
+        });
+    }
+
+    /**
+     * {@code LAST_SUCCESSFUL_AUTHENTICATION_AFTER}/{@code _BEFORE} are only evaluated by the JPA provider.
+     * When a search also queries other providers (e.g. LDAP, via the free-text {@code SEARCH} parameter),
+     * those providers' own search branch can silently ignore the bound and return users regardless of it.
+     * {@link UserModel#getLastSuccessfulAuthentication()} itself is provider-agnostic, so re-checking the
+     * bound here catches anything a provider let through unfiltered - at the cost of a correctly-bounded
+     * page coming back smaller than requested if a provider contributed non-matching results to it.
+     */
+    private static Stream<UserModel> filterByLastSuccessfulAuthenticationBounds(Stream<UserModel> userModels, Map<String, String> attributes) {
+        String afterStr = attributes.get(UserModel.LAST_SUCCESSFUL_AUTHENTICATION_AFTER);
+        String beforeStr = attributes.get(UserModel.LAST_SUCCESSFUL_AUTHENTICATION_BEFORE);
+        if (afterStr == null && beforeStr == null) {
+            return userModels;
+        }
+
+        Long after = afterStr == null ? null : Long.valueOf(afterStr);
+        Long before = beforeStr == null ? null : Long.valueOf(beforeStr);
+
+        return userModels.filter(user -> {
+            Long lastSuccessfulAuthentication = user.getLastSuccessfulAuthentication();
+            if (lastSuccessfulAuthentication == null) {
+                return false;
+            }
+            return (after == null || lastSuccessfulAuthentication >= after)
+                    && (before == null || lastSuccessfulAuthentication <= before);
+        });
     }
 
     private Stream<UserRepresentation> toRepresentation(RealmModel realm, UserPermissionEvaluator usersEvaluator, Boolean briefRepresentation, Stream<UserModel> userModels) {
