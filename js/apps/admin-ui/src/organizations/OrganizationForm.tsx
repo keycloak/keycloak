@@ -35,6 +35,20 @@ export const convertToOrg = (
   };
 };
 
+// Mirrors OrganizationsValidation on the server: an alias cannot contain ASCII
+// spaces, control characters or backslashes, and "*" alone is reserved.
+const ALIAS_INVALID_CHARS = /[\p{Cc} \\]/u;
+const RESERVED_ALIAS = "*";
+
+export const toAlias = (name: string): string =>
+  name
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/[\p{Cc}\\]/gu, "");
+
+export const isValidAlias = (alias: string): boolean =>
+  alias !== RESERVED_ALIAS && !ALIAS_INVALID_CHARS.test(alias);
+
 type OrganizationFormProps = {
   readOnly?: boolean;
   showDomains?: boolean;
@@ -53,7 +67,7 @@ export const OrganizationForm = ({
 
   useEffect(() => {
     if (!readOnly) {
-      setValue("alias", name);
+      setValue("alias", typeof name === "string" ? toAlias(name) : name);
     }
   }, [name, readOnly]);
 
@@ -69,6 +83,16 @@ export const OrganizationForm = ({
         name="alias"
         labelIcon={t("organizationAliasHelp")}
         isDisabled={readOnly}
+        rules={
+          readOnly
+            ? undefined
+            : {
+                validate: (value: string | undefined) =>
+                  !value ||
+                  isValidAlias(value) ||
+                  t("organizationAliasInvalid"),
+              }
+        }
       />
       {showDomains && (
         <FormGroup
