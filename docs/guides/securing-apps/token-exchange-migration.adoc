@@ -469,7 +469,7 @@ Standard Token Exchange V2 exchanges tokens within the same realm and does not r
 [cols="1,2,2", options="header"]
 |===
 |Aspect |V1 internal-external exchange (before {project_name} 27) |Identity Brokering API V2
-|Endpoint |`+POST /realms/{realm}/protocol/openid-connect/token+` |`+POST /realms/{realm}/broker/{provider_alias}/token+`
+|Endpoint |`+POST /realms/{+realm+}/protocol/openid-connect/token+` |`+POST /realms/{+realm+}/broker/{+provider_alias+}/token+`
 |Internal access token |`subject_token` parameter |`token` parameter
 |Identity provider selection |`requested_issuer` parameter |Provider alias in the URL
 |Grant parameters |Token exchange `grant_type` and optional token type parameters |No `grant_type`, `subject_token_type`, or `requested_token_type`
