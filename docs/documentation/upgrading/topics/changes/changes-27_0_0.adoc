@@ -1097,3 +1097,10 @@ The legacy startup option for X.509 user authenticators, `--spi-authenticator--a
 The previously deprecated **Allow regex pattern comparison** option has been removed from the X.509 client authenticator. When using X.509 client authentication, this option allowed you to configure a regular expression, rather than an exact Distinguished Name (DN), to match the subject DN of a presented certificate to a client. This option has been removed to ensure clients are unambiguously identified by their certificates.
 
 If you were still using a regular expression, update your configuration to use the exact subject DN instead. Otherwise, authentication will fail in this release of {project_name}.
+
+=== Twitter Identity Broker removed
+
+The Twitter Identity Broker and the `twitter-broker` feature have been removed.
+The broker relied on the unmaintained `twitter4j` library and Twitter's legacy OAuth 1.0a endpoints.
+It was deprecated in {project_name} 26.7.
+Use the generic OAuth 2.0 identity provider as a replacement; see the link:{upgradingGuide_link}#twitter-identity-broker-deprecated-for-removal[26.7 migration instructions] for details.

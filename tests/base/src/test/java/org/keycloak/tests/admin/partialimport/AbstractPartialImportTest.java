@@ -67,7 +67,7 @@ public class AbstractPartialImportTest {
     protected static final String CLIENT_PREFIX = "client";
     protected static final String REALM_ROLE_PREFIX = "realmRole";
     protected static final String CLIENT_ROLE_PREFIX = "clientRole";
-    protected static final String[] IDP_ALIASES = {"twitter", "github", "facebook", "google", "linkedin-openid-connect", "microsoft", "stackoverflow"};
+    protected static final String[] IDP_ALIASES = {"github", "facebook", "google", "linkedin-openid-connect", "microsoft", "stackoverflow"};
     protected static final int NUM_ENTITIES = IDP_ALIASES.length;
     private static final ResourceServerRepresentation resourceServerSampleSettings;
 
