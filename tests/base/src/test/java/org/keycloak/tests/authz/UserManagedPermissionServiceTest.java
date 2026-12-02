@@ -1267,7 +1267,7 @@ public class UserManagedPermissionServiceTest extends AbstractResourceServerTest
         martaResource.addScope("read");
         getAuthzClient().protection("marta", "password").resource().create(martaResource);
 
-        getTestingClient().server().run((RunOnServer) UserManagedPermissionServiceTest::createOwnerBoundResourceTypePolicy);
+        runOnServer.run(UserManagedPermissionServiceTest::createOwnerBoundResourceTypePolicy);
 
         AuthorizationRequest request = new AuthorizationRequest();
         request.addPermission(aliceResource.getId(), "read");

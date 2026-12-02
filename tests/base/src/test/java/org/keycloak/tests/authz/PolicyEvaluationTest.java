@@ -170,7 +170,7 @@ public class PolicyEvaluationTest extends AbstractAuthzTest {
     }
 
     @Test
-    public void testCheckDateAndTimeWithBlankRepeatFields() {testingClient.server().run(PolicyEvaluationTest::testCheckDateAndTimeWithBlankRepeatFields);}
+    public void testCheckDateAndTimeWithBlankRepeatFields() {runOnServer.run(PolicyEvaluationTest::testCheckDateAndTimeWithBlankRepeatFields);}
 
     public static void testCheckDateAndTimeWithBlankRepeatFields(KeycloakSession session) {
         session.getContext().setRealm(session.realms().getRealmByName("authz-test"));
