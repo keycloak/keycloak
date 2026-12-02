@@ -13,6 +13,7 @@ import {
   TextControl,
 } from "@keycloak/keycloak-ui-shared";
 
+import { translationKeyHelperText } from "../../utils/translationKeyHelperText";
 import { FormAccess } from "../form/FormAccess";
 import { AttributeForm } from "../key-value-form/AttributeForm";
 import { ViewHeader } from "../view-header/ViewHeader";
@@ -39,6 +40,12 @@ export const RoleForm = ({
     control,
     defaultValue: undefined,
     name: "name",
+  });
+
+  const roleDescription = useWatch({
+    control,
+    defaultValue: undefined,
+    name: "description",
   });
 
   return (
@@ -75,6 +82,7 @@ export const RoleForm = ({
               },
             }}
             isDisabled={roleName?.includes("default-roles") ?? false}
+            helperText={translationKeyHelperText(t, roleDescription)}
           />
           <ActionGroup>
             <FormSubmitButton
