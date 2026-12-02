@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   convertToOrg,
+  isAcceptedAlias,
   isValidAlias,
   OrganizationFormType,
   toAlias,
@@ -129,5 +130,23 @@ describe("isValidAlias", () => {
   it("rejects the reserved alias but allows an asterisk inside an alias", () => {
     expect(isValidAlias("*")).toBe(false);
     expect(isValidAlias("acme*corp")).toBe(true);
+  });
+});
+
+describe("isAcceptedAlias", () => {
+  it("checks the name when the alias is empty", () => {
+    expect(isAcceptedAlias("", "Acme Corp")).toBe(false);
+    expect(isAcceptedAlias("", "acme")).toBe(true);
+    expect(isAcceptedAlias(undefined, "a\\b")).toBe(false);
+  });
+
+  it("rejects names whose generated alias is empty or reserved", () => {
+    expect(isAcceptedAlias(toAlias("\\"), "\\")).toBe(false);
+    expect(isAcceptedAlias(toAlias("*"), "*")).toBe(false);
+  });
+
+  it("checks the alias itself when it is set", () => {
+    expect(isAcceptedAlias("acme-corp", "Acme Corp")).toBe(true);
+    expect(isAcceptedAlias("*", "acme")).toBe(false);
   });
 });
