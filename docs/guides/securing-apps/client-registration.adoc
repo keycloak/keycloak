@@ -204,10 +204,6 @@ reverse-DNS differences (for example on Windows a reverse lookup of loopback may
 see consent screen when he needs to approve permissions (client scopes). It means that client won't have access to any personal
 info or permission of user unless user approves it.
 
-* Protocol Mappers Policy - Filters automatically installed protocol mappers on newly registered clients according to the allowed mapper types.
-A mapper type must be present in both the policy's *Allowed Protocol Mapper Types* list and the realm-level *Allowed protocol mapper types for client administrators* setting.
-OIDC client metadata does not expose arbitrary protocol mappers; this policy remains relevant to filtering built-in mappers and to custom registration providers that accept mapper configuration.
-
 * Client Scope Policy - Allows you to specify `Client Scopes` that can be used with newly registered or updated clients.
 There are no allowed scopes by default; only the client scopes defined as `Realm Default Client Scopes` are allowed by default.
 The policy also checks scopes requested through the deprecated `clientTemplate` field, after converting spaces in legacy names to underscores.
@@ -218,10 +214,6 @@ When a client is assigned an allowed client scope, all of those role scope mappi
 
 * Full Scope Policy - Newly registered clients will have `Full Scope Allowed` switch disabled. This means they won't have any scoped
 realm roles or client roles of other clients. This policy is present by default for both anonymous and authenticated client registration.
-
-* Default Roles Policy - Rejects changes to the realm-wide default-role composite through the deprecated `defaultRoles` representation field.
-OIDC metadata does not expose this field.
-The policy remains available for compatibility with existing realm policy components and custom registration providers that accept {project_name} Client Representations.
 
 * Max Clients Policy - Rejects registration if current number of clients in the realm is same or bigger than specified limit. It's 200 by default for anonymous registrations.
 

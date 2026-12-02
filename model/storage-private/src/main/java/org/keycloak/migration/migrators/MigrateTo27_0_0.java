@@ -22,9 +22,8 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.representations.idm.RealmRepresentation;
 
 /**
- * Migrates login themes from Login v1 (`keycloak`) and Login v2 (`keycloak.v2`)
- * to Login v3 / PatternFly 6 (`keycloak.v3`), and Account Console themes
- * {@code keycloak} / {@code keycloak.v2} / {@code keycloak.v3} to {@code keycloak.v4}.
+ * Removes the client registration policies retired in 27.0.0.
+ * On realm import, migrates built-in login themes to {@code keycloak.v3} and built-in Account Console themes to {@code keycloak.v4}.
  */
 public class MigrateTo27_0_0 extends RealmMigration {
 
@@ -40,20 +39,22 @@ public class MigrateTo27_0_0 extends RealmMigration {
     }
 
     @Override
-    public void migrate(KeycloakSession session) {
-        // Liquibase migrates persisted themes; Java migration is only needed for imports.
-    }
-
-    @Override
     public void migrateRealm(KeycloakSession session, RealmModel realm) {
-        updateLoginTheme(realm);
-        updateAccountTheme(realm);
+        removeRetiredClientRegistrationPolicies(realm);
     }
 
     @Override
     public void migrateImport(KeycloakSession session, RealmModel realm, RealmRepresentation rep, boolean skipUserDependent) {
+        // Liquibase migrates the themes in persisted realms.
         updateLoginTheme(realm);
         updateAccountTheme(realm);
+    }
+
+    private void removeRetiredClientRegistrationPolicies(RealmModel realm) {
+        realm.getComponentsStream(realm.getId(), RetiredClientRegistrationPolicies.CLIENT_REGISTRATION_POLICY)
+                .filter(component -> RetiredClientRegistrationPolicies.isRetired(component.getProviderType(), component.getProviderId()))
+                .toList()
+                .forEach(realm::removeComponent);
     }
 
     private void updateLoginTheme(RealmModel realm) {

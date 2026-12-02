@@ -202,6 +202,25 @@ public class OIDCClientRegistrationTest extends AbstractClientRegistrationTest {
         assertTrue(CollectionUtil.collectionEquals(realmDefaultClientScopes, registeredDefaultClientScopes));
     }
 
+    @Test
+    public void createAndUpdateClientDoNotChangeRealmDefaultRoles() throws ClientRegistrationException {
+        Set<String> defaultRolesBefore = realmDefaultRoleComposites();
+
+        OIDCClientRepresentation response = create();
+        assertEquals(defaultRolesBefore, realmDefaultRoleComposites());
+
+        reg.auth(Auth.token(response));
+        response.setClientName("RenamedClient");
+        reg.oidc().update(response);
+        assertEquals(defaultRolesBefore, realmDefaultRoleComposites());
+    }
+
+    private Set<String> realmDefaultRoleComposites() {
+        return adminClient.realm(REALM_NAME).roles().get("default-roles-" + REALM_NAME).getRoleComposites().stream()
+                .map(role -> role.getContainerId() + "/" + role.getName())
+                .collect(Collectors.toSet());
+    }
+
     /**
      * Test that updating a client with the "scope" field works correctly when client exists.
      * Regression test for https://github.com/keycloak/keycloak/issues/51311
