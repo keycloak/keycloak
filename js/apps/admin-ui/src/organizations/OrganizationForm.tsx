@@ -49,6 +49,13 @@ export const toAlias = (name: string): string =>
 export const isValidAlias = (alias: string): boolean =>
   alias !== RESERVED_ALIAS && !ALIAS_INVALID_CHARS.test(alias);
 
+// An empty alias makes the server use the name as the alias, so the name is
+// what gets validated then.
+export const isAcceptedAlias = (
+  alias: string | undefined,
+  name: string | undefined,
+): boolean => isValidAlias(alias || name || "");
+
 type OrganizationFormProps = {
   readOnly?: boolean;
   showDomains?: boolean;
@@ -61,13 +68,16 @@ export const OrganizationForm = ({
   const { t } = useTranslation();
   const {
     setValue,
+    getValues,
     formState: { errors },
   } = useFormContext();
   const name = useWatch({ name: "name" });
 
   useEffect(() => {
     if (!readOnly) {
-      setValue("alias", typeof name === "string" ? toAlias(name) : name);
+      setValue("alias", typeof name === "string" ? toAlias(name) : name, {
+        shouldValidate: true,
+      });
     }
   }, [name, readOnly]);
 
@@ -88,8 +98,7 @@ export const OrganizationForm = ({
             ? undefined
             : {
                 validate: (value: string | undefined) =>
-                  !value ||
-                  isValidAlias(value) ||
+                  isAcceptedAlias(value, getValues("name")) ||
                   t("organizationAliasInvalid"),
               }
         }
