@@ -20,7 +20,11 @@ public class SessionFailoverClusterTest extends AbstractFailoverClusterTest {
 
     @Test
     public void sessionFailover() {
-        boolean expectSuccessfulFailover = SESSION_CACHE_OWNERS >= 2;
+        // Volatile session caches with owners=1 are raised to 2 by
+        // CacheConfigurator.configureSessionsCachesForVolatileSessions when there is no shared store.
+        // ClusterFailoverServerConfig disables persistent sessions, so failover must succeed even when
+        // -Dsession.cache.owners=1.
+        boolean expectSuccessfulFailover = true;
 
         log.infof("SESSION FAILOVER TEST: cluster size = %d, session-cache owners = %d --> testing for %sSUCCESSFUL session failover",
                 getClusterSize(), SESSION_CACHE_OWNERS, expectSuccessfulFailover ? "" : "UN");
