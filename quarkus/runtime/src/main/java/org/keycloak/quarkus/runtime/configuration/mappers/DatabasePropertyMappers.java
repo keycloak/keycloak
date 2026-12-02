@@ -114,9 +114,14 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
                    UpdateSocketTimeoutOnConnectionAcquireInterceptor, so this only applies to pool-internal operations like the readiness probe. */
                 fromOption(DatabaseOptions.DB_CONNECT_TIMEOUT)
                         .to(JDBC_NETWORK_TIMEOUT)
-                        .mapFrom(DatabaseOptions.DB_CONNECT_TIMEOUT, (name, value, context) ->
-                                findDatabaseUrl(name).orElse("").startsWith("jdbc:oracle:oci")
-                                        ? null : DurationConverter.parseDuration(value).toString())
+                        .mapFrom(DatabaseOptions.DB_CONNECT_TIMEOUT, (name, value, context) -> {
+                            String urlProperty = name == null ? "quarkus.datasource.jdbc.url"
+                                    : "quarkus.datasource.\"" + name + "\".jdbc.url";
+                            String dbUrl = Optional.ofNullable(context.restart(urlProperty))
+                                    .map(ConfigValue::getValue).orElse("");
+                            return dbUrl.startsWith("jdbc:oracle:oci")
+                                    ? null : DurationConverter.parseDuration(value).toString();
+                        })
                         .build(),
                 // Without it, Agroal validates connections with isValid(0), which has no timeout at the driver level.
                 fromOption(DatabaseOptions.DB_CONNECT_TIMEOUT)
