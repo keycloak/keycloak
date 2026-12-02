@@ -862,9 +862,9 @@ Token exchange in {project_name} is a very loose implementation of the link:http
 We have extended it a little, ignored some of it, and loosely interpreted other parts of the specification.  It is
 a simple grant type invocation on a realm's OpenID Connect token endpoint.
 
-[source,subs="attributes+"]
+[source]
 ----
-{kc_realms_path}/{realm-name}/protocol/openid-connect/token
+/realms/{realm-name}/protocol/openid-connect/token
 ----
 
 It accepts form parameters (`application/x-www-form-urlencoded`) as input and the output depends on the type of token you requested an exchange for.

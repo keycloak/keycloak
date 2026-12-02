@@ -49,3 +49,17 @@
 :developerguide_jsproviders_link: {developerguide_link}#_script_providers
 :developerguide_jsproviders_name: JavaScript Providers
 :apidocs_link: https://www.keycloak.org/docs-api/{version}/javadocs/
+
+:saml_adapter_xsd_urn@: https://www.keycloak.org/schema/keycloak_saml_adapter_1_10.xsd
+:project_versionMvn@: {version}
+
+// Fallbacks for links to guides that are not part of this repository
+:links_securing-apps_nodejs-adapter_name@: Node.js adapter
+:links_securing-apps_nodejs-adapter_url@: https://www.keycloak.org/securing-apps/nodejs-adapter
+:links_securing-apps_policy-enforcer_name@: Java policy enforcer
+:links_securing-apps_policy-enforcer_url@: https://www.keycloak.org/securing-apps/policy-enforcer
+:links_securing-apps_javascript-adapter_name@: JavaScript adapter
+:links_securing-apps_javascript-adapter_url@: https://www.keycloak.org/securing-apps/javascript-adapter
+
+// Fallbacks for links to other guides, generated during the build
+include::guide-links.adoc[opts=optional]

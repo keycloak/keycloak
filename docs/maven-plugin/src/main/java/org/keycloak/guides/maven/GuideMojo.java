@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -41,6 +42,7 @@ public class GuideMojo extends AbstractMojo {
         try {
             Log log = getLog();
             Path src = Paths.get(sourceDir);
+            writeGuideLinks(src, Paths.get(targetDir).resolve("generated-guides"));
             for (Path srcDir : getSourceDirs(src)) {
                 String dirName = srcDir.getFileName().toString();
                 Path targetRoot = Paths.get(targetDir);
@@ -66,6 +68,47 @@ public class GuideMojo extends AbstractMojo {
             e.printStackTrace();
             throw new MojoFailureException("Failed to generated asciidoc files", e);
         }
+    }
+
+    /**
+     * Writes fallback values for the attributes that link to other guides.
+     * The website build provides the real values, and they take precedence as the fallbacks are soft-set.
+     * The fallbacks avoid unresolved attribute warnings when building the guides on their own.
+     */
+    private void writeGuideLinks(Path src, Path generatedGuides) throws IOException {
+        GuideParser parser = new GuideParser();
+        List<String> lines = new ArrayList<>();
+        for (Path srcDir : getSourceDirs(src)) {
+            String dirName = srcDir.getFileName().toString();
+            if (dirName.equals("images")) {
+                continue;
+            }
+            Path partials = srcDir.resolve("partials");
+            List<Path> guidePaths;
+            try (Stream<Path> files = Files.walk(srcDir)) {
+                guidePaths = files
+                      .filter(Files::isRegularFile)
+                      .filter(p -> !p.startsWith(partials))
+                      .filter(p -> p.getFileName().toString().endsWith(".adoc"))
+                      .filter(p -> !p.getFileName().toString().equals("index.adoc"))
+                      .sorted()
+                      .toList();
+            }
+            for (Path guidePath : guidePaths) {
+                Guide guide = parser.parse(srcDir, guidePath);
+                if (guide != null) {
+                    String prefix = "links_" + dirName + "_" + guide.getId();
+                    lines.add("ifndef::" + prefix + "_name[]");
+                    lines.add(":" + prefix + "_name: " + guide.getTitle());
+                    lines.add("endif::[]");
+                    lines.add("ifndef::" + prefix + "_url[]");
+                    lines.add(":" + prefix + "_url: https://www.keycloak.org/" + dirName + "/" + guide.getId());
+                    lines.add("endif::[]");
+                }
+            }
+        }
+        Files.createDirectories(generatedGuides);
+        Files.write(generatedGuides.resolve("guide-links.adoc"), lines);
     }
 
     public static List<Path> getSourceDirs(Path src) throws IOException {
