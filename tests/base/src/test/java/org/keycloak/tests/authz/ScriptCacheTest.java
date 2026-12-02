@@ -29,21 +29,13 @@ import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.scripting.EvaluatableScriptAdapter;
 import org.keycloak.scripting.ScriptBindingsConfigurer;
 import org.keycloak.scripting.ScriptExecutionException;
-import org.keycloak.testframework.annotations.InjectRealm;
-import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
-import org.keycloak.testframework.realm.ManagedRealm;
-import org.keycloak.tests.authz.config.DefaultAuthzServerConfig;
 
 import org.junit.jupiter.api.Test;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.locks.LockSupport.parkNanos;
 
-@KeycloakIntegrationTest(config = DefaultAuthzServerConfig.class)
 public class ScriptCacheTest {
-
-    @InjectRealm
-    ManagedRealm managedRealm;
 
     /**
      * This test is non-deterministic but should fail most of the time if there is a concurrency issue
