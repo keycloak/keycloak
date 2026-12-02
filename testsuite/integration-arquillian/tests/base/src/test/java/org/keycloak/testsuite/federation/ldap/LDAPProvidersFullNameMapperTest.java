@@ -231,7 +231,7 @@ public class LDAPProvidersFullNameMapperTest extends AbstractLDAPTest {
         });
 
         // The "full name" and "last name" mappers both declare lastName, which the UPDATE_EMAIL context does not define
-        testingClient.server().run(session -> {
+        testingClient.server(TEST_REALM_NAME).run(session -> {
             LDAPTestContext ctx = LDAPTestContext.init(session);
             RealmModel appRealm = ctx.getRealm();
 
