@@ -498,6 +498,27 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
     }
 
     @Test
+    public void testInvalidAudienceDoesNotConsumeJti() {
+        String jwt = getIdentityProvider().encodeToken(createAuthorizationGrantToken("basic-user-id", "allowed-aud1", IDP_ISSUER));
+
+        // First request with an audience not allowed for the client should fail
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("Invalid token audience", response, events.poll());
+
+        // Allow the audience and send the same assertion again
+        ClientResource clientResource = AdminApiUtil.findClientByClientId(realm.admin(), "test-app");
+        ManagedClient client = new ManagedClient(clientResource.toRepresentation(), clientResource);
+        client.updateWithCleanup(c -> c.attribute(OIDCConfigAttributes.JWT_AUTHORIZATION_GRANT_AUDIENCE,
+                String.format("[{\"key\":\"%s\",\"value\":\"allowed-aud1\"}]", IDP_ALIAS)));
+
+        response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertSuccess("test-app", response);
+
+        response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("Token reuse detected", response, events.poll());
+    }
+
+    @Test
     public void testConsentRequiredIsRejected() {
         realm.updateClientWithCleanup("test-app", c -> c.consentRequired(true));
 
