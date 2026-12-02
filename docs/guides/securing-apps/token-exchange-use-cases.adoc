@@ -1,0 +1,58 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Token exchange use cases"
+priority=122
+summary="Choose when to use token exchange and when to use another grant.">
+
+Use this guide to choose how an application obtains a token for a service it needs to call.
+For applications upgrading from legacy Token Exchange V1, see <@links.securingapps id="token-exchange-migration" />.
+
+[[_token-exchange-use-cases-standard]]
+== Standard token exchange within a realm
+
+Standard Token Exchange V2 exchanges an access token issued by a {project_name} realm for another token from the same realm, representing the same user.
+The application making the exchange request is the _requester client_.
+
+[cols="2,3", options="header"]
+|===
+|Application requirement |Recommended approach
+
+|A service receives a user's access token and needs to call another service in the same realm.
+|Use standard token exchange. Follow the existing Token exchange flow in <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-flow" />.
+
+|The client that initiated login has its own refresh token and needs an access token with fewer scopes.
+|Prefer the link:{adminguide_link}#_refresh_token_grant[refresh token grant] with the `scope` parameter. This also applies to public clients, which cannot make standard token exchange requests.
+
+|A service has an access token but no refresh token and needs a token with fewer scopes or audiences.
+|Use standard token exchange with the appropriate scope and audience restrictions. See Scopes and audiences in <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-scope" /> and the <<_token-exchange-use-cases-security,security recommendations>> below.
+|===
+
+[[_token-exchange-use-cases-service-call]]
+=== Calling another service
+
+The existing Token exchange flow in <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-flow" /> describes the initial client, requester client, and target client, with a request and response example.
+Use that flow when the received token is unsuitable for the next service call because of its scopes or audiences.
+
+Configure the requester client by following How to enable token exchange in <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-enable" />.
+For request parameters, see Request and response parameters in <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-request" />.
+For the rules governing which clients can exchange a token, including the subject token's audience and existing user consent, see Token exchange - Additional details in <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-details" />.
+
+[[_token-exchange-use-cases-security]]
+=== Limiting the exchanged token
+
+* Request only the scopes and audiences needed by the target service, preferably a single audience.
+Use Scopes and audiences in <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-scope" /> for the filtering rules and examples.
+
+* Standard token exchange can grant scopes that were not present in the subject token.
+If the application requires the exchanged token's `scope` claim to remain within the subject token's scopes, apply the `downscope-assertion-grant-enforcer` client policy executor as described in link:{adminguide_link}#downscoping[Downscoping].
+
+* Use short token lifespans and retain the default expiration limit that prevents the exchanged access token from outliving the subject token.
+See the token expiration rules in <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-expiration" /> and link:{adminguide_link}#_timeouts[Session and token timeouts] for the existing configuration options.
+
+* Prefer exchanging for an access token and request a refresh token only when the application needs one.
+A refresh token can allow access beyond the subject token's expiration.
+Review the refresh-token restrictions and session implications in the Token exchange - Additional details section of <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-details" /> before enabling refresh-token issuance.
+
+</@tmpl.guide>

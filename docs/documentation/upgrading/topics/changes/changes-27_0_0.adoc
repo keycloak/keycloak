@@ -539,6 +539,16 @@ Explicit `false` values for `wantAssertionsSigned` and `validateSignature` remai
 
 Disabling signature validation reduces protection against forged identity-provider responses.
 
+=== `Use refresh tokens for client credentials grant` switch removed
+// https://github.com/keycloak/keycloak/issues/53477
+
+The *Use refresh tokens for client credentials grant* switch on clients, which was deprecated in {project_name} 26.8, is removed.
+The client credentials grant never returns a refresh token and never creates a persisted user session.
+The obsolete `client_credentials.use_refresh_token` client attribute is ignored.
+
+After upgrading, clients that relied on the switch no longer receive a `refresh_token` in the token response.
+Update these clients to send a new `grant_type=client_credentials` request when the access token expires, instead of using the `refresh_token` grant.
+
 === Authorization resource URI templates are now validated on every creation and import path
 // https://github.com/keycloak/keycloak/issues/55592
 
@@ -900,6 +910,33 @@ As a workaround, use the default value of a property that is not defined, for ex
 This did not work before, as the `$` prevented the placeholder from being closed.
 It only works as long as the property is not defined.
 
+=== REST layer uses the Quarkus managed `ObjectMapper`
+
+The Admin REST API and the other REST endpoints now use the `ObjectMapper` that is managed by Quarkus, instead of one created by {project_name}.
+{project_name} applies its own configuration on top of it.
+
+Custom extensions that provide their own REST endpoints may be affect in the situation described below.
+
+==== JSON properties of custom representations with the `http-optimized-serializers` feature
+
+When the preview feature `http-optimized-serializers` is enabled, {project_name} uses serializers that Quarkus generates at build time instead of reflection.
+These generated serializers are created for every class that a REST endpoint accepts or returns, including the representations of custom extensions.
+They derive the property name from the getter name by lowercasing only the first character.
+Jackson without this feature lowercases all leading uppercase characters.
+
+As a result, a getter that starts with two or more consecutive uppercase characters is serialized under a different name.
+For example, `getOAuth2DeviceCodeLifespan()` is serialized as `oAuth2DeviceCodeLifespan` instead of `oauth2DeviceCodeLifespan`, and `getOIDCRequest()` as `oIDCRequest` instead of `oidcrequest`.
+Clients that deserialize with the standard names then fail with an unrecognized field error.
+
+{project_name} sets the names explicitly on its own representations, so the Admin REST API is not affected.
+Custom extensions that provide an endpoint with their own representation, and that enable this feature, must do the same for such getters.
+Add `@JsonProperty("<name>")` with the intended name to the getter.
+Representations whose getters start with a single uppercase character followed by a lowercase character, such as `getName()`, are not affected.
+
+The generated serializers also skip a property that is declared as a non-public field annotated with `@JsonProperty` but has no public getter.
+The property is then missing from the response without any error, and clients see `null` for it.
+Add a public getter for such fields, annotated with `@JsonProperty` when the JSON name differs from the getter-derived name.
+
 === Client ID Metadata Document executor verifies the back-channel URLs of the client metadata
 // https://github.com/keycloak/keycloak/issues/55378
 
@@ -921,6 +958,15 @@ A deleted client is registered again from its client metadata document on its ne
 === New index for searching users by attribute
 
 A new index over the table `USER_ATTRIBUTE` has been added to increase the performance for lowercase search queries.
+
+=== Cleaning up unused large objects on PostgreSQL for multi-cluster deployments
+// https://github.com/keycloak/keycloak/issues/55605
+
+When you have run a multi-cluster v2 deployment with PostgreSQL on a previous version, the database can contain unused large objects.
+These objects are not removed automatically, and they only occupy disk space.
+
+If you want to reclaim this space, run https://www.postgresql.org/docs/current/vacuumlo.html[`vacuumlo`] against the {project_name} database after the upgrade.
+Run it only if {project_name} is the only application that uses this database, as `vacuumlo` removes all large objects that are not referenced by the database tables.
 
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features

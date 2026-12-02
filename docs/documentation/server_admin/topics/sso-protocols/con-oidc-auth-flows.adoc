@@ -77,6 +77,10 @@ See the <<_service_accounts,Service Accounts>> chapter for more information.
 
 By default, {project_name} returns refresh tokens in the token responses from most of the flows. Some exceptions are implicit flow or client credentials grant described above.
 
+A client can request fewer optional client scopes for an access token by including the `scope` parameter in its refresh-token request.
+The parameter selects from scopes recorded in the refresh token; default client scopes still apply.
+If the response includes a refresh token, that token retains the scopes of the original refresh token.
+
 Refresh token is tied to the user session of the SSO browser session and can be valid for the lifetime of the user session. However, that client should send a refresh-token request at least once per
 specified interval. Otherwise, the session can be considered "idle" and can expire. See the <<_timeouts,timeouts section>> for more information.
 

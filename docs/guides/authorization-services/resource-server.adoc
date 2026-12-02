@@ -41,9 +41,10 @@ ifeval::[{project_community}==true]
 endif::[]
 . Type the `Root URL` for your application. For example:
 +
-```
+[source]
+----
 http://{host}:{port}/my-resource-server
-```
+----
 
 . Click *Save*. The client is created and the client Settings page opens. A page similar to the following is displayed:
 +

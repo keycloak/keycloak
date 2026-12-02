@@ -139,10 +139,11 @@
                         <docinfo1>true</docinfo1>
                         <imagesdir>../images</imagesdir>
                         <attribute-missing>warn</attribute-missing>
+                        <version>${project.version}</version>
                     </attributes>
                     <logHandler>
                         <failIf>
-                            <severity>ERROR</severity>
+                            <severity>INFO</severity>
                         </failIf>
                     </logHandler>
                 </configuration>

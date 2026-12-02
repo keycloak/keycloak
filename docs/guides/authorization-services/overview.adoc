@@ -177,6 +177,7 @@ When using the UMA protocol, the issuance of Permission Tickets by the Protectio
 
 Before going further, it is important to understand these terms and concepts introduced by {project_name} Authorization Services.
 
+[[terminology-resource-server]]
 === Resource Server
 
 Per OAuth2 terminology, a resource server is the server hosting the protected resources and capable of accepting and responding to protected resource requests.
