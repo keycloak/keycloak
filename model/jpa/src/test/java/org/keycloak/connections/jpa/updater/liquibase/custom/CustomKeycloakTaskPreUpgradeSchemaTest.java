@@ -20,12 +20,15 @@ package org.keycloak.connections.jpa.updater.liquibase.custom;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
+import java.util.Arrays;
 import java.util.UUID;
 
 import liquibase.database.Database;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import liquibase.statement.SqlStatement;
+import liquibase.statement.core.InsertStatement;
+import liquibase.statement.core.UpdateStatement;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -116,6 +119,70 @@ public class CustomKeycloakTaskPreUpgradeSchemaTest {
             JpaUpdate26_8_0_IdpMapperOrganizationId mapperTask = new JpaUpdate26_8_0_IdpMapperOrganizationId();
             assertEquals(0, mapperTask.generateStatements(database).length);
             assertTrue(mapperTask.getConfirmationMessage().contains("Recorded the target organization"));
+        }
+    }
+
+    @Test
+    public void twoOrgsExcludingSameDomainDoesNotInsertDuplicateRows() throws Exception {
+        try (Connection connection = open()) {
+            execute(connection,
+                    "CREATE TABLE REALM (ID VARCHAR(36) PRIMARY KEY)",
+                    "INSERT INTO REALM VALUES ('master')",
+                    "CREATE TABLE ORG (ID VARCHAR(255) PRIMARY KEY, REALM_ID VARCHAR(255))",
+                    "CREATE TABLE ORG_DOMAIN (ID VARCHAR(36) PRIMARY KEY, NAME VARCHAR(255), ORG_ID VARCHAR(255))",
+                    "CREATE TABLE IDENTITY_PROVIDER (INTERNAL_ID VARCHAR(36) PRIMARY KEY, REALM_ID VARCHAR(36), PROVIDER_ALIAS VARCHAR(255))",
+                    "CREATE TABLE IDENTITY_PROVIDER_CONFIG (IDENTITY_PROVIDER_ID VARCHAR(36), NAME VARCHAR(255), VALUE VARCHAR(255))",
+                    "CREATE TABLE IDENTITY_PROVIDER_MAPPER (ID VARCHAR(36) PRIMARY KEY, IDP_ALIAS VARCHAR(255), REALM_ID VARCHAR(36))",
+                    "CREATE TABLE IDP_MAPPER_CONFIG (IDP_MAPPER_ID VARCHAR(36), NAME VARCHAR(255), VALUE VARCHAR(255))",
+                    "INSERT INTO ORG VALUES ('org1', 'master')",
+                    "INSERT INTO ORG VALUES ('org2', 'master')",
+                    "INSERT INTO ORG_DOMAIN VALUES ('dom1', 'corp1.com', 'org1')",
+                    "INSERT INTO ORG_DOMAIN VALUES ('dom2', 'corp2.com', 'org2')",
+                    "INSERT INTO IDENTITY_PROVIDER VALUES ('idp1', 'master', 'alias1')",
+                    "INSERT INTO IDENTITY_PROVIDER VALUES ('idp2', 'master', 'alias2')",
+                    "INSERT INTO IDENTITY_PROVIDER_CONFIG VALUES ('idp1', 'kc.org', 'org1')",
+                    "INSERT INTO IDENTITY_PROVIDER_CONFIG VALUES ('idp1', 'kc.org.domain', 'ANY')",
+                    "INSERT INTO IDENTITY_PROVIDER_CONFIG VALUES ('idp1', 'kc.org.excluded.domains', 'gmail.com')",
+                    "INSERT INTO IDENTITY_PROVIDER_CONFIG VALUES ('idp2', 'kc.org', 'org2')",
+                    "INSERT INTO IDENTITY_PROVIDER_CONFIG VALUES ('idp2', 'kc.org.domain', 'ANY')",
+                    "INSERT INTO IDENTITY_PROVIDER_CONFIG VALUES ('idp2', 'kc.org.excluded.domains', 'gmail.com')");
+
+            SqlStatement[] stmts = new JpaUpdate26_8_0_DomainIdpRoutingMigration().generateStatements(database(connection));
+            long domainInserts = Arrays.stream(stmts).filter(s -> s instanceof InsertStatement)
+                    .map(s -> (InsertStatement) s)
+                    .filter(s -> s.getTableName().equalsIgnoreCase("ORG_DOMAIN"))
+                    .count();
+            assertEquals("Excluded domains not owned by any org must not be inserted", 0, domainInserts);
+        }
+    }
+
+    @Test
+    public void excludedDomainAlreadyOwnedByOrgIsNotRouted() throws Exception {
+        try (Connection connection = open()) {
+            execute(connection,
+                    "CREATE TABLE REALM (ID VARCHAR(36) PRIMARY KEY)",
+                    "INSERT INTO REALM VALUES ('master')",
+                    "CREATE TABLE ORG (ID VARCHAR(255) PRIMARY KEY, REALM_ID VARCHAR(255))",
+                    "CREATE TABLE ORG_DOMAIN (ID VARCHAR(36) PRIMARY KEY, NAME VARCHAR(255), ORG_ID VARCHAR(255))",
+                    "CREATE TABLE IDENTITY_PROVIDER (INTERNAL_ID VARCHAR(36) PRIMARY KEY, REALM_ID VARCHAR(36), PROVIDER_ALIAS VARCHAR(255))",
+                    "CREATE TABLE IDENTITY_PROVIDER_CONFIG (IDENTITY_PROVIDER_ID VARCHAR(36), NAME VARCHAR(255), VALUE VARCHAR(255))",
+                    "CREATE TABLE IDENTITY_PROVIDER_MAPPER (ID VARCHAR(36) PRIMARY KEY, IDP_ALIAS VARCHAR(255), REALM_ID VARCHAR(36))",
+                    "CREATE TABLE IDP_MAPPER_CONFIG (IDP_MAPPER_ID VARCHAR(36), NAME VARCHAR(255), VALUE VARCHAR(255))",
+                    "INSERT INTO ORG VALUES ('org1', 'master')",
+                    "INSERT INTO ORG_DOMAIN VALUES ('dom1', 'corp.com', 'org1')",
+                    "INSERT INTO ORG_DOMAIN VALUES ('dom2', 'gmail.com', 'org1')",
+                    "INSERT INTO IDENTITY_PROVIDER VALUES ('idp1', 'master', 'alias1')",
+                    "INSERT INTO IDENTITY_PROVIDER_CONFIG VALUES ('idp1', 'kc.org', 'org1')",
+                    "INSERT INTO IDENTITY_PROVIDER_CONFIG VALUES ('idp1', 'kc.org.domain', 'ANY')",
+                    "INSERT INTO IDENTITY_PROVIDER_CONFIG VALUES ('idp1', 'kc.org.excluded.domains', 'gmail.com')");
+
+            SqlStatement[] stmts = new JpaUpdate26_8_0_DomainIdpRoutingMigration().generateStatements(database(connection));
+            long domainUpdates = Arrays.stream(stmts).filter(s -> s instanceof UpdateStatement)
+                    .map(s -> (UpdateStatement) s)
+                    .filter(s -> s.getTableName().equalsIgnoreCase("ORG_DOMAIN"))
+                    .count();
+            // only corp.com gets IDP_ID set; gmail.com is excluded and left without routing
+            assertEquals("Only non-excluded domains receive IDP routing", 1, domainUpdates);
         }
     }
 
