@@ -1,7 +1,6 @@
-import { Spinner } from "@patternfly/react-core";
 import { Suspense, lazy, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { useEnvironment } from "@keycloak/keycloak-ui-shared";
+import { useEnvironment, LoadingSpinner } from "@keycloak/keycloak-ui-shared";
 import { MenuItem } from "../root/PageNav";
 import { ContentComponentParams } from "../routes";
 import { joinPath } from "../utils/joinPath";
@@ -57,7 +56,7 @@ const Component = ({ modulePath }: ComponentProps) => {
       import(/* @vite-ignore */ joinPath(environment.resourceUrl, modulePath)),
   );
   return (
-    <Suspense fallback={<Spinner />}>
+    <Suspense fallback={<LoadingSpinner />}>
       <Element />
     </Suspense>
   );

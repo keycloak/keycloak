@@ -4,6 +4,47 @@
 Breaking changes are identified as those that might require changes for existing users to their configurations or applications.
 In minor or patch releases, {project_name} will only introduce breaking changes to fix bugs.
 
+=== Authorization policies with deleted references
+
+Role policies with a missing required role and negative role, group, user, client, or client scope policies with unresolved references now evaluate as invalid.
+Deleting the last client scope referenced by a client scope policy leaves the policy attached to its dependent permissions.
+Update the affected policies to restore their intended authorization rules.
+
+=== Allow UTF-8 email setting requires SMTPUTF8 server support
+// https://github.com/keycloak/keycloak/issues/55267
+
+When *Allow UTF-8* is enabled in a realm's email settings, {project_name} now checks whether the connected SMTP server advertises the `SMTPUTF8` extension before sending an email with an internationalized sender, recipient, reply-to, or envelope sender address.
+This enforces https://www.rfc-editor.org/rfc/rfc6531.html#section-3.2[RFC 6531 section 3.2], which requires SMTP clients to avoid transmitting internationalized email addresses or headers to servers that do not offer `SMTPUTF8`.
+If the server does not advertise `SMTPUTF8`, the send fails before the SMTP envelope is transmitted.
+Messages with ASCII-only addresses can still be sent without this extension.
+The *Test connection* action checks `SMTPUTF8` whenever *Allow UTF-8* is enabled, even if the test message uses only ASCII addresses, to validate that the configured server supports this mode.
+
+Configure an SMTP server or relay that advertises `SMTPUTF8` if you need to send email with internationalized addresses.
+If all email addresses are ASCII-only, you can disable *Allow UTF-8* instead.
+
+=== Client scope policy checks legacy client templates
+// https://github.com/keycloak/keycloak/issues/54456
+
+The *Allowed Client Scopes* client registration policy now checks scopes requested through the deprecated `clientTemplate` field using the same allowlist as `defaultClientScopes` and `optionalClientScopes`.
+Legacy template names are checked after converting spaces to underscores, matching the scope name used during client creation.
+Requests for a disallowed scope are rejected with HTTP `403 Forbidden`.
+
+Existing client scope assignments are not removed by this change.
+Administrators should review dynamically registered clients for unintended scope assignments and remove them through the Admin Console or Admin REST API.
+All nodes handling client registration requests must be upgraded for the check to apply consistently.
+
+=== Redirect URI loopback exceptions require literal IP addresses
+// https://github.com/keycloak/keycloak/issues/54413
+
+The *Allow IPv4 loopback address* and *Allow IPv6 loopback address* options of the *Secure Redirect URIs Enforcer* client policy executor now apply only to literal IP addresses.
+Hostnames, including `localhost`, are evaluated using the ordinary scheme and permitted-domain rules, regardless of the addresses they resolve to.
+The executor continues to reject `localhost` when *OAuth 2.1 Compliant* is enabled.
+
+The executor also validates the effective redirect URI during authorization, so previously registered callbacks can now be rejected.
+When a redirect URI is rejected, {project_name} displays an error page instead of redirecting to that URI.
+Review affected client configurations and use literal loopback addresses where appropriate, or ensure that legitimate hostnames satisfy the configured scheme and permitted-domain rules.
+Existing registrations are not automatically rewritten or removed.
+
 === Client registration policies restrict default roles and full scope (CVE-2026-109081)
 // https://github.com/keycloak/keycloak/issues/54702
 
@@ -49,13 +90,17 @@ The pattern executor continues to match literal configured values, including mar
 // https://github.com/keycloak/keycloak/issues/52342
 
 The built-in login experience now has a new versioned theme, `keycloak.v3`, based on PatternFly 6.
-The built-in welcome theme also uses PatternFly 6 for its markup and styles.
+The default welcome theme is also `keycloak.v3` and shares its layout and styles with login pages.
 
 For new realms, `keycloak.v3` is now the default login theme.
 Existing realms that explicitly use `keycloak.v2` are migrated to `keycloak.v3` during upgrade.
 
 The built-in `keycloak.v2` login theme has been removed. If you maintain a custom login theme that extends or copies `keycloak.v2`, migrate it to PatternFly 6 before switching to `keycloak.v3`.
 If you maintain a custom welcome theme that copies PatternFly 5 classes from the built-in welcome theme, update those classes to PatternFly 6.
+
+The standalone `keycloak` welcome theme has been removed.
+Replace `keycloak` with `keycloak.v3` in explicit `spi-theme--welcome-theme` settings and custom welcome theme parents, and review inherited styles and resources.
+Custom `welcome/index.ftl` templates remain supported.
 
 The `login:v2` feature value has also been removed. If you explicitly enable it (for example `--features=login:v2` or `KC_FEATURES=login:v2`), replace it with `login:v3`, or remove the entry because `login:v3` is enabled by default. Servers that still request `login:v2` fail feature validation at startup.
 
@@ -339,6 +384,50 @@ String saUserId = clientResource.toRepresentation().getServiceAccountUserId();
 The `getServiceAccountUser()` method has also been removed from the Java and JavaScript admin client libraries.
 If you need the full user representation for the service account, use the user ID from the client representation to fetch it via the Users API.
 
+=== Client registration `install` provider removed
+// https://github.com/keycloak/keycloak/issues/53478
+
+The `install` client registration provider, which was deprecated in {project_name} 26.8, has been removed.
+Requests to `/realms/<realm>/clients-registrations/install/<clientId>` now return a `404 Not Found` response.
+
+The following related APIs have also been removed:
+
+* The `getAdapterConfig()` method of the `ClientRegistration` class in the Java client registration library (`keycloak-client-registration-api`).
+* The `install` endpoint type (`-e install` or `-e adapter`) of the `kcreg get` command.
+
+Retrieve the adapter configuration of a client with the Admin REST API instead, using `GET /admin/realms/<realm>/clients/<client-uuid>/installation/providers/<provider-id>`, for example with the `keycloak-oidc-keycloak-json` provider.
+The same configuration is available from `kcadm.sh get clients/<client-uuid>/installation/providers/keycloak-oidc-keycloak-json`.
+
+The removed endpoint accepted client credentials or a registration access token, and it did not require authentication for public clients.
+The Admin REST API endpoint requires an access token with permission to view the client.
+Applications that loaded their `keycloak.json` anonymously from the removed endpoint, such as JavaScript applications, must bundle the configuration with the application or fetch it with an authenticated call.
+
+The `default` client registration provider remains deprecated and is not affected by this change.
+
+=== `kcreg` uses the OpenID Connect registration endpoint by default
+// https://github.com/keycloak/keycloak/issues/55462
+
+The Client Registration CLI (`kcreg`) now uses the OpenID Connect dynamic client registration endpoint when `-e` / `--endpoint` is omitted.
+The `-e` option accepts only `oidc` (or `openid-connect`).
+Values such as `default` and `saml2` are rejected.
+Use OIDC JSON field names (for example `client_name`, `redirect_uris`) with `kcreg`.
+Do not set `client_id` on create; the OpenID Connect registration endpoint assigns it.
+For Keycloak JSON client representations, use the Admin REST API or `kcadm`.
+
+=== SAML Entity Descriptor client registration endpoint removed
+// https://github.com/keycloak/keycloak/issues/53478
+
+The deprecated client registration provider `saml2-entity-descriptor` has been removed.
+Requests to `/realms/<realm>/clients-registrations/saml2-entity-descriptor` now return an HTTP 404 status.
+
+The following related APIs have also been removed:
+
+* The `ClientRegistration.saml()` method and the `ClientRegistration.SAMLClientRegistration` class in the Java client registration API.
+* The `saml2` endpoint type of the `kcreg` command-line tool. `kcreg create -e saml2` is no longer accepted, and `kcreg create` no longer treats an XML input document as a SAML entity descriptor. Use OIDC JSON input with `kcreg`, or the Admin REST API / `kcadm` for other formats.
+
+To create a client from a SAML entity descriptor, convert the descriptor with the Admin REST API (`POST /admin/realms/<realm>/client-description-converter`), then create the returned client representation (`POST /admin/realms/<realm>/clients`).
+The conversion endpoint itself is not affected by this change.
+
 === Kerberos password authentication accepts only allowed realms
 // https://github.com/keycloak/keycloak/issues/54271
 
@@ -415,12 +504,90 @@ The previous Base login templates are no longer provided.
 Custom login themes with `parent=base` now inherit the new markup.
 Review and update their template overrides and CSS to match the new structure.
 
+==== Login header, aside, and alert macros
+
+The Base login layout now exposes additional overridable macros so custom themes can change chrome without copying `template.ftl`:
+
+* `header.ftl` — brand content above the login card
+* `aside.ftl` — optional side panel next to the login card for marketing or help text (empty by default)
+* `alert.ftl` — feedback alerts
+* `language-selector.ftl` — locale dropdown
+
+`footer.ftl` continues to provide the login-card footer.
+When `aside.ftl` renders content, `keycloak.v3` uses a two-column layout on wide viewports.
+See the UI customization guide for examples.
+
 === Auto-linking requires a trusted email (CVE-2026-97175)
 
 Identity provider auto-linking now blocks the link when the IdP email is not verified and *Trust Email* is not enabled on the identity provider.
 This prevents an attacker who controls a brokered account with an unverified email from being automatically linked to a victim's existing consumer account.
 
 If you use auto-link flows with a SAML or custom identity provider that does not set the `email_verified` claim, enable *Trust Email* on that identity provider to preserve the previous behavior.
+
+=== SAML identity provider signature validation defaults to enabled
+
+When signature settings are absent from a SAML identity provider's configuration, {project_name} now treats them as enabled.
+This applies to *Validate Signature* (`validateSignature`) and *Want Assertions Signed* (`wantAssertionsSigned`).
+Assertions are also verified when *Want Assertions Signed* is enabled and *Validate Signature* is explicitly disabled, which requires a trusted signing key.
+
+After upgrading, logins may fail for providers that send unsigned assertions, or whose signatures {project_name} cannot verify.
+Configure the provider to sign its assertions and configure the corresponding signing certificates in {project_name}, either in *Validating X509 Certificates* or through *Use metadata descriptor URL*.
+
+If unsigned responses are required for compatibility, explicitly disable the relevant setting.
+Disable *Want Assertions Signed* if the provider does not sign assertions; if signatures are not to be verified, also disable *Validate Signature*.
+Explicit `false` values for `wantAssertionsSigned` and `validateSignature` remain respected.
+
+Disabling signature validation reduces protection against forged identity-provider responses.
+
+=== `Use refresh tokens for client credentials grant` switch removed
+// https://github.com/keycloak/keycloak/issues/53477
+
+The *Use refresh tokens for client credentials grant* switch on clients, which was deprecated in {project_name} 26.8, is removed.
+The client credentials grant never returns a refresh token and never creates a persisted user session.
+The obsolete `client_credentials.use_refresh_token` client attribute is ignored.
+
+After upgrading, clients that relied on the switch no longer receive a `refresh_token` in the token response.
+Update these clients to send a new `grant_type=client_credentials` request when the access token expires, instead of using the `refresh_token` grant.
+
+=== Authorization resource URI templates are now validated on every creation and import path
+// https://github.com/keycloak/keycloak/issues/55592
+
+{project_name} rejects an Authorization Services resource URI template that uses a `+*+` wildcard outside of the
+two supported forms, a trailing `+/*+` or a suffix `+/*.ext+`, with an error such as `+URI [...] is not a valid
+template: wildcard '*' is only supported as trailing '/*' or as a suffix pattern '/*.ext'+`. This validation
+previously ran only on the resource endpoints, `+POST+`/`+PUT .../authz/resource-server/resource+` and the
+Protection API's `+resource_set+` endpoint. Every other path that stores resources skipped it, so a template the
+resource endpoints reject could still be imported and would be matched at runtime like any other resource.
+
+The same validation now also runs on:
+
+* `+POST .../authz/resource-server/import+`
+* Client create and update with an embedded `+authorizationSettings+`
+* Dynamic client registration update
+* Realm import, partial import, and the directory-based import of a realm's authorization settings
+
+A realm export, partial export, or client configuration created on an earlier version can contain a resource URI
+that was never a valid template, since nothing enforced the rule where it was stored. Importing it now fails with
+the error above instead of silently storing it. Correct the URI before re-importing: a wildcard belongs only at
+the end of the pattern or as a file-extension suffix, for example `+/api/*+` or `+/api/*.json+`, never in the
+middle of a path such as `+/api/*/info+`.
+
+=== X509 client and user authentication requires CA Subject DN to be compulsory
+// https://github.com/keycloak/keycloak/issues/50939
+
+In previous releases, the X509 client and user authenticators were updated to include the **Certificate Authority subject DN** option. This parameter identifies the trusted anchor CA for the presented certificate, preventing interference with unrelated CAs in the installation (as the trust store and mTLS store in {project_name} are shared across all realms).
+
+Previously, this option was required only in the Admin Console, while existing configurations continued to work for backward compatibility. Starting with this release, the option is strictly required at login. Any authentication attempt where the CA subject DN is missing will fail. Consequently, re-validating the certificate chain on the {project_name} side is now compulsory.
+
+If you have not yet configured the Certificate Authority subject DN in your X509 authenticators, update them with the correct CA subject name (or names, in the case of user authenticators). Additionally, ensure all required CA certificates are added to the {project_name} trust store to support successful re-validation.
+
+=== Account REST endpoint for removing credential removed
+// https://github.com/keycloak/keycloak/issues/47380
+
+The `DELETE /realms/\{realm}/account/credentials/\{credentialId}` endpoint of the Account REST API has been removed.
+It has been deprecated since {project_name} 24.0.3.
+
+To remove a credential of the current user, use the `delete_credential` application-initiated action, for example by adding `kc_action=delete_credential:<credentialId>` to the login URL.
 
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
@@ -528,6 +695,14 @@ The Redirect URL configured on an organization is now validated against the vali
 Previously, the Redirect URL was used without validation, which could allow an open redirect. After upgrading, if your organization has a custom Redirect URL pointing to your application, you must add that URL to the `account` client's *Valid Redirect URIs*. Otherwise, the redirect will silently fall back to the account console. This does not apply to invitations sent with a custom client, which always use the client's own base URL.
 
 The `invite-existing-user` endpoint now also accepts an optional `client_id` query parameter, the same way `invite-user` already does. If omitted, both endpoints default to the `account` client.
+
+=== Admin events for the creation of organization groups include the group ID
+// https://github.com/keycloak/keycloak/issues/55123
+
+The admin event recorded when a top-level organization group is created now has the resource path `organizations/\{orgId}/groups/\{groupId}`, the same way the creation of a realm group is recorded as `groups/\{groupId}`.
+Previously, the event was recorded as `organizations/\{orgId}/groups` without the ID of the new group, so it was not listed in the *Admin events* tab of the group.
+Events recorded before the upgrade keep their original resource path.
+If you filter admin events by this path, update your filter accordingly.
 
 === The `admin-permissions` client is treated as an internal client
 // https://github.com/keycloak/keycloak/issues/51630
@@ -644,6 +819,12 @@ The emails are sent by the `email` executor. It has 4 threads by default and sta
 Custom email template providers, including ones that extend `FreeMarkerEmailTemplateProvider`, still send the email right away, so for them the response time still depends on the mail server.
 To send it in the background, a provider that extends `FreeMarkerEmailTemplateProvider` can override `supportsBackgroundDelivery()`. Other providers need to implement `EmailTemplateProvider.renderPasswordReset` and `send(RenderedEmail, int, EmailDeliveryListener)`.
 
+=== Reset password emails have a cooldown
+
+The *Forgot password* form now sends at most one email to the same user every 30 seconds. A request made during the cooldown gets the same response, but no email is sent, and a `SEND_RESET_PASSWORD_ERROR` event with the error `slow_down` is recorded. Before, every request sent an email, so anyone who knew a username or an email address could flood the inbox of that user.
+
+To change the cooldown, click the settings icon of the *Send Reset Email* step in the *Reset Credentials* flow and set *Cooldown between reset emails (seconds)*. The value `0` turns the cooldown off.
+
 === OIDC identity provider now respects `email_verified=false` from the ID token when Trust Email is enabled
 // https://github.com/keycloak/keycloak/issues/54245
 
@@ -680,6 +861,112 @@ keytool -importcert -alias <server-alias> -file server.crt \
 ----
 
 Deployments using CA-signed certificates or a truststore that already contains the server certificate are not affected.
+
+=== SCIM PATCH removes the members or groups listed in the operation value
+// https://github.com/keycloak/keycloak/issues/55307
+
+A SCIM `PATCH` with `"op": "remove"` and a list in `value` now removes the listed entries.
+On a group, `"path": "members"` removes the listed members; on a user, `"path": "groups"` removes the user from the listed groups.
+Previously, {project_name} answered `200 OK` and changed nothing.
+Microsoft Entra ID uses this form to remove a member from a provisioned group, so groups it manages may still hold members it already recorded as removed.
+The upgrade does not remove them; review the membership of such groups after upgrading.
+
+If a listed user or group does not exist, the request now fails with `400 Bad Request` and removes nothing.
+For group members, this matches the filter form `members[value eq "<id>"]`.
+A `remove` that has both a filter in its `path` and a `value` is now rejected with `400 Bad Request` for every attribute of a user or a group; previously the `value` was ignored.
+An entry without a `value` is also rejected with `400 Bad Request`: a member in an `add` or a `remove` on a group, and a group in an `add`, a `remove` or a `PUT` on a user.
+In an `add` or a `remove` on a multi-valued complex attribute such as `members` or `groups`, an entry that is not an object, for example `null` or a bare id, and an entry whose fields cannot be read, for example `{"value": {}}`, are now rejected with `400 Bad Request` instead of failing with `500 Internal Server Error`.
+Simple multi-valued attributes, such as a custom attribute that holds strings, still accept string entries.
+An `add` or a `remove` that spells such an attribute in another case, for example `"path": "Members"`, with a single object in `value` now works as the lowercase spelling does, instead of failing with `500 Internal Server Error`.
+
+=== Hibernate second-level cache disabled
+// https://github.com/keycloak/keycloak/issues/55297
+
+{project_name} disables the Hibernate second-level cache and query cache for all persistence units, including those provided by custom extensions.
+{project_name} does not use either cache, as it caches data in Infinispan.
+With the caches enabled, Hibernate's `SimpleTimestamper` kept every thread that opened a database session at 100% CPU after the system clock was moved backwards, until the clock caught up with the previously issued timestamp.
+
+This change has no effect on the data stored or cached by {project_name}.
+The unused `org.hibernate.orm:hibernate-jcache`, `com.github.ben-manes.caffeine:jcache` and dependencies needed only for JCache, such as `javax.cache:cache-api`, are no longer bundled.
+This is a breaking change for custom extensions that rely on Hibernate's second-level or query cache.
+Enabling these caches through direct Quarkus configuration is not supported.
+The `hibernate.cache.use_second_level_cache` and `hibernate.cache.use_query_cache` properties in custom `persistence.xml` files are ignored.
+
+=== In template strings, a `$` that does not start a placeholder is no longer corrupted
+// https://github.com/keycloak/keycloak/issues/55326
+
+Placeholders such as `+${name}+` and `+${name:default}+` are replaced in workflow `notify-user` subjects and messages, theme properties, realm import files, SAML adapter configuration and authorization client configuration.
+A `$` that is not directly followed by `{` is kept as a literal character in these places.
+
+Previously, a `$` at the end of a value that also contained a placeholder, for example `+Total: ${amount} $+`, was followed by an invalid trailing character in the result.
+A `$` directly before the closing brace of a placeholder, for example `${name:5$}`, prevented the placeholder from being closed.
+Both cases are now handled correctly.
+
+Other uses of `$` are unchanged.
+In particular, how a `$` directly before a placeholder, such as `+$${name}+`, is handled does not change.
+
+There is currently no escape syntax for `$` or `+${+`.
+As a workaround, use the default value of a property that is not defined, for example `+${undefined:$}+` to write a `$`.
+This did not work before, as the `$` prevented the placeholder from being closed.
+It only works as long as the property is not defined.
+
+=== REST layer uses the Quarkus managed `ObjectMapper`
+
+The Admin REST API and the other REST endpoints now use the `ObjectMapper` that is managed by Quarkus, instead of one created by {project_name}.
+{project_name} applies its own configuration on top of it.
+
+Custom extensions that provide their own REST endpoints may be affect in the situation described below.
+
+==== JSON properties of custom representations with the `http-optimized-serializers` feature
+
+When the preview feature `http-optimized-serializers` is enabled, {project_name} uses serializers that Quarkus generates at build time instead of reflection.
+These generated serializers are created for every class that a REST endpoint accepts or returns, including the representations of custom extensions.
+They derive the property name from the getter name by lowercasing only the first character.
+Jackson without this feature lowercases all leading uppercase characters.
+
+As a result, a getter that starts with two or more consecutive uppercase characters is serialized under a different name.
+For example, `getOAuth2DeviceCodeLifespan()` is serialized as `oAuth2DeviceCodeLifespan` instead of `oauth2DeviceCodeLifespan`, and `getOIDCRequest()` as `oIDCRequest` instead of `oidcrequest`.
+Clients that deserialize with the standard names then fail with an unrecognized field error.
+
+{project_name} sets the names explicitly on its own representations, so the Admin REST API is not affected.
+Custom extensions that provide an endpoint with their own representation, and that enable this feature, must do the same for such getters.
+Add `@JsonProperty("<name>")` with the intended name to the getter.
+Representations whose getters start with a single uppercase character followed by a lowercase character, such as `getName()`, are not affected.
+
+The generated serializers also skip a property that is declared as a non-public field annotated with `@JsonProperty` but has no public getter.
+The property is then missing from the response without any error, and clients see `null` for it.
+Add a public getter for such fields, annotated with `@JsonProperty` when the JSON name differs from the getter-derived name.
+
+=== Client ID Metadata Document executor verifies the back-channel URLs of the client metadata
+// https://github.com/keycloak/keycloak/issues/55378
+
+The `client-id-metadata-document` client policy executor of the experimental Client ID Metadata Document feature now verifies the `backchannel_logout_uri` and `backchannel_client_notification_endpoint` properties of a client metadata document in the same way as the other URLs that {project_name} sends a request to, such as the `jwks_uri` property.
+Their host must match one of the *Trusted domains* of the executor.
+Their scheme must be `https` unless *Allow http scheme* is `ON`.
+Their host must not resolve to a loopback, private, link-local, unique local or multicast address unless *Allow private-use addresses* is `ON`.
+If *Restrict same domain* is `ON`, they must also be under the same trusted domain as the Client ID URL and the Redirect URI.
+
+An authorization request of a client whose metadata does not pass these checks is rejected.
+This also applies to a client that was registered before the upgrade, because the URLs that {project_name} stored for it are checked on every authorization request.
+If such a client is legitimate, add the host of these URLs to *Trusted domains*.
+
+{project_name} does not remove the URLs that it stored for a client before the upgrade, and it keeps sending back-channel logout requests and CIBA client notifications to them.
+Therefore, review the clients that were registered through a Client ID Metadata Document before the upgrade, which are the clients whose client ID is the URL of the document.
+Delete a client whose back-channel logout URL or CIBA client notification endpoint is a destination that {project_name} should not send requests to.
+A deleted client is registered again from its client metadata document on its next authorization request.
+
+=== New index for searching users by attribute
+
+A new index over the table `USER_ATTRIBUTE` has been added to increase the performance for lowercase search queries.
+
+=== Cleaning up unused large objects on PostgreSQL for multi-cluster deployments
+// https://github.com/keycloak/keycloak/issues/55605
+
+When you have run a multi-cluster v2 deployment with PostgreSQL on a previous version, the database can contain unused large objects.
+These objects are not removed automatically, and they only occupy disk space.
+
+If you want to reclaim this space, run https://www.postgresql.org/docs/current/vacuumlo.html[`vacuumlo`] against the {project_name} database after the upgrade.
+Run it only if {project_name} is the only application that uses this database, as `vacuumlo` removes all large objects that are not referenced by the database tables.
 
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
@@ -735,3 +1022,78 @@ These options were deprecated and were only relevant when using volatile user se
 With persistent user sessions enabled (the default since Keycloak 26), offline sessions are managed in the database and these lifespan override options have no effect.
 
 If you have these options in your configuration, remove them before upgrading to Keycloak 27.
+
+=== ClusterProvider cross-DC notification API removed
+// https://github.com/keycloak/keycloak/issues/39047
+
+The deprecated cross-datacenter notification API in `ClusterProvider` has been removed.
+These APIs were deprecated in Keycloak 26.3 when the `cache-embedded-remote-store` feature was removed.
+
+The following have been removed:
+
+* `ClusterProvider.DCNotify` enum
+* `ClusterProvider.notify(String, ClusterEvent, boolean, DCNotify)` method
+* `ClusterProvider.notify(String, Collection<? extends ClusterEvent>, boolean, DCNotify)` method
+* `AuthenticationSessionProvider.updateNonlocalSessionAuthNotes(AuthenticationSessionCompoundId, Map<String, String>)` method
+
+The remaining `notify()` methods in `ClusterProvider` are now abstract and notify all datacenters (`ALL_DCS` semantics).
+Third-party `ClusterProvider` implementations in `server-spi-private`, if any exist, must implement these methods directly instead of implementing the deprecated `DCNotify` variants.
+
+Multi-site deployments using external Infinispan are unaffected, as they never used the `DCNotify` parameter.
+All current callers already use the non-deprecated `notify()` methods which default to `ALL_DCS` semantics.
+
+The internal Infinispan classes that only supported this API have been removed as well.
+This includes the `AuthenticationSessionAuthNoteUpdateEvent` cluster event, the site-related fields of `WrapperClusterEvent`, and the `siteId` field of `SessionClusterEvent`.
+These classes are not part of the supported SPI.
+
+=== `UserSessionPersisterProvider` method removed and default methods made abstract
+// https://github.com/keycloak/keycloak/issues/55097
+
+The following unused method has been removed from the `UserSessionPersisterProvider` interface in the `keycloak-model-storage-private` module:
+
+* `loadUserSessionsStream(Integer firstResult, Integer maxResults, boolean offline, String lastUserSessionId)`
+
+This method was only used to load all sessions from the database in bulk, and no longer has any callers.
+The named queries `findUserSessionsOrderedById` and `findClientSessionsOrderedByIdInterval` that supported it have been removed as well.
+For read-only access to sessions in a single realm, use `readOnlyUserSessionStream(RealmModel realm, boolean offline)` instead.
+Unlike the removed method, it excludes sessions past the idle timeout and does not provide pagination or mutable session models.
+
+The following method previously had a default implementation that delegated to other methods.
+The default implementation has been removed, and the method is now abstract:
+
+* `removeUserSessions(RealmModel realm)`
+
+The following methods previously had a default implementation that threw an exception.
+The default implementations have been removed, and the methods are now abstract:
+
+* `findUserSessionsByUserId(RealmModel realm, UserModel user, boolean offline)`
+* `loadUserSessionsStreamByBrokerSessionId(RealmModel realm, String brokerSessionId, boolean offline)`
+
+The method `removeUserSessions(RealmModel realm, boolean offline)` was never called by {project_name} and has been removed from the interface.
+
+If you have a custom implementation of `UserSessionPersisterProvider` from the `keycloak-model-storage-private` module, remove the `@Override` of the removed methods, and implement the methods that are now abstract.
+Note that `removeUserSessions(RealmModel realm)` previously called `removeUserSessions(realm, true)` and `removeUserSessions(realm, false)`, so your implementation needs to remove both offline and online sessions.
+
+=== Deprecated single-token refresh-token methods removed from `AuthenticatedClientSessionModel`
+// https://github.com/keycloak/keycloak/issues/55096
+
+The deprecated single-token refresh-token methods have been removed from `AuthenticatedClientSessionModel`.
+These methods were deprecated in favor of keyed methods that support refresh token reuse detection:
+
+* `getCurrentRefreshToken()` - replaced by `getRefreshToken(String reuseId)`
+* `setCurrentRefreshToken(String)` - replaced by `setRefreshToken(String reuseId, String refreshTokenId)`
+* `getCurrentRefreshTokenUseCount()` - replaced by `getRefreshTokenUseCount(String reuseId)`
+* `setCurrentRefreshTokenUseCount(int)` - replaced by `setRefreshTokenUseCount(String reuseId, int refreshTokenUseCount)`
+
+The removed methods were default no-op implementations that returned `null` or `0` and had no production callers.
+Custom implementations of `AuthenticatedClientSessionModel` that override these methods must remove the overrides and use the keyed replacement methods instead.
+
+=== X.509 user authenticator provider option `legacy-critical-behavior` is removed
+
+The legacy startup option for X.509 user authenticators, `--spi-authenticator--auth-x509-client-username-form--legacy-critical-behavior`, has been removed in this release. This option was originally introduced because {project_name} incorrectly validated the configured purposes for key usage and extended key usage extensions in user certificates. Although that behavior was a bug, the provider option was added as a fallback to maintain backward compatibility. Starting with this release, the option is removed, and certificate key and extended key usages are always validated correctly.
+
+=== Removal of the `Allow regex pattern comparison` option in the X.509 client authenticator
+
+The previously deprecated **Allow regex pattern comparison** option has been removed from the X.509 client authenticator. When using X.509 client authentication, this option allowed you to configure a regular expression, rather than an exact Distinguished Name (DN), to match the subject DN of a presented certificate to a client. This option has been removed to ensure clients are unambiguously identified by their certificates.
+
+If you were still using a regular expression, update your configuration to use the exact subject DN instead. Otherwise, authentication will fail in this release of {project_name}.

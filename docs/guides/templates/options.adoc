@@ -25,11 +25,11 @@
 |
 [.options-key]#`+${option.key}+`# <#if buildIcon><#if option.build>[.none]#icon:tools[role=options-build]#</#if></#if>
 
-[.options-description]#${option.description}#
+[.options-description]#${option.description?replace("{", "\\{")}#
 
 [<#if anchor>#option-extended-${categoryName?lower_case}-${option.key},</#if>role="options-extended"]
 --
-<#if option.descriptionExtended?has_content>[.options-description-extended]#${option.descriptionExtended!}#</#if>
+<#if option.descriptionExtended?has_content>[.options-description-extended]#${(option.descriptionExtended!"")?replace("{", "\\{")}#</#if>
 
 <#if option.wildcardKey?has_content>*Named key:* [.options-wildcard-key]#`+${option.wildcardKey}+`# <#if buildIcon><#if option.build>[.none]#icon:tools[role=options-build]#</#if></#if></#if>
 

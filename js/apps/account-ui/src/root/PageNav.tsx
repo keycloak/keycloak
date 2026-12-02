@@ -1,4 +1,4 @@
-import { useEnvironment } from "@keycloak/keycloak-ui-shared";
+import { useEnvironment, LoadingSpinner } from "@keycloak/keycloak-ui-shared";
 import {
   Nav,
   NavExpandable,
@@ -7,7 +7,6 @@ import {
   PageContext,
   PageSidebar,
   PageSidebarBody,
-  Spinner,
 } from "@patternfly/react-core";
 import {
   PropsWithChildren,
@@ -47,6 +46,7 @@ type MenuItemWithChildren = {
 export type MenuItem = RootMenuItem | MenuItemWithChildren;
 
 export const PageNav = () => {
+  const { t } = useTranslation();
   const [menuItems, setMenuItems] = useState<MenuItem[]>();
   const context = useEnvironment<AccountEnvironment>();
 
@@ -54,9 +54,9 @@ export const PageNav = () => {
   return (
     <PageSidebar>
       <PageSidebarBody>
-        <Nav>
+        <Nav aria-label={t("mainNavigation")}>
           <NavList>
-            <Suspense fallback={<Spinner />}>
+            <Suspense fallback={<LoadingSpinner />}>
               {menuItems
                 ?.filter((menuItem) =>
                   menuItem.isVisible

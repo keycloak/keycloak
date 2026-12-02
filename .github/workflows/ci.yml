@@ -68,13 +68,13 @@ jobs:
         id: auroradb-tests
         run: |
           RUN_AURORADB_TESTS=false
-          if [[ $GITHUB_EVENT_NAME != "pull_request" && -n "${AWS_SECRET_ACCESS_KEY}" ]]; then
+          if [[ $GITHUB_EVENT_NAME != "pull_request" && -n "${AWS_AURORA_ROLE_ARN}" ]]; then
             RUN_AURORADB_TESTS=true
           fi
           echo "run-aurora-tests=$RUN_AURORADB_TESTS" >> $GITHUB_OUTPUT
 
         env:
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_AURORA_ROLE_ARN: ${{ secrets.AWS_AURORA_ROLE_ARN }}
       - name: Azure conditional check
         id: azure-tests
         run: |
@@ -172,12 +172,6 @@ jobs:
       - id: unit-test-setup
         name: Unit test setup
         uses: ./.github/actions/unit-test-setup
-        with:
-          # JDK 22+ eagerly resolves types referenced by RuntimeVisibleTypeAnnotations (JDK-8225377).
-          # This breaks the Checker Framework, which writes type annotations referencing types
-          # that may not be on the downstream module's classpath.
-          # https://github.com/typetools/checker-framework/issues/8346
-          java-version: "21"
 
       - name: Run Checker Framework ResourceLeakChecker
         run: |
@@ -514,6 +508,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -525,15 +520,19 @@ jobs:
         if: github.ref == 'refs/heads/quarkus-next' || github.base_ref == 'quarkus-next'
         uses: ./.github/actions/quarkus-snapshot-cache
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_AURORA_ROLE_ARN }}
+          mask-aws-account-id: true
+          aws-region: us-east-1
+          role-duration-seconds: 10800
+
       - id: aurora-init
         name: Initialize Aurora environment
         run: |
           AWS_REGION=us-east-1
           echo "AWS Region: ${AWS_REGION}"
-
-          aws configure set aws_access_key_id "${AWS_ACCESS_KEY_ID}"
-          aws configure set aws_secret_access_key "${AWS_SECRET_ACCESS_KEY}"
-          aws configure set region ${AWS_REGION}
 
           AURORA_CLUSTER_NAME="gh-action-$(git rev-parse --short HEAD)-${{ github.run_id }}-${{ github.run_attempt }}"
           PASS=$(tr -dc A-Za-z0-9 </dev/urandom | head -c 13; echo)
@@ -542,14 +541,11 @@ jobs:
           echo "aurora-cluster-name=${AURORA_CLUSTER_NAME}" >> $GITHUB_OUTPUT
           echo "aurora-cluster-password=${PASS}" >> $GITHUB_OUTPUT
           echo "region=${AWS_REGION}" >> $GITHUB_OUTPUT
-          curl --fail-with-body https://truststore.pki.rds.amazonaws.com/${AWS_REGION}/${AWS_REGION}-bundle.pem -o aws.pem
+          curl --fail-with-body --retry 5 --retry-all-errors --retry-delay 5 https://truststore.pki.rds.amazonaws.com/${AWS_REGION}/${AWS_REGION}-bundle.pem -o aws.pem
 
           JDBC_PARAMS='?ssl=true&sslmode=verify-ca&sslrootcert=/opt/keycloak/aws.pem'
           echo "jdbc_params=${JDBC_PARAMS}" >> $GITHUB_OUTPUT
 
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       - id: aurora-create
         name: Create Aurora DB
         uses: ./.github/actions/aurora-create-database

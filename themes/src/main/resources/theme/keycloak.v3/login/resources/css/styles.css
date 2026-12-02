@@ -12,6 +12,24 @@
                          "main"
 }
 
+/* Two-column layout when a custom aside.ftl provides side content */
+.kc-login-aside {
+    align-self: center;
+}
+
+@media (min-width: 75rem) {
+    .pf-v6-c-login__container:has(.kc-login-aside) {
+        grid-template-columns: 34rem minmax(18rem, 34rem);
+        grid-template-areas: "header header"
+                             "main aside";
+        max-width: none;
+    }
+
+    .kc-login-aside {
+        grid-area: aside;
+    }
+}
+
 .pf-v6-c-login__main {
     border-top: 4px solid var(--keycloak-card-top-color);
 }
@@ -37,7 +55,8 @@
 .login-pf body {
     background: var(--keycloak-bg-logo-url) no-repeat center center fixed;
     background-size: cover;
-    height: 100%;
+    min-height: 100%;
+    height: auto;
 }
 
 div.kc-logo-text {
@@ -144,6 +163,8 @@ hr {
 #kc-social-providers .pf-v6-c-button.pf-m-tertiary {
     --pf-v6-c-button--m-tertiary--BorderColor: var(--pf-t--global--border--color--default);
     --pf-v6-c-button--m-tertiary--hover--BorderColor: var(--pf-t--global--border--color--hover);
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 #kc-social-providers ul > li:last-child {
@@ -168,9 +189,10 @@ hr {
 
 /* QR code */
 
+/* Shown at its own size, so each module keeps whole pixels and sharp edges for a scanner */
 .kc-qr-code img {
-    width: 200px;
-    height: 200px;
+    max-width: 100%;
+    image-rendering: pixelated;
     border-radius: 10px;
     border: 2px solid var(--pf-t--global--border--color--default);
     box-shadow: var(--pf-t--global--box-shadow--lg--right);
@@ -197,6 +219,7 @@ p.instruction {
 }
 
 p.instruction:last-child,
+p.instruction:has(+ .pf-v6-c-login__main-footer),
 .pf-v6-c-form p.instruction {
     margin-bottom: 0;
 }
@@ -205,3 +228,8 @@ p.instruction:last-child,
   margin-bottom: var(--pf-t--global--spacer--md);
 }
 
+.pf-v6-c-form__actions .pf-v6-c-button {
+    white-space: normal;
+    overflow-wrap: break-word;
+    hyphens: auto;
+}
