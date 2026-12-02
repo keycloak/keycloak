@@ -65,15 +65,17 @@ cat > "${SCHEDULING_FILE}" <<'EOF'
         {{- toYaml . | nindent 8 }}
       {{- end }}
 EOF
-if ! grep -q '^      serviceAccountName:' "${DEPLOYMENT_TEMPLATE}"; then
-  echo "post-process-helm-chart: serviceAccountName not found in ${DEPLOYMENT_TEMPLATE}" >&2
-  exit 1
+if ! grep -q '.Values.operator.affinity' "${DEPLOYMENT_TEMPLATE}"; then
+  if ! grep -q '^      serviceAccountName:' "${DEPLOYMENT_TEMPLATE}"; then
+    echo "post-process-helm-chart: serviceAccountName not found in ${DEPLOYMENT_TEMPLATE}" >&2
+    exit 1
+  fi
+  awk -v block_file="${SCHEDULING_FILE}" '
+    /^      serviceAccountName:/ {
+      while ((getline line < block_file) > 0) print line
+    }
+    { print }
+  ' "${DEPLOYMENT_TEMPLATE}" > "${DEPLOYMENT_TEMPLATE}.tmp"
+  mv "${DEPLOYMENT_TEMPLATE}.tmp" "${DEPLOYMENT_TEMPLATE}"
+  echo "post-process-helm-chart: added affinity, nodeSelector and tolerations to the Deployment template"
 fi
-awk -v block_file="${SCHEDULING_FILE}" '
-  /^      serviceAccountName:/ {
-    while ((getline line < block_file) > 0) print line
-  }
-  { print }
-' "${DEPLOYMENT_TEMPLATE}" > "${DEPLOYMENT_TEMPLATE}.tmp"
-mv "${DEPLOYMENT_TEMPLATE}.tmp" "${DEPLOYMENT_TEMPLATE}"
-echo "post-process-helm-chart: added affinity, nodeSelector and tolerations to the Deployment template"
