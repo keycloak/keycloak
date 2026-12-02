@@ -5,6 +5,8 @@ import org.keycloak.OAuthErrorException;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
+import org.keycloak.events.EventType;
+import org.keycloak.models.OAuth2DeviceConfig;
 import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.testframework.annotations.InjectEvents;
@@ -27,10 +29,12 @@ import org.keycloak.testframework.ui.annotations.InjectPage;
 import org.keycloak.testframework.ui.annotations.InjectWebDriver;
 import org.keycloak.testframework.ui.page.LoginPage;
 import org.keycloak.testframework.ui.page.LoginPasswordResetPage;
+import org.keycloak.testframework.ui.page.OAuthGrantPage;
 import org.keycloak.testframework.ui.webdriver.ManagedWebDriver;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 import org.keycloak.testsuite.util.oauth.AuthorizationEndpointResponse;
 import org.keycloak.testsuite.util.oauth.PkceGenerator;
+import org.keycloak.testsuite.util.oauth.device.DeviceAuthorizationResponse;
 
 import org.junit.jupiter.api.Test;
 
@@ -63,6 +67,9 @@ public class PkceEnforcedClientTest {
 
     @InjectPage
     LoginPasswordResetPage resetPasswordPage;
+
+    @InjectPage
+    OAuthGrantPage grantPage;
 
     @InjectEvents
     Events events;
@@ -137,6 +144,86 @@ public class PkceEnforcedClientTest {
         assertEquals(200, tokenResponse.getStatusCode());
     }
 
+    @Test
+    public void deviceCodeIsExchangedWithCodeVerifier() {
+        realm.cleanup().add(RealmResource::logoutAll);
+
+        PkceGenerator pkce = PkceGenerator.s256();
+        String deviceCode = approvedDeviceCode(oauth, pkce);
+
+        AccessTokenResponse tokenResponse = oauth.device().deviceTokenRequest(deviceCode).codeVerifier(pkce).send();
+        assertEquals(200, tokenResponse.getStatusCode());
+    }
+
+    @Test
+    public void deviceCodeIssuedBeforePkceWasEnabledIsRejected() {
+        realm.cleanup().add(RealmResource::logoutAll);
+        ClientRepresentation original = noPkceOauth.clientResource().toRepresentation();
+        // an empty value removes the attribute on update
+        original.getAttributes().put(OIDCConfigAttributes.PKCE_CODE_CHALLENGE_METHOD, "");
+        realm.cleanup().add(r -> r.clients().get(original.getId()).update(original));
+
+        String deviceCode = approvedDeviceCode(noPkceOauth, null);
+
+        ClientRepresentation client = noPkceOauth.clientResource().toRepresentation();
+        client.getAttributes().put(OIDCConfigAttributes.PKCE_CODE_CHALLENGE_METHOD, OAuth2Constants.PKCE_METHOD_S256);
+        noPkceOauth.clientResource().update(client);
+
+        events.clear();
+        AccessTokenResponse tokenResponse = noPkceOauth.device().doDeviceTokenRequest(deviceCode);
+        assertEquals(400, tokenResponse.getStatusCode());
+        assertEquals(OAuthErrorException.INVALID_GRANT, tokenResponse.getError());
+        assertEquals("Missing parameter: code_challenge_method", tokenResponse.getErrorDescription());
+
+        EventAssertion.assertError(events.poll())
+                .type(EventType.OAUTH2_DEVICE_CODE_TO_TOKEN_ERROR)
+                .clientId(noPkceOauth.getClientId())
+                .error(Errors.PKCE_VERIFICATION_FAILED)
+                .details(Details.REASON, "Missing parameter: code_challenge_method");
+    }
+
+    @Test
+    public void deviceCodeIssuedWithDifferentPkceMethodIsRejected() {
+        realm.cleanup().add(RealmResource::logoutAll);
+        ClientRepresentation original = noPkceOauth.clientResource().toRepresentation();
+        // an empty value removes the attribute on update
+        original.getAttributes().put(OIDCConfigAttributes.PKCE_CODE_CHALLENGE_METHOD, "");
+        realm.cleanup().add(r -> r.clients().get(original.getId()).update(original));
+
+        PkceGenerator plain = PkceGenerator.plain();
+        String deviceCode = approvedDeviceCode(noPkceOauth, plain);
+
+        ClientRepresentation client = noPkceOauth.clientResource().toRepresentation();
+        client.getAttributes().put(OIDCConfigAttributes.PKCE_CODE_CHALLENGE_METHOD, OAuth2Constants.PKCE_METHOD_S256);
+        noPkceOauth.clientResource().update(client);
+
+        events.clear();
+        AccessTokenResponse tokenResponse = noPkceOauth.device().deviceTokenRequest(deviceCode).codeVerifier(plain).send();
+        assertEquals(400, tokenResponse.getStatusCode());
+        assertEquals(OAuthErrorException.INVALID_GRANT, tokenResponse.getError());
+        assertEquals("Invalid parameter: code challenge method is not matching the configured one", tokenResponse.getErrorDescription());
+
+        EventAssertion.assertError(events.poll())
+                .type(EventType.OAUTH2_DEVICE_CODE_TO_TOKEN_ERROR)
+                .clientId(noPkceOauth.getClientId())
+                .error(Errors.PKCE_VERIFICATION_FAILED)
+                .details(Details.REASON, "Invalid parameter: code challenge method is not matching the configured one");
+    }
+
+    // requests a device code, then the user logs in and approves it in the browser
+    private String approvedDeviceCode(OAuthClient client, PkceGenerator pkce) {
+        DeviceAuthorizationResponse deviceResponse = client.device().deviceAuthorizationRequest().codeChallenge(pkce).send();
+
+        driver.open(deviceResponse.getVerificationUriComplete());
+        loginPage.assertCurrent();
+        loginPage.fillLogin(USERNAME, PASSWORD);
+        loginPage.submit();
+
+        grantPage.assertCurrent();
+        grantPage.accept();
+        return deviceResponse.getDeviceCode();
+    }
+
     // logs in through the direct reset-credentials link and returns the code Keycloak issues.
     // this link skips the authorization endpoint, so no code challenge is ever sent
     private String loginFromDirectResetCredentialsLink(OAuthClient client) {
@@ -176,6 +263,7 @@ public class PkceEnforcedClientTest {
         public ClientBuilder configure(ClientBuilder client) {
             return client.clientId("pkce-app")
                     .publicClient()
+                    .attribute(OAuth2DeviceConfig.OAUTH2_DEVICE_AUTHORIZATION_GRANT_ENABLED, "true")
                     .attribute(OIDCConfigAttributes.PKCE_CODE_CHALLENGE_METHOD, OAuth2Constants.PKCE_METHOD_S256);
         }
     }
@@ -183,7 +271,9 @@ public class PkceEnforcedClientTest {
     private static class NoPkceClientConfig implements ClientConfig {
         @Override
         public ClientBuilder configure(ClientBuilder client) {
-            return client.clientId("app").publicClient();
+            return client.clientId("app")
+                    .publicClient()
+                    .attribute(OAuth2DeviceConfig.OAUTH2_DEVICE_AUTHORIZATION_GRANT_ENABLED, "true");
         }
     }
 }
