@@ -476,8 +476,12 @@ public class IdentityProviderResource {
         IdentityProviderMapperModel model = session.identityProviders().getMapperById(id);
         if (model == null) throw new NotFoundException("Model not found");
         Organizations.checkGroupMapperOrgPermission(session, model, auth);
+        IdentityProviderMapperRepresentation rep = new IdentityProviderMapperRepresentation();
+        rep.setId(model.getId());
+        rep.setName(model.getName());
+        rep.setIdentityProviderAlias(model.getIdentityProviderAlias());
         session.identityProviders().removeMapper(model);
-        adminEvent.operation(OperationType.DELETE).resource(ResourceType.IDENTITY_PROVIDER_MAPPER).resourcePath(session.getContext().getUri()).success();
+        adminEvent.operation(OperationType.DELETE).resource(ResourceType.IDENTITY_PROVIDER_MAPPER).representation(rep).resourcePath(session.getContext().getUri()).success();
 
     }
 
