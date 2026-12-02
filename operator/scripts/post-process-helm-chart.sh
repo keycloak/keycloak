@@ -43,3 +43,37 @@ for tmpl in "${TEMPLATES_DIR}"/*.yaml "${TEMPLATES_DIR}"/*.yml; do
   mv "${tmp}" "${tmpl}"
 done
 echo "post-process-helm-chart: replaced Chart.Name references in templates"
+
+# Optional scheduling settings for the operator pod. They are rendered only when set, so by default the
+# Deployment is the same as the one generated for the other install methods. quarkus-helm cannot add fields
+# that are missing from the generated Deployment, and adding them to src/main/kubernetes/kubernetes.yml would
+# change the kustomize and OLM manifests as well.
+DEPLOYMENT_TEMPLATE="${TEMPLATES_DIR}/deployment.yaml"
+SCHEDULING_FILE="$(mktemp)"
+trap 'rm -f "${SCHEDULING_FILE}"' EXIT
+cat > "${SCHEDULING_FILE}" <<'EOF'
+      {{- with .Values.operator.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.operator.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.operator.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+EOF
+if ! grep -q '^      serviceAccountName:' "${DEPLOYMENT_TEMPLATE}"; then
+  echo "post-process-helm-chart: serviceAccountName not found in ${DEPLOYMENT_TEMPLATE}" >&2
+  exit 1
+fi
+awk -v block_file="${SCHEDULING_FILE}" '
+  /^      serviceAccountName:/ {
+    while ((getline line < block_file) > 0) print line
+  }
+  { print }
+' "${DEPLOYMENT_TEMPLATE}" > "${DEPLOYMENT_TEMPLATE}.tmp"
+mv "${DEPLOYMENT_TEMPLATE}.tmp" "${DEPLOYMENT_TEMPLATE}"
+echo "post-process-helm-chart: added affinity, nodeSelector and tolerations to the Deployment template"
