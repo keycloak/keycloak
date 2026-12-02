@@ -120,7 +120,7 @@ test.describe.serial("Client registration policies tab", () => {
     });
 
     test("edit authenticated client registration policy", async ({ page }) => {
-      await clickTableRowItem(page, "Allowed Protocol Mapper Types");
+      await clickTableRowItem(page, "Allowed Registration Web Origins");
       await fillPolicyForm(page, { name: policyNameUpdated });
       await clickSaveButton(page);
 

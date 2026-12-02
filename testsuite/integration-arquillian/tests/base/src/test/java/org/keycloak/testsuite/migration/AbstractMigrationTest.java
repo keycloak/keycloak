@@ -496,6 +496,15 @@ public abstract class AbstractMigrationTest extends AbstractKeycloakTest {
         assertClientLoginTheme(migrationRealm, "migration-test-client", PREFERRED_DEFAULT_LOGIN_THEME);
         assertClientLoginTheme(migrationRealm, "broker", "keycloak-custom");
         assertClientLoginTheme(migrationRealm, "admin-cli", null);
+
+        List<ComponentRepresentation> policies = migrationRealm.components()
+                .query(null, "org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy");
+        assertTrue(policies.stream().noneMatch(p -> "default-roles".equals(p.getProviderId())
+                || "allowed-protocol-mappers".equals(p.getProviderId())), "Retired client registration policies must be removed");
+        assertTrue(policies.stream().anyMatch(p -> "scope".equals(p.getProviderId()) && "authenticated".equals(p.getSubType())),
+                "Authenticated Full Scope Disabled policy must be added");
+        assertTrue(policies.stream().anyMatch(p -> "trusted-hosts".equals(p.getProviderId()) && "anonymous".equals(p.getSubType())),
+                "Anonymous Trusted Hosts policy must be retained");
     }
 
     private void testAuthnContextClassRefIsPresent(RealmResource realm) {
