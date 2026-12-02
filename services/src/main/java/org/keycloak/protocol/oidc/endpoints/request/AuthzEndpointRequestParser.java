@@ -30,6 +30,7 @@ import org.keycloak.services.ErrorResponseException;
 
 import jakarta.ws.rs.core.Response;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -37,8 +38,8 @@ import java.util.Set;
 /**
  * This endpoint parser supports, per default, up to
  * {@value org.keycloak.protocol.oidc.OIDCProviderConfig#DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_NUMBER} parameters with each
- * having a total size of {@value org.keycloak.protocol.oidc.OIDCProviderConfig#DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_SIZE}.
- * If there are more authentication request parameters, or a parameter has a size
+ * having a name and a value that are each at most {@value org.keycloak.protocol.oidc.OIDCProviderConfig#DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_SIZE} characters long.
+ * If there are more authentication request parameters, or a parameter name or value is longer
  * than allowed, those parameters are silently ignored.
  * <p>
  * You can toggle the behavior by setting ({@code additionalReqParamsFailFast}) that enables the fail-fast principle.
@@ -48,10 +49,11 @@ import java.util.Set;
  * <li>for a Pushed Authorization Request (PAR) this results in a JSON response.</li>
  * <li>For openid/auth in an error page with an "Back to Application" button using the client's base URL. (if valid) as redirect target.</li>
  * </ul>
+ * The Pushed Authorization Request (PAR) endpoint always uses the fail-fast principle, regardless of this setting.
  *
  * <p>
  * Additionally, ({@code additionalReqParamMaxOverallSize}) can be configured
- * that sets the maximum of size of all parameters combined. If not provided, {@link Integer#MAX_VALUE} will be used.
+ * that sets the maximum of size of all additional parameter names and values combined. If not provided, {@link Integer#MAX_VALUE} will be used.
  *
  * @author <a href="mailto:manuel.schallar@prime-sign.com">Manuel Schallar</a>
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
@@ -84,6 +86,7 @@ public abstract class AuthzEndpointRequestParser {
         KNOWN_REQ_PARAMS.add(Constants.KC_ACTION);
         KNOWN_REQ_PARAMS.add(OIDCLoginProtocol.NONCE_PARAM);
         KNOWN_REQ_PARAMS.add(OIDCLoginProtocol.MAX_AGE_PARAM);
+        KNOWN_REQ_PARAMS.add(OAuth2Constants.DISPLAY);
         KNOWN_REQ_PARAMS.add(OIDCLoginProtocol.UI_LOCALES_PARAM);
         KNOWN_REQ_PARAMS.add(OIDCLoginProtocol.REQUEST_PARAM);
         KNOWN_REQ_PARAMS.add(OIDCLoginProtocol.REQUEST_URI_PARAM);
@@ -104,11 +107,21 @@ public abstract class AuthzEndpointRequestParser {
     }
 
     protected AuthzEndpointRequestParser(KeycloakSession keycloakSession) {
+        this(keycloakSession, false);
+    }
+
+    /**
+     * @param forceFailFast if {@code true}, oversized or excess parameters always fail the request, regardless of the
+     *                      configured {@code add-req-params-fail-fast}. Used by endpoints such as PAR that respond directly
+     *                      to the caller, so the caller can be told about the error instead of the parameter being
+     *                      silently dropped.
+     */
+    protected AuthzEndpointRequestParser(KeycloakSession keycloakSession, boolean forceFailFast) {
         OIDCLoginProtocol loginProtocol = (OIDCLoginProtocol) keycloakSession.getProvider(LoginProtocol.class, OIDCLoginProtocol.LOGIN_PROTOCOL);
         this.config = loginProtocol.getConfig();
         this.additionalReqParamsMaxNumber = config.getAdditionalReqParamsMaxNumber();
         this.additionalReqParamsMaxSize = config.getAdditionalReqParamsMaxSize();
-        this.additionalReqParamsFailFast = config.isAdditionalReqParamsFailFast(false);
+        this.additionalReqParamsFailFast = forceFailFast || config.isAdditionalReqParamsFailFast(false);
         this.additionalReqParamsMaxOverallSize = config.getAdditionalReqParamsMaxOverallSize();
     }
 
@@ -159,7 +172,18 @@ public abstract class AuthzEndpointRequestParser {
     }
 
     protected void extractAdditionalReqParams(Map<String, String> additionalReqParams) {
+        // Size contributed by each stored name, seeded from the entries stored by earlier passes (e.g. the query string
+        // before the request object), so the overall limit applies to the whole map, not to a single pass, and a
+        // parameter that is replaced is not counted twice.
+        Map<String, Integer> sizeByName = new HashMap<>();
         int currentAdditionalReqParamMaxOverallSize = 0;
+        for (Map.Entry<String, String> entry : additionalReqParams.entrySet()) {
+            int size = entry.getKey().length() + (entry.getValue() == null ? 0 : entry.getValue().length());
+            sizeByName.put(entry.getKey(), size);
+            currentAdditionalReqParamMaxOverallSize += size;
+        }
+        // Computed once and then kept in sync on insert, so the check below is O(1) per parameter.
+        int nonExemptCount = countNonExempt(additionalReqParams);
         for (String paramName : keySet()) {
 
           if (KNOWN_REQ_PARAMS.contains(paramName)) {
@@ -174,27 +198,46 @@ public abstract class AuthzEndpointRequestParser {
             continue;
           }
 
-          // Compare with ">=", as the currently processed parameter will be added at the END of this method.
-          if (additionalReqParams.size() >= additionalReqParamsMaxNumber) {
+          final boolean isNew = !additionalReqParams.containsKey(paramName);
+          final boolean countsAgainstLimit = isNew && !isExemptFromAdditionalReqParamsMaxNumber(paramName);
+
+          // Replacing an already stored parameter (e.g. PAR form parameter overridden by the request object) does not
+          // increase the count, so only new, non-exempt parameters are checked against the limit.
+          if (countsAgainstLimit && nonExemptCount >= additionalReqParamsMaxNumber) {
 
             if (additionalReqParamsFailFast) {
               logger.debugv("The maximum number of allowed parameters ({0}) is exceeded.", additionalReqParamsMaxNumber);
               throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "The maximum number of allowed parameters (" + additionalReqParamsMaxNumber + ") is exceeded.", Response.Status.BAD_REQUEST);
             } else {
               logger.debugv("The maximum number of allowed parameters ({0}) is exceeded.", additionalReqParamsMaxNumber);
-              break;
+              continue;
             }
 
           }
 
-          if (value.length() + currentAdditionalReqParamMaxOverallSize > additionalReqParamsMaxOverallSize) {
+          // The name is stored like the value, so it is limited in the same way
+          if (paramName.length() > additionalReqParamsMaxSize) {
 
             if (additionalReqParamsFailFast) {
-              logger.debugv("The OIDC additional parameter '{0}''s size ({1}) exceeds the maximum allowed size of all parameters ({2}).", paramName, value.length(), additionalReqParamsMaxOverallSize);
-              throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "The OIDC additional parameter '" + paramName + "'s size (" + value.length() + ") exceeds the maximum allowed size of all parameters (" + additionalReqParamsMaxOverallSize + ").", Response.Status.BAD_REQUEST);
+              logger.debugv("The OIDC additional parameter name is longer ({0}) than allowed ({1}).", paramName.length(), additionalReqParamsMaxSize);
+              throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "The OIDC additional parameter name is longer (" + paramName.length() + ") than allowed (" + additionalReqParamsMaxSize + ").", Response.Status.BAD_REQUEST);
             } else {
-              logger.debugv("The OIDC additional parameter '{0}''s size exceeds ({1}) the maximum allowed size of all parameters ({2}).", paramName, value.length(), additionalReqParamsMaxOverallSize);
-              break;
+              logger.debugv("The OIDC additional parameter name is longer ({0}) than allowed ({1}).", paramName.length(), additionalReqParamsMaxSize);
+              continue;
+            }
+
+          }
+
+          int paramSize = paramName.length() + value.length();
+          int replacedSize = sizeByName.getOrDefault(paramName, 0);
+          if (paramSize - replacedSize + currentAdditionalReqParamMaxOverallSize > additionalReqParamsMaxOverallSize) {
+
+            if (additionalReqParamsFailFast) {
+              logger.debugv("The OIDC additional parameter '{0}''s size ({1}) exceeds the maximum allowed size of all parameters ({2}).", paramName, paramSize, additionalReqParamsMaxOverallSize);
+              throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "The OIDC additional parameter '" + paramName + "'s size (" + paramSize + ") exceeds the maximum allowed size of all parameters (" + additionalReqParamsMaxOverallSize + ").", Response.Status.BAD_REQUEST);
+            } else {
+              logger.debugv("The OIDC additional parameter '{0}''s size exceeds ({1}) the maximum allowed size of all parameters ({2}).", paramName, paramSize, additionalReqParamsMaxOverallSize);
+              continue;
             }
 
           }
@@ -206,15 +249,38 @@ public abstract class AuthzEndpointRequestParser {
               throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "The OIDC additional parameter '" + paramName + "'s size is longer (" + value.length() + ") than allowed (" + additionalReqParamsMaxSize + ").", Response.Status.BAD_REQUEST);
             } else {
               logger.debugv("The OIDC additional parameter '{0}''s size is longer ({1}) than allowed ({2}).", paramName, value.length(), additionalReqParamsMaxSize);
-              break;
+              continue;
             }
 
           }
 
           logger.debugv("Adding OIDC additional parameter ''{0}'' as additional parameter.", paramName);
-          currentAdditionalReqParamMaxOverallSize += value.length();
+          currentAdditionalReqParamMaxOverallSize += paramSize - replacedSize;
+          sizeByName.put(paramName, paramSize);
           additionalReqParams.put(paramName, value);
+          if (countsAgainstLimit) {
+              nonExemptCount++;
+          }
         }
+    }
+
+    /** Number of stored parameters that count against the maximum number of additional parameters. */
+    private int countNonExempt(Map<String, String> additionalReqParams) {
+        int count = 0;
+        for (String name : additionalReqParams.keySet()) {
+            if (!isExemptFromAdditionalReqParamsMaxNumber(name)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Whether the given parameter is not counted against the maximum number of additional parameters. Its name, value
+     * and overall size are still validated. By default no parameter is exempt.
+     */
+    protected boolean isExemptFromAdditionalReqParamsMaxNumber(String paramName) {
+        return false;
     }
 
     protected <T> T replaceIfNotNull(T previousVal, T newVal) {
@@ -239,10 +305,36 @@ public abstract class AuthzEndpointRequestParser {
         return paramValue;
     }
 
+    /**
+     * Returns the raw value of a request parameter from the source this parser reads (query string, request object,
+     * PAR entry, ...). It is called both with the names of the known protocol parameters and with the names returned
+     * by {@link #keySet()}.
+     *
+     * <p>The implementation must expose the same parameters as {@link #keySet()}: a name that is not a request
+     * parameter of the source (for example metadata stored next to it) must neither be returned by
+     * {@link #keySet()} nor have a value here.
+     *
+     * @param paramName the parameter name
+     * @return the value, or {@code null} if the source does not contain the parameter
+     */
     protected abstract String getParameter(String paramName);
 
+    /**
+     * Same as {@link #getParameter(String)}, but the value is converted to an {@code Integer}.
+     *
+     * @param paramName the parameter name
+     * @return the value, or {@code null} if the source does not contain the parameter
+     */
     protected abstract Integer getIntParameter(String paramName);
 
+    /**
+     * Returns the names of all the request parameters present in the source. The iteration order is the order in
+     * which they are processed as additional parameters.
+     * Names that are not known protocol parameters are candidates for the additional request parameters, so
+     * implementations must not include anything that is not a request parameter of the source.
+     *
+     * @return the parameter names
+     */
     protected abstract Set<String> keySet();
 
 }

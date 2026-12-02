@@ -21,6 +21,8 @@ import jakarta.ws.rs.core.MultivaluedMap;
 
 import java.util.Set;
 
+import org.keycloak.models.KeycloakSession;
+
 /**
  * Parse the parameters from request body
  * 
@@ -32,7 +34,8 @@ class BackchannelAuthenticationEndpointRequestBodyParser extends BackchannelAuth
 
     private String invalidRequestMessage = null;
 
-    public BackchannelAuthenticationEndpointRequestBodyParser(MultivaluedMap<String, String> requestParams) {
+    public BackchannelAuthenticationEndpointRequestBodyParser(KeycloakSession session, MultivaluedMap<String, String> requestParams) {
+        super(session);
         this.requestParams = requestParams;
     }
 

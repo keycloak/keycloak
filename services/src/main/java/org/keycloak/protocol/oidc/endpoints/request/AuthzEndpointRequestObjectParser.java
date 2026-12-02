@@ -17,7 +17,7 @@
 package org.keycloak.protocol.oidc.endpoints.request;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.BiConsumer;
 
@@ -41,7 +41,11 @@ public class AuthzEndpointRequestObjectParser extends AuthzEndpointRequestParser
     private final JsonNode requestParams;
 
     public AuthzEndpointRequestObjectParser(KeycloakSession session, String requestObject, ClientModel client) {
-        super(session);
+        this(session, requestObject, client, false);
+    }
+
+    protected AuthzEndpointRequestObjectParser(KeycloakSession session, String requestObject, ClientModel client, boolean forceFailFast) {
+        super(session, forceFailFast);
         this.requestParams = session.tokens().decodeClientJWT(requestObject, client, createRequestObjectValidator(session), JsonNode.class);
 
         if (this.requestParams == null) {
@@ -75,7 +79,8 @@ public class AuthzEndpointRequestObjectParser extends AuthzEndpointRequestParser
 
     @Override
     protected Set<String> keySet() {
-        HashSet<String> keys = new HashSet<>();
+        // preserve the order of the claims in the request object
+        Set<String> keys = new LinkedHashSet<>();
         requestParams.fieldNames().forEachRemaining(keys::add);
         return keys;
     }

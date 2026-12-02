@@ -18,6 +18,7 @@
 
 package org.keycloak.protocol.oidc.par.endpoints.request;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -65,16 +66,20 @@ public class AuthzEndpointParParser extends AuthzEndpointRequestParser {
             throw new RuntimeException("PAR not found. not issued or used multiple times.");
         }
 
+        // Work on a copy and take the internal metadata out of it, what is left are the request parameters
+        Map<String, String> params = new HashMap<>(retrievedRequest);
+        String parCreatedTime = params.remove(PAR_CREATED_TIME);
+        String dpopJkt = params.remove(PAR_DPOP_PROOF_JKT);
+
         RealmModel realm = session.getContext().getRealm();
         int expiresIn = realm.getParPolicy().getRequestUriLifespan();
-        long created = Long.parseLong(retrievedRequest.get(PAR_CREATED_TIME));
+        long created = Long.parseLong(parCreatedTime);
         if (System.currentTimeMillis() - created < (expiresIn * 1000)) {
-            requestParams = retrievedRequest;
+            requestParams = params;
         } else {
             throw new RuntimeException("PAR expired.");
         }
         // If DPoP Proof existed with PAR request, its public key needs to be matched with the one with Token Request afterward
-        String dpopJkt = retrievedRequest.get(PAR_DPOP_PROOF_JKT);
         if (dpopJkt != null) {
             session.setAttribute(PAR_DPOP_PROOF_JKT, dpopJkt);
         }
