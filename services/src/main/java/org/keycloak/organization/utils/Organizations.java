@@ -51,8 +51,10 @@ import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.OrganizationDomainModel;
+import org.keycloak.models.OrganizationInvitationModel;
 import org.keycloak.models.OrganizationModel;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.organization.OrganizationProvider;
 import org.keycloak.organization.protocol.mappers.oidc.OrganizationScope;
@@ -431,6 +433,31 @@ public class Organizations {
         }
 
         return false;
+    }
+
+    /**
+     * Grants the roles recorded on an invitation to the user accepting it as direct role mappings. An invitation naming
+     * a user, given as invitedUserId, grants them to that user only. Roles removed since the invitation was sent are
+     * skipped. Storage that refuses the grant, such as a read-only role mapper, fails the acceptance and rolls back the transaction rather
+     * than letting the user join without the roles the administrator granted them.
+     */
+    public static void grantInvitationRoles(KeycloakSession session, RealmModel realm, UserModel user, OrganizationInvitationModel invitation, String invitedUserId) {
+        if (invitation == null || invitedUserId != null && !invitedUserId.equals(user.getId())) {
+            return;
+        }
+
+        try {
+            for (String roleId : invitation.getRoleIds()) {
+                RoleModel role = realm.getRoleById(roleId);
+
+                if (role != null) {
+                    user.grantRole(role);
+                }
+            }
+        } catch (RuntimeException e) {
+            session.getTransactionManager().setRollbackOnly();
+            throw e;
+        }
     }
 
     public static String getEmailDomain(String email) {
