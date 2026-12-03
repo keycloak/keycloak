@@ -7,7 +7,9 @@
 package org.keycloak.tests.authz.services.uma;
 
 import java.time.Duration;
+import java.util.function.IntConsumer;
 
+import org.keycloak.models.RealmModel;
 import org.keycloak.representations.IDToken;
 import org.keycloak.testframework.annotations.InjectClient;
 import org.keycloak.testframework.annotations.InjectRealm;
@@ -19,6 +21,8 @@ import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.ManagedClient;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.ManagedUser;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.remote.timeoffset.InjectTimeOffSet;
 import org.keycloak.testframework.remote.timeoffset.TimeOffSet;
 import org.keycloak.tests.authz.services.Permission;
@@ -52,8 +56,29 @@ public class UmaStaleIdTokenRevocationTest {
     @InjectTimeOffSet
     TimeOffSet timeOffSet;
 
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
+
     @Test
     public void staleIdTokenRejectedAfterRealmNotBefore() {
+        assertStaleIdTokenRejected(notBefore -> realm.updateWithCleanup(representation -> representation.notBefore(notBefore)));
+    }
+
+    @Test
+    public void staleIdTokenRejectedAfterClientNotBefore() {
+        assertStaleIdTokenRejected(notBefore -> resourceServer.updateWithCleanup(representation -> representation.notBefore(notBefore)));
+    }
+
+    @Test
+    public void staleIdTokenRejectedAfterUserNotBefore() {
+        String userId = user.getId();
+        assertStaleIdTokenRejected(notBefore -> runOnServer.run(session -> {
+            RealmModel realm = session.getContext().getRealm();
+            session.users().setNotBeforeForUser(realm, session.users().getUserById(realm, userId), notBefore);
+        }));
+    }
+
+    private void assertStaleIdTokenRejected(IntConsumer updateNotBefore) {
         Permission.create(resourceServer)
                 .resource("stale-id-token-resource")
                 .grant();
@@ -68,7 +93,7 @@ public class UmaStaleIdTokenRevocationTest {
         IDToken idToken = oauth.parseToken(idTokenString, IDToken.class);
         int notBefore = idToken.getIat().intValue() + 1;
 
-        realm.updateWithCleanup(representation -> representation.notBefore(notBefore));
+        updateNotBefore.accept(notBefore);
         timeOffSet.set(Duration.ofSeconds(2));
 
         assertTrue(idToken.getIat() < notBefore);
