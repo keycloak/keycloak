@@ -33,6 +33,18 @@ Existing client scope assignments are not removed by this change.
 Administrators should review dynamically registered clients for unintended scope assignments and remove them through the Admin Console or Admin REST API.
 All nodes handling client registration requests must be upgraded for the check to apply consistently.
 
+=== MS SQL Server requires READ_COMMITTED_SNAPSHOT isolation level
+// https://github.com/keycloak/keycloak/issues/55788
+
+{project_name} now requires the `READ_COMMITTED_SNAPSHOT` isolation level on MS SQL Server and refuses to start without it.
+The previous release logged a warning; this release makes the check mandatory to prevent deadlocks under high load.
+Enable it before upgrading by executing:
+
+[source,sql]
+----
+ALTER DATABASE [your-database-name] SET READ_COMMITTED_SNAPSHOT ON;
+----
+
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
 

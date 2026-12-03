@@ -41,8 +41,8 @@ public class MssqlSQLTest extends BasicDatabaseTest {
 
     @Test
     @Launch({ "start", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--http-enabled=true", "--hostname-strict=false" })
-    protected void testWarningIsolationLevel(CLIResult cliResult) {
-        cliResult.assertMessage("mssql 'isolation level' for database 'master' is set to 'read committed'.");
-        cliResult.assertStarted();
+    protected void testFailsWithoutReadCommittedSnapshot(CLIResult cliResult) {
+        cliResult.assertError("mssql 'isolation level' for database 'master' is set to 'read committed'.");
+        cliResult.assertNoMessage("Listening on:");
     }
 }
