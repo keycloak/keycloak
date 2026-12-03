@@ -514,10 +514,7 @@
             "attribute.name": "Role"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "a91baa2f-f6c3-4e5a-b321-3d951258d929",
@@ -630,10 +627,7 @@
             "access.token.claim": "true"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "573d0751-2969-4060-b668-6c924f25e4f4",
@@ -746,10 +740,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "1903b814-7b40-4bc0-a69c-fd1380cf1fb8",
@@ -865,10 +856,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "clientId": "migration-saml-client",
@@ -998,9 +986,6 @@
           }
         }
       ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false,
       "authorizationServicesEnabled": true,
       "authorizationSettings": {
         "resources": [
@@ -1167,10 +1152,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "id": "26519045-3cd4-4f2a-974b-e1447907834a",
@@ -1194,10 +1176,7 @@
       "attributes": {},
       "fullScopeAllowed": false,
       "nodeReRegistrationTimeout": -1,
-      "clientTemplate": "Default test template",
-      "useTemplateConfig": false,
-      "useTemplateScope": true,
-      "useTemplateMappers": true
+      "defaultClientScopes": ["Default_test_template"]
     },
     {
       "id": "70e8e897-82d4-49ab-82c9-c37e1a48b6bb",

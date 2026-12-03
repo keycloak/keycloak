@@ -466,10 +466,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "clientId": "test-app-scope",
@@ -578,10 +575,7 @@
             "jsonType.label": "String"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "clientId": "third-party",
@@ -690,10 +684,7 @@
             "access.token.claim": "true"
           }
         }
-      ],
-      "useTemplateConfig": false,
-      "useTemplateScope": false,
-      "useTemplateMappers": false
+      ]
     },
     {
       "clientId": "test-app-service-account",
