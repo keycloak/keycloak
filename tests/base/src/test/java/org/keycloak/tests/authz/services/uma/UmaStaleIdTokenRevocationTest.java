@@ -32,7 +32,10 @@ import org.keycloak.tests.authz.services.config.DefaultResourceServerConfig;
 import org.keycloak.tests.common.BasicUserConfig;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -62,6 +65,13 @@ public class UmaStaleIdTokenRevocationTest {
     @InjectRunOnServer
     RunOnServerClient runOnServer;
 
+    @BeforeEach
+    public void createPermission() {
+        Permission.create(resourceServer)
+                .resource(RESOURCE_NAME)
+                .grant();
+    }
+
     @Test
     public void staleIdTokenRejectedAfterRealmNotBefore() {
         assertNotBeforeEnforced(notBefore -> realm.updateWithCleanup(representation -> representation.notBefore(notBefore)));
@@ -81,11 +91,39 @@ public class UmaStaleIdTokenRevocationTest {
         }));
     }
 
-    private void assertNotBeforeEnforced(IntConsumer updateNotBefore) {
-        Permission.create(resourceServer)
-                .resource(RESOURCE_NAME)
-                .grant();
+    @ParameterizedTest(name = "realm offset={0}, client offset={1}, user offset={2}, accepted={3}")
+    @CsvSource({
+            "1, -1, -2, false",
+            "-1, 1, -2, false",
+            "-1, -2, 1, false",
+            "0, -1, -2, true",
+            "-1, 0, -2, true",
+            "-1, -2, 0, true"
+    })
+    public void idTokenRespectsAllNotBeforePolicies(int realmOffset, int clientOffset, int userOffset, boolean accepted) {
+        String idTokenString = obtainIdToken();
+        int issuedAt = oauth.parseToken(idTokenString, IDToken.class).getIat().intValue();
+        assertRptIssued(idTokenString);
 
+        String clientId = resourceServer.getId();
+        String userId = user.getId();
+        // Set cutoffs directly to keep the user session active.
+        runOnServer.run(session -> {
+            RealmModel realm = session.getContext().getRealm();
+            realm.setNotBefore(issuedAt + realmOffset);
+            realm.getClientById(clientId).setNotBefore(issuedAt + clientOffset);
+            session.users().setNotBeforeForUser(realm, session.users().getUserById(realm, userId), issuedAt + userOffset);
+        });
+        timeOffSet.set(Duration.ofSeconds(2));
+
+        if (accepted) {
+            assertRptIssued(idTokenString);
+        } else {
+            assertRptRejected(idTokenString);
+        }
+    }
+
+    private void assertNotBeforeEnforced(IntConsumer updateNotBefore) {
         String idTokenString = obtainIdToken();
         IDToken idToken = oauth.parseToken(idTokenString, IDToken.class);
         assertRptIssued(idTokenString);
@@ -101,12 +139,7 @@ public class UmaStaleIdTokenRevocationTest {
 
         assertTrue(idToken.getIat() < notBefore);
 
-        AccessTokenResponse tokenResponse = requestPermissions(idTokenString);
-
-        assertEquals(400, tokenResponse.getStatusCode());
-        assertEquals("unauthorized_client", tokenResponse.getError());
-        assertEquals("Invalid identity", tokenResponse.getErrorDescription());
-        assertNull(tokenResponse.getAccessToken());
+        assertRptRejected(idTokenString);
 
         String freshIdTokenString = obtainIdToken();
         assertTrue(oauth.parseToken(freshIdTokenString, IDToken.class).getIat() > notBefore,
@@ -129,6 +162,14 @@ public class UmaStaleIdTokenRevocationTest {
                 .permissionGrantRequest()
                 .claimToken(idTokenString)
                 .send();
+    }
+
+    private void assertRptRejected(String idTokenString) {
+        AccessTokenResponse tokenResponse = requestPermissions(idTokenString);
+        assertEquals(400, tokenResponse.getStatusCode());
+        assertEquals("unauthorized_client", tokenResponse.getError());
+        assertEquals("Invalid identity", tokenResponse.getErrorDescription());
+        assertNull(tokenResponse.getAccessToken());
     }
 
     private void assertRptIssued(String idTokenString) {
