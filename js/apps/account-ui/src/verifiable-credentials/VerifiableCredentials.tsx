@@ -13,11 +13,12 @@ import { Page } from "../components/page/Page";
 import { formatDate, FORMAT_DATE_ONLY } from "../utils/formatDate";
 import { CredentialActions } from "./CredentialActions";
 
-const formatCredentialDate = (date?: number) =>
-  date ? formatDate(new Date(date), undefined, FORMAT_DATE_ONLY) : "—";
-
 export const VerifiableCredentials = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const formatCredentialDate = (date?: number) =>
+    date
+      ? formatDate(new Date(date), i18n.resolvedLanguage, FORMAT_DATE_ONLY)
+      : "—";
   const context = useEnvironment();
   const [credentials, setCredentials] = useState<
     UserVerifiableCredentialRepresentation[]
