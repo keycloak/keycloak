@@ -284,19 +284,17 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     }
 
     /**
-     * Fires a v2 admin event for client operations (only enabled for testing now to avoid duplicated admin events)
+     * Fires a v2 admin event for client operations
      *
      * @param operationType  the type of operation (CREATE, UPDATE, DELETE)
      * @param representation the v2 representation of the client
      */
     protected void fireAdminEvent(OperationType operationType, BaseClientRepresentation representation) {
-        if (Boolean.parseBoolean(System.getProperty("kc.admin-v2.client-service.events.enabled", "false"))) {
-            adminEventBuilder
-                    .operation(operationType)
-                    .resourcePath(session.getContext().getUri())
-                    .representation(representation)
-                    .success();
-        }
+        adminEventBuilder
+                .operation(operationType)
+                .resourcePath(session.getContext().getUri())
+                .representation(representation)
+                .success();
     }
 
     @Override

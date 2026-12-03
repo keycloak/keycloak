@@ -31,12 +31,9 @@ import org.keycloak.representations.idm.RealmEventsConfigRepresentation;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ManagedRealm;
-import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
-import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -62,9 +59,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class AdminEventV2Test extends AbstractClientApiV2Test {
     private static final String TEST_CLIENT_ID = "v2-rep-test-client";
 
-    @InjectRunOnServer
-    RunOnServerClient runOnServer;
-
     @InjectRealm
     ManagedRealm testRealm;
 
@@ -75,11 +69,6 @@ public class AdminEventV2Test extends AbstractClientApiV2Test {
 
     @BeforeEach
     public void setupAndClearEvents() {
-        runOnServer.run(session -> {
-            // enable Admin v2 events on the server
-            System.setProperty("kc.admin-v2.client-service.events.enabled", "true");
-        });
-
         // Enable admin events on test realm
         RealmEventsConfigRepresentation eventsConfig = testRealm.admin().getRealmEventsConfig();
         eventsConfig.setAdminEventsEnabled(true);
@@ -88,14 +77,6 @@ public class AdminEventV2Test extends AbstractClientApiV2Test {
         
         // Clear any existing events
         testRealm.admin().clearAdminEvents();
-    }
-
-    @AfterEach
-    public void disableAdminEventsV2() {
-        runOnServer.run(session -> {
-            // enable Admin v2 events on the server
-            System.clearProperty("kc.admin-v2.client-service.events.enabled");
-        });
     }
 
     @Test
