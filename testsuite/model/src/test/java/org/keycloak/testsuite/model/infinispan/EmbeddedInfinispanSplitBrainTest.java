@@ -141,7 +141,8 @@ public class EmbeddedInfinispanSplitBrainTest extends KeycloakModelTest {
          // Splitting before both nodes have joined, or with a leaked node of a previous test in the cluster, would test nothing.
          await("Cluster did not form with exactly the test nodes")
                .atMost(Duration.ofSeconds(10))
-               .until(() -> cacheManager.getMembers().size() == numFactories);
+               .untilAsserted(() -> assertEquals("Unexpected cluster members: " + cacheManager.getMembers(),
+                     numFactories, cacheManager.getMembers().size()));
          // Neither node may split before both have confirmed the precondition.
          awaitBarrier(barrier);
 
