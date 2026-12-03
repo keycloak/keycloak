@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.function.IntConsumer;
 
 import org.keycloak.models.RealmModel;
+import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.IDToken;
 import org.keycloak.testframework.annotations.InjectClient;
 import org.keycloak.testframework.annotations.InjectRealm;
@@ -41,6 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @KeycloakIntegrationTest(config = DefaultAuthzServicesServerConfig.class)
 public class UmaStaleIdTokenRevocationTest {
 
+    private static final String RESOURCE_NAME = "stale-id-token-resource";
+
     @InjectRealm(lifecycle = LifeCycle.METHOD)
     ManagedRealm realm;
 
@@ -61,36 +64,36 @@ public class UmaStaleIdTokenRevocationTest {
 
     @Test
     public void staleIdTokenRejectedAfterRealmNotBefore() {
-        assertStaleIdTokenRejected(notBefore -> realm.updateWithCleanup(representation -> representation.notBefore(notBefore)));
+        assertNotBeforeEnforced(notBefore -> realm.updateWithCleanup(representation -> representation.notBefore(notBefore)));
     }
 
     @Test
     public void staleIdTokenRejectedAfterClientNotBefore() {
-        assertStaleIdTokenRejected(notBefore -> resourceServer.updateWithCleanup(representation -> representation.notBefore(notBefore)));
+        assertNotBeforeEnforced(notBefore -> resourceServer.updateWithCleanup(representation -> representation.notBefore(notBefore)));
     }
 
     @Test
     public void staleIdTokenRejectedAfterUserNotBefore() {
         String userId = user.getId();
-        assertStaleIdTokenRejected(notBefore -> runOnServer.run(session -> {
+        assertNotBeforeEnforced(notBefore -> runOnServer.run(session -> {
             RealmModel realm = session.getContext().getRealm();
             session.users().setNotBeforeForUser(realm, session.users().getUserById(realm, userId), notBefore);
         }));
     }
 
-    private void assertStaleIdTokenRejected(IntConsumer updateNotBefore) {
+    private void assertNotBeforeEnforced(IntConsumer updateNotBefore) {
         Permission.create(resourceServer)
-                .resource("stale-id-token-resource")
+                .resource(RESOURCE_NAME)
                 .grant();
 
-        AccessTokenResponse tokenResponse = oauth
-                .client(resourceServer.getClientId(), resourceServer.getSecret())
-                .doPasswordGrantRequest(user.getUsername(), user.getPassword());
-
-        String idTokenString = tokenResponse.getIdToken();
-        assertNotNull(idTokenString);
-
+        String idTokenString = obtainIdToken();
         IDToken idToken = oauth.parseToken(idTokenString, IDToken.class);
+        assertRptIssued(idTokenString);
+
+        // Tokens issued exactly at the cutoff remain valid.
+        updateNotBefore.accept(idToken.getIat().intValue());
+        assertRptIssued(idTokenString);
+
         int notBefore = idToken.getIat().intValue() + 1;
 
         updateNotBefore.accept(notBefore);
@@ -98,15 +101,46 @@ public class UmaStaleIdTokenRevocationTest {
 
         assertTrue(idToken.getIat() < notBefore);
 
-        tokenResponse = oauth
-                .client(resourceServer.getClientId(), resourceServer.getSecret())
-                .permissionGrantRequest()
-                .claimToken(idTokenString)
-                .send();
+        AccessTokenResponse tokenResponse = requestPermissions(idTokenString);
 
         assertEquals(400, tokenResponse.getStatusCode());
         assertEquals("unauthorized_client", tokenResponse.getError());
         assertEquals("Invalid identity", tokenResponse.getErrorDescription());
         assertNull(tokenResponse.getAccessToken());
+
+        String freshIdTokenString = obtainIdToken();
+        assertTrue(oauth.parseToken(freshIdTokenString, IDToken.class).getIat() > notBefore,
+                "Fresh ID token should be issued after the cutoff");
+        assertRptIssued(freshIdTokenString);
+    }
+
+    private String obtainIdToken() {
+        AccessTokenResponse tokenResponse = oauth
+                .client(resourceServer.getClientId(), resourceServer.getSecret())
+                .doPasswordGrantRequest(user.getUsername(), user.getPassword());
+        assertEquals(200, tokenResponse.getStatusCode(), tokenResponse.getErrorDescription());
+        assertNotNull(tokenResponse.getIdToken());
+        return tokenResponse.getIdToken();
+    }
+
+    private AccessTokenResponse requestPermissions(String idTokenString) {
+        return oauth
+                .client(resourceServer.getClientId(), resourceServer.getSecret())
+                .permissionGrantRequest()
+                .claimToken(idTokenString)
+                .send();
+    }
+
+    private void assertRptIssued(String idTokenString) {
+        AccessTokenResponse tokenResponse = requestPermissions(idTokenString);
+        assertEquals(200, tokenResponse.getStatusCode(), tokenResponse.getErrorDescription());
+        assertNotNull(tokenResponse.getAccessToken());
+
+        AccessToken rpt = oauth.parseToken(tokenResponse.getAccessToken(), AccessToken.class);
+        assertNotNull(rpt.getAuthorization());
+        assertNotNull(rpt.getAuthorization().getPermissions());
+        assertTrue(rpt.getAuthorization().getPermissions().stream()
+                .anyMatch(permission -> RESOURCE_NAME.equals(permission.getResourceName())),
+                "RPT should contain permission for " + RESOURCE_NAME);
     }
 }
