@@ -126,11 +126,6 @@ public class AppInitiatedActionDeleteCredentialTest extends AbstractAppInitiated
 
             Assertions.assertNull(getCredentialIdByType(OTPCredentialModel.TYPE));
 
-            EventAssertion.assertSuccess(events.poll()).type(EventType.REMOVE_TOTP)
-                    .userId(userId)
-                    .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
-                    .details(Details.CREDENTIAL_ID, credentialId)
-                    .details(Details.CUSTOM_REQUIRED_ACTION, DeleteCredentialAction.PROVIDER_ID);
             EventAssertion.assertSuccess(events.poll()).type(EventType.REMOVE_CREDENTIAL)
                     .userId(userId)
                     .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
@@ -138,13 +133,12 @@ public class AppInitiatedActionDeleteCredentialTest extends AbstractAppInitiated
                     .details(Details.CUSTOM_REQUIRED_ACTION, DeleteCredentialAction.PROVIDER_ID);
 
             MimeMessage[] receivedMessages = mail.getReceivedMessages();
-            Assertions.assertEquals(2, receivedMessages.length);
+            Assertions.assertEquals(1, receivedMessages.length);
 
-            Assertions.assertEquals("Remove OTP", receivedMessages[0].getSubject());
-            Assertions.assertEquals("Remove credential", receivedMessages[1].getSubject());
-            MatcherAssert.assertThat(MailUtils.getBody(receivedMessages[1]).getText(),
+            Assertions.assertEquals("Remove credential", receivedMessages[0].getSubject());
+            MatcherAssert.assertThat(MailUtils.getBody(receivedMessages[0]).getText(),
                     Matchers.startsWith("Credential otp was removed from your account"));
-            MatcherAssert.assertThat(MailUtils.getBody(receivedMessages[1]).getHtml(),
+            MatcherAssert.assertThat(MailUtils.getBody(receivedMessages[0]).getHtml(),
                     Matchers.containsString("Credential otp was removed from your account"));
         }
     }
@@ -263,12 +257,6 @@ public class AppInitiatedActionDeleteCredentialTest extends AbstractAppInitiated
 
         Assertions.assertNull(getCredentialIdByType(OTPCredentialModel.TYPE));
 
-        EventAssertion.assertSuccess(events.poll()).type(EventType.REMOVE_TOTP)
-                .userId(userId)
-                .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
-                .details(Details.CREDENTIAL_ID, credentialId)
-                .details(Details.CREDENTIAL_USER_LABEL, "custom-otp-authenticator")
-                .details(Details.CUSTOM_REQUIRED_ACTION, DeleteCredentialAction.PROVIDER_ID);
         EventAssertion.assertSuccess(events.poll()).type(EventType.REMOVE_CREDENTIAL)
                 .userId(userId)
                 .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)

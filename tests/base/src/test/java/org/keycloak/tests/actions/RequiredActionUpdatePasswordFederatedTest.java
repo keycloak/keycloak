@@ -102,8 +102,6 @@ public class RequiredActionUpdatePasswordFederatedTest {
         updatePasswordPage.changePassword(UPDATED_PASSWORD, UPDATED_PASSWORD);
 
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-        EventAssertion.assertSuccess(events.poll()).type(EventType.UPDATE_PASSWORD)
-                .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).userId(userId);
         EventAssertion.assertSuccess(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                 .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).userId(userId)
                 .withoutDetails(Details.CREDENTIAL_ID);
