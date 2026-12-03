@@ -273,7 +273,8 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
                 valid = server.getRawAuthority() != null
                         && server.getRawAuthority().equals(target.getRawAuthority())
                         && target.getRawPath() != null
-                        && resolveDotSegments(target.getRawPath()).startsWith(serverPath + "/");
+                        && !containsDotSegment(target.getRawPath())
+                        && target.getRawPath().startsWith(serverPath + "/");
             } catch (URISyntaxException e) {
                 valid = false;
             }
@@ -287,19 +288,50 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
     }
 
     /**
-     * Resolves dot segments the way a server or proxy may see them: percent-encoded dots ({@code %2e}) are
-     * decoded and path parameters ({@code ;...}) are ignored before {@code .} and {@code ..} are removed.
+     * Returns true if any path segment could be read as {@code .} or {@code ..} by the server or a proxy in
+     * front of it. Each segment is percent-decoded repeatedly (catching {@code %2e} and {@code %252e}),
+     * split on any decoded {@code /} or {@code \}, and cut at {@code ;} path parameters. Control characters
+     * and whitespace are ignored. Admin API paths never contain such segments, so they are rejected rather
+     * than resolved.
      */
-    private static String resolveDotSegments(String rawPath) {
-        String[] segments = rawPath.split("/", -1);
-        for (int i = 0; i < segments.length; i++) {
-            int semicolon = segments[i].indexOf(';');
-            String name = (semicolon >= 0 ? segments[i].substring(0, semicolon) : segments[i]).replaceAll("(?i)%2e", ".");
-            if (name.equals(".") || name.equals("..")) {
-                segments[i] = name;
+    static boolean containsDotSegment(String rawPath) {
+        for (String segment : rawPath.split("/", -1)) {
+            String decoded = segment;
+            for (int i = 0; i < 5; i++) {
+                String next = percentDecode(decoded);
+                if (next.equals(decoded)) {
+                    break;
+                }
+                decoded = next;
+            }
+            for (String part : decoded.split("[/\\\\]", -1)) {
+                int semicolon = part.indexOf(';');
+                String name = (semicolon >= 0 ? part.substring(0, semicolon) : part)
+                        .replaceAll("[\\p{Cntrl}\\s]", "");
+                if (name.equals(".") || name.equals("..")) {
+                    return true;
+                }
             }
         }
-        return URI.create(String.join("/", segments)).normalize().getRawPath();
+        return false;
+    }
+
+    private static String percentDecode(String value) {
+        StringBuilder out = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '%' && i + 2 < value.length()) {
+                int hi = Character.digit(value.charAt(i + 1), 16);
+                int lo = Character.digit(value.charAt(i + 2), 16);
+                if (hi >= 0 && lo >= 0) {
+                    out.append((char) (hi * 16 + lo));
+                    i += 2;
+                    continue;
+                }
+            }
+            out.append(c);
+        }
+        return out.toString();
     }
 
     private String buildQueryString() {

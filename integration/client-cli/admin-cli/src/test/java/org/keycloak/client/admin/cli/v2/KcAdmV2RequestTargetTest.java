@@ -100,8 +100,8 @@ public class KcAdmV2RequestTargetTest {
     }
 
     @Test
-    public void acceptsDotSegmentThatStaysInsideContextPath() {
-        allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/../api/master/clients/v2");
+    public void rejectsDotSegmentEvenInsideContextPath() {
+        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/../api/master/clients/v2");
     }
 
     @Test
@@ -151,13 +151,38 @@ public class KcAdmV2RequestTargetTest {
     }
 
     // "%2e" is equivalent to "." (RFC 3986 section 6.2.2.2) and servlet containers ignore ";" path parameters,
-    // so both must be resolved before checking that the request stays under the server's context path.
+    // so a server or proxy may resolve these segments. Admin API paths never contain dot segments, so any
+    // path with one is rejected, even if it would resolve back under the context path.
     @Test
-    public void rejectsPercentEncodedDotSegmentsOutOfContextPath() {
+    public void rejectsPercentEncodedDotSegments() {
         rejected("https://kc.example.com/auth", "https://kc.example.com/auth/%2e%2e/other/secret");
         rejected("https://kc.example.com/auth", "https://kc.example.com/auth/%2E./other/secret");
         rejected("https://kc.example.com/auth", "https://kc.example.com/auth/..;/other/secret");
-        allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/%2e%2e/admin/api/master/clients/v2");
+        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/admin/%2e%2e/admin/api/master/clients/v2");
+    }
+
+    // Encoded separators and terminators, matching the variants RedirectUtilsTest covers.
+    @Test
+    public void rejectsEncodedSeparatorsAndTerminatorsAroundDotSegments() {
+        String server = "https://kc.example.com/auth";
+        for (String path : new String[] {
+                "/auth/..%3b/other", "/auth/..%3B/other", "/auth/..%3Bsomething/other",
+                "/auth/%2e%2e%2fother", "/auth/%2E%2E%2Fother", "/auth/%2F%2E%2E%2Fother",
+                "/auth/x%2f%2E%2e%2F", "/auth/x%5C%2E.%5c", "/auth/x%5C..", "/auth/x%5C..;/",
+                "/auth/%2e%2e;param=value/other",
+                "/auth/..%09/other", "/auth/..%0A/other", "/auth/..%0D/other", "/auth/..%00/other",
+                "/auth/%252E%252E/other", "/auth/%25252e%25252e/other",
+                "/auth/.", "/auth/%2e" }) {
+            rejected(server, "https://kc.example.com" + path);
+        }
+    }
+
+    @Test
+    public void acceptsDotsThatAreNotDotSegments() {
+        allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/master/clients/v2/my.client");
+        allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/master/clients/v2/...");
+        allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/master/clients/v2/a..b");
+        allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/master/clients/v2/a%2Eb");
     }
 
 }
