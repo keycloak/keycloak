@@ -306,16 +306,20 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
             }
             String userId = model.getId();
             if (invalidations.contains(userId)) return model;
-            if (managedUsers.containsKey(userId)) {
+            ManagedUser managed = managedUsers.get(userId);
+            if (managed != null && realm.getId().equals(managed.realmId())) {
                 logger.tracev("return managed user");
-                return managedUsers.get(userId).user();
+                UserModel managedUser = managed.user();
+                // the user was loaded by another lookup in this session (for example by email), so the query for
+                // this key still needs to be cached, but only if the managed user is really a match for the key
+                if (username.equalsIgnoreCase(managedUser.getUsername())) {
+                    cacheUserQuery(realm, cacheKey, loaded, managedUser);
+                }
+                return managedUser;
             }
 
             UserModel adapter = getUserAdapter(realm, userId, loaded, model);
-            if (adapter instanceof UserAdapter) { // this was cached, so we can cache query too
-                query = new UserListQuery(loaded, cacheKey, realm, model.getId());
-                cache.addRevisioned(query, startupRevision, getLifespan(realm, adapter));
-            }
+            cacheUserQuery(realm, cacheKey, loaded, adapter);
             addManagedUser(realm, userId, adapter);
             return adapter;
         }
@@ -336,6 +340,20 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
                     registerInvalidation(cacheKey);
                     return getDelegate().getUserByUsername(realm, username);
                 });
+    }
+
+    /**
+     * Caches the lookup query for the given key, but only if the user itself is cached. Users that are not cached
+     * (for example from a provider with {@code NO_CACHE}) must not get a query either.
+     */
+    private void cacheUserQuery(RealmModel realm, String cacheKey, long loaded, UserModel user) {
+        if (user instanceof UserAdapter) {
+            long lifespan = getLifespan(realm, user);
+            if (lifespan != 0) {
+                UserListQuery query = new UserListQuery(loaded, cacheKey, realm, user.getId());
+                cache.addRevisioned(query, startupRevision, lifespan);
+            }
+        }
     }
 
     private long getLifespan(RealmModel realm, UserModel user) {
@@ -373,9 +391,13 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
         CachedUser cached = cache.get(userId, CachedUser.class);
         if (cached == null) {
             return cacheUser(realm, delegate, loaded);
-        } else {
-            return validateCache(realm, cached, () -> getDelegate().getUserById(realm, userId));
         }
+        if (!realm.getId().equals(cached.getRealm())) {
+            // the shared cache holds an entry for this id under a different realm; the delegate already resolved
+            // the user for the requested realm, so return it rather than losing it to validateCache's realm check
+            return delegate;
+        }
+        return validateCache(realm, cached, () -> getDelegate().getUserById(realm, userId));
     }
 
     protected UserModel validateCache(RealmModel realm, CachedUser cached, Supplier<UserModel> supplier) {
@@ -474,13 +496,18 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
             if (model == null) return null;
             String userId = model.getId();
             if (invalidations.contains(userId)) return model;
-            if (managedUsers.containsKey(userId)) return managedUsers.get(userId).user();
+            ManagedUser managed = managedUsers.get(userId);
+            if (managed != null && realm.getId().equals(managed.realmId())) {
+                UserModel managedUser = managed.user();
+                // see getUserByUsername: cache the query for this key, but only if the managed user is a match for it
+                if (email.equalsIgnoreCase(managedUser.getEmail())) {
+                    cacheUserQuery(realm, cacheKey, loaded, managedUser);
+                }
+                return managedUser;
+            }
 
             UserModel adapter = getUserAdapter(realm, userId, loaded, model);
-            if (adapter instanceof UserAdapter) {
-                query = new UserListQuery(loaded, cacheKey, realm, model.getId());
-                cache.addRevisioned(query, startupRevision, getLifespan(realm, adapter));
-            }
+            cacheUserQuery(realm, cacheKey, loaded, adapter);
             addManagedUser(realm, userId, adapter);
             return adapter;
         }
@@ -527,7 +554,17 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
             if (model == null) return null;
             userId = model.getId();
             if (invalidations.contains(userId)) return model;
-            if (managedUsers.containsKey(userId)) return managedUsers.get(userId).user();
+            ManagedUser managed = managedUsers.get(userId);
+            if (managed != null && realm.getId().equals(managed.realmId())) {
+                // the user was already loaded by another lookup in this session (for example by username/email),
+                // so the federated identity query for this key still needs to be cached
+                UserModel managedUser = managed.user();
+                if (managedUser instanceof UserAdapter) {
+                    query = new FederatedIdentityUserListQuery(loaded, cacheKey, realm, userId, socialLink.getIdentityProvider());
+                    cache.addRevisioned(query, startupRevision, getLifespan(realm, managedUser));
+                }
+                return managedUser;
+            }
 
             UserModel adapter = getUserAdapter(realm, userId, loaded, model);
             if (adapter instanceof UserAdapter) {
@@ -611,9 +648,17 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
             }
             userId = model.getId();
             if (invalidations.contains(userId)) return model;
-            if (managedUsers.containsKey(userId)) {
+            ManagedUser managed = managedUsers.get(userId);
+            if (managed != null && realm.getId().equals(managed.realmId())) {
                 logger.tracev("return managed user");
-                return managedUsers.get(userId).user();
+                // the user was already loaded by another lookup in this session (for example by getUserById),
+                // so the service account username query for this key still needs to be cached
+                UserModel managedUser = managed.user();
+                if (managedUser instanceof UserAdapter && client.getId().equals(managedUser.getServiceAccountClientLink())) {
+                    query = new UserListQuery(loaded, cacheKey, realm, userId);
+                    cache.addRevisioned(query, startupRevision, getLifespan(realm, managedUser));
+                }
+                return managedUser;
             }
 
             UserModel adapter = getUserAdapter(realm, userId, loaded, model);
@@ -1056,19 +1101,35 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
 
     @Override
     public void addFederatedIdentity(RealmModel realm, UserModel user, FederatedIdentityModel socialLink) {
-        invalidateFederationLink(user.getId());
+        // Needs to invalidate both directions: a transaction that adds a link and looks it up via its reverse
+        // key before rolling back must not leave a stale entry for that key behind
+        invalidateFederationLink(realm, user.getId(), socialLink);
         getDelegate().addFederatedIdentity(realm, user, socialLink);
     }
 
     @Override
     public void updateFederatedIdentity(RealmModel realm, UserModel federatedUser, FederatedIdentityModel federatedIdentityModel) {
-        invalidateFederationLink(federatedUser.getId());
+        // For users stored locally, only the username/token are updated here (see JpaUserProvider#updateFederatedIdentity)
+        // and the identityProvider/socialUserId mapping used by the reverse lookup key never changes. For externally
+        // stored users though, JpaUserFederatedStorageProvider#updateFederatedIdentity does allow the broker user id to
+        // change, so both the old and new reverse lookup keys need invalidating in that case; otherwise invalidating
+        // just the links list is enough, and keeps reverse-lookup queries cached across broker logins that merely
+        // refresh the stored token
+        FederatedIdentityModel existingLink = getFederatedIdentity(realm, federatedUser, federatedIdentityModel.getIdentityProvider());
+        if (existingLink != null && !Objects.equals(existingLink.getUserId(), federatedIdentityModel.getUserId())) {
+            invalidateFederationLink(realm, federatedUser.getId(), existingLink);
+            invalidateFederationLink(realm, federatedUser.getId(), federatedIdentityModel);
+        } else {
+            invalidateFederationLink(realm, federatedUser.getId(), null);
+        }
         getDelegate().updateFederatedIdentity(realm, federatedUser, federatedIdentityModel);
     }
 
-    private void invalidateFederationLink(String userId) {
-        cache.federatedIdentityLinkUpdatedInvalidation(userId, invalidations);
-        invalidationEvents.add(UserFederationLinkUpdatedEvent.create(userId));
+    private void invalidateFederationLink(RealmModel realm, String userId, FederatedIdentityModel socialLink) {
+        String identityProviderId = socialLink == null ? null : socialLink.getIdentityProvider();
+        String socialUserId = socialLink == null ? null : socialLink.getUserId();
+        cache.federatedIdentityLinkUpdatedInvalidation(userId, realm.getId(), identityProviderId, socialUserId, invalidations);
+        invalidationEvents.add(UserFederationLinkUpdatedEvent.create(userId, realm.getId(), identityProviderId, socialUserId));
     }
 
     @Override

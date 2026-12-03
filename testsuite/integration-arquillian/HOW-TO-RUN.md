@@ -244,7 +244,7 @@ In this case, please define the path to the local Chrome Driver by adding this p
 The social login tests require setup of all social networks including an example social user. These details can't be
 shared as it would result in the clients and users eventually being blocked. By default these tests are skipped.
 
-To run the full test you need to configure clients in Google, Facebook, GitHub, Twitter, LinkedIn, Microsoft, PayPal and
+To run the full test you need to configure clients in Google, Facebook, GitHub, LinkedIn, Microsoft, PayPal and
 StackOverflow. See the server administration guide for details on how to do that. You have to use URLs like
 `http://localhost:8180/auth/realms/social/broker/google/endpoint` (with `google` replaced by the name
 of given provider) as an authorized redirect URL when configuring the client. Further, you also need to create a sample user

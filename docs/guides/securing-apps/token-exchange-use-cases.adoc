@@ -1,0 +1,138 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Token exchange use cases"
+priority=122
+summary="Choose when to use token exchange and when to use another grant.">
+
+Use this guide to choose how an application obtains a token for a service it needs to call.
+For applications upgrading from legacy Token Exchange V1, see <@links.securingapps id="token-exchange-migration" />.
+
+[[_token-exchange-use-cases-standard]]
+== Standard token exchange within a realm
+
+Standard Token Exchange V2 exchanges an access token issued by a {project_name} realm for another token from the same realm, representing the same user.
+The application making the exchange request is the _requester client_.
+
+[cols="2,3", options="header"]
+|===
+|Application requirement |Recommended approach
+
+|A service receives a user's access token and needs to call another service in the same realm.
+|Use standard token exchange. Follow the existing Token exchange flow in <<_standard-token-exchange-flow,Token exchange flow>>.
+
+|The client that initiated login has its own refresh token and needs an access token with fewer scopes.
+|Prefer the link:{adminguide_link}#_refresh_token_grant[refresh token grant] with the `scope` parameter. This also applies to public clients, which cannot make standard token exchange requests.
+
+|A service has an access token but no refresh token and needs a token with fewer scopes or audiences.
+|Use standard token exchange with the appropriate scope and audience restrictions. See Scopes and audiences in <<_standard-token-exchange-scope,Scopes and audiences>> and the <<_token-exchange-use-cases-security,security recommendations>> below.
+|===
+
+[[_token-exchange-use-cases-service-call]]
+=== Calling another service
+
+The existing Token exchange flow in <<_standard-token-exchange-flow,Token exchange flow>> describes the initial client, requester client, and target client, with a request and response example.
+Use that flow when the received token is unsuitable for the next service call because of its scopes or audiences.
+
+Configure the requester client by following How to enable token exchange in <<_standard-token-exchange-enable,How to enable token exchange>>.
+For request parameters, see Request and response parameters in <<_standard-token-exchange-request,Request and response parameters>>.
+For the rules governing which clients can exchange a token, including the subject token's audience and existing user consent, see Token exchange - Additional details in <<_standard-token-exchange-details,Token exchange - Additional details>>.
+
+[[_token-exchange-use-cases-security]]
+=== Limiting the exchanged token
+
+* Request only the scopes and audiences needed by the target service, preferably a single audience.
+Use Scopes and audiences in <<_standard-token-exchange-scope,Scopes and audiences>> for the filtering rules and examples.
+
+* Standard token exchange can grant scopes that were not present in the subject token.
+If the application requires the exchanged token's `scope` claim to remain within the subject token's scopes, apply the `downscope-assertion-grant-enforcer` client policy executor as described in link:{adminguide_link}#downscoping[Downscoping].
+
+* Use short token lifespans and retain the default expiration limit that prevents the exchanged access token from outliving the subject token.
+See the token expiration rules in <<_standard-token-exchange-expiration,token expiration rules>> and link:{adminguide_link}#_timeouts[Session and token timeouts] for the existing configuration options.
+
+* Prefer exchanging for an access token and request a refresh token only when the application needs one.
+A refresh token can allow access beyond the subject token's expiration.
+Review the refresh-token restrictions and session implications in the Token exchange - Additional details section of <<_standard-token-exchange-details,Token exchange - Additional details>> before enabling refresh-token issuance.
+
+[[_token-exchange-use-cases-jwt-grant]]
+== Using an external identity to call a {project_name}-protected API
+
+In the external-to-internal flow of Token Exchange V1, an application exchanged a token from an external identity provider for a {project_name} access token to call a local API on behalf of the same user.
+Use JWT Authorization Grant when a confidential client can present a signed JWT assertion that the destination realm accepts for that user.
+The realm must trust the issuer and permit the client to use that identity provider for the grant.
+If the original access token was issued by the same realm, see <<_token-exchange-use-cases-standard,Standard token exchange within a realm>>.
+
+=== Calling an API through a gateway
+
+A user signs in to an application with an external identity provider.
+To call an API on the user's behalf, the application's gateway previously exchanged the provider's token for a local access token using Token Exchange V1.
+With JWT Authorization Grant, the gateway presents a signed assertion from the provider when it authenticates at the destination realm's token endpoint.
+It uses the returned access token to call the API.
+See <@links.securingapps id="jwt-authorization-grant" /> for the assertion requirements and an example request.
+
+=== Calling an API in realm B for a user signed in to realm A
+
+With V1, a service could present a token from realm A directly to realm B.
+If the service starts with a user's access token intended for that service in A, it first uses Standard Token Exchange in A to obtain an assertion whose audience identifies B's authorization server.
+It then presents that assertion using JWT Authorization Grant in B and calls the API with the access token issued by B.
+See <@links.securingapps id="oauth-identity-authorization-chaining-across-domains" /> for the two-realm configuration.
+
+=== Calling your API after social login
+
+If your backend exchanged a Google access token with V1, have it submit the Google *ID token* obtained during sign-in as the JWT assertion.
+Its audience must be accepted by the configured Google identity provider.
+See <<jwt-authorization-grant.adoc#_jwt-authorization-grant-google,JWT Authorization Grant for Google Identity Provider>>.
+If a social provider supplies only an opaque access token, use browser-based link:{adminguide_link}#_identity_broker[identity brokering] to sign the user in to {project_name}.
+
+=== Applications that relied on V1 user creation or refresh tokens
+
+If V1 imported the user on the first exchange, arrange for browser-based identity brokering or provision the account and its federated identity link before the first grant request.
+JWT Authorization Grant requires an existing, enabled user linked to the provider.
+If your client relied on a V1 refresh token, it must obtain another access token with a valid assertion when the current access token expires.
+See <<token-exchange-migration.adoc#_migration-external-internal,Migrating external-internal Token Exchange V1>> for provisioning options and before-and-after token requests.
+
+
+[[_token-exchange-use-cases-external]]
+== Obtaining external identity provider tokens
+
+Use Identity Brokering API V2 when an application authenticated with {project_name} needs a user's external identity provider token, for example to call the provider's API.
+For feature activation, provider and client configuration, and the authenticated retrieval request, see link:{developerguide_link}#identity-brokering-api-v2[Identity brokering API V2].
+The storage and refresh considerations below apply to OAuth2 and OpenID Connect (OIDC) providers.
+
+[[_token-exchange-use-cases-external-storage]]
+=== Choosing token storage
+
+[cols="2,3", options="header"]
+|===
+|Application requirement |Storage choice
+
+|The application needs a provider token obtained during the current {project_name} session.
+|Prefer *Store token in session*. If tokens from earlier sessions are not needed, leave *Store tokens* disabled so retrieval does not fall back to the user's saved provider token.
+
+|The user is linked to the provider but signed into the current {project_name} session using another method.
+|Use *Store tokens* when the application needs a provider token saved from an earlier login. The provider token must have been stored previously; the account link alone does not provide a token.
+|===
+
+When both storage options are enabled, retrieval tries the session token before falling back to the saved provider token when applicable.
+For the configuration options and retrieval behavior, see link:{developerguide_link}#identity-brokering-api-v2[Identity brokering API V2].
+
+[[_token-exchange-use-cases-external-renewal]]
+=== Renewing access to the provider
+
+For applications that need to continue using a provider token without another browser round trip, the OAuth2 and OIDC implementations can attempt a refresh during token retrieval.
+Review the refresh conditions and failure behavior in link:{developerguide_link}#identity-brokering-api-v2[Identity brokering API V2].
+
+When the application needs the user to go through the provider's authorization flow during the current {project_name} session, follow link:{developerguide_link}#_client-initiated-account-linking[Client initiated account linking].
+Client initiated account linking can be useful when the application needs a fresh identity provider token, or when the token is not available in the current session.
+For example, this can happen when *Store token in session* is enabled and the user authenticated to the current {project_name} session through another method.
+The action can also be used for an account that is already linked to the same user.
+
+After the action completes successfully, retrieve the external token through V2 using the configured storage and client permissions.
+Handle cancellation, linking failures, and unsuccessful retrieval responses.
+For the distinction between this browser-based flow and a refresh-token grant, see link:{developerguide_link}#refreshing-external-tokens[Refreshing external tokens].
+
+For additional restrictions on which clients can retrieve a provider's tokens, use the existing link:{developerguide_link}#_identity-brokering-apis-client-policies[Integration with client policies] procedures.
+
+
+</@tmpl.guide>
