@@ -60,3 +60,4 @@ https://www.keycloak.org/guides#authorization-services
 https://www.keycloak.org/authorization-services/policies
 https://www.keycloak.org/authorization-services/services#obtaining-permissions
 https://www.keycloak.org/authorization-services/services#discovering-endpoints-and-metadata
+https://www.keycloak.org/server/db#mysql-mariadb-transaction-isolation-level

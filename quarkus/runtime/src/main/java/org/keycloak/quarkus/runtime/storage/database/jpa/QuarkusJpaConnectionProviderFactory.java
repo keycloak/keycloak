@@ -111,6 +111,7 @@ public class QuarkusJpaConnectionProviderFactory extends AbstractJpaConnectionPr
         checkMySQLWaitTimeout();
         checkMySQLBinlogFormat();
         checkGaleraSyncWait();
+        checkIsolationLevel();
         checkMSSQLIsolationLevel();
         checkUtf8Encoding();
 
@@ -411,6 +412,25 @@ public class QuarkusJpaConnectionProviderFactory extends AbstractJpaConnectionPr
             }
         } catch (SQLException e) {
             logger.warnf(e, "Unable to validate Galera 'wsrep_sync_wait' due to database exception");
+        }
+    }
+
+    private void checkIsolationLevel() {
+        String db = Configuration.getConfigValue(DatabaseOptions.DB).getValue();
+        Database.Vendor vendor = Database.getVendor(db).orElseThrow();
+
+        try (Connection connection = getConnection()) {
+            int isolation = connection.getTransactionIsolation();
+            if (isolation != Connection.TRANSACTION_READ_COMMITTED) {
+                throw new ServerStartupError(String.format(
+                        "%s transaction isolation level is %d, but Keycloak requires READ COMMITTED (%d). "
+                                + "Check the database configuration and the 'transaction-isolation-level' JDBC setting.",
+                        vendor, isolation, Connection.TRANSACTION_READ_COMMITTED), false);
+            }
+        } catch (ServerStartupError e) {
+            throw e;
+        } catch (SQLException e) {
+            logger.warnf(e, "Unable to validate %s transaction isolation level due to database exception", vendor);
         }
     }
 
