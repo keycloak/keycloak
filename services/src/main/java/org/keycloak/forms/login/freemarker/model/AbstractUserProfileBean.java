@@ -209,12 +209,22 @@ public abstract class AbstractUserProfileBean {
             Map<String, Object> annotations = Stream.concat(getAnnotations().entrySet().stream(), groupAnnotations.entrySet().stream())
                     .filter((entry) -> entry.getKey().startsWith("kc")).collect(Collectors.toMap(Entry::getKey, Entry::getValue));
 
-            if (isMultivalued()) {
+            // Mirror React: when inputType is unset and multiple values are present, treat the
+            // attribute as multivalued so kcMultivalued.js can offer add/remove controls.
+            if (isMultivalued() || isInferredMultivalued()) {
                 annotations = new HashMap<>(annotations);
                 annotations.put("kcMultivalued", "");
             }
 
             return annotations;
+        }
+
+        private boolean isInferredMultivalued() {
+            if (getAnnotations().get("inputType") != null) {
+                return false;
+            }
+            List<String> values = getValues();
+            return values != null && values.size() > 1;
         }
       
         /**
