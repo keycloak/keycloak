@@ -126,6 +126,12 @@ public class DatabaseContainer {
                         } finally {
                             mssqlLogger.setLevel(level);
                         }
+                        try {
+                            execInContainer("/opt/mssql-tools18/bin/sqlcmd", "-U", "sa", "-P", getPassword(), "-No", "-Q",
+                                    "ALTER DATABASE master SET READ_COMMITTED_SNAPSHOT ON;");
+                        } catch (Exception e) {
+                            throw new RuntimeException("Failed to enable READ_COMMITTED_SNAPSHOT on master", e);
+                        }
                     }
                 });
             case "tidb":
