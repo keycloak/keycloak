@@ -239,13 +239,21 @@ public class RefreshTokenTest {
     public void offlineRefreshAfterLogout() {
         try {
             oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
+
             AccessTokenResponse tokens = loginForRefreshToken();
+
+            // Admin logout sets the user's notBefore to Time.currentTime(). Shift
+            // time so that notBefore is after the token's iat, so the token is stale.
+            timeOffSet.set(2);
+
             user.admin().logout();
 
             AccessTokenResponse response = oauth.doRefreshTokenRequest(tokens.getRefreshToken());
-            assertThat(response.getStatusCode(), is(200));
-            assertThat(response.getAccessToken(), notNullValue());
-            assertThat(response.getRefreshToken(), notNullValue());
+            assertThat(response.getStatusCode(), is(400));
+            assertThat(response.getAccessToken(), nullValue());
+            assertThat(response.getRefreshToken(), nullValue());
+            assertThat(response.getError(), is("invalid_grant"));
+            assertThat(response.getErrorDescription(), is("Stale token"));
         } finally {
             oauth.scope(null);
         }
