@@ -16,7 +16,6 @@ import { useTranslation } from "react-i18next";
 import { deleteVerifiableCredential } from "../api/methods";
 import { UserVerifiableCredentialRepresentation } from "../api/representations";
 import { useAccountAlerts } from "../utils/useAccountAlerts";
-import { UserAttributesDialog } from "./UserAttributesDialog";
 import { IssuedCredentialsModal } from "./IssuedCredentialsModal";
 
 type CredentialActionsProps = {
@@ -82,14 +81,9 @@ export const CredentialActions = ({
   const { t } = useTranslation();
   const context = useEnvironment();
   const { addAlert, addError } = useAccountAlerts();
-  const [showAttributesDialog, setShowAttributesDialog] = useState(false);
   const [showIssuedCredentialsModal, setShowIssuedCredentialsModal] =
     useState(false);
   const [showRevokeDialog, setShowRevokeDialog] = useState(false);
-
-  const hasUserAttributes =
-    credential.userAttributes != null &&
-    Object.keys(credential.userAttributes).length > 0;
 
   const hasManageRole = () => {
     const token = context.keycloak.tokenParsed;
@@ -142,13 +136,6 @@ export const CredentialActions = ({
         onConfirm={handleDelete}
         t={t}
       />
-      {showAttributesDialog && hasUserAttributes && (
-        <UserAttributesDialog
-          credentialScopeName={credential.credentialScopeName!}
-          userAttributes={credential.userAttributes!}
-          onClose={() => setShowAttributesDialog(false)}
-        />
-      )}
       {showIssuedCredentialsModal && (
         <IssuedCredentialsModal
           credentialScopeName={credential.credentialScopeName!}
