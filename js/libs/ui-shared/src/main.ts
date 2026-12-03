@@ -97,6 +97,7 @@ export { LoadingSpinner } from "./controls/LoadingSpinner";
 export { useFetch } from "./utils/useFetch";
 export {
   useErrorBoundary,
+  useOptionalErrorBoundary,
   ErrorBoundaryFallback,
   ErrorBoundaryProvider,
 } from "./utils/ErrorBoundary";

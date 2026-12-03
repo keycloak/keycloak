@@ -1,6 +1,6 @@
-import { useErrorBoundary } from "@keycloak/keycloak-ui-shared";
+import { useOptionalErrorBoundary } from "@keycloak/keycloak-ui-shared";
 import type { DependencyList } from "react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * Function that creates a Promise. Receives an [AbortSignal](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal)
@@ -39,6 +39,10 @@ export type PromiseResolvedFn<T> = (value: T) => void;
  * usePromise((signal) => fetch(`/api/products/${id}`, { signal }).then((res) => res.json()), setProduct, [id]);
  * ```
  *
+ * When an ErrorBoundaryProvider is present, failures are reported through it.
+ * Without a provider, failures are rethrown during render so KeycloakProvider-only
+ * consumers keep working.
+ *
  * @param factory Function that creates the Promise.
  * @param callback Function that gets called with the value of the Promise when it resolves.
  * @param deps If present, Promise will be recreated if the values in the list change.
@@ -48,28 +52,45 @@ export function usePromise<T>(
   callback: PromiseResolvedFn<T>,
   deps: DependencyList = [],
 ) {
-  const { showBoundary } = useErrorBoundary();
+  const errorBoundary = useOptionalErrorBoundary();
+  const [error, setError] = useState<unknown>();
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
 
     async function handlePromise() {
-      // Try to resolve the Promise, if it fails, check if it was aborted.
       try {
         callback(await factory(signal));
-      } catch (error) {
-        // Ignore errors caused by aborting the Promise.
-        if (error instanceof Error && error.name === "AbortError") {
+      } catch (caught) {
+        // Ignore failures from aborted requests, including JSON parse wrapping.
+        if (signal.aborted) {
           return;
         }
 
-        showBoundary(error instanceof Error ? error : new Error(String(error)));
+        if (caught instanceof Error && caught.name === "AbortError") {
+          return;
+        }
+
+        const nextError =
+          caught instanceof Error ? caught : new Error(String(caught));
+
+        if (errorBoundary) {
+          errorBoundary.showBoundary(nextError);
+          return;
+        }
+
+        setError(nextError);
       }
     }
 
     void handlePromise();
 
-    // Abort the Promise when the component unmounts, or the dependencies change.
     return () => controller.abort();
   }, deps);
+
+  // Rethrow when no error boundary is present (library / quickstart consumers).
+  if (error) {
+    throw error;
+  }
 }

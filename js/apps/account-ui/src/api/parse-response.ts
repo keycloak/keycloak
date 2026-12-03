@@ -20,8 +20,9 @@ export async function parseResponse<T>(response: Response): Promise<T> {
   const isJSON = contentType ? contentType.includes(CONTENT_TYPE_JSON) : false;
 
   if (!isJSON) {
-    throw new Error(
+    throw new ApiError(
       `Expected response to have a JSON content type, got '${contentType}' instead.`,
+      response.status,
     );
   }
 
@@ -48,6 +49,17 @@ async function parseJSON(response: Response): Promise<unknown> {
   try {
     return await response.json();
   } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw error;
+    }
+
+    if (!response.ok) {
+      throw new ApiError(
+        "Unable to parse response as valid JSON.",
+        response.status,
+      );
+    }
+
     throw new Error("Unable to parse response as valid JSON.", {
       cause: error,
     });
