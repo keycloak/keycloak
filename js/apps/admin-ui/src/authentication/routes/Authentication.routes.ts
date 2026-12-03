@@ -11,11 +11,18 @@ export const AuthenticationRouteWithTabPath = "/:realm/authentication/:tab";
 export const toAuthentication = (
   params: AuthenticationParams,
 ): Partial<Path> => {
-  const path = params.tab
-    ? AuthenticationRouteWithTabPath
-    : AuthenticationRoutePath;
+  if (params.tab) {
+    return {
+      pathname: generateEncodedPath(AuthenticationRouteWithTabPath, {
+        realm: params.realm,
+        tab: params.tab,
+      }),
+    };
+  }
 
   return {
-    pathname: generateEncodedPath(path, params),
+    pathname: generateEncodedPath(AuthenticationRoutePath, {
+      realm: params.realm,
+    }),
   };
 };

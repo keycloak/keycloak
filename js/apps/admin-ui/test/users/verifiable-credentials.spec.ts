@@ -1,6 +1,6 @@
 import type RealmRepresentation from "@keycloak/keycloak-admin-client/lib/defs/realmRepresentation.js";
 import { expect, test } from "@playwright/test";
-import { toUser } from "../../src/user/routes/User.tsx";
+import { toUser } from "../../src/user/routes/User.routes.ts";
 import { createTestBed } from "../support/testbed.ts";
 import adminClient from "../utils/AdminClient.ts";
 import { selectItem } from "../utils/form.ts";

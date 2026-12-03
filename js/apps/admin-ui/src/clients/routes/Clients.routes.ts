@@ -15,9 +15,16 @@ export const ClientsRoutePath = "/:realm/clients";
 export const ClientsRouteWithTabPath = "/:realm/clients/:tab";
 
 export const toClients = (params: ClientsParams): Partial<Path> => {
-  const path = params.tab ? ClientsRouteWithTabPath : ClientsRoutePath;
+  if (params.tab) {
+    return {
+      pathname: generateEncodedPath(ClientsRouteWithTabPath, {
+        realm: params.realm,
+        tab: params.tab,
+      }),
+    };
+  }
 
   return {
-    pathname: generateEncodedPath(path, params),
+    pathname: generateEncodedPath(ClientsRoutePath, { realm: params.realm }),
   };
 };

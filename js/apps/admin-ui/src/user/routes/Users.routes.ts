@@ -9,9 +9,16 @@ export const UsersRoutePath = "/:realm/users";
 export const UsersRouteWithTabPath = "/:realm/users/:tab";
 
 export const toUsers = (params: UsersParams): Partial<Path> => {
-  const path = params.tab ? UsersRouteWithTabPath : UsersRoutePath;
+  if (params.tab) {
+    return {
+      pathname: generateEncodedPath(UsersRouteWithTabPath, {
+        realm: params.realm,
+        tab: params.tab,
+      }),
+    };
+  }
 
   return {
-    pathname: generateEncodedPath(path, params),
+    pathname: generateEncodedPath(UsersRoutePath, { realm: params.realm }),
   };
 };

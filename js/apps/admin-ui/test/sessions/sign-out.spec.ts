@@ -1,4 +1,4 @@
-import type UserSessionRepresentation from "@keycloak/keycloak-admin-client/lib/defs/userSessionRepresentation";
+import type UserSessionRepresentation from "@keycloak/keycloak-admin-client/lib/defs/userSessionRepresentation.js";
 import { expect, type Page, test } from "@playwright/test";
 import { assertIsDesktopView } from "../masthead/main.ts";
 import adminClient from "../utils/AdminClient.ts";

@@ -25,11 +25,18 @@ export const RealmSettingsRoutePath = "/:realm/realm-settings";
 export const RealmSettingsRouteWithTabPath = "/:realm/realm-settings/:tab";
 
 export const toRealmSettings = (params: RealmSettingsParams): Partial<Path> => {
-  const path = params.tab
-    ? RealmSettingsRouteWithTabPath
-    : RealmSettingsRoutePath;
+  if (params.tab) {
+    return {
+      pathname: generateEncodedPath(RealmSettingsRouteWithTabPath, {
+        realm: params.realm,
+        tab: params.tab,
+      }),
+    };
+  }
 
   return {
-    pathname: generateEncodedPath(path, params),
+    pathname: generateEncodedPath(RealmSettingsRoutePath, {
+      realm: params.realm,
+    }),
   };
 };
