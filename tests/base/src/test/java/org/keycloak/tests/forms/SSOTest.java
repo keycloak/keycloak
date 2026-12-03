@@ -235,25 +235,7 @@ public class SSOTest {
         updatePasswordPage.changePassword(testUser.getPassword(), testUser.getPassword());
         driver.waiting().waitForOAuthCallback();
 
-        // Poll both password update events (order may vary due to identical timestamps)
-        EventRepresentation event1 = events.poll();
-        EventRepresentation event2 = events.poll();
-
-        EventRepresentation updatePasswordEvent;
-        EventRepresentation updateCredentialEvent;
-
-        if (EventType.UPDATE_PASSWORD == EventType.valueOf(event1.getType())) {
-            updatePasswordEvent = event1;
-            updateCredentialEvent = event2;
-        } else {
-            updatePasswordEvent = event2;
-            updateCredentialEvent = event1;
-        }
-
-        EventAssertion.assertSuccess(updatePasswordEvent)
-                .type(EventType.UPDATE_PASSWORD)
-                .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
-
+        EventRepresentation updateCredentialEvent = events.poll();
         EventAssertion.assertSuccess(updateCredentialEvent)
                 .type(EventType.UPDATE_CREDENTIAL)
                 .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);

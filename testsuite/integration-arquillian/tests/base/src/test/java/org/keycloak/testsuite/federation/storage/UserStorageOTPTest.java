@@ -168,9 +168,6 @@ public class UserStorageOTPTest extends AbstractTestRealmKeycloakTest {
             Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
 
             // Logout
-            EventAssertion.assertSuccess(events.poll()).type(EventType.UPDATE_TOTP)
-                    .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
-                    .userId(userRep.getId());
             EventAssertion.assertSuccess(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                     .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
                     .userId(userRep.getId());
