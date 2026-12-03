@@ -506,9 +506,7 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
         assertFailure("Invalid token audience", response, events.poll());
 
         // Allow the audience and send the same assertion again
-        ClientResource clientResource = AdminApiUtil.findClientByClientId(realm.admin(), "test-app");
-        ManagedClient client = new ManagedClient(clientResource.toRepresentation(), clientResource);
-        client.updateWithCleanup(c -> c.attribute(OIDCConfigAttributes.JWT_AUTHORIZATION_GRANT_AUDIENCE,
+        realm.updateClientWithCleanup("test-app", c -> c.attribute(OIDCConfigAttributes.JWT_AUTHORIZATION_GRANT_AUDIENCE,
                 String.format("[{\"key\":\"%s\",\"value\":\"allowed-aud1\"}]", IDP_ALIAS)));
 
         response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
