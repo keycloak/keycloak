@@ -359,6 +359,8 @@ s|Subject impersonation (including direct naked impersonation)   | Not implement
 
 Token exchange delegation allows a subject (a user) to pre-authorize an actor (an administrator or a client application) to act on their behalf, as described in the https://datatracker.ietf.org/doc/html/rfc8693#name-delegation-vs-impersonation[delegation semantics of the token exchange specification].
 
+For applications migrating from legacy Token Exchange V1 subject impersonation, see the subject impersonation and delegation chapter of <@links.securingapps id="token-exchange-migration" />.
+
 === Why use delegation
 
 The specification describes two ways one party can act for another. Suppose Alice, the *subject*, wants a calendar app, the *actor*, to book meetings for her:
@@ -437,6 +439,7 @@ With this in place, `scope=openid delegation:client:actor-app` succeeds for any 
 . Under *Enforce access to*, choose *Specific groups* and select the target groups.
 . Under *Policies*, click *Create new policy*, or assign an existing one, targeting the administrator or service account allowed to delegate.
 
+[[_admin_delegation]]
 === Admin delegation
 
 Admin delegation allows a user (subject) to delegate their token to an administrator (actor). The client requests the `delegation:user` scope with the administrator's identifier as a parameter using the link:{adminguide_link}#parameterized_client_scopes[parameterized scopes] syntax.
@@ -1277,6 +1280,7 @@ curl -X POST \
     http://localhost:8080{kc_realms_path}/myrealm/protocol/openid-connect/token
 ----
 
+[[_direct_naked_impersonation]]
 === Direct Naked Impersonation
 
 You can make an internal token exchange request without providing a `subject_token`.  This is called a direct
