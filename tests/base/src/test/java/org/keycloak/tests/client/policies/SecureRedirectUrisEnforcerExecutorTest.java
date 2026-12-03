@@ -30,7 +30,13 @@ import org.keycloak.services.clientpolicy.executor.SecureRedirectUrisEnforcerExe
 import org.keycloak.services.clientpolicy.executor.SecureRedirectUrisEnforcerExecutorFactory;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.injection.LifeCycle;
+import org.keycloak.testframework.oauth.OAuthClient;
+import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.ManagedRealm;
+import org.keycloak.testframework.ui.annotations.InjectPage;
+import org.keycloak.testframework.ui.page.LoginPage;
+import org.keycloak.testsuite.util.oauth.ParResponse;
 
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +58,49 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
 
     @InjectRealm
     protected ManagedRealm realm;
+
+    @InjectOAuthClient(lifecycle = LifeCycle.METHOD)
+    OAuthClient oauth;
+
+    @InjectPage
+    LoginPage loginPage;
+
+    @Test
+    public void testParAuthorizationRequestWithSecureRedirectUriPolicy() throws Exception {
+        setupSecureRedirectPolicy();
+
+        String redirectUri = HTTPS_CALLBACK;
+        String clientId = generateSuffixedName("par-client");
+
+        createClientByAdmin(
+                realm,
+                clientId,
+                OIDCLoginProtocol.LOGIN_PROTOCOL,
+                rep -> {
+                    rep.setSecret("secret");
+                    rep.setRedirectUris(List.of(redirectUri));
+                }
+        );
+        oauth.realm(realm.getName());
+        oauth.client(clientId, "secret");
+        oauth.redirectUri(redirectUri);
+
+        ParResponse parResponse = oauth.doPushedAuthorizationRequest();
+
+        assertEquals(201, parResponse.getStatusCode());
+
+        // The authorization request only carries client_id and request_uri.
+        // The remaining authorization parameters are resolved from the PAR.
+        oauth.redirectUri(null);
+        oauth.scope(null);
+        oauth.responseType(null);
+
+        oauth.loginForm()
+                .requestUri(parResponse.getRequestUri())
+                .open();
+
+        loginPage.assertCurrent();
+    }
 
     @Test
     public void testCreateWithFlowsDisabledAndHttpPostLogoutUriIsRejected() throws Exception {
