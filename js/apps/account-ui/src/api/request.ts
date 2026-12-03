@@ -1,4 +1,5 @@
 import {
+  createKeycloakFetch,
   KeycloakContext,
   type BaseEnvironment,
 } from "@keycloak/keycloak-ui-shared";
@@ -30,7 +31,9 @@ async function _request(
   // refresh cannot make keycloak.fetch skip the Bearer→DPoP upgrade.
   await getAccessToken?.();
 
-  return keycloak.fetch(url, {
+  // Route through createKeycloakFetch so Request normalization and a single
+  // 401 retry cover keycloak-js proof/Authorization races.
+  return createKeycloakFetch(keycloak)(url, {
     signal,
     method,
     body: body ? JSON.stringify(body) : undefined,
