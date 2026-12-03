@@ -297,7 +297,7 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
     static boolean containsDotSegment(String rawPath) {
         for (String segment : rawPath.split("/", -1)) {
             String decoded = segment;
-            for (int i = 0; i < 5; i++) {
+            while (true) {
                 String next = percentDecode(decoded);
                 if (next.equals(decoded)) {
                     break;
