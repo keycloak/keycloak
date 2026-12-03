@@ -2,28 +2,36 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TFunction } from "i18next";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { afterEach, describe, expect, it } from "vitest";
+import { InputType } from "./UserProfileFields";
 import { OptionComponent } from "./OptionsComponent";
 import { asStringArray, UserFormFields } from "./utils";
 
 const t = ((key: string) => key) as TFunction;
 
-const Value = () => (
+const Value = ({ name }: { name: string }) => (
   <output data-testid="value">
-    {JSON.stringify(useWatch({ name: "attributes.roles" }))}
+    {JSON.stringify(useWatch({ name: `attributes.${name}` }))}
   </output>
 );
 
 const Harness = ({
+  attributeName = "roles",
+  inputType = "multiselect-checkboxes",
   value,
   defaultValue,
+  options = ["admin", "user"],
 }: {
+  attributeName?: string;
+  inputType?: InputType;
   value?: string | string[];
   defaultValue?: string;
+  options?: string[];
 }) => {
   const form = useForm<UserFormFields>({
     defaultValues: {
       attributes: {
-        roles: value !== undefined ? value : asStringArray(defaultValue),
+        [attributeName]:
+          value !== undefined ? value : asStringArray(defaultValue),
       },
     },
   });
@@ -33,22 +41,22 @@ const Harness = ({
       <OptionComponent
         t={t}
         form={form}
-        inputType="multiselect-checkboxes"
+        inputType={inputType}
         attribute={{
-          name: "roles",
-          displayName: "Roles",
+          name: attributeName,
+          displayName: attributeName,
           required: false,
           readOnly: false,
           defaultValue,
           validators: {
-            options: { options: ["admin", "user"] },
+            options: { options },
           },
           annotations: {
-            inputType: "multiselect-checkboxes",
+            inputType,
           },
         }}
       />
-      <Value />
+      <Value name={attributeName} />
     </FormProvider>
   );
 };
@@ -78,5 +86,40 @@ describe("OptionComponent multiselect-checkboxes", () => {
 
     fireEvent.click(screen.getByTestId("user"));
     expect(formValue()).toBe('["admin","user"]');
+  });
+
+  it("namespaces option ids by attribute name", () => {
+    render(
+      <>
+        <Harness attributeName="accepted" options={["yes", "no"]} />
+        <Harness attributeName="confirmed" options={["yes", "no"]} />
+      </>,
+    );
+
+    expect(document.getElementById("accepted-yes")).not.toBeNull();
+    expect(document.getElementById("confirmed-yes")).not.toBeNull();
+    expect(document.querySelectorAll("#accepted-yes")).toHaveLength(1);
+    expect(document.querySelectorAll("#confirmed-yes")).toHaveLength(1);
+  });
+});
+
+describe("OptionComponent select-radiobuttons", () => {
+  afterEach(cleanup);
+
+  it("checks only the first stored value for radios", () => {
+    render(
+      <Harness
+        inputType="select-radiobuttons"
+        value={["admin", "user"]}
+        options={["admin", "user"]}
+      />,
+    );
+
+    expect((screen.getByTestId("admin") as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect((screen.getByTestId("user") as HTMLInputElement).checked).toBe(
+      false,
+    );
   });
 });

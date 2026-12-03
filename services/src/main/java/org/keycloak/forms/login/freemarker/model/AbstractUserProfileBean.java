@@ -211,6 +211,8 @@ public abstract class AbstractUserProfileBean {
 
             // Mirror React: when inputType is unset and multiple values are present, treat the
             // attribute as multivalued so kcMultivalued.js can offer add/remove controls.
+            // Skip inference for read-only attributes so Verify Profile does not show Add/Remove
+            // for values that cannot be persisted.
             if (isMultivalued() || isInferredMultivalued()) {
                 annotations = new HashMap<>(annotations);
                 annotations.put("kcMultivalued", "");
@@ -220,7 +222,7 @@ public abstract class AbstractUserProfileBean {
         }
 
         private boolean isInferredMultivalued() {
-            if (getAnnotations().get("inputType") != null) {
+            if (isReadOnly() || getAnnotations().get("inputType") != null) {
                 return false;
             }
             List<String> values = getValues();

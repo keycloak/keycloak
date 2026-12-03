@@ -35,17 +35,24 @@ export const OptionComponent = (props: UserProfileFieldProps) => {
         }
         render={({ field }) => {
           const selectedValues = asStringArray(field.value);
+          // Radios are single-choice; only the first stored value should be selected.
+          const selectedRadio = selectedValues[0];
 
           return (
             <>
               {options.map((option) => (
                 <Component
                   key={option}
-                  id={option}
+                  id={`${attribute.name}-${option}`}
                   data-testid={option}
+                  name={field.name}
                   label={label(props.t, optionLabel[option], option, prefix)}
                   value={option}
-                  isChecked={selectedValues.includes(option)}
+                  isChecked={
+                    isMultiSelect
+                      ? selectedValues.includes(option)
+                      : selectedRadio === option
+                  }
                   onChange={() => {
                     if (isMultiSelect) {
                       if (selectedValues.includes(option)) {
