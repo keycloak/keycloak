@@ -124,7 +124,10 @@ For applications that need to continue using a provider token without another br
 Review the refresh conditions and failure behavior in link:{developerguide_link}#identity-brokering-api-v2[Identity brokering API V2].
 
 When the application needs the user to go through the provider's authorization flow during the current {project_name} session, follow link:{developerguide_link}#_client-initiated-account-linking[Client initiated account linking].
+Client initiated account linking can be useful when the application needs a fresh identity provider token, or when the token is not available in the current session.
+For example, this can happen when *Store token in session* is enabled and the user authenticated to the current {project_name} session through another method.
 The action can also be used for an account that is already linked to the same user.
+
 After the action completes successfully, retrieve the external token through V2 using the configured storage and client permissions.
 Handle cancellation, linking failures, and unsuccessful retrieval responses.
 For the distinction between this browser-based flow and a refresh-token grant, see link:{developerguide_link}#refreshing-external-tokens[Refreshing external tokens].
