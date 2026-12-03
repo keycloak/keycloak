@@ -17,7 +17,11 @@ import org.keycloak.representations.admin.v2.validation.ValidRedirectUris;
  */
 public class ValidRedirectUrisValidator implements ConstraintValidator<ValidRedirectUris, BaseClientRepresentation> {
 
-    private static final Pattern SCHEME_PATTERN = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*://");
+    // A redirect URI is absolute when it begins with a scheme. RFC 3986 absolute URIs include
+    // private-use scheme URIs that have no authority, such as com.example.app:/oauth2redirect
+    // (recommended for native apps by RFC 8252 section 7.1), so match a scheme followed by
+    // ":" rather than requiring "://".
+    private static final Pattern SCHEME_PATTERN = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:");
 
     @Override
     public boolean isValid(BaseClientRepresentation representation, ConstraintValidatorContext context) {
