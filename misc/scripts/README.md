@@ -5,20 +5,17 @@ Search for a dependency in the Keycloak project to identify where it is used, an
 For example:
 
 ```
-misc/scripts/dependency-report.sh org.twitter4j:twitter4j-core
+misc/scripts/dependency-report.sh com.github.hypfvieh:dbus-java-core
 ```
 
 Will output a report like:
 
 ```
 ===================================================================================================
-Dependency tree for org.twitter4j:twitter4j-core
+Dependency tree for com.github.hypfvieh:dbus-java-core
 ---------------------------------------------------------------------------------------------------
 org.keycloak:keycloak-services:jar:999.0.0-SNAPSHOT
-\- org.twitter4j:twitter4j-core:jar:4.1.2:compile
-org.keycloak:keycloak-crypto-fips1402:jar:999.0.0-SNAPSHOT
-\- org.keycloak:keycloak-services:jar:999.0.0-SNAPSHOT:compile
-   \- org.twitter4j:twitter4j-core:jar:4.1.2:compile
+\- com.github.hypfvieh:dbus-java-core:jar:5.1.0:compile
 ...
 ```
 

@@ -1,4 +1,4 @@
-[#${parent}-load-shedding]
+[#${parent}-deploy-load-shedding]
 == Optional: Load shedding
 
 To enable load shedding, limit the number of queued requests.

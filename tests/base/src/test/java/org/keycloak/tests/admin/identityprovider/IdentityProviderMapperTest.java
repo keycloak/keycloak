@@ -71,11 +71,6 @@ public class IdentityProviderMapperTest extends AbstractIdentityProviderTest {
         mapperTypes = provider.getMapperTypes();
         assertMapperTypes(mapperTypes, "github-user-attribute-mapper", "oidc-username-idp-mapper");
 
-        create(createRep("twitter", "twitter"));
-        provider = managedRealm.admin().identityProviders().get("twitter");
-        mapperTypes = provider.getMapperTypes();
-        assertMapperTypes(mapperTypes, "oidc-username-idp-mapper");
-
         /*
         // disabled to prevent 429 rate limiting on GitHub actions for LinkedIn's
         // https://www.linkedin.com/oauth/.well-known/openid-configuration discovery URL

@@ -19,22 +19,21 @@ package org.keycloak.tests.admin.client.v2;
 
 import java.io.ByteArrayInputStream;
 import java.util.List;
+import java.util.Set;
 
 import org.keycloak.authentication.authenticators.client.ClientIdAndSecretAuthenticator;
 import org.keycloak.common.Profile;
 import org.keycloak.events.admin.OperationType;
+import org.keycloak.events.admin.ResourceType;
 import org.keycloak.representations.admin.v2.OIDCClientRepresentation;
 import org.keycloak.representations.idm.AdminEventRepresentation;
 import org.keycloak.representations.idm.RealmEventsConfigRepresentation;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ManagedRealm;
-import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
-import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -60,9 +59,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class AdminEventV2Test extends AbstractClientApiV2Test {
     private static final String TEST_CLIENT_ID = "v2-rep-test-client";
 
-    @InjectRunOnServer
-    RunOnServerClient runOnServer;
-
     @InjectRealm
     ManagedRealm testRealm;
 
@@ -73,11 +69,6 @@ public class AdminEventV2Test extends AbstractClientApiV2Test {
 
     @BeforeEach
     public void setupAndClearEvents() {
-        runOnServer.run(session -> {
-            // enable Admin v2 events on the server
-            System.setProperty("kc.admin-v2.client-service.events.enabled", "true");
-        });
-
         // Enable admin events on test realm
         RealmEventsConfigRepresentation eventsConfig = testRealm.admin().getRealmEventsConfig();
         eventsConfig.setAdminEventsEnabled(true);
@@ -86,14 +77,6 @@ public class AdminEventV2Test extends AbstractClientApiV2Test {
         
         // Clear any existing events
         testRealm.admin().clearAdminEvents();
-    }
-
-    @AfterEach
-    public void disableAdminEventsV2() {
-        runOnServer.run(session -> {
-            // enable Admin v2 events on the server
-            System.clearProperty("kc.admin-v2.client-service.events.enabled");
-        });
     }
 
     @Test
@@ -206,6 +189,40 @@ public class AdminEventV2Test extends AbstractClientApiV2Test {
             try (var response = getClientApi(TEST_CLIENT_ID).deleteClient()) {
                 assertThat(response.getStatus(), anyOf(is(204), is(404)));
             }
+        }
+    }
+
+    @Test
+    public void updateClientRolesFiresOnlyClientEvent() throws Exception {
+        createTestClient();
+        try {
+            testRealm.admin().clearAdminEvents();
+            OIDCClientRepresentation rep = getTestClientRepresentation();
+            rep.setRoles(Set.of("role-a", "role-b"));
+
+            try (var response = getClientApi(TEST_CLIENT_ID).createOrUpdateClient(rep)) {
+                assertEquals(200, response.getStatus());
+            }
+
+            List<AdminEventRepresentation> events = testRealm.admin().getAdminEvents();
+            assertThat("Only the client event should be fired, not per-role events", events.size(), is(1));
+            AdminEventRepresentation event = events.get(0);
+            assertThat(event.getResourceType(), is(ResourceType.CLIENT.toString()));
+            assertThat(event.getOperationType(), is(OperationType.UPDATE.toString()));
+            assertThat(event.getDetails().get(API_VERSION_DETAIL_KEY), is(API_VERSION_V2));
+
+            testRealm.admin().clearAdminEvents();
+            rep.setRoles(Set.of("role-a"));
+
+            try (var response = getClientApi(TEST_CLIENT_ID).createOrUpdateClient(rep)) {
+                assertEquals(200, response.getStatus());
+            }
+
+            events = testRealm.admin().getAdminEvents();
+            assertThat("Only the client event should be fired when removing a role", events.size(), is(1));
+            assertThat(events.get(0).getResourceType(), is(ResourceType.CLIENT.toString()));
+        } finally {
+            deleteTestClient();
         }
     }
 

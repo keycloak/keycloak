@@ -144,7 +144,7 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         logger.debug("Closing provider");
         if (shutdownManager != null) {
             shutdownManager.onShutdown();
@@ -245,6 +245,11 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
             }
 
             this.cacheManager = createEmbeddedCacheManager(keycloakSession);
+            // Re-entrant case: the database migration triggered while building the configuration needs the caches.
+            // The nested call has already completed the initialization, so there is nothing left to do.
+            if (connectionProvider != null) {
+                return connectionProvider;
+            }
             injectKeycloakTimeService(cacheManager);
             var topologyInfo = new TopologyInfo(cacheManager);
             var nodeInfo = NodeInfo.of(cacheManager);
@@ -309,6 +314,11 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
 
     protected EmbeddedCacheManager createEmbeddedCacheManager(KeycloakSession session) {
         var holder = session.getProvider(CacheEmbeddedConfigProvider.class).configuration();
+        if (cacheManager != null) {
+            // Building the configuration (JDBC_PING) can use the database, whose migration can request this provider again on the same thread.
+            // That nested call has already created the cache manager, so don't start a second one.
+            return cacheManager;
+        }
 
         // remove clustered caches
         if (Profile.isFeatureEnabled(Profile.Feature.STATELESS)) {

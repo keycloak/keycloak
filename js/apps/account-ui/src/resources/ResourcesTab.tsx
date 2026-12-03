@@ -1,6 +1,7 @@
 import {
   ContinueCancelModal,
   useEnvironment,
+  LoadingSpinner,
 } from "@keycloak/keycloak-ui-shared";
 import {
   Button,
@@ -16,7 +17,6 @@ import {
   OverflowMenuDropdownItem,
   OverflowMenuGroup,
   OverflowMenuItem,
-  Spinner,
 } from "@patternfly/react-core";
 import {
   EditAltIcon,
@@ -105,7 +105,7 @@ export const ResourcesTab = ({ isShared = false }: ResourcesTabProps) => {
   );
 
   if (!resources) {
-    return <Spinner />;
+    return <LoadingSpinner />;
   }
 
   const fetchPermissions = async (id: string) => {

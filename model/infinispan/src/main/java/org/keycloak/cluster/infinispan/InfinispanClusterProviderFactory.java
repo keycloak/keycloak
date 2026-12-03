@@ -83,6 +83,7 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
     });
 
     private ViewChangeListener workCacheListener;
+    private Object workCacheEntryListener;
     protected long clockSkewThresholdMillis;
     protected long clockSkewSampleIntervalSeconds;
     protected boolean clockSkewDetectionEnabled;
@@ -109,7 +110,8 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
             var cp = new InfinispanClusterProvider(clusterStartupTime, ispnConnections.getNodeInfo(), workCache, localExecutor, clockSkewThresholdMillis);
 
             // We need CacheEntryListener for communication within current DC
-            workCache.addListener(cp.new CacheEntryListener());
+            workCacheEntryListener = cp.new CacheEntryListener();
+            workCache.addListener(workCacheEntryListener);
             logger.debugf("Added listener for infinispan cache: %s", workCache.getName());
 
             cp.registerListener(CLEAR_ALL_LOCAL_CACHES_EVENT, event -> localExecutor.execute(() ->
@@ -119,6 +121,10 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
                             .filter(cache -> cache.getCacheConfiguration().clustering().cacheMode() == CacheMode.LOCAL)
                             .forEach(Cache::clear)
             ));
+
+            if (clockSkewDetectionEnabled) {
+                scheduleClockSkewDetection(session, ispnConnections);
+            }
 
             this.clusterProvider = cp;
             return clusterProvider;
@@ -174,9 +180,6 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
 
     @Override
     public void postInit(KeycloakSessionFactory factory) {
-        if (clockSkewDetectionEnabled) {
-            scheduleClockSkewDetection(factory);
-        }
     }
 
     @Override
@@ -184,24 +187,21 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
         return Set.of(InfinispanConnectionProvider.class, TimerProvider.class);
     }
 
-    protected void scheduleClockSkewDetection(KeycloakSessionFactory factory) {
-        try (KeycloakSession session = factory.create()) {
-            InfinispanConnectionProvider ispnConnections = session.getProvider(InfinispanConnectionProvider.class);
-            String nodeName = ispnConnections.getNodeInfo().nodeName();
+    protected void scheduleClockSkewDetection(KeycloakSession session, InfinispanConnectionProvider ispnConnections) {
+        String nodeName = ispnConnections.getNodeInfo().nodeName();
 
-            long sampleTtlSeconds = clockSkewSampleIntervalSeconds * SAMPLE_TTL_MULTIPLIER;
+        long sampleTtlSeconds = clockSkewSampleIntervalSeconds * SAMPLE_TTL_MULTIPLIER;
 
-            ClockSkewDetectionTask task = new ClockSkewDetectionTask(nodeName, sampleTtlSeconds);
+        ClockSkewDetectionTask task = new ClockSkewDetectionTask(nodeName, sampleTtlSeconds);
 
-            logger.debugf("Scheduling clock skew detection task for node '%s': interval=%d seconds, TTL=%d seconds",
-                    nodeName, clockSkewSampleIntervalSeconds, sampleTtlSeconds);
+        logger.debugf("Scheduling clock skew detection task for node '%s': interval=%d seconds, TTL=%d seconds",
+                nodeName, clockSkewSampleIntervalSeconds, sampleTtlSeconds);
 
-            org.keycloak.timer.TimerProvider timer = session.getProvider(org.keycloak.timer.TimerProvider.class);
-            if (timer != null) {
-                timer.scheduleTask(task, clockSkewSampleIntervalSeconds * 1000);
-            } else {
-                logger.warnf("Clock skew detection is enabled but TimerProvider is not available. Detection will not run.");
-            }
+        org.keycloak.timer.TimerProvider timer = session.getProvider(org.keycloak.timer.TimerProvider.class);
+        if (timer != null) {
+            timer.scheduleTask(task, clockSkewSampleIntervalSeconds * 1000);
+        } else {
+            logger.warnf("Clock skew detection is enabled but TimerProvider is not available. Detection will not run.");
         }
     }
 
@@ -210,8 +210,12 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
     public void close() {
         synchronized (this) {
             if (workCache != null && workCacheListener != null) {
-                workCache.removeListener(workCacheListener);
+                workCache.getCacheManager().removeListener(workCacheListener);
                 workCacheListener = null;
+                if (workCacheEntryListener != null) {
+                    workCache.removeListener(workCacheEntryListener);
+                    workCacheEntryListener = null;
+                }
                 localExecutor.shutdown();
             }
         }
@@ -255,19 +259,33 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
             // the work cache. On split-brain healing, it's necessary for us to clear all local caches so that potentially
             // stale values are invalidated and subsequent requests are forced to read from the DB.
             localExecutor.execute(() ->
-                    Arrays.stream(InfinispanConnectionProvider.LOCAL_CACHE_NAMES)
-                            .map(name -> workCache.getCacheManager().getCache(name))
-                            .filter(cache -> cache.getCacheConfiguration().clustering().cacheMode() == CacheMode.LOCAL)
-                            .forEach(Cache::clear)
+                    DefaultInfinispanConnectionProviderFactory.runWithReadLockOnCacheManager(() -> {
+                        if (workCache.getStatus() != ComponentStatus.RUNNING) {
+                            logger.warn("work cache is not running, ignoring merge event for local caches");
+                            return;
+                        }
+                        Arrays.stream(InfinispanConnectionProvider.LOCAL_CACHE_NAMES)
+                                .filter(workCache.getCacheManager()::cacheExists)
+                                .map(name -> workCache.getCacheManager().getCache(name))
+                                .filter(cache -> cache.getCacheConfiguration().clustering().cacheMode() == CacheMode.LOCAL)
+                                .forEach(Cache::clear);
+                    })
             );
 
             if (Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
                 // If persistent user sessions are enabled, the reasoning from above is true for the user and client sessions as well.
                 // As the session caches are distributed caches and as this runs on every node, run it locally on each node.
                 localExecutor.execute(() ->
-                        Arrays.stream(InfinispanConnectionProvider.USER_AND_CLIENT_SESSION_CACHES)
-                                .map(name -> workCache.getCacheManager().getCache(name).getAdvancedCache().withFlags(Flag.CACHE_MODE_LOCAL))
-                                .forEach(Cache::clear)
+                        DefaultInfinispanConnectionProviderFactory.runWithReadLockOnCacheManager(() -> {
+                            if (workCache.getStatus() != ComponentStatus.RUNNING) {
+                                logger.warn("work cache is not running, ignoring merge event for session caches");
+                                return;
+                            }
+                            Arrays.stream(InfinispanConnectionProvider.USER_AND_CLIENT_SESSION_CACHES)
+                                    .filter(workCache.getCacheManager()::cacheExists)
+                                    .map(name -> workCache.getCacheManager().getCache(name).getAdvancedCache().withFlags(Flag.CACHE_MODE_LOCAL))
+                                    .forEach(Cache::clear);
+                        })
                 );
             }
         }
