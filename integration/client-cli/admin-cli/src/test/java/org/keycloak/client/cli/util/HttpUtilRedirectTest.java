@@ -28,7 +28,8 @@ public class HttpUtilRedirectTest {
     @Before
     public void setUp() throws IOException {
         HttpUtil.clearHttpClient();
-        InetAddress loopback = InetAddress.getLoopbackAddress();
+        // IPv4 explicitly, to match the 127.0.0.1 request URLs even when the JVM prefers IPv6
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
 
         other = HttpServer.create(new InetSocketAddress(loopback, 0), 0);
         other.createContext("/", exchange -> {

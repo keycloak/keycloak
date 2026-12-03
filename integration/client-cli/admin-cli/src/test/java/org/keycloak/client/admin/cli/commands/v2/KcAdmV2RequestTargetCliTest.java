@@ -63,7 +63,8 @@ public class KcAdmV2RequestTargetCliTest {
         ConfigUtil.setHandler(null);
         FileConfigHandler.setConfigFile(null);
         cacheDir = Files.createTempDirectory("kcadm-target-cli-test");
-        InetAddress loopback = InetAddress.getLoopbackAddress();
+        // IPv4 explicitly, to match the 127.0.0.1 request URLs even when the JVM prefers IPv6
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
 
         elsewhere = HttpServer.create(new InetSocketAddress(loopback, 0), 0);
         elsewhere.createContext("/", exchange -> record(exchange, elsewhereRequests, 200, null));

@@ -178,6 +178,19 @@ public class KcAdmV2RequestTargetTest {
     }
 
     @Test
+    public void rejectsDeeplyEncodedDotSegments() {
+        // six levels of encoding, still a ".." segment once fully decoded
+        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/%25252525252e%25252525252e/other");
+    }
+
+    @Test(timeout = 5000)
+    public void rejectsLongEncodingChainsWithoutQuadraticWork() {
+        // "%" followed by many "25" pairs and "2e" would take one decoding pass per pair if decoding were unbounded
+        String segment = "%" + "25".repeat(200_000) + "2e";
+        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/" + segment + "/admin/api/master/clients/v2");
+    }
+
+    @Test
     public void acceptsDotsThatAreNotDotSegments() {
         allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/master/clients/v2/my.client");
         allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/master/clients/v2/...");

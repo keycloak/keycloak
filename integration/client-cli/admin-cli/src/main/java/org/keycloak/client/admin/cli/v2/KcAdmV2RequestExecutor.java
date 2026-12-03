@@ -225,6 +225,7 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
         int status = response.getStatusCode();
         if (status >= 300 && status < 400) {
             Header location = response.getHeaders().get(HttpHeaders.LOCATION);
+            closeQuietly(response.getBody());
             throw new RuntimeException("Request was unsuccessful as the server responded with a redirect to "
                     + (location != null ? location.getValue() : "UNKNOWN") + " - please check that your server URL is correct.");
         }
@@ -287,9 +288,13 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
         }
     }
 
+    private static final int MAX_DECODE_PASSES = 10;
+
     /**
      * Returns true if any path segment could be read as {@code .} or {@code ..} by the server or a proxy in
      * front of it. Each segment is percent-decoded repeatedly (catching {@code %2e} and {@code %252e}),
+     * up to a fixed number of passes, so that the work stays linear in the path length; a segment that is still
+     * changing after the last pass is treated as a dot segment.
      * split on any decoded {@code /} or {@code \}, and cut at {@code ;} path parameters. Control characters
      * and whitespace are ignored. Admin API paths never contain such segments, so they are rejected rather
      * than resolved.
@@ -297,10 +302,15 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
     static boolean containsDotSegment(String rawPath) {
         for (String segment : rawPath.split("/", -1)) {
             String decoded = segment;
+            int passes = 0;
             while (true) {
                 String next = percentDecode(decoded);
                 if (next.equals(decoded)) {
                     break;
+                }
+                if (++passes > MAX_DECODE_PASSES) {
+                    // still changing after the limit: fail closed rather than check a partially decoded path
+                    return true;
                 }
                 decoded = next;
             }
@@ -314,6 +324,17 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
             }
         }
         return false;
+    }
+
+    private static void closeQuietly(InputStream body) {
+        if (body == null) {
+            return;
+        }
+        try {
+            body.close();
+        } catch (IOException ignored) {
+            // the request has already failed; nothing more to release
+        }
     }
 
     private static String percentDecode(String value) {
