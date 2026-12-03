@@ -4,33 +4,104 @@ import {
 } from "@keycloak/keycloak-admin-client";
 import type Keycloak from "keycloak-js";
 
+type FetchArgs = {
+  url: string | URL;
+  init: RequestInit;
+};
+
 /**
- * Wraps {@link Keycloak.fetch} so concurrent token refreshes still get a DPoP upgrade.
+ * keycloak-js 26.2.5 builds DPoP proofs from `String(input)` and `init.method`,
+ * so a `Request` becomes `"[object Request]"` / GET. Flatten Request inputs first.
+ */
+function normalizeFetchArgs(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): FetchArgs {
+  if (!(input instanceof Request)) {
+    return { url: input, init: { ...init } };
+  }
+
+  const method = init?.method ?? input.method;
+  const headers = new Headers(init?.headers ?? input.headers);
+  const body =
+    init?.body ??
+    (method === "GET" || method === "HEAD" ? undefined : input.body);
+
+  return {
+    url: input.url,
+    init: {
+      method,
+      headers,
+      body,
+      referrer: init?.referrer ?? input.referrer,
+      referrerPolicy: init?.referrerPolicy ?? input.referrerPolicy,
+      mode: init?.mode ?? input.mode,
+      credentials: init?.credentials ?? input.credentials,
+      cache: init?.cache ?? input.cache,
+      redirect: init?.redirect ?? input.redirect,
+      integrity: init?.integrity ?? input.integrity,
+      keepalive: init?.keepalive ?? input.keepalive,
+      signal: init?.signal ?? input.signal,
+      // Required when forwarding a Request body stream through fetch().
+      ...(body instanceof ReadableStream ? { duplex: "half" as const } : {}),
+    },
+  };
+}
+
+/**
+ * keycloak-js only upgrades `Authorization: Bearer ${keycloak.token}` to DPoP.
+ * Re-sync a stale Bearer header to the current token. Non-Bearer schemes are left alone.
+ */
+function resyncBearerAuthorization(headers: Headers, keycloak: Keycloak) {
+  const authorization = headers.get("Authorization");
+  if (
+    keycloak.token &&
+    authorization?.startsWith("Bearer ") &&
+    authorization !== `Bearer ${keycloak.token}`
+  ) {
+    headers.set("Authorization", `Bearer ${keycloak.token}`);
+  }
+}
+
+function withResyncedBearer(
+  init: RequestInit,
+  keycloak: Keycloak,
+): RequestInit {
+  const headers = new Headers(init.headers);
+  resyncBearerAuthorization(headers, keycloak);
+  return { ...init, headers };
+}
+
+/**
+ * Wraps {@link Keycloak.fetch} so console requests stay DPoP-safe around known
+ * keycloak-js 26.2.5 limitations:
  *
- * keycloak-js only replaces `Authorization: Bearer …` with a DPoP proof when the header
- * value exactly matches `Bearer ${keycloak.token}`. Admin/account UI requests capture the
- * token before calling fetch; if another request refreshes the token in between, that
- * equality check fails and the request is sent as Bearer with a DPoP-bound token, which
- * the server rejects. Re-syncing a stale `Bearer` header to the current token closes that
- * race. Non-Bearer schemes (for example `DPoP`) are left unchanged.
+ * 1. Concurrent token refresh can leave `Authorization: Bearer …` stale before
+ *    `keycloak.fetch` decides whether to attach a proof.
+ * 2. `#fetchWithDPoPProof` can bind the proof to one token value and then read a
+ *    refreshed `this.token` for Authorization; retry once with a fresh Bearer.
+ * 3. `Request` inputs are flattened so proof URL/method match the real request.
  */
 export function createKeycloakFetch(keycloak: Keycloak): DpopAwareFetch {
-  return asDpopAwareFetch((input, init) => {
-    const headers = new Headers(
-      init?.headers ?? (input instanceof Request ? input.headers : undefined),
-    );
+  return asDpopAwareFetch(async (input, init) => {
+    const { url, init: normalizedInit } = normalizeFetchArgs(input, init);
+    const firstInit = withResyncedBearer(normalizedInit, keycloak);
+    const response = await keycloak.fetch(url, firstInit);
 
-    // Only resync console Bearer tokens. Leave DPoP or other schemes alone so
-    // callers that already upgraded the header are not rewritten back to Bearer.
-    const authorization = headers.get("Authorization");
-    if (
-      keycloak.token &&
-      authorization?.startsWith("Bearer ") &&
-      authorization !== `Bearer ${keycloak.token}`
-    ) {
-      headers.set("Authorization", `Bearer ${keycloak.token}`);
+    if (response.status !== 401 || !keycloak.token) {
+      return response;
     }
 
-    return keycloak.fetch(input, { ...init, headers });
+    // Retry once so a proof/Authorization mismatch from a concurrent refresh can recover.
+    const retryHeaders = new Headers(normalizedInit.headers);
+    const authorization = retryHeaders.get("Authorization");
+    if (
+      authorization?.startsWith("Bearer ") ||
+      authorization?.startsWith("DPoP ")
+    ) {
+      retryHeaders.set("Authorization", `Bearer ${keycloak.token}`);
+    }
+
+    return keycloak.fetch(url, { ...normalizedInit, headers: retryHeaders });
   });
 }
