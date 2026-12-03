@@ -4,6 +4,7 @@ import {
   AlertActionCloseButton,
   AlertVariant,
 } from "@patternfly/react-core";
+import { useTranslation } from "react-i18next";
 
 import type { AlertEntry } from "./Alerts";
 
@@ -13,6 +14,7 @@ export type AlertPanelProps = {
 };
 
 export function AlertPanel({ alerts, onCloseAlert }: AlertPanelProps) {
+  const { t } = useTranslation();
   return (
     <AlertGroup
       data-testid="global-alerts"
@@ -31,6 +33,7 @@ export function AlertPanel({ alerts, onCloseAlert }: AlertPanelProps) {
           actionClose={
             <AlertActionCloseButton
               title={message}
+              aria-label={t("closeAlert", { message })}
               onClose={() => onCloseAlert(id)}
             />
           }
