@@ -142,7 +142,10 @@ public class VerifyEmail implements RequiredActionProvider, RequiredActionFactor
                 EventBuilder event = context.getEvent().clone().event(EventType.SEND_VERIFY_EMAIL).detail(Details.EMAIL, email);
                 challenge = sendVerifyEmail(context, event);
             } else {
-                // A concurrent request already claimed the slot; re-render the page without sending another email
+                // A concurrent request already claimed the slot and is sending the email. Mark this session as
+                // handled as well, so a later page refresh does not send another email once the cooldown expires;
+                // an explicit resend still goes through the email-verification endpoint, which clears this note.
+                authSession.setAuthNote(Constants.VERIFY_EMAIL_KEY, email);
                 challenge = loginFormsProvider.createResponse(UserModel.RequiredAction.VERIFY_EMAIL);
             }
         } else {
