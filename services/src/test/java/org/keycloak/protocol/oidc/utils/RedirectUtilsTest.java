@@ -514,8 +514,8 @@ public class RedirectUtilsTest {
                 RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback?%3Fcode=EVIL", set, false));
         Assert.assertNull("Should reject fragment starting with '?' before forbidden param",
                 RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback#?code=EVIL", set, false));
-        Assert.assertNull("Should reject fragment with leading '#' before forbidden param",
-                RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback##state=EVIL", set, false));
+        Assert.assertNull("Should reject percent-encoded leading '#' on forbidden fragment param",
+                RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback#%23state=EVIL", set, false));
         Assert.assertNull("Should reject mixed-case forbidden param after leading '?'",
                 RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback??STATE=EVIL", set, false));
 
