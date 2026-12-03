@@ -77,15 +77,9 @@ jobs:
           AWS_AURORA_ROLE_ARN: ${{ secrets.AWS_AURORA_ROLE_ARN }}
       - name: Azure conditional check
         id: azure-tests
-        run: |
-          RUN_AZURE_TESTS=false
-          if [[ $GITHUB_EVENT_NAME != "pull_request" && -n "${AZURE_CREDENTIALS}" ]]; then
-            RUN_AZURE_TESTS=true
-          fi
-          echo "run-azure-tests=$RUN_AZURE_TESTS" >> $GITHUB_OUTPUT
-
         env:
-          AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+          RUN_AZURE_TESTS: ${{ github.event_name != 'pull_request' && vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' }}
+        run: echo "run-azure-tests=$RUN_AZURE_TESTS" >> "$GITHUB_OUTPUT"
       - name: Additional DBs conditional check
         id: additional-dbs-tests
         run: |
@@ -683,6 +677,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -707,26 +702,13 @@ jobs:
           PROPS=''
           echo "maven_properties=${PROPS}" >> $GITHUB_OUTPUT
 
-      - name: Parse subscriptionId from Azure credentials
-        id: parse-creds
-        shell: bash
-        run: |
-          SUBSCRIPTION=$(echo "${AZURE_CREDENTIALS}" | jq -r '.subscriptionId')
-          if [[ -z "$SUBSCRIPTION" || "$SUBSCRIPTION" == "null" ]]; then
-            echo "ERROR: Failed to parse subscriptionId from AZURE_CREDENTIALS"
-            exit 1
-          fi
-          # Mask BEFORE outputting to ensure it's redacted in logs
-          echo "::add-mask::$SUBSCRIPTION"
-          echo "subscription=$SUBSCRIPTION" >> $GITHUB_OUTPUT
-
-        env:
-          AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
       - id: azure-login
         name: Login to Azure
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - id: azure-create
         name: Create Azure DB
@@ -734,7 +716,7 @@ jobs:
         with:
           name: ${{ steps.azure-init.outputs.azure-cluster-name }}
           region: ${{ steps.azure-init.outputs.region }}
-          subscription: ${{ steps.parse-creds.outputs.subscription }}
+          subscription: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           admin-user: ${{ vars.AZURE_ADMIN_USER }}
           db-user: ${{ vars.AZURE_DB_USER }}
           admin-password: ${{ secrets.AZURE_ADMIN_PASSWORD }}
@@ -848,6 +830,14 @@ jobs:
         with:
           name: azure-new-integration-tests-mvn-logs
           path: .github/scripts/ansible/files
+
+      - name: Renew Azure login before cleanup
+        if: always() && steps.azure-login.outcome == 'success'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Delete all Azure resources (resource group)
         if: always() && steps.azure-login.outcome == 'success'
