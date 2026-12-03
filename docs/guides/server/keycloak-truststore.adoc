@@ -1,5 +1,6 @@
 <#import "/templates/guide.adoc" as tmpl>
 <#import "/templates/kc.adoc" as kc>
+<#import "/templates/links.adoc" as links>
 
 <@tmpl.guide
 title="Configuring trusted certificates"
@@ -55,5 +56,18 @@ You may refine how hostnames are verified by TLS connections with the `tls-hostn
 * `STRICT` (deprecated) allows wildcards in subdomain names (e.g. *.foo.com) to match names with the same number of levels (e.g. a.foo.com, but not a.b.foo.com) - with some limited exclusions. Use DEFAULT instead.
 +
 Please note that this setting does not apply to LDAP secure connections, which require strict hostname checking.
+
+== Troubleshooting
+
+If {project_name}, or an application validating a token or certificate issued by {project_name}, reports an error such as:
+
+[source,text]
+----
+PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target
+----
+
+the certificate being validated, or the certificate authority that issued it, is missing from the truststore used for that connection. This can happen for {project_name}'s own outgoing connections, for example to the database or to an external service (see <@links.server id="db"/> and <@links.server id="outgoinghttp"/>), or for an application that validates tokens or certificates issued by {project_name} itself.
+
+Add the missing certificate, or the certificate authority that signed it, to the truststore as described in <<Configuring the System Truststore>>.
 
 </@tmpl.guide>
