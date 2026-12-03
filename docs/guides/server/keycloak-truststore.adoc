@@ -59,22 +59,19 @@ Please note that this setting does not apply to LDAP secure connections, which r
 
 == Troubleshooting
 
-If a TLS connection involving {project_name} fails with an error such as:
+If {project_name}, or an application connecting to it, logs the following error:
 
 [source,text]
 ----
 PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target
 ----
 
-the client side of that connection could not build a valid certificate chain from the server's certificate to a trusted certificate authority. Common causes are:
+the TLS client could not build a certificate chain from the server's certificate to a trusted certificate authority. Either the server's certificate or its certificate authority is missing from the client's truststore, or the server does not send its intermediate certificates. Check the chain with `openssl s_client -connect <host>:<port> -showcerts`. If intermediates are missing, fix the server configuration, or, if you do not control the server, add the intermediate certificate to the client's truststore.
 
-* The server's certificate, or the certificate authority that issued it, is not in the truststore used by the client.
-* The server does not send the intermediate certificates needed to complete the chain, even though the root certificate authority is trusted. Check the chain the server presents, for example with `openssl s_client -connect <host>:<port> -showcerts`, and fix the server configuration if intermediates are missing.
+If the chain is complete, the certificate authority is not trusted by the truststore that the failing connection actually uses. Make sure the certificate is added to that truststore and that the truststore is loaded:
 
-Where to fix it depends on which side reports the error:
-
-* For outgoing connections from {project_name}, for example to an identity provider or another external service, add the certificate or certificate authority to the truststore as described in <<Configuring the System Truststore>>. See also <@links.server id="outgoinghttp"/>.
-* For the database connection, if `db-tls-trust-store-file` is set, the driver validates against that file, so add the certificate there. Otherwise use the system truststore. See <@links.server id="db"/>.
-* If an application connecting to {project_name} over HTTPS reports the error, for example when fetching the realm keys or calling the token endpoint, the application's own truststore is missing the {project_name} server certificate or its certificate authority. Update that application's truststore, not the {project_name} truststore.
+* {project_name} connecting to an external service, such as an identity provider: add the certificate or its certificate authority to the {project_name} truststore, as described in <<Configuring the System Truststore>>. See also <@links.server id="outgoinghttp"/>.
+* {project_name} connecting to its database: update the trust source set by the `db-tls-*` options or by TLS properties in `db-url` or `db-url-properties`, otherwise usually the {project_name} truststore. See <@links.server id="db"/>.
+* An application connecting to {project_name}: update the application's own truststore, not the {project_name} truststore. If TLS terminates at a proxy or ingress in front of {project_name}, that is the server whose certificate chain the application validates.
 
 </@tmpl.guide>
