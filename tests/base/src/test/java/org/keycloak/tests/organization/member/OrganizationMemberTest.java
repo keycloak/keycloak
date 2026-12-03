@@ -99,6 +99,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -1037,6 +1038,88 @@ public class OrganizationMemberTest extends AbstractOrganizationTest {
         // Verify org2 membership is still unmanaged
         MemberRepresentation org2Member = org2.members().member(member.getId()).toRepresentation();
         assertEquals(MembershipType.UNMANAGED, org2Member.getMembershipType());
+    }
+
+    @Test
+    public void testManagedMemberAmongManyUnmanagedMemberships() {
+        List<OrganizationResource> organizations = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            organizations.add(realm.admin().organizations().get(createOrganization("org-" + i).getId()));
+        }
+        MemberRepresentation member = addMember(organizations.get(0));
+        for (OrganizationResource organization : organizations.subList(1, organizations.size())) {
+            try (Response response = organization.members().addMember(member.getId())) {
+                assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+            }
+        }
+        // the last organization manages the user, so resolving it goes through all the others first
+        OrganizationResource managingOrganization = organizations.get(organizations.size() - 1);
+        try (Response response = managingOrganization.members().member(member.getId()).updateMembershipType(MembershipType.MANAGED)) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+
+        for (OrganizationResource organization : organizations) {
+            MembershipType expected = organization == managingOrganization ? MembershipType.MANAGED : MembershipType.UNMANAGED;
+            assertEquals(expected, organization.members().member(member.getId()).toRepresentation().getMembershipType());
+        }
+
+        String realmName = realm.getName();
+        String userId = member.getId();
+        String managingOrganizationId = managingOrganization.toRepresentation().getId();
+        List<String> organizationIds = organizations.stream().map(organization -> organization.toRepresentation().getId()).toList();
+        runOnServer.run(session -> {
+            RealmModel realmModel = session.realms().getRealmByName(realmName);
+            session.getContext().setRealm(realmModel);
+            // the jpa provider directly, so that the answers are not served by the organization cache
+            OrganizationProvider provider = session.getProvider(OrganizationProvider.class, "jpa");
+            UserModel user = session.users().getUserById(realmModel, userId);
+            OrganizationModel managing = provider.getById(managingOrganizationId);
+
+            for (String organizationId : organizationIds) {
+                assertEquals(organizationId.equals(managingOrganizationId), provider.isManagedMember(provider.getById(organizationId), user));
+            }
+
+            // membership changes within the same session are visible to later checks
+            assertTrue(provider.updateMembershipType(managing, user, MembershipType.UNMANAGED));
+            for (String organizationId : organizationIds) {
+                assertFalse(provider.isManagedMember(provider.getById(organizationId), user));
+            }
+            assertTrue(provider.updateMembershipType(managing, user, MembershipType.MANAGED));
+            assertTrue(provider.isManagedMember(managing, user));
+        });
+
+        // login without an organization scope resolves the managing organization among all of them
+        assertEquals(Status.OK.getStatusCode(), oauth.doPasswordGrantRequest(memberEmail, memberPassword).getStatusCode());
+
+        // a managed member of a disabled organization is disabled and read-only
+        OrganizationRepresentation managingRep = managingOrganization.toRepresentation();
+        managingRep.setEnabled(false);
+        try (Response response = managingOrganization.update(managingRep)) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+        UserRepresentation disabledUser = realm.admin().users().get(userId).toRepresentation();
+        assertFalse(disabledUser.isEnabled());
+        disabledUser.setEnabled(true);
+        assertThrows(BadRequestException.class, () -> realm.admin().users().get(userId).update(disabledUser));
+        assertEquals(Status.BAD_REQUEST.getStatusCode(), oauth.doPasswordGrantRequest(memberEmail, memberPassword).getStatusCode());
+        managingRep.setEnabled(true);
+        try (Response response = managingOrganization.update(managingRep)) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+        assertTrue(realm.admin().users().get(userId).toRepresentation().isEnabled());
+
+        // removing an unmanaged membership keeps the user
+        try (Response response = organizations.get(0).members().member(userId).delete()) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+        assertNotNull(realm.admin().users().get(userId).toRepresentation());
+        assertEquals(MembershipType.MANAGED, managingOrganization.members().member(userId).toRepresentation().getMembershipType());
+
+        // removing the managed membership deletes the user
+        try (Response response = managingOrganization.members().member(userId).delete()) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+        assertThrows(NotFoundException.class, () -> realm.admin().users().get(userId).toRepresentation());
     }
 
     private void loginViaNonOrgIdP(String idpAlias) {
