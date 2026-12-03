@@ -31,6 +31,9 @@
     <description>Keycloak SAML Client Adapter Core</description>
 
     <properties>
+        <maven.compiler.source>${java.adapter.minimum.version}</maven.compiler.source>
+        <maven.compiler.target>${java.adapter.minimum.version}</maven.compiler.target>
+        <maven.compiler.release>${java.adapter.minimum.version}</maven.compiler.release>
         <timestamp>${maven.build.timestamp}</timestamp>
         <maven.build.timestamp.format>yyyy-MM-dd HH:mm</maven.build.timestamp.format>
     </properties>
