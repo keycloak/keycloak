@@ -53,6 +53,18 @@ The change prevents gap-lock deadlocks and stale-snapshot conflicts (MariaDB `in
 No action is required for PostgreSQL, Oracle, or SQL Server users because they already use `READ COMMITTED`.
 MySQL and MariaDB users must verify that `binlog_format` is set to `ROW` or `MIXED`, not `STATEMENT`, because statement-based replication is incompatible with `READ COMMITTED`.
 
+=== MS SQL Server requires READ_COMMITTED_SNAPSHOT isolation level
+// https://github.com/keycloak/keycloak/issues/55788
+
+{project_name} now requires the `READ_COMMITTED_SNAPSHOT` isolation level on MS SQL Server and refuses to start without it.
+The previous release logged a warning; this release makes the check mandatory to prevent deadlocks under high load.
+Enable it before upgrading by executing:
+
+[source,sql]
+----
+ALTER DATABASE [your-database-name] SET READ_COMMITTED_SNAPSHOT ON;
+----
+
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
 
