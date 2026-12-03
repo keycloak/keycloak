@@ -359,7 +359,9 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
                                 .formatted(DB_POOL_MAX_SIZE.getKey(), JDBC_PING_MIN_POOL_MAX_SIZE, poolMaxSize));
             }
         });
-        validateDbUrlOptionsNotCombined();
+        if (!(picocli.getParsedCommand().orElseThrow() instanceof org.keycloak.quarkus.runtime.cli.command.Build)) {
+            validateDbUrlOptionsNotCombined();
+        }
     }
 
     private static void validateDbUrlOptionsNotCombined() {
