@@ -66,7 +66,7 @@ If {project_name}, or an application connecting to it, logs the following error:
 PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target
 ----
 
-the TLS client could not build a valid certificate chain from the server's certificate to a trusted certificate authority. Common causes include a missing trusted certificate authority or missing intermediate certificates. Check the chain with `openssl s_client -connect <host>:<port> -showcerts`. If intermediates are missing, fix the server configuration, or, if you do not control the server, add the intermediate certificate to the client's truststore.
+the TLS client could not build a valid certificate chain from the server's certificate to a trusted certificate authority. Common causes include a missing trusted certificate authority or missing intermediate certificates. Check the certificate chain that the server presents, including any intermediate certificates. If intermediates are missing, fix the server configuration, or, if you do not control the server, add the intermediate certificate to the client's truststore.
 
 If the chain is complete, also check certificate validity dates and the JVM's algorithm constraints. If the certificate authority is not trusted, make sure the appropriate certificate is added to the truststore that the failing connection actually uses and that the truststore is loaded:
 
