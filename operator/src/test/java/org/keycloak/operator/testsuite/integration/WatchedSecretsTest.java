@@ -70,8 +70,8 @@ public class WatchedSecretsTest extends BaseOperatorTest {
             k8sclient.resource(tlsSecret).update();
         });
 
-        Log.info("Updating DB Secret metadata, NOT expecting restart");
-        testDeploymentRestarted(Set.of(), Set.of(kc), () -> {
+        Log.info("Updating DB Secret metadata, expecting restart as the resourceVersion changes");
+        testDeploymentRestarted(Set.of(kc), Set.of(), () -> {
             dbSecret.getMetadata().getLabels().put(UUID.randomUUID().toString(), "YmxhaGJsYWg");
             k8sclient.resource(dbSecret).update();
         });

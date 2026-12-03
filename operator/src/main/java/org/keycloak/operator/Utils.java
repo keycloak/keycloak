@@ -125,7 +125,10 @@ public final class Utils {
 
     private static Object getData(Object object) {
         if (object instanceof Secret) {
-            return ((Secret) object).getData();
+            // never derive anything from the secret data, the digest is published in resources
+            // that may be readable without access to the secret - the resourceVersion changes with the data
+            var metadata = ((Secret) object).getMetadata();
+            return metadata.getName() + "/" + metadata.getResourceVersion();
         }
         if (object instanceof ConfigMap) {
             return ((ConfigMap) object).getData();
