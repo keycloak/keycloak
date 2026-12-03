@@ -110,7 +110,9 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
         this.permissions = AdminPermissions.evaluator(session, realm, authInfo);
         this.adminEventBuilder = new AdminEventV2Builder(realm, permissions.adminAuth(), session, session.getContext().getConnection()).resource(ResourceType.CLIENT);
         this.validator = new HibernateValidatorProvider(new ValidationContext(session, realm));
-        this.rolesService = new RolesService(session, realm, permissions, adminEventBuilder);
+        // A separate builder is needed as the role resources change the resource type of the builder they are given.
+        this.rolesService = new RolesService(session, realm, permissions,
+                new AdminEventV2Builder(realm, permissions.adminAuth(), session, session.getContext().getConnection()));
     }
 
     public Map<String, BaseClientModelSchema<? extends BaseClientRepresentation>> getSchemaMap() {
@@ -287,19 +289,17 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     }
 
     /**
-     * Fires a v2 admin event for client operations (only enabled for testing now to avoid duplicated admin events)
+     * Fires a v2 admin event for client operations
      *
      * @param operationType  the type of operation (CREATE, UPDATE, DELETE)
      * @param representation the v2 representation of the client
      */
     protected void fireAdminEvent(OperationType operationType, BaseClientRepresentation representation) {
-        if (Boolean.parseBoolean(System.getProperty("kc.admin-v2.client-service.events.enabled", "false"))) {
-            adminEventBuilder
-                    .operation(operationType)
-                    .resourcePath(session.getContext().getUri())
-                    .representation(representation)
-                    .success();
-        }
+        adminEventBuilder
+                .operation(operationType)
+                .resourcePath(session.getContext().getUri())
+                .representation(representation)
+                .success();
     }
 
     @Override
@@ -483,10 +483,15 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
                 .map(RoleRepresentation::getName)
                 .collect(Collectors.toSet());
 
+        System.out.println("handleRoles called! desired=" + desiredRoleNames + " current=" + currentRoleNames);
+
         // Add missing roles (in desiredRoleNames but not in currentRoleNames)
         desiredRoleNames.stream()
                 .filter(roleName -> !currentRoleNames.contains(roleName))
-                .forEach(roleName -> clientRoles.doCreateRole(new RoleRepresentation(roleName, "", false)));
+                .forEach(roleName -> {
+                    System.out.println("creating role " + roleName);
+                    clientRoles.doCreateRole(new RoleRepresentation(roleName, "", false));
+                });
 
         // Remove extra roles (in currentRoleNames but not in desiredRoleNames)
         currentRoleNames.stream()
