@@ -3,7 +3,6 @@ import "@patternfly/react-core/dist/styles/base.css";
 
 import {
   ErrorBoundaryFallback,
-  ErrorBoundaryProvider,
   KeycloakProvider,
 } from "@keycloak/keycloak-ui-shared";
 import { StrictMode } from "react";
@@ -22,11 +21,9 @@ const root = createRoot(container!);
 root.render(
   <StrictMode>
     <KeycloakProvider environment={environment}>
-      <ErrorBoundaryProvider>
-        <ErrorBoundaryFallback fallback={ErrorRenderer}>
-          <Root />
-        </ErrorBoundaryFallback>
-      </ErrorBoundaryProvider>
+      <ErrorBoundaryFallback fallback={ErrorRenderer}>
+        <Root />
+      </ErrorBoundaryFallback>
     </KeycloakProvider>
   </StrictMode>,
 );
