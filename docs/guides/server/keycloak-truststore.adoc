@@ -66,9 +66,9 @@ If {project_name}, or an application connecting to it, logs the following error:
 PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target
 ----
 
-the TLS client could not build a certificate chain from the server's certificate to a trusted certificate authority. Either the server's certificate or its certificate authority is missing from the client's truststore, or the server does not send its intermediate certificates. Check the chain with `openssl s_client -connect <host>:<port> -showcerts`. If intermediates are missing, fix the server configuration, or, if you do not control the server, add the intermediate certificate to the client's truststore.
+the TLS client could not build a valid certificate chain from the server's certificate to a trusted certificate authority. Common causes include a missing trusted certificate authority or missing intermediate certificates. Check the chain with `openssl s_client -connect <host>:<port> -showcerts`. If intermediates are missing, fix the server configuration, or, if you do not control the server, add the intermediate certificate to the client's truststore.
 
-If the chain is complete, the certificate authority is not trusted by the truststore that the failing connection actually uses. Make sure the certificate is added to that truststore and that the truststore is loaded:
+If the chain is complete, also check certificate validity dates and the JVM's algorithm constraints. If the certificate authority is not trusted, make sure the appropriate certificate is added to the truststore that the failing connection actually uses and that the truststore is loaded:
 
 * {project_name} connecting to an external service, such as an identity provider: add the certificate or its certificate authority to the {project_name} truststore, as described in <<Configuring the System Truststore>>. See also <@links.server id="outgoinghttp"/>.
 * {project_name} connecting to its database: update the trust source set by the `db-tls-*` options or by TLS properties in `db-url` or `db-url-properties`, otherwise usually the {project_name} truststore. See <@links.server id="db"/>.
