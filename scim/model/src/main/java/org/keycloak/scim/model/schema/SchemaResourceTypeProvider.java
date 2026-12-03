@@ -14,6 +14,7 @@ import org.keycloak.scim.model.config.ServiceProviderConfigResourceTypeProvider;
 import org.keycloak.scim.model.resourcetype.ResourceTypeProviderFactory;
 import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.scim.resource.Scim;
+import org.keycloak.scim.resource.common.MultiValuedAttribute;
 import org.keycloak.scim.resource.schema.ModelSchema;
 import org.keycloak.scim.resource.schema.Schema;
 import org.keycloak.scim.resource.schema.Schema.Attribute;
@@ -180,7 +181,7 @@ public class SchemaResourceTypeProvider implements ScimResourceTypeProvider<Sche
         }).getAttributes().add(attr);
     }
 
-    private Attribute createTopLevelAttribute(org.keycloak.scim.resource.schema.attribute.Attribute<?, ?> attribute, String name) {
+    static Attribute createTopLevelAttribute(org.keycloak.scim.resource.schema.attribute.Attribute<?, ?> attribute, String name) {
         Attribute attr = new Attribute();
 
         attr.setName(name);
@@ -192,7 +193,43 @@ public class SchemaResourceTypeProvider implements ScimResourceTypeProvider<Sche
         attr.setCaseExact(attribute.isCaseExact());
         attr.setUniqueness(attribute.getUniqueness());
 
+        if ("complex".equals(attribute.getType()) && attribute.getComplexType() != null
+                && MultiValuedAttribute.class.isAssignableFrom(attribute.getComplexType())) {
+            attr.setSubAttributes(createMultiValuedSubAttributes());
+        }
+
         return attr;
+    }
+
+    /**
+     * Sub-attributes of a multi-valued complex attribute backed by {@link MultiValuedAttribute}
+     * (e.g. {@code User.emails}, {@code User.groups}, {@code Group.members}), as defined by RFC 7643, Section 2.4.
+     */
+    private static List<Attribute> createMultiValuedSubAttributes() {
+        List<Attribute> subAttributes = new ArrayList<>();
+
+        subAttributes.add(createSubAttribute("value", "string"));
+        subAttributes.add(createSubAttribute("display", "string"));
+        subAttributes.add(createSubAttribute("type", "string"));
+        subAttributes.add(createSubAttribute("primary", "boolean"));
+        subAttributes.add(createSubAttribute("$ref", "reference"));
+
+        return subAttributes;
+    }
+
+    private static Attribute createSubAttribute(String name, String type) {
+        Attribute subAttr = new Attribute();
+
+        subAttr.setName(name);
+        subAttr.setType(type);
+        subAttr.setMultiValued(false);
+        subAttr.setRequired(false);
+        subAttr.setCaseExact(false);
+        subAttr.setMutability("readWrite");
+        subAttr.setReturned("default");
+        subAttr.setUniqueness("none");
+
+        return subAttr;
     }
 
 
