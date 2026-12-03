@@ -1128,11 +1128,6 @@ public class SecurityEventTokenMapper {
             case DELETE_ACCOUNT -> generateAccountPurgedEvent(event, adminEvent, stream);
 
             // Add more event mappings here as needed.
-            // Deliberately NOT mapped: UPDATE_PASSWORD / UPDATE_TOTP /
-            // REMOVE_TOTP — these are deprecated event types Keycloak
-            // fires as clones alongside UPDATE_CREDENTIAL /
-            // REMOVE_CREDENTIAL. Mapping them here would emit a
-            // duplicate SET per real change.
 
             default -> {
 

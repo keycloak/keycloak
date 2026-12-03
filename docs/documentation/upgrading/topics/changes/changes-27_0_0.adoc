@@ -1193,3 +1193,9 @@ If you are still using this authenticator, migrate to the default link:{admingui
 The `RSATokenVerifier` class in the `keycloak-core` module has been removed.
 It was deprecated since Keycloak 4.5.0 and was a thin wrapper around `TokenVerifier`.
 Use `TokenVerifier` directly instead.
+
+=== Deprecated user event types have been removed
+
+The deprecated user event types (`VALIDATE_ACCESS_TOKEN`, `UPDATE_PASSWORD`, `UPDATE_TOTP`, `REMOVE_TOTP`, and their associated error types) have been removed. `VALIDATE_ACCESS_TOKEN` was deprecated a long time ago and is never triggered by {project_name}. The other types were replaced in version 26.0 by the generic credential variants (`UPDATE_CREDENTIAL` and `REMOVE_CREDENTIAL`). Until this release, both the specific and generic events (for example, `UPDATE_PASSWORD` and `UPDATE_CREDENTIAL`) were fired, but moving forward, only the generic types are used.
+
+A new `UNKNOWN` event type has been added to represent removed event types when retrieving historical events stored in the database. This event type is never fired for new events.

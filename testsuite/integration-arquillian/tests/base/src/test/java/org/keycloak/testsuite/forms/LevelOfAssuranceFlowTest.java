@@ -808,7 +808,6 @@ public class LevelOfAssuranceFlowTest extends AbstractChangeImportedUserPassword
         authenticateWithTotp();
         totpSetupPage.assertCurrent();
         totpSetupPage.configure(totp.generateTOTP(totpSetupPage.getTotpSecret()), "totp2-label");
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
         assertLoggedInWithAcr("gold");
 
@@ -864,7 +863,6 @@ public class LevelOfAssuranceFlowTest extends AbstractChangeImportedUserPassword
         authenticateWithTotp();
         totpSetupPage.assertCurrent();
         totpSetupPage.configure(totp.generateTOTP(totpSetupPage.getTotpSecret()), "totp2-label");
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
         TokenCtx token2 = assertLoggedInWithAcr("gold");
 
@@ -879,7 +877,6 @@ public class LevelOfAssuranceFlowTest extends AbstractChangeImportedUserPassword
         deleteCredentialPage.assertCredentialInMessage("totp2-label");
         deleteCredentialPage.confirm();
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.REMOVE_TOTP).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.REMOVE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
         assertLoggedInWithAcr("gold");
     }
@@ -902,7 +899,6 @@ public class LevelOfAssuranceFlowTest extends AbstractChangeImportedUserPassword
             deleteCredentialPage.assertCurrent();
             deleteCredentialPage.assertCredentialInMessage("otp");
             deleteCredentialPage.confirm();
-            EventAssertion.expectRequiredAction(events.poll()).type(EventType.REMOVE_TOTP).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
             EventAssertion.expectRequiredAction(events.poll()).type(EventType.REMOVE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
             assertLoggedInWithAcr("gold");
 
@@ -911,7 +907,6 @@ public class LevelOfAssuranceFlowTest extends AbstractChangeImportedUserPassword
             totpSetupPage.assertCurrent();
             String totp2Secret = totpSetupPage.getTotpSecret();
             totpSetupPage.configure(totp.generateTOTP(totp2Secret), "totp2-label");
-            EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
             EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
             assertLoggedInWithAcr("silver");
 

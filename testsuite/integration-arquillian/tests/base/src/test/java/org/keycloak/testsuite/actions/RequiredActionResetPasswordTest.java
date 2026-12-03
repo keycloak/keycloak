@@ -109,7 +109,6 @@ public class RequiredActionResetPasswordTest extends AbstractTestRealmKeycloakTe
 
         changePasswordPage.changePassword("new-password", "new-password");
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
 
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
@@ -215,7 +214,6 @@ public class RequiredActionResetPasswordTest extends AbstractTestRealmKeycloakTe
                     .details(Details.LOGOUT_TRIGGERED_BY_REQUIRED_ACTION, RequiredAction.UPDATE_PASSWORD.name());
         }
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
 
         EventRepresentation event2 = events.poll();
