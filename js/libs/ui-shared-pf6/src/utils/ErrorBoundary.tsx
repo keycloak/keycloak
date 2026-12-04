@@ -4,6 +4,7 @@ import {
   type FunctionComponent,
   type GetDerivedStateFromError,
   type ReactNode,
+  useContext,
 } from "react";
 import { createNamedContext } from "./createNamedContext";
 import { useRequiredContext } from "./useRequiredContext";
@@ -18,6 +19,8 @@ const ErrorBoundaryContext = createNamedContext<
 >("ErrorBoundaryContext", undefined);
 
 export const useErrorBoundary = () => useRequiredContext(ErrorBoundaryContext);
+
+export const useOptionalErrorBoundary = () => useContext(ErrorBoundaryContext);
 
 export interface ErrorBoundaryProviderProps {
   children: ReactNode;

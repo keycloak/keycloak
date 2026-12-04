@@ -30,6 +30,8 @@ import { KeycloakProvider } from "@keycloak/keycloak-ui-shared";
 </KeycloakProvider>
 ```
 
+`KeycloakProvider` includes an `ErrorBoundaryProvider`. To show the Account Console Forbidden / unexpected-error dialog for API failures, also wrap the tree in `ErrorBoundaryFallback` with your fallback UI (as the built-in Account Console does with `ErrorRenderer`).
+
 ### Translation
 
 For the translation we use `react-i18next` you can [set it up](https://react.i18next.com/) as described on their website.
