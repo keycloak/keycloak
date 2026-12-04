@@ -63,8 +63,11 @@ async function signOutSession(
   userId: string,
   sessionId: string,
 ) {
+  // Require /admin/realms/ so browser-router document navigations to
+  // .../users/{id}/sessions are not mistaken for the Admin REST response.
   const sessionsResponse = page.waitForResponse(
     (response) =>
+      response.url().includes("/admin/realms/") &&
       response.url().endsWith(`/users/${userId}/sessions`) &&
       response.request().method() === "GET" &&
       response.ok(),
@@ -81,11 +84,14 @@ async function signOutSession(
   expect(index).toBeGreaterThanOrEqual(0);
   const row = page.locator("table tbody tr").nth(index);
   await row.getByLabel("Kebab toggle").click();
-  const deleted = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname.endsWith(`/sessions/${sessionId}`) &&
-      response.request().method() === "DELETE",
-  );
+  const deleted = page.waitForResponse((response) => {
+    const { pathname } = new URL(response.url());
+    return (
+      pathname.includes("/admin/realms/") &&
+      pathname.endsWith(`/sessions/${sessionId}`) &&
+      response.request().method() === "DELETE"
+    );
+  });
   await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
   expect((await deleted).status()).toBe(204);
 }
