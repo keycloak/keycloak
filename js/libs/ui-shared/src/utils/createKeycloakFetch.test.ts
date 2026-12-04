@@ -131,4 +131,42 @@ describe("createKeycloakFetch", () => {
     );
     expect(retryInit.method).toBe("POST");
   });
+
+  it("replays a POST Request body when retrying after 401", async () => {
+    const payload = JSON.stringify({ name: "resource" });
+    const unauthorized = new Response("unauthorized", { status: 401 });
+    const ok = new Response("{}");
+    const seenBodies: ArrayBuffer[] = [];
+    const keycloakFetch = vi.fn().mockImplementation(async (_url, init) => {
+      // Mimic fetch consuming a one-shot body stream on every attempt.
+      expect(init.body).toBeTruthy();
+      seenBodies.push(await new Response(init.body).arrayBuffer());
+      return keycloakFetch.mock.calls.length === 1 ? unauthorized : ok;
+    });
+    const keycloak = {
+      token: "refreshed-token",
+      fetch: keycloakFetch,
+    } as unknown as Keycloak;
+
+    const fetchImpl = createKeycloakFetch(keycloak);
+    const request = new Request("http://example.test/admin/resources", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer stale-token",
+        "Content-Type": "application/json",
+      },
+      body: payload,
+    });
+
+    const response = await fetchImpl(request);
+
+    expect(response.status).toBe(200);
+    expect(keycloakFetch).toHaveBeenCalledTimes(2);
+    expect(new TextDecoder().decode(seenBodies[0])).toBe(payload);
+    expect(new TextDecoder().decode(seenBodies[1])).toBe(payload);
+    const [, retryInit] = keycloakFetch.mock.calls[1];
+    expect(new Headers(retryInit.headers).get("Authorization")).toBe(
+      "Bearer refreshed-token",
+    );
+  });
 });

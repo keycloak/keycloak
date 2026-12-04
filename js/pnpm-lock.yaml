@@ -486,7 +486,7 @@ importers:
         version: 25.7.3(typescript@5.9.3)
       keycloak-js:
         specifier: ^26.2.2
-        version: 26.2.2
+        version: 26.2.5
       lodash-es:
         specifier: ^4.18.1
         version: 4.18.1
