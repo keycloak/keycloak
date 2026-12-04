@@ -29,6 +29,7 @@ import org.keycloak.common.util.Encode;
 import org.keycloak.common.util.HtmlUtils;
 import org.keycloak.common.util.KeycloakUriBuilder;
 import org.keycloak.common.util.Time;
+import org.keycloak.common.util.UriUtils;
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakContext;
@@ -136,7 +137,7 @@ public abstract class OIDCRedirectUriBuilder {
             for (String param : fragment.toString().split("&")) {
                 int eqPos = param.indexOf('=');
                 String rawName = eqPos >= 0 ? param.substring(0, eqPos) : param;
-                if (name.equals(Encode.decode(rawName))) continue;
+                if (name.equals(UriUtils.stripLeadingQueryDelimiters(Encode.decode(rawName)))) continue;
                 if (!cleaned.isEmpty()) cleaned.append("&");
                 cleaned.append(param);
             }

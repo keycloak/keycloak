@@ -477,8 +477,11 @@ public class RedirectUtilsTest {
 
     @Test
     public void testVerifyRedirectUriWithPollutedParameters() {
+        // Use callback* (not callback/*): matchesRedirects truncates at the first '?', so
+        // URIs like callback#?code=… become callback# and would fail allowlist matching
+        // before the forbidden-parameter check without a prefix wildcard.
         Set<String> set = Stream.of(
-                "https://example.com/callback/*"
+                "https://example.com/callback*"
         ).collect(Collectors.toSet());
 
         Assert.assertNull("Should reject URL-encoded 'code' parameter", RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback?c%6Fde=attack", set, false));
@@ -504,6 +507,20 @@ public class RedirectUtilsTest {
 
         // URL-encoded variants of forbidden params in query
         Assert.assertNull("Should reject URL-encoded 'state' (st%61te)", RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback?st%61te=evil", set, false));
+
+        // Leading '?' delimiter pollution (CVE-2026-137431 incomplete fix of CVE-2026-9689 / CVE-2026-18209)
+        Assert.assertNull("Should reject doubled query delimiter before forbidden param",
+                RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback??code=EVIL", set, false));
+        Assert.assertNull("Should reject tripled query delimiter before forbidden param",
+                RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback???code=EVIL", set, false));
+        Assert.assertNull("Should reject percent-encoded leading '?' on forbidden param name",
+                RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback?%3Fcode=EVIL", set, false));
+        Assert.assertNull("Should reject fragment starting with '?' before forbidden param",
+                RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback#?code=EVIL", set, false));
+        Assert.assertNull("Should reject percent-encoded leading '#' on forbidden fragment param",
+                RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback#%23state=EVIL", set, false));
+        Assert.assertNull("Should reject mixed-case forbidden param after leading '?'",
+                RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback??STATE=EVIL", set, false));
 
         // Backward compat: empty forbidden set allows everything (query and fragment)
         Assert.assertEquals("Empty forbidden set should allow forbidden params in query", "https://example.com/callback?state=val",
