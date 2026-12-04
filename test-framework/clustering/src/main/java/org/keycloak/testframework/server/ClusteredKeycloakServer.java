@@ -259,11 +259,11 @@ public class ClusteredKeycloakServer implements KeycloakServer {
     }
 
     private void configureNode(KeycloakServerConfigBuilder configBuilder, int id) {
-        // Use the SPI options so mixed-version clusters (pre-26.8 images) also accept the setting.
-        // --cache-embedded-node-name / --cache-embedded-cluster-name are 26.8+ first-class aliases.
+        // SPI option works for mixed-version (pre-26.8) images; first-class option is required for
+        // validation when feature 'stateless' is enabled on current builds.
         configBuilder.spiOption("cache-embedded", "default", "node-name", "node" + (id + 1));
         if (stateless) {
-            configBuilder.spiOption("cache-embedded", "default", "cluster-name", "cluster-" + id);
+            configBuilder.option("cache-embedded-cluster-name", "cluster-" + id);
         }
     }
 
