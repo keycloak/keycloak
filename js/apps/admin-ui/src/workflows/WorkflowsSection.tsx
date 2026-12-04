@@ -12,7 +12,7 @@ import {
   useAlerts,
 } from "@keycloak/keycloak-ui-shared";
 import WorkflowRepresentation from "@keycloak/keycloak-admin-client/lib/defs/workflowRepresentation";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { useAdminClient } from "../admin-client";
@@ -22,6 +22,35 @@ import helpUrls from "../help-urls";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
 import { toWorkflowDetail } from "./routes/WorkflowDetail";
 
+type WorkflowToggleContextValue = {
+  togglingWorkflowId?: string;
+  toggleEnabled: (workflow: WorkflowRepresentation) => void;
+};
+
+const WorkflowToggleContext = createContext<WorkflowToggleContextValue>({
+  toggleEnabled: () => undefined,
+});
+
+const WorkflowEnabledSwitch = (workflow: WorkflowRepresentation) => {
+  const { t } = useTranslation();
+  const { togglingWorkflowId, toggleEnabled } = useContext(
+    WorkflowToggleContext,
+  );
+
+  return (
+    <Switch
+      id={`toggle-enabled-${workflow.id}`}
+      data-testid={`toggle-enabled-${workflow.name}`}
+      label={t("enabled")}
+      labelOff={t("disabled")}
+      isChecked={workflow.enabled ?? true}
+      isDisabled={togglingWorkflowId !== undefined}
+      aria-busy={togglingWorkflowId === workflow.id}
+      onChange={() => toggleEnabled(workflow)}
+    />
+  );
+};
+
 export default function WorkflowsSection() {
   const { adminClient } = useAdminClient();
 
@@ -30,26 +59,29 @@ export default function WorkflowsSection() {
   const navigate = useNavigate();
   const { addAlert, addError } = useAlerts();
 
-  const [key, setKey] = useState(0);
-  const refresh = () => setKey(key + 1);
-
-  const [selectedWorkflow, setSelectedWorkflow] =
-    useState<WorkflowRepresentation>();
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  const [togglingWorkflowId, setTogglingWorkflowId] = useState<string>();
 
   const loader = async () => {
-    const workflows = await adminClient.workflows.find();
-    return workflows.sort(
-      (a: WorkflowRepresentation, b: WorkflowRepresentation) => {
-        const nameA = a.name ?? "";
-        const nameB = b.name ?? "";
-        return nameA.localeCompare(nameB);
-      },
-    );
+    try {
+      const workflows = await adminClient.workflows.find();
+      return workflows.sort(
+        (a: WorkflowRepresentation, b: WorkflowRepresentation) => {
+          const nameA = a.name ?? "";
+          const nameB = b.name ?? "";
+          return nameA.localeCompare(nameB);
+        },
+      );
+    } finally {
+      // Keep switches disabled until the post-toggle reload finishes.
+      setTogglingWorkflowId(undefined);
+    }
   };
 
   const toggleEnabled = async (workflow: WorkflowRepresentation) => {
     const enabled = !(workflow.enabled ?? true);
     const workflowToUpdate = { ...workflow, enabled };
+    setTogglingWorkflowId(workflow.id);
     try {
       await adminClient.workflows.update(
         { id: workflow.id! },
@@ -60,11 +92,17 @@ export default function WorkflowsSection() {
         workflowToUpdate.enabled ? t("workflowEnabled") : t("workflowDisabled"),
         AlertVariant.success,
       );
-      refresh();
+      setRefreshSignal((signal) => signal + 1);
     } catch (error) {
       addError("workflowUpdateError", error);
+      setTogglingWorkflowId(undefined);
     }
   };
+
+  const [selectedWorkflow, setSelectedWorkflow] =
+    useState<WorkflowRepresentation>();
+
+  const refresh = () => setRefreshSignal((signal) => signal + 1);
 
   const [toggleDeleteDialog, DeleteConfirm] = useConfirmDialog({
     titleKey: "workflowDeleteConfirm",
@@ -86,7 +124,9 @@ export default function WorkflowsSection() {
   });
 
   return (
-    <>
+    <WorkflowToggleContext.Provider
+      value={{ togglingWorkflowId, toggleEnabled }}
+    >
       <ViewHeader
         titleKey="titleWorkflows"
         subKey="workflowsExplain"
@@ -95,7 +135,7 @@ export default function WorkflowsSection() {
       <PageSection variant="light" padding={{ default: "noPadding" }}>
         <DeleteConfirm />
         <KeycloakDataTable
-          key={key}
+          loader={{ signal: refreshSignal, loader }}
           toolbarItem={
             <Button
               data-testid="create-workflow"
@@ -128,15 +168,7 @@ export default function WorkflowsSection() {
             {
               name: "status",
               displayKey: "status",
-              cellRenderer: (workflow: WorkflowRepresentation) => (
-                <Switch
-                  data-testid={`toggle-enabled-${workflow.name}`}
-                  label={t("enabled")}
-                  labelOff={t("disabled")}
-                  isChecked={workflow.enabled ?? true}
-                  onChange={() => toggleEnabled(workflow)}
-                />
-              ),
+              cellRenderer: WorkflowEnabledSwitch,
             },
           ]}
           actions={[
@@ -157,7 +189,6 @@ export default function WorkflowsSection() {
               },
             } as Action<WorkflowRepresentation>,
           ]}
-          loader={loader}
           ariaLabelKey="workflows"
           emptyState={
             <ListEmptyState
@@ -173,6 +204,6 @@ export default function WorkflowsSection() {
           }
         />
       </PageSection>
-    </>
+    </WorkflowToggleContext.Provider>
   );
 }

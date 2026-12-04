@@ -60,12 +60,13 @@ export default function FlowDetails() {
   const { id, usedBy, builtIn } = useParams<FlowParams>();
   const navigate = useNavigate();
   const [key, setKey] = useState(0);
-  const refresh = () => setKey(new Date().getTime());
+  const refresh = () => setKey((current) => current + 1);
 
   const [tableView, setTableView] = useState(true);
   const [flow, setFlow] = useState<AuthenticationFlowRepresentation>();
   const [executionList, setExecutionList] = useState<ExecutionList>();
   const [liveText, setLiveText] = useState("");
+  const [isReordering, setIsReordering] = useState(false);
 
   const [showAddExecutionDialog, setShowAddExecutionDialog] =
     useState<boolean>();
@@ -93,6 +94,7 @@ export default function FlowDetails() {
     ({ flow, executions }) => {
       setFlow(flow);
       setExecutionList(new ExecutionList(executions));
+      setIsReordering(false);
     },
     [key],
   );
@@ -100,6 +102,7 @@ export default function FlowDetails() {
   const executeChange = async (
     ex: AuthenticationFlowRepresentation | ExpandableExecution,
     change: LevelChange | IndexChange,
+    options: { refresh?: boolean } = { refresh: true },
   ) => {
     try {
       let id = ex.id!;
@@ -127,13 +130,24 @@ export default function FlowDetails() {
               type: "basic-flow",
             });
           id = result.id!;
-          ex.executionList?.forEach((e, i) =>
-            executeChange(e, {
-              parent: { ...ex, id: result.id },
-              newIndex: i,
-              oldIndex: i,
-            }),
-          );
+          // Recreate children sequentially so completion order cannot shuffle
+          // them, and skip nested refresh until the top-level call finishes.
+          if (ex.executionList?.length) {
+            for (let i = 0; i < ex.executionList.length; i++) {
+              const childSuccess = await executeChange(
+                ex.executionList[i],
+                {
+                  parent: { ...ex, id: result.id },
+                  newIndex: i,
+                  oldIndex: i,
+                },
+                { refresh: false },
+              );
+              if (!childSuccess) {
+                return false;
+              }
+            }
+          }
         } else {
           const result =
             await adminClient.authenticationManagement.addExecutionToFlow({
@@ -165,10 +179,14 @@ export default function FlowDetails() {
           });
         }
       }
-      refresh();
-      addAlert(t("updateFlowSuccess"), AlertVariant.success);
+      if (options.refresh) {
+        refresh();
+        addAlert(t("updateFlowSuccess"), AlertVariant.success);
+      }
+      return true;
     } catch (error) {
       addError("updateFlowError", error);
+      return false;
     }
   };
 
@@ -409,74 +427,87 @@ export default function FlowDetails() {
             </Toolbar>
             <DeleteConfirm />
             {tableView && (
-              <DragDrop
-                onDrag={({ index }) => {
-                  const item = executionList.findExecution(index)!;
-                  setLiveText(t("onDragStart", { item: item.displayName }));
-                  if (!item.isCollapsed) {
-                    item.isCollapsed = true;
-                    setExecutionList(executionList.clone());
-                  }
-                  return true;
-                }}
-                onDragMove={({ index }) => {
-                  const dragged = executionList.findExecution(index);
-                  setLiveText(t("onDragMove", { item: dragged?.displayName }));
-                }}
-                onDrop={(source, dest) => {
-                  if (dest) {
-                    if (source.index === dest.index) {
+              <div
+                data-testid={!isReordering ? "flow-order-stable" : undefined}
+              >
+                <DragDrop
+                  onDrag={({ index }) => {
+                    const item = executionList.findExecution(index)!;
+                    setLiveText(t("onDragStart", { item: item.displayName }));
+                    if (!item.isCollapsed) {
+                      item.isCollapsed = true;
+                      setExecutionList(executionList.clone());
+                    }
+                    return true;
+                  }}
+                  onDragMove={({ index }) => {
+                    const dragged = executionList.findExecution(index);
+                    setLiveText(
+                      t("onDragMove", { item: dragged?.displayName }),
+                    );
+                  }}
+                  onDrop={(source, dest) => {
+                    if (dest) {
+                      if (source.index === dest.index) {
+                        return false;
+                      }
+
+                      const dragged = executionList.findExecution(
+                        source.index,
+                      )!;
+                      const order = executionList.order().map((ex) => ex.id!);
+                      setLiveText(
+                        t("onDragFinish", { list: dragged.displayName }),
+                      );
+
+                      const [removed] = order.splice(source.index, 1);
+                      order.splice(dest.index, 0, removed);
+                      const change = executionList.getChange(dragged, order);
+                      setIsReordering(true);
+                      void executeChange(dragged, change).then((success) => {
+                        if (!success) {
+                          setIsReordering(false);
+                        }
+                      });
+                      return true;
+                    } else {
+                      setLiveText(t("onDragCancel"));
                       return false;
                     }
-
-                    const dragged = executionList.findExecution(source.index)!;
-                    const order = executionList.order().map((ex) => ex.id!);
-                    setLiveText(
-                      t("onDragFinish", { list: dragged.displayName }),
-                    );
-
-                    const [removed] = order.splice(source.index, 1);
-                    order.splice(dest.index, 0, removed);
-                    const change = executionList.getChange(dragged, order);
-                    void executeChange(dragged, change);
-                    return true;
-                  } else {
-                    setLiveText(t("onDragCancel"));
-                    return false;
-                  }
-                }}
-              >
-                <Droppable hasNoWrapper>
-                  <Table aria-label={t("flows")} isTreeTable>
-                    <FlowHeader />
-                    <>
-                      {executionList.expandableList.map((execution) => (
-                        <Tbody draggable key={execution.id}>
-                          <FlowRow
-                            builtIn={!!builtIn}
-                            execution={execution}
-                            onRowClick={(execution) => {
-                              execution.isCollapsed = !execution.isCollapsed;
-                              setExecutionList(executionList.clone());
-                            }}
-                            onRowChange={update}
-                            onAddExecution={(execution, type) =>
-                              addExecution(execution.displayName!, type)
-                            }
-                            onAddFlow={(execution, flow) =>
-                              addFlow(execution.displayName!, flow)
-                            }
-                            onDelete={(execution) => {
-                              setSelectedExecution(execution);
-                              toggleDeleteDialog();
-                            }}
-                          />
-                        </Tbody>
-                      ))}
-                    </>
-                  </Table>
-                </Droppable>
-              </DragDrop>
+                  }}
+                >
+                  <Droppable hasNoWrapper>
+                    <Table aria-label={t("flows")} isTreeTable>
+                      <FlowHeader />
+                      <>
+                        {executionList.expandableList.map((execution) => (
+                          <Tbody draggable key={execution.id}>
+                            <FlowRow
+                              builtIn={!!builtIn}
+                              execution={execution}
+                              onRowClick={(execution) => {
+                                execution.isCollapsed = !execution.isCollapsed;
+                                setExecutionList(executionList.clone());
+                              }}
+                              onRowChange={update}
+                              onAddExecution={(execution, type) =>
+                                addExecution(execution.displayName!, type)
+                              }
+                              onAddFlow={(execution, flow) =>
+                                addFlow(execution.displayName!, flow)
+                              }
+                              onDelete={(execution) => {
+                                setSelectedExecution(execution);
+                                toggleDeleteDialog();
+                              }}
+                            />
+                          </Tbody>
+                        ))}
+                      </>
+                    </Table>
+                  </Droppable>
+                </DragDrop>
+              </div>
             )}
             {flow && (
               <>

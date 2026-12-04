@@ -349,7 +349,7 @@ export default function DetailSettings() {
   const navigate = useNavigate();
   const { realm, realmRepresentation } = useRealm();
   const [key, setKey] = useState(0);
-  const refresh = () => setKey(key + 1);
+  const refresh = () => setKey((current) => current + 1);
   const [orgSubTab, setOrgSubTab] = useState("org-list");
   const { hasAccess } = useAccess();
 
@@ -540,6 +540,9 @@ export default function DetailSettings() {
 
       const result: IdPWithMapperAttributes = {
         ...mapperType,
+        // Override the mapper-type id from the spread with the unique instance id
+        // so table row keys / selection stay stable across reloads.
+        id: loaderMapper.id!,
         name: loaderMapper.name!,
         type: mapperType?.name!,
         mapperId: loaderMapper.id!,
@@ -860,8 +863,7 @@ export default function DetailSettings() {
                   }
                 />
               }
-              loader={loader}
-              key={key}
+              loader={{ signal: key, loader }}
               ariaLabelKey="mappersList"
               searchPlaceholderKey="searchForMapper"
               toolbarItem={
