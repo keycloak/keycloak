@@ -21,12 +21,16 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.security.Signature;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -40,6 +44,7 @@ import org.keycloak.crypto.def.DefaultCryptoProvider;
 import org.keycloak.utils.ScopeUtil;
 
 import org.junit.After;
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -165,6 +170,36 @@ public class FileTruststoreProviderFactoryTest {
     }
 
     @Test
+    public void testMlDsaRootCertificatesAreTrustedRoots() throws Exception {
+        URL pem = getClass().getResource("/truststores-ml-dsa/roots.pem");
+        TruststoreBuilder.setSystemTruststore(new String[] { new File(pem.toURI()).getAbsolutePath() }, false,
+                temporaryFolder.getRoot().getAbsolutePath());
+        FileTruststoreProviderFactory factory = new FileTruststoreProviderFactory();
+        factory.init(rootScope(Map.of()));
+
+        TruststoreProvider provider = factory.create(null);
+
+        assertThat(provider.getRootCertificates().size(), equalTo(3));
+    }
+
+    @Test
+    public void testMlDsaHttpsTruststoreRootCertificatesAreTrustedRoots() throws Exception {
+        Assume.assumeTrue("The JDK does not provide ML-DSA", jdkSupportsMlDsa());
+        URL pem = getClass().getResource("/truststores-ml-dsa/roots.pem");
+        FileTruststoreProviderFactory factory = new FileTruststoreProviderFactory();
+        factory.init(rootScope(Map.of(HttpOptions.HTTPS_TRUST_STORE_FILE.getKey(), pem.getPath())));
+
+        TruststoreProvider provider = factory.create(null);
+
+        assertThat(provider.getHttpsRootCertificates().size(), equalTo(3));
+        for (List<X509Certificate> certificates : provider.getHttpsRootCertificates().values()) {
+            for (X509Certificate certificate : certificates) {
+                certificate.verify(certificate.getPublicKey(), "SUN");
+            }
+        }
+    }
+
+    @Test
     public void testLoadPemHttpsTruststoreUsesPreferredTruststoreType() throws Exception {
         CryptoIntegration.setProvider(new DefaultCryptoProvider() {
             @Override
@@ -180,6 +215,15 @@ public class FileTruststoreProviderFactoryTest {
 
         assertEquals(TruststoreFormat.BCFKS.name(), provider.getHttpsTruststore().getType());
         assertEquals(2, Collections.list(provider.getHttpsTruststore().aliases()).size());
+    }
+
+    private static boolean jdkSupportsMlDsa() {
+        try {
+            Signature.getInstance("ML-DSA-65", "SUN");
+            return true;
+        } catch (GeneralSecurityException e) {
+            return false;
+        }
     }
 
     private static Config.Scope rootScope(Map<String, String> values) {

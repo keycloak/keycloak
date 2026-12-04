@@ -22,6 +22,7 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.security.KeyStore;
+import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -30,6 +31,7 @@ import java.util.Map;
 
 import org.keycloak.common.crypto.CryptoIntegration;
 import org.keycloak.common.crypto.CryptoProvider;
+import org.keycloak.common.util.CertificateUtils;
 import org.keycloak.common.util.KeystoreUtil.TruststoreFormat;
 import org.keycloak.crypto.def.DefaultCryptoProvider;
 
@@ -106,6 +108,28 @@ public class TruststoreBuilderTest {
 
         KeyStore savedLoaded = TruststoreBuilder.loadStore(saved.getAbsolutePath(), TruststoreBuilder.PKCS12, null);
         assertEquals(certs, Collections.list(savedLoaded.aliases()).size());
+    }
+
+    @Test
+    public void testMergedTrustStoreWithMlDsaRootCertificates() throws Exception {
+        URL url = TruststoreBuilderTest.class.getResource("/truststores-ml-dsa/roots.pem");
+
+        KeyStore merged = TruststoreBuilder.createMergedTruststore(new String[] { url.getPath() }, false);
+
+        assertEquals(3, merged.size());
+        assertAllCertificatesSelfSigned(merged);
+    }
+
+    @Test
+    public void testMergedTrustStoreFromPkcs12WithMlDsaRootCertificates() throws Exception {
+        URL url = TruststoreBuilderTest.class.getResource("/truststores-ml-dsa/roots.pem");
+        KeyStore pemMerged = TruststoreBuilder.createMergedTruststore(new String[] { url.getPath() }, false);
+        File pkcs12 = TruststoreBuilder.saveTruststore(pemMerged, temporaryFolder.getRoot().getAbsolutePath(), null);
+
+        KeyStore merged = TruststoreBuilder.createMergedTruststore(new String[] { pkcs12.getAbsolutePath() }, false);
+
+        assertEquals(3, merged.size());
+        assertAllCertificatesSelfSigned(merged);
     }
 
     @Test
@@ -250,6 +274,12 @@ public class TruststoreBuilderTest {
         TruststoreBuilder.includeKubernetesTrustStorePaths(trustStores, directory, "/non/existing/service-ca.crt");
 
         assertTrue(trustStores.isEmpty());
+    }
+
+    private static void assertAllCertificatesSelfSigned(KeyStore keyStore) throws Exception {
+        for (String alias : Collections.list(keyStore.aliases())) {
+            assertTrue(alias, CertificateUtils.isSelfSigned((X509Certificate) keyStore.getCertificate(alias)));
+        }
     }
 
 }
