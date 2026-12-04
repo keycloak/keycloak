@@ -14,6 +14,7 @@ import org.keycloak.ssf.event.token.SseCaepSecurityEventToken;
 import org.keycloak.ssf.event.token.SsfSecurityEventToken;
 import org.keycloak.ssf.stream.DeliveryMethod;
 import org.keycloak.ssf.stream.StreamStatusValue;
+import org.keycloak.ssf.subject.SubjectId;
 import org.keycloak.ssf.transmitter.SsfTransmitterConfig;
 import org.keycloak.ssf.transmitter.delivery.push.PushDeliveryService;
 import org.keycloak.ssf.transmitter.event.SecurityEventTokenEncoder;
@@ -21,6 +22,7 @@ import org.keycloak.ssf.transmitter.event.SsfSignatureAlgorithms;
 import org.keycloak.ssf.transmitter.metrics.SsfMetricsBinder;
 import org.keycloak.ssf.transmitter.outbox.SsfOutboxKinds;
 import org.keycloak.ssf.transmitter.stream.StreamConfig;
+import org.keycloak.ssf.transmitter.subject.PairwiseSubjectRewriter;
 import org.keycloak.ssf.transmitter.subject.SsfSubjectInclusionResolver;
 import org.keycloak.ssf.transmitter.subject.SubjectSubscriptionFilter;
 
@@ -50,6 +52,8 @@ public class SecurityEventTokenDispatcher {
     protected final Function<KeycloakSession, OutboxStore> outboxStoreFactory;
 
     protected final SubjectSubscriptionFilter subjectSubscriptionFilter;
+
+    protected final PairwiseSubjectRewriter pairwiseSubjectRewriter;
 
     protected final SsfMetricsBinder metricsBinder;
 
@@ -88,7 +92,12 @@ public class SecurityEventTokenDispatcher {
         this.outboxStoreFactory = outboxStoreFactory;
         this.subjectInclusionResolver = subjectInclusionResolver;
         this.subjectSubscriptionFilter = createSubjectSubscriptionFilter();
+        this.pairwiseSubjectRewriter = createPairwiseSubjectRewriter();
         this.metricsBinder = metricsBinder == null ? SsfMetricsBinder.NOOP : metricsBinder;
+    }
+
+    protected PairwiseSubjectRewriter createPairwiseSubjectRewriter() {
+        return new PairwiseSubjectRewriter(session);
     }
 
     protected SubjectSubscriptionFilter createSubjectSubscriptionFilter() {
@@ -493,6 +502,11 @@ public class SecurityEventTokenDispatcher {
     }
 
     protected SecurityEventToken getNarrowedEventToken(SsfSecurityEventToken eventToken, StreamConfig stream) {
+        // Shape the subject for this receiver first, so that both profile
+        // branches below — including the SSE CAEP conversion, which copies
+        // the subject into the event payload — see the receiver's view.
+        eventToken = applyReceiverSubject(eventToken, stream);
+
         // StreamConfig.getProfile() is an SsfProfile enum — comparing it against
         // the String constants in Ssf (Ssf.PROFILE_SSF_1_0 etc.) always returned
         // false, so neither branch ever fired and the SSE CAEP converter was
@@ -509,6 +523,35 @@ public class SecurityEventTokenDispatcher {
             // this is currently required for compatibility with apple business manager
             case SSE_CAEP -> narrowCaepSseEventToken(eventToken);
         };
+    }
+
+    /**
+     * Replaces the internal user ID in the SET subject with the receiver
+     * client's pairwise subject identifier, when the receiver has a
+     * pairwise subject identifier mapper configured — see
+     * {@link PairwiseSubjectRewriter}.
+     *
+     * <p>Runs as part of the per-stream narrowing step, i.e. after the
+     * subject gates and right before signing, so everything upstream
+     * (and the outbox bookkeeping, which records the original token)
+     * keeps working on the internal user ID. Returns the given token
+     * when nothing changes and a copy otherwise; the given token is
+     * never modified.
+     *
+     * <p>Throws {@link org.keycloak.ssf.SsfException} if the pairwise
+     * subject cannot be computed. The callers treat that as a failed
+     * delivery, so the internal user ID is never sent as a fallback.
+     */
+    protected SsfSecurityEventToken applyReceiverSubject(SsfSecurityEventToken eventToken, StreamConfig stream) {
+        SubjectId subjectId = eventToken.getSubjectId();
+        SubjectId receiverSubjectId = pairwiseSubjectRewriter.rewrite(subjectId, stream, eventToken.getIss());
+        if (receiverSubjectId == subjectId) {
+            return eventToken;
+        }
+
+        SsfSecurityEventToken receiverToken = eventToken.copy();
+        receiverToken.setSubjectId(receiverSubjectId);
+        return receiverToken;
     }
 
     /**

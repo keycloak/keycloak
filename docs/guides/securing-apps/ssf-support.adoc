@@ -368,6 +368,28 @@ Administrators can manage subjects from the *Subjects* sub-tab in the admin cons
 an *ignore* operation that explicitly excludes a subject (distinct from removing them from the subscription
 list), and a *check* action that surfaces what the gate would decide for a given user without emitting an event.
 
+=== Pairwise subject identifiers
+
+When the receiver client has a *Pairwise subject identifier* protocol mapper, the transmitter uses the pairwise
+subject wherever a SET would otherwise carry the internal {project_name} user ID. The value is the same `sub` the
+client receives in its ID tokens, access tokens and logout tokens, so the receiver can correlate events with the
+users it knows. No additional receiver setting is required.
+
+This applies to `iss_sub` subjects issued by the realm and to `opaque` subjects that identify a user, both as the
+top-level `sub_id` and as the `user` member of a complex subject. Other formats, such as `email`, are not changed.
+Subjects supplied through the <<synthetic-event-emitter,synthetic event emitter>> are rewritten in the same way,
+because a receiver with a pairwise mapper is assumed to understand only the pairwise subject. If the pairwise
+subject cannot be computed, the event is not delivered; the internal user ID is never sent as a fallback.
+
+Only mappers defined directly on the receiver client are considered. If users log in through a different client
+than the one that owns the stream, configure a pairwise mapper with the same sector identifier and salt on the
+receiver client, so that both clients see the same subject.
+
+A pairwise subject cannot be mapped back to a user. A receiver with a pairwise mapper therefore cannot subscribe
+users through the subject management endpoints with an `iss_sub` subject. Use `default_subjects=ALL`,
+*Auto notify on login*, subjects managed by an administrator, or an `email` subject instead.
+
+[[synthetic-event-emitter]]
 == Synthetic event emitter
 
 Some security signals do not originate inside {project_name}: an LDAP password change against a federated
