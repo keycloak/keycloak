@@ -7,6 +7,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.keycloak.common.Profile;
 import org.keycloak.common.crypto.FipsMode;
@@ -23,6 +25,7 @@ import org.keycloak.quarkus.runtime.cli.Picocli;
 import org.keycloak.quarkus.runtime.cli.PropertyException;
 import org.keycloak.quarkus.runtime.cli.command.AbstractCommand;
 import org.keycloak.quarkus.runtime.configuration.Configuration;
+import org.keycloak.quarkus.runtime.tls.HybridKeyExchange;
 
 import io.quarkus.runtime.LaunchMode;
 import io.quarkus.runtime.configuration.DurationConverter;
@@ -428,6 +431,11 @@ public final class HttpPropertyMappers implements PropertyMapperGrouping {
             if (!enabled && !isHttpsEnabled()) {
                 throw new PropertyException(Messages.httpsConfigurationNotSet());
             }
+            if (HybridKeyExchange.isEnabled()) {
+                validateHybridKeyExchange(HttpOptions.HTTPS_PROTOCOLS, HttpOptions.HTTPS_CIPHER_SUITES, picocli::warn);
+                // unless set, the management interface inherits the options above
+                validateHybridKeyExchange(ManagementOptions.HTTPS_MANAGEMENT_PROTOCOLS, ManagementOptions.HTTPS_MANAGEMENT_CIPHER_SUITES, picocli::warn);
+            }
         }
         if (getOptionalKcValue(HttpOptions.HTTPS_CERTIFICATE_FILE.getKey()).isEmpty()) {
             validateStoreType(HttpOptions.HTTPS_KEY_STORE_FILE, HttpOptions.HTTPS_KEY_STORE_TYPE, StoreRole.KEY_STORE);
@@ -550,6 +558,32 @@ public final class HttpPropertyMappers implements PropertyMapperGrouping {
                     .formatted(passwordOption.getKey(), certFileOption.getKey())
                     + "Set the certificate file or remove the password.");
         }
+    }
+
+    /**
+     * Hybrid key exchange exists only in TLS 1.3, so it cannot be used for incoming connections if the given options
+     * do not allow TLS 1.3. The feature still applies to the outgoing connections, so it is not an error.
+     */
+    private static void validateHybridKeyExchange(Option<?> protocolsOption, Option<String> cipherSuitesOption, Consumer<String> warn) {
+        String option = null;
+        if (Configuration.isSet(protocolsOption) && getOptionalKcValue(protocolsOption.getKey())
+                .filter(protocols -> Stream.of(protocols.split(",")).map(String::trim).noneMatch("TLSv1.3"::equals)).isPresent()) {
+            option = protocolsOption.getKey();
+        } else if (Configuration.isSet(cipherSuitesOption) && getOptionalKcValue(cipherSuitesOption.getKey())
+                .filter(suites -> Stream.of(suites.split(",")).map(String::trim).noneMatch(HttpPropertyMappers::isTls13CipherSuite)).isPresent()) {
+            option = cipherSuitesOption.getKey();
+        }
+        if (option != null) {
+            warn.accept("The '%s' option does not allow TLS 1.3, so the hybrid key exchange of the '%s' feature is not available for the incoming connections it applies to."
+                    .formatted(option, Profile.Feature.TLS_HYBRID_KEY_EXCHANGE.getKey()));
+        }
+    }
+
+    /**
+     * The names of the cipher suites of the older TLS versions include the key exchange and authentication algorithms.
+     */
+    private static boolean isTls13CipherSuite(String cipherSuite) {
+        return !cipherSuite.contains("_WITH_") && !cipherSuite.endsWith("_SCSV");
     }
 
     public static boolean isHttpsEnabled() {

@@ -1,0 +1,109 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/kc.adoc" as kc>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Using post-quantum cryptography"
+summary="Protect {project_name} with cryptography designed to resist attacks by quantum computers.">
+
+Post-quantum cryptography (PQC) uses algorithms designed to stay secure even against an attacker with a large quantum computer.
+This {section} describes the post-quantum capabilities of {project_name} and how to enable them.
+
+All capabilities described here are experimental and disabled by default.
+
+.Post-quantum capabilities
+[%autowidth]
+|===
+|Capability |Feature |Protects
+
+|<<tls-hybrid-key-exchange,Hybrid key exchange for TLS>>
+|`tls-hybrid-key-exchange`
+|Confidentiality of the data sent over incoming and outgoing TLS connections
+
+|<<webauthn-signatures,WebAuthn signature algorithms>>
+|`webauthn-ml-dsa`
+|Authenticity of WebAuthn credentials
+|===
+
+[[tls-hybrid-key-exchange]]
+== Hybrid key exchange for TLS (Experimental)
+
+Hybrid key exchange combines a classical key exchange with a post-quantum one, so the TLS session stays protected even if one of them is broken.
+It protects against recording encrypted traffic today and decrypting it later with a quantum computer.
+
+To enable it:
+
+<@kc.start parameters="--features=tls-hybrid-key-exchange"/>
+
+When enabled, {project_name} prefers the hybrid TLS 1.3 key exchange groups over the classical ones.
+It asks the Java runtime to enable the following groups, in the order of preference:
+
+[%autowidth]
+|===
+|Kind |Groups
+
+|Hybrid
+|`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`
+
+|Classical
+|`x25519`, `secp256r1`, `x448`, `secp384r1`, `secp521r1`
+|===
+
+The classical groups stay enabled, so a peer that does not support hybrid key exchange can still connect.
+Other groups the Java runtime enables by default, such as the finite field groups `ffdhe2048` or `ffdhe3072`, are not enabled.
+
+The Java runtime ignores the groups it does not support, so the groups actually enabled depend on the Java runtime in use.
+At least one of the hybrid groups has to be available.
+{project_name} logs the enabled groups when it starts:
+
+[source]
+----
+Hybrid key exchange is preferred for TLS connections. Enabled groups: X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, x25519, secp256r1, x448, secp384r1, secp521r1
+----
+
+=== Incoming connections
+
+The groups apply to the HTTPS listener and the management interface.
+For details on configuring them, see <@links.server id="enabletls"/> and <@links.server id="management-interface"/>.
+
+The group used for a connection is selected from the groups the client sends a key share for.
+A client that supports hybrid key exchange but prefers a classical group therefore still negotiates the classical group.
+
+=== Outgoing connections
+
+The groups apply to all outgoing TLS connections of {project_name}, for example:
+
+* HTTP requests, such as requests to identity providers. See <@links.server id="outgoinghttp"/>.
+* Databases. See <@links.server id="db"/>.
+* LDAP and SMTP servers.
+* External {jdgserver_name} and the communication between the nodes of a cluster. See <@links.server id="caching"/>.
+
+To apply the groups, {project_name} sets the `jdk.tls.namedGroups` Java system property.
+
+=== Requirements and limitations
+
+* Hybrid key exchange is available only in TLS 1.3.
+Connections using TLS 1.2 keep using a classical key exchange, and {project_name} does not require TLS 1.3 when the feature is enabled.
+To accept only TLS 1.3 for incoming connections, set `--https-protocols=TLSv1.3`. For more details, see <@links.server id="enabletls"/>.
+* For incoming connections, TLS 1.3 has to be allowed by the `https-protocols` option, and by the `https-cipher-suites` option if it is set.
+If these options, or their `https-management-*` counterparts, do not allow TLS 1.3, hybrid key exchange is not available for the incoming connections and {project_name} logs a warning when it starts.
+The outgoing connections are not affected by these options.
+* A Java runtime supporting hybrid key exchange is required, for example OpenJDK 25.0.5 or later.
+{project_name} fails to start when the feature is enabled and no hybrid group is available.
+* The feature cannot be used in FIPS mode, as the supported versions of the BouncyCastle FIPS library do not provide the hybrid groups.
+{project_name} fails to start when both are enabled. For more details on FIPS mode, see <@links.server id="fips"/>.
+* When the feature is disabled, {project_name} does not change the key exchange groups.
+Hybrid key exchange can still be used if the Java runtime enables it by default.
+
+[[webauthn-signatures]]
+== WebAuthn signature algorithms (Experimental)
+
+WebAuthn policies support the post-quantum signature algorithms `ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87`.
+
+To enable them:
+
+<@kc.start parameters="--features=webauthn-ml-dsa"/>
+
+For the requirements and configuration, see link:{adminguide_link}#_webauthn-pqc[Post-quantum signature algorithms] in the {adminguide_name}.
+
+</@tmpl.guide>
