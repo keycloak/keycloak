@@ -38,6 +38,7 @@ import { toPolicyDetails } from "../routes/PolicyDetails";
 import { DetailDescriptionLink } from "./DetailDescription";
 import { MoreLabel } from "./MoreLabel";
 import { NewPolicyDialog } from "./NewPolicyDialog";
+import { partitionDependentPolicies } from "./partitionDependentPolicies";
 import { SearchDropdown, SearchForm } from "./SearchDropdown";
 import { useIsAdminPermissionsClient } from "../../utils/useIsAdminPermissionsClient";
 import { toCreatePermissionPolicy } from "../../permissions-configuration/routes/NewPermissionPolicy";
@@ -50,6 +51,8 @@ type PoliciesProps = {
 
 type ExpandablePolicyRepresentation = PolicyRepresentation & {
   dependentPolicies?: PolicyRepresentation[];
+  dependentsToDelete?: PolicyRepresentation[];
+  dependentsToKeep?: PolicyRepresentation[];
   isExpanded: boolean;
 };
 
@@ -128,13 +131,23 @@ export const AuthorizationPolicies = ({
     [key, search, first, max],
   );
 
+  const renderDependentNames = (dependents: PolicyRepresentation[]) => (
+    <p className="pf-v5-u-pt-xs">
+      {dependents.map((policy) => (
+        <strong key={policy.id} className="pf-v5-u-pr-md">
+          {policy.name}
+        </strong>
+      ))}
+    </p>
+  );
+
   const [toggleDeleteDialog, DeleteConfirm] = useConfirmDialog({
     titleKey: "deletePolicy",
     children: (
       <>
         {t("deletePolicyConfirm")}
-        {selectedPolicy?.dependentPolicies &&
-          selectedPolicy.dependentPolicies.length > 0 && (
+        {selectedPolicy?.dependentsToDelete &&
+          selectedPolicy.dependentsToDelete.length > 0 && (
             <Alert
               variant="warning"
               isInline
@@ -142,14 +155,23 @@ export const AuthorizationPolicies = ({
               component="p"
               title={t("deletePolicyWarning")}
               className="pf-v5-u-pt-lg"
+              data-testid="delete-policy-removed-alert"
             >
-              <p className="pf-v5-u-pt-xs">
-                {selectedPolicy.dependentPolicies.map((policy) => (
-                  <strong key={policy.id} className="pf-v5-u-pr-md">
-                    {policy.name}
-                  </strong>
-                ))}
-              </p>
+              {renderDependentNames(selectedPolicy.dependentsToDelete)}
+            </Alert>
+          )}
+        {selectedPolicy?.dependentsToKeep &&
+          selectedPolicy.dependentsToKeep.length > 0 && (
+            <Alert
+              variant="info"
+              isInline
+              isPlain
+              component="p"
+              title={t("deletePolicyAssociationWarning")}
+              className="pf-v5-u-pt-lg"
+              data-testid="delete-policy-kept-alert"
+            >
+              {renderDependentNames(selectedPolicy.dependentsToKeep)}
             </Alert>
           )}
       </>
@@ -168,6 +190,34 @@ export const AuthorizationPolicies = ({
       }
     },
   });
+
+  const openDeleteDialog = async (policy: ExpandablePolicyRepresentation) => {
+    try {
+      const dependents = policy.dependentPolicies ?? [];
+      const enriched = await Promise.all(
+        dependents.map(async (dependent) => {
+          const associatedPolicies =
+            await adminClient.clients.getAssociatedPolicies({
+              id: clientId,
+              permissionId: dependent.id!,
+            });
+          return { ...dependent, associatedPolicies };
+        }),
+      );
+      const { willBeDeleted, willRemain } = partitionDependentPolicies(
+        policy.id!,
+        enriched,
+      );
+      setSelectedPolicy({
+        ...policy,
+        dependentsToDelete: willBeDeleted,
+        dependentsToKeep: willRemain,
+      });
+      toggleDeleteDialog();
+    } catch (error) {
+      addError("policyDeletedError", error);
+    }
+  };
 
   if (!policies) {
     return <KeycloakSpinner />;
@@ -303,8 +353,7 @@ export const AuthorizationPolicies = ({
                               {
                                 title: t("delete"),
                                 onClick: () => {
-                                  setSelectedPolicy(policy);
-                                  toggleDeleteDialog();
+                                  void openDeleteDialog(policy);
                                 },
                               },
                             ],
