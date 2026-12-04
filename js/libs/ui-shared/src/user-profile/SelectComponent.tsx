@@ -1,4 +1,4 @@
-import { Chip, ChipGroup, SelectOption } from "@patternfly/react-core";
+import { Label, LabelGroup, SelectOption } from "@patternfly/react-core";
 import { useState } from "react";
 import { Controller, ControllerRenderProps } from "react-hook-form";
 import { KeycloakSelect, SelectVariant } from "../select/KeycloakSelect";
@@ -54,7 +54,7 @@ export const SelectComponent = (props: UserProfileFieldProps) => {
       )
       .map((option) => (
         <SelectOption
-          selected={
+          isSelected={
             Array.isArray(selected)
               ? selected.includes(option)
               : selected === option
@@ -76,7 +76,13 @@ export const SelectComponent = (props: UserProfileFieldProps) => {
           <KeycloakSelect
             toggleId={attribute.name}
             onToggle={(b) => setOpen(b)}
-            onClear={() => field.onChange(isMultiValue ? [] : "")}
+            onClear={() => {
+              if (isMultiValue) {
+                setFilter("");
+              } else {
+                setValue("", field);
+              }
+            }}
             onSelect={(value) => {
               const option = value.toString();
               setValue(option, field);
@@ -84,30 +90,28 @@ export const SelectComponent = (props: UserProfileFieldProps) => {
                 setOpen(false);
               }
             }}
-            selections={
-              isMultiValue && Array.isArray(field.value)
-                ? field.value
-                : fetchLabel(field.value)
-            }
-            // Chips must remove by option key, but display inputOptionLabels.
-            // Passing labels as selections made chip clicks toggle/add the label
-            // string instead of removing the selected option key.
             chipGroupComponent={
               isMultiValue && Array.isArray(field.value) ? (
-                <ChipGroup>
-                  {field.value.map((option: string) => (
-                    <Chip
+                <LabelGroup>
+                  {field.value.map((option) => (
+                    <Label
                       key={option}
-                      onClick={(event) => {
-                        event.stopPropagation();
+                      variant="outline"
+                      onClose={(ev) => {
+                        ev.stopPropagation();
                         setValue(option, field);
                       }}
                     >
                       {fetchLabel(option)}
-                    </Chip>
+                    </Label>
                   ))}
-                </ChipGroup>
+                </LabelGroup>
               ) : undefined
+            }
+            selections={
+              isMultiValue && Array.isArray(field.value)
+                ? field.value
+                : fetchLabel(field.value)
             }
             variant={
               isMultiValue

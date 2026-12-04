@@ -1,3 +1,4 @@
+import { Spinner } from "@patternfly/react-core";
 import Keycloak from "keycloak-js";
 import {
   PropsWithChildren,
@@ -10,7 +11,6 @@ import {
   useState,
 } from "react";
 import { AlertProvider } from "../alerts/Alerts";
-import { LoadingSpinner } from "../controls/LoadingSpinner";
 import { stripForeignAuthResponse } from "../utils/stripForeignAuthResponse";
 import { ErrorPage } from "./ErrorPage";
 import { Help } from "./HelpContext";
@@ -177,7 +177,7 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
   }
 
   if (!init) {
-    return <LoadingSpinner />;
+    return <Spinner />;
   }
 
   return (
