@@ -92,7 +92,7 @@ export const RoutableTabs = ({
         }
 
         event.preventDefault();
-        navigate(eventKey);
+        void navigate(eventKey);
       }}
       component={TabsComponent.nav}
       unmountOnExit
