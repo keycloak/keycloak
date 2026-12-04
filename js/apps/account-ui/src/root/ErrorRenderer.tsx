@@ -4,11 +4,13 @@ import {
 } from "@keycloak/keycloak-ui-shared";
 import {
   Button,
+  Content,
   Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
   ModalVariant,
   Page,
-  Text,
-  TextContent,
 } from "@patternfly/react-core";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api/parse-response";
@@ -30,19 +32,27 @@ export const ErrorRenderer = ({ error }: FallbackProps) => {
   const { keycloak } = useEnvironment();
   const status = getHttpStatus(error);
   const isPermissionError = status === 401 || status === 403;
+  const title = t(isPermissionError ? "forbidden" : "somethingWentWrong");
 
   console.error(error);
 
   return (
     <Page>
-      <Modal
-        variant={ModalVariant.small}
-        title={t(isPermissionError ? "forbidden" : "somethingWentWrong")}
-        titleIconVariant="danger"
-        showClose={false}
-        isOpen
-        actions={[
-          isPermissionError ? (
+      <Modal variant={ModalVariant.small} isOpen aria-label={title}>
+        <ModalHeader title={title} titleIconVariant="danger" />
+        <ModalBody>
+          <Content>
+            <Content component="p">
+              {t(
+                isPermissionError
+                  ? "needAccessRights"
+                  : "somethingWentWrongDescription",
+              )}
+            </Content>
+          </Content>
+        </ModalBody>
+        <ModalFooter>
+          {isPermissionError ? (
             <Button
               key="signOut"
               variant="primary"
@@ -60,18 +70,8 @@ export const ErrorRenderer = ({ error }: FallbackProps) => {
             >
               {t("tryAgain")}
             </Button>
-          ),
-        ]}
-      >
-        <TextContent>
-          <Text>
-            {t(
-              isPermissionError
-                ? "needAccessRights"
-                : "somethingWentWrongDescription",
-            )}
-          </Text>
-        </TextContent>
+          )}
+        </ModalFooter>
       </Modal>
     </Page>
   );
