@@ -1022,6 +1022,56 @@ public class StoreFactoryCacheSession implements CachedStoreFactoryProvider {
         }
 
         @Override
+        public List<Policy> findByIds(ResourceServer resourceServer, List<String> ids) {
+            if (ids.isEmpty()) {
+                return Collections.emptyList();
+            }
+            List<Policy> result = new ArrayList<>(ids.size());
+            List<String> cacheMisses = new ArrayList<>();
+
+            for (String id : ids) {
+                if (managedPolicies.containsKey(id)) {
+                    PolicyAdapter adapter = managedPolicies.get(id);
+                    if (resourceServer == null || resourceServer.getId().equals(adapter.getResourceServer().getId())) {
+                        result.add(adapter);
+                        continue;
+                    }
+                }
+
+                CachedPolicy cached = cache.get(id, CachedPolicy.class);
+
+                if (cached != null && !invalidations.contains(id)) {
+                    if (resourceServer != null && !cached.getResourceServerId().equals(resourceServer.getId())) {
+                        continue;
+                    }
+                    PolicyAdapter adapter = new PolicyAdapter(cached, StoreFactoryCacheSession.this);
+                    managedPolicies.put(id, adapter);
+                    result.add(adapter);
+                } else {
+                    cacheMisses.add(id);
+                }
+            }
+
+            if (!cacheMisses.isEmpty()) {
+                List<Policy> loaded = getPolicyStoreDelegate().findByIds(resourceServer, cacheMisses);
+                for (Policy model : loaded) {
+                    if (invalidations.contains(model.getId())) {
+                        result.add(model);
+                    } else {
+                        long rev = cache.getCurrentRevision(model.getId());
+                        CachedPolicy cached = new CachedPolicy(rev, model);
+                        cache.addRevisioned(cached, startupRevision);
+                        PolicyAdapter adapter = new PolicyAdapter(cached, StoreFactoryCacheSession.this);
+                        managedPolicies.put(model.getId(), adapter);
+                        result.add(adapter);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        @Override
         public List<Policy> findByType(ResourceServer resourceServer, String type) {
             return getPolicyStoreDelegate().findByType(resourceServer, type);
         }

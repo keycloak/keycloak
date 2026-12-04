@@ -189,6 +189,17 @@ public interface PolicyStore {
      */
     List<Policy> findDependentPolicies(ResourceServer resourceServer, String id);
 
+    default List<Policy> findByIds(ResourceServer resourceServer, List<String> ids) {
+        List<Policy> result = new java.util.ArrayList<>(ids.size());
+        for (String id : ids) {
+            Policy policy = findById(resourceServer, id);
+            if (policy != null) {
+                result.add(policy);
+            }
+        }
+        return result;
+    }
+
     Stream<Policy> findDependentPolicies(ResourceServer resourceServer, String resourceType, String groupResourceType, String associatedPolicyType, String configKey, String configValue);
 
     Stream<Policy> findDependentPolicies(ResourceServer resourceServer, String resourceType, String groupResourceType, String associatedPolicyType, String configKey, List<String> configValues);

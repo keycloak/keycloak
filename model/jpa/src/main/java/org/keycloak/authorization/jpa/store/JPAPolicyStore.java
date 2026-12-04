@@ -63,6 +63,8 @@ public class JPAPolicyStore implements PolicyStore {
 
     private final EntityManager entityManager;
     private final AuthorizationProvider provider;
+    private String dbProductName;
+
     public JPAPolicyStore(EntityManager entityManager, AuthorizationProvider provider) {
         this.entityManager = entityManager;
         this.provider = provider;
@@ -225,10 +227,10 @@ public class JPAPolicyStore implements PolicyStore {
         query.setParameter("resourceId", resource.getId());
         query.setParameter("serverId", resourceServer.getId());
 
-        PolicyStore storeFactory = provider.getStoreFactory().getPolicyStore();
+        PolicyStore policyStore = provider.getStoreFactory().getPolicyStore();
 
         closing(query.getResultStream()
-                .map(entity -> storeFactory.findById(resourceServer, entity.getId()))
+                .map(entity -> policyStore.findById(resourceServer, entity.getId()))
                 .filter(Objects::nonNull))
                 .forEach(consumer::accept);
     }
@@ -260,11 +262,11 @@ public class JPAPolicyStore implements PolicyStore {
         query.setParameter("scopeIds", scopes.stream().map(Scope::getId).collect(Collectors.toSet()));
         query.setParameter("serverId", resourceServer.getId());
 
+        PolicyStore policyStore = provider.getStoreFactory().getPolicyStore();
         List<Policy> list = new LinkedList<>();
-        PolicyStore storeFactory = provider.getStoreFactory().getPolicyStore();
 
         for (PolicyEntity entity : query.getResultList()) {
-            list.add(storeFactory.findById(resourceServer, entity.getId()));
+            list.add(policyStore.findById(resourceServer, entity.getId()));
         }
 
         return list;
@@ -339,7 +341,9 @@ public class JPAPolicyStore implements PolicyStore {
 
     @Override
     public Stream<Policy> findDependentPolicies(ResourceServer resourceServer, String resourceType, String groupResourceType, String associatedPolicyType, String configKey, List<String> configValues) {
-        String dbProductName = entityManager.unwrap(Session.class).doReturningWork(connection -> connection.getMetaData().getDatabaseProductName());
+        if (dbProductName == null) {
+            dbProductName = entityManager.unwrap(Session.class).doReturningWork(connection -> connection.getMetaData().getDatabaseProductName());
+        }
 
         if (dbProductName.equals("Oracle")) {
             TypedQuery<String> query;
@@ -360,22 +364,19 @@ public class JPAPolicyStore implements PolicyStore {
                 query.setParameter("scopeName", AdminPermissionsSchema.VIEW);
             }
 
+            PolicyStore policyStore = provider.getStoreFactory().getPolicyStore();
             if (configKey == null) {
-                PolicyStore policyStore = provider.getStoreFactory().getPolicyStore();
-                return query.getResultStream().map((id) -> policyStore.findById(resourceServer, id)).filter(Objects::nonNull);
+                return policyStore.findByIds(resourceServer, query.getResultList()).stream();
             } else {
-                Stream<Policy> result = Stream.empty();
+                List<String> ids = new ArrayList<>();
 
                 for (String value : configValues) {
                     query.setParameter("configKey", configKey);
                     query.setParameter("configValue", "%" + value + "%");
-
-                    PolicyStore policyStore = provider.getStoreFactory().getPolicyStore();
-
-                    result = Stream.concat(result, query.getResultStream().map((id) -> policyStore.findById(resourceServer, id)).filter(Objects::nonNull));
+                    ids.addAll(query.getResultList());
                 }
 
-                return result;
+                return policyStore.findByIds(resourceServer, ids).stream();
             }
         }
 
@@ -419,8 +420,31 @@ public class JPAPolicyStore implements PolicyStore {
 
         query.where(predicates.toArray(new Predicate[0]));
 
-        PolicyStore policyStore = provider.getStoreFactory().getPolicyStore();
+        return provider.getStoreFactory().getPolicyStore().findByIds(resourceServer, entityManager.createQuery(query).getResultList()).stream();
+    }
 
-        return entityManager.createQuery(query).getResultStream().map((id) -> policyStore.findById(resourceServer, id)).filter(Objects::nonNull);
+    private void preloadEntities(List<String> ids) {
+        if (!ids.isEmpty()) {
+            entityManager.createQuery(
+                    "SELECT p FROM PolicyEntity p WHERE p.id IN :ids", PolicyEntity.class)
+                .setParameter("ids", ids)
+                .getResultList();
+        }
+    }
+
+    @Override
+    public List<Policy> findByIds(ResourceServer resourceServer, List<String> ids) {
+        if (ids.isEmpty()) {
+            return Collections.emptyList();
+        }
+        preloadEntities(ids);
+        List<Policy> list = new LinkedList<>();
+        for (String id : ids) {
+            Policy policy = findById(resourceServer, id);
+            if (Objects.nonNull(policy)) {
+                list.add(policy);
+            }
+        }
+        return list;
     }
 }
