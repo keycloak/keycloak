@@ -708,13 +708,21 @@ public class AuthenticationManagementResource {
     public void recurseExecutions(AuthenticationFlowModel flow, List<AuthenticationExecutionInfoRepresentation> result, int level) {
         AtomicInteger index = new AtomicInteger(0);
         realm.getAuthenticationExecutionsStream(flow.getId()).forEachOrdered(execution -> {
+            AuthenticationFlowModel flowRef = null;
+            if (execution.isAuthenticatorFlow()) {
+                flowRef = realm.getAuthenticationFlowById(execution.getFlowId());
+                if (flowRef == null) {
+                    logger.warnf("Authentication flow '%s' referenced by execution '%s' in flow '%s' was not found",
+                            execution.getFlowId(), execution.getId(), flow.getAlias());
+                    return;
+                }
+            }
             AuthenticationExecutionInfoRepresentation rep = new AuthenticationExecutionInfoRepresentation();
             rep.setLevel(level);
             rep.setIndex(index.getAndIncrement());
             rep.setRequirementChoices(new LinkedList<>());
             rep.setPriority(execution.getPriority());
             if (execution.isAuthenticatorFlow()) {
-                AuthenticationFlowModel flowRef = realm.getAuthenticationFlowById(execution.getFlowId());
                 if (AuthenticationFlow.BASIC_FLOW.equals(flowRef.getProviderId())) {
                     rep.getRequirementChoices().add(AuthenticationExecutionModel.Requirement.REQUIRED.name());
                     rep.getRequirementChoices().add(AuthenticationExecutionModel.Requirement.ALTERNATIVE.name());
