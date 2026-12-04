@@ -18,8 +18,10 @@ package org.keycloak.operator.controllers;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
 
 import org.keycloak.operator.Constants;
+import org.keycloak.operator.Utils;
 import org.keycloak.operator.crds.v2alpha1.client.KeycloakOIDCClient;
 import org.keycloak.operator.crds.v2alpha1.client.KeycloakOIDCClientRepresentation;
 import org.keycloak.representations.admin.v2.OIDCClientRepresentation;
@@ -41,10 +43,12 @@ public class KeycloakOIDCClientController extends KeycloakClientBaseController<K
     }
 
     @Override
-    boolean prepareRepresentation(
+    PreparedClient prepareRepresentation(
             KeycloakOIDCClientRepresentation crRepresentation, OIDCClientRepresentation targetRepresentation,
             Context<?> context) {
         boolean poll = false;
+        String secretIdentity = null;
+        String secretValue = null;
         // create the payload via inlining of the secret
         Auth auth = crRepresentation.getAuth();
         if (auth != null) {
@@ -66,6 +70,8 @@ public class KeycloakOIDCClientController extends KeycloakClientBaseController<K
                         throw new ResourceNotFoundException(String.format("Secret %s/%s not found with %s=%s label", namespace, secretSelector.getName(), Constants.KEYCLOAK_KIND_ANNOTATION, kind));
                     }
                 } else {
+                    // changes to the data change the resourceVersion, which is safe to publish unlike a digest of the data
+                    secretIdentity = secret.getMetadata().getName() + "/" + secretSelector.getKey() + "/" + secret.getMetadata().getResourceVersion();
                     String value = secret.getData().get(secretSelector.getKey());
 
                     if (value == null) {
@@ -73,12 +79,18 @@ public class KeycloakOIDCClientController extends KeycloakClientBaseController<K
                             throw new ResourceNotFoundException(String.format("Secret key %s in %s/%s not found", secretSelector.getKey(), namespace, secretSelector.getName()));
                         }
                     } else {
-                        targetRepresentation.getAuth().setSecret(new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8));
+                        secretValue = new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8);
                     }
                 }
             }
         }
-        return poll;
+        // the hash is published in the status, so it is computed before the secret value is inlined
+        // and uses the identity of the secret (name and resourceVersion) instead
+        String hash = Utils.hash(secretIdentity == null ? List.of(targetRepresentation) : List.of(targetRepresentation, secretIdentity));
+        if (secretValue != null) {
+            targetRepresentation.getAuth().setSecret(secretValue);
+        }
+        return new PreparedClient(poll, hash);
     }
 
 }
