@@ -5,19 +5,17 @@ function hasNewTabModifiers(event) {
 }
 
 function opensInNewTab(form, event) {
-    if (form.target && form.target !== "_self") {
-        return true;
-    }
-
+    // Submitter formtarget overrides the form target attribute.
+    let target = form.target;
     const submitter = event.submitter;
-    if (submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement) {
-        const formTarget = submitter.formTarget || submitter.getAttribute("formtarget");
-        if (formTarget && formTarget !== "_self") {
-            return true;
-        }
+    if (
+        (submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement) &&
+        submitter.hasAttribute("formtarget")
+    ) {
+        target = submitter.formTarget;
     }
 
-    return false;
+    return Boolean(target) && target !== "_self";
 }
 
 function isImplicitSubmitControl(element) {
