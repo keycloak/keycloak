@@ -47,6 +47,9 @@ JSON document with the claims that should be used to obtain user profile informa
 |Prompt
 |The prompt parameter in the OIDC specification. Through this parameter, you can force re-authentication and other options. See the specification for more details.
 
+|Pass prompt
+|Specifies whether the `prompt` parameter of the client's authentication request is forwarded to the IDP. The value `create` is never forwarded because it only asks {project_name} to show its registration page. When this switch is *OFF*, no `prompt` value from the client is forwarded, including when `prompt` is listed in the forwarded parameters. The *Prompt* option above is always sent, and a `prompt=none` forward enabled by *Accepts prompt=none forward from client* is not affected. The default is *ON*.
+
 |Accepts prompt=none forward from client
 |Specifies if the IDP accepts forwarded authentication requests containing the `prompt=none` query parameter. If a realm receives an auth request with `prompt=none`, the realm checks if the user is currently authenticated and returns a `login_required` error if the user has not logged in. When {project_name} determines a default IDP for the auth request (using the `kc_idp_hint` query parameter or having a default IDP for the realm), you can forward the auth request with `prompt=none` to the default IDP. The default IDP checks the authentication of the user there. Because not all IDPs support requests with `prompt=none`, {project_name} uses this switch to indicate that the default IDP supports the parameter before redirecting the authentication request.
 

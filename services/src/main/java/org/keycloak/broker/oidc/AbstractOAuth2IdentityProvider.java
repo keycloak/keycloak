@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -814,10 +815,10 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
         boolean forwardedPassiveLogin = "true".equals(
                 authenticationSession.getAuthNote(AuthenticationProcessor.FORWARDED_PASSIVE_LOGIN));
         String prompt = forwardedPassiveLogin ? "none" : getConfig().getPrompt();
-        if (prompt == null || prompt.isEmpty()) {
-            prompt = authenticationSession.getClientNote(OAuth2Constants.PROMPT);
+        if ((prompt == null || prompt.isEmpty()) && getConfig().isPassPrompt()) {
+            prompt = removeCreatePrompt(authenticationSession.getClientNote(OAuth2Constants.PROMPT));
         }
-        if (prompt != null) {
+        if (prompt != null && !prompt.isEmpty()) {
             uriBuilder.queryParam(OAuth2Constants.PROMPT, prompt);
         }
 
@@ -837,6 +838,17 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
         return uriBuilder;
     }
 
+    // prompt=create only asks this server to show its registration page. Identity providers that do not
+    // support it may reject the request, so it is not forwarded.
+    private static String removeCreatePrompt(String prompt) {
+        if (prompt == null) {
+            return null;
+        }
+        return Arrays.stream(prompt.split(" "))
+                .filter(value -> !value.isEmpty() && !OIDCLoginProtocol.PROMPT_VALUE_CREATE.equals(value))
+                .collect(Collectors.joining(" "));
+    }
+
     private void appendForwardedParameters(AuthenticationSessionModel authenticationSession, UriBuilder uriBuilder) {
         C config = getConfig();
         String forwardParameterConfig = config.getForwardParameters() != null ? config.getForwardParameters(): OAuth2Constants.ACR_VALUES;
@@ -844,6 +856,10 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
         StringBuilder query = new StringBuilder(uriBuilder.build().getRawQuery());
 
         for (String name: parameterNames) {
+            if (OAuth2Constants.PROMPT.equals(name.trim())) {
+                // prompt is already handled above, where prompt=create is removed
+                continue;
+            }
             String noteKey = AuthorizationEndpoint.LOGIN_SESSION_NOTE_ADDITIONAL_REQ_PARAMS_PREFIX + name.trim();
             String value = authenticationSession.getClientNote(noteKey);
 
