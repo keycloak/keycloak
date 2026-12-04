@@ -30,7 +30,7 @@
     "@patternfly/react-core": "^6.7.0",
     "@patternfly/react-icons": "^6.7.0",
     "@patternfly/react-table": "^6.7.0",
-    "i18next": "^25.7.3",
+    "i18next": "^26.7.2",
     "i18next-fetch-backend": "^7.0.0",
     "keycloak-js": "^26.2.2",
     "lodash-es": "^4.18.1",
