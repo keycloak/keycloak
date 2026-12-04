@@ -43,7 +43,9 @@ export const LoadingOverlay = ({
     >
       <div
         className={style.overlayContent}
-        {...(isLoading ? { inert: true } : {})}
+        // React 18 drops boolean values for unrecognized attributes; an empty
+        // string is required for the browser to honor the inert attribute.
+        {...(isLoading ? ({ inert: "" } as Record<string, string>) : {})}
       >
         {children}
       </div>

@@ -12,7 +12,7 @@ import {
   useAlerts,
 } from "@keycloak/keycloak-ui-shared";
 import WorkflowRepresentation from "@keycloak/keycloak-admin-client/lib/defs/workflowRepresentation";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { useAdminClient } from "../admin-client";
@@ -21,6 +21,35 @@ import { useRealm } from "../context/realm-context/RealmContext";
 import helpUrls from "../help-urls";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
 import { toWorkflowDetail } from "./routes/WorkflowDetail";
+
+type WorkflowToggleContextValue = {
+  togglingWorkflowId?: string;
+  toggleEnabled: (workflow: WorkflowRepresentation) => void;
+};
+
+const WorkflowToggleContext = createContext<WorkflowToggleContextValue>({
+  toggleEnabled: () => undefined,
+});
+
+const WorkflowEnabledSwitch = (workflow: WorkflowRepresentation) => {
+  const { t } = useTranslation();
+  const { togglingWorkflowId, toggleEnabled } = useContext(
+    WorkflowToggleContext,
+  );
+
+  return (
+    <Switch
+      id={`toggle-enabled-${workflow.id}`}
+      data-testid={`toggle-enabled-${workflow.name}`}
+      label={t("enabled")}
+      labelOff={t("disabled")}
+      isChecked={workflow.enabled ?? true}
+      isDisabled={togglingWorkflowId !== undefined}
+      aria-busy={togglingWorkflowId === workflow.id}
+      onChange={() => toggleEnabled(workflow)}
+    />
+  );
+};
 
 export default function WorkflowsSection() {
   const { adminClient } = useAdminClient();
@@ -91,7 +120,9 @@ export default function WorkflowsSection() {
   });
 
   return (
-    <>
+    <WorkflowToggleContext.Provider
+      value={{ togglingWorkflowId, toggleEnabled }}
+    >
       <ViewHeader
         titleKey="titleWorkflows"
         subKey="workflowsExplain"
@@ -133,18 +164,7 @@ export default function WorkflowsSection() {
             {
               name: "status",
               displayKey: "status",
-              cellRenderer: (workflow: WorkflowRepresentation) => (
-                <Switch
-                  id={`toggle-enabled-${workflow.id}`}
-                  data-testid={`toggle-enabled-${workflow.name}`}
-                  label={t("enabled")}
-                  labelOff={t("disabled")}
-                  isChecked={workflow.enabled ?? true}
-                  isDisabled={togglingWorkflowId !== undefined}
-                  aria-busy={togglingWorkflowId === workflow.id}
-                  onChange={() => toggleEnabled(workflow)}
-                />
-              ),
+              cellRenderer: WorkflowEnabledSwitch,
             },
           ]}
           actions={[
@@ -180,6 +200,6 @@ export default function WorkflowsSection() {
           }
         />
       </PageSection>
-    </>
+    </WorkflowToggleContext.Provider>
   );
 }

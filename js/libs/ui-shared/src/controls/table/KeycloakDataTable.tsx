@@ -132,11 +132,27 @@ function DataTable<T>({
   const rowIdentityKey = useMemo(
     () =>
       rows
-        .map((row, index) =>
-          "data" in row && row.data != null
-            ? String(get(row.data, "id", index))
-            : String(index),
-        )
+        .map((row, index) => {
+          if (!("data" in row) || row.data == null) {
+            // SubRow entries have no `data`; key on index while parents use id.
+            return `sub:${index}`;
+          }
+          // lodash get; id may be absent at runtime (e.g. EventRepresentation).
+          const id = get(row.data as object, "id") as
+            | string
+            | number
+            | undefined;
+          if (id !== undefined && id !== "") {
+            return String(id);
+          }
+          // No stable id: include row content so paging to an equal-sized page
+          // resets expanded state.
+          try {
+            return `${index}:${JSON.stringify(row.data)}`;
+          } catch {
+            return `idx:${index}`;
+          }
+        })
         .join("\0"),
     [rows],
   );
@@ -438,7 +454,7 @@ export function KeycloakDataTable<T>({
   const [selected, setSelected] = useState<T[]>([]);
   const [rows, setRows] = useState<(Row<T> | SubRow<T>)[]>();
   const [unPaginatedData, setUnPaginatedData] = useState<T[]>();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const fetchGeneration = useRef(0);
 
@@ -546,7 +562,9 @@ export function KeycloakDataTable<T>({
               ),
             )
             .slice(first, first + max + 1),
-    [search, first, max],
+    // unPaginatedData must be listed so filtered rows update after loader
+    // reloads (search + delete/toggle) without a remount.
+    [search, first, max, unPaginatedData],
   );
 
   useFetch(

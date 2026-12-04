@@ -558,6 +558,9 @@ export default function DetailSettings() {
 
       const result: IdPWithMapperAttributes = {
         ...mapperType,
+        // Override the mapper-type id from the spread with the unique instance id
+        // so table row keys / selection stay stable across reloads.
+        id: loaderMapper.id!,
         name: loaderMapper.name!,
         type: mapperType?.name!,
         mapperId: loaderMapper.id!,

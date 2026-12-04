@@ -102,6 +102,7 @@ export default function FlowDetails() {
   const executeChange = async (
     ex: AuthenticationFlowRepresentation | ExpandableExecution,
     change: LevelChange | IndexChange,
+    options: { refresh?: boolean } = { refresh: true },
   ) => {
     try {
       let id = ex.id!;
@@ -129,16 +130,23 @@ export default function FlowDetails() {
               type: "basic-flow",
             });
           id = result.id!;
+          // Recreate children sequentially so completion order cannot shuffle
+          // them, and skip nested refresh until the top-level call finishes.
           if (ex.executionList?.length) {
-            await Promise.all(
-              ex.executionList.map((e, i) =>
-                executeChange(e, {
+            for (let i = 0; i < ex.executionList.length; i++) {
+              const childSuccess = await executeChange(
+                ex.executionList[i],
+                {
                   parent: { ...ex, id: result.id },
                   newIndex: i,
                   oldIndex: i,
-                }),
-              ),
-            );
+                },
+                { refresh: false },
+              );
+              if (!childSuccess) {
+                return false;
+              }
+            }
           }
         } else {
           const result =
@@ -171,8 +179,10 @@ export default function FlowDetails() {
           });
         }
       }
-      refresh();
-      addAlert(t("updateFlowSuccess"), AlertVariant.success);
+      if (options.refresh) {
+        refresh();
+        addAlert(t("updateFlowSuccess"), AlertVariant.success);
+      }
       return true;
     } catch (error) {
       addError("updateFlowError", error);

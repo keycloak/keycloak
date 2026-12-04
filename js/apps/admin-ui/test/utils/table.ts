@@ -185,9 +185,12 @@ export async function clickTableToolbarItem(
 }
 
 export async function getTableData(page: Page, name: string) {
+  // tbody stays mounted during reload, so wait for the overlay to clear before
+  // capturing rows — otherwise the poll can read the previous nonempty table.
+  await waitForTableIdle(page);
+
   // Retry the complete data capture so the wait and read cannot race each other
   // during React re-renders that momentarily empty the table.
-  // getTableRows already waits for loading to complete.
   let tableData: string[][] = [];
   await expect
     .poll(
@@ -218,6 +221,7 @@ export async function assertTableRowsLength(
 }
 
 async function getTableRows(page: Page, name: string): Promise<Locator> {
+  await waitForTableIdle(page);
   const table = page
     .getByRole("grid")
     .and(page.getByLabel(name, { exact: true }));
