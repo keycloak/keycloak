@@ -2,13 +2,15 @@ import { Chip, ChipGroup, SelectOption } from "@patternfly/react-core";
 import { useState } from "react";
 import { Controller, ControllerRenderProps } from "react-hook-form";
 import { KeycloakSelect, SelectVariant } from "../select/KeycloakSelect";
-import {
-  OptionLabel,
-  Options,
-  UserProfileFieldProps,
-} from "./UserProfileFields";
+import { OptionLabel, UserProfileFieldProps } from "./UserProfileFields";
 import { UserProfileGroup } from "./UserProfileGroup";
-import { UserFormFields, fieldName, label } from "./utils";
+import {
+  UserFormFields,
+  asStringArray,
+  fieldName,
+  getAttributeOptions,
+  label,
+} from "./utils";
 
 export const SelectComponent = (props: UserProfileFieldProps) => {
   const { t, form, inputType, attribute } = props;
@@ -21,22 +23,18 @@ export const SelectComponent = (props: UserProfileFieldProps) => {
     field: ControllerRenderProps<UserFormFields>,
   ) => {
     if (isMultiValue) {
-      if (field.value?.includes(value)) {
-        field.onChange(field.value.filter((item: string) => item !== value));
+      const current = asStringArray(field.value);
+      if (current.includes(value)) {
+        field.onChange(current.filter((item) => item !== value));
       } else {
-        if (Array.isArray(field.value)) {
-          field.onChange([...field.value, value]);
-        } else {
-          field.onChange([value]);
-        }
+        field.onChange([...current, value]);
       }
     } else {
       field.onChange(value === field.value ? "" : value);
     }
   };
 
-  const options =
-    (attribute.validators?.options as Options | undefined)?.options || [];
+  const options = getAttributeOptions(attribute);
 
   const optionLabel =
     (attribute.annotations?.["inputOptionLabels"] as OptionLabel) || {};
@@ -70,63 +68,73 @@ export const SelectComponent = (props: UserProfileFieldProps) => {
     <UserProfileGroup {...props}>
       <Controller
         name={fieldName(attribute.name)}
-        defaultValue={attribute.defaultValue}
+        defaultValue={
+          isMultiValue
+            ? asStringArray(attribute.defaultValue)
+            : attribute.defaultValue
+        }
         control={form.control}
-        render={({ field }) => (
-          <KeycloakSelect
-            toggleId={attribute.name}
-            onToggle={(b) => setOpen(b)}
-            onClear={() => field.onChange(isMultiValue ? [] : "")}
-            onSelect={(value) => {
-              const option = value.toString();
-              setValue(option, field);
-              if (!Array.isArray(field.value)) {
-                setOpen(false);
+        render={({ field }) => {
+          const selectedValues = isMultiValue
+            ? asStringArray(field.value)
+            : field.value;
+
+          return (
+            <KeycloakSelect
+              toggleId={attribute.name}
+              onToggle={(b) => setOpen(b)}
+              onClear={() => field.onChange(isMultiValue ? [] : "")}
+              onSelect={(value) => {
+                const option = value.toString();
+                setValue(option, field);
+                if (!isMultiValue) {
+                  setOpen(false);
+                }
+              }}
+              selections={
+                isMultiValue
+                  ? selectedValues
+                  : fetchLabel(field.value as string)
               }
-            }}
-            selections={
-              isMultiValue && Array.isArray(field.value)
-                ? field.value
-                : fetchLabel(field.value)
-            }
-            // Chips must remove by option key, but display inputOptionLabels.
-            // Passing labels as selections made chip clicks toggle/add the label
-            // string instead of removing the selected option key.
-            chipGroupComponent={
-              isMultiValue && Array.isArray(field.value) ? (
-                <ChipGroup>
-                  {field.value.map((option: string) => (
-                    <Chip
-                      key={option}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setValue(option, field);
-                      }}
-                    >
-                      {fetchLabel(option)}
-                    </Chip>
-                  ))}
-                </ChipGroup>
-              ) : undefined
-            }
-            variant={
-              isMultiValue
-                ? SelectVariant.typeaheadMulti
-                : options.length >= 10
-                  ? SelectVariant.typeahead
-                  : SelectVariant.single
-            }
-            aria-label={t("selectOne")}
-            isOpen={open}
-            isDisabled={attribute.readOnly}
-            onFilter={(value) => {
-              setFilter(value);
-              return convertOptions(field.value);
-            }}
-          >
-            {convertOptions(field.value)}
-          </KeycloakSelect>
-        )}
+              // Chips must remove by option key, but display inputOptionLabels.
+              // Passing labels as selections made chip clicks toggle/add the label
+              // string instead of removing the selected option key.
+              chipGroupComponent={
+                isMultiValue ? (
+                  <ChipGroup>
+                    {selectedValues.map((option: string) => (
+                      <Chip
+                        key={option}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setValue(option, field);
+                        }}
+                      >
+                        {fetchLabel(option)}
+                      </Chip>
+                    ))}
+                  </ChipGroup>
+                ) : undefined
+              }
+              variant={
+                isMultiValue
+                  ? SelectVariant.typeaheadMulti
+                  : options.length >= 10
+                    ? SelectVariant.typeahead
+                    : SelectVariant.single
+              }
+              aria-label={t("selectOne")}
+              isOpen={open}
+              isDisabled={attribute.readOnly}
+              onFilter={(value) => {
+                setFilter(value);
+                return convertOptions(selectedValues);
+              }}
+            >
+              {convertOptions(selectedValues)}
+            </KeycloakSelect>
+          );
+        }}
       />
     </UserProfileGroup>
   );

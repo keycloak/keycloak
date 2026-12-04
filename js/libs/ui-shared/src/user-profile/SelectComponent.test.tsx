@@ -9,19 +9,40 @@ import { TFunction } from "i18next";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { afterEach, describe, expect, it } from "vitest";
 import { SelectComponent } from "./SelectComponent";
-import { UserFormFields } from "./utils";
+import { asStringArray, UserFormFields } from "./utils";
 
 const t = ((key: string) => key) as TFunction;
 
-const Value = () => (
+const Value = ({ name = "attributes.l2" }: { name?: string }) => (
   <output data-testid="value">
-    {JSON.stringify(useWatch({ name: "attributes.l2" }))}
+    {JSON.stringify(useWatch({ name: name as "attributes.l2" }))}
   </output>
 );
 
-const Harness = ({ value = ["ops"] }: { value?: string[] }) => {
+const Harness = ({
+  value,
+  defaultValue,
+  validators = {
+    options: { options: ["ops", "foo"] },
+  },
+  annotations = {
+    inputType: "multiselect",
+    inputOptionLabels: {
+      ops: "OPS56",
+      foo: "FOO",
+    },
+  },
+}: {
+  value?: string | string[];
+  defaultValue?: string;
+  validators?: Record<string, unknown>;
+  annotations?: Record<string, unknown>;
+}) => {
   const form = useForm<UserFormFields>({
-    defaultValues: { attributes: { l2: value } },
+    defaultValues:
+      value === undefined
+        ? { attributes: { l2: asStringArray(defaultValue) } }
+        : { attributes: { l2: value } },
   });
 
   return (
@@ -35,16 +56,9 @@ const Harness = ({ value = ["ops"] }: { value?: string[] }) => {
           displayName: "L2",
           required: false,
           readOnly: false,
-          validators: {
-            options: { options: ["ops", "foo"] },
-          },
-          annotations: {
-            inputType: "multiselect",
-            inputOptionLabels: {
-              ops: "OPS56",
-              foo: "FOO",
-            },
-          },
+          defaultValue,
+          validators,
+          annotations,
         }}
       />
       <Value />
@@ -65,14 +79,14 @@ describe("SelectComponent multiselect chips", () => {
   afterEach(cleanup);
 
   it("shows the option label on the chip", () => {
-    render(<Harness />);
+    render(<Harness value={["ops"]} />);
 
     expect(within(chipGroup() as HTMLElement).getByText("OPS56")).toBeTruthy();
     expect(formValue()).toBe('["ops"]');
   });
 
   it("removes the selected option key when the chip is cleared", () => {
-    render(<Harness />);
+    render(<Harness value={["ops"]} />);
 
     removeChip();
 
@@ -81,11 +95,38 @@ describe("SelectComponent multiselect chips", () => {
   });
 
   it("does not add the label string when clearing a labeled chip", () => {
-    render(<Harness />);
+    render(<Harness value={["ops"]} />);
 
     removeChip();
 
     expect(formValue()).not.toContain("OPS56");
     expect(formValue()).toBe("[]");
+  });
+
+  it("normalizes a string default so deselect keeps an array", () => {
+    render(<Harness defaultValue="ops" />);
+
+    expect(formValue()).toBe('["ops"]');
+    removeChip();
+    expect(formValue()).toBe("[]");
+  });
+
+  it("resolves options from inputOptionsFromValidation", () => {
+    render(
+      <Harness
+        value={[]}
+        validators={{
+          custom: { options: ["alpha", "beta"] },
+        }}
+        annotations={{
+          inputType: "multiselect",
+          inputOptionsFromValidation: "custom",
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button"));
+    expect(screen.getByText("alpha")).toBeTruthy();
+    expect(screen.getByText("beta")).toBeTruthy();
   });
 });
