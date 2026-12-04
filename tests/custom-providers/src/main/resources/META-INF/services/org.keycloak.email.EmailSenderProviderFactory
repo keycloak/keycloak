@@ -1,2 +1,3 @@
 org.keycloak.tests.providers.providersoverride.CustomDefaultEmailSenderProviderFactory1
 org.keycloak.tests.providers.providersoverride.CustomDefaultEmailSenderProviderFactory2
+org.keycloak.tests.providers.emailsender.RecordingEmailSenderProviderFactory

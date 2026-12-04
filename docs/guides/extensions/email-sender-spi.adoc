@@ -1,0 +1,122 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Email Sender SPI"
+summary="Deliver the emails {project_name} sends through your own transport, such as the HTTP API of an email service.">
+
+== Email Sender SPI
+
+{project_name} sends emails such as password reset and event notifications through an email sender provider. The built-in provider sends them over SMTP, using the SMTP settings of the realm. When your environment delivers email in another way, for example through an HTTP API of an email service, you can implement your own email sender with the Email Sender SPI.
+
+=== Implementing an email sender provider
+
+You need to implement the `EmailSenderProvider` and `EmailSenderProviderFactory` interfaces from the `org.keycloak.email` package.
+
+[source,java]
+----
+package org.acme.email;
+
+import java.util.Map;
+
+import org.keycloak.email.EmailException;
+import org.keycloak.email.EmailSenderProvider;
+
+public class AcmeEmailSenderProvider implements EmailSenderProvider {
+
+    private final AcmeMailClient client;
+
+    public AcmeEmailSenderProvider(AcmeMailClient client) {
+        this.client = client;
+    }
+
+    @Override
+    public void send(Map<String, String> config, String address, String subject, String textBody, String htmlBody) throws EmailException {
+        try {
+            client.submit(config.get("from"), address, subject, textBody, htmlBody);
+        } catch (AcmeMailException e) {
+            throw new EmailException("Failed to send email", e);
+        }
+    }
+
+    @Override
+    public void validate(Map<String, String> config) throws EmailException {
+        if (config.get("from") == null) {
+            throw new EmailException("The Acme email sender requires a from address");
+        }
+    }
+
+    @Override
+    public void close() {
+    }
+}
+----
+
+The `config` argument is the email configuration of the realm, the same map that holds the SMTP settings for the built-in provider, such as `from`. It is not limited to the SMTP settings: any other key that is stored in the `smtpServer` section of the realm is passed to your provider as it is. The Admin Console only offers the SMTP settings, so set additional keys with the Admin REST API.
+
+WARNING: Apart from `password` and `authTokenClientSecret`, the values of the email configuration are returned by the Admin REST API to every administrator who can view the realm. Do not store credentials such as API keys there. Read them in the factory from the options of the provider, as the example below does, so that they stay in the server configuration.
+
+The `send` method must either hand the message over for delivery or throw an `EmailException`. {project_name} relies on the exception to handle the failure, for example by reporting an error or logging it, so do not swallow errors. The method can run outside of an HTTP request: some emails, such as the password reset email, are delivered in the background in a transaction of their own, so do not rely on the request being available.
+
+The `validate` method checks the configuration when the email settings of a realm are saved, for example through the Admin Console or the Admin REST API. It must only check the values, and must not connect to any server. Throw an `EmailException` to reject the configuration; the message of the exception is returned to the administrator.
+
+The factory creates the provider and names it:
+
+[source,java]
+----
+package org.acme.email;
+
+import org.keycloak.Config;
+import org.keycloak.email.EmailSenderProvider;
+import org.keycloak.email.EmailSenderProviderFactory;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.KeycloakSessionFactory;
+
+public class AcmeEmailSenderProviderFactory implements EmailSenderProviderFactory {
+
+    private AcmeMailClient client;
+
+    @Override
+    public String getId() {
+        return "acme";
+    }
+
+    @Override
+    public EmailSenderProvider create(KeycloakSession session) {
+        return new AcmeEmailSenderProvider(client);
+    }
+
+    @Override
+    public void init(Config.Scope config) {
+        client = new AcmeMailClient(config.get("endpoint"), config.get("api-key"));
+    }
+
+    @Override
+    public void postInit(KeycloakSessionFactory factory) {
+    }
+
+    @Override
+    public void close() {
+    }
+}
+----
+
+=== Registering and selecting the provider
+
+Register the factory with a `META-INF/services/org.keycloak.email.EmailSenderProviderFactory` file in the provider JAR that lists the fully qualified name of the factory class:
+
+[source]
+----
+org.acme.email.AcmeEmailSenderProviderFactory
+----
+
+Deploy the JAR like any other provider, as described in <@links.extensions id="providers"/>. {project_name} uses the built-in SMTP provider until you select yours with the following option when starting the server:
+
+[source,bash]
+----
+bin/kc.sh start --spi-email-sender--provider=acme
+----
+
+The selection applies to all realms of the server. Options of the provider are set with `+--spi-email-sender--acme--<option>+`, for example `+--spi-email-sender--acme--endpoint=https://mail.acme.example+` for the `endpoint` option read by the factory above. Like any option, `api-key` can also be set with the `+KC_SPI_EMAIL_SENDER__ACME__API_KEY+` environment variable, which keeps the credential off the command line.
+
+</@tmpl.guide>
