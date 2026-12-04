@@ -22,8 +22,9 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.representations.idm.RealmRepresentation;
 
 /**
- * Migrates login themes from Login v1 (`keycloak`) and Login v2 (`keycloak.v2`)
- * to Login v3 / PatternFly 6 (`keycloak.v3`), and Account Console themes
+ * Migrates admin themes from PatternFly 5 ({@code keycloak.v2}) to PatternFly 6 ({@code keycloak.v3}),
+ * login themes from Login v1 ({@code keycloak}) and Login v2 ({@code keycloak.v2})
+ * to Login v3 / PatternFly 6 ({@code keycloak.v3}), and Account Console themes
  * {@code keycloak} / {@code keycloak.v2} / {@code keycloak.v3} to {@code keycloak.v4}.
  */
 public class MigrateTo27_0_0 extends RealmMigration {
@@ -41,19 +42,30 @@ public class MigrateTo27_0_0 extends RealmMigration {
 
     @Override
     public void migrate(KeycloakSession session) {
-        // Liquibase migrates persisted themes; Java migration is only needed for imports.
+        // JPA stores: Liquibase custom changes migrate login, account, and admin themes
+        // (JpaUpdate27_0_0_LoginThemes / AccountThemes / AdminThemes).
+        // Java migrateRealm / migrateImport cover realm import and non-JPA stores.
     }
 
     @Override
     public void migrateRealm(KeycloakSession session, RealmModel realm) {
+        updateAdminTheme(realm);
         updateLoginTheme(realm);
         updateAccountTheme(realm);
     }
 
     @Override
     public void migrateImport(KeycloakSession session, RealmModel realm, RealmRepresentation rep, boolean skipUserDependent) {
+        updateAdminTheme(realm);
         updateLoginTheme(realm);
         updateAccountTheme(realm);
+    }
+
+    private void updateAdminTheme(RealmModel realm) {
+        String adminTheme = realm.getAdminTheme();
+        if ("keycloak.v2".equals(adminTheme) || "rh-sso.v2".equals(adminTheme)) {
+            realm.setAdminTheme("keycloak.v3");
+        }
     }
 
     private void updateLoginTheme(RealmModel realm) {

@@ -3,7 +3,7 @@ import { css } from "@patternfly/react-styles";
 
 type DefaultAvatarProps = {
   className?: string;
-  border?: "light" | "dark";
+  border?: "bordered";
   size?: "sm" | "md" | "lg" | "xl";
 };
 
@@ -16,8 +16,7 @@ export const DefaultAvatar = ({
     className={css(
       styles.avatar,
       styles.modifiers[size],
-      border === "light" && styles.modifiers.light,
-      border === "dark" && styles.modifiers.dark,
+      border === "bordered" && styles.modifiers.bordered,
       className,
     )}
     enableBackground="new 0 0 36 36"

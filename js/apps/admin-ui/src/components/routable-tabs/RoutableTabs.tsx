@@ -18,6 +18,7 @@ import {
   matchPath,
   useHref,
   useLocation,
+  useNavigate,
   useParams,
 } from "react-router-dom";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
@@ -43,9 +44,11 @@ type RoutableTabsProps = {
 export const RoutableTabs = ({
   children,
   defaultLocation,
+  onSelect,
   ...otherProps
 }: RoutableTabsProps) => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const params = useParams();
   const { componentTypes } = useServerInfo();
   const tabs = componentTypes?.[TAB_PROVIDER] || [];
@@ -96,6 +99,12 @@ export const RoutableTabs = ({
       unmountOnExit
       mountOnEnter
       {...otherProps}
+      // PF6 nav tabs call preventDefault + history.pushState on href clicks, which
+      // bypasses React Router. Navigate here so the route/active tab stay in sync.
+      onSelect={(event, eventKey) => {
+        void navigate(eventKey.toString(), { replace: true });
+        onSelect?.(event, eventKey);
+      }}
     >
       {children as any}
       {isFeatureEnabled(Feature.DeclarativeUI) &&

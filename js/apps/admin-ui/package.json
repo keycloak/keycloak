@@ -55,7 +55,7 @@
         "vite.config.ts"
       ],
       "output": [
-        "target/classes/theme/keycloak.v2/admin/resources"
+        "target/classes/theme/keycloak.v3/admin/resources"
       ]
     },
     "build-lib": {
@@ -90,11 +90,11 @@
     "@dagrejs/dagre": "^1.1.8",
     "@keycloak/keycloak-admin-client": "workspace:*",
     "@keycloak/keycloak-ui-shared": "workspace:*",
-    "@patternfly/patternfly": "^5.4.2",
-    "@patternfly/react-core": "^5.4.14",
-    "@patternfly/react-icons": "^5.4.2",
-    "@patternfly/react-styles": "^5.4.1",
-    "@patternfly/react-table": "^5.4.16",
+    "@patternfly/patternfly": "^6.7.0",
+    "@patternfly/react-core": "^6.7.0",
+    "@patternfly/react-icons": "^6.7.0",
+    "@patternfly/react-styles": "^6.7.0",
+    "@patternfly/react-table": "^6.7.0",
     "@uiw/react-textarea-code-editor": "^3.1.1",
     "file-saver": "^2.0.5",
     "flat": "^6.0.1",
@@ -114,6 +114,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.11.0",
+    "@patternfly/react-drag-drop": "^6.7.0",
     "@playwright/test": "^1.64.1",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
