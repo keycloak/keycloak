@@ -9,11 +9,13 @@ export async function assertModalMessage(page: Page, message: string) {
 }
 
 export async function confirmModal(page: Page) {
-  await page.getByTestId("confirm").click();
+  // PF6 keeps closed modals in the DOM briefly for exit animations, so restrict
+  // to the visible confirm button (nested confirm dialogs also share this test id).
+  await page.getByTestId("confirm").filter({ visible: true }).click();
 }
 
 export async function cancelModal(page: Page) {
-  await page.getByTestId("cancel").click();
+  await page.getByTestId("cancel").filter({ visible: true }).click();
 }
 
 export async function clickAdd(page: Page) {

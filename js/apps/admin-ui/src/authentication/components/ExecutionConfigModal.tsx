@@ -107,9 +107,12 @@ export const ExecutionConfigModal = ({
             properties: [],
           };
 
-      if (execution.authenticationConfig) {
+      // Parent execution props are not refreshed after createConfig, so fall
+      // back to a config id kept in local state from an earlier save in this modal.
+      const configId = execution.authenticationConfig ?? config?.id;
+      if (configId) {
         nextConfig = await adminClient.authenticationManagement.getConfig({
-          id: execution.authenticationConfig,
+          id: configId,
         });
       }
 
