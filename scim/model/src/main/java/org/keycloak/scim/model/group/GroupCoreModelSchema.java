@@ -21,6 +21,7 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.utils.RoleUtils;
 import org.keycloak.scim.protocol.ForbiddenException;
+import org.keycloak.scim.resource.ScimOrganizationContext;
 import org.keycloak.scim.resource.group.Group;
 import org.keycloak.scim.resource.group.Member;
 import org.keycloak.scim.resource.schema.AbstractModelSchema;
@@ -68,7 +69,7 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
             case "members" -> {
                 KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
                 RealmModel realm = session.getContext().getRealm();
-                Permissions permissions = session.getContext().getPermissions();
+                Permissions permissions = ScimOrganizationContext.getPermissions(session);
                 Stream<UserModel> members = Stream.empty();
 
                 if (permissions.hasPermission(model, AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, AdminPermissionsSchema.VIEW_MEMBERS)) {
@@ -148,7 +149,7 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
                 .withModelRemover((TriConsumer<GroupModel, String, Set<Member>>) (model, name, values) -> {
                     KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
                     RealmModel realm = session.getContext().getRealm();
-                    checkGroupMembershipPermission(session.getContext().getPermissions(), model);
+                    checkGroupMembershipPermission(ScimOrganizationContext.getPermissions(session), model);
 
                     if (values.isEmpty()) {
                         checkGroupHasNoServiceAccounts(realm, model);
@@ -162,7 +163,7 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
                         if (user == null || !canViewUser(user)) {
                             throw new ModelValidationException("User with id " + member.getValue() + " not found");
                         }
-                        checkRequireManageGroupMembership(session.getContext().getPermissions(), user);
+                        checkRequireManageGroupMembership(ScimOrganizationContext.getPermissions(session), user);
                         if (RoleUtils.isDirectMember(user.getGroupsStream(), model)) {
                             user.leaveGroup(model);
                             membershipChanges.add(new MembershipChange(model, user, false));
@@ -172,7 +173,7 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
                 .withModelAdder((TriConsumer<GroupModel, String, Set<Member>>) (model, name, values) -> {
                     KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
                     RealmModel realm = session.getContext().getRealm();
-                    checkGroupMembershipPermission(session.getContext().getPermissions(), model);
+                    checkGroupMembershipPermission(ScimOrganizationContext.getPermissions(session), model);
 
                     for (Member member : values) {
                         if (isBlank(member.getValue())) {
@@ -182,7 +183,7 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
                         if (user == null || !canViewUser(user)) {
                             throw new ModelValidationException("User with id " + member.getValue() + " not found");
                         }
-                        checkRequireManageGroupMembership(session.getContext().getPermissions(), user);
+                        checkRequireManageGroupMembership(ScimOrganizationContext.getPermissions(session), user);
                         if (!RoleUtils.isDirectMember(user.getGroupsStream(), model)) {
                             user.joinGroup(model);
                             membershipChanges.add(new MembershipChange(model, user, true));
@@ -271,7 +272,7 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
         if (u.isServiceAccount()) {
             return false;
         }
-        Permissions permissions = session.getContext().getPermissions();
+        Permissions permissions = ScimOrganizationContext.getPermissions(session);
         return permissions.hasPermission(u, AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.VIEW);
     }
 }
