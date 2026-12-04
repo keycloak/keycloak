@@ -1,4 +1,4 @@
-import { fetchWithError } from "@keycloak/keycloak-admin-client";
+import { fetchWithError } from "../../utils/fetchWithError";
 import type IdentityProviderRepresentation from "@keycloak/keycloak-admin-client/lib/defs/identityProviderRepresentation";
 import {
   FormErrorText,
@@ -63,6 +63,7 @@ export const SamlConnectSettings = () => {
           body: formData,
           headers: getAuthorizationHeaders(await adminClient.getAccessToken()),
         },
+        adminClient.getFetch(),
       );
       if (response.ok) {
         const result = await response.json();

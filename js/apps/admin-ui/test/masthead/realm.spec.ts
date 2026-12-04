@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { v4 as uuid } from "uuid";
 import adminClient from "../utils/AdminClient.ts";
 import { DEFAULT_REALM } from "../utils/constants.ts";
@@ -122,12 +122,14 @@ test.describe.serial("Realm tests", () => {
   });
 
   test("should disable preview if json very long", async ({ page }) => {
-    await page.getByTestId("create").click();
-    await getTextArea(page).fill("{}");
+    // beforeEach already opens the create-realm page; wait for the editor.
+    const editor = getTextArea(page);
+    await expect(editor).toBeVisible();
+    await editor.fill("{}");
     await assertTextAreaValue(page, "{}");
 
     const s = '"attribute-name": "attribute-value",';
-    await getTextArea(page).fill(`{${s.repeat(3000)}"final":"value"}`);
+    await editor.fill(`{${s.repeat(3000)}"final":"value"}`);
     await assertTextAreaValue(
       page,
       "Preview disabled because content is too long.",
