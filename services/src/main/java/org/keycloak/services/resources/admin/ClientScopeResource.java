@@ -149,10 +149,12 @@ public class ClientScopeResource {
         LoginProtocolFactory loginProtocolFactory = //
                 (LoginProtocolFactory) session.getKeycloakSessionFactory().getProviderFactory(LoginProtocol.class,
                                                                                               rep.getProtocol());
-        // Fill the protocol defaults into the submission first, then validate the exact state the write below
-        // produces: stored attributes overlaid with the defaulted submission (an explicit null clears the attribute).
-        Optional.ofNullable(loginProtocolFactory).ifPresent(lp -> lp.addClientScopeDefaults(rep));
+        // Build the state the write below produces: stored attributes overlaid with the submission. The protocol
+        // defaults are filled into that merged state, so a partial update keeps the stored values and only
+        // attributes absent from both get a default (an explicit null clears the attribute).
         ClientScopeRepresentation effective = mergeEffectiveAttributes(rep, clientScope);
+        Optional.ofNullable(loginProtocolFactory).ifPresent(lp -> lp.addClientScopeDefaults(effective));
+        rep.setAttributes(effective.getAttributes());
         ClientScopeResource.validateClientScope(session, effective);
         validateParameterizedScopeUpdate(effective);
         try {
@@ -290,8 +292,8 @@ public class ClientScopeResource {
 
     /**
      * Builds the representation of the client scope as the update will leave it: stored attributes overlaid with
-     * the defaulted submission. An explicit {@code null} is kept as a null value; both validation and
-     * {@code RepresentationToModel#updateClientScope} treat it as clearing the attribute.
+     * the submission and the protocol defaults. An explicit {@code null} is kept as a null value; both validation
+     * and {@code RepresentationToModel#updateClientScope} treat it as clearing the attribute.
      */
     private static ClientScopeRepresentation mergeEffectiveAttributes(ClientScopeRepresentation rep, ClientScopeModel clientScope) {
         ClientScopeRepresentation effective = new ClientScopeRepresentation();
