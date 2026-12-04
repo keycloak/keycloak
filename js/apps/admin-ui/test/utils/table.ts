@@ -164,10 +164,16 @@ export async function clickTableToolbarItem(
     .first();
   const overflowKebab = toolbar.getByTestId("kebab");
 
-  // Wait for either the action or overflow kebab — an immediate isVisible() check races layout.
-  await expect(exactToolbarItem.or(overflowKebab)).toBeVisible({
-    timeout: TABLE_LOAD_TIMEOUT_MS,
-  });
+  // Wait for either control without combining locators — both can be visible at once,
+  // and expect(a.or(b)).toBeVisible() fails strict mode when that happens.
+  await expect
+    .poll(
+      async () =>
+        (await exactToolbarItem.isVisible()) ||
+        (await overflowKebab.isVisible()),
+      { timeout: TABLE_LOAD_TIMEOUT_MS },
+    )
+    .toBeTruthy();
 
   if (await exactToolbarItem.isVisible()) {
     await exactToolbarItem.click();
