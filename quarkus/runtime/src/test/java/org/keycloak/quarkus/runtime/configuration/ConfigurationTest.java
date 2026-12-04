@@ -21,6 +21,7 @@ import java.io.File;
 import java.nio.file.FileSystems;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.ServiceConfigurationError;
 import java.util.Set;
@@ -34,6 +35,7 @@ import org.keycloak.quarkus.runtime.Environment;
 import org.keycloak.quarkus.runtime.configuration.mappers.DatabasePropertyMappers;
 import org.keycloak.quarkus.runtime.configuration.mappers.HttpPropertyMappers;
 import org.keycloak.quarkus.runtime.configuration.mappers.ManagementPropertyMappers;
+import org.keycloak.quarkus.runtime.tls.HybridKeyExchange;
 import org.keycloak.quarkus.runtime.vault.FilesKeystoreVaultProviderFactory;
 import org.keycloak.quarkus.runtime.vault.FilesPlainTextVaultProviderFactory;
 import org.keycloak.spi.infinispan.CacheEmbeddedConfigProviderSpi;
@@ -1167,6 +1169,29 @@ public class ConfigurationTest extends AbstractConfigurationTest {
 
         config = createConfigFromCliArguments();
         assertNull(config.getConfigValue("quarkus.http.tls-configuration-name").getValue());
+    }
+
+    @Test
+    public void testTlsHybridKeyExchange() {
+        HybridKeyExchange.setEnabledGroups(List.of("X25519MLKEM768", "x25519"));
+        try {
+            ConfigArgsConfigSource.setCliArgs("--features=tls-hybrid-key-exchange", "--https-certificate-file=/cert.pem", "--https-certificate-key-file=/key.pem");
+            initConfig();
+            assertExternalConfig(Map.of(
+                    HttpPropertyMappers.TLS_PREFIX + "pqc-enforcement-policy", "client-negotiated",
+                    HttpPropertyMappers.TLS_PREFIX + "key-exchange-groups", "X25519MLKEM768,x25519"
+            ));
+        } finally {
+            HybridKeyExchange.setEnabledGroups(null);
+        }
+    }
+
+    @Test
+    public void testTlsHybridKeyExchangeFeatureDisabled() {
+        ConfigArgsConfigSource.setCliArgs("--https-certificate-file=/cert.pem", "--https-certificate-key-file=/key.pem");
+        initConfig();
+        assertExternalConfigNull(HttpPropertyMappers.TLS_PREFIX + "pqc-enforcement-policy");
+        assertExternalConfigNull(HttpPropertyMappers.TLS_PREFIX + "key-exchange-groups");
     }
 
     @Test

@@ -16,6 +16,7 @@ caching
 outgoinghttp
 keycloak-truststore
 mutual-tls
+post-quantum-cryptography
 features
 configuration-provider
 logging

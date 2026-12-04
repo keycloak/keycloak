@@ -40,6 +40,16 @@ The default signature algorithms remain unchanged.
 
 For requirements, see link:{adminguide_link}#_webauthn-pqc[Post-quantum signature algorithms] in the {adminguide_name}.
 
+== Post-quantum hybrid key exchange for TLS (experimental)
+
+{project_name} introduces experimental support for preferring post-quantum hybrid key exchange groups, such as `X25519MLKEM768`, in TLS connections.
+Enable it with `--features=tls-hybrid-key-exchange`.
+It applies to the HTTPS listener, the management interface, and all outgoing TLS connections, for example to identity providers, databases, LDAP, and SMTP servers.
+Classical key exchange stays available for peers that do not support hybrid groups.
+A Java runtime supporting hybrid key exchange is required, for example OpenJDK 25.0.5 or later.
+
+For more details, see the https://www.keycloak.org/server/post-quantum-cryptography[Using post-quantum cryptography] guide.
+
 == PAR discovery respects the feature flag
 
 When the `par` feature is disabled, OpenID Connect discovery no longer advertises the pushed authorization request endpoint, including its mTLS alias, or `require_pushed_authorization_requests`.
