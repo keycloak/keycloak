@@ -6,8 +6,10 @@ import java.util.stream.Collectors;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
+import org.keycloak.provider.ProviderFactory;
 import org.keycloak.testframework.remote.providers.runonserver.FetchOnServer;
 import org.keycloak.tests.providers.components.TestComponentProvider;
+import org.keycloak.tests.providers.components.TestComponentProviderFactory;
 
 public final class ClusterComponentTestTasks {
 
@@ -60,11 +62,15 @@ public final class ClusterComponentTestTasks {
     }
 
     private static TestComponentProvider resolveProvider(KeycloakSession session, ComponentModel componentModel) {
-        TestComponentProvider provider = session.getComponentProvider(TestComponentProvider.class, componentModel.getId());
-        if (provider == null) {
-            throw new AssertionError("Component provider '" + componentModel.getName()
-                    + "' (id=" + componentModel.getId() + ") could not be resolved");
+        // Match ComponentsTest: create via the factory rather than getComponentProvider,
+        // which can return null for custom component SPIs under cluster invalidation timing.
+        ProviderFactory<TestComponentProvider> factory = session.getKeycloakSessionFactory()
+                .getProviderFactory(TestComponentProvider.class, componentModel.getProviderId());
+        if (factory == null) {
+            throw new AssertionError("Component provider factory '" + componentModel.getProviderId()
+                    + "' for '" + componentModel.getName() + "' (id=" + componentModel.getId()
+                    + ") could not be resolved");
         }
-        return provider;
+        return ((TestComponentProviderFactory) factory).create(session, componentModel);
     }
 }
