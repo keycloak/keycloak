@@ -1,5 +1,7 @@
 package org.keycloak.ssf.subject;
 
+import java.util.HashMap;
+
 import org.keycloak.ssf.event.caep.CaepSessionRevoked;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -73,6 +75,30 @@ public class ComplexSubjectId extends SubjectId {
 
     public ComplexSubjectId() {
         super(TYPE);
+    }
+
+    /**
+     * Returns a shallow copy of this complex subject: the copy has its
+     * own member slots and attribute map, but shares the member
+     * {@link SubjectId} instances with this subject. Callers that need
+     * a variant of a complex subject copy it and then replace
+     * individual members.
+     *
+     * <p>Every member added to this class must be copied here.
+     */
+    public ComplexSubjectId copy() {
+        ComplexSubjectId copy = new ComplexSubjectId();
+        copy.setUser(user);
+        copy.setDevice(device);
+        copy.setSession(session);
+        copy.setApplication(application);
+        copy.setTenant(tenant);
+        copy.setOrgUnit(orgUnit);
+        copy.setGroup(group);
+        if (attributes != null) {
+            copy.setAttributes(new HashMap<>(attributes));
+        }
+        return copy;
     }
 
     public SubjectId getUser() {
