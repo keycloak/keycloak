@@ -161,7 +161,7 @@ public class InstallationTest {
 
         // Remove clientScope
         realm.admin().clientScopes().get(clientScopeId).remove();
-        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.clientScopeResourcePath(clientScopeId), null, ResourceType.CLIENT_SCOPE);
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.clientScopeResourcePath(clientScopeId), Map.of("id", clientScopeId), ResourceType.CLIENT_SCOPE);
     }
 
     private String createAudienceClientScope() {

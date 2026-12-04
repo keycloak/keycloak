@@ -838,8 +838,9 @@ public class ClientScopeTest extends AbstractClientScopeTest {
     }
 
     private void removeClientScope(String clientScopeId) {
+        String name = clientScopes().get(clientScopeId).toRepresentation().getName();
         clientScopes().get(clientScopeId).remove();
-        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.clientScopeResourcePath(clientScopeId), ResourceType.CLIENT_SCOPE);
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.clientScopeResourcePath(clientScopeId), Map.of("id", clientScopeId, "name", name), ResourceType.CLIENT_SCOPE);
     }
 
 }

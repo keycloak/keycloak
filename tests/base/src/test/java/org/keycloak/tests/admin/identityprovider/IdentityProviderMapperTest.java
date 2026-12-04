@@ -178,7 +178,7 @@ public class IdentityProviderMapperTest extends AbstractIdentityProviderTest {
 
         // delete mapper
         provider.delete(id);
-        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.identityProviderMapperPath("google", id), ResourceType.IDENTITY_PROVIDER_MAPPER);
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.identityProviderMapperPath("google", id), Map.of("id", id, "name", mapper.getName(), "identityProviderAlias", "google"), ResourceType.IDENTITY_PROVIDER_MAPPER);
         try {
             provider.getMapperById(id);
             Assertions.fail("Should fail with NotFoundException");
