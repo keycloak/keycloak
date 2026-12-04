@@ -106,6 +106,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.keycloak.OID4VCConstants.CLAIM_NAME_CNF;
 import static org.keycloak.OID4VCConstants.CLAIM_NAME_JWK;
+import static org.keycloak.constants.OID4VCIConstants.BATCH_CREDENTIAL_ISSUANCE_BATCH_SIZE;
 import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_KEY_ATTESTATION_PROOF_KEY_INDEX;
 import static org.keycloak.protocol.oid4vc.model.ProofType.ATTESTATION;
 import static org.keycloak.protocol.oid4vc.model.ProofType.JWT;
@@ -678,6 +679,24 @@ public class OID4VCKeyAttestationTest extends OID4VCIssuerTestBase {
                 List.of(getECKey("credential-holder-key-1"), getECKey("credential-holder-key-2")));
     }
 
+    @Test
+    public void testMultipleJwtProofsWithSameAttestationBindEachKeyOnce() {
+        KeyWrapper attestationKey = getECKey("trusted-attestation-key");
+        String attestationJwks = JsonSerialization.valueAsString(toJwks(attestationKey));
+
+        runOnServer.run(session -> {
+            setupSessionContext(session);
+            configureTrustIdentityProvider(session.getContext().getRealm(),
+                    OID4VCI_ATTESTER_DEFAULT_TRUST_IDP_ALIAS,
+                    DefaultTrustIdentityProviderFactory.PROVIDER_ID,
+                    Map.of(DefaultTrustIdentityProviderConfig.TRUSTED_JWKS, attestationJwks));
+        });
+        testRealm.updateWithCleanup(realm -> realm.attribute(BATCH_CREDENTIAL_ISSUANCE_BATCH_SIZE, "10"));
+
+        List<KeyWrapper> proofKeys = List.of(getECKey("credential-holder-key-1"), getECKey("credential-holder-key-2"));
+        runCompleteSdJwtIssuance(JWT, attestationKey, null, proofKeys, proofKeys);
+    }
+
     @ParameterizedTest(name = "{0} proof")
     @ValueSource(strings = {JWT, ATTESTATION})
     public void testCompleteSdJwtIssuanceWithKidKeyAttestation(String proofType) {
@@ -875,6 +894,13 @@ public class OID4VCKeyAttestationTest extends OID4VCIssuerTestBase {
     private void runCompleteSdJwtIssuance(String proofType, KeyWrapper attestationKey,
                                           List<X509Certificate> attestationCertificateChain,
                                           List<KeyWrapper> proofKeys) {
+        runCompleteSdJwtIssuance(proofType, attestationKey, attestationCertificateChain, proofKeys,
+                List.of(proofKeys.get(0)));
+    }
+
+    private void runCompleteSdJwtIssuance(String proofType, KeyWrapper attestationKey,
+                                          List<X509Certificate> attestationCertificateChain,
+                                          List<KeyWrapper> proofKeys, List<KeyWrapper> proofSigners) {
         ClientResource clientResource = testRealm.admin().clients().get(pubClient.getId());
         String holder = "alice";
         String userId = testRealm.admin().users().search(holder, true).get(0).getId();
@@ -917,17 +943,17 @@ public class OID4VCKeyAttestationTest extends OID4VCIssuerTestBase {
                         return jwk;
                     })
                     .toList();
-            KeyWrapper proofKey = proofKeys.get(0);
-
             String cNonce = getCNonce();
             String attestationJwt = createCompleteFlowAttestationJwt(attestationKey,
                     attestationCertificateChain, proofJwks, cNonce);
             Proofs proofs;
             if (JWT.equals(proofType)) {
                 String credentialIssuer = wallet.getIssuerMetadata(ctx).getCredentialIssuer();
-                String jwtProof = generateJwtProofWithKeyAttestation(
-                        credentialIssuer, proofKey, attestationJwt, cNonce);
-                proofs = new Proofs().setJwt(List.of(jwtProof));
+                List<String> jwtProofs = proofSigners.stream()
+                        .map(proofKey -> generateJwtProofWithKeyAttestation(
+                                credentialIssuer, proofKey, attestationJwt, cNonce))
+                        .toList();
+                proofs = new Proofs().setJwt(jwtProofs);
             } else if (ATTESTATION.equals(proofType)) {
                 proofs = new Proofs().setAttestation(List.of(attestationJwt));
             } else {

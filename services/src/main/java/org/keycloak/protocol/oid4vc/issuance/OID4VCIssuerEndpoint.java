@@ -29,10 +29,12 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.ws.rs.BadRequestException;
@@ -128,6 +130,7 @@ import org.keycloak.services.cors.Cors;
 import org.keycloak.services.managers.AppAuthManager;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.util.DPoPUtil;
+import org.keycloak.util.JWKSUtils;
 import org.keycloak.util.JsonSerialization;
 import org.keycloak.util.Strings;
 import org.keycloak.utils.MediaType;
@@ -1033,10 +1036,12 @@ public class OID4VCIssuerEndpoint {
 
         // Prepare credential bodies and validate key binding proofs before consuming the nonce.
         List<VCIssuanceContext> vcIssuanceContexts = new ArrayList<>();
+        Set<String> boundKeyThumbprints = new HashSet<>();
 
         if (allProofs.isEmpty()) {
             // Single issuance without proof
-            vcIssuanceContexts.addAll(prepareCredentials(authResult, supportedCredential, tokenAuthDetail, credentialRequest, eventBuilder));
+            vcIssuanceContexts.addAll(prepareCredentials(authResult, supportedCredential, tokenAuthDetail,
+                    credentialRequest, eventBuilder, boundKeyThumbprints, verifiedProofCNonces));
         } else {
             // Issue credentials for each proof
             Proofs originalProofs = credentialRequest.getProofs();
@@ -1053,7 +1058,8 @@ public class OID4VCIssuerEndpoint {
                     Proofs proofForIteration = Proofs.create(proofType, currentProof);
                     // Creating credentials with keybinding to the current proof
                     credentialRequest.setProofs(proofForIteration);
-                    vcIssuanceContexts.addAll(prepareCredentials(authResult, supportedCredential, tokenAuthDetail, credentialRequest, eventBuilder));
+                    vcIssuanceContexts.addAll(prepareCredentials(authResult, supportedCredential, tokenAuthDetail,
+                            credentialRequest, eventBuilder, boundKeyThumbprints, verifiedProofCNonces));
                 }
             } finally {
                 credentialRequest.setProofs(originalProofs);
@@ -1714,13 +1720,15 @@ public class OID4VCIssuerEndpoint {
     }
 
     /**
-     * Prepare one unsigned credential per validated binding key and validate the proof before signing.
+     * Prepare one unsigned credential per validated binding key, skipping keys already bound in the request.
      */
     private List<VCIssuanceContext> prepareCredentials(AuthenticationManager.AuthResult authResult,
                                                        SupportedCredentialConfiguration credentialConfig,
                                                        OID4VCAuthorizationDetail authDetail,
                                                        CredentialRequest credentialRequestVO,
-                                                       EventBuilder eventBuilder
+                                                       EventBuilder eventBuilder,
+                                                       Set<String> boundKeyThumbprints,
+                                                       Map<String, JsonWebToken> verifiedProofCNonces
     ) {
 
         // Get the client scope model from the credential configuration
@@ -1735,16 +1743,42 @@ public class OID4VCIssuerEndpoint {
             return List.of(firstContext);
         }
 
-        List<VCIssuanceContext> contexts = new ArrayList<>(keys.size());
+        List<JWK> unboundKeys = getUnboundKeys(keys, boundKeyThumbprints);
+        if (unboundKeys.isEmpty()) {
+            verifiedProofCNonces.putAll(firstContext.getVerifiedCNonces());
+            return List.of();
+        }
+
+        List<VCIssuanceContext> contexts = new ArrayList<>(unboundKeys.size());
         contexts.add(firstContext);
-        bindKey(firstContext, keys.get(0), eventBuilder);
-        for (int i = 1; i < keys.size(); i++) {
+        bindKey(firstContext, unboundKeys.get(0), eventBuilder);
+        for (int i = 1; i < unboundKeys.size(); i++) {
             VCIssuanceContext context = getVCToSign(getProtocolMappers(credentialScopeModel), credentialConfig,
                     authResult, authDetail, credentialRequestVO, credentialScopeModel, eventBuilder);
-            bindKey(context, keys.get(i), eventBuilder);
+            bindKey(context, unboundKeys.get(i), eventBuilder);
             contexts.add(context);
         }
         return contexts;
+    }
+
+    private static List<JWK> getUnboundKeys(List<JWK> keys, Set<String> boundKeyThumbprints) {
+        List<JWK> unboundKeys = new ArrayList<>(keys.size());
+        for (JWK key : keys) {
+            String thumbprint = getKeyThumbprint(key);
+            if (thumbprint == null || boundKeyThumbprints.add(thumbprint)) {
+                unboundKeys.add(key);
+            }
+        }
+        return unboundKeys;
+    }
+
+    private static String getKeyThumbprint(JWK key) {
+        try {
+            return JWKSUtils.computeThumbprint(key);
+        } catch (RuntimeException e) {
+            LOGGER.debugf(e, "Could not compute thumbprint for JWK of type %s", key.getKeyType());
+            return null;
+        }
     }
 
     private List<OID4VCMapper> getProtocolMappers(CredentialScopeModel credentialScopeModel) {
