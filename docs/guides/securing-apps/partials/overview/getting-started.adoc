@@ -18,9 +18,6 @@ endif::[]
 ==== JavaScript (client-side)
 * <@links.securingapps id="javascript-adapter" />
 
-==== Node.js (server-side)
-* <@links.securingapps id="nodejs-adapter" />
-
 ifeval::[{project_community}==true]
 ==== C#
 * https://github.com/dylanplecki/KeycloakOwinAuthentication[OWIN]
