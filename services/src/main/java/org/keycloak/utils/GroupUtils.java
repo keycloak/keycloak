@@ -75,10 +75,11 @@ public class GroupUtils {
             String stopAtParentId) {
 
         Map<String, GroupRepresentation> groupIdToGroups = new HashMap<>();
+        Map<String, Boolean> canViewCache = new HashMap<>();
 
         groups.forEach(group -> {
             // Permission check using filter
-            if (!filter.shouldInclude(group)) {
+            if (!canViewCache.computeIfAbsent(group.getId(), id -> filter.shouldInclude(group))) {
                 return;
             }
 
@@ -93,7 +94,7 @@ public class GroupUtils {
             while (currGroup.getParentId() != null && !currGroup.getParentId().equals(stopAtParentId)) {
                 GroupModel parentModel = session.groups().getGroupById(realm, currGroup.getParentId());
 
-                boolean canViewParent = filter.shouldInclude(parentModel);
+                boolean canViewParent = canViewCache.computeIfAbsent(parentModel.getId(), id -> filter.shouldInclude(parentModel));
 
                 if (!canViewParent) {
                     if (!AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(realm)) {
