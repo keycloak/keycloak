@@ -23,6 +23,7 @@ export {
   type FormErrorTextProps,
 } from "./controls/FormErrorText";
 export { HelpItem } from "./controls/HelpItem";
+export { LoadingSpinner } from "./controls/LoadingSpinner";
 export { NumberControl } from "./controls/NumberControl";
 export { PasswordControl } from "./controls/PasswordControl";
 export { PasswordInput } from "./controls/PasswordInput";
@@ -93,7 +94,6 @@ export { PaginatingTableToolbar } from "./controls/table/PaginatingTableToolbar"
 export { TableToolbar } from "./controls/table/TableToolbar";
 export { ListEmptyState } from "./controls/table/ListEmptyState";
 export { KeycloakSpinner } from "./controls/KeycloakSpinner";
-export { LoadingSpinner } from "./controls/LoadingSpinner";
 export { useFetch } from "./utils/useFetch";
 export {
   useErrorBoundary,

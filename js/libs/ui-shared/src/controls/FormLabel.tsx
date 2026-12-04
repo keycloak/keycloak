@@ -27,7 +27,7 @@ export const FormLabel = ({
   <FormGroup
     label={label || name}
     fieldId={id || name}
-    labelIcon={
+    labelHelp={
       isValidElement(labelIcon) ? (
         labelIcon
       ) : labelIcon ? (

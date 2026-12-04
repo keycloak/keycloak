@@ -104,13 +104,7 @@ jobs:
       - run: pnpm --fail-if-no-match --filter ${{ env.WORKSPACE }} build
         working-directory: js
 
-      - run: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared-pf6 lint
-        working-directory: js
-
-      - run: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared-pf6 build
-        working-directory: js
-
-      - run: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared-pf6 test
+      - run: pnpm --fail-if-no-match --filter ${{ env.WORKSPACE }} test
         working-directory: js
 
   account-ui:
@@ -365,7 +359,6 @@ jobs:
       - build-keycloak
       - admin-client
       - ui-shared
-      - ui-shared-pf6
       - account-ui
       - account-ui-e2e
       - admin-ui

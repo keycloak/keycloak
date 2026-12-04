@@ -138,16 +138,6 @@ function DataTable<T>({
     [selectedRows, rows],
   );
 
-  const selectableRows = useMemo(
-    () =>
-      rows.filter(
-        (row) =>
-          "data" in row &&
-          (!("disableSelection" in row) || !row.disableSelection),
-      ),
-    [rows],
-  );
-
   useEffect(() => {
     if (canSelectAll) {
       const selectAllCheckbox = document.getElementsByName("check-all").item(0);
@@ -155,17 +145,11 @@ function DataTable<T>({
       if (selectAllCheckbox) {
         const checkbox = selectAllCheckbox as HTMLInputElement;
         checkbox.indeterminate =
-          rowsSelectedOnPage.length < selectableRows.length &&
+          rowsSelectedOnPage.length < rows.length &&
           rowsSelectedOnPage.length > 0;
       }
     }
-  }, [
-    selectedRows,
-    canSelectAll,
-    rows,
-    selectableRows.length,
-    rowsSelectedOnPage.length,
-  ]);
+  }, [selectedRows, canSelectAll, rows]);
 
   const updateSelectedRows = (selected: T[]) => {
     setSelectedRows(selected);
@@ -183,7 +167,7 @@ function DataTable<T>({
         );
         updateSelectedRows(
           isSelected
-            ? [...selectedRows, ...selectableRows.map((row) => row.data)]
+            ? [...selectedRows, ...rows.map((row) => row.data)]
             : selectedRows.filter(
                 (v) => !rowsSelectedOnPageIds.includes(get(v, "id")),
               ),
@@ -220,10 +204,7 @@ function DataTable<T>({
                       onSelect: (_, isSelected) => {
                         updateState(-1, isSelected);
                       },
-                      isSelected:
-                        rowsSelectedOnPage.length === selectableRows.length &&
-                        rowsSelectedOnPage.length > 0,
-                      isDisabled: selectableRows.length === 0,
+                      isSelected: rowsSelectedOnPage.length === rows.length,
                     }
                   : undefined
               }
@@ -355,11 +336,13 @@ export type DataListProps<T> = Omit<
   isPaginated?: boolean;
   ariaLabelKey: string;
   searchPlaceholderKey?: string;
+  searchBy?: keyof T;
   columns: Field<T>[];
   actions?: Action<T>[];
   actionResolver?: IActionsResolver;
   searchTypeComponent?: ReactNode;
   toolbarItem?: ReactNode;
+  compactToolbar?: boolean;
   subToolbar?: ReactNode;
   emptyState?: ReactNode;
   icon?: ComponentClass<SVGIconProps>;
@@ -382,7 +365,8 @@ export type DataListProps<T> = Omit<
  * @param {DataListProps} props - The properties.
  * @param {string} props.ariaLabelKey - The aria label key i18n key to lookup the label
  * @param {string} props.searchPlaceholderKey - The i18n key to lookup the placeholder for the search box
- * @param {boolean} props.isPaginated - if true, the loader will be called with first, max and search and a pager will be added in the header
+ * @param {boolean} props.isPaginated - if true, the loader handles pagination and search
+ * @param {boolean} props.compactToolbar - use a single top pager without a refresh button or divider
  * @param {(first?: number, max?: number, search?: string) => Promise<T[]>} props.loader - loader function that will fetch the data to display first, max and search are only applicable when isPaginated = true
  * @param {Field<T>} props.columns - definition of the columns
  * @param {Field<T>} props.detailColumns - definition of the columns expandable columns
@@ -394,6 +378,7 @@ export type DataListProps<T> = Omit<
 export function KeycloakDataTable<T>({
   ariaLabelKey,
   searchPlaceholderKey,
+  searchBy,
   isPaginated = false,
   onSelect,
   canSelectAll = false,
@@ -407,6 +392,7 @@ export function KeycloakDataTable<T>({
   actionResolver,
   searchTypeComponent,
   toolbarItem,
+  compactToolbar = false,
   subToolbar,
   emptyState,
   icon,
@@ -417,7 +403,7 @@ export function KeycloakDataTable<T>({
   const [selected, setSelected] = useState<T[]>([]);
   const [rows, setRows] = useState<(Row<T> | SubRow<T>)[]>();
   const [unPaginatedData, setUnPaginatedData] = useState<T[]>();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   const [defaultPageSize, setDefaultPageSize] = useStoredState(
     localStorage,
@@ -428,6 +414,7 @@ export function KeycloakDataTable<T>({
   const [max, setMax] = useState(defaultPageSize);
   const [first, setFirst] = useState(0);
   const [search, setSearch] = useState<string>("");
+  const [searchInput, setSearchInput] = useState("");
 
   const [key, setKey] = useState(0);
   const prevKey = useRef<number>();
@@ -439,6 +426,7 @@ export function KeycloakDataTable<T>({
   // offset is carried over and applied to the new results, which makes the table
   // come up empty even when there are matches on the first page.
   const onSearchChange = (value: string) => {
+    setSearchInput(value);
     if (value === search) {
       return;
     }
@@ -508,23 +496,26 @@ export function KeycloakDataTable<T>({
     return "";
   };
 
-  const filteredData = useMemo<(Row<T> | SubRow<T>)[] | undefined>(
-    () =>
-      search === "" || isPaginated
-        ? undefined
-        : convertToColumns(unPaginatedData || [])
-            .filter((row) =>
-              row.cells.some(
-                (cell) =>
-                  cell &&
-                  getNodeText(cell)
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-              ),
-            )
-            .slice(first, first + max + 1),
-    [search, first, max],
-  );
+  const filteredData = useMemo<(Row<T> | SubRow<T>)[] | undefined>(() => {
+    if (search === "" || isPaginated) {
+      return undefined;
+    }
+
+    const term = search.toLowerCase();
+    return convertToColumns(unPaginatedData || [])
+      .filter((row) => {
+        if (searchBy !== undefined) {
+          const value = row.data[searchBy];
+          return (
+            typeof value === "string" && value.toLowerCase().includes(term)
+          );
+        }
+        return row.cells.some(
+          (cell) => cell && getNodeText(cell).toLowerCase().includes(term),
+        );
+      })
+      .slice(first, first + max + 1);
+  }, [search, first, max, isPaginated, searchBy, unPaginatedData]);
 
   useFetch(
     async () => {
@@ -594,7 +585,6 @@ export function KeycloakDataTable<T>({
   // if we use detail columns there are twice the number of rows
   const maxRows = detailColumns ? max * 2 : max;
   const rowLength = detailColumns ? (data?.length || 0) / 2 : data?.length || 0;
-
   return (
     <>
       {(!noData || searching) && (
@@ -603,6 +593,7 @@ export function KeycloakDataTable<T>({
           count={rowLength}
           first={first}
           max={max}
+          compactToolbar={compactToolbar}
           onNextClick={setFirst}
           onPreviousClick={setFirst}
           onPerPageSelect={(first, max) => {
@@ -613,18 +604,29 @@ export function KeycloakDataTable<T>({
           inputGroupName={
             searchPlaceholderKey ? `${ariaLabelKey}input` : undefined
           }
+          inputGroupValue={searchInput}
+          inputGroupOnChange={setSearchInput}
           inputGroupOnEnter={onSearchChange}
           inputGroupPlaceholder={t(searchPlaceholderKey || "")}
           searchTypeComponent={searchTypeComponent}
           toolbarItem={
-            <>
-              {toolbarItem} <ToolbarItem variant="separator" />{" "}
-              <ToolbarItem>
-                <Button variant="link" onClick={refresh} data-testid="refresh">
-                  <SyncAltIcon /> {t("refresh")}
-                </Button>
-              </ToolbarItem>
-            </>
+            compactToolbar ? (
+              toolbarItem
+            ) : (
+              <>
+                {toolbarItem} <ToolbarItem variant="separator" />{" "}
+                <ToolbarItem>
+                  <Button
+                    icon={<SyncAltIcon />}
+                    variant="link"
+                    onClick={refresh}
+                    data-testid="refresh"
+                  >
+                    {t("refresh")}
+                  </Button>
+                </ToolbarItem>
+              </>
+            )
           }
           subToolbar={subToolbar}
         >

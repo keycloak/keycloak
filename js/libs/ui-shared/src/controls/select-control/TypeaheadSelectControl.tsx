@@ -1,7 +1,7 @@
 import {
+  Label,
+  LabelGroup,
   Button,
-  Chip,
-  ChipGroup,
   MenuToggle,
   MenuToggleStatus,
   Select,
@@ -11,9 +11,10 @@ import {
   TextInputGroupMain,
   TextInputGroupUtilities,
 } from "@patternfly/react-core";
+
 import { TimesIcon } from "@patternfly/react-icons";
 import { get } from "lodash-es";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useId, useRef, useState } from "react";
 import {
   Controller,
   ControllerRenderProps,
@@ -64,6 +65,7 @@ export const TypeaheadSelectControl = <
     SelectControlOption[]
   >([]);
   const textInputRef = useRef<HTMLInputElement>();
+  const listboxId = `${useId()}-listbox`;
   const required = getRuleValue(controller.rules?.required) === true;
   const isTypeaheadMulti = variant === SelectVariant.typeaheadMulti;
 
@@ -115,13 +117,19 @@ export const TypeaheadSelectControl = <
       case "Enter": {
         event.preventDefault();
 
-        if (!isTypeaheadMulti) {
-          setFilterValue(getValue(focusedItem));
-        } else {
-          setFilterValue("");
+        if (!focusedItem) {
+          break;
         }
 
-        updateValue(key(focusedItem), field);
+        const optionKey = key(focusedItem);
+
+        if (!isTypeaheadMulti) {
+          setFilterValue(getValue(focusedItem));
+          field.onChange(optionKey);
+        } else {
+          setFilterValue("");
+          updateValue(optionKey, field);
+        }
 
         setOpen(false);
         setFocusedItemIndex(0);
@@ -131,7 +139,6 @@ export const TypeaheadSelectControl = <
       case "Tab":
       case "Escape": {
         setOpen(false);
-        field.onChange(undefined);
         break;
       }
       case "Backspace": {
@@ -144,18 +151,22 @@ export const TypeaheadSelectControl = <
       case "ArrowDown": {
         event.preventDefault();
 
+        if (filteredOptions.length === 0) {
+          break;
+        }
+
         let indexToFocus = 0;
 
         if (event.key === "ArrowUp") {
-          if (focusedItemIndex === 0) {
-            indexToFocus = options.length - 1;
+          if (focusedItemIndex <= 0) {
+            indexToFocus = filteredOptions.length - 1;
           } else {
             indexToFocus = focusedItemIndex - 1;
           }
         }
 
         if (event.key === "ArrowDown") {
-          if (focusedItemIndex === options.length - 1) {
+          if (focusedItemIndex >= filteredOptions.length - 1) {
             indexToFocus = 0;
           } else {
             indexToFocus = focusedItemIndex + 1;
@@ -236,16 +247,17 @@ export const TypeaheadSelectControl = <
                     innerRef={textInputRef}
                     role="combobox"
                     isExpanded={open}
-                    aria-controls="select-typeahead-listbox"
+                    aria-controls={listboxId}
                   >
                     {variant === SelectVariant.typeaheadMulti &&
                       Array.isArray(field.value) && (
-                        <ChipGroup aria-label="Current selections">
+                        <LabelGroup aria-label="Current selections">
                           {field.value.map(
                             (selection: string, index: number) => (
-                              <Chip
+                              <Label
+                                variant="outline"
                                 key={index}
-                                onClick={(ev) => {
+                                onClose={(ev) => {
                                   ev.stopPropagation();
                                   field.onChange(
                                     field.value.filter(
@@ -260,15 +272,16 @@ export const TypeaheadSelectControl = <
                                       ...selectedOptionsState,
                                     ].find((o) => selection === o.key)?.value
                                   : getValue(selection)}
-                              </Chip>
+                              </Label>
                             ),
                           )}
-                        </ChipGroup>
+                        </LabelGroup>
                       )}
                   </TextInputGroupMain>
                   <TextInputGroupUtilities>
                     {(!!filterValue || field.value) && (
                       <Button
+                        icon={<TimesIcon aria-hidden />}
                         variant="plain"
                         onClick={() => {
                           setFilterValue("");
@@ -276,9 +289,7 @@ export const TypeaheadSelectControl = <
                           textInputRef.current?.focus();
                         }}
                         aria-label="Clear input value"
-                      >
-                        <TimesIcon aria-hidden />
-                      </Button>
+                      />
                     )}
                   </TextInputGroupUtilities>
                 </TextInputGroup>
@@ -297,13 +308,17 @@ export const TypeaheadSelectControl = <
             }}
             isOpen={open}
           >
-            <SelectList>
+            <SelectList id={listboxId}>
               {filteredOptions.map((option, index) => (
                 <SelectOption
                   key={key(option)}
                   value={key(option)}
                   isFocused={focusedItemIndex === index}
-                  isActive={field.value.includes(getValue(option))}
+                  isActive={
+                    Array.isArray(field.value)
+                      ? field.value.includes(key(option))
+                      : field.value === key(option)
+                  }
                   description={
                     !isString(option) && "description" in option
                       ? option.description

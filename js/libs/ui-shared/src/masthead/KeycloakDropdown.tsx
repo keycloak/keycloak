@@ -28,7 +28,7 @@ export const KeycloakDropdown = ({
     <Dropdown
       {...rest}
       popperProps={{
-        position: "end",
+        position: "right",
       }}
       onOpenChange={(isOpen) => setOpen(isOpen)}
       toggle={(ref) => (
