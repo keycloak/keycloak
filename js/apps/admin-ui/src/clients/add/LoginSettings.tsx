@@ -53,26 +53,28 @@ export const LoginSettings = ({
               addButtonLabel="addRedirectUri"
             />
           </FormGroup>
-          <FormGroup
-            label={t("validPostLogoutRedirectUri")}
-            fieldId="kc-postLogoutRedirect"
-            labelIcon={
-              <HelpItem
-                helpText={t("validPostLogoutRedirectURIsHelp")}
-                fieldLabelId="validPostLogoutRedirectUri"
+          {protocol !== "saml" && (
+            <FormGroup
+              label={t("validPostLogoutRedirectUri")}
+              fieldId="kc-postLogoutRedirect"
+              labelIcon={
+                <HelpItem
+                  helpText={t("validPostLogoutRedirectURIsHelp")}
+                  fieldLabelId="validPostLogoutRedirectUri"
+                />
+              }
+            >
+              <MultiLineInput
+                id="kc-postLogoutRedirect"
+                name={convertAttributeNameToForm(
+                  "attributes.post.logout.redirect.uris",
+                )}
+                aria-label={t("validPostLogoutRedirectUri")}
+                addButtonLabel="addPostLogoutRedirectUri"
+                stringify
               />
-            }
-          >
-            <MultiLineInput
-              id="kc-postLogoutRedirect"
-              name={convertAttributeNameToForm(
-                "attributes.post.logout.redirect.uris",
-              )}
-              aria-label={t("validPostLogoutRedirectUri")}
-              addButtonLabel="addPostLogoutRedirectUri"
-              stringify
-            />
-          </FormGroup>
+            </FormGroup>
+          )}
         </>
       )}
       {protocol === "saml" && (
