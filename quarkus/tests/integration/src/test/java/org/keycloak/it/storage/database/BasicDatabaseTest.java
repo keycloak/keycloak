@@ -64,6 +64,14 @@ public abstract class BasicDatabaseTest {
     }
 
     @Test
+    @Launch({ "start", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--http-enabled=true", "--hostname-strict=false",
+            "-Dquarkus.datasource.jdbc.transaction-isolation-level=serializable" })
+    protected void testFailsWithWrongIsolationLevel(CLIResult cliResult) {
+        cliResult.assertError("Keycloak requires READ COMMITTED");
+        cliResult.assertNoMessage("Listening on:");
+    }
+
+    @Test
     @Launch({ "start", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--http-enabled=true", "--hostname-strict=false", "--db-username=wrong" })
     protected void testWrongUsername(CLIResult cliResult) {
         cliResult.assertMessage("ERROR: Failed to obtain JDBC connection");
