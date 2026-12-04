@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import jakarta.persistence.EntityManager;
@@ -85,6 +86,8 @@ import static org.keycloak.organization.utils.Organizations.resolveByDomain;
 import static org.keycloak.utils.StreamsUtil.closing;
 
 public class JpaOrganizationProvider implements OrganizationProvider {
+
+    private static final String MANAGED_ORGANIZATIONS_ATTRIBUTE_PREFIX = "kc.organization.managed.";
 
     private final EntityManager em;
     private final GroupProvider groupProvider;
@@ -229,6 +232,7 @@ public class JpaOrganizationProvider implements OrganizationProvider {
             }
 
             membership.setMembershipType(membershipType);
+            clearManagedOrganizationIds(member);
             return true;
         } catch (NoResultException e) {
             return false;
@@ -263,6 +267,7 @@ public class JpaOrganizationProvider implements OrganizationProvider {
             }
 
             user.joinGroup(group, metadata);
+            clearManagedOrganizationIds(user);
             OrganizationModel.OrganizationMemberJoinEvent.fire(organization, user, session);
         } finally {
             if (current == null) {
@@ -276,6 +281,8 @@ public class JpaOrganizationProvider implements OrganizationProvider {
     private void throwIfManagedByAnotherOrg(OrganizationModel organization, UserModel user) {
         // serialize concurrent MANAGED membership checks for the same user
         em.find(UserEntity.class, user.getId(), LockModeType.PESSIMISTIC_WRITE);
+        // read the managed memberships again now that the lock is held
+        clearManagedOrganizationIds(user);
         boolean managedElsewhere = getByMember(user)
                 .filter(org -> !org.equals(organization))
                 .anyMatch(org -> isManagedMember(org, user));
@@ -933,27 +940,42 @@ public class JpaOrganizationProvider implements OrganizationProvider {
     public boolean isManagedMember(OrganizationModel organization, UserModel member) {
         throwExceptionIfObjectIsNull(organization, "organization");
 
-        if (member == null) {
+        if (member == null || !StorageId.isLocalStorage(member.getId())) {
             return false;
         }
 
-        UserEntity userEntity = em.find(UserEntity.class, member.getId());
-        if (userEntity == null) {
-            return false;
+        return getManagedOrganizationIds(member).contains(organization.getId());
+    }
+
+    /**
+     * Returns the ids of the organizations that manage the given {@code member}. Callers such as
+     * {@link Organizations#resolveOrganization(KeycloakSession)} check every organization of a user, so the ids are loaded
+     * with a single query and kept for the rest of the session. Methods that change memberships must call
+     * {@link #clearManagedOrganizationIds(UserModel)}.
+     */
+    @SuppressWarnings("unchecked")
+    private Set<String> getManagedOrganizationIds(UserModel member) {
+        String key = getManagedOrganizationIdsKey(member);
+        Set<String> ids = session.getAttribute(key, Set.class);
+
+        if (ids == null) {
+            ids = Set.copyOf(em.createNamedQuery("getOrganizationIdsByMemberAndMembershipType", String.class)
+                    .setParameter("realmId", getRealm().getId())
+                    .setParameter("userId", member.getId())
+                    .setParameter("membershipType", MembershipType.MANAGED.toString())
+                    .getResultList());
+            session.setAttribute(key, ids);
         }
 
-        GroupModel organizationGroup = getOrganizationGroup(organization);
-        try {
-            UserGroupMembershipEntity membership = em.createNamedQuery("userMemberOf", UserGroupMembershipEntity.class)
-                    .setParameter("user", userEntity)
-                    .setParameter("groupId", organizationGroup.getId())
-                    .getSingleResult();
-            em.detach(membership);
+        return ids;
+    }
 
-            return MembershipType.MANAGED.equals(membership.getMembershipType());
-        } catch (NoResultException e) {
-            return false;
-        }
+    private void clearManagedOrganizationIds(UserModel member) {
+        session.removeAttribute(getManagedOrganizationIdsKey(member));
+    }
+
+    private String getManagedOrganizationIdsKey(UserModel member) {
+        return MANAGED_ORGANIZATIONS_ATTRIBUTE_PREFIX + getRealm().getId() + "." + member.getId();
     }
 
     @Override
@@ -1044,6 +1066,7 @@ public class JpaOrganizationProvider implements OrganizationProvider {
             }
         }
 
+        clearManagedOrganizationIds(member);
         OrganizationModel.OrganizationMemberLeaveEvent.fire(organization, member, session);
 
         return true;
