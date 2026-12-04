@@ -37,6 +37,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.util.BasicAuthHelper;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * @author <a href="mailto:sthorger@redhat.com">Stian Thorgersen</a>
@@ -174,11 +175,24 @@ public class GitHubIdentityProvider extends AbstractOAuth2IdentityProvider imple
                     BrokeredIdentityContext user = extractIdentityFromProfile(null, profile);
 
                     if (user.getEmail() == null) {
-                        user.setEmail(searchEmail(accessToken));
+                        setResolvedEmail(user, searchEmail(accessToken));
                     }
                     return user;
 		} catch (Exception e) {
 			throw new IdentityBrokerException("Profile could not be retrieved from the github endpoint", e);
+		}
+	}
+
+	/**
+	 * Sets the e-mail address resolved from the user's e-mail list, for an account whose profile states none, both on
+	 * the brokered identity and in the profile stored for the mappers, so that a mapper reading the profile's
+	 * {@code email} field sees the same address as the brokered identity.
+	 */
+	void setResolvedEmail(BrokeredIdentityContext user, String email) {
+		user.setEmail(email);
+		Object profile = user.getContextData().get(AbstractJsonUserAttributeMapper.CONTEXT_JSON_NODE);
+		if (profile instanceof ObjectNode) {
+			((ObjectNode) profile).put("email", email);
 		}
 	}
 
