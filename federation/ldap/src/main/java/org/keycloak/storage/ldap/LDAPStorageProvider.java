@@ -409,7 +409,7 @@ public class LDAPStorageProvider implements UserStorageProvider,
         }
         return StreamsUtil.paginatedStream(
                 // search users but not force import returning null as they were returned before by the DB
-                result.map(ldapObject -> importUserFromLDAP(session, realm, ldapObject, ImportType.NOT_FORCED_RETURN_NULL))
+                result.map(ldapObject -> importUserForSearch(realm, ldapObject))
                         .filter(Objects::nonNull),
                 firstResult, maxResults);
     }
@@ -613,7 +613,7 @@ public class LDAPStorageProvider implements UserStorageProvider,
      *
      * This method serves for {@code search} param of {@link org.keycloak.services.resources.admin.UsersResource#getUsers}
      */
-    private Stream<LDAPObject> searchLDAP(RealmModel realm, String search, Integer firstResult, Integer maxResults) {
+    protected Stream<LDAPObject> searchLDAP(RealmModel realm, String search, Integer firstResult, Integer maxResults) {
 
         try (LDAPQuery ldapQuery = LDAPUtils.createQueryForUserSearch(this, realm)) {
             LDAPQueryConditionsBuilder conditionsBuilder = new LDAPQueryConditionsBuilder();
@@ -1134,8 +1134,41 @@ public class LDAPStorageProvider implements UserStorageProvider,
         }
     }
 
+    protected UserModel importUserForSearch(RealmModel realm, LDAPObject ldapObject) {
+        UserModel user = importUserFromLDAP(session, realm, ldapObject, ImportType.NOT_FORCED_RETURN_NULL);
+        return user != null ? user : findConcurrentlyImportedUser(realm, ldapObject);
+    }
+
+    protected UserModel getLocalUserByUsername(RealmModel realm, String username) {
+        return UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, username);
+    }
+
+    /**
+     * The search filters out the LDAP entries that already have a local user, so an entry that reaches the import
+     * had no local user with that username at that time. If the import still reports an existing user, another
+     * request imported the same LDAP user in between and the DB search could not have returned it. Return that
+     * user so the search does not drop it.
+     * <p>
+     * Known separate case, not handled here: if the LDAP entry was renamed while the local user still has the old
+     * username, the DB search does not match it, the lookup by the new username finds nothing and the user is still
+     * dropped from the result.
+     */
+    private UserModel findConcurrentlyImportedUser(RealmModel realm, LDAPObject ldapObject) {
+        if (!model.isImportEnabled()) {
+            return null;
+        }
+        String username = LDAPUtils.getUsername(ldapObject, ldapIdentityStore.getConfig());
+        UserModel local = getLocalUserByUsername(realm, username);
+        if (local == null || !ldapObject.getUuid().equals(local.getFirstAttribute(LDAPConstants.LDAP_ID))
+                || !model.getId().equals(local.getFederationLink())) {
+            return null;
+        }
+        logger.debugf("Returning LDAP user '%s' in the search result, it was imported by another request in the meantime", username);
+        return proxy(realm, local, ldapObject, false);
+    }
+
     private Predicate<LDAPObject> filterLocalUsers(RealmModel realm) {
-        return ldapObject -> UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, LDAPUtils.getUsername(ldapObject, LDAPStorageProvider.this.ldapIdentityStore.getConfig())) == null;
+        return ldapObject -> getLocalUserByUsername(realm, LDAPUtils.getUsername(ldapObject, LDAPStorageProvider.this.ldapIdentityStore.getConfig())) == null;
     }
 
     /**
