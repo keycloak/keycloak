@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
@@ -32,6 +33,7 @@ import jakarta.persistence.criteria.Predicate;
 import org.keycloak.Config;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.authorization.fgap.evaluation.GroupMemberDecision;
 import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.Outcome;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.policy.provider.PolicyProvider;
@@ -75,7 +77,7 @@ public final class PartialEvaluator {
                 return List.of();
             }
 
-            PartialEvaluationContext context = runEvaluation(session, adminUser, resourceType, null, storage, builder, queryBuilder, path);
+            PartialEvaluationContext context = runEvaluation(session, adminUser, resourceType, storage, builder, queryBuilder, path);
             return buildPredicates(context);
         });
     }
@@ -88,7 +90,7 @@ public final class PartialEvaluator {
         return runWithoutAuthorization(session, () -> !shouldSkipPartialEvaluation(session, adminUser, resourceType));
     }
 
-    private PartialEvaluationContext runEvaluation(KeycloakSession session, UserModel adminUser, ResourceType resourceType, ResourceType groupResourceType, PartialEvaluationStorageProvider storage, CriteriaBuilder builder, CriteriaQuery<?> queryBuilder, Path<?> path) {
+    private PartialEvaluationContext runEvaluation(KeycloakSession session, UserModel adminUser, ResourceType resourceType, PartialEvaluationStorageProvider storage, CriteriaBuilder builder, CriteriaQuery<?> queryBuilder, Path<?> path) {
         Map<String, Map<String, PartialEvaluationContext>> cache = session.getAttributeOrDefault(PARTIAL_EVALUATION_CONTEXT_CACHE, Map.of());
 
         if (cache.getOrDefault(adminUser.getId(), Map.of()).containsKey(resourceType.getType())) {
@@ -105,48 +107,20 @@ public final class PartialEvaluator {
         List<PartialEvaluationPolicyProvider> policyProviders = getPartialEvaluationPolicyProviders(session);
         AuthorizationProvider authorization = session.getProvider(AuthorizationProvider.class);
 
-        for (PartialEvaluationPolicyProvider policyProvider : policyProviders) {
-            policyProvider.getPermissions(session, resourceType, groupResourceType, adminUser).forEach(permission -> {
-                Set<String> ids = permission.getResourceNames();
-                Set<Policy> policies = permission.getAssociatedPolicies();
+        // A direct user restriction can suppress membership grants even if its policy names a different admin.
+        boolean usersType = AdminPermissionsSchema.USERS.equals(resourceType);
+        Stream<Policy> permissions = usersType
+                ? permissionsForScope(authorization, AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.VIEW)
+                : policyProviders.stream().flatMap(provider -> provider.getPermissions(session, resourceType, null, adminUser));
+        permissions.forEach(permission -> {
+            Set<String> ids = permission.getResourceNames();
 
-                for (Policy policy : policies) {
-                    PolicyProvider runtimeProvider = authorization.getProvider(policy.getType());
-
-                    if (runtimeProvider != null && !runtimeProvider.isValid(policy, authorization)) {
-                        deniedResources.addAll(ids);
-                        continue;
-                    }
-
-                    PartialEvaluationPolicyProvider provider = getPartialEvaluationPolicyProvider(policy, policyProviders);
-
-                    if (provider == null) {
-                        continue;
-                    }
-
-                    Outcome granted = provider.evaluateOutcome(session, policy, adminUser);
-
-                    if (Outcome.SKIP.equals(granted)) {
-                        continue;
-                    }
-
-                    if (Outcome.INVALID.equals(granted) || Outcome.FORCE_DENY.equals(granted)) {
-                        deniedResources.addAll(ids);
-                        continue;
-                    }
-
-                    if (Logic.NEGATIVE.equals(policy.getLogic())) {
-                        granted = granted == Outcome.GRANT ? Outcome.DENY : Outcome.GRANT;
-                    }
-
-                    if (Outcome.GRANT.equals(granted)) {
-                        allowedResources.addAll(ids);
-                    } else {
-                        deniedResources.addAll(ids);
-                    }
-                }
-            });
-        }
+            if (usersType) {
+                evaluateUsersPermission(session, authorization, adminUser, permission, policyProviders, resourceType, ids, allowedResources, deniedResources);
+            } else {
+                evaluatePermission(session, authorization, adminUser, permission, policyProviders, ids, allowedResources, deniedResources);
+            }
+        });
 
         allowedResources.removeAll(deniedResources);
 
@@ -163,6 +137,140 @@ public final class PartialEvaluator {
         }
 
         return cache.get(adminUser.getId()).get(resourceType.getType());
+    }
+
+    /**
+     * Evaluate a non-Users permission with the original per-policy model: each policy result
+     * updates the shared allowed/denied sets independently. This is correct because
+     * {@code getPermissions} pre-filters to permissions that reference the current admin.
+     */
+    private void evaluatePermission(KeycloakSession session, AuthorizationProvider authorization, UserModel adminUser,
+            Policy permission, List<PartialEvaluationPolicyProvider> policyProviders,
+            Set<String> ids, Set<String> allowedResources, Set<String> deniedResources) {
+        for (Policy policy : permission.getAssociatedPolicies()) {
+            PolicyProvider runtimeProvider = authorization.getProvider(policy.getType());
+
+            if (runtimeProvider != null && !runtimeProvider.isValid(policy, authorization)) {
+                deniedResources.addAll(ids);
+                continue;
+            }
+
+            PartialEvaluationPolicyProvider provider = getPartialEvaluationPolicyProvider(policy, policyProviders);
+
+            if (provider == null) {
+                continue;
+            }
+
+            Outcome granted = provider.evaluateOutcome(session, policy, adminUser);
+
+            if (Outcome.SKIP.equals(granted)) {
+                continue;
+            }
+
+            if (Outcome.INVALID.equals(granted) || Outcome.FORCE_DENY.equals(granted)) {
+                deniedResources.addAll(ids);
+                continue;
+            }
+
+            if (Logic.NEGATIVE.equals(policy.getLogic())) {
+                granted = granted == Outcome.GRANT ? Outcome.DENY : Outcome.GRANT;
+            }
+
+            if (Outcome.GRANT.equals(granted)) {
+                allowedResources.addAll(ids);
+            } else {
+                deniedResources.addAll(ids);
+            }
+        }
+    }
+
+    /**
+     * Evaluate a Users permission with per-permission aggregation. Because the Users path scans
+     * ALL permissions (not just the current admin's), each permission is evaluated as a whole
+     * before updating the shared sets. This correctly handles UNANIMOUS multi-policy permissions
+     * and avoids treating another admin's type-level permission as a denial.
+     */
+    private void evaluateUsersPermission(KeycloakSession session, AuthorizationProvider authorization, UserModel adminUser,
+            Policy permission, List<PartialEvaluationPolicyProvider> policyProviders, ResourceType resourceType,
+            Set<String> ids, Set<String> allowedResources, Set<String> deniedResources) {
+        boolean anyGrant = false;
+        boolean explicitDeny = false;
+        // A policy was evaluated and did not grant (positive policy returned DENY).
+        boolean anyEvaluatedNonGrant = false;
+        // A policy could not be evaluated (unsupported type, SKIP).
+        boolean anyUnevaluatable = false;
+
+        for (Policy policy : permission.getAssociatedPolicies()) {
+            PolicyProvider runtimeProvider = authorization.getProvider(policy.getType());
+
+            if (runtimeProvider != null && !runtimeProvider.isValid(policy, authorization)) {
+                explicitDeny = true;
+                continue;
+            }
+
+            PartialEvaluationPolicyProvider provider = getPartialEvaluationPolicyProvider(policy, policyProviders);
+
+            if (provider == null) {
+                // Unsupported policy type (Time, Client, JS, Regex).
+                if (Logic.NEGATIVE.equals(policy.getLogic())) {
+                    explicitDeny = true;
+                } else {
+                    anyUnevaluatable = true;
+                }
+                continue;
+            }
+
+            Outcome granted = provider.evaluateOutcome(session, policy, adminUser);
+
+            if (Outcome.SKIP.equals(granted)) {
+                anyUnevaluatable = true;
+                continue;
+            }
+
+            if (Outcome.INVALID.equals(granted) || Outcome.FORCE_DENY.equals(granted)) {
+                explicitDeny = true;
+                continue;
+            }
+
+            if (Logic.NEGATIVE.equals(policy.getLogic())) {
+                granted = granted == Outcome.GRANT ? Outcome.DENY : Outcome.GRANT;
+            }
+
+            if (Outcome.GRANT.equals(granted)) {
+                anyGrant = true;
+            } else if (Logic.NEGATIVE.equals(policy.getLogic()) || Outcome.EXPLICIT_DENY.equals(granted)) {
+                explicitDeny = true;
+            } else {
+                anyEvaluatedNonGrant = true;
+            }
+        }
+
+        if (permission.getAssociatedPolicies().isEmpty()) {
+            return;
+        }
+
+        if (explicitDeny) {
+            // Explicit denial (negative-logic policy matched, invalid config, or aggregate with
+            // a negative child) always restricts regardless of other policies.
+            deniedResources.addAll(ids);
+        } else if (anyGrant && !anyEvaluatedNonGrant && !anyUnevaluatable) {
+            // All policies granted — UNANIMOUS satisfied.
+            allowedResources.addAll(ids);
+        } else if (anyGrant && anyEvaluatedNonGrant) {
+            // At least one policy granted but another evaluated policy did not — UNANIMOUS
+            // failed. The permission references this admin but does not grant access.
+            deniedResources.addAll(ids);
+        } else if (!anyGrant && anyEvaluatedNonGrant && !anyUnevaluatable) {
+            // All policies were evaluatable but none matched — another admin's permission.
+            // For resource-specific permissions this restricts; for type-level it's no opinion.
+            if (!ids.contains(resourceType.getType())) {
+                deniedResources.addAll(ids);
+            }
+        }
+        // else: some policies could not be evaluated (unsupported/SKIP) and no evaluated
+        // policy produced a grant or explicit denial — no opinion. This covers:
+        // - unevaluatable-only permissions (bare Time policy)
+        // - permissions where unevaluatable policies prevent determining the outcome
     }
 
     public List<Predicate> buildPredicates(PartialEvaluationContext context) {
@@ -223,22 +331,64 @@ public final class PartialEvaluator {
 
     private PartialEvaluationContext createEvaluationContext(KeycloakSession session, ResourceType resourceType, Set<String> allowedResources, Set<String> deniedResources, PartialEvaluationStorageProvider storage, CriteriaBuilder builder, CriteriaQuery<?> queryBuilder, Path<?> path, UserModel adminUser) {
         PartialEvaluationContext context = new PartialEvaluationContext(session, resourceType, allowedResources, deniedResources, storage, builder, queryBuilder, path);
-        String groupType = resourceType.getGroupType();
-
-        if (groupType != null) {
-            // if the resource type has support for groups, evaluate permissions for the group
-            ResourceType groupResourceType = AdminPermissionsSchema.SCHEMA.getResourceTypes().get(groupType);
-
-            if (groupResourceType == null) {
-                return context;
-            }
-
-            PartialEvaluationContext evaluateGroups = runEvaluation(session, adminUser, groupResourceType, groupResourceType, storage, builder, queryBuilder, path);
-            context.setAllowedGroups(evaluateGroups.getAllowedResources());
-            context.setDeniedGroups(evaluateGroups.getDeniedResources());
+        if (AdminPermissionsSchema.USERS.equals(resourceType)) {
+            evaluateMemberPermissions(session, adminUser, context);
         }
-
         return context;
+    }
+
+    private void evaluateMemberPermissions(KeycloakSession session, UserModel admin, PartialEvaluationContext context) {
+        AuthorizationProvider authorization = session.getProvider(AuthorizationProvider.class);
+        Map<String, GroupMemberDecision> groups = new HashMap<>();
+        Map<String, GroupMemberDecision> policyDecisions = new HashMap<>();
+        permissionsForScope(authorization, AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, AdminPermissionsSchema.VIEW_MEMBERS).forEach(permission -> {
+            GroupMemberDecision decision = GroupMemberDecision.GRANT;
+            // AND is correct because admin permissions only support the UNANIMOUS decision strategy
+            for (Policy policy : permission.getAssociatedPolicies()) {
+                decision = decision.and(policyDecisions.computeIfAbsent(policy.getId(),
+                        id -> evaluateMemberPolicy(session, authorization, admin, policy)));
+            }
+            if (permission.getAssociatedPolicies().isEmpty()) {
+                decision = GroupMemberDecision.NO_GRANT;
+            }
+            for (String group : permission.getResourceNames()) {
+                groups.merge(group, decision, GroupMemberDecision::and);
+            }
+        });
+        context.setMemberDecisions(groups);
+    }
+
+    private Stream<Policy> permissionsForScope(AuthorizationProvider authorization, String resourceType, String scopeName) {
+        var stores = authorization.getStoreFactory();
+        var server = stores.getResourceServerStore().findByClient(authorization.getRealm().getAdminPermissionsClient());
+        var scope = stores.getScopeStore().findByName(server, scopeName);
+        if (scope == null) {
+            return Stream.empty();
+        }
+        return stores.getPolicyStore().findByScopes(server, List.of(scope)).stream()
+                .filter(permission -> resourceType.equals(permission.getResourceType()));
+    }
+
+    private GroupMemberDecision evaluateMemberPolicy(KeycloakSession session, AuthorizationProvider authorization, UserModel admin, Policy policy) {
+        PolicyProvider provider = authorization.getProvider(policy.getType());
+        if (provider == null || !provider.isValid(policy, authorization)) {
+            return GroupMemberDecision.INDETERMINATE;
+        }
+        if (!(provider instanceof PartialEvaluationPolicyProvider partial)) {
+            // Unsupported policy type (Time, Client, JS, Regex).
+            // A positive policy at worst does not grant; a negative one might deny.
+            return policy.getLogic() == Logic.NEGATIVE
+                    ? GroupMemberDecision.INDETERMINATE
+                    : GroupMemberDecision.NO_GRANT;
+        }
+        Outcome outcome = partial.evaluateMemberOutcome(session, policy, admin);
+        boolean negative = policy.getLogic() == Logic.NEGATIVE;
+        return switch (outcome) {
+            case GRANT -> negative ? GroupMemberDecision.EXPLICIT_DENY : GroupMemberDecision.GRANT;
+            case DENY -> negative ? GroupMemberDecision.GRANT : GroupMemberDecision.NO_GRANT;
+            case EXPLICIT_DENY -> negative ? GroupMemberDecision.GRANT : GroupMemberDecision.EXPLICIT_DENY;
+            case INVALID, SKIP, FORCE_DENY -> GroupMemberDecision.INDETERMINATE;
+        };
     }
 
     private List<Predicate> getStorageFilters(PartialEvaluationContext context) {
