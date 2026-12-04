@@ -5,5 +5,6 @@
 <#macro gettingstarted id anchor="" title="">link:{links_getting-started_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_getting-started_${id}_name}</#if>]</#macro>
 <#macro observability id anchor="" title="">link:{links_observability_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_observability_${id}_name}</#if>]</#macro>
 <#macro uicustomization id anchor="" title="">link:{links_ui-customization_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_ui-customization_${id}_name}</#if>]</#macro>
+<#macro migration id anchor="" title="">link:{links_migration_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_migration_${id}_name}</#if>]</#macro>
 <#macro adminapi id anchor="" title="">link:{links_admin-api_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_admin-api_${id}_name}</#if>]</#macro>
 <#macro authorizationservices id anchor="" title="">link:{links_authorization-services_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_authorization-services_${id}_name}</#if>]</#macro>
