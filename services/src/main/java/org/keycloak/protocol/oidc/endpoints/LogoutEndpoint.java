@@ -78,6 +78,7 @@ import org.keycloak.services.ErrorPage;
 import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.LogoutRequestContext;
+import org.keycloak.services.clientpolicy.context.PostLogoutRedirectUriContext;
 import org.keycloak.services.cors.Cors;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.AuthenticationSessionManager;
@@ -240,6 +241,20 @@ public class LogoutEndpoint {
                 event.event(EventType.LOGOUT);
                 event.detail(Details.REDIRECT_URI, postLogoutRedirectUri);
                 event.error(Errors.INVALID_REDIRECT_URI);
+                return ErrorPage.error(session, null, Response.Status.BAD_REQUEST, Messages.INVALID_REDIRECT_URI);
+            }
+
+            // The URI is a registered post-logout redirect URI; also enforce any client policy on it,
+            // so logout requests are subject to the same restrictions as CRUD and authorization redirects.
+            try {
+                session.clientPolicy().triggerOnEvent(new PostLogoutRedirectUriContext(client, validatedRedirectUri));
+            } catch (ClientPolicyException cpe) {
+                event.event(EventType.LOGOUT);
+                event.detail(Details.REDIRECT_URI, postLogoutRedirectUri);
+                event.detail(Details.REASON, Details.CLIENT_POLICY_ERROR);
+                event.detail(Details.CLIENT_POLICY_ERROR, cpe.getError());
+                event.detail(Details.CLIENT_POLICY_ERROR_DETAIL, cpe.getErrorDetail());
+                event.error(cpe.getError());
                 return ErrorPage.error(session, null, Response.Status.BAD_REQUEST, Messages.INVALID_REDIRECT_URI);
             }
         }

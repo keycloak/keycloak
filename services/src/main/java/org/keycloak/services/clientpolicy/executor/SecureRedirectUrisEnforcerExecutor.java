@@ -43,6 +43,7 @@ import org.keycloak.services.clientpolicy.ClientPolicyContext;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.AuthorizationRequestParametersContext;
 import org.keycloak.services.clientpolicy.context.ClientCRUDContext;
+import org.keycloak.services.clientpolicy.context.PostLogoutRedirectUriContext;
 import org.keycloak.services.clientpolicy.executor.SecureRedirectUrisEnforcerExecutorFactory.UriType;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -193,6 +194,9 @@ public class SecureRedirectUrisEnforcerExecutor implements ClientPolicyExecutorP
             case AUTHORIZATION_REQUEST:
                 validateAuthorizationRedirectUri((AuthorizationRequestParametersContext) context);
                 return;
+            case POST_LOGOUT_REDIRECT_URI:
+                validatePostLogoutRedirectUri((PostLogoutRedirectUriContext) context);
+                return;
             default:
         }
     }
@@ -203,6 +207,38 @@ public class SecureRedirectUrisEnforcerExecutor implements ClientPolicyExecutorP
         }
         // Disabled flows can still redirect OAuth errors to the callback.
         verifyRedirectUri(context.getRedirectUri(), true);
+    }
+
+    private void validatePostLogoutRedirectUri(PostLogoutRedirectUriContext context) throws ClientPolicyException {
+        if (context.getClient() == null) {
+            throw invalidRedirectUri("Invalid parameter: clientId");
+        }
+        verifyPostLogoutRedirectUri(context.getPostLogoutRedirectUri());
+    }
+
+    // The URI has already been matched against the client's registered post-logout redirect URIs, so it may
+    // be a registered value (OAuth 2.1 registers a loopback redirect URI without a port) or the runtime
+    // callback the client used (a loopback client substitutes a dynamic port at request time). The only
+    // restriction that differs between those two forms is the OAuth 2.1 loopback port rule, which requires a
+    // port for a request parameter and forbids one for a registered URI, so select the request-parameter
+    // form of the rule when the URI carries an explicit port and the registered form otherwise. Every other
+    // restriction (http scheme, wildcards, fragments, permitted domains, open-redirect override) is enforced
+    // identically to a registered redirect URI.
+    void verifyPostLogoutRedirectUri(String redirectUri) throws ClientPolicyException {
+        // open redirect allows any value for redirect uri
+        if (configuration.isAllowOpenRedirect()) {
+            return;
+        }
+        verifyRedirectUri(redirectUri, hasExplicitPort(redirectUri));
+    }
+
+    private static boolean hasExplicitPort(String redirectUri) {
+        try {
+            return new URI(redirectUri).getPort() > -1;
+        } catch (URISyntaxException e) {
+            // Let verifyRedirectUri surface the syntax error with the proper error detail.
+            return false;
+        }
     }
 
     private void verifyRedirectUris(ClientCRUDContext context) throws ClientPolicyException {
