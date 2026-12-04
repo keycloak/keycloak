@@ -169,10 +169,7 @@ export async function dragExecutionAboveExecution(
     .filter({ hasText: targetExecution })
     .first();
   const getDragHandle = (row: Locator) =>
-    row
-      .locator("[data-testid^='drag-handle-']")
-      .getByRole("button", { name: /draggable row/i })
-      .first();
+    row.getByRole("button", { name: /draggable row/i });
   const sourceHandle = getDragHandle(sourceRow);
   const targetHandle = getDragHandle(targetRow);
 

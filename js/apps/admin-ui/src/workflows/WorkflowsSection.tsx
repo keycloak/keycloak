@@ -63,14 +63,19 @@ export default function WorkflowsSection() {
   const [togglingWorkflowId, setTogglingWorkflowId] = useState<string>();
 
   const loader = async () => {
-    const workflows = await adminClient.workflows.find();
-    return workflows.sort(
-      (a: WorkflowRepresentation, b: WorkflowRepresentation) => {
-        const nameA = a.name ?? "";
-        const nameB = b.name ?? "";
-        return nameA.localeCompare(nameB);
-      },
-    );
+    try {
+      const workflows = await adminClient.workflows.find();
+      return workflows.sort(
+        (a: WorkflowRepresentation, b: WorkflowRepresentation) => {
+          const nameA = a.name ?? "";
+          const nameB = b.name ?? "";
+          return nameA.localeCompare(nameB);
+        },
+      );
+    } finally {
+      // Keep switches disabled until the post-toggle reload finishes.
+      setTogglingWorkflowId(undefined);
+    }
   };
 
   const toggleEnabled = async (workflow: WorkflowRepresentation) => {
@@ -90,7 +95,6 @@ export default function WorkflowsSection() {
       setRefreshSignal((signal) => signal + 1);
     } catch (error) {
       addError("workflowUpdateError", error);
-    } finally {
       setTogglingWorkflowId(undefined);
     }
   };
