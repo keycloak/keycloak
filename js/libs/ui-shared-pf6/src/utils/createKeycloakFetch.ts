@@ -9,6 +9,32 @@ type FetchArgs = {
   init: RequestInit;
 };
 
+/** Fetch uppercases these methods before sending; DPoP proofs must match. */
+const STANDARD_METHODS = new Set([
+  "DELETE",
+  "GET",
+  "HEAD",
+  "OPTIONS",
+  "POST",
+  "PUT",
+]);
+
+function normalizeMethod(method: string): string {
+  const upper = method.toUpperCase();
+  return STANDARD_METHODS.has(upper) ? upper : method;
+}
+
+function resolveSignal(
+  init: RequestInit | undefined,
+  request?: Request,
+): AbortSignal | null | undefined {
+  // Distinguish explicit `signal: null` (clear) from omitted signal (inherit).
+  if (init && "signal" in init) {
+    return init.signal;
+  }
+  return request?.signal;
+}
+
 /**
  * keycloak-js 26.2.5 builds DPoP proofs from `String(input)` and `init.method`,
  * so a `Request` becomes `"[object Request]"` / GET. Flatten Request inputs first.
@@ -18,14 +44,19 @@ function normalizeFetchArgs(
   init?: RequestInit,
 ): FetchArgs {
   if (!(input instanceof Request)) {
-    return { url: input, init: { ...init } };
+    const method =
+      init?.method !== undefined ? normalizeMethod(init.method) : init?.method;
+    return {
+      url: input,
+      init: method !== undefined ? { ...init, method } : { ...init },
+    };
   }
 
-  const method = init?.method ?? input.method;
+  const method = normalizeMethod(init?.method ?? input.method);
   const headers = new Headers(init?.headers ?? input.headers);
-  const body =
-    init?.body ??
-    (method === "GET" || method === "HEAD" ? undefined : input.body);
+  // Preserve an inherited body even when the method is overridden to GET/HEAD so
+  // the underlying fetch keeps native TypeError validation for that combination.
+  const body = init?.body !== undefined ? init.body : input.body;
 
   return {
     url: input.url,
@@ -41,7 +72,7 @@ function normalizeFetchArgs(
       redirect: init?.redirect ?? input.redirect,
       integrity: init?.integrity ?? input.integrity,
       keepalive: init?.keepalive ?? input.keepalive,
-      signal: init?.signal ?? input.signal,
+      signal: resolveSignal(init, input),
       // Required when forwarding a Request body stream through fetch().
       ...(body instanceof ReadableStream ? { duplex: "half" as const } : {}),
     },
@@ -72,6 +103,51 @@ function withResyncedBearer(
   return { ...init, headers };
 }
 
+async function readStreamToArrayBuffer(
+  stream: ReadableStream<Uint8Array>,
+  signal?: AbortSignal | null,
+): Promise<ArrayBuffer> {
+  if (signal?.aborted) {
+    await stream.cancel(signal.reason);
+    throw new DOMException("The operation was aborted.", "AbortError");
+  }
+
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  const onAbort = () => {
+    void reader.cancel(signal?.reason);
+  };
+  signal?.addEventListener("abort", onAbort);
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } catch (error) {
+    if (signal?.aborted) {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
+
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return merged.buffer;
+}
+
 /**
  * Request bodies from `Request` inputs are one-shot streams. Buffer them so a
  * 401 retry can send the same payload instead of throwing TypeError.
@@ -81,7 +157,7 @@ async function withReplayableBody(init: RequestInit): Promise<RequestInit> {
     return init;
   }
 
-  const body = await new Response(init.body).arrayBuffer();
+  const body = await readStreamToArrayBuffer(init.body, init.signal);
   // ArrayBuffer bodies do not need the stream-only `duplex` option.
   const rest = { ...init } as RequestInit & { duplex?: string };
   delete rest.duplex;
@@ -111,12 +187,10 @@ export function createKeycloakFetch(keycloak: Keycloak): DpopAwareFetch {
     }
 
     // Retry once so a proof/Authorization mismatch from a concurrent refresh can recover.
+    // Only Bearer console tokens are rewritten — leave explicit DPoP/other schemes alone.
     const retryHeaders = new Headers(replayableInit.headers);
     const authorization = retryHeaders.get("Authorization");
-    if (
-      authorization?.startsWith("Bearer ") ||
-      authorization?.startsWith("DPoP ")
-    ) {
+    if (authorization?.startsWith("Bearer ")) {
       retryHeaders.set("Authorization", `Bearer ${keycloak.token}`);
     }
 
