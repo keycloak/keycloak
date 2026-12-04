@@ -167,11 +167,15 @@ public class UserSessionUtil {
 
 
     public static UserSessionModel createTransientUserSession(KeycloakSession session, UserSessionModel userSession) {
+        return createTransientUserSession(session, userSession, userSession.getId());
+    }
+
+    public static UserSessionModel createTransientUserSession(KeycloakSession session, UserSessionModel userSession, String transientSessionId) {
         if (userSession.getPersistenceState() == UserSessionModel.SessionPersistenceState.TRANSIENT) {
             throw new IllegalArgumentException("Not expected to invoke this method with the transient session");
         }
 
-        UserSessionModel transientSession = new UserSessionManager(session).createUserSession(userSession.getId(), userSession.getRealm(),
+        UserSessionModel transientSession = new UserSessionManager(session).createUserSession(transientSessionId, userSession.getRealm(),
                 userSession.getUser(), userSession.getLoginUsername(), userSession.getIpAddress(), userSession.getAuthMethod(), userSession.isRememberMe(),
                 userSession.getBrokerSessionId(), userSession.getBrokerUserId(), UserSessionModel.SessionPersistenceState.TRANSIENT);
         userSession.getNotes().entrySet().forEach(e -> transientSession.setNote(e.getKey(), e.getValue()));
