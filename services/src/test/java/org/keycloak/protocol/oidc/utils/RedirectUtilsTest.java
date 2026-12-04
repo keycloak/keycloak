@@ -477,8 +477,11 @@ public class RedirectUtilsTest {
 
     @Test
     public void testVerifyRedirectUriWithPollutedParameters() {
+        // Use callback* (not callback/*): matchesRedirects truncates at the first '?', so
+        // URIs like callback#?code=… become callback# and would fail allowlist matching
+        // before the forbidden-parameter check without a prefix wildcard.
         Set<String> set = Stream.of(
-                "https://example.com/callback/*"
+                "https://example.com/callback*"
         ).collect(Collectors.toSet());
 
         Assert.assertNull("Should reject URL-encoded 'code' parameter", RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback?c%6Fde=attack", set, false));
