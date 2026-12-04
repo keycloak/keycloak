@@ -46,15 +46,17 @@ export async function clearAllFilters(page: Page) {
 }
 
 export async function clickTableRowItem(page: Page, itemName: string) {
+  // Wait for overlay/spinner to clear so we do not click through an inert table body.
+  await waitForTableIdle(page);
   const tableBody = page.locator("table tbody");
   // Use first() because some pages have multiple <tbody> elements (e.g. drag-and-drop rows).
   await tableBody
     .first()
     .waitFor({ state: "visible", timeout: TABLE_LOAD_TIMEOUT_MS });
-  const rowLink = getTableRowLink(tableBody, itemName);
+  const rowLink = getTableRowLink(tableBody, itemName).first();
 
-  await expect(rowLink.first()).toBeVisible({ timeout: TABLE_LOAD_TIMEOUT_MS });
-  await rowLink.first().click();
+  await expect(rowLink).toBeVisible({ timeout: TABLE_LOAD_TIMEOUT_MS });
+  await rowLink.click();
 }
 
 export function getRowByCellText(page: Page, cellText: string): Locator {
@@ -126,6 +128,21 @@ async function resolveTableToolbar(page: Page): Promise<Locator> {
   return toolbars.first();
 }
 
+async function clickToolbarMenuItem(page: Page, itemName: string) {
+  const exactMenuItem = page.getByRole("menuitem", {
+    name: itemName,
+    exact: true,
+  });
+  await expect(
+    exactMenuItem.or(page.getByRole("menuitem", { name: itemName })).first(),
+  ).toBeVisible({ timeout: TABLE_LOAD_TIMEOUT_MS });
+  if ((await exactMenuItem.count()) > 0) {
+    await exactMenuItem.first().click();
+    return;
+  }
+  await page.getByRole("menuitem", { name: itemName }).first().click();
+}
+
 export async function clickTableToolbarItem(
   page: Page,
   itemName: string,
@@ -137,15 +154,7 @@ export async function clickTableToolbarItem(
 
   if (kebab) {
     await toolbar.getByTestId("kebab").click();
-    const exactMenuItem = page.getByRole("menuitem", {
-      name: itemName,
-      exact: true,
-    });
-    if ((await exactMenuItem.count()) > 0) {
-      await exactMenuItem.first().click();
-      return;
-    }
-    await page.getByRole("menuitem", { name: itemName }).first().click();
+    await clickToolbarMenuItem(page, itemName);
     return;
   }
 
@@ -153,22 +162,20 @@ export async function clickTableToolbarItem(
     .getByRole("button", { name: itemName, exact: true })
     .or(toolbar.getByRole("link", { name: itemName, exact: true }))
     .first();
+  const overflowKebab = toolbar.getByTestId("kebab");
+
+  // Wait for either the action or overflow kebab — an immediate isVisible() check races layout.
+  await expect(exactToolbarItem.or(overflowKebab)).toBeVisible({
+    timeout: TABLE_LOAD_TIMEOUT_MS,
+  });
 
   if (await exactToolbarItem.isVisible()) {
     await exactToolbarItem.click();
     return;
   }
 
-  await toolbar.getByTestId("kebab").click();
-  const exactMenuItem = page.getByRole("menuitem", {
-    name: itemName,
-    exact: true,
-  });
-  if ((await exactMenuItem.count()) > 0) {
-    await exactMenuItem.first().click();
-    return;
-  }
-  await page.getByRole("menuitem", { name: itemName }).first().click();
+  await overflowKebab.click();
+  await clickToolbarMenuItem(page, itemName);
 }
 
 export async function getTableData(page: Page, name: string) {
