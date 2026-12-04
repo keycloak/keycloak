@@ -109,6 +109,26 @@ public class TruststoreBuilderTest {
     }
 
     @Test
+    public void testMergedTrustStoreWithMlDsaRootCertificates() throws Exception {
+        URL url = TruststoreBuilderTest.class.getResource("/truststores-ml-dsa/roots.pem");
+
+        KeyStore merged = TruststoreBuilder.createMergedTruststore(new String[] { url.getPath() }, false);
+
+        assertEquals(3, merged.size());
+    }
+
+    @Test
+    public void testMergedTrustStoreFromPkcs12WithMlDsaRootCertificates() throws Exception {
+        URL url = TruststoreBuilderTest.class.getResource("/truststores-ml-dsa/roots.pem");
+        KeyStore pemMerged = TruststoreBuilder.createMergedTruststore(new String[] { url.getPath() }, false);
+        File pkcs12 = TruststoreBuilder.saveTruststore(pemMerged, temporaryFolder.getRoot().getAbsolutePath(), null);
+
+        KeyStore merged = TruststoreBuilder.createMergedTruststore(new String[] { pkcs12.getAbsolutePath() }, false);
+
+        assertEquals(3, merged.size());
+    }
+
+    @Test
     public void testSetSystemTruststoreUsesPkcs12ByDefault() throws Exception {
         URL url = TruststoreBuilderTest.class.getResource("/truststores/keycloak.pem");
         File dataDir = temporaryFolder.newFolder();

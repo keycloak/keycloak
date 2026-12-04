@@ -29,6 +29,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import javax.net.ssl.X509TrustManager;
 
 import org.keycloak.Config;
 import org.keycloak.common.crypto.CryptoIntegration;
@@ -165,6 +166,24 @@ public class FileTruststoreProviderFactoryTest {
     }
 
     @Test
+    public void testMlDsaRootCertificatesAreTrustedRoots() throws Exception {
+        TruststoreProvider provider = createProviderWithMlDsaRootCertificates();
+
+        assertThat(provider.getRootCertificates().size(), equalTo(3));
+    }
+
+    @Test
+    public void testMlDsaTruststoreBuildsSslSocketFactory() throws Exception {
+        TruststoreProvider provider = createProviderWithMlDsaRootCertificates();
+        JSSETruststoreConfigurator configurator = new JSSETruststoreConfigurator(provider);
+
+        X509TrustManager trustManager = (X509TrustManager) configurator.getTrustManagers()[0];
+
+        assertThat(configurator.getSSLSocketFactory(), notNullValue());
+        assertThat(trustManager.getAcceptedIssuers().length, equalTo(3));
+    }
+
+    @Test
     public void testLoadPemHttpsTruststoreUsesPreferredTruststoreType() throws Exception {
         CryptoIntegration.setProvider(new DefaultCryptoProvider() {
             @Override
@@ -180,6 +199,15 @@ public class FileTruststoreProviderFactoryTest {
 
         assertEquals(TruststoreFormat.BCFKS.name(), provider.getHttpsTruststore().getType());
         assertEquals(2, Collections.list(provider.getHttpsTruststore().aliases()).size());
+    }
+
+    private TruststoreProvider createProviderWithMlDsaRootCertificates() throws Exception {
+        URL pem = getClass().getResource("/truststores-ml-dsa/roots.pem");
+        TruststoreBuilder.setSystemTruststore(new String[] { new File(pem.toURI()).getAbsolutePath() }, false,
+                temporaryFolder.getRoot().getAbsolutePath());
+        FileTruststoreProviderFactory factory = new FileTruststoreProviderFactory();
+        factory.init(rootScope(Map.of()));
+        return factory.create(null);
     }
 
     private static Config.Scope rootScope(Map<String, String> values) {
