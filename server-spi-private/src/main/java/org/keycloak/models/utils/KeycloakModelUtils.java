@@ -313,19 +313,18 @@ public final class KeycloakModelUtils {
      * @return true if "role" is descendant of "composite"
      */
     public static boolean searchFor(RoleModel role, RoleModel composite, Set<String> visited) {
-        if (visited.contains(composite.getId())) {
+        if (!visited.add(composite.getId()) || !composite.isComposite()) {
             return false;
         }
 
-        visited.add(composite.getId());
-
-        if (!composite.isComposite()) {
-            return false;
+        // Direct children first, as before; a hit stops the scan without hashing every child into a Set.
+        // Materialize once so JPA does not run getCompositesStream twice (direct check, then nested).
+        List<RoleModel> compositeRoles = composite.getCompositesStream().toList();
+        if (compositeRoles.stream().anyMatch(role::equals)) {
+            return true;
         }
-
-        Set<RoleModel> compositeRoles = composite.getCompositesStream().collect(Collectors.toSet());
-        return compositeRoles.contains(role) ||
-                compositeRoles.stream().anyMatch(x -> x.isComposite() && searchFor(role, x, visited));
+        return compositeRoles.stream()
+                .anyMatch(child -> child.isComposite() && searchFor(role, child, visited));
     }
 
     /**
