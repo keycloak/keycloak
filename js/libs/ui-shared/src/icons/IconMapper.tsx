@@ -12,6 +12,7 @@ import {
   OpenshiftIcon,
   PaypalIcon,
   StackOverflowIcon,
+  TwitterIcon,
 } from "@patternfly/react-icons";
 
 type IconMapperProps = {
@@ -45,6 +46,8 @@ function getIcon(icon: string) {
       return OpenshiftIcon;
     case "stackoverflow":
       return StackOverflowIcon;
+    case "twitter":
+      return TwitterIcon;
     case "microsoft":
       return MicrosoftIcon;
     case "bitbucket":

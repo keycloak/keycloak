@@ -15,7 +15,6 @@ export type AlertPanelProps = {
 
 export function AlertPanel({ alerts, onCloseAlert }: AlertPanelProps) {
   const { t } = useTranslation();
-
   return (
     <AlertGroup
       data-testid="global-alerts"

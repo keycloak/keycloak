@@ -1,7 +1,7 @@
 import {
+  Label,
+  LabelGroup,
   Button,
-  Chip,
-  ChipGroup,
   MenuFooter,
   MenuToggle,
   MenuToggleStatus,
@@ -12,8 +12,9 @@ import {
   TextInputGroupMain,
   TextInputGroupUtilities,
 } from "@patternfly/react-core";
+
 import { TimesIcon } from "@patternfly/react-icons";
-import { Children, useRef, useState } from "react";
+import { Children, useId, useRef, useState } from "react";
 import {
   KeycloakSelectProps,
   SelectVariant,
@@ -46,6 +47,7 @@ export const TypeaheadSelect = ({
   const [isFiltering, setIsFiltering] = useState(false);
   const [focusedItemIndex, setFocusedItemIndex] = useState<number>(0);
   const textInputRef = useRef<HTMLInputElement>();
+  const listboxId = `${useId()}-listbox`;
 
   const childArray = Children.toArray(
     children,
@@ -174,7 +176,7 @@ export const TypeaheadSelect = ({
               innerRef={textInputRef}
               role="combobox"
               isExpanded={rest.isOpen}
-              aria-controls="select-typeahead-listbox"
+              aria-controls={listboxId}
               aria-label={typeAheadAriaLabel}
             >
               {variant === SelectVariant.typeaheadMulti &&
@@ -182,24 +184,26 @@ export const TypeaheadSelect = ({
                 (chipGroupComponent ? (
                   chipGroupComponent
                 ) : (
-                  <ChipGroup {...chipGroupProps}>
+                  <LabelGroup {...chipGroupProps}>
                     {selections.map((selection, index: number) => (
-                      <Chip
+                      <Label
+                        variant="outline"
                         key={index}
-                        onClick={(ev) => {
+                        onClose={(ev) => {
                           ev.stopPropagation();
                           onSelect?.(selection);
                         }}
                       >
                         {selection}
-                      </Chip>
+                      </Label>
                     ))}
-                  </ChipGroup>
+                  </LabelGroup>
                 ))}
             </TextInputGroupMain>
             <TextInputGroupUtilities>
               {!!inputValue && (
                 <Button
+                  icon={<TimesIcon aria-hidden />}
                   variant="plain"
                   onClick={() => {
                     // Consumers that track their own value need to reset it
@@ -214,16 +218,14 @@ export const TypeaheadSelect = ({
                     textInputRef.current?.focus();
                   }}
                   aria-label="Clear input value"
-                >
-                  <TimesIcon aria-hidden />
-                </Button>
+                />
               )}
             </TextInputGroupUtilities>
           </TextInputGroup>
         </MenuToggle>
       )}
     >
-      <SelectList>{visibleChildren}</SelectList>
+      <SelectList id={listboxId}>{visibleChildren}</SelectList>
       {footer && <MenuFooter>{footer}</MenuFooter>}
     </Select>
   );
