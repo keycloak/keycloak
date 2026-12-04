@@ -30,6 +30,12 @@
     <name>Keycloak WildFly Elytron SAML Adapter</name>
     <description>Keycloak WildFly Elytron SAML Adapter</description>
 
+    <properties>
+        <maven.compiler.source>${java.adapter.minimum.version}</maven.compiler.source>
+        <maven.compiler.target>${java.adapter.minimum.version}</maven.compiler.target>
+        <maven.compiler.release>${java.adapter.minimum.version}</maven.compiler.release>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.keycloak</groupId>
