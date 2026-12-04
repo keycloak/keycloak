@@ -14,11 +14,14 @@ import org.keycloak.scim.model.config.ServiceProviderConfigResourceTypeProvider;
 import org.keycloak.scim.model.resourcetype.ResourceTypeProviderFactory;
 import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.scim.resource.Scim;
+import org.keycloak.scim.resource.common.MultiValuedAttribute;
+import org.keycloak.scim.resource.group.Member;
 import org.keycloak.scim.resource.schema.ModelSchema;
 import org.keycloak.scim.resource.schema.Schema;
 import org.keycloak.scim.resource.schema.Schema.Attribute;
 import org.keycloak.scim.resource.spi.ScimResourceTypeProvider;
 import org.keycloak.scim.resource.spi.SearchOptions;
+import org.keycloak.scim.resource.user.GroupMembership;
 import org.keycloak.utils.StringUtil;
 
 import static org.keycloak.scim.resource.Scim.hasDiscoveryEndpointPermission;
@@ -180,7 +183,7 @@ public class SchemaResourceTypeProvider implements ScimResourceTypeProvider<Sche
         }).getAttributes().add(attr);
     }
 
-    private Attribute createTopLevelAttribute(org.keycloak.scim.resource.schema.attribute.Attribute<?, ?> attribute, String name) {
+    static Attribute createTopLevelAttribute(org.keycloak.scim.resource.schema.attribute.Attribute<?, ?> attribute, String name) {
         Attribute attr = new Attribute();
 
         attr.setName(name);
@@ -192,9 +195,60 @@ public class SchemaResourceTypeProvider implements ScimResourceTypeProvider<Sche
         attr.setCaseExact(attribute.isCaseExact());
         attr.setUniqueness(attribute.getUniqueness());
 
+        if ("complex".equals(attribute.getType()) && attribute.getComplexType() != null
+                && MultiValuedAttribute.class.isAssignableFrom(attribute.getComplexType())) {
+            attr.setSubAttributes(createMultiValuedSubAttributes(attribute.getComplexType()));
+        }
+
         return attr;
     }
 
+    /**
+     * Sub-attributes of a multi-valued complex attribute backed by {@link MultiValuedAttribute}
+     * (e.g. {@code User.emails}, {@code User.groups}, {@code Group.members}), as defined by RFC 7643, Section 2.4.
+     *
+     * <p>Only {@code value} is consumed on writes. {@code display}, {@code type}, {@code primary} and {@code $ref}
+     * are derived by the server when a resource is read and any submitted value is ignored, so they are
+     * advertised as {@code readOnly}. For group memberships ({@code User.groups}, {@code Group.members}) the
+     * {@code value} is required and {@code immutable}: entries are added or removed as a whole, never edited.
+     */
+    private static List<Attribute> createMultiValuedSubAttributes(Class<?> complexType) {
+        boolean membership = GroupMembership.class.isAssignableFrom(complexType) || Member.class.isAssignableFrom(complexType);
+        List<Attribute> subAttributes = new ArrayList<>();
+
+        subAttributes.add(createSubAttribute("value", "string", membership ? "immutable" : "readWrite", membership));
+        subAttributes.add(createSubAttribute("display", "string", "readOnly", false));
+        subAttributes.add(createSubAttribute("type", "string", "readOnly", false));
+        subAttributes.add(createSubAttribute("primary", "boolean", "readOnly", false));
+
+        Attribute ref = createSubAttribute("$ref", "reference", "readOnly", false);
+
+        if (GroupMembership.class.isAssignableFrom(complexType)) {
+            ref.setReferenceTypes(List.of("Group"));
+        } else if (Member.class.isAssignableFrom(complexType)) {
+            // only users can be members of a group
+            ref.setReferenceTypes(List.of("User"));
+        }
+
+        subAttributes.add(ref);
+
+        return subAttributes;
+    }
+
+    private static Attribute createSubAttribute(String name, String type, String mutability, boolean required) {
+        Attribute subAttr = new Attribute();
+
+        subAttr.setName(name);
+        subAttr.setType(type);
+        subAttr.setMultiValued(false);
+        subAttr.setRequired(required);
+        subAttr.setCaseExact(false);
+        subAttr.setMutability(mutability);
+        subAttr.setReturned("default");
+        subAttr.setUniqueness("none");
+
+        return subAttr;
+    }
 
     @Override
     public Schema get(String id) {
