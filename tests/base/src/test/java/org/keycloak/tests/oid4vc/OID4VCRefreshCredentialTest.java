@@ -716,13 +716,15 @@ public class OID4VCRefreshCredentialTest extends OID4VCIssuerTestBase {
     }
 
     /**
-     * Test that the idle timeout default never falls below the refresh interval: with a refresh interval
-     * above the 30 day default, the refresh token must stay valid for the configured interval.
+     * Test that an unset idle timeout keeps slack above the refresh interval. The wallet refreshes after the
+     * credential expired, one refresh interval after issuance and therefore after the refresh token was issued,
+     * so a token lifetime equal to the interval would already be gone at that point.
      */
     @Test
-    public void testIdleTimeoutDefaultIsAtLeastRefreshInterval() throws IOException {
+    public void testIdleTimeoutDefaultLeavesSlackAboveRefreshInterval() throws IOException {
         long refreshInterval = 5184000; // 60 days
         configureCredentialExpiration(31536000, (int) refreshInterval, null);
+        long expectedIdleTimeout = 2 * refreshInterval; // 120 days, below the 365 day lifetime
         long tolerance = 60; // 1 minute tolerance for time normalization
 
         AccessTokenResponse tokenResponse = authzCodeFlow();
@@ -730,9 +732,9 @@ public class OID4VCRefreshCredentialTest extends OID4VCIssuerTestBase {
 
         RefreshTokenTimes tokenTimes = decodeRefreshTokenTimes(tokenResponse.getRefreshToken());
         long refreshTokenLifetimeSeconds = tokenTimes.exp() - tokenTimes.iat();
-        assertTrue(Math.abs(refreshTokenLifetimeSeconds - refreshInterval) <= tolerance,
-                String.format("Refresh token lifetime should be ~%d seconds (refresh interval), but was %d seconds",
-                        refreshInterval, refreshTokenLifetimeSeconds));
+        assertTrue(Math.abs(refreshTokenLifetimeSeconds - expectedIdleTimeout) <= tolerance,
+                String.format("Refresh token lifetime should be ~%d seconds (twice the refresh interval), but was %d seconds",
+                        expectedIdleTimeout, refreshTokenLifetimeSeconds));
     }
 
     /**

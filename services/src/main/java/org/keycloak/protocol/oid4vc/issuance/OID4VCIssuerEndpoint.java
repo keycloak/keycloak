@@ -1821,7 +1821,8 @@ public class OID4VCIssuerEndpoint {
         Instant normalizedIssuance = timeClaimNormalizer.normalize(issuance);
 
         // Compute expiration date from client scope configuration and normalize it
-        // Note: The IssuedVerifiableCredentialModel.expiresAt and refresh token still use the full credential lifetime
+        // Note: The IssuedVerifiableCredentialModel.expiresAt still uses the full credential lifetime; the refresh
+        // token additionally expires with the refresh idle timeout, see OID4VCIRefreshTokenProvider#getExpiration
         CredentialScopeModel clientScopeModel = credentialScopeModel;
         Integer refreshIntervalInSeconds = clientScopeModel.getRefreshIntervalInSeconds();
         Instant expiration = normalizedIssuance.plusSeconds(refreshIntervalInSeconds);

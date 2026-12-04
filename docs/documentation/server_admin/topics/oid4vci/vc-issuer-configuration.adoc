@@ -415,8 +415,8 @@ After selecting the OID4VCI protocol, the following configuration fields become 
 | How often the wallet should refresh the credential. This sets the expiration (`exp` claim) of the issued VC JWT. If not explicitly set, defaults to 7 days or the credential lifetime, whichever is smaller. The credential can be refreshed using the refresh token as long as the credential lifetime has not expired. Must not exceed the credential lifetime.
 
 | Credential Refresh Idle Timeout
-| `2592000` seconds (30 days), or credential lifetime if shorter
-| How long the refresh token may go unused before it expires. Every refresh restarts this window, so an actively refreshing wallet is never affected. If the wallet does not refresh within this timeout, the refresh token expires and the wallet must re-authenticate, even if the credential lifetime has not been reached. Must not exceed the credential lifetime and must not be smaller than the credential refresh interval.
+| `2592000` seconds (30 days), or twice the credential refresh interval if longer, capped at the credential lifetime
+| How long the refresh token may go unused before it expires. Every refresh restarts this window, so an actively refreshing wallet is never affected. If the wallet does not refresh within this timeout, the refresh token expires and the wallet must re-authenticate, even if the credential lifetime has not been reached. Must not exceed the credential lifetime and must not be smaller than the credential refresh interval. Keep it above the credential refresh interval, because the refresh token is issued before the credential and therefore expires first when the two are equal.
 
 | Supported Format
 | SD-JWT VC (`dc+sd-jwt`)
@@ -489,11 +489,11 @@ For an SD-JWT VC, issuance fails with a `CredentialSignerException` if the resol
 
 {project_name} provides separate time-based settings for verifiable credential validity:
 
-* **Credential Lifetime** (`vc.expiry_in_seconds`) — Controls how long the credential record remains valid in the database and determines the refresh token expiration. Default: 1 year (31536000 seconds).
+* **Credential Lifetime** (`vc.expiry_in_seconds`) — Controls how long the credential record remains valid in the database and caps the refresh token expiration. Default: 1 year (31536000 seconds).
 
 * **Credential Refresh Interval** (`vc.refresh_interval_in_seconds`) — Controls the `exp` (expiration) claim in the actual VC JWT returned to the wallet. Default: 7 days (604800 seconds), or the credential lifetime if shorter.
 
-* **Credential Refresh Idle Timeout** (`vc.refresh_idle_timeout_in_seconds`) — Controls how long the refresh token may go unused before it expires. Every refresh restarts this window. Default: 30 days (2592000 seconds), or the credential lifetime if shorter, and never below the credential refresh interval.
+* **Credential Refresh Idle Timeout** (`vc.refresh_idle_timeout_in_seconds`) — Controls how long the refresh token may go unused before it expires. Every refresh restarts this window. Default: 30 days (2592000 seconds), or twice the credential refresh interval if longer, capped at the credential lifetime.
 
 This separation enables a periodic refresh cycle:
 
@@ -505,6 +505,11 @@ This separation enables a periodic refresh cycle:
 . This cycle continues as long as the wallet keeps refreshing within the idle timeout
 . If the wallet stops refreshing for 30 days, the refresh token expires and the wallet must re-authenticate
 . After 1 year, both the refresh token and the database record expire, requiring re-authentication
+
+[NOTE]
+====
+The refresh token is issued before the credential, so an idle timeout equal to the refresh interval expires before the credential does. A wallet that refreshes only after the credential expired then receives `invalid_grant`. Keep the idle timeout above the refresh interval; the default leaves that slack.
+====
 
 This design provides:
 

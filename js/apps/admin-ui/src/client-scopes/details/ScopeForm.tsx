@@ -348,12 +348,12 @@ export const ScopeForm = ({ clientScope, save }: ScopeFormProps) => {
     computeRefreshIntervalDefault();
 
   const computeRefreshIdleTimeoutDefault = () =>
-    Math.max(
-      Math.min(
+    Math.min(
+      resolveCredentialLifetime(),
+      Math.max(
         VC_REFRESH_IDLE_TIMEOUT_DEFAULT_SECONDS,
-        resolveCredentialLifetime(),
+        2 * resolveRefreshInterval(),
       ),
-      resolveRefreshInterval(),
     );
   const recommendedTokenJwsType =
     selectedFormat === VC_FORMAT_SD_JWT

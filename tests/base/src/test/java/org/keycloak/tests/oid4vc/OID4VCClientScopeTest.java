@@ -724,16 +724,17 @@ public class OID4VCClientScopeTest extends OID4VCIssuerTestBase {
     }
 
     /**
-     * Regression test: a partial update that omits the stored refresh idle timeout must be validated against the
-     * merged settings, so raising the refresh interval above it is rejected just like a full update, while a
-     * partial update with a valid merged state must still succeed.
+     * Regression test: a partial update that omits stored attributes must keep them instead of resetting them to
+     * the protocol defaults, and it must be validated against the merged settings, so raising the refresh interval
+     * above the stored idle timeout is rejected just like a full update.
      */
     @Test
-    public void testPartialUpdateValidatedAgainstStoredIdleTimeout() {
+    public void testPartialUpdateKeepsStoredOID4VCAttributes() {
         CredentialScopeRepresentation scope = new CredentialScopeRepresentation("test-partial-update-idle");
-        scope.setExpiryInSeconds(31536000); // 365 days
+        scope.setExpiryInSeconds(63072000); // 2 years, not the default
         scope.setRefreshIntervalInSeconds(604800); // 7 days
         scope.setRefreshIdleTimeoutInSeconds(2592000); // 30 days - valid
+        scope.setCredentialConfigurationId("test-partial-update-config"); // not the scope name
 
         ClientScopesResource clientScopes = testRealm.admin().clientScopes();
         Response response = clientScopes.create(scope);
@@ -756,6 +757,8 @@ public class OID4VCClientScopeTest extends OID4VCIssuerTestBase {
             ClientScopeRepresentation updated = clientScopes.get(scopeId).toRepresentation();
             assertEquals("1209600", updated.getAttributes().get(CredentialScopeModel.VC_REFRESH_INTERVAL_IN_SECONDS));
             assertEquals("2592000", updated.getAttributes().get(CredentialScopeModel.VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS));
+            assertEquals("63072000", updated.getAttributes().get(CredentialScopeModel.VC_EXPIRY_IN_SECONDS));
+            assertEquals("test-partial-update-config", updated.getAttributes().get(CredentialScopeModel.VC_CONFIGURATION_ID));
         } finally {
             clientScopes.get(scopeId).remove();
         }

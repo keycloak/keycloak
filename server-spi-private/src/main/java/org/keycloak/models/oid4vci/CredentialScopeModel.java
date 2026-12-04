@@ -170,8 +170,10 @@ public class CredentialScopeModel implements ClientScopeModel {
 
     /**
      * The idle timeout in seconds of the refresh token issued for this credential configuration. The token expires
-     * when unused for this long and every refresh restarts the window. If not set, defaults to the smaller of
-     * VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS_DEFAULT (30 days) or the credential lifetime, but never below the refresh interval.
+     * when unused for this long and every refresh restarts the window. If not set, defaults to
+     * VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS_DEFAULT (30 days) or twice the refresh interval if that is longer, capped at
+     * the credential lifetime. The slack above the refresh interval is required because the refresh token is issued
+     * before the credential, so a window equal to the interval expires before the credential does.
      */
     public static final String VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS = "vc.refresh_idle_timeout_in_seconds";
 
@@ -246,9 +248,12 @@ public class CredentialScopeModel implements ClientScopeModel {
     public Integer getRefreshIdleTimeoutInSeconds() {
         return Optional.ofNullable(clientScope.getAttribute(VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS))
                 .map(Integer::parseInt)
-                .orElseGet(() -> Math.max(
-                        Math.min(VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS_DEFAULT, getExpiryInSeconds()),
-                        getRefreshIntervalInSeconds()));
+                .orElseGet(() -> {
+                    long withSlack = Math.max(
+                            (long) VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS_DEFAULT,
+                            2L * getRefreshIntervalInSeconds());
+                    return (int) Math.min(getExpiryInSeconds(), withSlack);
+                });
     }
 
     public void setRefreshIdleTimeoutInSeconds(Integer refreshIdleTimeoutInSeconds) {
