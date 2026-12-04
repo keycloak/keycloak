@@ -73,6 +73,22 @@ function withResyncedBearer(
 }
 
 /**
+ * Request bodies from `Request` inputs are one-shot streams. Buffer them so a
+ * 401 retry can send the same payload instead of throwing TypeError.
+ */
+async function withReplayableBody(init: RequestInit): Promise<RequestInit> {
+  if (!(init.body instanceof ReadableStream)) {
+    return init;
+  }
+
+  const body = await new Response(init.body).arrayBuffer();
+  // ArrayBuffer bodies do not need the stream-only `duplex` option.
+  const rest = { ...init } as RequestInit & { duplex?: string };
+  delete rest.duplex;
+  return { ...rest, body };
+}
+
+/**
  * Wraps {@link Keycloak.fetch} so console requests stay DPoP-safe around known
  * keycloak-js 26.2.5 limitations:
  *
@@ -81,11 +97,13 @@ function withResyncedBearer(
  * 2. `#fetchWithDPoPProof` can bind the proof to one token value and then read a
  *    refreshed `this.token` for Authorization; retry once with a fresh Bearer.
  * 3. `Request` inputs are flattened so proof URL/method match the real request.
+ * 4. Stream bodies from Request inputs are buffered so a 401 retry can replay them.
  */
 export function createKeycloakFetch(keycloak: Keycloak): DpopAwareFetch {
   return asDpopAwareFetch(async (input, init) => {
     const { url, init: normalizedInit } = normalizeFetchArgs(input, init);
-    const firstInit = withResyncedBearer(normalizedInit, keycloak);
+    const replayableInit = await withReplayableBody(normalizedInit);
+    const firstInit = withResyncedBearer(replayableInit, keycloak);
     const response = await keycloak.fetch(url, firstInit);
 
     if (response.status !== 401 || !keycloak.token) {
@@ -93,7 +111,7 @@ export function createKeycloakFetch(keycloak: Keycloak): DpopAwareFetch {
     }
 
     // Retry once so a proof/Authorization mismatch from a concurrent refresh can recover.
-    const retryHeaders = new Headers(normalizedInit.headers);
+    const retryHeaders = new Headers(replayableInit.headers);
     const authorization = retryHeaders.get("Authorization");
     if (
       authorization?.startsWith("Bearer ") ||
@@ -102,6 +120,6 @@ export function createKeycloakFetch(keycloak: Keycloak): DpopAwareFetch {
       retryHeaders.set("Authorization", `Bearer ${keycloak.token}`);
     }
 
-    return keycloak.fetch(url, { ...normalizedInit, headers: retryHeaders });
+    return keycloak.fetch(url, { ...replayableInit, headers: retryHeaders });
   });
 }
