@@ -110,6 +110,32 @@ export async function deletePolicy(page: Page, policyName: string) {
   await confirmModal(page);
 }
 
+export async function openDeletePolicyDialog(page: Page, policyName: string) {
+  await clickRowKebabItem(page, policyName, "Delete");
+}
+
+export async function assertDeletePolicyRemovedDependents(
+  page: Page,
+  names: string[],
+) {
+  const alert = page.getByTestId("delete-policy-removed-alert");
+  await expect(alert).toBeVisible();
+  for (const name of names) {
+    await expect(alert.getByText(name, { exact: true })).toBeVisible();
+  }
+}
+
+export async function assertDeletePolicyKeptDependents(
+  page: Page,
+  names: string[],
+) {
+  const alert = page.getByTestId("delete-policy-kept-alert");
+  await expect(alert).toBeVisible();
+  for (const name of names) {
+    await expect(alert.getByText(name, { exact: true })).toBeVisible();
+  }
+}
+
 export async function inputClient(page: Page, clientName: string) {
   await selectClient(page, clientName);
 }
