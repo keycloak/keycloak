@@ -1,8 +1,12 @@
 package org.keycloak.client.admin.cli.v2;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -32,7 +36,7 @@ public final class KcAdmV2DescriptorCache {
         if (entry == null || entry.version == null) {
             return null;
         }
-        Path descriptorFile = descriptorPath(entry.version);
+        Path descriptorFile = descriptorPath(serverUrl, entry.version);
         if (!Files.isRegularFile(descriptorFile)) {
             return null;
         }
@@ -59,34 +63,38 @@ public final class KcAdmV2DescriptorCache {
         String oldVersion = versionForServer(registry, serverUrl);
 
         try {
-            Path p = descriptorPath(newVersion);
+            Path p = descriptorPath(serverUrl, newVersion);
             IoUtil.ensureFile(p);
             OutputUtil.MAPPER.writeValue(p.toFile(), descriptor);
         } catch (IOException e) {
-            throw new RuntimeException("Failed to write descriptor: " + descriptorPath(newVersion), e);
+            throw new RuntimeException("Failed to write descriptor: " + descriptorPath(serverUrl, newVersion), e);
         }
 
         registry.servers.put(serverUrl, new ServerEntry(newVersion));
         writeRegistry(registry);
 
-        if (oldVersion != null && !oldVersion.equals(newVersion)) {
-            deleteOrphanedDescriptor(registry, oldVersion);
-        }
-    }
-
-    private void deleteOrphanedDescriptor(Registry registry, String version) {
-        boolean stillReferenced = registry.servers.values().stream().anyMatch(e -> version.equals(e.version));
-        if (!stillReferenced) {
+        if (oldVersion != null && !descriptorPath(serverUrl, oldVersion).equals(descriptorPath(serverUrl, newVersion))) {
             try {
-                Files.deleteIfExists(descriptorPath(version));
+                Files.deleteIfExists(descriptorPath(serverUrl, oldVersion));
             } catch (IOException ignored) {
             }
         }
     }
 
-    private Path descriptorPath(String version) {
+    // Descriptors are stored per server: a descriptor fetched for one server must never be
+    // used to build requests (and attach credentials) for another server that reports the same version.
+    private Path descriptorPath(String serverUrl, String version) {
         String sanitized = version.replaceAll("[^a-zA-Z0-9_-]", "_");
-        return cacheDir.resolve(DESCRIPTOR_PREFIX + sanitized + ".json");
+        return cacheDir.resolve(DESCRIPTOR_PREFIX + sanitized + "-" + serverKey(serverUrl) + ".json");
+    }
+
+    private static String serverKey(String serverUrl) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(serverUrl.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest, 0, 16);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
     }
 
     private String versionForServer(Registry registry, String serverUrl) {

@@ -5,6 +5,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,6 +24,7 @@ import org.keycloak.client.cli.config.ConfigData;
 import org.keycloak.client.cli.config.FileConfigHandler;
 import org.keycloak.client.cli.config.InMemoryConfigHandler;
 import org.keycloak.client.cli.util.ConfigUtil;
+import org.keycloak.client.cli.util.Header;
 import org.keycloak.client.cli.util.Headers;
 import org.keycloak.client.cli.util.HeadersBody;
 import org.keycloak.client.cli.util.HeadersBodyStatus;
@@ -56,6 +59,7 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
     protected final AbstractTargetAuthOptionsCmd root;
     private final CommandDescriptor descriptor;
     private final VariantDescriptor variant;
+    private String requestServerUrl;
 
     KcAdmV2RequestExecutor(AbstractTargetAuthOptionsCmd root, CommandDescriptor descriptor, VariantDescriptor variant) {
         super();
@@ -147,6 +151,7 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
             requestRealm = DEFAULT_REALM;
         }
         configData.setRealm(requestRealm);
+        requestServerUrl = configData.getServerUrl();
 
         return new RequestContext(configData, token);
     }
@@ -198,6 +203,11 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
 
     protected final HeadersBodyStatus executeRequest(String method, String url, String token,
                                                String body, String contentType) throws IOException {
+        if (requestServerUrl == null) {
+            throw new IllegalStateException("prepareRequest() must be called before executeRequest()");
+        }
+        verifyTargetsServer(requestServerUrl, url);
+
         Headers headers = new Headers();
         if (token != null) {
             headers.add(HttpHeaders.AUTHORIZATION, "Bearer " + token);
@@ -210,7 +220,15 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
             bodyStream = new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8));
         }
 
-        HeadersBodyStatus response = HttpUtil.doRequest(method, url, new HeadersBody(headers, bodyStream), true);
+        // Redirects are not followed: the HTTP client would forward the Authorization header to the redirect target.
+        HeadersBodyStatus response = HttpUtil.doRequest(method, url, new HeadersBody(headers, bodyStream), true, false);
+        int status = response.getStatusCode();
+        if (status >= 300 && status < 400) {
+            Header location = response.getHeaders().get(HttpHeaders.LOCATION);
+            closeQuietly(response.getBody());
+            throw new RuntimeException("Request was unsuccessful as the server responded with a redirect to "
+                    + (location != null ? location.getValue() : "UNKNOWN") + " - please check that your server URL is correct.");
+        }
         response.checkSuccess();
         return response;
     }
@@ -230,6 +248,111 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
 
         String baseUrl = configData.getServerUrl() + path;
         return baseUrl + buildQueryString();
+    }
+
+    /**
+     * Ensures that a request URL built from a (possibly cached or externally supplied) descriptor still
+     * points at the configured server before any credentials are attached to it. The descriptor path is
+     * appended to the server URL as a string, so a path such as {@code @evil.example/...} or
+     * {@code .evil.example/...} would otherwise change the host the bearer token is sent to.
+     */
+    static void verifyTargetsServer(String serverUrl, String requestUrl) {
+        String base = serverUrl;
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+
+        boolean valid = requestUrl.startsWith(base + "/");
+        if (valid) {
+            try {
+                URI server = new URI(serverUrl);
+                URI target = new URI(requestUrl);
+                String serverPath = server.getRawPath() == null ? "" : server.getRawPath();
+                while (serverPath.endsWith("/")) {
+                    serverPath = serverPath.substring(0, serverPath.length() - 1);
+                }
+                valid = server.getRawAuthority() != null
+                        && server.getRawAuthority().equals(target.getRawAuthority())
+                        && target.getRawPath() != null
+                        && !containsDotSegment(target.getRawPath())
+                        && target.getRawPath().startsWith(serverPath + "/");
+            } catch (URISyntaxException e) {
+                valid = false;
+            }
+        }
+
+        if (!valid) {
+            throw new IllegalArgumentException("Refusing to send request to " + requestUrl
+                    + " because it is outside the configured server " + serverUrl
+                    + ". The cached command descriptor may be invalid; refresh it with 'config openapi'.");
+        }
+    }
+
+    private static final int MAX_DECODE_PASSES = 10;
+
+    /**
+     * Returns true if any path segment could be read as {@code .} or {@code ..} by the server or a proxy in
+     * front of it. Each segment is percent-decoded repeatedly (catching {@code %2e} and {@code %252e}),
+     * up to a fixed number of passes, so that the work stays linear in the path length; a segment that is still
+     * changing after the last pass is treated as a dot segment.
+     * split on any decoded {@code /} or {@code \}, and cut at {@code ;} path parameters. Control characters
+     * and whitespace are ignored. Admin API paths never contain such segments, so they are rejected rather
+     * than resolved.
+     */
+    static boolean containsDotSegment(String rawPath) {
+        for (String segment : rawPath.split("/", -1)) {
+            String decoded = segment;
+            int passes = 0;
+            while (true) {
+                String next = percentDecode(decoded);
+                if (next.equals(decoded)) {
+                    break;
+                }
+                if (++passes > MAX_DECODE_PASSES) {
+                    // still changing after the limit: fail closed rather than check a partially decoded path
+                    return true;
+                }
+                decoded = next;
+            }
+            for (String part : decoded.split("[/\\\\]", -1)) {
+                int semicolon = part.indexOf(';');
+                String name = (semicolon >= 0 ? part.substring(0, semicolon) : part)
+                        .replaceAll("[\\p{Cntrl}\\s]", "");
+                if (name.equals(".") || name.equals("..")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void closeQuietly(InputStream body) {
+        if (body == null) {
+            return;
+        }
+        try {
+            body.close();
+        } catch (IOException ignored) {
+            // the request has already failed; nothing more to release
+        }
+    }
+
+    private static String percentDecode(String value) {
+        StringBuilder out = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '%' && i + 2 < value.length()) {
+                int hi = Character.digit(value.charAt(i + 1), 16);
+                int lo = Character.digit(value.charAt(i + 2), 16);
+                if (hi >= 0 && lo >= 0) {
+                    out.append((char) (hi * 16 + lo));
+                    i += 2;
+                    continue;
+                }
+            }
+            out.append(c);
+        }
+        return out.toString();
     }
 
     private String buildQueryString() {
