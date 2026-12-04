@@ -3,8 +3,9 @@ import {
   useAlerts,
   useEnvironment,
   KeycloakContext,
+  LoadingSpinner,
 } from "@keycloak/keycloak-ui-shared";
-import { AlertVariant, Page, Spinner } from "@patternfly/react-core";
+import { AlertVariant, Page } from "@patternfly/react-core";
 import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -91,7 +92,7 @@ export const Root = () => {
           ),
           element: (
             <Page header={<Header />} sidebar={<PageNav />} isManagedSidebar>
-              <Suspense fallback={<Spinner />}>
+              <Suspense fallback={<LoadingSpinner />}>
                 <Outlet />
               </Suspense>
             </Page>
@@ -108,7 +109,7 @@ export const Root = () => {
   );
 
   if (!content) {
-    return <Spinner />;
+    return <LoadingSpinner />;
   }
   return <RouterProvider router={createBrowserRouter(content)} />;
 };

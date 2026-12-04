@@ -88,8 +88,6 @@ include::topics/identity-broker/social/paypal.adoc[]
 
 include::topics/identity-broker/social/stack-overflow.adoc[]
 
-include::topics/identity-broker/social/twitter.adoc[]
-
 include::topics/identity-broker/oidc.adoc[]
 
 include::topics/identity-broker/oauth2.adoc[]

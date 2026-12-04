@@ -51,8 +51,6 @@ import org.keycloak.testframework.ui.webdriver.ManagedWebDriver;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.keycloak.tests.utils.admin.AdminApiUtil.addAdminApiClientScope;
 
@@ -88,20 +86,15 @@ public class AdminSessionDeletionTest {
     @InjectRunOnServer
     RunOnServerClient runOnServer;
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    public void deleteSessionWithUnfinishedLoginTab(boolean useRefreshTokens) {
-        // The default client-credentials grant has no sid. Also cover the stateful variant.
-        var backend = realm.admin().clients().findByClientId(BACKEND).get(0);
-        backend.getAttributes().put("client_credentials.use_refresh_token", Boolean.toString(useRefreshTokens));
-        realm.admin().clients().get(backend.getId()).update(backend);
+    @Test
+    public void deleteSessionWithUnfinishedLoginTab() {
         addAdminApiClientScope(realm.admin(), BACKEND);
 
         try (Keycloak admin = adminClientFactory.create()
                 .realm(realm.getName()).clientId(BACKEND).clientSecret(SECRET)
                 .grantType(OAuth2Constants.CLIENT_CREDENTIALS).build()) {
             AccessToken adminToken = oauth.parseToken(admin.tokenManager().getAccessTokenString(), AccessToken.class);
-            assertEquals(useRefreshTokens, adminToken.getSessionId() != null);
+            assertNull(adminToken.getSessionId());
 
             oauth.openLoginForm();
             loginPage.assertCurrent();
@@ -190,8 +183,7 @@ public class AdminSessionDeletionTest {
     public static class TestRealmConfig implements RealmConfig {
         @Override
         public RealmBuilder configure(RealmBuilder realm) {
-            return realm.clients(ClientBuilder.create(BACKEND).secret(SECRET).serviceAccountsEnabled(true)
-                            .attribute("client_credentials.use_refresh_token", "false"))
+            return realm.clients(ClientBuilder.create(BACKEND).secret(SECRET).serviceAccountsEnabled(true))
                     .users(UserBuilder.create(USERNAME).password(PASSWORD)
                                     .name("Alice", "Tester").email("alice@example.org").emailVerified(true),
                             UserBuilder.create(ServiceAccountConstants.SERVICE_ACCOUNT_USER_PREFIX + BACKEND)

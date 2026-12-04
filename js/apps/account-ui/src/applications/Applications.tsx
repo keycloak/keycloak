@@ -2,6 +2,7 @@ import {
   ContinueCancelModal,
   label,
   useEnvironment,
+  LoadingSpinner,
 } from "@keycloak/keycloak-ui-shared";
 import {
   Button,
@@ -18,7 +19,6 @@ import {
   DescriptionListTerm,
   Grid,
   GridItem,
-  Spinner,
 } from "@patternfly/react-core";
 import {
   CheckIcon,
@@ -99,7 +99,7 @@ export const Applications = () => {
   };
 
   if (!applications) {
-    return <Spinner />;
+    return <LoadingSpinner />;
   }
 
   return (

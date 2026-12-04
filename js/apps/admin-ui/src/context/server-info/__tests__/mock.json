@@ -289,7 +289,6 @@
     { "groupName": "Social", "name": "Instagram", "id": "instagram" },
     { "groupName": "Social", "name": "Microsoft", "id": "microsoft" },
     { "groupName": "Social", "name": "BitBucket", "id": "bitbucket" },
-    { "groupName": "Social", "name": "Twitter", "id": "twitter" },
     { "groupName": "Social", "name": "Openshift v4", "id": "openshift-v4" },
     { "groupName": "Social", "name": "GitLab", "id": "gitlab" },
     { "groupName": "Social", "name": "PayPal", "id": "paypal" },
@@ -314,7 +313,6 @@
     { "groupName": "Social", "name": "Instagram", "id": "instagram" },
     { "groupName": "Social", "name": "Microsoft", "id": "microsoft" },
     { "groupName": "Social", "name": "BitBucket", "id": "bitbucket" },
-    { "groupName": "Social", "name": "Twitter", "id": "twitter" },
     { "groupName": "Social", "name": "Openshift v4", "id": "openshift-v4" },
     { "groupName": "Social", "name": "GitLab", "id": "gitlab" },
     { "groupName": "Social", "name": "PayPal", "id": "paypal" },
@@ -497,7 +495,6 @@
     "client-registration": {
       "internal": true,
       "providers": {
-        "default": { "order": 0 },
         "install": { "order": 0 },
         "saml2-entity-descriptor": { "order": 0 },
         "openid-connect": { "order": 0 }
@@ -952,7 +949,6 @@
         "linkedin": { "order": 0 },
         "bitbucket": { "order": 0 },
         "microsoft": { "order": 0 },
-        "twitter": { "order": 0 },
         "openshift-v4": { "order": 0 },
         "gitlab": { "order": 0 },
         "paypal": { "order": 0 },

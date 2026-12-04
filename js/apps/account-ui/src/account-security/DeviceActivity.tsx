@@ -2,6 +2,7 @@ import {
   ContinueCancelModal,
   label,
   useEnvironment,
+  LoadingSpinner,
 } from "@keycloak/keycloak-ui-shared";
 import {
   Button,
@@ -16,7 +17,6 @@ import {
   Grid,
   GridItem,
   Label,
-  Spinner,
   Split,
   SplitItem,
   Title,
@@ -107,7 +107,7 @@ export const DeviceActivity = () => {
   };
 
   if (!devices) {
-    return <Spinner />;
+    return <LoadingSpinner />;
   }
 
   return (

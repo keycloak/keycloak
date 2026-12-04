@@ -33,17 +33,17 @@ public class IdentityProviderTest extends AbstractIdentityProviderTest {
     @Test
     @DatabaseTest
     public void testFind() {
-        create(createRep("twitter", "twitter idp","twitter", true, Collections.singletonMap("key1", "value1")));
+        create(createRep("bitbucket", "bitbucket idp","bitbucket", true, Collections.singletonMap("key1", "value1")));
         create(createRep("linkedin-openid-connect", "linkedin-openid-connect"));
         create(createRep("google", "google"));
         create(createRep("github", "github"));
         create(createRep("facebook", "facebook"));
 
-        Assert.assertNames(managedRealm.admin().identityProviders().findAll(), "facebook", "github", "google", "linkedin-openid-connect", "twitter");
+        Assert.assertNames(managedRealm.admin().identityProviders().findAll(), "bitbucket", "facebook", "github", "google", "linkedin-openid-connect");
 
-        Assert.assertNames(managedRealm.admin().identityProviders().find(null, true, 0, 2), "facebook", "github");
-        Assert.assertNames(managedRealm.admin().identityProviders().find(null, true, 2, 2), "google", "linkedin-openid-connect");
-        Assert.assertNames(managedRealm.admin().identityProviders().find(null, true, 4, 2), "twitter");
+        Assert.assertNames(managedRealm.admin().identityProviders().find(null, true, 0, 2), "bitbucket", "facebook");
+        Assert.assertNames(managedRealm.admin().identityProviders().find(null, true, 2, 2), "github", "google");
+        Assert.assertNames(managedRealm.admin().identityProviders().find(null, true, 4, 2), "linkedin-openid-connect");
 
         Assert.assertNames(managedRealm.admin().identityProviders().find("g", true, 0, 5), "github", "google");
 
@@ -54,13 +54,13 @@ public class IdentityProviderTest extends AbstractIdentityProviderTest {
         Assert.assertNames(managedRealm.admin().identityProviders().find("*oo*", true, 0, 5), "google", "facebook");
 
         //based on display name search
-        Assert.assertNames(managedRealm.admin().identityProviders().find("*ter i*", true, 0, 5), "twitter");
+        Assert.assertNames(managedRealm.admin().identityProviders().find("*ucket i*", true, 0, 5), "bitbucket");
 
-        List<IdentityProviderRepresentation> results = managedRealm.admin().identityProviders().find("\"twitter\"", true, 0, 5);
-        Assert.assertNames(results, "twitter");
+        List<IdentityProviderRepresentation> results = managedRealm.admin().identityProviders().find("\"bitbucket\"", true, 0, 5);
+        Assert.assertNames(results, "bitbucket");
         Assertions.assertTrue(results.iterator().next().getConfig().isEmpty(), "Result is not in brief representation");
-        results = managedRealm.admin().identityProviders().find("\"twitter\"", null, 0, 5);
-        Assert.assertNames(results, "twitter");
+        results = managedRealm.admin().identityProviders().find("\"bitbucket\"", null, 0, 5);
+        Assert.assertNames(results, "bitbucket");
         Assertions.assertFalse(results.iterator().next().getConfig().isEmpty(), "Config should be present in full representation");
     }
 
@@ -68,7 +68,7 @@ public class IdentityProviderTest extends AbstractIdentityProviderTest {
     @DatabaseTest
     public void testFindForLoginPreservesOrderByAlias() {
 
-        create(createRep("twitter", "twitter"));
+        create(createRep("bitbucket", "bitbucket"));
         create(createRep("linkedin-openid-connect", "linkedin-openid-connect"));
         create(createRep("google", "google"));
         create(createRep("github", "github"));
@@ -80,7 +80,7 @@ public class IdentityProviderTest extends AbstractIdentityProviderTest {
             // fetch the list of idps available for login (should match all from above list) and ensure they come ordered by alias.
             List<String> aliases = session.identityProviders().getForLogin(IdentityProviderStorageProvider.FetchMode.ALL, null)
                     .map(IdentityProviderModel::getAlias).toList();
-            assertThat(aliases, contains("facebook", "github", "google", "linkedin-openid-connect", "openshift-v4", "stackoverflow", "twitter"));
+            assertThat(aliases, contains("bitbucket", "facebook", "github", "google", "linkedin-openid-connect", "openshift-v4", "stackoverflow"));
         });
     }
 
@@ -115,11 +115,6 @@ public class IdentityProviderTest extends AbstractIdentityProviderTest {
         Assertions.assertEquals(200, response.getStatus(), "Status");
         body = response.readEntity(Map.class);
         assertProviderInfo(body, "github", "GitHub");
-
-        response = managedRealm.admin().identityProviders().getIdentityProviders("twitter");
-        Assertions.assertEquals(200, response.getStatus(), "Status");
-        body = response.readEntity(Map.class);
-        assertProviderInfo(body, "twitter", "Twitter");
 
         response = managedRealm.admin().identityProviders().getIdentityProviders("linkedin-openid-connect");
         Assertions.assertEquals(200, response.getStatus(), "Status");
