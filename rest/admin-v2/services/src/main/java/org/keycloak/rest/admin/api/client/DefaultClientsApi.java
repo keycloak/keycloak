@@ -8,13 +8,9 @@ import java.util.stream.Stream;
 
 import jakarta.annotation.Nonnull;
 import jakarta.validation.Valid;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.api.ListOptions;
@@ -88,8 +84,6 @@ public class DefaultClientsApi implements ClientsApi {
         throw new IllegalArgumentException("sort direction must be asc or desc");
     }
     
-    @GET
-    @Produces(MediaType.APPLICATION_JSON)
     @Override
     public Stream<BaseClientRepresentation> getClients(ListOptions listOptions) {
         try {
@@ -126,7 +120,6 @@ public class DefaultClientsApi implements ClientsApi {
         }
     }
 
-    @POST
     @Override
     public Response createClient(@Valid BaseClientRepresentation client) {
         try {
