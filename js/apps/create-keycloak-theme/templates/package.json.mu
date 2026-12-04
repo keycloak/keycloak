@@ -7,10 +7,10 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "start-keycloak": "node ./start-server.js --account-dev"
+    "start-keycloak": "node ./start-server.js --{{type}}-dev"
   },
   "dependencies": {
-    "@keycloak/keycloak-account-ui": "{{version}}",
+    "@keycloak/keycloak-{{type}}-ui": "{{version}}",
     "@keycloak/keycloak-ui-shared": "{{version}}",
     "@patternfly/react-core": "5.0.0",
     "i18next": "^23.10.1",
@@ -18,7 +18,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-i18next": "^14.1.0",
-    "react-router-dom": "^6.23.1"
+    "react-router-dom": "^7.18.2"
   },
   "devDependencies": {
     "@keycloak/keycloak-admin-client": "{{version}}",
