@@ -113,7 +113,9 @@ public class DatabaseContainer {
                 DockerImageName MYSQL = DockerImageName.parse(MYSQL_IMAGE).asCompatibleSubstituteFor("mysql");
                 return configureJdbcContainer(new MySQLContainer(MYSQL));
             case "mssql":
+            case "mssql-no-rcsi":
                 DockerImageName MSSQL = DockerImageName.parse(MSSQL_IMAGE).asCompatibleSubstituteFor("sqlserver");
+                boolean enableRcsi = "mssql".equals(alias);
                 return configureJdbcContainer(new MSSQLServerContainer(MSSQL) {
                     @Override
                     public void start() {
@@ -125,6 +127,14 @@ public class DatabaseContainer {
                             super.start();
                         } finally {
                             mssqlLogger.setLevel(level);
+                        }
+                        if (enableRcsi) {
+                            try {
+                                execInContainer("/opt/mssql-tools18/bin/sqlcmd", "-U", "sa", "-P", getPassword(), "-No", "-Q",
+                                        "ALTER DATABASE master SET READ_COMMITTED_SNAPSHOT ON;");
+                            } catch (Exception e) {
+                                throw new RuntimeException("Failed to enable READ_COMMITTED_SNAPSHOT on master", e);
+                            }
                         }
                     }
                 });
