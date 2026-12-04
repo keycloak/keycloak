@@ -577,14 +577,29 @@ public class GroupResourceTypeExtendChildrenTest extends AbstractPermissionTest 
     public void testInheritedPermissionWithNegativeGroupPolicyForAnotherGroup() {
         createAllPermission(adminPermissionsClient, GROUPS_RESOURCE_TYPE, allowMyAdmin, Set.of(VIEW));
         GroupRepresentation others = createGroup("others");
-        // the policy denies the members of a group myadmin is not a member of, so it grants myadmin. The group policy
-        // is skipped by partial evaluation for non-members, so search falls back to the permission for all groups
-        // instead of hiding the descendants
+        // the policy denies the members of a group myadmin is not a member of, so it grants myadmin. Search resolves the
+        // group policy skipped by partial evaluation for non-members as direct evaluation does, so the descendants are
+        // granted
         GroupPolicyRepresentation denyOthers = createGroupPolicy(realm, adminPermissionsClient, "Deny Others", Logic.NEGATIVE, others.getId());
         createGroupPermission(team, Set.of(VIEW), true, denyOthers);
 
         assertViewConsistent(team, true);
         assertViewConsistent(subteam, true);
+    }
+
+    @Test
+    public void testInheritedPermissionWithPositiveGroupPolicyForAnotherGroup() {
+        createAllPermission(adminPermissionsClient, GROUPS_RESOURCE_TYPE, allowMyAdmin, Set.of(VIEW));
+        GroupRepresentation others = createGroup("others");
+        // the policy only grants the members of a group myadmin is not a member of, so it denies myadmin. Search resolves
+        // the group policy skipped by partial evaluation for non-members as direct evaluation does, so the descendants
+        // are denied instead of falling back to the permission for all groups
+        GroupPolicyRepresentation onlyOthers = createGroupPolicy(realm, adminPermissionsClient, "Only Others", Logic.POSITIVE, others.getId());
+        createGroupPermission(team, Set.of(VIEW), true, onlyOthers);
+
+        assertViewConsistent(department, true);
+        assertViewConsistent(team, false);
+        assertViewConsistent(subteam, false);
     }
 
     @Test
