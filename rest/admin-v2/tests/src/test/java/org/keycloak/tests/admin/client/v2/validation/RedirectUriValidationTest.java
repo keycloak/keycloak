@@ -152,6 +152,21 @@ class RedirectUriValidationTest {
                 assertTrue(ValidRedirectUrisValidator.isValidRedirectUri("http://example.com/callback", hasRootUrl));
             }
 
+
+            @Test
+            @DisplayName("accepts RFC 8252 private-use scheme redirect URI - com.example.app:/oauth2redirect")
+            void acceptsPrivateUseSchemeUri() {
+                assertTrue(ValidRedirectUrisValidator.isValidRedirectUri("com.example.app:/oauth2redirect", hasRootUrl));
+                assertNull(ValidRedirectUrisValidator.validateRedirectUri("com.example.app:/oauth2redirect", hasRootUrl));
+            }
+
+            @Test
+            @DisplayName("accepts private-use scheme redirect URI with path - com.example.app:/oauth2redirect/example-provider")
+            void acceptsPrivateUseSchemeUriWithPath() {
+                assertTrue(ValidRedirectUrisValidator.isValidRedirectUri("com.example.app:/oauth2redirect/example-provider", hasRootUrl));
+                assertNull(ValidRedirectUrisValidator.validateRedirectUri("com.example.app:/oauth2redirect/example-provider", hasRootUrl));
+            }
+
             @Test
             @DisplayName("accepts full wildcard - *")
             void acceptsFullWildcard() {
