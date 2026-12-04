@@ -584,6 +584,61 @@ public class AuthorizationTest extends AbstractScimTest {
     }
 
     @Test
+    public void testPasswordDeniedWithoutResetPasswordFGAP() {
+        RealmRepresentation realmRep = this.realm.admin().toRepresentation();
+        realmRep.setAdminPermissionsEnabled(true);
+        realm.admin().update(realmRep);
+
+        UserPolicyRepresentation policy = createUserPolicy(getServiceAccount().getId());
+        // a policy that does not apply to the SCIM client: reset-password is denied explicitly
+        UserPolicyRepresentation otherPolicy = createUserPolicy(managedUser.getId());
+
+        createPermission(AdminPermissionsSchema.USERS_RESOURCE_TYPE,
+                Set.of(managedUser.getId()),
+                Set.of(AdminPermissionsSchema.MANAGE, AdminPermissionsSchema.VIEW),
+                policy.getName());
+        createPermission(AdminPermissionsSchema.USERS_RESOURCE_TYPE,
+                Set.of(managedUser.getId()),
+                Set.of(AdminPermissionsSchema.RESET_PASSWORD),
+                otherPolicy.getName());
+
+        // managing the user is allowed
+        noAccessClient.users().patch(managedUser.getId(), PatchRequest.create()
+                .replace("name.givenName", "Changed")
+                .build());
+        assertEquals("Changed", realm.admin().users().get(managedUser.getId()).toRepresentation().getFirstName());
+
+        // setting its password is not, as with the admin API
+        assertAccessDenied(() -> noAccessClient.users().patch(managedUser.getId(), PatchRequest.create()
+                .replace("password", KeycloakModelUtils.generateId())
+                .build()));
+        User user = noAccessClient.users().get(managedUser.getId());
+        user.setPassword(KeycloakModelUtils.generateId());
+        user.setTitle("Denied");
+        assertAccessDenied(() -> noAccessClient.users().update(user));
+        assertTrue(realm.admin().users().get(managedUser.getId()).credentials().isEmpty());
+    }
+
+    @Test
+    public void testPasswordAllowedWithResetPasswordFGAP() {
+        RealmRepresentation realmRep = this.realm.admin().toRepresentation();
+        realmRep.setAdminPermissionsEnabled(true);
+        realm.admin().update(realmRep);
+
+        UserPolicyRepresentation policy = createUserPolicy(getServiceAccount().getId());
+
+        createPermission(AdminPermissionsSchema.USERS_RESOURCE_TYPE,
+                Set.of(managedUser.getId()),
+                Set.of(AdminPermissionsSchema.MANAGE, AdminPermissionsSchema.VIEW, AdminPermissionsSchema.RESET_PASSWORD),
+                policy.getName());
+
+        noAccessClient.users().patch(managedUser.getId(), PatchRequest.create()
+                .replace("password", KeycloakModelUtils.generateId())
+                .build());
+        assertEquals(1, realm.admin().users().get(managedUser.getId()).credentials().size());
+    }
+
+    @Test
     public void testGroupMembershipDeniedWithoutManageGroupMembershipFGAP() {
         RealmRepresentation realmRep = this.realm.admin().toRepresentation();
         realmRep.setAdminPermissionsEnabled(true);

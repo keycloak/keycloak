@@ -22,9 +22,11 @@ import org.keycloak.common.util.Time;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.GroupModel;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.ModelException;
 import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.Permissions;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserCredentialModel;
 import org.keycloak.models.UserManager;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserProvider;
@@ -40,6 +42,7 @@ import org.keycloak.scim.protocol.request.PatchRequest.PatchOperation;
 import org.keycloak.scim.resource.schema.attribute.Attribute;
 import org.keycloak.scim.resource.spi.AbstractScimResourceTypeProvider;
 import org.keycloak.scim.resource.spi.MembershipChange;
+import org.keycloak.scim.resource.spi.ScimInvalidValueException;
 import org.keycloak.scim.resource.spi.ScimPatchException;
 import org.keycloak.scim.resource.spi.SearchOptions;
 import org.keycloak.scim.resource.user.User;
@@ -165,6 +168,39 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
             profile.update(true);
         } catch (ValidationException ve) {
             throw handleValidationException(ve);
+        }
+
+        updatePassword(recorder);
+    }
+
+    private void updatePassword(UserModelAttributeRecorder recorder) {
+        if (recorder.isPasswordRemoved()) {
+            // SCIM sets or replaces the password, it does not delete the credential
+            throw new ScimInvalidValueException("password cannot be removed");
+        }
+
+        String password = recorder.getPassword();
+
+        if (password == null) {
+            return;
+        }
+
+        UserModel user = recorder.getDelegate();
+
+        // as the admin API: managing a user does not imply resetting its password
+        if (!session.getContext().getPermissions().hasPermission(user, AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.RESET_PASSWORD)) {
+            recorder.setPassword(null);
+            throw new ForbiddenException();
+        }
+
+        try {
+            // as the admin API does when it resets a password; the password policy of the realm applies
+            user.credentialManager().updateCredential(UserCredentialModel.password(password, false));
+        } catch (ModelException me) {
+            // e.g. PasswordPolicyNotMetException; its message is a key of the message bundle
+            throw new ScimInvalidValueException(me.getMessage(), me.getParameters());
+        } finally {
+            recorder.setPassword(null);
         }
     }
 
