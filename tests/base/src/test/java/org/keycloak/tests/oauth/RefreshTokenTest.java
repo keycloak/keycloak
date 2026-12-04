@@ -240,7 +240,16 @@ public class RefreshTokenTest {
         try {
             oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
             AccessTokenResponse tokens = loginForRefreshToken();
-            user.admin().logout();
+
+            // Admin logout sets the user's notBefore to Time.currentTime(). Shift
+            // time back so that notBefore is before the token's iat, avoiding a
+            // second-boundary race where iat < notBefore causes "Stale token".
+            try {
+                Time.setOffset(-2);
+                user.admin().logout();
+            } finally {
+                Time.setOffset(0);
+            }
 
             AccessTokenResponse response = oauth.doRefreshTokenRequest(tokens.getRefreshToken());
             assertThat(response.getStatusCode(), is(200));
