@@ -656,6 +656,19 @@ on an affected client, set `post.logout.redirect.uris` to `-`; otherwise, update
 its post-logout redirect URIs to satisfy those rules. Setting `-` also works
 after upgrading, so an affected client can still be remediated.
 
+=== Authentication flows with unavailable authenticator providers remain manageable
+// https://github.com/keycloak/keycloak/issues/15535
+
+Previously, `GET /admin/realms/\{realm}/authentication/flows/\{flowAlias}/executions` returned `404 Not Found` when any execution in the flow referenced an authenticator provider that is no longer registered on the server, for example after a provider was uninstalled or renamed.
+This made the whole flow unusable in the Admin Console.
+
+The endpoint now returns `200 OK`.
+Executions whose provider cannot be resolved are returned with the new `providerUnavailable` field set to `true`, `configurable` set to `false`, and `displayName` set to the raw provider ID.
+In the Admin Console, these executions are marked with a *Provider unavailable* label, their configuration action is hidden, and they cannot be moved to another flow.
+They can still be set to *Disabled*, removed, or reordered within their own flow.
+
+If you have tooling that relied on the previous `404` response to detect broken flows, check the `providerUnavailable` field on the returned executions instead.
+
 === Scope mapping listings filter roles by visibility
 // https://github.com/keycloak/keycloak/issues/53480
 
