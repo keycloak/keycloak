@@ -17,8 +17,9 @@
 
 package org.keycloak.config;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
 
 import org.keycloak.events.EventType;
 
@@ -30,7 +31,8 @@ public class EventOptionsTest {
 
     @Test
     public void testDeprecatedArePresent() {
-        List<String> deprecatedValues = new ArrayList<>(EventOptions.USER_EVENT_METRICS_EVENTS.getDeprecatedMetadata().get().getDeprecatedValues());
+        Optional<DeprecatedMetadata> optional = EventOptions.USER_EVENT_METRICS_EVENTS.getDeprecatedMetadata();
+        Set<String> deprecatedValues = optional.isPresent() ? optional.get().getDeprecatedValues() : new HashSet<>();
         for (EventType event : EventType.values()) {
             String value = event.name().toLowerCase();
             deprecatedValues.remove(value);

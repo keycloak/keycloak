@@ -1163,3 +1163,9 @@ The *Passkeys Conditional UI Authenticator* and its associated feature `passkeys
 This authenticator was an early implementation of passkeys support. It was deprecated in previous versions once passkeys were integrated directly into the default login pages, and it was maintained only for backward compatibility.
 
 If you are still using this authenticator, migrate to the default link:{adminguide_link}#passkeys_server_administration_guide[Passkeys] integration in {project_name}.
+
+=== Deprecated user event types have been removed
+
+The deprecated user event types (`VALIDATE_ACCESS_TOKEN`, `UPDATE_PASSWORD`, `UPDATE_TOTP`, `REMOVE_TOTP`, and their associated error types) have been removed. `VALIDATE_ACCESS_TOKEN` was deprecated a long time ago and is never triggered by {project_name}. The other types were replaced in version 26.0 by the generic credential variants (`UPDATE_CREDENTIAL` and `REMOVE_CREDENTIAL`). Until this release, both the specific and generic events (for example, `UPDATE_PASSWORD` and `UPDATE_CREDENTIAL`) were fired, but moving forward, only the generic types are used.
+
+A new `UNKNOWN` event type has been added to represent removed event types when retrieving historical events stored in the database. This event type is never fired for new events.

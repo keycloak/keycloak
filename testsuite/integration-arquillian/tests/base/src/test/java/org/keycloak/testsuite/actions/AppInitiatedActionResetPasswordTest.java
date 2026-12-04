@@ -182,7 +182,6 @@ public class AppInitiatedActionResetPasswordTest extends AbstractAppInitiatedAct
                 assertNull(session.authenticationSessions().getRootAuthenticationSession(realm, decodedAuthSessionId));
             });
 
-            EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
             EventRepresentation updateCredentialEvent = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).getEvent();
             String storedCredentialId = AdminApiUtil.findUserByUsernameId(managedRealm.admin(), "test-user@localhost").credentials().stream()
                     .filter(credential -> PasswordCredentialModel.TYPE.equals(credential.getType()))
@@ -192,13 +191,12 @@ public class AppInitiatedActionResetPasswordTest extends AbstractAppInitiatedAct
             assertEquals(storedCredentialId, updateCredentialEvent.getDetails().get(Details.CREDENTIAL_ID));
 
             MimeMessage[] receivedMessages = mail.getReceivedMessages();
-            Assertions.assertEquals(2, receivedMessages.length);
+            Assertions.assertEquals(1, receivedMessages.length);
 
-            Assertions.assertEquals("Update password", receivedMessages[0].getSubject());
-            Assertions.assertEquals("Update credential", receivedMessages[1].getSubject());
-            MatcherAssert.assertThat(MailUtils.getBody(receivedMessages[1]).getText(),
+            Assertions.assertEquals("Update credential", receivedMessages[0].getSubject());
+            MatcherAssert.assertThat(MailUtils.getBody(receivedMessages[0]).getText(),
                     Matchers.startsWith("Your password credential was changed"));
-            MatcherAssert.assertThat(MailUtils.getBody(receivedMessages[1]).getHtml(),
+            MatcherAssert.assertThat(MailUtils.getBody(receivedMessages[0]).getHtml(),
                     Matchers.containsString("Your password credential was changed"));
 
             assertKcActionStatus(SUCCESS);
@@ -239,7 +237,6 @@ public class AppInitiatedActionResetPasswordTest extends AbstractAppInitiatedAct
 
         changePasswordPage.changePassword("new-password", "new-password");
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         assertKcActionStatus(SUCCESS);
     }
@@ -277,7 +274,6 @@ public class AppInitiatedActionResetPasswordTest extends AbstractAppInitiatedAct
 
         changePasswordPage.changePassword("new-password", "new-password");
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         assertKcActionStatus(SUCCESS);
     }
@@ -311,7 +307,6 @@ public class AppInitiatedActionResetPasswordTest extends AbstractAppInitiatedAct
 
         changePasswordPage.changePassword("new-password", "new-password");
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         assertKcActionStatus(SUCCESS);
     }
@@ -345,7 +340,6 @@ public class AppInitiatedActionResetPasswordTest extends AbstractAppInitiatedAct
 
         changePasswordPage.changePassword("new-password", "new-password");
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         assertKcActionStatus(SUCCESS);
     }
@@ -389,7 +383,6 @@ public class AppInitiatedActionResetPasswordTest extends AbstractAppInitiatedAct
 
             changePasswordPage.changePassword("new-password", "new-password");
 
-            EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
             EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
             assertKcActionStatus(SUCCESS);
         } finally {
@@ -462,7 +455,6 @@ public class AppInitiatedActionResetPasswordTest extends AbstractAppInitiatedAct
 
         changePasswordPage.changePassword("new-password", "new-password");
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
 
         assertKcActionStatus(SUCCESS);
@@ -493,7 +485,6 @@ public class AppInitiatedActionResetPasswordTest extends AbstractAppInitiatedAct
         changePasswordPage.changePassword("All Right Then, Keep Your Secrets", "All Right Then, Keep Your Secrets");
         EventAssertion.expectLogoutSuccess(events.poll()).sessionId(event2.getSessionId())
                 .details(Details.LOGOUT_TRIGGERED_BY_REQUIRED_ACTION, UserModel.RequiredAction.UPDATE_PASSWORD.name());
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         assertKcActionStatus(SUCCESS);
 
@@ -562,7 +553,6 @@ public class AppInitiatedActionResetPasswordTest extends AbstractAppInitiatedAct
         changePasswordPage.assertCurrent();
         assertFalse(changePasswordPage.isLogoutSessionsChecked(), "Logout other sessions was ticked");
         changePasswordPage.changePassword("All Right Then, Keep Your Secrets", "All Right Then, Keep Your Secrets");
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         assertKcActionStatus(SUCCESS);
 

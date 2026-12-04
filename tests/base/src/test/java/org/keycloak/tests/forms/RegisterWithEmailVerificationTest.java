@@ -477,11 +477,6 @@ public class RegisterWithEmailVerificationTest {
         EventAssertion.assertSuccess(event)
                 .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
                 .userId(userId)
-                .type(EventType.UPDATE_PASSWORD);
-        event = events.poll();
-        EventAssertion.assertSuccess(event)
-                .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
-                .userId(userId)
                 .type(EventType.UPDATE_CREDENTIAL);
     }
 

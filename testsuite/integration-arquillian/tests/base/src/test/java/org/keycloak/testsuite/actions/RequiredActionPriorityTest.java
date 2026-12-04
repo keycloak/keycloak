@@ -155,7 +155,6 @@ public class RequiredActionPriorityTest extends AbstractTestRealmKeycloakTest {
         // Finally, change password
         changePasswordPage.assertCurrent();
         changePasswordPage.changePassword(NEW_PASSWORD, NEW_PASSWORD);
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
 
         // Logged in
@@ -188,7 +187,6 @@ public class RequiredActionPriorityTest extends AbstractTestRealmKeycloakTest {
         // First, change password
         changePasswordPage.assertCurrent();
         changePasswordPage.changePassword(NEW_PASSWORD, NEW_PASSWORD);
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
 
         // Second, update profile
@@ -237,7 +235,6 @@ public class RequiredActionPriorityTest extends AbstractTestRealmKeycloakTest {
         // First, change password
         changePasswordPage.assertCurrent();
         changePasswordPage.changePassword(NEW_PASSWORD, NEW_PASSWORD);
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL);
 
         // Second, accept terms
@@ -301,7 +298,6 @@ public class RequiredActionPriorityTest extends AbstractTestRealmKeycloakTest {
         // First, change password
         changePasswordPage.assertCurrent();
         changePasswordPage.changePassword(NEW_PASSWORD, NEW_PASSWORD);
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
 
         // Second, update profile
@@ -394,7 +390,6 @@ public class RequiredActionPriorityTest extends AbstractTestRealmKeycloakTest {
         // change password
         changePasswordPage.assertCurrent();
         changePasswordPage.changePassword(NEW_PASSWORD, NEW_PASSWORD);
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
 
         // CONFIGURE_TOTP
@@ -407,7 +402,6 @@ public class RequiredActionPriorityTest extends AbstractTestRealmKeycloakTest {
 
         TimeBasedOTP totp = new TimeBasedOTP();
         totpPage.configure(totp.generateTOTP(totpPage.getTotpSecret()), "userLabel");
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE);
 
         // Logged in
@@ -444,7 +438,6 @@ public class RequiredActionPriorityTest extends AbstractTestRealmKeycloakTest {
         // change password
         changePasswordPage.assertCurrent();
         changePasswordPage.changePassword(NEW_PASSWORD, NEW_PASSWORD);
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
 
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
         EventAssertion.assertSuccess(events.poll()).type(EventType.UPDATE_CREDENTIAL);

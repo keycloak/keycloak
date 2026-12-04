@@ -1115,7 +1115,6 @@ public class BruteForceTest extends AbstractChangeImportedUserPasswordsTest {
         updatePasswordPage.updatePasswords(getPassword("user2"), getPassword("user2"));
         assertEquals("Your account has been updated.", infoPage.getInfo());
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).userId(userId);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).userId(userId);
 
         userRepresentation = managedRealm.admin().users().get(userId).toRepresentation();
