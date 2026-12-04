@@ -76,7 +76,7 @@ export type OrganizationTableProps = PropsWithChildren & {
   onDelete?: (org: OrganizationRepresentation) => void;
   deleteLabel?: string;
   actions?: Action<OrganizationRepresentation>[];
-  /** Renders the membership type cell, plain text when not given. */
+  /** When set, adds a membership type column using this cell renderer. */
   membershipTypeRenderer?: (
     org: OrganizationRepresentation & { membershipType?: string },
   ) => ReactElement | string;
@@ -132,14 +132,16 @@ export const OrganizationTable = ({
           name: "description",
           displayKey: "description",
         },
-        {
-          name: "membershipType",
-          displayKey: "membershipType",
-          ...(membershipTypeRenderer && {
-            transforms: [cellWidth(20)],
-            cellRenderer: membershipTypeRenderer,
-          }),
-        },
+        ...(membershipTypeRenderer
+          ? [
+              {
+                name: "membershipType",
+                displayKey: "membershipType",
+                transforms: [cellWidth(20)],
+                cellRenderer: membershipTypeRenderer,
+              },
+            ]
+          : []),
       ]}
       emptyState={children}
     />
