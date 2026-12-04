@@ -31,6 +31,7 @@ import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.authentication.AuthenticationFlow;
 import org.keycloak.authentication.authenticators.browser.RecoveryAuthnCodesFormAuthenticatorFactory;
 import org.keycloak.authentication.authenticators.browser.UsernamePasswordFormFactory;
+import org.keycloak.authentication.requiredactions.DeleteCredentialAction;
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.RealmModel;
@@ -53,6 +54,7 @@ import org.keycloak.testsuite.broker.util.SimpleHttpDefault;
 import org.keycloak.testsuite.client.KeycloakTestingClient;
 import org.keycloak.testsuite.federation.BackwardsCompatibilityUserStorageFactory;
 import org.keycloak.testsuite.forms.BrowserFlowTest;
+import org.keycloak.testsuite.pages.DeleteCredentialPage;
 import org.keycloak.testsuite.pages.EnterRecoveryAuthnCodePage;
 import org.keycloak.testsuite.pages.LoginConfigTotpPage;
 import org.keycloak.testsuite.pages.LoginPage;
@@ -98,6 +100,9 @@ public class BackwardsCompatibilityUserStorageTest extends AbstractTestRealmKeyc
 
     @Page
     protected EnterRecoveryAuthnCodePage enterRecoveryAuthnCodePage;
+
+    @Page
+    protected DeleteCredentialPage deleteCredentialPage;
 
 
     private TimeBasedOTP totp = new TimeBasedOTP();
@@ -304,7 +309,7 @@ public class BackwardsCompatibilityUserStorageTest extends AbstractTestRealmKeyc
 
         // Get token for account REST (OTP credential not yet required during direct-grant login)
         TokenUtil tokenUtil = new TokenUtil("otp1", "pass");
-        String accountToken = tokenUtil.getToken();
+        tokenUtil.getToken();
 
         // Setup OTP
         String totpSecret = setupOTPForUserWithRequiredAction(userId, false);
@@ -321,9 +326,15 @@ public class BackwardsCompatibilityUserStorageTest extends AbstractTestRealmKeyc
         String otpCredentialId = otpCreds.get(0).getCredential().getId();
 
         // Delete OTP credential from federated storage
-        int deleteStatus = SimpleHttpDefault.doDelete(accountCredentialsUrl + "/" + otpCredentialId, oauth.httpClient().get())
-                .auth(accountToken).acceptJson().asStatus();
-        Assertions.assertEquals(204, deleteStatus);
+        oauth.loginForm().kcAction(DeleteCredentialAction.PROVIDER_ID + ":" + otpCredentialId).open();
+        loginPage.login("otp1", "pass");
+        loginTotpPage.login(totp.generateTOTP(totpSecret));
+        deleteCredentialPage.assertCurrent();
+        deleteCredentialPage.confirm();
+        Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
+        TestAppHelper testAppHelper = new TestAppHelper(oauth, loginPage);
+        testAppHelper.completeLogin();
+        assertTrue(testAppHelper.logout());
 
         // Get credentials by account REST. User should not have OTP credential
         otpCreds = getOtpCredentialFromAccountREST(accountCredentialsUrl, httpClient, tokenUtil);

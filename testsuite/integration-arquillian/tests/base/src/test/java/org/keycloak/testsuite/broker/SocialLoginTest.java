@@ -36,7 +36,6 @@ import org.keycloak.services.resources.admin.fgap.AdminPermissions;
 import org.keycloak.testframework.realm.IdentityProviderBuilder;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testsuite.AbstractKeycloakTest;
-import org.keycloak.testsuite.ProfileAssume;
 import org.keycloak.testsuite.arquillian.annotation.EnableFeature;
 import org.keycloak.testsuite.arquillian.annotation.UncaughtServerErrorExpected;
 import org.keycloak.testsuite.auth.page.login.UpdateAccount;
@@ -53,7 +52,6 @@ import org.keycloak.testsuite.pages.social.MicrosoftLoginPage;
 import org.keycloak.testsuite.pages.social.OpenShiftLoginPage;
 import org.keycloak.testsuite.pages.social.PayPalLoginPage;
 import org.keycloak.testsuite.pages.social.StackOverflowLoginPage;
-import org.keycloak.testsuite.pages.social.TwitterConsentLoginPage;
 import org.keycloak.testsuite.util.AdminClientUtil;
 import org.keycloak.testsuite.util.DroneUtils;
 import org.keycloak.testsuite.util.URLUtils;
@@ -90,7 +88,6 @@ import static org.keycloak.testsuite.broker.SocialLoginTest.Provider.OPENSHIFT4;
 import static org.keycloak.testsuite.broker.SocialLoginTest.Provider.OPENSHIFT4_KUBE_ADMIN;
 import static org.keycloak.testsuite.broker.SocialLoginTest.Provider.PAYPAL;
 import static org.keycloak.testsuite.broker.SocialLoginTest.Provider.STACKOVERFLOW;
-import static org.keycloak.testsuite.broker.SocialLoginTest.Provider.TWITTER;
 
 import static org.junit.Assume.assumeTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -124,7 +121,6 @@ public class SocialLoginTest extends AbstractKeycloakTest {
         FACEBOOK_INCLUDE_BIRTHDAY("facebook", FacebookLoginPage.class),
         GITHUB("github", GitHubLoginPage.class),
         GITHUB_PRIVATE_EMAIL("github", "github-private-email", GitHubLoginPage.class),
-        TWITTER("twitter", TwitterConsentLoginPage.class),
         LINKEDIN("linkedin-openid-connect", LinkedInLoginPage.class),
         MICROSOFT("microsoft", MicrosoftLoginPage.class),
         MICROSOFT_SINGLE_TENANT("microsoft", "microsoft-single-tenant", MicrosoftLoginPage.class),
@@ -375,15 +371,6 @@ public class SocialLoginTest extends AbstractKeycloakTest {
         setTestProvider(GITHUB_PRIVATE_EMAIL);
         performLogin();
         assertUpdateProfile(true, true, false);
-        Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-    }
-
-    @Test
-    public void twitterLogin() {
-        ProfileAssume.assumeFeatureEnabled(Profile.Feature.TWITTER_BROKER);
-        setTestProvider(TWITTER);
-        performLogin();
-        assertUpdateProfile(false, false, true);
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
     }
 

@@ -1,0 +1,706 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Migrating from Token Exchange v1 to v2"
+priority=121
+summary="Migrate legacy token exchange clients to Standard Token Exchange V2 and other supported features in Keycloak 27.">
+
+Legacy Token Exchange version 1 (V1) was removed in {project_name} 27.
+This guide describes how to migrate applications that used V1 in earlier versions to Standard Token Exchange version 2 (V2) or other supported features in {project_name} 27.
+The V1 examples and configuration descriptions are historical references for applications upgrading from earlier versions.
+V2 is the officially supported token exchange implementation aligned with link:https://datatracker.ietf.org/doc/html/rfc8693[RFC 8693].
+
+[[_migration-paths]]
+The migration path depends on the legacy token exchange scenario:
+
+* **Internal-internal exchange**: Follow <<_migration-internal-internal,Migrating internal-internal Token Exchange V1 to V2>> below.
+* **Internal-external exchange**: Follow <<_migration-internal-external,Migrating internal-external Token Exchange V1>> below.
+* **External-internal exchange**: Follow <<_migration-external-internal,Migrating external-internal Token Exchange V1>> below.
+* **Subject impersonation**: V2 does not support the `requested_subject` parameter. For a separate flow based on user consent, see the preview delegation feature in <@links.securingapps id="token-exchange" anchor="_token-exchange-delegation" />.
+
+Delegation is not a direct replacement for `requested_subject`. It requires the `token-exchange-delegation` and `parameterized-scopes` features, FGAP V2 delegation permissions, user consent, and an `actor_token` in the exchange request. Follow the complete delegation flow in the linked documentation.
+
+[[_migration-internal-internal]]
+== Migrating internal-internal Token Exchange V1 to V2
+
+This chapter covers exchanges where the subject token and the exchanged token are issued by the same realm.
+
+[[_migration-overview]]
+=== Migration Overview
+
+Token Exchange V2 is a more secure and standards-compliant implementation than V1. The migration involves several key changes:
+
+* **Requester clients must be confidential** - V2 does not support public clients sending token exchange requests
+* **Scope and audience behavior differs** - How these parameters are interpreted has changed significantly
+* **Authorization model changed** - V2 checks the subject token audience and supports optional client policies instead of fine-grained admin permissions
+* **Request parameters changed** - V2 requires an explicit `subject_token_type` and defaults to returning an access token without a refresh token
+
+[[_before-you-start]]
+=== Before You Start
+
+Review the application's previous V1 token exchange configuration:
+
+. Document all clients that use token exchange
+. Confirm that the clients use internal-internal exchange, where both tokens are issued by the same realm. For other scenarios, see <<_migration-paths,Migration Paths>>.
+. Check if any requester clients are public
+. Review your current scope and audience configuration
+
+[[_key-differences]]
+=== Key Differences Between V1 and V2
+
+==== Confidential Client Requirement
+
+V2 requires the requester client, which sends the token exchange request, to be confidential. This requirement does not apply to every client involved in the exchange.
+
+[cols="2,1,1", options="header"]
+|===
+|Aspect |V1 (before {project_name} 27) |V2
+|Public clients allowed |Yes (with limitations) |No
+|Confidential clients required |No |Yes
+|Client authentication required |Not always |Yes
+|===
+
+**Migration step**: If public clients previously used V1 token exchange, choose the appropriate approach:
+
+* If a public client used V1 only to obtain fewer scopes for its own token, replace that exchange with the refresh token grant. The client can remain public.
+* For V2 token exchange, convert the requester client to a confidential client.
+
+For details on configuring a confidential client, see link:{adminguide_link}#_access-type[Client authentication] in the {adminguide_name}.
+
+==== Scope Parameter Behavior
+
+V2 interprets the `scope` parameter differently from V1.
+
+**V2 behavior** (RFC 8693 - Standard Token Exchange):
+
+For the V2 scope and audience behavior, see <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-scope" />.
+
+* `scope` parameter specifies **optional client scopes** of the **requester-client**
+* When used, effective client scopes are "the default scopes together with the Optional client scopes"
+* The `scope` parameter "can be used for upscoping and adding more scopes"
+* Can request extra scopes and audiences not present in the subject token (unless restricted by policy)
+* Requires `downscope-assertion-grant-enforcer` policy if you need strict downscoping only
+
+**V1 behavior** (Legacy Token Exchange):
+
+In V1, the effective client scopes were based on the target client specified by the `audience` parameter.
+
+**Migration step**: Review all token exchange requests and update scope parameters:
+
+**V1 behavior** (old):
+
+- `scope` parameter specified scopes the **target client** should receive
+- Scope was filtered based on the target client's configuration
+- Primarily used for downscoping
+
+**V2 behavior** (new):
+
+- `scope` parameter specifies **optional client scopes** of the requesting client (requester-client)
+- Can request optional scopes configured on the requester-client
+- Can upscope (add more scopes) or downscope depending on client scope configuration
+
+**Example migration**:
+
+Before {project_name} 27, a V1 request exchanging to `target-client` used scopes configured on that target client:
+[source,bash]
+----
+scope=read write
+----
+
+V2: When requesting as `requester-client`, you use optional scopes configured on requester-client
+[source,bash]
+----
+scope=optional-scope1 optional-scope2
+----
+
+For strict downscoping only in V2, enable the `downscope-assertion-grant-enforcer` policy on the requester client. See link:{adminguide_link}#downscoping[Downscoping] in the Admin Console guide for details.
+
+==== Audience Parameter Behavior
+
+V2 supports the `audience` parameter with different semantics from V1. For the comparison of standard and legacy token exchange, see <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-comparison" />.
+
+[cols="1,1,1", options="header"]
+|===
+|Aspect |V1 (before {project_name} 27) |V2 (Standard)
+|Multiple audiences |Single value only |Multiple values allowed
+|Purpose |Specifies target client |Narrows down available audiences
+|Token issued to |Target client specified by audience |Requesting client
+|Filtering |Limited |Comprehensive (audiences and scopes)
+|===
+
+**V1 behavior** (from official comparison):
+
+According to the official documentation:
+
+* "Support for **single audience value**"†
+* "**Token effectively issued to the client requested by the audience parameter** and using the scopes of that client"
+
+In practice:
+
+* `audience` parameter specified the single target client
+* Access token used the target client's scope configuration and included that client as an audience, but `azp` remained the requester client
+* Only a single value was supported
+
+**V2 behavior** (from official comparison):
+
+According to the official documentation:
+
+* "Support for **more values as per the specification**"
+* "It can be **used to narrow down the available audiences** and keep only the requested audiences"
+
+In practice:
+
+* `audience` parameter filters which audiences should be included in the token
+* Token is issued to the requesting client (not the target client)
+* Multiple values are supported: `audience=client1&audience=client2`
+* Provides more fine-grained control
+
+**Migration step**: Update your token exchange requests:
+
+[source,bash]
+.Before {project_name} 27 (V1): Single audience (target client)
+----
+audience=target-client
+----
+
+[source,bash]
+.V2: Multiple audiences (filtered list)
+----
+audience=target-client1&audience=target-client2
+----
+
+In V2, the token still contains the audiences, but you can use multiple values to request multiple audiences in one exchange.
+
+==== Authorization and Permissions
+
+**Key change**: V2 uses a different authorization model from V1.
+
+* **V1**: Used Fine-grained admin permissions version 1 (FGAP:v1) with per-client permission configuration
+* **V2**: The subject token must contain the requester client in its `aud` claim, unless the requester is exchanging a token issued to itself. Fine-grained admin permissions are not needed. Client policies can optionally enforce additional restrictions.
+
+NOTE: Fine-grained admin permissions version 2 (FGAP:v2) does not support token exchange permissions. There is no plan to add token exchange permissions to FGAP:v2.
+
+**Migration action**: See <<_configuring-v2-token-exchange,Configuring V2 Token Exchange>> below for how to set up authorization for V2.
+
+=== Update Token Exchange Requests
+
+**Setup**:
+
+. Convert each requester client to confidential
+. Enable Standard Token Exchange switch for each requester client
+. Update token exchange requests, including token types, scopes, and audiences
+. Configure client policies if you need advanced authorization
+. Test thoroughly
+
+==== Request Parameters
+
+V1 permitted omitting `subject_token_type` for a realm access token. V2 requires `subject_token_type=urn:ietf:params:oauth:token-type:access_token`. Include this parameter explicitly so that the request can be handled by V2.
+
+V1 defaulted `requested_token_type` to `urn:ietf:params:oauth:token-type:refresh_token`, returning both an access token and a refresh token. V2 defaults to `urn:ietf:params:oauth:token-type:access_token`, returning no refresh token. If the application needs a refresh token, request it explicitly and configure the requester client as described in <<_migration-refresh-tokens,Refresh Tokens>>.
+
+The following examples use a confidential `requester-client` to exchange a subject token for a token with `target-client` as its audience. Assume the subject token contains `requester-client` in its `aud` claim and includes the `api-read` scope. In the V1 configuration, `api-read` was configured on `target-client` and the required token exchange permission was granted. For V2, configure `api-read` as an optional scope on `requester-client`, with audience mappings that make `target-client` available.
+
+The V1 request illustrates the application's behavior before upgrading. Use the V2 request with {project_name} 27.
+
+[source,bash]
+.Before {project_name} 27 (V1): Token types omitted, returning an access token and a refresh token
+----
+curl --request POST \
+  'https://keycloak.example.com/realms/myrealm/protocol/openid-connect/token' \
+  --user "requester-client:$CLIENT_SECRET" \
+  --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
+  --data-urlencode "subject_token=$SUBJECT_TOKEN" \
+  --data-urlencode 'scope=api-read' \
+  --data-urlencode 'audience=target-client'
+----
+
+[source,bash]
+.V2: Explicit access token types, returning an access token without a refresh token
+----
+curl --request POST \
+  'https://keycloak.example.com/realms/myrealm/protocol/openid-connect/token' \
+  --user "requester-client:$CLIENT_SECRET" \
+  --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
+  --data-urlencode "subject_token=$SUBJECT_TOKEN" \
+  --data-urlencode 'subject_token_type=urn:ietf:params:oauth:token-type:access_token' \
+  --data-urlencode 'requested_token_type=urn:ietf:params:oauth:token-type:access_token' \
+  --data-urlencode 'scope=api-read' \
+  --data-urlencode 'audience=target-client'
+----
+
+For the complete V2 request and response parameters, see <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-request" />.
+
+[[_configuring-v2-token-exchange]]
+=== Configuring V2 Token Exchange
+
+==== Enable the Feature
+
+Standard Token Exchange V2 is enabled by default. If it was disabled, enable it:
+
+[source,bash]
+----
+bin/kc.[sh|bat] start --features=token-exchange-standard
+----
+
+==== Configure Requester Client
+
+For each client that sends token exchange requests:
+
+. Go to *Clients* and select your client.
+. Open the *Settings* tab and find the *Capability config* section.
+. Toggle *Client authentication* to *On* and enable *Standard Token Exchange*.
+. Save the configuration.
+. Configure the authentication method in the *Credentials* tab, such as *Client secret* or *Signed JWT*.
+
+.Enabling Standard Token Exchange V2
+image::token-exchange-switch.png[Enable Standard Token Exchange V2]
+
+For the client enablement requirements, see <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-enable" />.
+
+The optional token expiration and refresh token settings are in the *Advanced* tab, under *OpenID Connect Compatibility Modes*:
+
+* *Allow exchange token expiration after subject token expiration*: Leave this off to keep exchanged access and ID token expiration capped by the subject token expiration.
+* *Allow refresh token in Standard Token Exchange*: Configure this only if the application needs a refresh token, as described below.
+
+[[_migration-refresh-tokens]]
+===== Refresh Tokens
+
+V2 returns a refresh token only when the request includes `requested_token_type=urn:ietf:params:oauth:token-type:refresh_token` and the requester client allows it. Enabling refresh tokens on the client alone does not cause V2 to return one.
+
+. In the *Advanced* tab, open *OpenID Connect Compatibility Modes*.
+. Ensure *Use refresh tokens* is *On*.
+. Set *Allow refresh token in Standard Token Exchange* to *Same session*.
+. Save the configuration.
+
+The available values are *No* (the default) and *Same session*. With *Same session*, the refresh token must use the same user session as the subject token. Subject tokens from transient or offline sessions cannot be exchanged for refresh tokens, and requesting an offline token with `scope=offline_access` is not supported.
+
+.Configuring Refresh Tokens in Standard Token Exchange V2
+image::token-exchange-switch-refresh.png[Configure refresh tokens in Standard Token Exchange V2]
+
+WARNING: A refresh token allows the requester to obtain tokens beyond the subject token expiration, even when *Allow exchange token expiration after subject token expiration* is off. Consider whether the application needs a refresh token.
+
+For the complete refresh token restrictions, see <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-details" />.
+
+==== Configure Client Scopes
+
+Configure scopes on the requester client. This is a **key behavioral difference** between V1 and V2:
+
+* **V1**: Scope parameter was based on the scopes of the "target" client specified by audience parameter (downscoping only)
+* **V2** (from official docs): "The `scope` parameter in the token exchange request has the same meaning as other grants... the effective client scopes are the default scopes together with the Optional client scopes" of the **requester-client**
+
+This means in V2, you configure scopes on the **requesting client**, not the target client.
+
+Steps:
+
+1. Go to *Clients* -> select your client (the requester client)
+2. Click the *Client Scopes* tab
+3. Configure *Default Client Scopes* and *Optional Client Scopes*:
+   * **Default Client Scopes**: Used for initial scope resolution whether or not a `scope` parameter is supplied, such as `profile` and `email`. Audience filtering can subsequently remove a default client scope if it contains client role mappings but none match a requested audience.
+   * **Optional Client Scopes**: Can be requested via the `scope` parameter in the token exchange request (e.g., custom-api-read, custom-api-write)
+4. These configured scopes will be available for token exchange requests
+5. (Optional) Use the *Client scopes evaluate* tab to test scope resolution for a specific user
+
+For detailed information on client scopes, see link:{adminguide_link}#_client_scopes[Client Scopes] in the Admin Console guide.
+
+==== Configure Client Policies (Optional)
+
+According to the official documentation: "**Fine-grained admin permissions (FGAP) are not needed for the standard token exchange.**" Client policies are **optional** and only needed if you want to enforce specific authorization rules.
+
+When to use Client Policies:
+
+* You want to restrict what scopes can be requested via token exchange
+* You want to enforce strict downscoping only (no upscoping)
+* You need custom conditions based on client, scope, or roles
+
+If you don't need these restrictions, you can skip this section entirely - V2 token exchange works without client policies.
+
+If you do need them, configure a client profile and attach it to a policy:
+
+. Go to *Realm Settings* -> *Client Policies*.
+. In *Profiles*, create or update a client profile and add the required executors. For strict downscoping, add `downscope-assertion-grant-enforcer`. Save the profile.
+. In *Policies*, create or update a policy and attach the client profile.
+. Add a `grant-type` condition and select `urn:ietf:params:oauth:grant-type:token-exchange` in *Grant Types*.
+. Enable the policy and save the configuration.
+
+For detailed information, see link:{adminguide_link}#client_policies[Client Policies] in the Admin Console guide and <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-details" />.
+
+[[_step-by-step-migration]]
+=== Step-by-Step Migration Checklist
+
+Follow this checklist to migrate each client:
+
+==== Phase 1: Assessment (Before Migration)
+
+* [ ] Document current client configuration:
+** Client ID and name
+** Is it currently public or confidential?
+** What token exchange flows does it use?
+** Current scope configuration
+** Current audience configuration
+** V1 fine-grained permissions from the application's previous configuration
+* [ ] Confirm that the migration covers internal-internal exchange. For other scenarios, see <<_migration-paths,Migration Paths>>.
+
+==== Phase 2: Preparation (Pre-Production)
+
+* [ ] Create a test realm or test client in {project_name} 27 for validation
+* [ ] Enable Standard Token Exchange V2 in the test environment and on the test requester client
+* [ ] Convert test client to confidential:
+** Go to the *Settings* tab and find *Capability config*
+** Toggle *Client authentication* to *On*
+** Configure the client authentication method in the *Credentials* tab
+** Store credentials securely
+* [ ] Configure test client scopes:
+** Add necessary optional client scopes
+** Verify scope resolution in Admin Console
+* [ ] Update token exchange requests:
+** Remove V1-specific parameters
+** Set `subject_token_type=urn:ietf:params:oauth:token-type:access_token`
+** Explicitly request and enable refresh tokens if the application needs them
+** Update scope parameters to use the requester client's scopes
+** Update audience parameters if using filtering
+* [ ] Test token exchange:
+** Verify the subject token includes the requester client in `aud`, unless the requester exchanges its own token
+** Verify exchanged token has expected scopes and audiences
+** Verify expiration behavior
+
+==== Phase 3: Configuration (Production)
+
+* [ ] Configure a confidential production requester. For browser or native applications that cannot protect credentials, keep their clients public and use a separate confidential backend requester:
+** Select the confidential requester in *Clients*, open *Settings*, and find *Capability config*
+** Toggle *Client authentication* to *On*
+** Generate and rotate client credentials in the *Credentials* tab securely
+** Deploy credentials only to trusted server-side applications; never embed them in public applications
+* [ ] Enable the *Standard Token Exchange* checkbox in *Settings* -> *Capability config*
+* [ ] Configure client scopes in production
+* [ ] Deploy client policy rules if needed
+* [ ] Update all client applications:
+** Update token exchange requests with new parameters
+** Add error handling for new error codes
+** Test with new V2 behavior
+* [ ] Verify the requester uses V2 authorization checks rather than legacy token exchange permissions
+* [ ] Monitor logs and metrics:
+** Watch for token exchange failures
+** Verify requester clients are confidential
+** Confirm scopes and audiences match expectations
+
+==== Phase 4: Validation (Post-Migration)
+
+* [ ] Test all internal-internal token exchange scenarios:
+** Basic subject token exchange
+** Multiple audiences (if used)
+** Scope filtering, including default scopes filtered by audience
+** Refresh token requests (if enabled)
+* [ ] Verify error handling:
+** Invalid subject token
+** Public client rejection
+** Insufficient audience
+** Consent validation
+* [ ] Performance testing:
+** Measure token exchange latency
+** Compare latency with measurements taken before the upgrade, if available
+* [ ] Confirm migrated applications no longer send V1-specific requests
+
+[[_common-migration-issues]]
+=== Common Migration Issues and Solutions
+
+These issues are based on the documented differences between V1 and V2 token exchange behavior.
+
+==== Issue 1: Public Client Rejected
+
+**Problem**: Token exchange fails with error indicating client is public
+
+**Cause**: According to official documentation: "It is not supported for public clients to send the token exchange requests."
+
+**Solution**:
+
+If the public client exchanges its own token only to obtain fewer scopes, use the refresh token grant instead. For V2 token exchange, configure a confidential requester client:
+
+1. Convert the requester client to confidential
+2. Configure client credentials in the *Credentials* tab
+3. Update all systems with the new client credentials
+
+==== Issue 2: Scope Not Working as Expected
+
+**Problem**: Token doesn't have expected scopes after exchange
+
+**Cause**: V2 scope behavior is requester-centric (not target-centric like V1). Official docs: "The `scope` parameter in the token exchange request has the same meaning as other grants... the effective client scopes are the default scopes together with the Optional client scopes" of the requester-client.
+
+**Solution**:
+
+1. Review the scope parameter - it should reference requester client's scopes (not target client's)
+2. Configure optional client scopes on the requester client
+3. Use Client scopes evaluate tab to test scope resolution
+4. For strict downscoping, enable the  `downscope-assertion-grant-enforcer` client policy
+
+==== Issue 3: Audience Filtering Not Working
+
+**Problem**: Token contains different audiences than requested
+
+**Cause**: V2 audience parameter filters available audiences, it doesn't add new ones. Official docs: "The `audience` parameter can be used to filter the audiences... However, this parameter will not add more audiences."
+
+**Solution**:
+
+1. Configure client scopes and audience mappings on the requester client so that the requested target audiences are available. Those target audiences do not need to be present in the subject token.
+2. Verify that the subject token includes the requester client in its `aud` claim, unless the requester exchanges a token issued to itself. This is a separate authorization check.
+3. Use the *Client scopes evaluate* tab to verify the resulting scopes and audiences for the user.
+4. Use multiple `audience` parameters if requesting multiple audiences: `audience=client1&audience=client2`
+
+[[_getting-help]]
+=== Getting Help
+
+For issues during migration:
+
+* Check the <<_common-migration-issues,Common Migration Issues>> section
+* Review <@links.securingapps id="token-exchange" anchor="_standard-token-exchange" />
+* Consult the link:{adminguide_link}[{adminguide_name}] for client configuration
+* Review RFC 8693 for token exchange specification details
+
+[[_migration-internal-external]]
+== Migrating internal-external Token Exchange V1
+
+This chapter covers applications that used legacy Token Exchange V1 to obtain an external identity provider's token by submitting a {project_name} access token before upgrading to {project_name} 27.
+Migrate these requests to Identity Brokering API V2, which retrieves the external token associated with the user and the configured identity provider.
+Standard Token Exchange V2 exchanges tokens within the same realm and does not replace this use case.
+
+[[_internal-external-migration-differences]]
+=== Review the differences
+
+[cols="1,2,2", options="header"]
+|===
+|Aspect |V1 internal-external exchange (before {project_name} 27) |Identity Brokering API V2
+|Endpoint |`POST /realms/\{realm\}/protocol/openid-connect/token` |`POST /realms/\{realm\}/broker/\{provider_alias\}/token`
+|Internal access token |`subject_token` parameter |`token` parameter
+|Identity provider selection |`requested_issuer` parameter |Provider alias in the URL
+|Grant parameters |Token exchange `grant_type` and optional token type parameters |No `grant_type`, `subject_token_type`, or `requested_token_type`
+|Client authentication |Could be used by public or confidential clients, subject to legacy permissions |Requires a confidential client and client authentication
+|Permissions |Required the identity provider's FGAP V1 `token-exchange` permission |Client capability and an explicit list of allowed identity provider aliases
+|===
+
+Identity Brokering API V1 is a different feature from Token Exchange V1.
+Use Identity Brokering API V2 directly for this migration.
+
+[[_internal-external-migration-configuration]]
+=== Configure external token retrieval
+
+Follow link:{developerguide_link}#identity-brokering-api-v2[Identity brokering API V2] in the {developerguide_name} to enable the feature, choose token storage settings, and configure the requester client.
+
+NOTE: Identity Brokering API V2 does not require fine-grained admin permissions (FGAP). Configure *Allow retrieve external tokens* and *Allowed Identity Providers for External Tokens* on the requester client instead of recreating the FGAP V1 `token-exchange` permission used before the upgrade.
+
+If the application previously called Token Exchange V1 from a public client, move external token retrieval to a confidential client that can authenticate to the API.
+Enabling *Standard token exchange* on a client does not enable external token retrieval.
+
+The internal access token must be a valid user access token from the same realm.
+The authenticated requester client must either be the client for which the token was issued or be included in the token's audience.
+If a backend retrieves external tokens on behalf of a different client, configure the internal token's audience accordingly.
+For audience configuration, see link:{adminguide_link}#audience-support[Audience support] in the {adminguide_name}.
+Client policies can apply additional restrictions; see link:{developerguide_link}#_identity-brokering-apis-client-policies[Integration with client policies].
+
+[[_internal-external-migration-requests]]
+=== Update the request
+
+Replace the legacy token endpoint request with the `POST` request shown in link:{developerguide_link}#identity-brokering-api-v2[Identity brokering API V2].
+Move the provider alias from `requested_issuer` to the URL and rename `subject_token` to `token`.
+Remove the token exchange grant and token type parameters.
+
+[[_internal-external-migration-responses]]
+=== Update response and account linking handling
+
+For the response format, see link:{developerguide_link}#identity-brokering-api-v2[Identity brokering API V2].
+For OAuth and OIDC providers, the response does not expose the provider's refresh token or ID token.
+
+Retrieving a token does not create an external account link or obtain a token for an unlinked user.
+Do not depend on the legacy `account-link-url` response field.
+For establishing the link and obtaining an external token before retrying, see link:{developerguide_link}#_client-initiated-account-linking[Client initiated account linking].
+
+=== Validate the migration
+
+Check the migrated configuration in a test realm:
+
+* [ ] An authenticated, permitted confidential client can retrieve a usable external token for a linked user.
+* [ ] Requests fail when *Allow retrieve external tokens* is disabled or the provider alias is absent from the client's allowed list.
+* [ ] A public client cannot retrieve tokens through the V2 endpoint.
+* [ ] A token issued to another client is rejected unless the authenticated requester is included in its audience.
+* [ ] The chosen storage settings make an external token available after broker login or account linking.
+* [ ] The application handles missing links, unavailable tokens, and OAuth-style errors without relying on `account-link-url`.
+
+[[_migration-external-internal]]
+== Migrating external-internal Token Exchange V1
+
+This chapter covers applications that used legacy Token Exchange V1 to exchange a token issued by an external identity provider for a {project_name} token before upgrading to {project_name} 27.
+Legacy external-internal exchange could import a new user into the destination realm and return a refresh token.
+These behaviors differ from JWT Authorization Grant, so migration involves reviewing user provisioning and token handling as well as changing the request parameters.
+
+Standard Token Exchange V2 exchanges tokens within the same realm.
+For external-internal scenarios, {project_name} supports JWT Authorization Grant to accept a signed JWT assertion from a configured identity provider and issue a local access token.
+When the external issuer is another {project_name} realm, Standard Token Exchange V2 in that realm can produce the assertion for the destination realm.
+See <@links.securingapps id="jwt-authorization-grant" /> and <@links.securingapps id="oauth-identity-authorization-chaining-across-domains" />.
+
+[[_external-internal-migration-paths]]
+=== Choose a migration path
+
+[cols="2,3", options="header"]
+|===
+|Previous V1 usage |Migration path
+
+|The external issuer provides a signed JWT suitable for JWT Authorization Grant, and the destination user is already linked to the identity provider.
+|Use JWT Authorization Grant in the destination realm.
+
+|The external issuer is another {project_name} realm, and an assertion targeted at the destination realm is needed.
+|Use Standard Token Exchange V2 in the source realm, followed by JWT Authorization Grant in the destination realm. The destination user must already be linked to the source identity provider.
+
+|The application uses a Google token.
+|Use a Google ID token as the assertion, with the Google identity provider configured for JWT Authorization Grant. A Google access token cannot be used for this grant. See <<_external-internal-migration-social,Social providers>>.
+
+|The application relies on creating or linking users during the exchange.
+|Complete identity brokering through the browser, or provision the local account and federated identity link before using JWT Authorization Grant. See <<_external-internal-migration-users,User creation and account linking>>.
+
+|The application has only an opaque external access token.
+|That token cannot be submitted as a JWT assertion. Use browser-based link:{adminguide_link}#_identity_broker[Identity Brokering] to obtain a {project_name} token, or obtain a suitable signed JWT from an issuer supported by JWT Authorization Grant.
+|===
+
+[[_external-internal-migration-users]]
+=== User creation and account linking
+
+Legacy external-internal exchange could create a local user and link that user to the external identity provider.
+It did not automatically link an existing local account with the same email or username: an existing account without the required federated identity link could cause the exchange to fail.
+
+JWT Authorization Grant requires an existing, enabled user linked to the configured identity provider.
+The link must associate the provider alias and the external user's identifier with the local user.
+For the OIDC and JWT Authorization Grant identity provider types, that external identifier is the assertion's `sub` claim.
+Creating a local account with a matching email or username is insufficient.
+
+The grant does not create users, add federated identity links, or execute the first broker login flow.
+If the link is missing, the request fails with `invalid_grant` and the description `User not found`.
+Changing the identity provider's first login flow does not make it run during a JWT Authorization Grant request.
+
+Choose one of the following approaches before migrating an application that depends on user creation during exchange:
+
+* *Browser identity brokering*: Direct the user through {project_name} authentication with the external identity provider. The first broker login flow handles user creation or account linking according to the realm's configuration. Once the user is linked, the application can use JWT Authorization Grant for subsequent requests. See link:{adminguide_link}#_identity_broker_first_login[First login flow].
+* *Administrative provisioning*: Create the local user, or select an existing user, and add the federated identity link before sending the grant request. The link's user ID must be the external subject identifier, rather than the local user's ID. The link can be created through the link:{apidocs_adminrest_link}[Admin REST API] operation for adding a social login provider to a user.
+
+If an application must create and link an unknown user in the same non-interactive request that obtains a token, JWT Authorization Grant does not provide that behavior.
+
+[[_external-internal-migration-configuration]]
+=== Configure the destination realm
+
+. Configure an identity provider that supports JWT Authorization Grant. For a generic JWT issuer, use the *JWT Authorization Grant* identity provider type. For an OIDC issuer, use the *OpenID Connect v1.0* or *Keycloak OpenID Connect* type.
+. Configure the provider's issuer and signature verification keys, and enable *JWT Authorization Grant* in its settings.
+. In *Clients*, select the requester client. In *Settings* -> *Capability config*, enable *Client authentication* and *JWT Authorization Grant*.
+. Add the provider to *Allowed Identity Providers for JWT Authorization Grant* on the requester client, and configure the client's authentication method.
+. Configure the requester client's default and optional client scopes and protocol mappers for the access token the application needs.
+. Ensure the user has the federated identity link described above and has completed any required actions. If the requester client requires consent, the user must already have granted consent to the requested scopes.
+
+NOTE: Fine-grained admin permissions (FGAP) are not required for JWT Authorization Grant or the Standard Token Exchange V2 step of identity chaining. Legacy external-internal exchange required FGAP V1 token exchange permissions.
+
+Legacy token exchange permissions do not enable JWT Authorization Grant.
+The grant checks the client capability, the identity provider's grant support, and the client's allowed identity providers.
+Client policies can enforce additional restrictions, such as limiting requested scopes to those in the assertion.
+See <@links.securingapps id="jwt-authorization-grant" /> for the complete configuration and client policy options.
+
+Only confidential clients can send JWT Authorization Grant requests.
+An application currently using a public client must use a confidential requester for this grant.
+Enabling the *Standard token exchange* capability on the destination client does not enable JWT Authorization Grant.
+
+=== Obtain a suitable assertion
+
+The assertion must be a signed JWT that the configured identity provider can validate.
+An arbitrary external access token does not necessarily meet the grant's requirements.
+
+For the assertion claim requirements, signature validation, audience configuration, and assertion reuse settings, see <@links.securingapps id="jwt-authorization-grant" />.
+Assertion audience validation and the audience configuration of the access token returned to the application are separate concerns.
+For Google, see <<_external-internal-migration-social,Social providers>>.
+
+When the source is another {project_name} realm, follow <@links.securingapps id="oauth-identity-authorization-chaining-across-domains" />.
+That guide configures an audience for the destination realm, obtains an assertion with Standard Token Exchange V2 in the source realm, and submits it to JWT Authorization Grant in the destination realm.
+It also includes the browser login needed to link the destination user to the source identity provider.
+
+[[_external-internal-migration-requests]]
+=== Update the token request
+
+[cols="1,2,3", options="header"]
+|===
+|Parameter |Legacy external-internal exchange |JWT Authorization Grant
+|`grant_type` |`urn:ietf:params:oauth:grant-type:token-exchange` |`urn:ietf:params:oauth:grant-type:jwt-bearer`
+|External token |`subject_token` |`assertion`, containing a suitable signed JWT
+|Provider selection |`subject_issuer` can specify the provider alias |The assertion's `iss` selects the configured provider; omit `subject_issuer`
+|`subject_token_type` |Identifies the external token type |Omit it; the assertion must be a JWT
+|`audience` |Can select a different target client for the issued token |Omit it; the requester client's scopes and protocol mappers determine the issued token. The assertion's `aud` must independently pass validation for the destination server
+|`scope` |Used the scope configuration of the target client selected by `audience` |Requests optional scopes of the authenticated requester client, in addition to its default scopes
+|`requested_token_type` |Can request access and refresh tokens |Omit it; JWT Authorization Grant returns an access token and does not issue a refresh token
+|===
+
+If V1 used `audience` to select another client's scopes or protocol mappers, configure the JWT grant requester with the scopes and mappers needed for the destination resource.
+Do not copy the V1 target client ID into the assertion's `aud` claim as a replacement for the request parameter.
+
+The following requests use client secret authentication for `requester-client` in the destination realm `myrealm`.
+Assume `api-read` is an optional scope assigned to that client and is available to the user.
+The V1 identity provider alias was `external-idp`.
+`EXTERNAL_TOKEN` represents an external access token accepted by the legacy exchange; `JWT_ASSERTION` is an assertion obtained from the external issuer that meets the JWT grant requirements.
+The V1 request is a historical reference for the application's behavior before upgrading. Use the JWT Authorization Grant request with {project_name} 27.
+
+[source,bash]
+.Before {project_name} 27: Legacy external-internal exchange
+----
+curl --request POST \
+  'https://keycloak.example.com/realms/myrealm/protocol/openid-connect/token' \
+  --user "requester-client:$CLIENT_SECRET" \
+  --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
+  --data-urlencode "subject_token=$EXTERNAL_TOKEN" \
+  --data-urlencode 'subject_token_type=urn:ietf:params:oauth:token-type:access_token' \
+  --data-urlencode 'subject_issuer=external-idp' \
+  --data-urlencode 'requested_token_type=urn:ietf:params:oauth:token-type:access_token' \
+  --data-urlencode 'scope=api-read'
+----
+
+[source,bash]
+.After: JWT Authorization Grant
+----
+curl --request POST \
+  'https://keycloak.example.com/realms/myrealm/protocol/openid-connect/token' \
+  --user "requester-client:$CLIENT_SECRET" \
+  --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer' \
+  --data-urlencode "assertion=$JWT_ASSERTION" \
+  --data-urlencode 'scope=api-read'
+----
+
+[[_external-internal-migration-social]]
+=== Social providers
+
+The Google identity provider supports JWT Authorization Grant using a *Google ID token* as the assertion.
+Enable *JWT Authorization Grant* on the Google provider, enable the grant on the confidential requester client, and add the Google provider to the client's allowed identity providers.
+The Google subject must already be linked to the destination user.
+
+Use the Google ID token in the `assertion` parameter of the JWT grant request above.
+Google access tokens cannot be used for this grant.
+For the provider's audience validation, assertion reuse, expiration settings, and setup when the application's Google client ID differs from the provider's configured client ID, see the *JWT Authorization Grant for Google Identity Provider* section in <@links.securingapps id="jwt-authorization-grant" />.
+
+JWT Authorization Grant requires a suitable JWT and a provider that supports validating it.
+The legacy ability to exchange a social provider's access token through a UserInfo call does not make an opaque token usable as a JWT assertion.
+For browser-based social login, use link:{adminguide_link}#_identity_broker[Identity Brokering], which also supports the first login and account linking flows.
+
+=== Update session and response handling
+
+JWT Authorization Grant returns an access token and creates a transient user session.
+It does not issue a refresh token, even if the client allows refresh tokens for other grants.
+
+NOTE: A transient user session exists only for the current request and is not persisted. It allows protocol mappers to run when the access token is generated. See link:{adminguide_link}#_transient-session[Transient sessions] in the {adminguide_name}.
+
+An application relying on a V1 refresh token must obtain access tokens through subsequent grant requests with valid assertions, following the provider's assertion reuse rules, or use a browser login flow that issues refresh tokens.
+
+Remove assumptions that this grant returns a `refresh_token` or creates a persistent user session.
+The assertion expiration and the returned access token expiration are separate: the provider's *Limit access token expiration* setting can cap the access token expiration to the assertion expiration.
+See <@links.securingapps id="jwt-authorization-grant" /> for response and session details.
+
+=== Validate the migration
+
+Check the migrated configuration in a test realm:
+
+* [ ] A valid assertion for an enabled, linked user returns an access token with the required scopes and audiences.
+* [ ] A valid assertion without a corresponding user link fails with `invalid_grant` and `User not found`, without creating a new user.
+* [ ] After the user completes browser brokering or administrative provisioning and linking, a new valid assertion produces a successful grant.
+* [ ] Assertions with an invalid signature, an unaccepted audience, or an invalid expiration are rejected.
+* [ ] The application handles assertion reuse according to the configured provider's rules.
+* [ ] The application handles the absence of a refresh token.
+
+</@tmpl.guide>

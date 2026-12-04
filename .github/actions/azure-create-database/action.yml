@@ -84,7 +84,7 @@ runs:
           source /etc/os-release
           repo_package=$(mktemp --suffix=.deb)
           trap 'rm -f "$repo_package"' EXIT
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --retry-delay 5 \
             "https://packages.microsoft.com/config/ubuntu/${VERSION_ID}/packages-microsoft-prod.deb" \
             --output "$repo_package"
           sudo dpkg -i "$repo_package"

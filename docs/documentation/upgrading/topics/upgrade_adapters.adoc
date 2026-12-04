@@ -36,16 +36,5 @@ To upgrade the JavaScript adapter, install the latest version https://www.npmjs.
 endif::[]
 
 ifeval::[{project_product}==true]
-To upgrade the JavaScript adapter, install the latest version {securing_apps_link}/#javascript-adapter-installation[from NPM]. 
-endif::[]
-
-[[_upgrade_nodejs_adapter]]
-== Upgrading the `Node.js` adapter
-
-ifeval::[{project_community}==true]
-To upgrade the `Node.js` adapter, see the {securing_apps_base_link}/nodejs-adapter#_upgrade_nodejs_adapter[`Node.js adapter` documentation].
-endif::[]
-
-ifeval::[{project_product}==true]
-To upgrade the `Node.js` adapter, see the {securing_apps_link}/nodejs-adapter-_upgrade_nodejs_adapter[`Node.js adapter` documentation].
+To upgrade the JavaScript adapter, install the latest version {securing_apps_link}/#javascript-adapter-installation[from NPM].
 endif::[]

@@ -95,7 +95,7 @@ public class DeleteCredentialAction implements RequiredActionProvider, RequiredA
             return null;
         }
 
-        CredentialModel credential = user.credentialManager().getStoredCredentialById(credentialId);
+        CredentialModel credential = getCredential(user, credentialId);
         if (credential == null) {
             if (credentialId.endsWith("-id")) {
                 return credentialId.substring(0, credentialId.length() - 3);
@@ -119,7 +119,7 @@ public class DeleteCredentialAction implements RequiredActionProvider, RequiredA
         }
 
         String credentialLabel;
-        CredentialModel credential = user.credentialManager().getStoredCredentialById(credentialId);
+        CredentialModel credential = getCredential(user, credentialId);
         if (credential == null) {
             // Backwards compatibility with account console 1 - When stored credential is not found, it may be federated credential.
             // In this case, it's ID needs to be something like "otp-id", which is returned by account REST GET endpoint as a placeholder
@@ -183,6 +183,17 @@ public class DeleteCredentialAction implements RequiredActionProvider, RequiredA
             }
             context.challenge(response);
         }
+    }
+
+    // Credentials of federated users can be kept in the user storage instead of the Keycloak database
+    private static CredentialModel getCredential(UserModel user, String credentialId) {
+        CredentialModel credential = user.credentialManager().getStoredCredentialById(credentialId);
+        if (credential == null && user.isFederated()) {
+            credential = user.credentialManager().getFederatedCredentialsStream()
+                    .filter(c -> credentialId.equals(c.getId()))
+                    .findAny().orElse(null);
+        }
+        return credential;
     }
 
     private int getCurrentLoa(KeycloakSession session, AuthenticationSessionModel authSession) {

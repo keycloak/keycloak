@@ -63,7 +63,7 @@ public class Profile {
 
         ACCOUNT_API("Account Management REST API", Type.DEFAULT),
 
-        ACCOUNT_V3("Account Console version 3", Type.DEFAULT, 3, Feature.ACCOUNT_API),
+        ACCOUNT_V4("Account Console version 4", Type.DEFAULT, 4, Feature.ACCOUNT_API),
 
         ADMIN_FINE_GRAINED_AUTHZ("Fine-Grained Admin Permissions", Type.DEPRECATED, 1),
 
@@ -94,6 +94,7 @@ public class Profile {
         JWT_AUTHORIZATION_GRANT("JWT Profile for Oauth 2.0 Authorization Grant", Type.DEFAULT),
 
         WEB_AUTHN("W3C Web Authentication (WebAuthn)", Type.DEFAULT),
+        WEBAUTHN_ML_DSA("WebAuthn ML-DSA signature algorithms", Type.EXPERIMENTAL, Feature.WEB_AUTHN),
 
         CLIENT_POLICIES("Client configuration policies", Type.DEFAULT),
 
@@ -197,11 +198,6 @@ public class Profile {
         @Deprecated
         INSTAGRAM_BROKER("Instagram Identity Broker", Type.DEPRECATED, 1),
 
-        /**
-         * @see <a href="https://github.com/keycloak/keycloak/issues/44013">Deprecate the Twitter IDP implementation due to old twitter4j library</a>.
-         */
-        @Deprecated
-        TWITTER_BROKER("Twitter Identity Broker", Type.DEFAULT, 1, true, null, null),
 
         SCIM_API("Exposes a SCIM API for managing realm resources on a per-realm basis", Type.DEFAULT),
 

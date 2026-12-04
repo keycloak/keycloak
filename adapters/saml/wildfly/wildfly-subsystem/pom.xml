@@ -30,6 +30,12 @@
     <description>Keycloak Wildfly SAML Adapter Subsystem</description>
     <packaging>jar</packaging>
 
+    <properties>
+        <maven.compiler.source>${java.adapter.minimum.version}</maven.compiler.source>
+        <maven.compiler.target>${java.adapter.minimum.version}</maven.compiler.target>
+        <maven.compiler.release>${java.adapter.minimum.version}</maven.compiler.release>
+    </properties>
+
     <build>
         <plugins>
             <plugin>
