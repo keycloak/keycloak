@@ -37,6 +37,7 @@ Keycloak requires all contributions to be tied to valid, open issues in the `key
 ### Workflow Trigger & Concurrency
 
 - **Workflow**: `Pre-triage Pull Request` ([`.github/workflows/pre-triage-pr.yml`](../workflows/pre-triage-pr.yml:1))
+- **Condition**: Runs only on `keycloak/keycloak` (`if: github.repository == 'keycloak/keycloak'`).
 - **Events**: `pull_request_target` types: `[opened, edited, reopened, synchronize, labeled, unlabeled, ready_for_review]` targeting `main`.
 - **Concurrency**: Grouped by `pre-triage-pr-${{ github.event.pull_request.number }}` with `cancel-in-progress: true`.
 
@@ -86,6 +87,9 @@ Keycloak requires all contributions to be tied to valid, open issues in the `key
 9. **Manual Link Consistency**:
    - If GitHub reports a manually linked issue in `closingIssuesReferences` that is absent from the PR description:
      - *Error*: `"Issue <ref> is a manually linked GitHub issue, but it's not in the PR description."`
+10. **Draft Pull Requests**:
+    - Draft PRs are subject to the same pre-triage validation rules upon creation and updates, providing immediate feedback to contributors.
+    - Any draft-specific exemptions or grace periods prior to automated closure are handled by the separate scheduled auto-closure job rather than pre-triage.
 
 ### State Transitions & Labels
 
@@ -122,6 +126,7 @@ flowchart TD
 ### Workflow Trigger
 
 - **Workflow**: `Issue Closed or Reopened` ([`.github/workflows/issue-closure.yml`](../workflows/issue-closure.yml:1))
+- **Condition**: Runs only on `keycloak/keycloak` (`if: github.repository == 'keycloak/keycloak'`).
 - **Events**: `issues` types: `[closed, reopened]`.
 - **Concurrency**: Grouped by `issue-closed-${{ github.event.issue.number }}` with `cancel-in-progress: true`.
 

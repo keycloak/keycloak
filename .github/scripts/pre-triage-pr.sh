@@ -186,7 +186,7 @@ if [ -z "$HAS_SKIP_LABEL" ]; then
       fi
 
       # Find matching line: owner/repo#NNN<TAB>closed<TAB>expired-by-bot
-      state_line=$(printf '%s\n' "$CLOSING_ISSUES_WITH_STATE" | grep -F -- "^$ref"$'\t' || true)
+      state_line=$(printf '%s\n' "$CLOSING_ISSUES_WITH_STATE" | awk -F'\t' -v ref="$ref" '$1 == ref { print; exit }')
 
       is_closed=$(printf '%s\n' "$state_line" | cut -f2)
       is_expired=$(printf '%s\n' "$state_line" | cut -f3)

@@ -12,6 +12,7 @@ concurrency:
 
 jobs:
   pre-triage:
+    if: github.repository == 'keycloak/keycloak'
     env:
       GH_TOKEN: ${{ github.token }}
     runs-on: ubuntu-latest

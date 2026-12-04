@@ -72,11 +72,15 @@ REPO_NAME="${REPO##*/}"
 
 # Step 1: candidate PRs from search.
 if ! CANDIDATE_PRS=$(
-  gh api graphql \
+  gh api --paginate graphql \
     -F searchQuery="repo:${REPO} is:pr is:open #${ISSUE_NUMBER}" \
     -f query='
-      query($searchQuery: String!) {
-        search(query: $searchQuery, type: ISSUE, first: 50) {
+      query($searchQuery: String!, $endCursor: String) {
+        search(query: $searchQuery, type: ISSUE, first: 100, after: $endCursor) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
           nodes {
             ... on PullRequest {
               number
@@ -113,7 +117,13 @@ for CANDIDATE in "${CANDIDATE_NUMBERS[@]}"; do
           repository(owner: $owner, name: $repo) {
             pullRequest(number: $prNumber) {
               closingIssuesReferences(first: 50) {
-                nodes { number }
+                nodes {
+                  number
+                  repository {
+                    owner { login }
+                    name
+                  }
+                }
               }
             }
           }
@@ -125,7 +135,9 @@ for CANDIDATE in "${CANDIDATE_NUMBERS[@]}"; do
   fi
   if printf '%s\n' "$CLOSING_DATA" | jq -e \
       --argjson n "$ISSUE_NUMBER" \
-      '.data.repository.pullRequest.closingIssuesReferences.nodes[] | select(.number == $n)' \
+      --arg o "$REPO_OWNER" \
+      --arg r "$REPO_NAME" \
+      '.data.repository.pullRequest.closingIssuesReferences.nodes[] | select(.number == $n and .repository.owner.login == $o and .repository.name == $r)' \
       > /dev/null 2>&1; then
     PR_NUMBERS+=("$CANDIDATE")
   fi
@@ -159,7 +171,10 @@ if [ "$ACTION" = "reopened" ]; then
 fi
 
 # On close: check whether the issue was expired by the bot.
-ISSUE_LABELS=$(gh api "repos/$REPO/issues/$ISSUE_NUMBER/labels" --jq '.[].name' || true)
+if ! ISSUE_LABELS=$(gh api "repos/$REPO/issues/$ISSUE_NUMBER/labels" --jq '.[].name' 2>&1); then
+  echo "::error::Failed to retrieve labels for issue #$ISSUE_NUMBER: $ISSUE_LABELS"
+  exit 1
+fi
 IS_EXPIRED_BY_BOT=0
 if printf '%s\n' "$ISSUE_LABELS" | grep -Fxq -- "$EXPIRED_LABEL"; then
   IS_EXPIRED_BY_BOT=1

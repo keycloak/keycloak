@@ -10,6 +10,7 @@ concurrency:
 
 jobs:
   handle-linked-prs:
+    if: github.repository == 'keycloak/keycloak'
     runs-on: ubuntu-latest
     permissions:
       contents: read
