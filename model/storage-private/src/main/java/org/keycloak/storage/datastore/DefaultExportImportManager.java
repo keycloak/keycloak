@@ -52,6 +52,7 @@ import org.keycloak.migration.ModelVersion;
 import org.keycloak.migration.migrators.MigrateTo8_0_0;
 import org.keycloak.migration.migrators.MigrationUtils;
 import org.keycloak.migration.migrators.OidcIssuerMigration;
+import org.keycloak.migration.migrators.RetiredClientRegistrationPolicies;
 import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.AuthenticationFlowModel;
 import org.keycloak.models.AuthenticatorConfigModel;
@@ -1329,6 +1330,9 @@ public class DefaultExportImportManager implements ExportImportManager {
         for (Map.Entry<String, List<ComponentExportRepresentation>> entry : components.entrySet()) {
             String providerType = entry.getKey();
             for (ComponentExportRepresentation compRep : entry.getValue()) {
+                if (RetiredClientRegistrationPolicies.isRetired(providerType, compRep.getProviderId())) {
+                    continue;
+                }
                 ComponentModel component = new ComponentModel();
                 component.setId(compRep.getId());
                 component.setName(compRep.getName());
