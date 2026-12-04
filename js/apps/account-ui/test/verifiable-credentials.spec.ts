@@ -30,8 +30,9 @@ async function createCredential(realm: string) {
 async function openVerifiableCredentials(page: Page, realmName: string) {
   await login(page, realmName);
   await page.getByTestId("verifiable-credentials").click();
+  const table = page.getByRole("grid", { name: "Verifiable Credentials" });
   await expect(
-    page.locator(`#credential-${CREDENTIAL_SCOPE_NAME}`),
+    table.locator(`#credential-${CREDENTIAL_SCOPE_NAME}`),
   ).toBeVisible();
 }
 

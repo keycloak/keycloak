@@ -34,6 +34,8 @@ export const Organizations = () => {
         <OrganizationTable
           link={({ children }) => <span>{children}</span>}
           loader={userOrgs}
+          compactToolbar
+          searchPlaceholderKey="filterByName"
         >
           <ListEmptyState
             message={t("emptyUserOrganizations")}
