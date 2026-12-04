@@ -1030,7 +1030,7 @@ public class StoreFactoryCacheSession implements CachedStoreFactoryProvider {
             List<String> cacheMisses = new ArrayList<>();
 
             for (String id : ids) {
-                if (managedPolicies.containsKey(id)) {
+                if (!invalidations.contains(id) && managedPolicies.containsKey(id)) {
                     PolicyAdapter adapter = managedPolicies.get(id);
                     if (resourceServer == null || resourceServer.getId().equals(adapter.getResourceServer().getId())) {
                         result.add(adapter);

@@ -76,10 +76,13 @@ public class GroupUtils {
 
         Map<String, GroupRepresentation> groupIdToGroups = new HashMap<>();
         Map<String, Boolean> canViewCache = new HashMap<>();
+        boolean isV2 = AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(realm);
 
         groups.forEach(group -> {
-            // Permission check using filter
-            if (!canViewCache.computeIfAbsent(group.getId(), id -> filter.shouldInclude(group))) {
+            if (isV2) {
+                // Under V2, leaf groups are already filtered at the SQL level by partial evaluation
+                canViewCache.put(group.getId(), true);
+            } else if (!canViewCache.computeIfAbsent(group.getId(), id -> filter.shouldInclude(group))) {
                 return;
             }
 
@@ -97,7 +100,7 @@ public class GroupUtils {
                 boolean canViewParent = canViewCache.computeIfAbsent(parentModel.getId(), id -> filter.shouldInclude(parentModel));
 
                 if (!canViewParent) {
-                    if (!AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(realm)) {
+                    if (!isV2) {
                         groupIdToGroups.remove(currGroup.getId());
                         break;
                     }
