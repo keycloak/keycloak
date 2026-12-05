@@ -190,7 +190,13 @@ public class KcSamlMultipleTabsBrokerTest extends AbstractInitializedBaseBrokerT
                     .clientId(OAuthClient.AUTH_SERVER_ROOT + "/realms/" + bc.consumerRealmName())
                     .details(Details.REDIRECT_URI, OAuthClient.AUTH_SERVER_ROOT + "/realms/" + bc.consumerRealmName() + "/broker/" + bc.getIDPAlias() + "/endpoint");
 
-            // Event 4: Successful login on "consumer"
+            // Event 4: Post broker login flow on "consumer"
+            EventAssertion.assertSuccess(events.poll())
+                    .type(EventType.IDENTITY_PROVIDER_POST_LOGIN)
+                    .clientId("broker-app")
+                    .details(Details.IDENTITY_PROVIDER, bc.getIDPAlias());
+
+            // Event 5: Successful login on "consumer"
             EventAssertion.assertSuccess(events.poll())
                     .type(EventType.LOGIN)
                     .hasCodeId()

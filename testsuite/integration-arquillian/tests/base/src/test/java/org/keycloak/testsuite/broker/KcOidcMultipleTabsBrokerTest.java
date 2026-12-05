@@ -334,6 +334,11 @@ public class KcOidcMultipleTabsBrokerTest  extends AbstractInitializedBaseBroker
             Assertions.assertEquals(EventType.USER_INFO_REQUEST.name(), events.poll().getType());
 
             EventAssertion.assertSuccess(events.poll())
+                    .type(EventType.IDENTITY_PROVIDER_POST_LOGIN)
+                    .clientId("broker-app")
+                    .details(Details.IDENTITY_PROVIDER, bc.getIDPAlias());
+
+            EventAssertion.assertSuccess(events.poll())
                     .type(EventType.LOGIN)
                     .hasCodeId()
                     .hasUserId()

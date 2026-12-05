@@ -668,6 +668,14 @@ public class RealmModelDelegate implements RealmModel {
         delegate.setFirstBrokerLoginFlow(flow);
     }
 
+    public AuthenticationFlowModel getPostBrokerLoginFlow() {
+        return delegate.getPostBrokerLoginFlow();
+    }
+
+    public void setPostBrokerLoginFlow(AuthenticationFlowModel flow) {
+        delegate.setPostBrokerLoginFlow(flow);
+    }
+
     public Stream<AuthenticationFlowModel> getAuthenticationFlowsStream() {
         return delegate.getAuthenticationFlowsStream();
     }

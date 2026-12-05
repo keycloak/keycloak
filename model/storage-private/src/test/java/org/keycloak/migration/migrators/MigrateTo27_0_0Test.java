@@ -17,10 +17,16 @@
 
 package org.keycloak.migration.migrators;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.keycloak.models.AuthenticationExecutionModel;
+import org.keycloak.models.AuthenticationFlowModel;
+import org.keycloak.models.AuthenticatorConfigModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.delegate.ClientModelLazyDelegate;
@@ -39,35 +45,30 @@ public class MigrateTo27_0_0Test {
     private final MigrateTo27_0_0 migrator = new MigrateTo27_0_0();
 
     @Test
-    public void migrateDoesNotAccessPersistedRealms() {
-        migrator.migrate(null);
-    }
-
-    @Test
-    public void migrateRealmUpdatesBuiltinLoginThemes() {
+    public void migrateImportUpdatesBuiltinLoginThemes() {
         assertLoginThemeMigrated("keycloak.v2", "keycloak.v3");
         assertLoginThemeMigrated("rh-sso.v2", "keycloak.v3");
     }
 
     @Test
-    public void migrateRealmLeavesCustomLoginTheme() {
+    public void migrateImportLeavesCustomLoginTheme() {
         assertLoginThemeMigrated("my-custom-theme", "my-custom-theme");
     }
 
     @Test
-    public void migrateRealmUpdatesBuiltinAccountThemes() {
+    public void migrateImportUpdatesBuiltinAccountThemes() {
         assertAccountThemeMigrated("keycloak", "keycloak.v4");
         assertAccountThemeMigrated("keycloak.v2", "keycloak.v4");
         assertAccountThemeMigrated("keycloak.v3", "keycloak.v4");
     }
 
     @Test
-    public void migrateRealmLeavesCustomAccountTheme() {
+    public void migrateImportLeavesCustomAccountTheme() {
         assertAccountThemeMigrated("my-custom-theme", "my-custom-theme");
     }
 
     @Test
-    public void migrateRealmLeavesUnsetAccountTheme() {
+    public void migrateImportLeavesUnsetAccountTheme() {
         assertAccountThemeMigrated(null, null);
     }
 
@@ -101,15 +102,80 @@ public class MigrateTo27_0_0Test {
         assertThat(realm.getAccountTheme(), is("keycloak.v4"));
     }
 
+    @Test
+    public void migrateRealmKeepsBoundPostBrokerLoginFlow() {
+        FlowRealm realm = new FlowRealm();
+        AuthenticationFlowModel boundFlow = realm.addAuthenticationFlow(buildFlow("my post broker login"));
+        realm.setPostBrokerLoginFlow(boundFlow);
+
+        migrator.migrateRealm(null, realm);
+
+        assertThat(realm.getPostBrokerLoginFlow(), is(boundFlow));
+        assertThat(realm.flowsById.size(), is(1));
+    }
+
+    @Test
+    public void migrateRealmBindsDefaultPostBrokerLoginFlow() {
+        FlowRealm realm = new FlowRealm();
+
+        migrator.migrateRealm(null, realm);
+
+        assertThat(realm.getPostBrokerLoginFlow().getAlias(), is("post broker login"));
+        assertThat(realm.executions.get(0).getAuthenticator(), is("allow-access-authenticator"));
+    }
+
+    @Test
+    public void migrateRealmRenamesUnboundFlowHoldingTheDefaultAlias() {
+        FlowRealm realm = new FlowRealm();
+        String customFlowId = realm.addAuthenticationFlow(buildFlow("post broker login")).getId();
+
+        migrator.migrateRealm(null, realm);
+
+        assertThat(realm.getFlowByAlias("post broker login custom").getId(), is(customFlowId));
+        assertThat(realm.getPostBrokerLoginFlow().getAlias(), is("post broker login"));
+    }
+
+    @Test
+    public void migrateRealmNumbersTheRenamedFlowWhenTheCustomAliasIsTaken() {
+        FlowRealm realm = new FlowRealm();
+        String customFlowId = realm.addAuthenticationFlow(buildFlow("post broker login")).getId();
+        realm.addAuthenticationFlow(buildFlow("post broker login custom"));
+
+        migrator.migrateRealm(null, realm);
+
+        assertThat(realm.getFlowByAlias("post broker login custom 1").getId(), is(customFlowId));
+        assertThat(realm.getPostBrokerLoginFlow().getAlias(), is("post broker login"));
+    }
+
+    @Test
+    public void migrateRealmPointsConditionsAtTheRenamedFlow() {
+        FlowRealm realm = new FlowRealm();
+        realm.addAuthenticationFlow(buildFlow("post broker login"));
+        String renamedFlowConditionId = realm.addAuthenticatorConfig(buildFlowToCheckConfig("post broker login")).getId();
+        String otherFlowConditionId = realm.addAuthenticatorConfig(buildFlowToCheckConfig("browser")).getId();
+
+        migrator.migrateRealm(null, realm);
+
+        assertThat(realm.configsById.get(renamedFlowConditionId).getConfig().get("flow_to_check"), is("post broker login custom"));
+        assertThat(realm.configsById.get(otherFlowConditionId).getConfig().get("flow_to_check"), is("browser"));
+    }
+
+    private static AuthenticatorConfigModel buildFlowToCheckConfig(String flowAlias) {
+        AuthenticatorConfigModel config = new AuthenticatorConfigModel();
+        config.setAlias(UUID.randomUUID().toString());
+        config.setConfig(new HashMap<>(Map.of("flow_to_check", flowAlias)));
+        return config;
+    }
+
     private void assertLoginThemeMigrated(String before, String after) {
         RealmModel realm = realmWithThemes(before, null);
-        migrator.migrateRealm(null, realm);
+        migrator.migrateImport(null, realm, new RealmRepresentation(), false);
         assertThat(realm.getLoginTheme(), is(equalTo(after)));
     }
 
     private void assertAccountThemeMigrated(String before, String after) {
         RealmModel realm = realmWithThemes(null, before);
-        migrator.migrateRealm(null, realm);
+        migrator.migrateImport(null, realm, new RealmRepresentation(), false);
         if (after == null) {
             assertThat(realm.getAccountTheme(), nullValue());
         } else {
@@ -166,6 +232,97 @@ public class MigrateTo27_0_0Test {
                 return clients;
             }
         };
+    }
+
+    private static AuthenticationFlowModel buildFlow(String alias) {
+        AuthenticationFlowModel flow = new AuthenticationFlowModel();
+        flow.setAlias(alias);
+        return flow;
+    }
+
+    private static final class FlowRealm extends RealmModelDelegate {
+
+        private final Map<String, AuthenticationFlowModel> flowsById = new HashMap<>();
+        private final List<AuthenticationExecutionModel> executions = new ArrayList<>();
+        private final Map<String, AuthenticatorConfigModel> configsById = new HashMap<>();
+        private AuthenticationFlowModel postBrokerLoginFlow;
+
+        private FlowRealm() {
+            super(null);
+        }
+
+        @Override
+        public String getName() {
+            return "test";
+        }
+
+        @Override
+        public AuthenticationFlowModel getFlowByAlias(String alias) {
+            return flowsById.values().stream()
+                    .filter(flow -> alias.equals(flow.getAlias()))
+                    .findFirst()
+                    .map(FlowRealm::copyFlow)
+                    .orElse(null);
+        }
+
+        @Override
+        public AuthenticationFlowModel addAuthenticationFlow(AuthenticationFlowModel model) {
+            model.setId(UUID.randomUUID().toString());
+            flowsById.put(model.getId(), copyFlow(model));
+            return model;
+        }
+
+        @Override
+        public void updateAuthenticationFlow(AuthenticationFlowModel model) {
+            flowsById.put(model.getId(), copyFlow(model));
+        }
+
+        private static AuthenticationFlowModel copyFlow(AuthenticationFlowModel flow) {
+            AuthenticationFlowModel copy = buildFlow(flow.getAlias());
+            copy.setId(flow.getId());
+            return copy;
+        }
+
+        @Override
+        public AuthenticationExecutionModel addAuthenticatorExecution(AuthenticationExecutionModel model) {
+            executions.add(model);
+            return model;
+        }
+
+        @Override
+        public AuthenticatorConfigModel addAuthenticatorConfig(AuthenticatorConfigModel model) {
+            model.setId(UUID.randomUUID().toString());
+            configsById.put(model.getId(), copyConfig(model));
+            return model;
+        }
+
+        @Override
+        public Stream<AuthenticatorConfigModel> getAuthenticatorConfigsStream() {
+            return configsById.values().stream().map(FlowRealm::copyConfig);
+        }
+
+        @Override
+        public void updateAuthenticatorConfig(AuthenticatorConfigModel model) {
+            configsById.put(model.getId(), copyConfig(model));
+        }
+
+        private static AuthenticatorConfigModel copyConfig(AuthenticatorConfigModel config) {
+            AuthenticatorConfigModel copy = new AuthenticatorConfigModel();
+            copy.setId(config.getId());
+            copy.setAlias(config.getAlias());
+            copy.setConfig(new HashMap<>(config.getConfig()));
+            return copy;
+        }
+
+        @Override
+        public AuthenticationFlowModel getPostBrokerLoginFlow() {
+            return postBrokerLoginFlow;
+        }
+
+        @Override
+        public void setPostBrokerLoginFlow(AuthenticationFlowModel flow) {
+            this.postBrokerLoginFlow = flow;
+        }
     }
 
     private static ClientModel clientWithAttributes(Map<String, String> attributes) {

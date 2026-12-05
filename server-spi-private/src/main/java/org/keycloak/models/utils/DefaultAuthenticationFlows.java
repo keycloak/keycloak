@@ -22,6 +22,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
@@ -53,6 +54,7 @@ public class DefaultAuthenticationFlows {
     public static final String CLIENT_AUTHENTICATION_FLOW = "clients";
     public static final String FIRST_BROKER_LOGIN_FLOW = "first broker login";
     public static final String FIRST_BROKER_LOGIN_HANDLE_EXISTING_SUBFLOW = "Handle Existing Account";
+    public static final String POST_BROKER_LOGIN_FLOW = "post broker login";
 
     public static final String IDP_REVIEW_PROFILE_CONFIG_ALIAS = "review profile config";
     public static final String IDP_CREATE_UNIQUE_USER_CONFIG_ALIAS = "create unique user config";
@@ -64,6 +66,7 @@ public class DefaultAuthenticationFlows {
         if (realm.getFlowByAlias(RESET_CREDENTIALS_FLOW) == null) resetCredentialsFlow(realm);
         if (realm.getFlowByAlias(CLIENT_AUTHENTICATION_FLOW) == null) clientAuthFlow(realm);
         if (realm.getFlowByAlias(FIRST_BROKER_LOGIN_FLOW) == null) firstBrokerLoginFlow(realm, false);
+        if (realm.getFlowByAlias(POST_BROKER_LOGIN_FLOW) == null) postBrokerLoginFlow(realm);
         if (realm.getFlowByAlias(SAML_ECP_FLOW) == null) samlEcpProfile(realm);
         if (realm.getFlowByAlias(DOCKER_AUTH) == null) dockerAuthenticationFlow(realm);
     }
@@ -75,6 +78,7 @@ public class DefaultAuthenticationFlows {
         if (realm.getFlowByAlias(RESET_CREDENTIALS_FLOW) == null) resetCredentialsFlow(realm);
         if (realm.getFlowByAlias(CLIENT_AUTHENTICATION_FLOW) == null) clientAuthFlow(realm);
         if (realm.getFlowByAlias(FIRST_BROKER_LOGIN_FLOW) == null) firstBrokerLoginFlow(realm, true);
+        if (realm.getFlowByAlias(POST_BROKER_LOGIN_FLOW) == null) postBrokerLoginFlow(realm);
         if (realm.getFlowByAlias(SAML_ECP_FLOW) == null) samlEcpProfile(realm);
         if (realm.getFlowByAlias(DOCKER_AUTH) == null) dockerAuthenticationFlow(realm);
     }
@@ -792,6 +796,47 @@ public class DefaultAuthenticationFlows {
         execution.setPriority(10);
         execution.setAuthenticatorFlow(false);
 
+        realm.addAuthenticatorExecution(execution);
+    }
+
+    /**
+     * Configuration key holding the alias of the flow a "conditional-sub-flow-executed" condition checks.
+     */
+    public static final String CONDITIONAL_SUB_FLOW_EXECUTED_FLOW_TO_CHECK = "flow_to_check";
+
+    /**
+     * Builds the alias a custom flow holding {@link #POST_BROKER_LOGIN_FLOW} is renamed to, so the built-in flow can take that alias.
+     */
+    public static String buildCustomPostBrokerLoginFlowAlias(Predicate<String> isAliasTaken) {
+        String alias = POST_BROKER_LOGIN_FLOW + " custom";
+        int renameIteration = 0;
+        while (isAliasTaken.test(alias)) {
+            renameIteration++;
+            alias = POST_BROKER_LOGIN_FLOW + " custom " + renameIteration;
+        }
+        return alias;
+    }
+
+    public static void postBrokerLoginFlow(final RealmModel realm) {
+        postBrokerLoginFlow(realm, POST_BROKER_LOGIN_FLOW);
+    }
+
+    public static void postBrokerLoginFlow(final RealmModel realm, String alias) {
+        AuthenticationFlowModel postBrokerLogin = new AuthenticationFlowModel();
+        postBrokerLogin.setAlias(alias);
+        postBrokerLogin.setDescription("Actions taken after each broker login");
+        postBrokerLogin.setProviderId("basic-flow");
+        postBrokerLogin.setTopLevel(true);
+        postBrokerLogin.setBuiltIn(true);
+        postBrokerLogin = realm.addAuthenticationFlow(postBrokerLogin);
+        realm.setPostBrokerLoginFlow(postBrokerLogin);
+
+        AuthenticationExecutionModel execution = new AuthenticationExecutionModel();
+        execution.setParentFlow(postBrokerLogin.getId());
+        execution.setRequirement(AuthenticationExecutionModel.Requirement.REQUIRED);
+        execution.setAuthenticator("allow-access-authenticator");
+        execution.setPriority(10);
+        execution.setAuthenticatorFlow(false);
         realm.addAuthenticatorExecution(execution);
     }
 

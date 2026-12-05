@@ -216,6 +216,13 @@ public class InitialFlowsTest extends AbstractAuthenticationTest {
         addExecInfo(execs, "Organization Member Onboard", "idp-add-organization-member", false, 1, 1, REQUIRED, null, new String[]{REQUIRED, ALTERNATIVE, DISABLED}, 20);
         expected.add(new FlowExecutions(flow, execs));
 
+        flow = newFlow("post broker login", "Actions taken after each broker login",
+                "basic-flow", true, true);
+        addExecExport(flow, null, false, "allow-access-authenticator", false, null, REQUIRED, 10);
+        execs = new LinkedList<>();
+        addExecInfo(execs, "Allow access", "allow-access-authenticator", false, 0, 0, REQUIRED, null, new String[]{REQUIRED, DISABLED}, 10);
+        expected.add(new FlowExecutions(flow, execs));
+
         flow = newFlow("registration", "Registration flow", "basic-flow", true, true);
         addExecExport(flow, "registration form", false, "registration-page-form", true, null, REQUIRED, 10);
 

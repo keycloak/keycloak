@@ -860,7 +860,7 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
             }
             authenticationSession.setAuthenticatedUser(federatedUser);
 
-            return finishOrRedirectToPostBrokerLogin(authenticationSession, context, false);
+            return redirectToPostBrokerLogin(authenticationSession, context, false);
         }
     }
 
@@ -983,7 +983,7 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
                 updateFederatedIdentity(context, federatedUser);
             }
 
-            return finishOrRedirectToPostBrokerLogin(authSession, context, true);
+            return redirectToPostBrokerLogin(authSession, context, true);
         }  catch (Exception e) {
             return redirectToErrorPage(authSession, Response.Status.INTERNAL_SERVER_ERROR, Messages.IDENTITY_PROVIDER_UNEXPECTED_ERROR, e);
         }
@@ -1009,30 +1009,22 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
                 .success();
     }
 
-    private Response finishOrRedirectToPostBrokerLogin(AuthenticationSessionModel authSession, BrokeredIdentityContext context, boolean wasFirstBrokerLogin) {
-        String postBrokerLoginFlowId = context.getIdpConfig().getPostBrokerLoginFlowId();
-        if (postBrokerLoginFlowId == null) {
+    private Response redirectToPostBrokerLogin(AuthenticationSessionModel authSession, BrokeredIdentityContext context, boolean wasFirstBrokerLogin) {
+        logger.debugf("Redirect to postBrokerLogin flow after authentication with identityProvider '%s'.", context.getIdpConfig().getAlias());
 
-            logger.debugf("Skip redirect to postBrokerLogin flow. PostBrokerLogin flow not set for identityProvider '%s'.", context.getIdpConfig().getAlias());
-            return afterPostBrokerLoginFlowSuccess(authSession, context, wasFirstBrokerLogin);
-        } else {
+        authSession.getParentSession().setTimestamp(Time.currentTime());
 
-            logger.debugf("Redirect to postBrokerLogin flow after authentication with identityProvider '%s'.", context.getIdpConfig().getAlias());
+        SerializedBrokeredIdentityContext ctx = SerializedBrokeredIdentityContext.serialize(context);
+        ctx.saveToAuthenticationSession(authSession, PostBrokerLoginConstants.PBL_BROKERED_IDENTITY_CONTEXT);
 
-            authSession.getParentSession().setTimestamp(Time.currentTime());
+        authSession.setAuthNote(PostBrokerLoginConstants.PBL_AFTER_FIRST_BROKER_LOGIN, String.valueOf(wasFirstBrokerLogin));
 
-            SerializedBrokeredIdentityContext ctx = SerializedBrokeredIdentityContext.serialize(context);
-            ctx.saveToAuthenticationSession(authSession, PostBrokerLoginConstants.PBL_BROKERED_IDENTITY_CONTEXT);
-
-            authSession.setAuthNote(PostBrokerLoginConstants.PBL_AFTER_FIRST_BROKER_LOGIN, String.valueOf(wasFirstBrokerLogin));
-
-            URI redirect = LoginActionsService.postBrokerLoginProcessor(session.getContext().getUri())
-                    .queryParam(Constants.CLIENT_ID, authSession.getClient().getClientId())
-                    .queryParam(Constants.TAB_ID, authSession.getTabId())
-                    .queryParam(Constants.CLIENT_DATA, AuthenticationProcessor.getClientData(session, authSession))
-                    .build(realmModel.getName());
-            return Response.status(302).location(redirect).build();
-        }
+        URI redirect = LoginActionsService.postBrokerLoginProcessor(session.getContext().getUri())
+                .queryParam(Constants.CLIENT_ID, authSession.getClient().getClientId())
+                .queryParam(Constants.TAB_ID, authSession.getTabId())
+                .queryParam(Constants.CLIENT_DATA, AuthenticationProcessor.getClientData(session, authSession))
+                .build(realmModel.getName());
+        return Response.status(302).location(redirect).build();
     }
 
 

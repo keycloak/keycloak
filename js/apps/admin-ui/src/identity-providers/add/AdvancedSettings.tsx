@@ -322,8 +322,9 @@ export const AdvancedSettings = ({
       />
       <LoginFlow
         field="postBrokerLoginFlowAlias"
-        label="postBrokerLoginFlowAlias"
+        label="postBrokerLoginFlowAliasOverride"
         defaultValue=""
+        labelForEmpty=""
       />
 
       {isTransientUsersEnabled && (
