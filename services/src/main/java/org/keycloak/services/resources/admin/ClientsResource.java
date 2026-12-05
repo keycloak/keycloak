@@ -66,6 +66,7 @@ import org.keycloak.services.managers.ClientManager;
 import org.keycloak.services.managers.RealmManager;
 import org.keycloak.services.resources.KeycloakOpenAPI;
 import org.keycloak.services.resources.admin.fgap.AdminPermissionEvaluator;
+import org.keycloak.utils.ReservedCharValidator;
 import org.keycloak.utils.SearchQueryUtils;
 import org.keycloak.validation.ValidationUtil;
 
@@ -227,6 +228,8 @@ public class ClientsResource {
                     .collect(Collectors.toSet());
             ProtocolMappersResource.requireManageProtocolMappers(auth, realm, mapperTypes);
         }
+
+        ReservedCharValidator.validateNoControlChars(rep.getClientId());
 
         try {
             session.clientPolicy().triggerOnEvent(new AdminClientRegisterContext(rep, auth.adminAuth()));

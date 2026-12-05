@@ -95,6 +95,13 @@
             <artifactId>hamcrest</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Provides a working JAX-RS RuntimeDelegate so that exceptions extending BadRequestException
+             can be constructed in unit tests without a running Quarkus server -->
+        <dependency>
+            <groupId>org.jboss.resteasy</groupId>
+            <artifactId>resteasy-core</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -109,6 +116,11 @@
                     <!-- Surefire misses to pass on correct encoding to forked JVM, even though encoding is set correct. -->
                     <!-- https://issues.apache.org/jira/browse/SUREFIRE-951 -->
                     <argLine>-Dfile.encoding=UTF-8 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError</argLine>
+                    <!-- Exclude the Quarkus reactive RuntimeDelegate which refuses to work outside Quarkus,
+                         so the classic resteasy-core RuntimeDelegate is used instead -->
+                    <classpathDependencyExcludes>
+                        <classpathDependencyExclude>io.quarkus.resteasy.reactive:resteasy-reactive-common</classpathDependencyExclude>
+                    </classpathDependencyExcludes>
                 </configuration>
             </plugin>
         </plugins>
