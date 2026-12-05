@@ -11,7 +11,6 @@
 :archivebasename: keycloak
 :authorizationguide_name: Authorization Services Guide
 :authorizationguide_name_short: Authorization Services
-:authorizationguide_link: {project_doc_base_url}/authorization_services/
 :developerguide_name: Server Developer Guide
 :developerguide_link: {project_doc_base_url}/server_development/
 :section: guide
@@ -47,3 +46,18 @@
 :ui_customization_guide_name: UI Customization Guide
 :ui_customization_guide_link: {project_doc_base_url}/ui-customization/
 :server_providers: {developerguide_link}#_providers
+:developerguide_jsproviders_link: {developerguide_link}#_script_providers
+:developerguide_jsproviders_name: JavaScript Providers
+:apidocs_link: https://www.keycloak.org/docs-api/{version}/javadocs/
+
+:saml_adapter_xsd_urn@: https://www.keycloak.org/schema/keycloak_saml_adapter_1_10.xsd
+:project_versionMvn@: {version}
+
+// Fallbacks for links to guides that are not part of this repository
+:links_securing-apps_policy-enforcer_name@: Java policy enforcer
+:links_securing-apps_policy-enforcer_url@: https://www.keycloak.org/securing-apps/policy-enforcer
+:links_securing-apps_javascript-adapter_name@: JavaScript adapter
+:links_securing-apps_javascript-adapter_url@: https://www.keycloak.org/securing-apps/javascript-adapter
+
+// Fallbacks for links to other guides, generated during the build
+include::guide-links.adoc[opts=optional]

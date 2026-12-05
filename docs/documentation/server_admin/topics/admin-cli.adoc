@@ -1541,19 +1541,6 @@ $ kcadm.sh create identity-provider/instances -r demorealm -s alias=google -s pr
 ----
 
 [discrete]
-==== Configuring a Twitter identity provider
-
-. Use `twitter` as the `providerId`.
-. Provide the `config` attributes `clientId` and `clientSecret`. You can find these attributes in the Twitter Application Management application configuration page for your application. See the <<_twitter, Twitter identity broker>> page for more information.
-+
-For example:
-+
-[options="nowrap"]
-----
-$ kcadm.sh create identity-provider/instances -r demorealm -s alias=google -s providerId=google -s enabled=true  -s 'config.useJwksUrl="true"' -s config.clientId=TWITTER_API_KEY -s config.clientSecret=TWITTER_API_SECRET
-----
-
-[discrete]
 ==== Configuring a GitHub identity provider
 
 . Use `github` as the `providerId`.

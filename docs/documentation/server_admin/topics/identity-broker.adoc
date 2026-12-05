@@ -9,7 +9,7 @@ From a user perspective, identity brokers provide a user-centric, centralized wa
 
 An identity provider derives from a specific protocol used to authenticate and send authentication and authorization information to users. It can be:
 
-* A social provider such as Facebook, Google, or Twitter.
+* A social provider such as Facebook, Google, or X.
 * A business partner whose users need to access your services.
 * A cloud-based identity service you want to integrate.
 

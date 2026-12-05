@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import org.keycloak.it.junit5.extension.CLIResult;
@@ -57,6 +58,7 @@ public class WindowsServiceDistTest {
 
     private static final Logger LOG = Logger.getLogger(WindowsServiceDistTest.class);
     private static final String TEST_SERVICE_NAME_PREFIX = "keycloak-test-";
+    private static final String BASE_URL = "http://localhost:8080";
     private static final int SERVICE_START_TIMEOUT_SECONDS = 120;
     private static final int SERVICE_STOP_TIMEOUT_SECONDS = 60;
     private static final int SERVICE_PROCESS_STOP_TIMEOUT_SECONDS = 1;
@@ -114,10 +116,14 @@ public class WindowsServiceDistTest {
 
         String customDisplayName = "Keycloak Test Service " + testServiceName;
         String customDescription = "Keycloak integration test service";
+        String adminClientId = "windows-service-test";
+        String adminClientSecret = UUID.randomUUID().toString();
 
         RawKeycloakDistribution rawDist = runner.getDistribution(RawKeycloakDistribution.class);
         rawDist.setProperty("http-enabled", "true");
         rawDist.setProperty("hostname-strict", "false");
+        rawDist.setProperty("bootstrap-admin-client-id", adminClientId);
+        rawDist.setProperty("bootstrap-admin-client-secret", adminClientSecret);
         rawDist.setProperty("log", "console,file");
         rawDist.setProperty("log-file", rawDist.getDistPath().resolve("log").resolve("keycloak.log").toString());
 
@@ -139,9 +145,11 @@ public class WindowsServiceDistTest {
         assertThat("Service info should contain custom display name", serviceInfo, containsString(customDisplayName));
 
         // Test service start
+        configureServiceJava(rawDist);
         assertTrue(startService(), "Service should start successfully");
         assertTrue(waitForKeycloakReady(), "Keycloak should be accessible after service start");
         assertEquals("RUNNING", getServiceState(testServiceName), "Service should be in RUNNING state");
+        assertServiceJavaVersion(adminClientId, adminClientSecret);
 
         // Verify log file was created and contains startup message
         Path logFile = rawDist.getDistPath().resolve("log").resolve("keycloak.log");
@@ -160,6 +168,37 @@ public class WindowsServiceDistTest {
         assertThat(uninstallResult.getOutput(), containsString("uninstalled successfully"));
         serviceCreated = false;
         assertFalse(isServiceCreated(testServiceName), "Service should be uninstalled");
+    }
+
+    private void configureServiceJava(RawKeycloakDistribution dist) throws IOException, InterruptedException {
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
+        Path prunsrv = dist.getDistPath().resolve("bin").resolve("prunsrv.exe");
+        Process update = new ProcessBuilder(prunsrv.toString(), "//US//" + testServiceName, "++Environment=JAVA=" + java)
+                .inheritIO()
+                .start();
+        try {
+            assertTrue(update.waitFor(SERVICE_STOP_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+                    "Timed out configuring Java for the Windows test service");
+            assertEquals(0, update.exitValue(), "Could not configure Java for the Windows test service");
+        } finally {
+            if (update.isAlive()) {
+                update.destroyForcibly();
+            }
+        }
+    }
+
+    private void assertServiceJavaVersion(String clientId, String clientSecret) {
+        String token = given()
+                .auth().preemptive().basic(clientId, clientSecret)
+                .formParam("grant_type", "client_credentials")
+                .post(BASE_URL + "/realms/master/protocol/openid-connect/token")
+                .then().statusCode(200).extract().path("access_token");
+        String javaVersion = given()
+                .auth().oauth2(token)
+                .get(BASE_URL + "/admin/serverinfo")
+                .then().statusCode(200).extract().path("systemInfo.javaVersion");
+        assertEquals(Runtime.version().feature(), Runtime.Version.parse(javaVersion).feature(),
+                () -> "Windows service reported Java " + javaVersion);
     }
 
     private boolean waitForLogFile(Path logFile) {
@@ -329,7 +368,7 @@ public class WindowsServiceDistTest {
         try {
             return given()
                     .when()
-                    .get("http://localhost:8080/realms/master/")
+                    .get(BASE_URL + "/realms/master/")
                     .getStatusCode() == 200;
         } catch (Exception e) {
             return false;

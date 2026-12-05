@@ -12,6 +12,24 @@
                          "main"
 }
 
+/* Two-column layout when a custom aside.ftl provides side content */
+.kc-login-aside {
+    align-self: center;
+}
+
+@media (min-width: 75rem) {
+    .pf-v6-c-login__container:has(.kc-login-aside) {
+        grid-template-columns: 34rem minmax(18rem, 34rem);
+        grid-template-areas: "header header"
+                             "main aside";
+        max-width: none;
+    }
+
+    .kc-login-aside {
+        grid-area: aside;
+    }
+}
+
 .pf-v6-c-login__main {
     border-top: 4px solid var(--keycloak-card-top-color);
 }
@@ -129,11 +147,38 @@ hr {
 
 /* Social/identity providers */
 
+/* Allow long provider labels to shrink and wrap inside their buttons. */
+#kc-social-providers a.pf-v6-c-button {
+    height: auto;
+    min-width: 0;
+    white-space: normal;
+}
+
+#kc-social-providers a.pf-v6-c-button > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 #kc-social-providers img,
 #kc-social-providers picture {
+    flex-shrink: 0;
     height: var(--pf-t--global--font--size--xl);
     width: var(--pf-t--global--font--size--xl);
     object-fit: contain;
+}
+
+/* Stretch provider buttons to the tallest button in each grid row. */
+#kc-social-providers ul.pf-v6-l-grid {
+    align-items: stretch;
+}
+
+#kc-social-providers ul.pf-v6-l-grid > li {
+    display: flex;
+}
+
+#kc-social-providers ul.pf-v6-l-grid > li > a {
+    flex: 1;
 }
 
 /* Remove bottom padding when no info section follows (e.g. registration disabled) */
@@ -171,9 +216,10 @@ hr {
 
 /* QR code */
 
+/* Shown at its own size, so each module keeps whole pixels and sharp edges for a scanner */
 .kc-qr-code img {
-    width: 200px;
-    height: 200px;
+    max-width: 100%;
+    image-rendering: pixelated;
     border-radius: 10px;
     border: 2px solid var(--pf-t--global--border--color--default);
     box-shadow: var(--pf-t--global--box-shadow--lg--right);

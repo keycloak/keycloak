@@ -337,7 +337,7 @@ aws rds wait db-instance-available --db-instance-identifier keycloak-aurora-inst
 aws rds wait db-instance-available --db-instance-identifier keycloak-aurora-instance-2 --region eu-west-1
 ----
 +
-. [[aurora-writer-url]]Obtain the Writer endpoint URL for use by Keycloak
+. Obtain the Writer endpoint URL for use by Keycloak
 +
 .Command:
 [source,bash]

@@ -23,7 +23,6 @@ import java.util.List;
 
 import jakarta.ws.rs.core.MultivaluedMap;
 
-import org.keycloak.WebAuthnConstants;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.RequiredActionFactory;
 import org.keycloak.authentication.RequiredActionProvider;
@@ -37,9 +36,7 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.WebAuthnPolicy;
 import org.keycloak.models.credential.WebAuthnCredentialModel;
-import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.sessions.AuthenticationSessionModel;
-import org.keycloak.utils.StringUtil;
 
 /**
  * Authenticator for WebAuthn authentication with passwordless credential. This class is temporary and will be likely
@@ -99,20 +96,6 @@ public class WebAuthnPasswordlessAuthenticator extends WebAuthnAuthenticator {
             return;
         }
 
-        String username = formData.getFirst(AuthenticationManager.FORM_USERNAME);
-        if (StringUtil.isNotBlank(username)) {
-            // user entered a username directly, check if user exists
-            boolean validUsername = validateUsername(context, formData, username);
-            if (!validUsername) {
-                context.attempted();
-                return;
-            }
-        } else if (!formData.containsKey(WebAuthnConstants.USER_HANDLE)) {
-            // user submitted an empty form without webauthn credential selection
-            context.attempted();
-            return;
-        }
-
         // process rememberMe if present
         if (formData.containsKey("rememberMe")) {
             AuthenticatorUtils.processRememberMe(context, formData);
@@ -120,10 +103,6 @@ public class WebAuthnPasswordlessAuthenticator extends WebAuthnAuthenticator {
 
         // user selected a webauthn credential, proceed with webauthn authentication
         super.action(context);
-    }
-
-    protected boolean validateUsername(AuthenticationFlowContext context, MultivaluedMap<String, String> formData, String username) {
-        return new UsernameForm().validateUser(context, formData);
     }
 
 }

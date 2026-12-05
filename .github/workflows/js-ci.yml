@@ -104,6 +104,15 @@ jobs:
       - run: pnpm --fail-if-no-match --filter ${{ env.WORKSPACE }} build
         working-directory: js
 
+      - run: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared-pf6 lint
+        working-directory: js
+
+      - run: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared-pf6 build
+        working-directory: js
+
+      - run: pnpm --fail-if-no-match --filter @keycloak/keycloak-ui-shared-pf6 test
+        working-directory: js
+
   account-ui:
     name: Account UI
     needs: conditional
@@ -260,7 +269,7 @@ jobs:
       - name: Start Keycloak server
         run: |
           tar xfvz keycloak-999.0.0-SNAPSHOT.tar.gz
-          keycloak-999.0.0-SNAPSHOT/bin/kc.sh start-dev --features=admin-fine-grained-authz:v2,transient-users,spiffe,oid4vc-vci,oid4vc-mdoc,kubernetes-service-accounts,jwt-authorization-grant,workflows,ssf,resource-indicators &> ~/server.log &
+          keycloak-999.0.0-SNAPSHOT/bin/kc.sh start-dev --features=admin-fine-grained-authz:v2,transient-users,spiffe,oid4vc-vci,oid4vc-mdoc,oid4vc-vp,kubernetes-service-accounts,jwt-authorization-grant,workflows,ssf,resource-indicators &> ~/server.log &
         env:
           KC_BOOTSTRAP_ADMIN_USERNAME: admin
           KC_BOOTSTRAP_ADMIN_PASSWORD: admin

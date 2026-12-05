@@ -7,11 +7,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import jakarta.annotation.Nonnull;
-import jakarta.ws.rs.DELETE;
-import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.PATCH;
-import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
@@ -21,12 +17,12 @@ import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.representations.admin.v2.BaseClientRepresentation;
 import org.keycloak.scim.protocol.ForbiddenException;
+import org.keycloak.services.DefaultKeycloakSessionFactory;
 import org.keycloak.services.PatchType;
 import org.keycloak.services.ServiceException;
 import org.keycloak.services.client.scim.ClientResourceTypeProvider;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.AdminClientViewContext;
-import org.keycloak.services.util.ObjectMapperResolver;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -34,13 +30,15 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
+import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 
 
 public class DefaultClientApi implements ClientApi {
     
-    private static final ObjectMapper MAPPER = new ObjectMapperResolver().getContext(null).copy()
+    // only used to parse the patch document into a tree, the update itself is applied via the session mapper
+    private static final ObjectMapper YAML_MAPPER = new YAMLMapper()
             .configure(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, true);
-    
+
     private final KeycloakSession session;
     private final String clientId;
     private final ClientResourceTypeProvider typeProvider;
@@ -53,7 +51,6 @@ public class DefaultClientApi implements ClientApi {
         this.typeProvider = typeProvider;
     }
 
-    @GET
     @Override
     public BaseClientRepresentation getClient() {
         try {
@@ -76,13 +73,12 @@ public class DefaultClientApi implements ClientApi {
         } 
     }
 
-    @PUT
     @Override
     public Response createOrUpdateClient(BaseClientRepresentation client) {
-        assertSameClientIds(clientId, client.getClientId());
-
         try {
             var current = typeProvider.get(clientId);
+            
+            assertSameClientIds(clientId, client.getClientId());
             
             if (current == null) {
                 return Response.status(Response.Status.CREATED).entity(typeProvider.create(client)).build();
@@ -100,7 +96,6 @@ public class DefaultClientApi implements ClientApi {
      * v2 uses json merge patching rather than scim patching. For now the logic for this will be in the 
      * rest, rather than the type layer
      */
-    @PATCH
     @Override
     public BaseClientRepresentation patchClient(InputStream patch) {
         String contentType = session.getContext().getHttpRequest().getHttpHeaders().getHeaderString(HttpHeaders.CONTENT_TYPE);
@@ -119,29 +114,27 @@ public class DefaultClientApi implements ClientApi {
             }
             
             BaseClientRepresentation updated;
-            switch (patchType) {
-                case JSON_MERGE -> {
-                    JsonNode patchNode;
-                    try {
-                        patchNode = MAPPER.readValue(patch, JsonNode.class);
-                        if (!patchNode.isObject()) {
-                            throw new WebApplicationException("Cannot replace client resource with non-object", Response.Status.BAD_REQUEST);
-                        }
-                        final ObjectReader objectReader = MAPPER.readerForUpdating(current);
-                        updated = objectReader.readValue(patchNode);
-                    } catch (JsonMappingException e) {
-                        if (e.getPath().isEmpty()) {
-                            throw new WebApplicationException("Invalid patch", Response.Status.BAD_REQUEST);
-                        }
-                        var invalidField = e.getPath().stream().map(JsonMappingException.Reference::getFieldName).collect(Collectors.joining("."));
-                        throw new WebApplicationException("Invalid value for %s".formatted(invalidField), Response.Status.BAD_REQUEST);
-                    } catch (JsonProcessingException e) {
-                        throw new WebApplicationException(e.getMessage(), Response.Status.BAD_REQUEST);
-                    } catch (IOException e) {
-                        throw new WebApplicationException("Unknown Error Occurred", Response.Status.INTERNAL_SERVER_ERROR);
-                    }
+            try {
+                ObjectMapper mapper = ((DefaultKeycloakSessionFactory) session.getKeycloakSessionFactory()).getObjectMapper();
+                JsonNode patchNode = switch (patchType) {
+                    case JSON_MERGE -> mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readValue(patch, JsonNode.class);
+                    case YAML_MERGE -> YAML_MAPPER.readValue(patch, JsonNode.class);
+                };
+                if (patchNode == null || !patchNode.isObject()) {
+                    throw new WebApplicationException("Cannot replace client resource with non-object", Response.Status.BAD_REQUEST);
                 }
-                default -> throw new WebApplicationException("Invalid patch type", Response.Status.UNSUPPORTED_MEDIA_TYPE);
+                final ObjectReader objectReader = mapper.readerForUpdating(current);
+                updated = objectReader.readValue(patchNode);
+            } catch (JsonMappingException e) {
+                if (e.getPath().isEmpty()) {
+                    throw new WebApplicationException("Invalid patch", Response.Status.BAD_REQUEST);
+                }
+                var invalidField = e.getPath().stream().map(JsonMappingException.Reference::getFieldName).collect(Collectors.joining("."));
+                throw new WebApplicationException("Invalid value for %s".formatted(invalidField), Response.Status.BAD_REQUEST);
+            } catch (JsonProcessingException e) {
+                throw new WebApplicationException(e.getMessage(), Response.Status.BAD_REQUEST);
+            } catch (IOException e) {
+                throw new WebApplicationException("Unknown Error Occurred", Response.Status.INTERNAL_SERVER_ERROR);
             }
             
             assertSameClientIds(clientId, updated.getClientId());
@@ -164,7 +157,6 @@ public class DefaultClientApi implements ClientApi {
         }
     }
 
-    @DELETE
     @Override
     public Response deleteClient() {
         try {
