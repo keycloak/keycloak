@@ -15,7 +15,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 import org.keycloak.common.Profile;
@@ -376,33 +375,16 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
     }
 
     private static void validateDbUrlOptionsNotCombined(String datasource) {
-        if (!isSetForDatasource(DB_URL, datasource)) {
-            return;
-        }
-        String ignored = Stream.of(DatabaseOptions.DB_URL_HOST, DatabaseOptions.DB_URL_PORT, DatabaseOptions.DB_URL_DATABASE, DatabaseOptions.DB_URL_PROPERTIES)
-                .filter(option -> isSetForDatasource(option, datasource))
-                .map(option -> "'" + getDatasourceOptionKey(option, datasource) + "'")
-                .collect(Collectors.joining(", "));
-        if (!ignored.isEmpty()) {
-            String urlKey = getDatasourceOptionKey(DB_URL, datasource);
-            throw new PropertyException(
-                    "The option '%s' can't be combined with %s, as the JDBC URL set in '%s' would silently take precedence. Either remove '%s', or remove the other options and include them in the JDBC URL."
-                            .formatted(urlKey, ignored, urlKey, urlKey));
-        }
+        Configuration.rejectCombinedOptions(
+                getDatasourceOptionKey(DB_URL, datasource),
+                getDatasourceOptionKey(DatabaseOptions.DB_URL_HOST, datasource),
+                getDatasourceOptionKey(DatabaseOptions.DB_URL_PORT, datasource),
+                getDatasourceOptionKey(DatabaseOptions.DB_URL_DATABASE, datasource),
+                getDatasourceOptionKey(DatabaseOptions.DB_URL_PROPERTIES, datasource));
     }
 
     private static String getDatasourceOptionKey(Option<?> option, String datasource) {
         return datasource == null ? option.getKey() : WildcardOptionsUtil.getWildcardNamedKey(option.getWildcardKey().orElseThrow(), datasource);
-    }
-
-    private static boolean isSetForDatasource(Option<?> option, String datasource) {
-        if (datasource == null) {
-            return Configuration.isSet(option);
-        }
-        return option.getWildcardKey()
-                .map(key -> Configuration.getKcConfigValue(WildcardOptionsUtil.getWildcardNamedKey(key, datasource)))
-                .filter(Configuration::isUserModifiable)
-                .isPresent();
     }
 
     private static boolean isJdbcPingStack() {
