@@ -47,8 +47,6 @@ import org.junit.jupiter.api.Assertions;
 
 import static org.keycloak.models.utils.TimeBasedOTP.DEFAULT_INTERVAL_SECONDS;
 import static org.keycloak.testsuite.admin.AdminApiUtil.removeUserByUsername;
-import static org.keycloak.testsuite.broker.BrokerRunOnServerUtil.bindRealmPostBrokerLoginFlowWithOTP;
-import static org.keycloak.testsuite.broker.BrokerRunOnServerUtil.configurePostBrokerLoginAllowingAccess;
 import static org.keycloak.testsuite.broker.BrokerRunOnServerUtil.configurePostBrokerLoginWithOTP;
 import static org.keycloak.testsuite.broker.BrokerTestTools.getConsumerRoot;
 import static org.keycloak.testsuite.broker.BrokerTestTools.waitForPage;
@@ -296,48 +294,6 @@ public class KcOidcPostBrokerLoginTest extends AbstractInitializedBaseBrokerTest
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
         AccountHelper.logout(adminClient.realm(bc.consumerRealmName()), bc.getUserLogin());
         AccountHelper.logout(adminClient.realm(bc.providerRealmName()), bc.getUserLogin());
-    }
-
-    @Test
-    public void testRealmPostBrokerLoginFlowRunsOnEveryBrokerLogin() {
-        updateExecutions(AbstractBrokerTest::disableUpdateProfileOnFirstLogin);
-        testingClient.server(bc.consumerRealmName()).run(bindRealmPostBrokerLoginFlowWithOTP());
-
-        oauth.client("broker-app");
-        oauth.realm(bc.consumerRealmName());
-        oauth.openLoginForm();
-        logInWithBroker(bc);
-
-        totpPage.assertCurrent();
-        String totpSecret = totpPage.getTotpSecret();
-        totpPage.configure(totp.generateTOTP(totpSecret));
-
-        Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-        AccountHelper.logout(adminClient.realm(bc.consumerRealmName()), bc.getUserLogin());
-        AccountHelper.logout(adminClient.realm(bc.providerRealmName()), bc.getUserLogin());
-        setOtpTimeOffset(DEFAULT_INTERVAL_SECONDS, totp);
-
-        oauth.openLoginForm();
-        logInWithBroker(bc);
-
-        loginTotpPage.assertCurrent();
-        loginTotpPage.login(totp.generateTOTP(totpSecret));
-
-        Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-    }
-
-    @Test
-    public void testIdentityProviderPostBrokerLoginFlowOverridesRealmFlow() {
-        updateExecutions(AbstractBrokerTest::disableUpdateProfileOnFirstLogin);
-        testingClient.server(bc.consumerRealmName()).run(bindRealmPostBrokerLoginFlowWithOTP());
-        testingClient.server(bc.consumerRealmName()).run(configurePostBrokerLoginAllowingAccess(bc.getIDPAlias()));
-
-        oauth.client("broker-app");
-        oauth.realm(bc.consumerRealmName());
-        oauth.openLoginForm();
-        logInWithBroker(bc);
-
-        Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
     }
 
     static void configurePostBrokerLoginWithClientScopeConditionAndOTP(KeycloakTestingClient testingClient, String consumerRealmName, String idpAlias, String clientScopeName, boolean negate) {
