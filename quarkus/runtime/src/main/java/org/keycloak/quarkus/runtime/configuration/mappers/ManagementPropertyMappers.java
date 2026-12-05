@@ -28,6 +28,7 @@ import org.keycloak.config.OpenApiOptions;
 import org.keycloak.config.Option;
 import org.keycloak.config.OptionBuilder;
 import org.keycloak.quarkus.runtime.configuration.Configuration;
+import org.keycloak.quarkus.runtime.tls.HybridKeyExchange;
 
 import io.smallrye.config.ConfigSourceInterceptorContext;
 
@@ -45,6 +46,16 @@ public class ManagementPropertyMappers implements PropertyMapperGrouping {
     public static final String MGMT_TLS_PREFIX = "quarkus.tls.\"" + MGMT_TLS_BUCKET + "\".";
 
     private static final Option<String> SYNTHETIC_MGMT_TLS_CONFIG_NAME = new OptionBuilder<>("https-management-tls-config-name-hidden", String.class)
+            .buildTime(false)
+            .synthetic()
+            .build();
+
+    private static final Option<String> SYNTHETIC_MGMT_TLS_PQC_ENFORCEMENT_POLICY = new OptionBuilder<>("https-management-tls-pqc-enforcement-policy-hidden", String.class)
+            .buildTime(false)
+            .synthetic()
+            .build();
+
+    private static final Option<String> SYNTHETIC_MGMT_TLS_KEY_EXCHANGE_GROUPS = new OptionBuilder<>("https-management-tls-key-exchange-groups-hidden", String.class)
             .buildTime(false)
             .synthetic()
             .build();
@@ -94,6 +105,17 @@ public class ManagementPropertyMappers implements PropertyMapperGrouping {
                         .transformer((v, c) -> isManagementTlsEnabled() || (isInheritedScheme() && HttpPropertyMappers.isHttpsEnabled()) ? MGMT_TLS_BUCKET : null)
                         .build()
         );
+
+        mappers.addAll(List.of(
+                fromOption(SYNTHETIC_MGMT_TLS_PQC_ENFORCEMENT_POLICY)
+                        .to(MGMT_TLS_PREFIX + "pqc-enforcement-policy")
+                        .transformer((v, c) -> HybridKeyExchange.isEnabled() ? HybridKeyExchange.PQC_ENFORCEMENT_POLICY : null)
+                        .build(),
+                fromOption(SYNTHETIC_MGMT_TLS_KEY_EXCHANGE_GROUPS)
+                        .to(MGMT_TLS_PREFIX + "key-exchange-groups")
+                        .transformer((v, c) -> HybridKeyExchange.isEnabled() ? HybridKeyExchange.getEnabledGroups() : null)
+                        .build()
+        ));
 
         mappers.addAll(List.of(
                 fromOption(ManagementOptions.HTTPS_MANAGEMENT_CIPHER_SUITES)

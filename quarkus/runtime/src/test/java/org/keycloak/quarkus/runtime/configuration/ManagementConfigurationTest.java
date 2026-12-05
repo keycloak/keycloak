@@ -16,12 +16,14 @@
  */
 package org.keycloak.quarkus.runtime.configuration;
 
+import java.util.List;
 import java.util.Map;
 
 import org.keycloak.quarkus.runtime.cli.command.Build;
 import org.keycloak.quarkus.runtime.configuration.mappers.HttpPropertyMappers;
 import org.keycloak.quarkus.runtime.configuration.mappers.ManagementPropertyMappers;
 import org.keycloak.quarkus.runtime.configuration.mappers.PropertyMappers;
+import org.keycloak.quarkus.runtime.tls.HybridKeyExchange;
 
 import org.junit.Test;
 
@@ -392,6 +394,28 @@ public class ManagementConfigurationTest extends AbstractConfigurationTest {
         initConfig();
         assertExternalConfig("quarkus.management.tls-configuration-name", "keycloak-management-server");
         assertManagementHttpsEnabled(true);
+    }
+
+    @Test
+    public void managementTlsHybridKeyExchange() {
+        makeInterfaceOccupied();
+        putEnvVars(Map.of(
+                "KC_FEATURES", "tls-hybrid-key-exchange",
+                "KC_HTTPS_CERTIFICATE_FILE", "/cert.pem",
+                "KC_HTTPS_CERTIFICATE_KEY_FILE", "/key.pem"
+        ));
+        initConfig();
+        HybridKeyExchange.setEnabledGroups(List.of("X25519MLKEM768", "x25519"));
+        try {
+            assertExternalConfig(Map.of(
+                    ManagementPropertyMappers.MGMT_TLS_PREFIX + "pqc-enforcement-policy", "client-negotiated",
+                    ManagementPropertyMappers.MGMT_TLS_PREFIX + "key-exchange-groups", "X25519MLKEM768,x25519",
+                    HttpPropertyMappers.TLS_PREFIX + "pqc-enforcement-policy", "client-negotiated",
+                    HttpPropertyMappers.TLS_PREFIX + "key-exchange-groups", "X25519MLKEM768,x25519"
+            ));
+        } finally {
+            HybridKeyExchange.setEnabledGroups(null);
+        }
     }
 
     @Test
