@@ -135,6 +135,7 @@ public class ClientScopesResource {
         }
         ClientScopeResource.validateClientScopeName(rep.getName());
         ClientScopeResource.validateClientScopeProtocol(session, rep.getProtocol());
+        ClientScopeResource.validateClientScopeGuiOrder(rep);
         ClientScopeResource.validateClientScope(session, rep);
         ClientScopeResource.validateParameterizedClientScope(session, rep);
         try {

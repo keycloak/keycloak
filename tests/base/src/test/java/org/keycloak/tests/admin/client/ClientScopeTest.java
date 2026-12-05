@@ -109,6 +109,66 @@ public class ClientScopeTest extends AbstractClientScopeTest {
         Assertions.assertEquals("Unexpected name \"マルチバイト\" for ClientScope", error.getErrorMessage());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "1.5", "1e3", " 5", "2147483648"})
+    public void testAddFailureWithInvalidGuiOrder(String guiOrder) {
+        ClientScopeRepresentation scopeRep = new ClientScopeRepresentation();
+        scopeRep.setName("scope-invalid-gui-order");
+        scopeRep.setProtocol("openid-connect");
+        scopeRep.setAttributes(new HashMap<>(Map.of(ClientScopeModel.GUI_ORDER, guiOrder)));
+
+        handleExpectedCreateFailure(scopeRep, 400,
+                "Unexpected value \"" + guiOrder + "\" for ClientScope attribute \"gui.order\", expected an integer");
+        Assertions.assertTrue(clientScopes().findAll().stream().noneMatch(s -> "scope-invalid-gui-order".equals(s.getName())));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "1.5", "1e3", " 5", "2147483648"})
+    public void testUpdateFailureWithInvalidGuiOrder(String guiOrder) {
+        ClientScopeRepresentation scopeRep = new ClientScopeRepresentation();
+        scopeRep.setName("scope-update-invalid-gui-order");
+        scopeRep.setProtocol("openid-connect");
+        scopeRep.setAttributes(new HashMap<>(Map.of(ClientScopeModel.GUI_ORDER, "3")));
+        String scopeId = createClientScopeWithCleanup(scopeRep);
+
+        scopeRep = clientScopes().get(scopeId).toRepresentation();
+        scopeRep.getAttributes().put(ClientScopeModel.GUI_ORDER, guiOrder);
+
+        ErrorRepresentation error;
+        try (Response response = updateClientScopeRaw(scopeId, scopeRep)) {
+            Assertions.assertEquals(400, response.getStatus());
+            error = response.readEntity(ErrorRepresentation.class);
+        }
+        Assertions.assertEquals("Unexpected value \"" + guiOrder + "\" for ClientScope attribute \"gui.order\", expected an integer", error.getErrorMessage());
+        Assertions.assertEquals("3", clientScopes().get(scopeId).toRepresentation().getAttributes().get(ClientScopeModel.GUI_ORDER));
+    }
+
+    @Test
+    public void testGuiOrderIntegerOrBlankIsAccepted() {
+        ClientScopeRepresentation scopeRep = new ClientScopeRepresentation();
+        scopeRep.setName("scope-valid-gui-order");
+        scopeRep.setProtocol("openid-connect");
+        scopeRep.setAttributes(new HashMap<>(Map.of(ClientScopeModel.GUI_ORDER, "5")));
+        String scopeId = createClientScopeWithCleanup(scopeRep);
+        Assertions.assertEquals("5", clientScopes().get(scopeId).toRepresentation().getAttributes().get(ClientScopeModel.GUI_ORDER));
+
+        // a blank display order means that it is not set
+        scopeRep = clientScopes().get(scopeId).toRepresentation();
+        scopeRep.getAttributes().put(ClientScopeModel.GUI_ORDER, "");
+        clientScopes().get(scopeId).update(scopeRep);
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.UPDATE, AdminEventPaths.clientScopeResourcePath(scopeId), scopeRep, ResourceType.CLIENT_SCOPE);
+        Assertions.assertNull(clientScopes().get(scopeId).toRepresentation().getAttributes().get(ClientScopeModel.GUI_ORDER));
+    }
+
+    private Response updateClientScopeRaw(String scopeId, ClientScopeRepresentation scopeRep) {
+        try {
+            clientScopes().get(scopeId).update(scopeRep);
+            return Response.noContent().build();
+        } catch (ClientErrorException e) {
+            return e.getResponse();
+        }
+    }
+
     @Test
     public void testUpdateFailureWithInvalidScopeName() {
         // Creating first
