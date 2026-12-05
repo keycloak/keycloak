@@ -119,7 +119,10 @@ public final class UserResourceTypePolicyEvaluator implements ResourceTypePolicy
             PolicyStore policyStore = storeFactory.getPolicyStore();
             ResourceServer resourceServer = permission.getResourceServer();
             Resource resourceTypeResource = AdminPermissionsSchema.SCHEMA.getResourceTypeResource(session, resourceServer, GROUPS_RESOURCE_TYPE);
-            policyStore.findByResource(resourceServer, resourceTypeResource, policyConsumer);
+
+            if (resourceTypeResource != null) {
+                policyStore.findByResource(resourceServer, resourceTypeResource, policyConsumer);
+            }
         }
     }
 
