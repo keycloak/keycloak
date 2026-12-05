@@ -4,17 +4,25 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 
 import org.keycloak.TokenVerifier;
+import org.keycloak.common.Profile;
 import org.keycloak.common.VerificationException;
 import org.keycloak.common.crypto.CryptoIntegration;
+import org.keycloak.common.crypto.CryptoProvider;
+import org.keycloak.common.profile.CommaSeparatedListProfileConfigResolver;
+import org.keycloak.jose.jwk.AKPUtils;
 import org.keycloak.jose.jwk.JWK;
 import org.keycloak.jose.jwk.JWKBuilder;
 import org.keycloak.jose.jwk.JWKParser;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.jose.jws.JWSInput;
+import org.keycloak.models.KeycloakSession;
 import org.keycloak.representations.JsonWebToken;
+import org.keycloak.services.resteasy.ResteasyKeycloakSession;
+import org.keycloak.services.resteasy.ResteasyKeycloakSessionFactory;
 import org.keycloak.util.JsonSerialization;
-import org.keycloak.utils.AbstractUtilSessionTest;
 
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.CoreMatchers.containsString;
@@ -25,7 +33,30 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class CryptoUtilsTest extends AbstractUtilSessionTest {
+public class CryptoUtilsTest {
+
+    private static ResteasyKeycloakSessionFactory sessionFactory;
+    private static KeycloakSession session;
+
+    @BeforeAll
+    public static void beforeAll() {
+        Profile.configure(new CommaSeparatedListProfileConfigResolver(Profile.Feature.OAUTH_ML_DSA.getVersionedKey(), null));
+        CryptoIntegration.init(CryptoProvider.class.getClassLoader());
+        sessionFactory = new ResteasyKeycloakSessionFactory();
+        sessionFactory.init();
+        session = new ResteasyKeycloakSession(sessionFactory);
+    }
+
+    @AfterAll
+    public static void afterAll() {
+        try {
+            if (sessionFactory != null) {
+                sessionFactory.close();
+            }
+        } finally {
+            Profile.defaults();
+        }
+    }
 
     @Test
     public void getSignatureProviderReturnsProviderForSupportedAlgorithm() throws VerificationException {
@@ -33,6 +64,11 @@ public class CryptoUtilsTest extends AbstractUtilSessionTest {
         assertNotNull(CryptoUtils.getSignatureProvider(session, Algorithm.ML_DSA_44));
         assertNotNull(CryptoUtils.getSignatureProvider(session, Algorithm.ML_DSA_65));
         assertNotNull(CryptoUtils.getSignatureProvider(session, Algorithm.ML_DSA_87));
+    }
+
+    @Test
+    public void genericJcaMlDsaNameMapsToAkp() {
+        assertEquals(KeyType.AKP, JavaAlgorithm.getKeyType("ML-DSA"));
     }
 
     @Test
@@ -88,6 +124,14 @@ public class CryptoUtilsTest extends AbstractUtilSessionTest {
             clientKey.setPublicKey(JWKParser.create().parse(JsonSerialization.writeValueAsString(clientJwk)).toPublicKey());
             assertEquals(clientKey, ClientMLDSASignatureVerifierContext.validateKey(clientKey, input));
 
+            clientJwk.setAlgorithm(null);
+            String missingAlgorithmJwk = JsonSerialization.writeValueAsString(clientJwk);
+            assertThrows(IllegalArgumentException.class,
+                    () -> JWKParser.create().parse(missingAlgorithmJwk).toPublicKey());
+            clientKey.setAlgorithm(null);
+            assertThrows(VerificationException.class,
+                    () -> ClientMLDSASignatureVerifierContext.validateKey(clientKey, input));
+
             clientKey.setAlgorithm(Algorithm.ML_DSA_44.equals(algorithm) ? Algorithm.ML_DSA_65 : Algorithm.ML_DSA_44);
             assertThrows(VerificationException.class,
                     () -> ClientMLDSASignatureVerifierContext.validateKey(clientKey, input));
@@ -103,6 +147,8 @@ public class CryptoUtilsTest extends AbstractUtilSessionTest {
             key.setAlgorithm(algorithm);
             key.setPrivateKey(keyPair.getPrivate());
 
+            assertEquals(algorithm, AKPUtils.getAlgorithm(keyPair.getPublic()));
+
             JsonWebToken token = new JsonWebToken().subject("subject");
             String encoded = new JWSBuilder().jsonContent(token).sign(new AsymmetricSignatureSignerContext(key));
 
@@ -111,6 +157,12 @@ public class CryptoUtilsTest extends AbstractUtilSessionTest {
                     .verify()
                     .getToken();
             assertEquals("subject", verified.getSubject());
+
+            String otherAlgorithm = Algorithm.ML_DSA_44.equals(algorithm) ? Algorithm.ML_DSA_65 : Algorithm.ML_DSA_44;
+            KeyPair otherKeyPair = CryptoIntegration.getProvider().getKeyPairGen(otherAlgorithm).generateKeyPair();
+            VerificationException mismatch = assertThrows(VerificationException.class,
+                    () -> TokenVerifier.create(encoded, JsonWebToken.class).publicKey(otherKeyPair.getPublic()).verify());
+            assertEquals("ML-DSA public key does not match token algorithm", mismatch.getMessage());
         }
     }
 

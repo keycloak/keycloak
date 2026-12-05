@@ -34,6 +34,7 @@ import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.crypto.SignatureVerifierContext;
 import org.keycloak.exceptions.TokenNotActiveException;
 import org.keycloak.exceptions.TokenSignatureInvalidException;
+import org.keycloak.jose.jwk.AKPUtils;
 import org.keycloak.jose.jws.AlgorithmType;
 import org.keycloak.jose.jws.JWSHeader;
 import org.keycloak.jose.jws.JWSInput;
@@ -468,9 +469,13 @@ public class TokenVerifier<T extends JsonWebToken> {
                     if (publicKey == null) {
                         throw new VerificationException("Public key not set");
                     }
+                    String algorithm = jws.getHeader().getRawAlgorithm();
+                    if (!algorithm.equals(AKPUtils.getAlgorithm(publicKey))) {
+                        throw new VerificationException("ML-DSA public key does not match token algorithm");
+                    }
                     KeyWrapper key = new KeyWrapper();
                     key.setType(KeyType.AKP);
-                    key.setAlgorithm(jws.getHeader().getRawAlgorithm());
+                    key.setAlgorithm(algorithm);
                     key.setPublicKey(publicKey);
                     if (!new AsymmetricSignatureVerifierContext(key).verify(
                             jws.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), jws.getSignature())) {

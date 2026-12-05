@@ -155,6 +155,7 @@ public class JavaAlgorithm {
             case Algorithm.ML_DSA_44:
             case Algorithm.ML_DSA_65:
             case Algorithm.ML_DSA_87:
+            case "ML-DSA":
                 return KeyType.AKP;
             default:
                 return KeyType.OCT;

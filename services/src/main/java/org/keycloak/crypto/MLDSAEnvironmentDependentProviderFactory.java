@@ -18,27 +18,14 @@
 package org.keycloak.crypto;
 
 import org.keycloak.Config;
-import org.keycloak.common.crypto.CryptoIntegration;
 import org.keycloak.provider.EnvironmentDependentProviderFactory;
 import org.keycloak.utils.FeatureHelper;
 
 public interface MLDSAEnvironmentDependentProviderFactory extends EnvironmentDependentProviderFactory {
 
-    String getId();
-
     @Override
     default boolean isSupported(Config.Scope config) {
-        return FeatureHelper.isMlDsaOAuthEnabled() && isAlgorithmSupported(getId());
-    }
-
-    static boolean isAlgorithmSupported(String algorithm) {
-        try {
-            CryptoIntegration.getProvider().getKeyPairGen(algorithm);
-            CryptoIntegration.getProvider().getKeyFactory(algorithm);
-            CryptoIntegration.getProvider().getSignature(algorithm);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
+        // Quarkus discovers providers before the runtime crypto provider is initialized.
+        return FeatureHelper.isMlDsaOAuthEnabled();
     }
 }

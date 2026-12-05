@@ -42,8 +42,9 @@ public class ClientMLDSASignatureVerifierContext extends AsymmetricSignatureVeri
             throw new VerificationException("Key Type is not AKP: " + key.getType());
         }
         if (key.getAlgorithm() == null) {
-            key.setAlgorithm(input.getHeader().getRawAlgorithm());
-        } else if (!key.getAlgorithm().equals(input.getHeader().getRawAlgorithm())) {
+            throw new VerificationException("An algorithm is required for AKP keys");
+        }
+        if (!key.getAlgorithm().equals(input.getHeader().getRawAlgorithm())) {
             throw new VerificationException("Key Algorithms are different, key-algorithm=" + key.getAlgorithm()
                     + " jwt-algorithm=" + input.getHeader().getRawAlgorithm());
         }
