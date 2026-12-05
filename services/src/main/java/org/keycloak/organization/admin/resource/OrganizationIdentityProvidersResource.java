@@ -17,6 +17,8 @@
 
 package org.keycloak.organization.admin.resource;
 
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import jakarta.ws.rs.Consumes;
@@ -33,6 +35,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
+import org.keycloak.events.admin.OperationType;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelException;
@@ -110,6 +113,10 @@ public class OrganizationIdentityProvidersResource {
             }
 
             if (organizationProvider.addIdentityProvider(organization, identityProvider)) {
+                OrganizationIdentityProviderLinkModel link = organizationProvider.getIdentityProviderLink(organization, identityProvider);
+                adminEvent.operation(OperationType.CREATE).resourcePath(session.getContext().getUri(), identityProvider.getAlias())
+                        .representation(Map.of("alias", identityProvider.getAlias(), "autoMembership", link.isAutoMembership(),
+                                "membershipType", link.getMembershipType().name())).success();
                 return Response.noContent().build();
             }
 
@@ -234,6 +241,8 @@ public class OrganizationIdentityProvidersResource {
 
             organizationProvider.updateIdentityProviderLink(organization, broker, autoMembership, membershipType);
 
+            adminEvent.operation(OperationType.UPDATE).resourcePath(session.getContext().getUri()).representation(rep).success();
+
             return Response.noContent().build();
         } catch (ModelValidationException mve) {
             throw ErrorResponse.error(mve.getMessage(), Status.BAD_REQUEST);
@@ -267,6 +276,7 @@ public class OrganizationIdentityProvidersResource {
         }
 
         if (organizationProvider.removeIdentityProvider(organization, broker)) {
+            adminEvent.operation(OperationType.DELETE).resourcePath(session.getContext().getUri()).success();
             return Response.noContent().build();
         }
 
@@ -276,14 +286,13 @@ public class OrganizationIdentityProvidersResource {
     private IdentityProviderRepresentation toRepresentation(IdentityProviderModel idp) {
         IdentityProviderRepresentation rep = StripSecretsUtils.stripSecrets(session, ModelToRepresentation.toRepresentation(session, realm, idp));
         OrganizationIdentityProviderLinkModel link = organizationProvider.getIdentityProviderLink(organization, idp);
-        if (link != null && rep.getOrganizationLinks() != null) {
-            rep.getOrganizationLinks().stream()
-                    .filter(l -> organization.getId().equals(l.getOrganizationId()))
-                    .findFirst()
-                    .ifPresent(l -> {
-                        l.setAutoMembership(link.isAutoMembership());
-                        l.setMembershipType(link.getMembershipType().name());
-                    });
+        if (link != null) {
+            OrganizationIdentityProviderLinkRepresentation linkRep = new OrganizationIdentityProviderLinkRepresentation(organization.getId());
+            linkRep.setAutoMembership(link.isAutoMembership());
+            linkRep.setMembershipType(link.getMembershipType().name());
+            rep.setOrganizationLinks(List.of(linkRep));
+        } else {
+            rep.setOrganizationLinks(null);
         }
         return rep;
     }

@@ -70,7 +70,7 @@ grouped by the associated protocol.
 <#list categoryMap as category, mapperList>
 <#list mapperList as mapper>
 |<<${mapper.id()},${mapper.id()}>>
-|${(mapper.helpText())!"_No description available._"}
+|${((mapper.helpText())!"_No description available._")?replace("{", "\\{")}
 </#list>
 </#list>
 </#list>
@@ -91,7 +91,7 @@ implementation we provide the "ID" of the `ProtocolMapper` and a table describin
 [#${mapper.id()}]
 === ${mapper.displayType()}
 
-${(mapper.helpText())!"_No description available._"}
+${((mapper.helpText())!"_No description available._")?replace("{", "\\{")}
 
 *ID*: `${mapper.id()}`
 
@@ -106,7 +106,7 @@ ${(mapper.helpText())!"_No description available._"}
 |`${prop.getName()}`
 |`${prop.getType()!"String"}`
 |<#if prop.getDefaultValue()??>`${prop.getDefaultValue()?string}`<#else>_None_</#if>
-|${ctx.protocolMappers.resolveTooltip((prop.getHelpText())!"")}
+|${ctx.protocolMappers.resolveTooltip((prop.getHelpText())!"")?replace("{", "\\{")}
 
 </#if>
 </#list>

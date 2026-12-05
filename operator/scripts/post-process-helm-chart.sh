@@ -6,12 +6,6 @@
 # during the build, which Helm installs unconditionally. Move
 # them into templates/ wrapped in a {{ if .Values.crds.enabled }} guard so
 # users can manage CRDs out-of-band.
-#
-# RBAC subject namespaces: quarkus-helm populates empty ServiceAccount subject
-# namespaces with {{ .Release.Namespace }}, but the ClusterRoleBinding
-# hardcodes "keycloak" (the build-time namespace), which is wrong for a Helm
-# release installed into an arbitrary namespace. Rewrite every ServiceAccount
-# subject in ClusterRoleBindings to the release namespace.
 set -euo pipefail
 
 CHART_DIR="${1:?usage: post-process-helm-chart.sh <chart-dir>}"
@@ -40,36 +34,6 @@ if ! grep -q '^crds:' "${VALUES_FILE}" 2>/dev/null; then
   printf '\ncrds:\n  enabled: true\n' >> "${VALUES_FILE}"
 fi
 
-# Set every ServiceAccount subject's namespace to the release namespace. For
-# each subject, replace an existing namespace line or inject one right after the
-# "name:" line, preserving indentation.
-for binding in "${TEMPLATES_DIR}/clusterrolebinding.yaml"; do
-  [[ -f "${binding}" ]] || continue
-  tmp="${binding}.tmp"
-  awk '
-    function flush_pending() {
-      if (pending) { print name_line; print indent "namespace: {{ .Release.Namespace }}"; pending=0 }
-    }
-    {
-      if (pending) {
-        if ($0 ~ /^[[:space:]]*namespace:[[:space:]]/) {
-          match($0, /^[[:space:]]*/); ind = substr($0, 1, RLENGTH)
-          print name_line; print ind "namespace: {{ .Release.Namespace }}"; pending=0; next
-        } else { flush_pending() }
-      }
-      if ($0 ~ /kind:[[:space:]]*ServiceAccount[[:space:]]*$/) { sa=1; print; next }
-      if (sa && $0 ~ /^[[:space:]]*name:[[:space:]]/) {
-        match($0, /^[[:space:]]*/); indent = substr($0, 1, RLENGTH)
-        name_line = $0; pending=1; sa=0; next
-      }
-      print
-    }
-    END { flush_pending() }
-  ' "${binding}" > "${tmp}"
-  mv "${tmp}" "${binding}"
-  echo "post-process-helm-chart: set ServiceAccount subject namespaces in $(basename "${binding}")"
-done
-
 # Replace {{ $.Chart.Name }} with the fixed operator name across all templates
 for tmpl in "${TEMPLATES_DIR}"/*.yaml "${TEMPLATES_DIR}"/*.yml; do
   [[ -f "${tmpl}" ]] || continue
@@ -79,3 +43,48 @@ for tmpl in "${TEMPLATES_DIR}"/*.yaml "${TEMPLATES_DIR}"/*.yml; do
   mv "${tmp}" "${tmpl}"
 done
 echo "post-process-helm-chart: replaced Chart.Name references in templates"
+
+# Optional scheduling settings for the operator pod. They are rendered only when set, so by default the
+# Deployment is the same as the one generated for the other install methods. quarkus-helm cannot add fields
+# that are missing from the generated Deployment, and adding them to src/main/kubernetes/kubernetes.yml would
+# change the kustomize and OLM manifests as well.
+DEPLOYMENT_TEMPLATE="${TEMPLATES_DIR}/deployment.yaml"
+SCHEDULING_FILE="$(mktemp)"
+trap 'rm -f "${SCHEDULING_FILE}"' EXIT
+cat > "${SCHEDULING_FILE}" <<'EOF'
+      {{- with .Values.operator.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.operator.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.operator.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+EOF
+if ! grep -q '.Values.operator.affinity' "${DEPLOYMENT_TEMPLATE}"; then
+  if ! grep -q '^      serviceAccountName:' "${DEPLOYMENT_TEMPLATE}"; then
+    echo "post-process-helm-chart: serviceAccountName not found in ${DEPLOYMENT_TEMPLATE}" >&2
+    exit 1
+  fi
+  awk -v block_file="${SCHEDULING_FILE}" '
+    /^      serviceAccountName:/ {
+      while ((getline line < block_file) > 0) print line
+    }
+    { print }
+  ' "${DEPLOYMENT_TEMPLATE}" > "${DEPLOYMENT_TEMPLATE}.tmp"
+  mv "${DEPLOYMENT_TEMPLATE}.tmp" "${DEPLOYMENT_TEMPLATE}"
+  echo "post-process-helm-chart: added affinity, nodeSelector and tolerations to the Deployment template"
+fi
+
+if ! grep -q '^  affinity:' "${VALUES_FILE}"; then
+  awk '
+    { print }
+    /^operator:/ { print "  affinity: {}"; print "  nodeSelector: {}"; print "  tolerations: []" }
+  ' "${VALUES_FILE}" > "${VALUES_FILE}.tmp"
+  mv "${VALUES_FILE}.tmp" "${VALUES_FILE}"
+  echo "post-process-helm-chart: added affinity, nodeSelector and tolerations defaults to values.yaml"
+fi

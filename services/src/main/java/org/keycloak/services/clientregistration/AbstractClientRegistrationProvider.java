@@ -23,6 +23,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -54,7 +55,9 @@ import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.oidc.OIDCClientRepresentation;
 import org.keycloak.services.ErrorResponseException;
+import org.keycloak.services.clientpolicy.ClientPolicyEvent;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
+import org.keycloak.services.clientpolicy.context.ClientNodeRegistrationContext;
 import org.keycloak.services.clientpolicy.context.DynamicClientRegisteredContext;
 import org.keycloak.services.clientpolicy.context.DynamicClientUpdatedContext;
 import org.keycloak.services.clientregistration.policy.ClientRegistrationPolicyManager;
@@ -94,6 +97,19 @@ public abstract class AbstractClientRegistrationProvider implements ClientRegist
         RegistrationAuth registrationAuth = auth.requireCreate(context);
 
         try {
+
+            if (client.getRegisteredNodes() != null && !client.getRegisteredNodes().isEmpty()) {
+                session.clientPolicy().triggerOnEvent(
+                        new ClientNodeRegistrationContext(null,
+                                List.copyOf(client.getRegisteredNodes().keySet()),
+                                ClientPolicyEvent.REGISTER_NODE));
+            }
+
+            // Service accounts and authorization services are
+            // allowed during registration via grant types; escalation risk is guarded on client update.
+            validateUntrustedAttributes(client, null);
+            stripPrivilegedAttributes(client);
+
             ClientModel clientModel = ClientManager.createClient(session, realm, client);
 
             if (client.getDefaultRoles() != null) {
@@ -208,7 +224,33 @@ public abstract class AbstractClientRegistrationProvider implements ClientRegist
             }
         }
 
+        validateUntrustedAttributes(rep, client);
+        stripPrivilegedAttributes(rep);
+        if (auth.isRegistrationAccessToken()
+                && rep.isServiceAccountsEnabled() != null
+                && rep.isServiceAccountsEnabled() != client.isServiceAccountsEnabled()) {
+            throw new ErrorResponseException(
+                    ErrorCodes.INVALID_CLIENT_METADATA,
+                    "Service accounts cannot be enabled or disabled via registration access token",
+                    Response.Status.BAD_REQUEST
+            );
+        }
         ClientResource.updateClientServiceAccount(session, client, rep.isServiceAccountsEnabled());
+
+        try {
+            if (rep.getRegisteredNodes() != null && !rep.getRegisteredNodes().isEmpty()) {
+                session.clientPolicy().triggerOnEvent(
+                        new ClientNodeRegistrationContext(client,
+                                List.copyOf(rep.getRegisteredNodes().keySet()),
+                                ClientPolicyEvent.REGISTER_NODE));
+            }
+        } catch (ClientPolicyException e) {
+            throw new ErrorResponseException(
+                    e.getError(),
+                    e.getErrorDetail(),
+                    Response.Status.BAD_REQUEST);
+        }
+
         RepresentationToModel.updateClient(rep, client, session);
         RepresentationToModel.updateClientProtocolMappers(rep, client);
         RepresentationToModel.updateClientScopes(rep, client);
@@ -251,6 +293,40 @@ public abstract class AbstractClientRegistrationProvider implements ClientRegist
 
         event.client(client.getClientId()).success();
         return rep;
+    }
+
+    private void validateUntrustedAttributes(ClientRepresentation rep, ClientModel existingClient) {
+        if (auth.isBearerToken()) {
+            // Admin callers retain authority to manage Vault expressions
+            return;
+        }
+
+        if (isVaultExpression(rep.getSecret()) && (existingClient == null
+                || !Objects.equals(rep.getSecret(), existingClient.getSecret()))) {
+            throw new ErrorResponseException(
+                    ErrorCodes.INVALID_CLIENT_METADATA,
+                    "Vault expressions cannot be set via client registration",
+                    Response.Status.BAD_REQUEST
+            );
+        }
+
+        if (rep.getAttributes() != null) {
+            for (Map.Entry<String, String> entry : rep.getAttributes().entrySet()) {
+                if (isVaultExpression(entry.getValue()) && (existingClient == null
+                        || !Objects.equals(entry.getValue(),
+                                existingClient.getAttribute(entry.getKey())))) {
+                    throw new ErrorResponseException(
+                            ErrorCodes.INVALID_CLIENT_METADATA,
+                            "Vault expressions cannot be set via client registration",
+                            Response.Status.BAD_REQUEST
+                    );
+                }
+            }
+        }
+    }
+
+    private boolean isVaultExpression(String secret) {
+        return secret != null && secret.startsWith("${vault.") && secret.endsWith("}");
     }
 
 
@@ -338,9 +414,10 @@ public abstract class AbstractClientRegistrationProvider implements ClientRegist
         removeDefaultRoles(client, remove.toArray(new String[] {}));
 
         for (String roleName : defaultRoles) {
-            if (!already.contains(roleName)) {
-                addDefaultRole(client, roleName);
+            if (roleName == null || already.contains(roleName)) {
+                continue;
             }
+            addDefaultRole(client, roleName);
         }
     }
 
@@ -359,5 +436,22 @@ public abstract class AbstractClientRegistrationProvider implements ClientRegist
         }
         allowedOrigins.addAll(ClientRegistrationPolicyManager.getAllowedOrigins(session, auth.resolveRegistrationAuth()));
         return allowedOrigins;
+    }
+
+    /**
+     * Strips privileged {@code ssf.*} attributes from non-Admin representations.
+     *
+     * <p>Reserved for the Admin API; silently removed for DCR callers (IAT/RAT)
+     * without throwing an error.
+     */
+    private void stripPrivilegedAttributes(ClientRepresentation rep) {
+        if (auth.isBearerToken()) {
+            return; // Admin callers retain full write access
+        }
+        if (rep.getAttributes() == null || rep.getAttributes().isEmpty()) {
+            return;
+        }
+        rep.getAttributes().entrySet()
+                .removeIf(e -> e.getKey().startsWith("ssf."));
     }
 }

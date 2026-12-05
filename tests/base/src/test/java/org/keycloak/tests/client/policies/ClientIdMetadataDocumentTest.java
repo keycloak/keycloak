@@ -20,9 +20,11 @@ import org.keycloak.protocol.oauth2.cimd.clientpolicy.executor.AbstractClientIdM
 import org.keycloak.protocol.oauth2.cimd.clientpolicy.executor.ClientIdMetadataDocumentExecutor;
 import org.keycloak.protocol.oauth2.cimd.clientpolicy.executor.ClientIdMetadataDocumentExecutorFactory;
 import org.keycloak.protocol.oauth2.cimd.clientpolicy.executor.ClientIdMetadataDocumentExecutorFactoryProviderConfig;
+import org.keycloak.protocol.oauth2.cimd.provider.AbstractPersistentClientIdMetadataDocumentProvider;
 import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.mappers.AudienceProtocolMapper;
+import org.keycloak.protocol.oidc.mappers.PairwiseSubMapperHelper;
 import org.keycloak.protocol.oidc.representations.OIDCConfigurationRepresentation;
 import org.keycloak.protocol.oidc.resourceindicators.ResourceIndicatorConstants;
 import org.keycloak.representations.AccessToken;
@@ -44,6 +46,8 @@ import org.keycloak.services.clientpolicy.executor.RejectResourceOwnerPasswordCr
 import org.keycloak.services.clientpolicy.executor.RejectResourceOwnerPasswordCredentialsGrantExecutorFactory;
 import org.keycloak.services.clientpolicy.executor.SecureRedirectUrisEnforcerExecutor;
 import org.keycloak.services.clientpolicy.executor.SecureRedirectUrisEnforcerExecutorFactory;
+import org.keycloak.testframework.annotations.InjectClient;
+import org.keycloak.testframework.annotations.InjectHttpClient;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -52,11 +56,16 @@ import org.keycloak.testframework.oauth.CimdProvider;
 import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.OAuthIdentityProvider;
 import org.keycloak.testframework.oauth.OIDCClientRepresentationBuilder;
+import org.keycloak.testframework.oauth.SectorIdentifierRedirectUrisProvider;
 import org.keycloak.testframework.oauth.annotations.InjectCimdProvider;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthIdentityProvider;
+import org.keycloak.testframework.oauth.annotations.InjectSectorIdentifierRedirectUrisProvider;
+import org.keycloak.testframework.realm.ClientBuilder;
+import org.keycloak.testframework.realm.ClientConfig;
 import org.keycloak.testframework.realm.ClientPolicyBuilder;
 import org.keycloak.testframework.realm.ClientProfileBuilder;
+import org.keycloak.testframework.realm.ManagedClient;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.ManagedUser;
 import org.keycloak.testframework.remote.timeoffset.InjectTimeOffSet;
@@ -73,6 +82,11 @@ import org.keycloak.testsuite.util.oauth.PkceGenerator;
 import org.keycloak.testsuite.util.oauth.TokenRevocationResponse;
 import org.keycloak.util.JsonSerialization;
 
+import org.apache.http.HttpHeaders;
+import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.client.methods.HttpGet;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.util.EntityUtils;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Assertions;
@@ -81,6 +95,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
@@ -110,8 +125,17 @@ public class ClientIdMetadataDocumentTest {
     @InjectCimdProvider(config = CimdClientConfig.class, lifecycle = LifeCycle.METHOD)
     CimdProvider cimd;
 
+    @InjectSectorIdentifierRedirectUrisProvider
+    SectorIdentifierRedirectUrisProvider sectorIdentifierRedirectUrisProvider;
+
     @InjectOAuthClient
     OAuthClient oauth;
+
+    @InjectClient(config = StoredUriClientConfig.class, lifecycle = LifeCycle.METHOD)
+    ManagedClient storedUriClient;
+
+    @InjectHttpClient(followRedirects = false)
+    CloseableHttpClient httpClient;
 
     @InjectTimeOffSet
     TimeOffSet timeOffSet;
@@ -127,7 +151,7 @@ public class ClientIdMetadataDocumentTest {
         // register policies : no trusted domain
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("spiffe"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setTrustedDomains(List.of("localhost", "example.com","mcp.example.com"));
 
         updatePolicy(conditionConfig, executorConfig);
@@ -173,7 +197,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com","localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
         executorConfig.setRestrictSameDomain(true);
         executorConfig.setAllowHttpScheme(true);
@@ -347,7 +371,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com","localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
         executorConfig.setRestrictSameDomain(true);
         executorConfig.setAllowHttpScheme(true);
@@ -496,6 +520,44 @@ public class ClientIdMetadataDocumentTest {
         logoutAndDelete(clientRepresentation.getId(), tokenResponse.getIdToken());
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "http, code, 400",
+            "http, , 400",
+            "https, code, 200"
+    })
+    public void testSecureRedirectUrisEnforcerWithClientIdUriCondition(String redirectScheme,
+            String responseType, int expectedStatus) throws Exception {
+        String redirectUri = redirectScheme + "://client.example.com/callback";
+        // The managed client's callbacks are stored before enabling the policy, as after an upgrade.
+        ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
+        conditionConfig.setClientIdUriSchemes(List.of("https"));
+        conditionConfig.setTrustedDomains(List.of("client.example.com"));
+        SecureRedirectUrisEnforcerExecutor.Configuration executorConfig = new SecureRedirectUrisEnforcerExecutor.Configuration();
+        executorConfig.setAllowHttpScheme(false);
+        realm.updateWithCleanup(r -> r.resetClientProfiles().clientProfile(ClientProfileBuilder.create()
+                .name("redirect-uris-profile")
+                .executor(SecureRedirectUrisEnforcerExecutorFactory.PROVIDER_ID, executorConfig)
+                .build())
+                .resetClientPolicies().clientPolicy(ClientPolicyBuilder.create()
+                        .name("redirect-uris-policy")
+                        .condition(ClientIdUriSchemeConditionFactory.PROVIDER_ID, conditionConfig)
+                        .profile("redirect-uris-profile")
+                        .build()));
+
+        oauth.client(storedUriClient.getClientId()).redirectUri(redirectUri).responseType(responseType).scope("openid");
+        try (CloseableHttpResponse response = httpClient.execute(new HttpGet(oauth.loginForm().build()))) {
+            Assertions.assertEquals(expectedStatus, response.getStatusLine().getStatusCode());
+            Assertions.assertNull(response.getFirstHeader(HttpHeaders.LOCATION));
+            String body = EntityUtils.toString(response.getEntity());
+            if (expectedStatus == 400) {
+                Assertions.assertTrue(body.contains(SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI));
+            } else {
+                Assertions.assertTrue(body.contains("name=\"username\""));
+            }
+        }
+    }
+
     @Test
     public void testSecureRedirectUrisEnforcerOnCimdCreate() throws Exception {
         // register CIMD policy and SecureRedirectUrisEnforcer policy
@@ -518,7 +580,7 @@ public class ClientIdMetadataDocumentTest {
         oauth.redirectUri("http://localhost:8500/callback");
         oauth.openLoginForm();
         errorPage.assertCurrent();
-        Assertions.assertEquals(SecureRedirectUrisEnforcerExecutor.ERR_LOOPBACK, errorPage.getError());
+        Assertions.assertEquals(SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI, errorPage.getError());
     }
 
     @Test
@@ -560,7 +622,7 @@ public class ClientIdMetadataDocumentTest {
         oauth.redirectUri(REDIRECT_URI);
         oauth.openLoginForm();
         errorPage.assertCurrent();
-        Assertions.assertEquals(SecureRedirectUrisEnforcerExecutor.ERR_LOOPBACK, errorPage.getError());
+        Assertions.assertEquals(SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI, errorPage.getError());
 
         // cleanup
         deleteClientByAdmin(clientRepresentation.getId());
@@ -622,7 +684,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com","localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
         executorConfig.setRestrictSameDomain(true);
         executorConfig.setAllowHttpScheme(true);
@@ -700,7 +762,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com","localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         updatePolicy(conditionConfig, executorConfig);
 
@@ -714,7 +776,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com","localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setTrustedDomains(List.of("*.example.com","localhost"));
         updatePolicy(conditionConfig, executorConfig);
@@ -723,6 +785,49 @@ public class ClientIdMetadataDocumentTest {
 
         // 200 OK but malformed client metadata
         assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_METADATA_FETCH_FAILED);
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorIgnoresUnknownProperties() throws Exception {
+        // register profiles
+        updatePolicy(createDefaultConditionConfig(), createDefaultExecutorConfig());
+
+        // public client whose client metadata document contains additional, non-registered properties.
+        // The CIMD specification (Section 4.1) allows a client metadata document to define additional properties,
+        // and RFC 7591 (Section 2) requires ignoring any client metadata the authorization server does not understand.
+        // "code_challenge_methods_used" is a non-registered property served by real-world MCP clients.
+        setCimdPublicClient();
+        cimd.setAdditionalProperties(Map.of(
+                "code_challenge_methods_used", List.of("S256"),
+                "x_unknown_property", "arbitrary-value"));
+
+        // send an authorization request - success
+        String code = loginUserAndGetCode(true);
+
+        // get an access token
+        AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        AccessToken accessToken = oauth.verifyToken(tokenResponse.getAccessToken());
+        Assertions.assertEquals(CLIENT_ID, accessToken.getIssuedFor());
+
+        // the unknown properties are ignored: the recognized metadata is registered as usual
+        ClientRepresentation clientRepresentation = findByClientIdByAdmin();
+        Assertions.assertTrue(clientRepresentation.isPublicClient());
+
+        // delete the persisted client
+        logoutAndDelete(clientRepresentation.getId(), tokenResponse.getIdToken());
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorParseClientMetadataFailed() throws Exception {
+        // register profiles
+        updatePolicy(createDefaultConditionConfig(), createDefaultExecutorConfig());
+
+        // 200 OK but the response body is not a valid JSON document
+        cimd.setRawMetadata("{\"client_id\": \"" + CLIENT_ID + "\", \"redirect_uris\": \"not-json");
+
+        // send an authorization request - fail
+        assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_METADATA_PARSE_FAILED);
     }
 
     private void testClientIdMetadataDocumentExecutorCacheControl(String cacheControlHeaderValue, int expectedExpiry) {
@@ -803,7 +908,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com","localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setTrustedDomains(List.of("*.example.com","localhost"));
         updatePolicy(conditionConfig, executorConfig);
@@ -849,7 +954,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com","localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setTrustedDomains(List.of("*.example.com","localhost"));
         updatePolicy(conditionConfig, executorConfig);
@@ -870,7 +975,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setTrustedDomains(List.of("localhost"));
         updatePolicy(conditionConfig, executorConfig);
@@ -883,7 +988,7 @@ public class ClientIdMetadataDocumentTest {
     @Test
     public void testClientIdMetadataDocumentExecutorVerifyClientId() throws Exception {
         // register profiles
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost", "127.0.0.1",
                 "10.0.0.0", "example.co.jp", "10.255.255.255", "172.16.0.0", "[::1]", "[0:0:0:0:0:0:0:1]",
                 "172.31.255.255", "192.168.0.0", "192.168.255.255", "[fe12:3456:789a:1::]"));
@@ -929,7 +1034,7 @@ public class ClientIdMetadataDocumentTest {
     @Test
     public void testClientIdMetadataDocumentExecutorVerifyClientId2() throws Exception {
         // update profiles
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setTrustedDomains(List.of("*.example.com"));
         updatePolicy(AnyClientConditionFactory.PROVIDER_ID, new ClientPolicyConditionConfigurationRepresentation(),
                 ClientIdMetadataDocumentExecutorFactory.PROVIDER_ID, executorConfig);
@@ -976,6 +1081,78 @@ public class ClientIdMetadataDocumentTest {
     }
 
     @Test
+    public void testClientIdMetadataDocumentExecutorVerifyClientId3() throws Exception {
+        // the domains below are trusted, but resolve to an address that must not be fetched from
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        executorConfig.setTrustedDomains(List.of("localhost", "127.0.0.1", "[::1]", "10.0.0.1", "169.254.0.1",
+                "192.168.0.1", "224.0.0.1"));
+        updatePolicy(AnyClientConditionFactory.PROVIDER_ID, new ClientPolicyConditionConfigurationRepresentation(),
+                ClientIdMetadataDocumentExecutorFactory.PROVIDER_ID, executorConfig);
+
+        // loopback addresses
+        assertLoginAndError("https://localhost:8443/mcp", AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_ADDRESS);
+        assertLoginAndError("https://127.0.0.1:443/mcp", AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_ADDRESS);
+        assertLoginAndError("https://[::1]:8443/mcp", AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_ADDRESS);
+
+        // private address
+        assertLoginAndError("https://10.0.0.1:443/mcp", AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_ADDRESS);
+        assertLoginAndError("https://192.168.0.1:443/mcp", AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_ADDRESS);
+
+        // link-local address
+        assertLoginAndError("https://169.254.0.1:443/mcp", AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_ADDRESS);
+
+        // multicast address
+        assertLoginAndError("https://224.0.0.1:443/mcp", AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_ADDRESS);
+
+        // the check can be switched off for development
+        executorConfig.setAllowPrivateUseAddresses(true);
+        updatePolicy(AnyClientConditionFactory.PROVIDER_ID, new ClientPolicyConditionConfigurationRepresentation(),
+                ClientIdMetadataDocumentExecutorFactory.PROVIDER_ID, executorConfig);
+        assertLoginAndError("https://127.0.0.1:443/mcp", AbstractClientIdMetadataDocumentExecutor.ERR_METADATA_FETCH_FAILED);
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorNotManagedClient() throws Exception {
+        // register profiles
+        updatePolicy(createDefaultConditionConfig(), createDefaultExecutorConfig());
+
+        // a client whose clientId is a URL matching the policy, but not registered by CIMD
+        ClientRepresentation clientRep = new ClientRepresentation();
+        clientRep.setClientId(CLIENT_ID);
+        clientRep.setRedirectUris(List.of(REDIRECT_URI));
+        clientRep.setPublicClient(true);
+        try (Response response = realm.admin().clients().create(clientRep)) {
+            Assertions.assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+        }
+        String cid = findByClientIdByAdmin().getId();
+
+        // a fetch of the metadata would fail the authorization request
+        cimd.setStatus(Response.Status.NOT_FOUND);
+
+        try {
+            // the executor must leave the client untouched
+            oauth.client(CLIENT_ID);
+            oauth.redirectUri(REDIRECT_URI);
+            oauth.loginForm().codeChallenge(null).open();
+            oauth.fillLoginForm(user.getUsername(), user.getPassword());
+            String code = oauth.parseLoginResponse().getCode();
+            Assertions.assertNotNull(code);
+
+            AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+
+            // the client is still the one created by the administrator
+            ClientRepresentation persisted = findByClientIdByAdmin();
+            Assertions.assertTrue(persisted.isPublicClient());
+            Assertions.assertNull(persisted.getAttributes().get(AbstractPersistentClientIdMetadataDocumentProvider.CIMD_CACHE_EXPIRY_TIME_IN_SEC));
+
+            logout(tokenResponse.getIdToken());
+        } finally {
+            deleteClientByAdmin(cid);
+        }
+    }
+
+    @Test
     public void testClientIdMetadataDocumentExecutorVerifyClientMetadata() throws Exception {
         // register profiles
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
@@ -983,7 +1160,7 @@ public class ClientIdMetadataDocumentTest {
         conditionConfig.setTrustedDomains(List.of("*.example.com", "localhost",
                 "mcpclient.example.org", "www.example.org",
                 "[::1]", "client.example.com"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost",
                 "mcpclient.example.org", "www.example.org",
@@ -1064,6 +1241,190 @@ public class ClientIdMetadataDocumentTest {
         cimd.getRepresentation().setPolicyUri("https://localhost:8443/policy");
         cimd.getRepresentation().setJwksUri("https://10.255.255.1:443/mcp");
         assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_DOMAIN);
+
+        // sector_identifier_uri : not allowed domain
+        cimd.getRepresentation().setJwksUri(JWKS_URI);
+        cimd.getRepresentation().setSectorIdentifierUri("https://sector.example.org/sector");
+        assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_DOMAIN);
+
+        // request_uris : not allowed domain
+        cimd.getRepresentation().setSectorIdentifierUri(null);
+        cimd.getRepresentation().setRequestUris(List.of("https://request.example.org/request"));
+        assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_DOMAIN);
+        cimd.getRepresentation().setRequestUris(null);
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorVerifyBackchannelUris() throws Exception {
+        // register profiles: the trusted domains are *.example.com and localhost
+        updatePolicy(createDefaultConditionConfig(), createDefaultExecutorConfig());
+
+        oauth.redirectUri(REDIRECT_URI);
+        setCimdPublicClient();
+        String untrustedUri = "http://127.0.0.1:19080/capture";
+        String invalidSchemeUri = "ftp://localhost:8500/backchannel";
+        String trustedLogoutUri = "http://localhost:8500/backchannel-logout";
+        String trustedNotificationEndpoint = "http://localhost:8500/ciba-notification";
+
+        try {
+            // backchannel_logout_uri : not allowed domain
+            cimd.getRepresentation().setBackchannelLogoutUri(untrustedUri);
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_DOMAIN);
+
+            // backchannel_logout_uri : not allowed scheme
+            cimd.getRepresentation().setBackchannelLogoutUri(invalidSchemeUri);
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_INVALID_SCHEME);
+
+            // backchannel_client_notification_endpoint : not allowed domain
+            cimd.getRepresentation().setBackchannelLogoutUri(null);
+            cimd.getRepresentation().setBackchannelClientNotificationEndpoint(untrustedUri);
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_DOMAIN);
+
+            // backchannel_client_notification_endpoint : not allowed scheme
+            cimd.getRepresentation().setBackchannelClientNotificationEndpoint(invalidSchemeUri);
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_INVALID_SCHEME);
+
+            // no client metadata was persisted
+            Assertions.assertTrue(realm.admin().clients().findByClientId(CLIENT_ID).isEmpty());
+
+            // a blank value is handled in the same way as an absent one
+            cimd.getRepresentation().setBackchannelLogoutUri("");
+            cimd.getRepresentation().setBackchannelClientNotificationEndpoint("");
+            String code = loginUserAndGetCode(true);
+            AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+            logout(tokenResponse.getIdToken());
+
+            // both under a trusted domain
+            cimd.getRepresentation().setBackchannelLogoutUri(trustedLogoutUri);
+            cimd.getRepresentation().setBackchannelClientNotificationEndpoint(trustedNotificationEndpoint);
+            timeOffSet.set(CIMD_EXECUTOR_MIN_CACHE_TIME_SEC + 3);
+            code = loginUserAndGetCode(false);
+            tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+
+            Map<String, String> attrs = findByClientIdByAdmin().getAttributes();
+            Assertions.assertEquals(trustedLogoutUri, attrs.get(OIDCConfigAttributes.BACKCHANNEL_LOGOUT_URL));
+            Assertions.assertEquals(trustedNotificationEndpoint, attrs.get(CibaConfig.CIBA_BACKCHANNEL_CLIENT_NOTIFICATION_ENDPOINT));
+
+            logout(tokenResponse.getIdToken());
+
+            // the re-fetched client metadata is verified as well, and the persisted one remains the same
+            cimd.getRepresentation().setBackchannelLogoutUri(untrustedUri);
+            timeOffSet.set(2 * (CIMD_EXECUTOR_MIN_CACHE_TIME_SEC + 3));
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_DOMAIN);
+            Assertions.assertEquals(trustedLogoutUri, findByClientIdByAdmin().getAttributes().get(OIDCConfigAttributes.BACKCHANNEL_LOGOUT_URL));
+        } finally {
+            realm.admin().clients().findByClientId(CLIENT_ID).forEach(client -> deleteClientByAdmin(client.getId()));
+        }
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorVerifyPersistedBackchannelUris() throws Exception {
+        // register profiles: the trusted domains are *.example.com and localhost
+        updatePolicy(createDefaultConditionConfig(), createDefaultExecutorConfig());
+
+        oauth.redirectUri(REDIRECT_URI);
+        setCimdPublicClient();
+        String untrustedUri = "http://127.0.0.1:19080/capture";
+
+        try {
+            String code = loginUserAndGetCode(true);
+            AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+            logout(tokenResponse.getIdToken());
+
+            // the persisted client metadata holds a URL that was not verified when it was registered
+            ClientRepresentation clientRepresentation = findByClientIdByAdmin();
+            clientRepresentation.getAttributes().put(OIDCConfigAttributes.BACKCHANNEL_LOGOUT_URL, untrustedUri);
+            realm.admin().clients().get(clientRepresentation.getId()).update(clientRepresentation);
+
+            // the persisted client metadata is still effective, so it is not fetched but verified
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_DOMAIN);
+
+            // the re-fetched client metadata is not modified, so the persisted one stays in use and is verified
+            cimd.setStatus(Response.Status.NOT_MODIFIED);
+            timeOffSet.set(CIMD_EXECUTOR_MIN_CACHE_TIME_SEC + 3);
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_DOMAIN);
+
+            // the re-fetched client metadata no longer includes the properties, but the update keeps the persisted endpoint
+            clientRepresentation.getAttributes().put(OIDCConfigAttributes.BACKCHANNEL_LOGOUT_URL, "http://localhost:8500/backchannel-logout");
+            clientRepresentation.getAttributes().put(CibaConfig.CIBA_BACKCHANNEL_CLIENT_NOTIFICATION_ENDPOINT, untrustedUri);
+            realm.admin().clients().get(clientRepresentation.getId()).update(clientRepresentation);
+            cimd.setStatus(Response.Status.OK);
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_NOTALLOWED_DOMAIN);
+        } finally {
+            realm.admin().clients().findByClientId(CLIENT_ID).forEach(client -> deleteClientByAdmin(client.getId()));
+        }
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorValidatePersistedBackchannelUrisRestrictSameDomain() throws Exception {
+        // register profiles: the trusted domains are *.example.com and localhost, and the same domain is not required
+        ClientIdUriSchemeCondition.Configuration conditionConfig = createDefaultConditionConfig();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        updatePolicy(conditionConfig, executorConfig);
+
+        oauth.redirectUri(REDIRECT_URI);
+        setCimdPublicClient();
+        cimd.getRepresentation().setBackchannelClientNotificationEndpoint("https://www.example.com/ciba-notification");
+
+        try {
+            String code = loginUserAndGetCode(true);
+            AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+            logout(tokenResponse.getIdToken());
+
+            // the same domain is required after the client metadata was persisted
+            executorConfig.setRestrictSameDomain(true);
+            updatePolicy(conditionConfig, executorConfig);
+
+            // the persisted client metadata is still effective, so it is not fetched but validated
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_METADATA_NO_ALL_URIS_SAMEDOMAIN);
+
+            // the re-fetched client metadata is not modified, so the persisted one stays in use and is validated
+            cimd.setStatus(Response.Status.NOT_MODIFIED);
+            timeOffSet.set(CIMD_EXECUTOR_MIN_CACHE_TIME_SEC + 3);
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_METADATA_NO_ALL_URIS_SAMEDOMAIN);
+
+            // the re-fetched client metadata no longer includes the property, but the update keeps the persisted endpoint
+            cimd.getRepresentation().setBackchannelClientNotificationEndpoint(null);
+            cimd.setStatus(Response.Status.OK);
+            assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_METADATA_NO_ALL_URIS_SAMEDOMAIN);
+        } finally {
+            realm.admin().clients().findByClientId(CLIENT_ID).forEach(client -> deleteClientByAdmin(client.getId()));
+        }
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorTrustedSectorIdentifierUri() throws Exception {
+        // register profiles
+        ClientIdUriSchemeCondition.Configuration conditionConfig = createDefaultConditionConfig();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        executorConfig.setTrustedDomains(List.of("*.example.com", "localhost", "127.0.0.1"));
+        updatePolicy(conditionConfig, executorConfig);
+
+        // set Client Metadata
+        setCimdPublicClient();
+        sectorIdentifierRedirectUrisProvider.setSectorIdentifierRedirectUris(List.of(REDIRECT_URI));
+        cimd.getRepresentation().setSubjectType("pairwise");
+        cimd.getRepresentation().setSectorIdentifierUri(sectorIdentifierRedirectUrisProvider.getUri());
+
+        // send an authorization request
+        String code = loginUserAndGetCode(true);
+        AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+
+        // check the persisted pairwise mapper
+        ClientRepresentation clientRepresentation = findByClientIdByAdmin();
+        List<ProtocolMapperRepresentation> pairwiseMappers = clientRepresentation.getProtocolMappers().stream()
+                .filter(m -> PairwiseSubMapperHelper.getSectorIdentifierUri(m) != null)
+                .toList();
+        Assertions.assertEquals(1, pairwiseMappers.size());
+        Assertions.assertEquals(sectorIdentifierRedirectUrisProvider.getUri(), PairwiseSubMapperHelper.getSectorIdentifierUri(pairwiseMappers.get(0)));
+
+        // delete the persisted client
+        logoutAndDelete(clientRepresentation.getId(), tokenResponse.getIdToken());
     }
 
     @Test
@@ -1072,7 +1433,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setOnlyAllowConfidentialClient(true);
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
@@ -1104,7 +1465,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setAcceptPublicClientWithConfidentialClientOnlyGrant(true);
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
@@ -1154,7 +1515,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
         // acceptPublicClientWithConfidentialClientOnlyGrant is not set, so default value (false) is applied
@@ -1181,7 +1542,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setAcceptPublicClientWithConfidentialClientOnlyGrant(true);
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
@@ -1240,7 +1601,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setOnlyAllowConfidentialClient(false);
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost", "www.example.co.jp"));
@@ -1265,6 +1626,20 @@ public class ClientIdMetadataDocumentTest {
         cimd.getRepresentation().setTosUri("https://www.example.co.jp/mcp");
         cimd.getRepresentation().setPolicyUri("https://localhost/mcp");
         assertLoginAndError(ClientIdMetadataDocumentExecutor.ERR_METADATA_NO_ALL_URIS_SAMEDOMAIN);
+
+        // backchannel_logout_uri and backchannel_client_notification_endpoint are under the same domain as well
+        cimd.getRepresentation().setClientUri("http://localhost:8500");
+        cimd.getRepresentation().setTosUri("https://localhost:8500/tos");
+        try {
+            cimd.getRepresentation().setBackchannelLogoutUri("https://www.example.com/backchannel-logout");
+            assertLoginAndError(ClientIdMetadataDocumentExecutor.ERR_METADATA_NO_ALL_URIS_SAMEDOMAIN);
+
+            cimd.getRepresentation().setBackchannelLogoutUri(null);
+            cimd.getRepresentation().setBackchannelClientNotificationEndpoint("https://www.example.com/ciba-notification");
+            assertLoginAndError(ClientIdMetadataDocumentExecutor.ERR_METADATA_NO_ALL_URIS_SAMEDOMAIN);
+        } finally {
+            realm.admin().clients().findByClientId(CLIENT_ID).forEach(client -> deleteClientByAdmin(client.getId()));
+        }
     }
 
     @Test
@@ -1272,7 +1647,7 @@ public class ClientIdMetadataDocumentTest {
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
         conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
         conditionConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setAllowHttpScheme(true);
         executorConfig.setTrustedDomains(List.of("*.example.com", "[::1]", "localhost", "127.0.0.1"));
         executorConfig.setRequiredProperties(List.of("client_uri", "logo_uri"));
@@ -1345,7 +1720,7 @@ public class ClientIdMetadataDocumentTest {
     }
 
     private ClientIdMetadataDocumentExecutor.Configuration createDefaultExecutorConfig() {
-        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
         executorConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
         executorConfig.setAllowHttpScheme(true);
         return executorConfig;
@@ -1396,6 +1771,13 @@ public class ClientIdMetadataDocumentTest {
                     .build());
             return r;
         });
+    }
+
+    // the metadata and the jwks are served from localhost, so the address check has to be switched off
+    private static ClientIdMetadataDocumentExecutor.Configuration newExecutorConfig() {
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = new ClientIdMetadataDocumentExecutor.Configuration();
+        executorConfig.setAllowPrivateUseAddresses(true);
+        return executorConfig;
     }
 
     private void updatePolicy(ClientIdUriSchemeCondition.Configuration conditionConfig,
@@ -1468,6 +1850,17 @@ public class ClientIdMetadataDocumentTest {
         @Override
         public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
             return config.features(Profile.Feature.CIMD, Profile.Feature.RESOURCE_INDICATORS);
+        }
+    }
+
+    public static class StoredUriClientConfig implements ClientConfig {
+
+        @Override
+        public ClientBuilder configure(ClientBuilder client) {
+            return client.clientId("https://client.example.com/metadata")
+                    .protocol(OIDCLoginProtocol.LOGIN_PROTOCOL)
+                    .publicClient(true)
+                    .redirectUris("http://client.example.com/callback", "https://client.example.com/callback");
         }
     }
 

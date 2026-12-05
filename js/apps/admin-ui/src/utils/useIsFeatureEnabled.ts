@@ -2,7 +2,7 @@ import { useServerInfo } from "../context/server-info/ServerInfoProvider";
 import { useAccess } from "../context/access/Access";
 
 export enum Feature {
-  AccountV3 = "ACCOUNT_V3",
+  AccountV4 = "ACCOUNT_V4",
   AdminFineGrainedAuthz = "ADMIN_FINE_GRAINED_AUTHZ",
   AdminFineGrainedAuthzV2 = "ADMIN_FINE_GRAINED_AUTHZ_V2",
   ClientPolicies = "CLIENT_POLICIES",
@@ -27,6 +27,7 @@ export enum Feature {
   ScimApi = "SCIM_API",
   IdentityBrokeringAPIV1 = "IDENTITY_BROKERING_API_V1",
   IdentityBrokeringAPIV2 = "IDENTITY_BROKERING_API_V2",
+  ResourceIndicators = "RESOURCE_INDICATORS",
 }
 
 export const unversionedName = (name: string) => name.replace(/_V\d+$/, "");

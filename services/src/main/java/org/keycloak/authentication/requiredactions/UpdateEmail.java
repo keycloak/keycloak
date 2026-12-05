@@ -110,7 +110,7 @@ public class UpdateEmail implements RequiredActionProvider, RequiredActionFactor
     }
 
     public static void forceEmailVerification(KeycloakSession session) {
-        session.setAttribute(FORCE_EMAIL_VERIFICATION, true);
+        session.setAttribute(FORCE_EMAIL_VERIFICATION, Boolean.TRUE);
     }
 
     private static boolean isVerifyEmailEnabled(RealmModel realm, RequiredActionConfigModel config) {
@@ -154,13 +154,14 @@ public class UpdateEmail implements RequiredActionProvider, RequiredActionFactor
             // skip and clear UPDATE_EMAIL required action if email is readonly
             if (profile.getAttributes().isReadOnly(UserModel.EMAIL)) {
                 user.removeRequiredAction(UserModel.RequiredAction.UPDATE_EMAIL);
+                context.ignore();
                 return;
             }
 
             MultivaluedMap<String, String> formData = new MultivaluedHashMap<>(context.getHttpRequest().getDecodedFormParameters());
             String newEmail = formData.getFirst(UserModel.EMAIL);
 
-            if (newEmail != null) {
+            if (newEmail != null && Boolean.TRUE.equals(context.getSession().removeAttribute(FORCE_EMAIL_VERIFICATION))) {
                 // Remove VERIFY_EMAIL to ensure UPDATE_EMAIL takes precedence when both realm verification and forced verification are enabled.
                 user.removeRequiredAction(UserModel.RequiredAction.VERIFY_EMAIL);
                 sendEmailUpdateConfirmation(context, false);
@@ -179,12 +180,15 @@ public class UpdateEmail implements RequiredActionProvider, RequiredActionFactor
                     context.challenge(context.form().createResponse(UserModel.RequiredAction.UPDATE_EMAIL));
                 }
             }
+        } else {
+            context.ignore();
         }
     }
 
     @Override
     public void processAction(RequiredActionContext context) {
         if (!isEnabled(context.getRealm())) {
+            context.success();
             return;
         }
         MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();

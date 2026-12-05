@@ -17,16 +17,16 @@
 
 package org.keycloak.broker.oid4vp;
 
+import java.net.URI;
+import java.util.Locale;
+
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.utils.StringUtil;
 
 public class OID4VPIdentityProviderConfig extends IdentityProviderModel {
 
-    public static final String DCQL_QUERY = "dcqlQuery";
-    public static final String TRUSTED_ISSUER_JWKS = "trustedIssuerJwks";
-    public static final String TRUST_MATERIAL_IDPS = "trustMaterialIdps";
-    public static final String PRINCIPAL_ATTRIBUTE = "principalAttribute";
+    public static final String REQUESTED_CREDENTIALS = "requestedCredentials";
     public static final String WALLET_SCHEME = "walletScheme";
     public static final String SIGNING_KEY_ID = "signingKeyId";
     public static final String RESPONSE_MODE = "responseMode";
@@ -40,37 +40,11 @@ public class OID4VPIdentityProviderConfig extends IdentityProviderModel {
         super(model);
     }
 
-    // TODO: Revisit if configuring DCQL by hand should stay or eliminated completely by mapper-inferred auto-generation
-    public String getDcqlQuery() {
-        return getConfig().get(DCQL_QUERY);
-    }
-
-    public void setDcqlQuery(String dcqlQuery) {
-        getConfig().put(DCQL_QUERY, dcqlQuery);
-    }
-
-    public String getTrustedIssuerJwks() {
-        return getConfig().get(TRUSTED_ISSUER_JWKS);
-    }
-
-    public void setTrustedIssuerJwks(String trustedIssuerJwks) {
-        getConfig().put(TRUSTED_ISSUER_JWKS, trustedIssuerJwks);
-    }
-
-    public String getTrustMaterialIdps() {
-        return getConfig().get(TRUST_MATERIAL_IDPS);
-    }
-
-    public void setTrustMaterialIdps(String trustMaterialIdps) {
-        getConfig().put(TRUST_MATERIAL_IDPS, trustMaterialIdps);
-    }
-
-    public String getPrincipalAttribute() {
-        return getConfig().get(PRINCIPAL_ATTRIBUTE);
-    }
-
-    public void setPrincipalAttribute(String principalAttribute) {
-        getConfig().put(PRINCIPAL_ATTRIBUTE, principalAttribute);
+    /**
+     * @throws IllegalArgumentException if the requested credentials are missing or invalid
+     */
+    public RequestedCredentials getRequestedCredentials() {
+        return RequestedCredentials.parse(getConfig().get(REQUESTED_CREDENTIALS));
     }
 
     public String getSigningKeyId() {
@@ -97,13 +71,25 @@ public class OID4VPIdentityProviderConfig extends IdentityProviderModel {
     @Override
     public void validate(RealmModel realm) {
         super.validate(realm);
+        String walletScheme = this.getWalletScheme();
+        if (isForbiddenScheme(walletScheme)) {
+            throw new IllegalArgumentException(String.format("Invalid wallet scheme '%s'", walletScheme));
+        }
         String responseMode = getConfig().get(RESPONSE_MODE);
         if (StringUtil.isNotBlank(responseMode)) {
             ResponseMode.from(responseMode);
         }
-        if (StringUtil.isBlank(getTrustedIssuerJwks()) && StringUtil.isBlank(getTrustMaterialIdps())) {
-            throw new IllegalArgumentException(
-                    "Either a trusted issuer JWKS or trust material identity provider aliases are required");
+        validateRequestedCredentials(getRequestedCredentials());
+    }
+
+    /**
+     * Requires the principal credential in every presentation that satisfies the query. An extension
+     * that establishes the principal during the login when its credential is absent can relax this.
+     */
+    protected void validateRequestedCredentials(RequestedCredentials requested) {
+        if (!requested.isPrincipalAlwaysPresented()) {
+            throw new IllegalArgumentException("The principal credential '" + requested.principal().credential()
+                    + "' must be part of every option of at least one required credential set");
         }
     }
 
@@ -114,5 +100,23 @@ public class OID4VPIdentityProviderConfig extends IdentityProviderModel {
 
     public void setWalletScheme(String walletScheme) {
         getConfig().put(WALLET_SCHEME, walletScheme);
+    }
+
+    private static boolean isForbiddenScheme(String scheme) {
+        if (!scheme.contains("://")) {
+            scheme += "://";
+        }
+        scheme += "?";
+        URI uri;
+        try {
+            uri = URI.create(scheme);
+        } catch (Exception e) {
+            return true;
+        }
+        if (uri.getScheme() == null || uri.isOpaque() || StringUtil.isNotBlank(uri.getRawQuery()) || uri.getRawFragment() != null) {
+            return true;
+        }
+        scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        return OID4VPIdentityProviderFactory.getForbiddenWalletSchemes().contains(scheme);
     }
 }

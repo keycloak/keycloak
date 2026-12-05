@@ -60,55 +60,78 @@
         </modifySql>
     </changeSet>
 
+    <!-- The index drops in this file replace an index by dropping it and creating one of the same name.
+         They are guarded by "the index exists OR the changeset creating it is not recorded in DATABASECHANGELOG":
+         - When generating a script (migration-strategy=manual) for an empty database or an older release, the live
+           database does not contain the index yet because an earlier changeset of the same script creates it. That
+           changeset is not recorded in the persisted history, so the drop is emitted and the re-created index of the
+           same name does not fail with "already exists".
+         - When the creating changeset has already run but the index is absent (for example its creation was deferred
+           by CustomCreateIndexChange because the table is above the row-count threshold), the drop is skipped, both
+           when updating automatically and when generating a script.
+         ChangeSetPersistedPrecondition queries the persisted history instead of using changeSetExecuted: that
+         precondition reads Liquibase's in-memory history, which is also updated for changesets that are only written
+         to the script. -->
+
     <changeSet id="26.8.0-51851-drop-old-expiration-idx-created" author="keycloak">
         <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
-            <indexExists tableName="OFFLINE_USER_SESSION" indexName="IDX_USER_SESSION_EXPIRATION_CREATED"/>
+            <or>
+                <indexExists tableName="OFFLINE_USER_SESSION" indexName="IDX_USER_SESSION_EXPIRATION_CREATED"/>
+                <not>
+                    <customPrecondition className="org.keycloak.connections.jpa.updater.liquibase.custom.ChangeSetPersistedPrecondition">
+                        <param name="id" value="26.5.0-add-sess-refresh-idx"/>
+                        <param name="author" value="keycloak"/>
+                        <param name="file" value="META-INF/jpa-changelog-26.5.0.xml"/>
+                    </customPrecondition>
+                </not>
+            </or>
         </preConditions>
         <dropIndex tableName="OFFLINE_USER_SESSION" indexName="IDX_USER_SESSION_EXPIRATION_CREATED"/>
     </changeSet>
 
     <changeSet id="26.8.0-51851-drop-old-expiration-idx-last-refresh" author="keycloak">
         <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
-            <indexExists tableName="OFFLINE_USER_SESSION" indexName="IDX_USER_SESSION_EXPIRATION_LAST_REFRESH"/>
+            <or>
+                <indexExists tableName="OFFLINE_USER_SESSION" indexName="IDX_USER_SESSION_EXPIRATION_LAST_REFRESH"/>
+                <not>
+                    <customPrecondition className="org.keycloak.connections.jpa.updater.liquibase.custom.ChangeSetPersistedPrecondition">
+                        <param name="id" value="26.5.0-add-sess-create-idx"/>
+                        <param name="author" value="keycloak"/>
+                        <param name="file" value="META-INF/jpa-changelog-26.5.0.xml"/>
+                    </customPrecondition>
+                </not>
+            </or>
         </preConditions>
         <dropIndex tableName="OFFLINE_USER_SESSION" indexName="IDX_USER_SESSION_EXPIRATION_LAST_REFRESH"/>
     </changeSet>
 
     <changeSet id="26.8.0-51851-add-bucketed-expiration-idx-created" author="keycloak">
+        <!-- No INCLUDE: most sessions expire by idle timeout before reaching their max
+             lifespan, so only a few rows ever match this query. -->
         <createIndex tableName="OFFLINE_USER_SESSION" indexName="IDX_USER_SESSION_EXPIRATION_CREATED">
             <column name="REALM_ID" type="VARCHAR(36)"/>
             <column name="OFFLINE_FLAG" type="VARCHAR(4)"/>
             <column name="REMEMBER_ME" type="BOOLEAN"/>
             <column name="SESSION_BUCKET" type="SMALLINT"/>
             <column name="CREATED_ON" type="INT"/>
-            <column name="USER_SESSION_ID" type="VARCHAR(36)"/>
-            <column name="USER_ID" type="VARCHAR(255)"/>
         </createIndex>
-        <!-- On databases that support INCLUDE, move USER_SESSION_ID and USER_ID out of the
-             B-tree key into leaf-only storage, reducing key size and page contention. -->
-        <modifySql dbms="postgresql">
-            <replace replace=", USER_SESSION_ID, USER_ID)" with=") INCLUDE (USER_SESSION_ID, USER_ID)"/>
-        </modifySql>
         <modifySql dbms="mssql">
-            <replace replace=", USER_SESSION_ID, USER_ID)" with=") INCLUDE (USER_SESSION_ID, USER_ID) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)"/>
+            <append value=" WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)"/>
         </modifySql>
     </changeSet>
 
     <changeSet id="26.8.0-51900-51851-add-bucketed-and-coarse-expiration-idx-last-refresh" author="keycloak">
+        <!-- No INCLUDE here: the expiration query also selects LAST_SESSION_REFRESH for exact-check,
+             which forces a table lookup anyway. -->
         <createIndex tableName="OFFLINE_USER_SESSION" indexName="IDX_USER_SESSION_EXPIRATION_LAST_REFRESH">
             <column name="REALM_ID" type="VARCHAR(36)"/>
             <column name="OFFLINE_FLAG" type="VARCHAR(4)"/>
             <column name="REMEMBER_ME" type="BOOLEAN"/>
             <column name="SESSION_BUCKET" type="SMALLINT"/>
             <column name="LAST_SESSION_REFRESH_COARSE" type="BIGINT"/>
-            <column name="USER_SESSION_ID" type="VARCHAR(36)"/>
-            <column name="USER_ID" type="VARCHAR(255)"/>
         </createIndex>
-        <modifySql dbms="postgresql">
-            <replace replace=", USER_SESSION_ID, USER_ID)" with=") INCLUDE (USER_SESSION_ID, USER_ID)"/>
-        </modifySql>
         <modifySql dbms="mssql">
-            <replace replace=", USER_SESSION_ID, USER_ID)" with=") INCLUDE (USER_SESSION_ID, USER_ID) WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)"/>
+            <append value=" WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)"/>
         </modifySql>
     </changeSet>
 
@@ -117,7 +140,16 @@
 
     <changeSet id="26.8.0-51854-drop-css-user-session-offline-idx" author="keycloak">
         <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
-            <indexExists tableName="OFFLINE_CLIENT_SESSION" indexName="IDX_OFFLINE_CSS_BY_USER_SESSION_AND_OFFLINE"/>
+            <or>
+                <indexExists tableName="OFFLINE_CLIENT_SESSION" indexName="IDX_OFFLINE_CSS_BY_USER_SESSION_AND_OFFLINE"/>
+                <not>
+                    <customPrecondition className="org.keycloak.connections.jpa.updater.liquibase.custom.ChangeSetPersistedPrecondition">
+                        <param name="id" value="26.6.0-44424-index-css-user-session-and-offline"/>
+                        <param name="author" value="keycloak"/>
+                        <param name="file" value="META-INF/jpa-changelog-26.6.0.xml"/>
+                    </customPrecondition>
+                </not>
+            </or>
         </preConditions>
         <dropIndex tableName="OFFLINE_CLIENT_SESSION" indexName="IDX_OFFLINE_CSS_BY_USER_SESSION_AND_OFFLINE"/>
     </changeSet>
@@ -129,7 +161,16 @@
                     <dbms type="postgresql"/>
                     <dbms type="mssql"/>
                 </or>
-                <indexExists tableName="OFFLINE_USER_SESSION" indexName="IDX_OFFLINE_USS_BY_BROKER_SESSION_ID"/>
+                <or>
+                    <indexExists tableName="OFFLINE_USER_SESSION" indexName="IDX_OFFLINE_USS_BY_BROKER_SESSION_ID"/>
+                    <not>
+                        <customPrecondition className="org.keycloak.connections.jpa.updater.liquibase.custom.ChangeSetPersistedPrecondition">
+                            <param name="id" value="25.0.0-28265-index-2-not-mysql"/>
+                            <param name="author" value="keycloak"/>
+                            <param name="file" value="META-INF/jpa-changelog-25.0.0.xml"/>
+                        </customPrecondition>
+                    </not>
+                </or>
             </and>
         </preConditions>
         <dropIndex tableName="OFFLINE_USER_SESSION" indexName="IDX_OFFLINE_USS_BY_BROKER_SESSION_ID"/>
@@ -137,15 +178,10 @@
 
     <changeSet id="26.8.0-51854-add-filtered-broker-session-idx" author="keycloak">
         <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
-            <and>
-                <or>
-                    <dbms type="postgresql"/>
-                    <dbms type="mssql"/>
-                </or>
-                <not>
-                    <indexExists tableName="OFFLINE_USER_SESSION" indexName="IDX_OFFLINE_USS_BY_BROKER_SESSION_ID"/>
-                </not>
-            </and>
+            <or>
+                <dbms type="postgresql"/>
+                <dbms type="mssql"/>
+            </or>
         </preConditions>
         <createIndex tableName="OFFLINE_USER_SESSION" indexName="IDX_OFFLINE_USS_BY_BROKER_SESSION_ID">
             <column name="BROKER_SESSION_ID"/>
@@ -156,6 +192,81 @@
         </modifySql>
         <modifySql dbms="mssql">
             <append value=" WHERE BROKER_SESSION_ID IS NOT NULL"/>
+        </modifySql>
+    </changeSet>
+
+    <!-- Add SESSION_BUCKET, CREATED_ON, and TIMESTAMP_COARSE columns to ROOT_AUTH_SESSION, then rebuild
+         the expiration index. Mirrors the OFFLINE_USER_SESSION optimizations from #51851 and #51900. -->
+
+    <changeSet id="26.8.0-53211-add-root-auth-session-bucket" author="keycloak">
+        <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
+            <not>
+                <columnExists tableName="ROOT_AUTH_SESSION" columnName="SESSION_BUCKET"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="ROOT_AUTH_SESSION">
+            <column name="SESSION_BUCKET" type="SMALLINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="26.8.0-53211-add-root-auth-session-created-on" author="keycloak">
+        <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
+            <not>
+                <columnExists tableName="ROOT_AUTH_SESSION" columnName="CREATED_ON"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="ROOT_AUTH_SESSION">
+            <column name="CREATED_ON" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="26.8.0-53211-add-root-auth-session-timestamp-coarse" author="keycloak">
+        <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
+            <not>
+                <columnExists tableName="ROOT_AUTH_SESSION" columnName="TIMESTAMP_COARSE"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="ROOT_AUTH_SESSION">
+            <column name="TIMESTAMP_COARSE" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <modifySql dbms="mssql">
+            <replace replace="DEFAULT 0" with="DEFAULT 0 WITH VALUES"/>
+        </modifySql>
+    </changeSet>
+
+    <changeSet id="26.8.0-53211-drop-old-root-auth-session-idx" author="keycloak">
+        <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
+            <or>
+                <indexExists tableName="ROOT_AUTH_SESSION" indexName="IDX_ROOT_AUTH_SESSION_REALM"/>
+                <not>
+                    <customPrecondition className="org.keycloak.connections.jpa.updater.liquibase.custom.ChangeSetPersistedPrecondition">
+                        <param name="id" value="26.7.0-persistent-auth-session-root-index"/>
+                        <param name="author" value="keycloak"/>
+                        <param name="file" value="META-INF/jpa-changelog-26.7.0.xml"/>
+                    </customPrecondition>
+                </not>
+            </or>
+        </preConditions>
+        <dropIndex tableName="ROOT_AUTH_SESSION" indexName="IDX_ROOT_AUTH_SESSION_REALM"/>
+    </changeSet>
+
+    <changeSet id="26.8.0-53211-add-bucketed-root-auth-session-idx" author="keycloak">
+        <!-- No INCLUDE here: the expiration query also selects TIMESTAMP for exact-check,
+             and TIMESTAMP changes on every auth step — including it would cause leaf updates
+             on every step, defeating the coarse-grained optimization. -->
+        <createIndex tableName="ROOT_AUTH_SESSION" indexName="IDX_ROOT_AUTH_SESSION_REALM">
+            <column name="REALM_ID" type="VARCHAR(36)"/>
+            <column name="SESSION_BUCKET" type="SMALLINT"/>
+            <column name="TIMESTAMP_COARSE" type="BIGINT"/>
+        </createIndex>
+        <modifySql dbms="mssql">
+            <append value=" WITH (OPTIMIZE_FOR_SEQUENTIAL_KEY = ON)"/>
         </modifySql>
     </changeSet>
 
@@ -171,17 +282,22 @@
         </addColumn>
     </changeSet>
 
-    <!-- Populate REALM_ID from ORG table -->
+    <!-- Populate REALM_ID from ORG table.
+         onSqlOutput="IGNORE": the preceding changeset adds the column on the live database only when it is absent;
+         in script mode it is always added by an earlier statement in the same script.  Evaluating the precondition
+         against the generation database (which already has REALM_ID) would skip this changeset. -->
     <changeSet author="keycloak" id="26.8.0-org-domain-populate-realm-id">
-        <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
+        <preConditions onFail="MARK_RAN" onSqlOutput="IGNORE">
             <columnExists tableName="ORG_DOMAIN" columnName="REALM_ID"/>
         </preConditions>
         <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_8_0_PopulateOrgDomainRealmId"/>
     </changeSet>
 
-    <!-- Make REALM_ID NOT NULL + add unique constraint and index -->
+    <!-- Make REALM_ID NOT NULL + add unique constraint and index.
+         onSqlOutput="IGNORE": same reasoning as the populate changeset above — the column is always present by this
+         point in the script because an earlier changeset in the same script adds it. -->
     <changeSet author="keycloak" id="26.8.0-org-domain-realm-id-not-null">
-        <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
+        <preConditions onFail="MARK_RAN" onSqlOutput="IGNORE">
             <columnExists tableName="ORG_DOMAIN" columnName="REALM_ID"/>
         </preConditions>
         <addNotNullConstraint tableName="ORG_DOMAIN" columnName="REALM_ID" columnDataType="VARCHAR(255)"/>
@@ -278,9 +394,24 @@
         </createIndex>
     </changeSet>
 
-    <!-- Drop IDENTITY_PROVIDER.ORGANIZATION_ID column and related indexes -->
+    <!-- Record the target organization on organization group IdP mappers. Must run before ORGANIZATION_ID is dropped.
+         onSqlOutput="IGNORE": the precondition is not evaluated when generating a script, so the custom change always
+         runs there. ORGANIZATION_ID is only added in 26.0.0, so it is absent from the generation database when the
+         starting version is older; the custom change then reads the IdP links from the legacy kc.org entry of
+         IDENTITY_PROVIDER_CONFIG instead, and emits nothing if the database predates organizations. -->
+    <changeSet author="keycloak" id="26.8.0-idp-mapper-organization-id">
+        <preConditions onFail="MARK_RAN" onSqlOutput="IGNORE">
+            <columnExists tableName="IDENTITY_PROVIDER" columnName="ORGANIZATION_ID"/>
+        </preConditions>
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_8_0_IdpMapperOrganizationId"/>
+    </changeSet>
+
+    <!-- Drop IDENTITY_PROVIDER.ORGANIZATION_ID column and related indexes.
+         onSqlOutput="IGNORE": the column is added in 26.0.0, so it is present at this point in the script for every
+         starting version, either already on the generation database or added by an earlier statement of the script;
+         evaluating against the generation database would give the wrong answer. This changeset only emits SQL. -->
     <changeSet author="keycloak" id="26.8.0-drop-idp-organization-id">
-        <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
+        <preConditions onFail="MARK_RAN" onSqlOutput="IGNORE">
             <columnExists tableName="IDENTITY_PROVIDER" columnName="ORGANIZATION_ID"/>
         </preConditions>
         <dropIndex tableName="IDENTITY_PROVIDER" indexName="IDX_IDP_REALM_ORG"/>
@@ -294,15 +425,32 @@
         </createIndex>
     </changeSet>
 
-    <!-- Backfill KEYCLOAK_GROUP.ORG_ID for orgs created before 26.6.0 -->
+    <!-- Backfill KEYCLOAK_GROUP.ORG_ID for orgs created before 26.6.0.
+         onSqlOutput="IGNORE": KEYCLOAK_GROUP.ORG_ID is only added in 26.6.0 and ORG.GROUP_ID in 25.0.0, so for an older
+         starting version they are absent from the generation database but are added by earlier statements of the
+         script. Evaluating the precondition against the generation database would wrongly skip this changeset. This
+         changeset only emits SQL. -->
     <changeSet author="keycloak" id="26.8.0-backfill-group-org-id">
-        <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
+        <preConditions onFail="MARK_RAN" onSqlOutput="IGNORE">
             <and>
                 <columnExists tableName="KEYCLOAK_GROUP" columnName="ORG_ID"/>
                 <columnExists tableName="ORG" columnName="GROUP_ID"/>
             </and>
         </preConditions>
         <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_8_0_BackfillGroupOrgId"/>
+    </changeSet>
+
+    <!-- Liquibase creates BLOB as a MySQL/MariaDB BLOB, which is limited to 65,535 bytes. Use LONGBLOB for larger events.
+         The NOT NULL constraint is added again, as MODIFY would otherwise drop it. -->
+    <changeSet author="keycloak" id="26.8.0-cluster-event-longblob">
+        <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
+            <or>
+                <dbms type="mysql"/>
+                <dbms type="mariadb"/>
+            </or>
+        </preConditions>
+        <modifyDataType tableName="CLUSTER_EVENT" columnName="EVENT_DATA" newDataType="LONGBLOB"/>
+        <addNotNullConstraint tableName="CLUSTER_EVENT" columnName="EVENT_DATA" columnDataType="LONGBLOB"/>
     </changeSet>
 
 </databaseChangeLog>

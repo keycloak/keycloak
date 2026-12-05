@@ -18,26 +18,39 @@
 package org.keycloak.tests.organization.admin;
 
 import java.util.List;
+import java.util.Map;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
 import org.keycloak.admin.client.resource.OrganizationIdentityProviderResource;
 import org.keycloak.admin.client.resource.OrganizationResource;
+import org.keycloak.admin.client.resource.OrganizationsResource;
+import org.keycloak.events.admin.OperationType;
+import org.keycloak.events.admin.ResourceType;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.OrganizationIdentityProviderLinkRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
+import org.keycloak.testframework.annotations.InjectAdminEvents;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.events.AdminEventAssertion;
+import org.keycloak.testframework.events.AdminEvents;
 
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @KeycloakIntegrationTest
 public class OrganizationIdentityProviderLinkTest extends AbstractOrganizationTest {
+
+    @InjectAdminEvents
+    AdminEvents adminEvents;
 
     private OrganizationIdentityProviderLinkRepresentation getOrgLink(IdentityProviderRepresentation idpRep, String orgId) {
         assertNotNull(idpRep.getOrganizationLinks());
@@ -67,6 +80,8 @@ public class OrganizationIdentityProviderLinkTest extends AbstractOrganizationTe
         OrganizationResource orgResource = realm.admin().organizations().get(org.getId());
         OrganizationIdentityProviderResource idpResource = orgResource.identityProviders()
                 .get("test-update-identity-provider");
+        String resourcePath = "organizations/" + org.getId() + "/identity-providers/test-update-identity-provider";
+        adminEvents.skipAll();
 
         OrganizationIdentityProviderLinkRepresentation linkRep = new OrganizationIdentityProviderLinkRepresentation();
         linkRep.setAutoMembership(true);
@@ -80,6 +95,32 @@ public class OrganizationIdentityProviderLinkTest extends AbstractOrganizationTe
         OrganizationIdentityProviderLinkRepresentation updatedLink = getOrgLink(updated, org.getId());
         assertTrue(updatedLink.getAutoMembership());
         assertEquals("MANAGED", updatedLink.getMembershipType());
+
+        AdminEventAssertion.assertSuccess(adminEvents.poll())
+                .operationType(OperationType.UPDATE)
+                .resourceType(ResourceType.ORGANIZATION)
+                .resourcePath(resourcePath)
+                .representation(linkRep);
+
+        try (Response response = idpResource.delete()) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+
+        AdminEventAssertion.assertSuccess(adminEvents.poll())
+                .operationType(OperationType.DELETE)
+                .resourceType(ResourceType.ORGANIZATION)
+                .resourcePath(resourcePath);
+
+        try (Response response = orgResource.identityProviders().addIdentityProvider(updated.getInternalId())) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+
+        AdminEventAssertion.assertSuccess(adminEvents.poll())
+                .operationType(OperationType.CREATE)
+                .resourceType(ResourceType.ORGANIZATION)
+                .resourcePath(resourcePath)
+                .representation(Map.of("alias", updated.getAlias(), "autoMembership", true, "membershipType", "UNMANAGED"));
+        assertNull(adminEvents.poll());
     }
 
     @Test
@@ -241,5 +282,54 @@ public class OrganizationIdentityProviderLinkTest extends AbstractOrganizationTe
         try (Response response = orgResource.identityProviders().get("unlinked-identity-provider").update(linkRep)) {
             assertEquals(Status.NOT_FOUND.getStatusCode(), response.getStatus());
         }
+    }
+
+    @Test
+    public void testSearchByIdentityProvider() {
+        OrganizationRepresentation orgA = createOrganization("idp-search-a");
+        OrganizationRepresentation orgB = createOrganization("idp-search-b");
+        OrganizationRepresentation orgC = createOrganization("idp-search-c");
+
+        IdentityProviderRepresentation sharedIdp = createOrgBroker("idp-search-shared");
+        String sharedAlias = sharedIdp.getAlias();
+        realm.admin().identityProviders().create(sharedIdp).close();
+        realm.cleanup().add(r -> {
+            try {
+                r.identityProviders().get(sharedAlias).remove();
+            } catch (NotFoundException ignored) {}
+        });
+
+        OrganizationsResource organizations = realm.admin().organizations();
+
+        for (OrganizationRepresentation org : List.of(orgA, orgB, orgC)) {
+            organizations.get(org.getId()).identityProviders().addIdentityProvider(sharedAlias).close();
+        }
+
+        assertEquals(List.of("idp-search-a", "idp-search-b", "idp-search-c"),
+                names(organizations.searchByIdentityProvider(sharedAlias, null, null, null, null, null)));
+        assertEquals(3, organizations.countByIdentityProvider(sharedAlias, null, null));
+
+        // an organization's own broker resolves to that organization only
+        assertEquals(List.of("idp-search-c"),
+                names(organizations.searchByIdentityProvider("idp-search-c-identity-provider", null, null, null, null, null)));
+
+        assertEquals(List.of("idp-search-a", "idp-search-b"),
+                names(organizations.searchByIdentityProvider(sharedAlias, null, null, 0, 2, null)));
+        assertEquals(List.of("idp-search-c"),
+                names(organizations.searchByIdentityProvider(sharedAlias, null, null, 2, 2, null)));
+
+        // the search term narrows the linked organizations down
+        assertEquals(List.of("idp-search-b"),
+                names(organizations.searchByIdentityProvider(sharedAlias, "idp-search-b", null, null, null, null)));
+        assertEquals(1, organizations.countByIdentityProvider(sharedAlias, "idp-search-b", null));
+
+        assertThrows(BadRequestException.class,
+                () -> organizations.searchByIdentityProvider("does-not-exist", null, null, null, null, null));
+        assertThrows(BadRequestException.class,
+                () -> organizations.countByIdentityProvider("does-not-exist", null, null));
+    }
+
+    private static List<String> names(List<OrganizationRepresentation> organizations) {
+        return organizations.stream().map(OrganizationRepresentation::getName).toList();
     }
 }

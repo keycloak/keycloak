@@ -29,19 +29,24 @@
     <packaging>pom</packaging>
 
     <properties>
+        <!-- Minimum OpenJDK version for server and adapter modules -->
+        <java.server.minimum.version>21</java.server.minimum.version>
+        <java.adapter.minimum.version>11</java.adapter.minimum.version>
+        <java.adapter.jackson3.minimum.version>17</java.adapter.jackson3.minimum.version> <!-- Jackson 3 requires OpenJDK 17+ -->
+
         <!-- Maven -->
         <maven.version>3.9.8</maven.version>
-        <maven.compiler.source>17</maven.compiler.source>
-        <maven.compiler.target>17</maven.compiler.target>
-        <maven.compiler.release>17</maven.compiler.release>
+        <maven.compiler.source>${java.server.minimum.version}</maven.compiler.source>
+        <maven.compiler.target>${java.server.minimum.version}</maven.compiler.target>
+        <maven.compiler.release>${java.server.minimum.version}</maven.compiler.release>
         <maven.plugin-tools.version>3.15.1</maven.plugin-tools.version>
 
         <project.version.npm>999.0.0-SNAPSHOT</project.version.npm>
 
-        <asciidoctor.plugin.version>1.5.8</asciidoctor.plugin.version>
+        <asciidoctor.plugin.version>3.2.0</asciidoctor.plugin.version>
 
-        <quarkus.version>3.40.0.CR1</quarkus.version>
-        <quarkus.build.version>3.40.0.CR1</quarkus.build.version>
+        <quarkus.version>3.40.2</quarkus.version>
+        <quarkus.build.version>3.40.2</quarkus.build.version>
         <jboss-logging-annotations.version>3.0.4.Final</jboss-logging-annotations.version> <!-- keep in sync with the version used by quarkus -->
 
         <project.build-time>${timestamp}</project.build-time>
@@ -74,17 +79,17 @@
         <!-- Versions used mostly for Undertow server, aligned with WildFly -->
         <jboss.dmr.version>1.5.1.Final</jboss.dmr.version>
 
-        <bouncycastle.pkixfips.version>2.1.10</bouncycastle.pkixfips.version>
-        <bouncycastle.bcfips.version>2.1.2</bouncycastle.bcfips.version>
-        <bouncycastle.bctls-fips.version>2.1.22</bouncycastle.bctls-fips.version>
-        <bouncycastle.bcutilfips.version>2.1.5</bouncycastle.bcutilfips.version>
+        <bouncycastle.pkixfips.version>2.1.13</bouncycastle.pkixfips.version>
+        <bouncycastle.bcfips.version>2.1.3</bouncycastle.bcfips.version>
+        <bouncycastle.bctls-fips.version>2.1.25</bouncycastle.bctls-fips.version>
+        <bouncycastle.bcutilfips.version>2.1.8</bouncycastle.bcutilfips.version>
 
         <dom4j.version>2.1.3</dom4j.version>
-        <h2.version>2.4.240</h2.version>
+        <h2.version>2.5.252</h2.version>
         <hibernate-orm.plugin.version>6.2.13.Final</hibernate-orm.plugin.version>
         <hibernate.c3p0.version>6.2.13.Final</hibernate.c3p0.version>
         <microprofile-metrics-api.version>5.1.2</microprofile-metrics-api.version>
-        <infinispan.version>16.0.14</infinispan.version>
+        <infinispan.version>16.0.15</infinispan.version>
         <protostream.version>6.0.7</protostream.version> <!-- For the annotation processor: keep in sync with the version shipped with Infinispan -->
         <protostream.plugin.version>${protostream.version}</protostream.plugin.version>
 
@@ -99,7 +104,7 @@
         <jboss-servlet-api_4.0_spec>2.0.0.Final</jboss-servlet-api_4.0_spec>
         <jboss.spec.javax.xml.bind.jboss-jaxb-api_2.3_spec.version>2.0.1.Final</jboss.spec.javax.xml.bind.jboss-jaxb-api_2.3_spec.version>
         <jboss.spec.javax.servlet.jsp.jboss-jsp-api_2.3_spec.version>2.0.0.Final</jboss.spec.javax.servlet.jsp.jboss-jsp-api_2.3_spec.version>
-        <resteasy.version>6.2.18.Final</resteasy.version>
+        <resteasy.version>6.2.19.Final</resteasy.version>
         <resteasy.undertow.version>${resteasy.version}</resteasy.undertow.version>
         <owasp.html.sanitizer.version>20260101.1</owasp.html.sanitizer.version>
         <slf4j.version>2.0.6</slf4j.version>
@@ -109,8 +114,8 @@
         <sun.xml.ws.version>4.0.0</sun.xml.ws.version>
         <sun.activation.version>1.2.2</sun.activation.version>
         <org.glassfish.jaxb.xsom.version>2.3.3-b02</org.glassfish.jaxb.xsom.version>
-        <undertow.version>2.3.24.Final</undertow.version>
-        <wildfly-elytron.version>2.9.2.Final</wildfly-elytron.version>
+        <undertow.version>2.3.25.Final</undertow.version>
+        <wildfly-elytron.version>2.9.4.Final</wildfly-elytron.version>
         <elytron.undertow-server.version>1.9.0.Final</elytron.undertow-server.version>
         <woodstox.version>6.0.3</woodstox.version>
         <wildfly.common.quarkus.aligned.version>1.5.4.Final-format-001</wildfly.common.quarkus.aligned.version>
@@ -128,6 +133,7 @@
         <apacheds.codec.version>2.1.8</apacheds.codec.version>
         <kerby.version>2.1.2</kerby.version>
         <google.zxing.version>3.4.0</google.zxing.version>
+        <jsoup.version>1.23.2</jsoup.version>
         <freemarker.version>2.3.35</freemarker.version>
         <sundrio.version>0.200.0</sundrio.version>
         <antlr4.version>4.13.2</antlr4.version>
@@ -139,14 +145,13 @@
 
         <servlet.api.30.version>1.0.2.Final</servlet.api.30.version>
         <servlet.api.40.version>2.0.0.Final</servlet.api.40.version>
-        <twitter4j.version>4.1.2</twitter4j.version>
 
         <!-- Databases - also published to db.adoc as "Tested Version" -->
         <tidb.version>v8.5.2</tidb.version>
         <tidb.container>mirror.gcr.io/pingcap/tidb:${tidb.version}</tidb.container>
         <mysql.version>8.4</mysql.version>
         <mysql.container>mirror.gcr.io/mysql:${mysql.version}</mysql.container>
-        <mysql-jdbc.version>9.7.0</mysql-jdbc.version>
+        <mysql-jdbc.version>26.7.0</mysql-jdbc.version>
         <postgresql.version>18</postgresql.version>
         <postgresql.container>mirror.gcr.io/postgres:${postgresql.version}</postgresql.container>
         <aurora-postgresql.version>17.5</aurora-postgresql.version>
@@ -154,19 +159,19 @@
         <cnpg.major-minor-version>1.29</cnpg.major-minor-version>
         <cnpg.patch-version>0</cnpg.patch-version>
         <cnpg.version>${cnpg.major-minor-version}.${cnpg.patch-version}</cnpg.version>
-        <postgresql-jdbc.version>42.7.13</postgresql-jdbc.version>
+        <postgresql-jdbc.version>42.7.14</postgresql-jdbc.version>
         <mariadb.version>11.8</mariadb.version>
         <mariadb.container>mirror.gcr.io/mariadb:${mariadb.version}</mariadb.container>
-        <mariadb-jdbc.version>3.5.10</mariadb-jdbc.version>
+        <mariadb-jdbc.version>3.5.11</mariadb-jdbc.version>
         <mssql.version>2022</mssql.version>
         <mssql.container>mcr.microsoft.com/mssql/server:${mssql.version}-latest</mssql.container>
         <mssql.collation>Latin1_General_100_CI_AS_SC_UTF8</mssql.collation>
         <!-- this is the mssql driver version also used in the Quarkus BOM -->
-        <mssql-jdbc.version>13.4.0.jre11</mssql-jdbc.version>
+        <mssql-jdbc.version>13.6.2.jre11</mssql-jdbc.version>
         <oracledb.version>23.5</oracledb.version>
         <oracledb.container>mirror.gcr.io/gvenzl/oracle-free:${oracledb.version}-slim-faststart</oracledb.container>
         <!-- this is the oracle driver version also used in the Quarkus BOM -->
-        <oracle-jdbc.version>23.26.2.0.0</oracle-jdbc.version>
+        <oracle-jdbc.version>23.26.3.0.0</oracle-jdbc.version>
         <!-- Custom image, lives in test-framework/db-edb/container -->
         <edb.container>quay.io/keycloakqe/enterprisedb:${edb.version}</edb.container>
         <edb.version>18</edb.version>
@@ -183,7 +188,7 @@
         <nginx.container>registry.gitlab.com/openid/conformance-suite/nginx:${nginx.version}</nginx.container>
 
         <!-- Test -->
-        <greenmail.version>2.1.3</greenmail.version>
+        <greenmail.version>2.1.15</greenmail.version>
         <jmeter.version>2.10</jmeter.version>
         <junit.version>4.13.2</junit.version>
         <picketlink.version>2.7.0.Final</picketlink.version>
@@ -213,16 +218,18 @@
         <openapi.generator.plugin.version>6.3.0</openapi.generator.plugin.version>
         <build-helper-maven-plugin.version>3.2.0</build-helper-maven-plugin.version>
         <spotless-plugin.version>3.0.0</spotless-plugin.version>
-        <maven-assembly-plugin.version>3.1.1</maven-assembly-plugin.version>
+        <maven-assembly-plugin.version>3.8.0</maven-assembly-plugin.version>
         <maven-deploy-plugin.version>2.8.2</maven-deploy-plugin.version>
         <maven-jar-plugin.version>3.5.0</maven-jar-plugin.version>
-        <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
+        <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
         <maven-clean-plugin.version>3.2.0</maven-clean-plugin.version>
         <maven-resources-plugin.version>3.3.1</maven-resources-plugin.version>
         <maven-failsafe-plugin.version>2.22.2</maven-failsafe-plugin.version>
         <exec-maven-plugin.version>3.0.0</exec-maven-plugin.version>
         <plugin.antrun.version>1.8</plugin.antrun.version>
         <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
+        <checkerframework.version>4.4.0</checkerframework.version>
+        <checkerframework.processors>org.checkerframework.checker.resourceleak.ResourceLeakChecker</checkerframework.processors>
         <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
 
         <!-- Surefire Settings -->
@@ -246,7 +253,8 @@
         </testframework.surefire.args>
 
         <!-- webauthn support -->
-        <webauthn4j.version>0.30.3.RELEASE</webauthn4j.version>
+        <webauthn4j.version>0.32.0.RELEASE</webauthn4j.version>
+        <version.tools.jackson>3.2.4</version.tools.jackson>
 
         <!-- Used to test SAML Galleon feature-pack layers discovery -->
         <version.org.wildfly.glow>1.5.2.Final</version.org.wildfly.glow>
@@ -339,6 +347,14 @@
     <dependencyManagement>
 
         <dependencies>
+            <!-- Jackson 3 requires newer shared annotations than the Quarkus BOM provides. -->
+            <dependency>
+                <groupId>tools.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${version.tools.jackson}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.infinispan</groupId>
                 <artifactId>infinispan-bom</artifactId>
@@ -463,6 +479,11 @@
                 <groupId>org.yaml</groupId>
                 <artifactId>snakeyaml</artifactId>
                 <version>${org.yaml.snakeyaml.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.jsoup</groupId>
+                <artifactId>jsoup</artifactId>
+                <version>${jsoup.version}</version>
             </dependency>
 
             <!--JAKARTA-->
@@ -635,19 +656,6 @@
                 <groupId>org.openjdk.nashorn</groupId>
                 <artifactId>nashorn-core</artifactId>
                 <version>${nashorn.version}</version>
-            </dependency>
-
-            <!-- Twitter -->
-            <dependency>
-                <groupId>org.twitter4j</groupId>
-                <artifactId>twitter4j-core</artifactId>
-                <version>${twitter4j.version}</version>
-                <exclusions>
-                    <exclusion>
-                        <groupId>org.jetbrains</groupId>
-                        <artifactId>annotations</artifactId>
-                    </exclusion>
-                </exclusions>
             </dependency>
 
             <!-- dbus-java for SSSD -->
@@ -1578,20 +1586,6 @@
                     <version>${exec-maven-plugin.version}</version>
                 </plugin>
                 <plugin>
-                    <groupId>org.keycloak</groupId>
-                    <artifactId>keycloak-distribution-licenses-maven-plugin</artifactId>
-                    <version>${project.version}</version>
-                    <executions>
-                        <execution>
-                            <id>process-licenses</id>
-                            <goals>
-                                <goal>process</goal>
-                            </goals>
-                            <phase>process-resources</phase>
-                        </execution>
-                    </executions>
-                </plugin>
-                <plugin>
                     <groupId>org.asciidoctor</groupId>
                     <artifactId>asciidoctor-maven-plugin</artifactId>
                     <version>${asciidoctor.plugin.version}</version>
@@ -1635,6 +1629,63 @@
     </build>
 
     <profiles>
+        <profile>
+            <id>checkerframework</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.checkerframework</groupId>
+                    <artifactId>checker-qual</artifactId>
+                    <version>${checkerframework.version}</version>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <fork>true</fork>
+                            <annotationProcessorPaths combine.children="append">
+                                <path>
+                                    <groupId>org.checkerframework</groupId>
+                                    <artifactId>checker</artifactId>
+                                    <version>${checkerframework.version}</version>
+                                </path>
+                                <path>
+                                    <groupId>org.checkerframework</groupId>
+                                    <artifactId>checker-qual</artifactId>
+                                    <version>${checkerframework.version}</version>
+                                </path>
+                            </annotationProcessorPaths>
+                            <compilerArgs>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED</arg>
+                                <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED</arg>
+                                <arg>-Xlint:-removal</arg>
+                                <arg>-processor</arg>
+                                <!-- An explicit -processor list disables processor discovery; modules with other processors append them via this property. -->
+                                <arg>${checkerframework.processors}</arg>
+                                <!-- Exclude test sources and helpers by directory, regardless of their class names.
+                                     Backslashes are doubled for the forked javac argument file. -->
+                                <arg>-AskipFiles=(^|[/\\\\])src[/\\\\]test[/\\\\]</arg>
+                                <!-- Classes excluded due to outstanding ownership diagnostics; to be removed as part of keycloak/keycloak#54332.
+                                     Fully qualified names match nested/generic types; literal-dot character classes avoid backslash processing by forked javac's argument file. -->
+                                <arg>-AskipDefs=^(org[.]keycloak[.]adapters[.]cloned[.]SniSSLSocketFactory|org[.]keycloak[.]storage[.]ldap[.]idm[.]store[.]ldap[.]LDAPContextManager|org[.]keycloak[.]storage[.]ldap[.]idm[.]store[.]ldap[.]LDAPOperationManager|org[.]keycloak[.]storage[.]ldap[.]idm[.]store[.]ldap[.]LDAPStartTlsClose|org[.]keycloak[.]connections[.]jpa[.]MSSQLAsyncCommitIntegrator|org[.]keycloak[.]connections[.]jpa[.]PostgreSQLAsyncCommitIntegrator|org[.]keycloak[.]exportimport[.]AbstractFileBasedImportProvider|org[.]keycloak[.]connections[.]httpclient[.]DefaultHttpClientFactory|org[.]keycloak[.]exportimport[.]ExportImportManager|org[.]keycloak[.]protocol[.]oidc[.]endpoints[.]IframeUtil|org[.]keycloak[.]services[.]resources[.]ThemeResource|org[.]keycloak[.]services[.]resources[.]WelcomeResource|org[.]keycloak[.]truststore[.]SSLSocketFactory)([.&lt;]|$)</arg>
+                                <arg>-Astubs=${maven.multiModuleProjectDirectory}/.mvn/checkerframework/jdk.astub</arg>
+                                <!-- Without this, the Resource Leak Checker 4.4.0 prints only the diagnostic key instead of its message, see https://github.com/typetools/checker-framework/issues/8562 -->
+                                <arg>-Adetailedmsgtext</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <profile>
             <id>testsuite</id>
             <activation>
@@ -1762,6 +1813,16 @@
                 </property>
             </activation>
             <modules>
+                <module>operator</module>
+            </modules>
+        </profile>
+
+        <!-- Includes all modules that are not part of the default build, so that spotless:check / spotless:apply covers every Java source -->
+        <profile>
+            <id>spotless</id>
+            <modules>
+                <module>docs</module>
+                <module>distribution</module>
                 <module>operator</module>
             </modules>
         </profile>

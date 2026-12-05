@@ -17,23 +17,42 @@
 
 package org.keycloak.connections.jpa.dialect;
 
+import java.util.stream.Collectors;
+
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.sql.ast.OracleSqlAstTranslator;
+import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.sql.ast.Clause;
 import org.hibernate.sql.ast.SqlAstTranslator;
 import org.hibernate.sql.ast.SqlAstTranslatorFactory;
 import org.hibernate.sql.ast.spi.StandardSqlAstTranslatorFactory;
 import org.hibernate.sql.ast.tree.Statement;
+import org.hibernate.sql.ast.tree.expression.ColumnReference;
+import org.hibernate.sql.ast.tree.insert.ConflictClause;
 import org.hibernate.sql.ast.tree.insert.InsertSelectStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 
 /**
- * Fixes Hibernate's Oracle dialect to correctly handle HQL {@code insert ... on conflict ... do nothing}
- * by emitting a MERGE statement instead of a plain INSERT that silently drops the conflict clause.
+ * Makes HQL {@code insert ... on conflict (...) do nothing} safe for concurrent inserts of the same key on Oracle.
  * <p>
- * See <a href="https://hibernate.atlassian.net/browse/HHH-20826">HHH-20826</a> for the upstream tracker.
+ * Hibernate emulates the statement with a MERGE, which fails with a unique constraint violation when a concurrent
+ * transaction inserts the same key. This dialect renders an INSERT with the {@code IGNORE_ROW_ON_DUPKEY_INDEX} hint
+ * instead, so that a duplicate key is skipped and counted as 0 rows. The conflict columns must match a unique index.
+ * {@code do update} clauses are still rendered as MERGE by Hibernate, which fails with a unique constraint violation
+ * in that case.
+ * <p>
+ * Remove once <a href="https://hibernate.atlassian.net/browse/HHH-21039">HHH-21039</a> is fixed.
  */
 public class KeycloakOracleDialect extends OracleDialect {
+
+    public KeycloakOracleDialect() {
+        super();
+    }
+
+    public KeycloakOracleDialect(DialectResolutionInfo info) {
+        super(info);
+    }
 
     @Override
     public SqlAstTranslatorFactory getSqlAstTranslatorFactory() {
@@ -44,12 +63,33 @@ public class KeycloakOracleDialect extends OracleDialect {
                 return new OracleSqlAstTranslator<>(sessionFactory, statement) {
                     @Override
                     protected void visitInsertStatementOnly(InsertSelectStatement statement) {
-                        if (statement.getConflictClause() != null
-                                && !statement.getConflictClause().getConstraintColumnNames().isEmpty()) {
-                            visitInsertStatementEmulateMerge(statement);
-                        } else {
+                        ConflictClause conflictClause = statement.getConflictClause();
+                        if (conflictClause == null || !conflictClause.isDoNothing()
+                                || conflictClause.getConstraintColumnNames().isEmpty()) {
                             super.visitInsertStatementOnly(statement);
+                            return;
                         }
+
+                        // Hibernate would emulate this with a MERGE, so render the INSERT here the same way as
+                        // AbstractSqlAstTranslator#visitInsertStatementOnly does, with the hint added.
+                        getClauseStack().push(Clause.INSERT);
+                        // The hint names the table as it appears in the statement, without a schema
+                        String table = statement.getTargetTable().getTableExpression();
+                        appendSql("insert /*+ IGNORE_ROW_ON_DUPKEY_INDEX(");
+                        appendSql(table.substring(table.lastIndexOf('.') + 1));
+                        appendSql('(');
+                        appendSql(String.join(",", conflictClause.getConstraintColumnNames()));
+                        appendSql(")) */ into ");
+                        renderDmlTargetTableExpression(statement.getTargetTable());
+                        appendSql('(');
+                        appendSql(statement.getTargetColumns().stream()
+                                .map(ColumnReference::getColumnExpression)
+                                .collect(Collectors.joining(",")));
+                        appendSql(") ");
+                        getClauseStack().pop();
+
+                        visitInsertSource(statement);
+                        visitReturningColumns(statement.getReturningColumns());
                     }
                 };
             }

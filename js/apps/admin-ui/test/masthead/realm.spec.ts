@@ -10,7 +10,7 @@ import {
 } from "../utils/masthead.ts";
 import { confirmModal } from "../utils/modal.ts";
 import { goToClients, goToRealmSettings } from "../utils/sidebar.ts";
-import { assertRowExists } from "../utils/table.ts";
+import { assertRowExists, searchItem } from "../utils/table.ts";
 import {
   assertCurrentRealm,
   clickClearResourceFile,
@@ -20,7 +20,7 @@ import {
   fillRealmName,
   goToRealmSection,
   getTextArea,
-  assertTextAreaContains,
+  assertTextAreaValue,
 } from "./realm.ts";
 
 const testRealmName = `Test-realm-${uuid()}`;
@@ -107,7 +107,9 @@ test.describe.serial("Realm tests", () => {
     await assertNotificationMessage(page, "Realm created successfully");
 
     await goToRealmSection(page);
+    await searchItem(page, "Search", newRealmName);
     await assertRowExists(page, newRealmName);
+    await searchItem(page, "Search", editedRealmName);
     await assertRowExists(page, editedRealmName);
   });
 
@@ -122,11 +124,11 @@ test.describe.serial("Realm tests", () => {
   test("should disable preview if json very long", async ({ page }) => {
     await page.getByTestId("create").click();
     await getTextArea(page).fill("{}");
-    await assertTextAreaContains(page, "{}");
+    await assertTextAreaValue(page, "{}");
 
     const s = '"attribute-name": "attribute-value",';
     await getTextArea(page).fill(`{${s.repeat(3000)}"final":"value"}`);
-    await assertTextAreaContains(
+    await assertTextAreaValue(
       page,
       "Preview disabled because content is too long.",
     );

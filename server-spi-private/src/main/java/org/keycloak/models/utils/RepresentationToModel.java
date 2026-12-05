@@ -66,6 +66,7 @@ import org.keycloak.common.Profile;
 import org.keycloak.common.Profile.Feature;
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.common.util.ObjectUtil;
+import org.keycloak.common.util.PathMatcher;
 import org.keycloak.common.util.UriUtils;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.connections.jpa.support.EntityManagers;
@@ -409,7 +410,12 @@ public class RepresentationToModel {
 
         if (resourceRep.getRegisteredNodes() != null) {
             for (Map.Entry<String, Integer> entry : resourceRep.getRegisteredNodes().entrySet()) {
-                client.registerNode(entry.getKey(), entry.getValue());
+                // Replace entry.getKey() with a normalised form:
+                String nodeKey = entry.getKey();
+                if (nodeKey.startsWith("[") && nodeKey.endsWith("]")) {
+                    nodeKey = nodeKey.substring(1, nodeKey.length() - 1);
+                }
+                client.registerNode(nodeKey, entry.getValue());
             }
         }
 
@@ -489,7 +495,11 @@ public class RepresentationToModel {
 
         if (rep.getRegisteredNodes() != null) {
             for (Map.Entry<String, Integer> entry : rep.getRegisteredNodes().entrySet()) {
-                resource.registerNode(entry.getKey(), entry.getValue());
+                String nodeKey = entry.getKey();
+                if (nodeKey.startsWith("[") && nodeKey.endsWith("]")) {
+                    nodeKey = nodeKey.substring(1, nodeKey.length() - 1);
+                }
+                resource.registerNode(nodeKey, entry.getValue());
             }
         }
 
@@ -530,6 +540,7 @@ public class RepresentationToModel {
      * @param isNew  Whether the client is new or not (needed because some getters cannot return null).
      */
     private static void updateClientProperties(ClientModel client, ClientRepresentation rep, boolean isNew) {
+        boolean existingBearerOnly = !isNew && client.isBearerOnly() && !client.isPublicClient();
         List<Supplier<ClientTypeException>> clientPropertyUpdates = new LinkedList<Supplier<ClientTypeException>>() {{
             /**
              * Values from the ClientRepresentation take precedence.
@@ -574,7 +585,7 @@ public class RepresentationToModel {
                 });
             }
             // Client Secret
-            add(updatePropertyAction(client::setSecret, () -> determineNewSecret(client, rep)));
+            add(updatePropertyAction(client::setSecret, () -> determineNewSecret(client, rep, existingBearerOnly)));
             // Redirect uris / Web origins
             add(updatePropertyAction(client::setRedirectUris, () -> filterEmptyValues(rep.getRedirectUris()), client::getRedirectUris));
             add(updatePropertyAction(client::setWebOrigins, () -> filterEmptyValues(rep.getWebOrigins()), () -> defaultWebOrigins(client)));
@@ -622,7 +633,7 @@ public class RepresentationToModel {
         return client.getNodeReRegistrationTimeout();
     }
 
-    private static String determineNewSecret(ClientModel client, ClientRepresentation rep) {
+    private static String determineNewSecret(ClientModel client, ClientRepresentation rep, boolean existingBearerOnly) {
         if (client.isPublicClient()) {
             // Clear out the secret with null
             return null;
@@ -633,6 +644,10 @@ public class RepresentationToModel {
         String newSecret = rep.getSecret();
 
         if (newSecret == null && currentSecret == null) {
+            // Metadata updates must not introduce credentials for an existing bearer-only client.
+            if (existingBearerOnly && client.isBearerOnly()) {
+                return null;
+            }
             return KeycloakModelUtils.generateSecret(client);
         } else if (newSecret != null) {
             return newSecret;
@@ -854,6 +869,9 @@ public class RepresentationToModel {
                     continue;
                 }
                 if (cred.getValue() != null && !cred.getValue().isEmpty()) {
+                    if (cred.getType() != null && !CredentialRepresentation.PASSWORD.equals(cred.getType())) {
+                        throw new ModelException("Credential type must be '" + CredentialRepresentation.PASSWORD + "' when value is provided, but was '" + cred.getType() + "'");
+                    }
                     RealmModel origRealm = session.getContext().getRealm();
                     try {
                         session.getContext().setRealm(realm);
@@ -1298,6 +1316,8 @@ public class RepresentationToModel {
         RealmModel realm = authorization.getRealm();
 
         for (ResourceRepresentation resource : rep.getResources()) {
+            validateUris(resource);
+
             ResourceOwnerRepresentation owner = resource.getOwner();
 
             if (owner == null) {
@@ -1318,6 +1338,21 @@ public class RepresentationToModel {
         importPolicies(authorization, resourceServer, rep.getPolicies(), null);
 
         return resourceServer;
+    }
+
+    private static void validateUris(ResourceRepresentation resource) {
+        Set<String> uris = resource.getUris();
+
+        if (uris == null) {
+            return;
+        }
+
+        for (String uri : uris) {
+            String error = PathMatcher.validateTemplate(uri);
+            if (error != null) {
+                throw new ModelValidationException("URI [" + uri + "] is not a valid template: " + error);
+            }
+        }
     }
 
     private static Policy importPolicies(AuthorizationProvider authorization, ResourceServer resourceServer, List<PolicyRepresentation> policiesToImport, String parentPolicyName) {
@@ -1382,6 +1417,16 @@ public class RepresentationToModel {
     }
 
     public static Policy toModel(AbstractPolicyRepresentation representation, AuthorizationProvider authorization, Policy model) {
+        return toModel(representation, authorization, model, Map.of());
+    }
+
+    public static Policy updatePolicy(AbstractPolicyRepresentation representation, AuthorizationProvider authorization, Policy model) {
+        Map<String, String> previousConfig = representation instanceof PolicyRepresentation ? new HashMap<>(model.getConfig()) : Map.of();
+        return toModel(representation, authorization, model, previousConfig);
+    }
+
+    private static Policy toModel(AbstractPolicyRepresentation representation, AuthorizationProvider authorization, Policy model,
+            Map<String, String> previousConfig) {
         model.setName(representation.getName());
         model.setDescription(representation.getDescription());
         model.setDecisionStrategy(representation.getDecisionStrategy());
@@ -1445,6 +1490,7 @@ public class RepresentationToModel {
         updateResources(representation, model, authorization);
         updateScopes(representation, model, storeFactory);
         validateScopesAssociatedWithResources(representation, model, authorization);
+        validateSingleResourceForUmaPolicy(representation, model);
         updateAssociatedPolicies(representation, model, storeFactory);
 
         PolicyProviderFactory provider = authorization.getProviderFactory(model.getType());
@@ -1454,7 +1500,7 @@ public class RepresentationToModel {
         }
 
         if (representation instanceof PolicyRepresentation) {
-            provider.onImport(model, PolicyRepresentation.class.cast(representation), authorization);
+            provider.onImport(model, PolicyRepresentation.class.cast(representation), authorization, previousConfig);
         } else if (representation.getId() == null) {
             provider.onCreate(model, representation, authorization);
         } else {
@@ -1558,6 +1604,15 @@ public class RepresentationToModel {
             if (!resourceScopeIds.contains(scope.getId())) {
                 throw new ModelValidationException("Scope [" + scope.getName() + "] is not associated with any of the resources set to the permission");
             }
+        }
+    }
+
+    private static void validateSingleResourceForUmaPolicy(AbstractPolicyRepresentation representation, Policy policy) {
+        // a user-managed permission (type "uma") is only ever created through the Protection API with a single
+        // resource attached; multiple resources are only reachable by an administrator wiring a policy up
+        // directly through the full admin API, which is not the expected shape for this policy type
+        if ("uma".equals(policy.getType()) && policy.getResources().size() > 1) {
+            throw new ModelValidationException("A user-managed permission can only be associated with a single resource");
         }
     }
 

@@ -86,8 +86,11 @@ public class X509ClientCertificateAuthenticator extends AbstractX509ClientCertif
                 return;
             }
             if (config.getCASubjectDN().isEmpty()) {
-                logger.warnf("[authenticate] Option '%s' is empty, this configuration is deprecated, please configure it for the authenticator in realm '%s'",
+                logger.warnf("[authenticate] Option '%s' is empty, please configure it for the authenticator in realm '%s'",
                         CERTIFICATE_CA_SUBJECT_DN, context.getRealm().getName());
+                context.challenge(createInfoResponse(context, CERTIFICATE_CA_SUBJECT_DN + " configuration option is missing."));
+                context.attempted();
+                return;
             }
 
             // Validate X509 client certificate

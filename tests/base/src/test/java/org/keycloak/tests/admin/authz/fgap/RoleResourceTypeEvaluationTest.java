@@ -273,6 +273,55 @@ public class RoleResourceTypeEvaluationTest extends AbstractPermissionTest {
     }
 
     @Test
+    public void testCreateRoleWithCompositesRequiresMapCompositePermission() {
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+        ClientRepresentation myclient = realm.admin().clients().findByClientId("myclient").get(0);
+        String myclientId = myclient.getId();
+
+        RoleRepresentation allowedSubRole = new RoleRepresentation();
+        allowedSubRole.setName("allowedCreateSubRole");
+        realm.admin().clients().get(myclientId).roles().create(allowedSubRole);
+        allowedSubRole = realm.admin().clients().get(myclientId).roles().get("allowedCreateSubRole").toRepresentation();
+
+        RoleRepresentation restrictedSubRole = new RoleRepresentation();
+        restrictedSubRole.setName("restrictedCreateSubRole");
+        realm.admin().clients().get(myclientId).roles().create(restrictedSubRole);
+
+        // grant FGAP MANAGE on myclient, but MAP_ROLE_COMPOSITE only on allowedSubRole
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy", myadmin.getId());
+        createPermission(adminPermissionsClient, myclientId, AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE, Set.of(MANAGE), policy);
+        createPermission(adminPermissionsClient, allowedSubRole.getId(), rolesType, Set.of(MAP_ROLE_COMPOSITE), policy);
+        realmAdminClient.tokenManager().grantToken();
+
+        var clientRoles = realmAdminClient.realm(realm.getName()).clients().get(myclientId).roles();
+
+        // creating a role that includes a composite the admin cannot map is denied, and the role is not left behind
+        RoleRepresentation denied = new RoleRepresentation();
+        denied.setName("deniedCompositeRole");
+        denied.setComposite(true);
+        denied.setComposites(new RoleRepresentation.Composites());
+        denied.getComposites().setClient(Map.of("myclient", List.of("restrictedCreateSubRole")));
+        try {
+            clientRoles.create(denied);
+            fail("Should not be able to create a composite without MAP_ROLE_COMPOSITE permission");
+        } catch (Exception ex) {
+            assertThat(ex, instanceOf(ForbiddenException.class));
+        }
+        assertThat(realm.admin().clients().get(myclientId).roles().list().stream().map(RoleRepresentation::getName).collect(Collectors.toList()),
+                not(hasItem("deniedCompositeRole")));
+
+        // the composite the admin is allowed to map succeeds
+        RoleRepresentation allowed = new RoleRepresentation();
+        allowed.setName("allowedCompositeRole");
+        allowed.setComposite(true);
+        allowed.setComposites(new RoleRepresentation.Composites());
+        allowed.getComposites().setClient(Map.of("myclient", List.of("allowedCreateSubRole")));
+        clientRoles.create(allowed);
+        assertThat(realm.admin().clients().get(myclientId).roles().get("allowedCompositeRole").getRoleComposites().stream()
+                .map(RoleRepresentation::getName).collect(Collectors.toList()), hasItem("allowedCreateSubRole"));
+    }
+
+    @Test
     public void testDeleteCompositeRoleRequiresMapCompositePermission() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         ClientRepresentation myclient = realm.admin().clients().findByClientId("myclient").get(0);
@@ -686,6 +735,83 @@ public class RoleResourceTypeEvaluationTest extends AbstractPermissionTest {
         assertThat(allClientRoleNames, not(hasItem("SECRET_CHILD")));
         assertThat("secret-client should not appear in client mappings",
                 clientMappings.containsKey("secret-client"), equalTo(false));
+    }
+
+    /**
+     * Regression test for https://github.com/keycloak/keycloak/issues/52399
+     *
+     * An admin granted VIEW on a specific user (but without view-realm) must not see realm-level
+     * role mappings on /role-mappings/realm or /role-mappings/realm/composite, consistently with the
+     * combined /role-mappings endpoint.
+     */
+    @Test
+    public void testRealmRoleMappingsFilterHiddenRoles() {
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+
+        RoleRepresentation realmRole = new RoleRepresentation();
+        realmRole.setName("SECRET_REALM_ROLE");
+        realm.admin().roles().create(realmRole);
+        realmRole = realm.admin().roles().get("SECRET_REALM_ROLE").toRepresentation();
+        realm.cleanup().add(r -> r.roles().get("SECRET_REALM_ROLE").remove());
+
+        UserRepresentation targetUser = createUser("targetUserRoleFilter");
+        realm.admin().users().get(targetUser.getId()).roles().realmLevel().add(List.of(realmRole));
+
+        // Create a client role on a visible client and assign it too (gives the narrow
+        // admin something to see, so the user lookup itself is not forbidden)
+        ClientRepresentation visibleClient = new ClientRepresentation();
+        visibleClient.setClientId("visible-client-realm-test");
+        try (Response response = realm.admin().clients().create(visibleClient)) {
+            visibleClient.setId(ApiUtil.getCreatedId(response));
+            realm.cleanup().add(r -> r.clients().get(visibleClient.getId()).remove());
+        }
+        RoleRepresentation clientRole = new RoleRepresentation();
+        clientRole.setName("VISIBLE_CLIENT_ROLE");
+        realm.admin().clients().get(visibleClient.getId()).roles().create(clientRole);
+        clientRole = realm.admin().clients().get(visibleClient.getId()).roles().get("VISIBLE_CLIENT_ROLE").toRepresentation();
+        realm.admin().users().get(targetUser.getId()).roles().clientLevel(visibleClient.getId()).add(List.of(clientRole));
+
+        // myadmin can view the target user and the visible client, but has no view-realm
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient,
+                "Only My Admin Policy (realm role filter)", myadmin.getId());
+        createPermission(adminPermissionsClient, targetUser.getId(),
+                AdminPermissionsSchema.USERS_RESOURCE_TYPE, Set.of(VIEW), policy);
+        createPermission(adminPermissionsClient, visibleClient.getId(),
+                AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE, Set.of(VIEW), policy);
+
+        // without view-realm the realm role must be hidden by all three endpoints
+        assertThat(listRealmRoleMappings(targetUser.getId()), not(hasItem("SECRET_REALM_ROLE")));
+        assertThat(listEffectiveRealmRoleMappings(targetUser.getId()), not(hasItem("SECRET_REALM_ROLE")));
+        assertThat(listAllRealmRoleMappings(targetUser.getId()), not(hasItem("SECRET_REALM_ROLE")));
+
+        // grant view-realm so that the realm role becomes visible
+        String realmMgmtClientId = realm.admin().clients().findByClientId("realm-management").get(0).getId();
+        RoleRepresentation viewRealmRole = realm.admin().clients().get(realmMgmtClientId).roles()
+                .get(AdminRoles.VIEW_REALM).toRepresentation();
+        realm.admin().users().get(myadmin.getId()).roles().clientLevel(realmMgmtClientId).add(List.of(viewRealmRole));
+        realm.cleanup().add(r -> r.users().get(myadmin.getId()).roles().clientLevel(realmMgmtClientId).remove(List.of(viewRealmRole)));
+        realmAdminClient.tokenManager().grantToken();
+
+        assertThat(listRealmRoleMappings(targetUser.getId()), hasItem("SECRET_REALM_ROLE"));
+        assertThat(listEffectiveRealmRoleMappings(targetUser.getId()), hasItem("SECRET_REALM_ROLE"));
+        assertThat(listAllRealmRoleMappings(targetUser.getId()), hasItem("SECRET_REALM_ROLE"));
+    }
+
+    private Set<String> listRealmRoleMappings(String userId) {
+        return realmAdminClient.realm(realm.getName()).users().get(userId).roles().realmLevel().listAll()
+                .stream().map(RoleRepresentation::getName).collect(Collectors.toSet());
+    }
+
+    private Set<String> listEffectiveRealmRoleMappings(String userId) {
+        return realmAdminClient.realm(realm.getName()).users().get(userId).roles().realmLevel().listEffective()
+                .stream().map(RoleRepresentation::getName).collect(Collectors.toSet());
+    }
+
+    private Set<String> listAllRealmRoleMappings(String userId) {
+        MappingsRepresentation mappings = realmAdminClient.realm(realm.getName()).users().get(userId).roles().getAll();
+        return mappings.getRealmMappings() == null
+                ? Set.of()
+                : mappings.getRealmMappings().stream().map(RoleRepresentation::getName).collect(Collectors.toSet());
     }
 
     private String getUiExtEndpoint(Client httpClient, String baseUrl, String realmName, String subPath, BearerAuthFilter bearerAuth) {

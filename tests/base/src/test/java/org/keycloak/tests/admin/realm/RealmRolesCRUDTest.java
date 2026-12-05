@@ -16,6 +16,7 @@ import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
 import org.keycloak.models.Constants;
+import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -64,9 +65,32 @@ public class RealmRolesCRUDTest extends AbstractRealmRolesTest {
 
     @Test
     public void createRoleWithSameName() {
-        Assertions.assertThrows(ClientErrorException.class, () -> {
+        ClientErrorException e = Assertions.assertThrows(ClientErrorException.class, () -> {
             managedRealm.admin().roles().create(RoleBuilder.create().name("role-a").build());
         });
+        assertEquals(409, e.getResponse().getStatus());
+        assertEquals("Role with name role-a already exists", e.getResponse().readEntity(ErrorRepresentation.class).getErrorMessage());
+    }
+
+    @Test
+    public void renameRoleToExistingNameReturnsConflict() {
+        RoleRepresentation role = managedRealm.admin().roles().get("role-a").toRepresentation();
+        role.setName("role-b");
+
+        ClientErrorException e = Assertions.assertThrows(ClientErrorException.class,
+                () -> managedRealm.admin().roles().get("role-a").update(role));
+        assertEquals(409, e.getResponse().getStatus());
+    }
+
+    @Test
+    public void createRoleWithUnknownCompositeReturnsNotFound() {
+        RoleRepresentation role = RoleBuilder.create().name("composite-with-unknown").build();
+        role.setComposite(true);
+        role.setComposites(new RoleRepresentation.Composites());
+        role.getComposites().setRealm(Set.of("does-not-exist"));
+
+        NotFoundException e = Assertions.assertThrows(NotFoundException.class, () -> managedRealm.admin().roles().create(role));
+        assertEquals("Realm Role with name does-not-exist does not exist", e.getResponse().readEntity(ErrorRepresentation.class).getErrorMessage());
     }
 
     @Test
@@ -205,6 +229,79 @@ public class RealmRolesCRUDTest extends AbstractRealmRolesTest {
         Assertions.assertThrows(BadRequestException.class, () -> {
             managedRealm.admin().roles().deleteRole(Constants.DEFAULT_ROLES_ROLE_PREFIX + "-" + managedRealm.getName());
         });
+    }
+
+    private static final int MAX_ATTRIBUTE_VALUE_LENGTH = 255;
+    private static final int MAX_ATTRIBUTE_NAME_LENGTH = 255;
+
+    @Test
+    public void createRoleWithTooLongAttributeValueReturnsBadRequest() {
+        String tooLongValue = "a".repeat(MAX_ATTRIBUTE_VALUE_LENGTH + 1);
+        RoleRepresentation role = RoleBuilder.create()
+                .name("role-long-attr")
+                .attributes(Map.of("key", List.of(tooLongValue)))
+                .build();
+        Assertions.assertThrows(BadRequestException.class, () -> managedRealm.admin().roles().create(role));
+    }
+
+    @Test
+    public void createRoleWithTooLongAttributeNameReturnsBadRequest() {
+        String tooLongName = "a".repeat(MAX_ATTRIBUTE_NAME_LENGTH + 1);
+        RoleRepresentation role = RoleBuilder.create()
+                .name("role-long-attr-name")
+                .attributes(Map.of(tooLongName, List.of("val")))
+                .build();
+        Assertions.assertThrows(BadRequestException.class, () -> managedRealm.admin().roles().create(role));
+    }
+
+    @Test
+    public void updateRoleWithTooLongAttributeValueReturnsBadRequest() {
+        RoleRepresentation role = managedRealm.admin().roles().get("role-a").toRepresentation();
+        String tooLongValue = "a".repeat(MAX_ATTRIBUTE_VALUE_LENGTH + 1);
+        role.setAttributes(Map.of("key", List.of(tooLongValue)));
+        Assertions.assertThrows(BadRequestException.class, () -> managedRealm.admin().roles().get("role-a").update(role));
+    }
+
+    @Test
+    public void createRoleWithMaxLengthAttributeValueSucceeds() {
+        String maxValue = "a".repeat(MAX_ATTRIBUTE_VALUE_LENGTH);
+        RoleRepresentation role = RoleBuilder.create()
+                .name("role-max-attr")
+                .attributes(Map.of("key", List.of(maxValue)))
+                .build();
+        managedRealm.admin().roles().create(role);
+        managedRealm.cleanup().add(r -> r.roles().deleteRole("role-max-attr"));
+
+        RoleRepresentation created = managedRealm.admin().roles().get("role-max-attr").toRepresentation();
+        assertEquals(maxValue, created.getAttributes().get("key").get(0));
+    }
+
+
+    @Test
+    public void createRoleWithTooManyUnicodeUnitsReturnsBadRequest() {
+        // 254 ASCII chars + 1 emoji (2 UTF-16 units) = 256 UTF-16 units, exceeds NVARCHAR(255)
+        String tooLongUnicodeValue = "a".repeat(MAX_ATTRIBUTE_VALUE_LENGTH - 1) + "😀";
+        RoleRepresentation role = RoleBuilder.create()
+                .name("role-unicode-overflow")
+                .attributes(Map.of("key", List.of(tooLongUnicodeValue)))
+                .build();
+        Assertions.assertThrows(BadRequestException.class, () -> managedRealm.admin().roles().create(role));
+    }
+
+    @Test
+    public void createRoleWithNullAttributeValueReturnsBadRequest() {
+        RoleRepresentation role = RoleBuilder.create()
+                .name("role-null-attr")
+                .build();
+        role.setAttributes(Collections.singletonMap("key", Collections.singletonList(null)));
+        Assertions.assertThrows(BadRequestException.class, () -> managedRealm.admin().roles().create(role));
+    }
+
+    @Test
+    public void updateRoleWithNullAttributeValueReturnsBadRequest() {
+        RoleRepresentation role = managedRealm.admin().roles().get("role-a").toRepresentation();
+        role.setAttributes(Collections.singletonMap("key", Collections.singletonList(null)));
+        Assertions.assertThrows(BadRequestException.class, () -> managedRealm.admin().roles().get("role-a").update(role));
     }
 
     private List<String> convertRolesToNames(List<RoleRepresentation> roles) {

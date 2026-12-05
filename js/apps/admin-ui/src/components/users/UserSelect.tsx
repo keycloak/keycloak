@@ -25,6 +25,7 @@ import { Controller, useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useAdminClient } from "../../admin-client";
 import useToggle from "../../utils/useToggle";
+import { MissingPolicyReference } from "../MissingPolicyReference";
 import type { ComponentProps } from "../dynamic/components";
 
 type UserSelectVariant = "typeaheadMulti" | "typeahead";
@@ -32,10 +33,18 @@ type UserSelectVariant = "typeaheadMulti" | "typeahead";
 type UserSelectProps = Omit<ComponentProps, "convertToName"> & {
   variant?: UserSelectVariant;
   isRequired?: boolean;
+  showMissing?: boolean;
 };
 
 const USER_SEARCH_LIMIT = 20;
 const SHOW_MORE = "show-more";
+
+// The search also matches email and first/last name, so show them alongside
+// the username to explain why a user was matched.
+const describeUser = ({ firstName, lastName, email }: UserRepresentation) =>
+  [[firstName, lastName].filter(Boolean).join(" "), email]
+    .filter(Boolean)
+    .join(" · ") || undefined;
 
 export const UserSelect = ({
   name,
@@ -44,6 +53,7 @@ export const UserSelect = ({
   defaultValue,
   isRequired,
   variant = "typeaheadMulti",
+  showMissing = false,
 }: UserSelectProps) => {
   const { adminClient } = useAdminClient();
 
@@ -85,10 +95,13 @@ export const UserSelect = ({
       }
 
       const foundUsers = await Promise.all(
-        values.map((id) => adminClient.users.findOne({ id })),
+        values.map(async (id) => {
+          const user = await adminClient.users.findOne({ id });
+          return user ?? (showMissing ? { id } : null);
+        }),
       );
 
-      return foundUsers.filter((user) => user !== undefined);
+      return foundUsers.filter((user) => user !== null);
     },
     (users) => {
       setSelectedUsers(users);
@@ -102,7 +115,7 @@ export const UserSelect = ({
   useFetch(
     () =>
       adminClient.users.find({
-        username: search,
+        search,
         first,
         max: USER_SEARCH_LIMIT + 1,
       }),
@@ -155,6 +168,7 @@ export const UserSelect = ({
         key={option.id}
         value={option.id}
         selected={values?.includes(option.id!)}
+        description={describeUser(option)}
       >
         {option.username}
       </SelectOption>
@@ -164,7 +178,17 @@ export const UserSelect = ({
     <FormGroup
       label={t(label!)}
       isRequired={isRequired}
-      labelIcon={<HelpItem helpText={helpText!} fieldLabelId={t(label!)} />}
+      labelIcon={
+        <HelpItem
+          helpText={
+            <>
+              <p>{helpText}</p>
+              <p className="pf-v5-u-mt-sm">{t("userSelectSearchHelp")}</p>
+            </>
+          }
+          fieldLabelId={t(label!)}
+        />
+      }
       fieldId={name!}
     >
       <Controller
@@ -227,10 +251,17 @@ export const UserSelect = ({
                                   );
                                 }}
                               >
-                                {
-                                  users.find((u) => u.id === selection)
-                                    ?.username
-                                }
+                                {users.find((u) => u.id === selection)
+                                  ?.username ??
+                                  (showMissing &&
+                                    selectedUsers.some(
+                                      (user) => user.id === selection,
+                                    ) && (
+                                      <MissingPolicyReference
+                                        id={selection}
+                                        label={t("missingUser")}
+                                      />
+                                    ))}
                               </Chip>
                             ),
                           )}

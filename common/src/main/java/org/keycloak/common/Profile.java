@@ -63,7 +63,7 @@ public class Profile {
 
         ACCOUNT_API("Account Management REST API", Type.DEFAULT),
 
-        ACCOUNT_V3("Account Console version 3", Type.DEFAULT, 3, Feature.ACCOUNT_API),
+        ACCOUNT_V4("Account Console version 4", Type.DEFAULT, 4, Feature.ACCOUNT_API),
 
         ADMIN_FINE_GRAINED_AUTHZ("Fine-Grained Admin Permissions", Type.DEPRECATED, 1),
 
@@ -71,13 +71,11 @@ public class Profile {
 
         ADMIN_API("Admin API", Type.DEFAULT),
 
-        CLIENT_ADMIN_API_V2("Client Admin API v2", Type.EXPERIMENTAL, 2, Feature.ADMIN_API),
+        CLIENT_ADMIN_API_V2("Client Admin API v2", Type.PREVIEW, 2, Feature.ADMIN_API),
 
         ADMIN_V2("New Admin Console", Type.DEFAULT, 2, Feature.ADMIN_API),
 
-        LOGIN_V2("New Login Theme", Type.DEFAULT, 2, FeatureUpdatePolicy.ROLLING_NO_UPGRADE),
-
-        LOGIN_V1("Legacy Login Theme", Type.DEPRECATED, 1, FeatureUpdatePolicy.ROLLING_NO_UPGRADE),
+        LOGIN_V3("Login Theme version 3", Type.DEFAULT, 3, FeatureUpdatePolicy.ROLLING_NO_UPGRADE),
 
         QUICK_THEME("WYSIWYG theme configuration tool", Type.EXPERIMENTAL, 1),
 
@@ -87,15 +85,16 @@ public class Profile {
 
         SCRIPTS("Write custom authenticators using JavaScript", Type.PREVIEW),
 
-        PARAMETERIZED_SCOPES("Parameterized OAuth 2.0 client scopes", Type.EXPERIMENTAL),
+        PARAMETERIZED_SCOPES("Parameterized OAuth 2.0 client scopes", Type.PREVIEW),
 
         TOKEN_EXCHANGE("Token Exchange Service", Type.PREVIEW, 1, true, null, null),
         TOKEN_EXCHANGE_STANDARD_V2("Standard Token Exchange version 2", Type.DEFAULT, 2),
-        TOKEN_EXCHANGE_DELEGATION("Token Exchange Delegation", Type.EXPERIMENTAL, Feature.PARAMETERIZED_SCOPES, Feature.TOKEN_EXCHANGE_STANDARD_V2),
+        TOKEN_EXCHANGE_DELEGATION("Token Exchange Delegation", Type.PREVIEW, Feature.PARAMETERIZED_SCOPES, Feature.TOKEN_EXCHANGE_STANDARD_V2),
 
         JWT_AUTHORIZATION_GRANT("JWT Profile for Oauth 2.0 Authorization Grant", Type.DEFAULT),
 
         WEB_AUTHN("W3C Web Authentication (WebAuthn)", Type.DEFAULT),
+        WEBAUTHN_ML_DSA("WebAuthn ML-DSA signature algorithms", Type.EXPERIMENTAL, Feature.WEB_AUTHN),
 
         CLIENT_POLICIES("Client configuration policies", Type.DEFAULT),
 
@@ -114,6 +113,8 @@ public class Profile {
         SPIFFE("SPIFFE trust relationship provider", Type.PREVIEW),
 
         KUBERNETES_SERVICE_ACCOUNTS("Kubernetes service accounts trust relationship provider", Type.DEFAULT),
+
+        OAUTH_ML_DSA("ML-DSA support for OAuth 2.0 and OpenID Connect", Type.EXPERIMENTAL),
 
         // Check if kerberos is available in underlying JVM and auto-detect if feature should be enabled or disabled by default based on that
         KERBEROS("Kerberos", Type.DEFAULT, 1, () -> KerberosJdkProvider.getProvider().isKerberosAvailable()),
@@ -160,7 +161,6 @@ public class Profile {
         ORGANIZATION("Organization support within realms", Type.DEFAULT),
 
         PASSKEYS("Passkeys", Type.DEFAULT, Feature.WEB_AUTHN),
-        PASSKEYS_CONDITIONAL_UI_AUTHENTICATOR("Passkeys conditional UI authenticator", Type.DEPRECATED, FeatureUpdatePolicy.ROLLING_NO_UPGRADE, Feature.PASSKEYS),
 
         USER_EVENT_METRICS("Collect metrics based on user events", Type.DEFAULT),
         LDAP_METRICS("Collect metrics based on LDAP interactions", Type.EXPERIMENTAL),
@@ -180,7 +180,10 @@ public class Profile {
 
         SSF("Shared Signals Framework", Type.EXPERIMENTAL),
 
-        HTTP_OPTIMIZED_SERIALIZERS("Optimized JSON serializers for better performance of the HTTP layer", Type.DEFAULT),
+        HTTP_CLIENT("Apache-based outbound HTTP client", Type.DEFAULT, 1),
+        HTTP_CLIENT_V2("Vert.x-based outbound HTTP client", Type.EXPERIMENTAL, 2),
+
+        HTTP_OPTIMIZED_SERIALIZERS("Optimized JSON serializers for better performance of the HTTP layer", Type.PREVIEW),
 
         OPENAPI("OpenAPI specification served at runtime", Type.EXPERIMENTAL, CLIENT_ADMIN_API_V2),
 
@@ -194,11 +197,6 @@ public class Profile {
         @Deprecated
         INSTAGRAM_BROKER("Instagram Identity Broker", Type.DEPRECATED, 1),
 
-        /**
-         * @see <a href="https://github.com/keycloak/keycloak/issues/44013">Deprecate the Twitter IDP implementation due to old twitter4j library</a>.
-         */
-        @Deprecated
-        TWITTER_BROKER("Twitter Identity Broker", Type.DEFAULT, 1, true, null, null),
 
         SCIM_API("Exposes a SCIM API for managing realm resources on a per-realm basis", Type.DEFAULT),
 
@@ -355,7 +353,10 @@ public class Profile {
     }
 
     private static final Set<String> ESSENTIAL_FEATURES = Collections.unmodifiableSet(
-            new HashSet<>(Arrays.asList(Feature.HOSTNAME_V2.getUnversionedKey(), Feature.ROLLING_UPDATES_V2.getUnversionedKey())));
+            new HashSet<>(Arrays.asList(
+                    Feature.HOSTNAME_V2.getUnversionedKey(),
+                    Feature.LOGIN_V3.getUnversionedKey(),
+                    Feature.ROLLING_UPDATES_V2.getUnversionedKey())));
 
     private static final Logger logger = Logger.getLogger(Profile.class);
 

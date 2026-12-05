@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 import org.keycloak.it.junit5.extension.CLIResult;
@@ -34,6 +35,7 @@ import org.keycloak.it.junit5.extension.RawDistOnly;
 import org.keycloak.it.utils.RawDistRootPath;
 import org.keycloak.it.utils.RawKeycloakDistribution;
 
+import org.jboss.logging.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -54,9 +56,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Tag(DistributionTest.WIN)
 public class WindowsServiceDistTest {
 
+    private static final Logger LOG = Logger.getLogger(WindowsServiceDistTest.class);
     private static final String TEST_SERVICE_NAME_PREFIX = "keycloak-test-";
+    private static final String BASE_URL = "http://localhost:8080";
     private static final int SERVICE_START_TIMEOUT_SECONDS = 120;
     private static final int SERVICE_STOP_TIMEOUT_SECONDS = 60;
+    private static final int SERVICE_PROCESS_STOP_TIMEOUT_SECONDS = 1;
 
     private String testServiceName;
     private boolean serviceCreated = false;
@@ -75,7 +80,7 @@ public class WindowsServiceDistTest {
                     Files.copy(Path.of(prunsrvSystemPath), prunsrvPath, StandardCopyOption.REPLACE_EXISTING);
                     prunsrvAvailable = true;
                 } catch (IOException e) {
-                    System.err.println("Could not copy prunsrv.exe to distribution: " + e.getMessage());
+                    LOG.warn("Could not copy prunsrv.exe to distribution", e);
                 }
             }
         } else {
@@ -89,12 +94,17 @@ public class WindowsServiceDistTest {
             try {
                 stopService();
             } catch (Exception e) {
-                System.err.println("Failed to stop service during cleanup: " + e.getMessage());
+                LOG.warn("Failed to stop service during cleanup", e);
             }
             try {
                 deleteService(runner);
             } catch (Exception e) {
-                System.err.println("Failed to delete service during cleanup: " + e.getMessage());
+                LOG.warn("Failed to delete service during cleanup", e);
+            }
+            try {
+                terminateLeftoverServerProcesses(runner.getDistribution(RawKeycloakDistribution.class).getDistPath());
+            } catch (Exception e) {
+                LOG.warn("Failed to terminate leftover processes during cleanup", e);
             }
         }
     }
@@ -106,10 +116,14 @@ public class WindowsServiceDistTest {
 
         String customDisplayName = "Keycloak Test Service " + testServiceName;
         String customDescription = "Keycloak integration test service";
+        String adminClientId = "windows-service-test";
+        String adminClientSecret = UUID.randomUUID().toString();
 
         RawKeycloakDistribution rawDist = runner.getDistribution(RawKeycloakDistribution.class);
         rawDist.setProperty("http-enabled", "true");
         rawDist.setProperty("hostname-strict", "false");
+        rawDist.setProperty("bootstrap-admin-client-id", adminClientId);
+        rawDist.setProperty("bootstrap-admin-client-secret", adminClientSecret);
         rawDist.setProperty("log", "console,file");
         rawDist.setProperty("log-file", rawDist.getDistPath().resolve("log").resolve("keycloak.log").toString());
 
@@ -118,7 +132,8 @@ public class WindowsServiceDistTest {
                 "--name=" + testServiceName,
                 "--display-name=" + customDisplayName,
                 "--description=" + customDescription,
-                "--startup=manual");
+                "--startup=manual",
+                "--stop-timeout=" + SERVICE_PROCESS_STOP_TIMEOUT_SECONDS);
 
         assertEquals(0, installResult.exitCode(), "Service installation failed: " + installResult.getOutput());
         assertThat(installResult.getOutput(), containsString("installed successfully"));
@@ -130,9 +145,11 @@ public class WindowsServiceDistTest {
         assertThat("Service info should contain custom display name", serviceInfo, containsString(customDisplayName));
 
         // Test service start
+        configureServiceJava(rawDist);
         assertTrue(startService(), "Service should start successfully");
         assertTrue(waitForKeycloakReady(), "Keycloak should be accessible after service start");
         assertEquals("RUNNING", getServiceState(testServiceName), "Service should be in RUNNING state");
+        assertServiceJavaVersion(adminClientId, adminClientSecret);
 
         // Verify log file was created and contains startup message
         Path logFile = rawDist.getDistPath().resolve("log").resolve("keycloak.log");
@@ -142,7 +159,7 @@ public class WindowsServiceDistTest {
 
         // Test service stop
         assertTrue(stopService(), "Service should stop successfully");
-        assertTrue(waitForServiceStopped(), "Service should be in STOPPED state");
+        assertTrue(waitForServiceStopped(), () -> "Service should be in STOPPED state, but was " + getServiceState(testServiceName));
         assertFalse(isKeycloakAccessible(), "Keycloak should not be accessible after service stop");
 
         // Test service uninstall
@@ -151,6 +168,37 @@ public class WindowsServiceDistTest {
         assertThat(uninstallResult.getOutput(), containsString("uninstalled successfully"));
         serviceCreated = false;
         assertFalse(isServiceCreated(testServiceName), "Service should be uninstalled");
+    }
+
+    private void configureServiceJava(RawKeycloakDistribution dist) throws IOException, InterruptedException {
+        Path java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
+        Path prunsrv = dist.getDistPath().resolve("bin").resolve("prunsrv.exe");
+        Process update = new ProcessBuilder(prunsrv.toString(), "//US//" + testServiceName, "++Environment=JAVA=" + java)
+                .inheritIO()
+                .start();
+        try {
+            assertTrue(update.waitFor(SERVICE_STOP_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+                    "Timed out configuring Java for the Windows test service");
+            assertEquals(0, update.exitValue(), "Could not configure Java for the Windows test service");
+        } finally {
+            if (update.isAlive()) {
+                update.destroyForcibly();
+            }
+        }
+    }
+
+    private void assertServiceJavaVersion(String clientId, String clientSecret) {
+        String token = given()
+                .auth().preemptive().basic(clientId, clientSecret)
+                .formParam("grant_type", "client_credentials")
+                .post(BASE_URL + "/realms/master/protocol/openid-connect/token")
+                .then().statusCode(200).extract().path("access_token");
+        String javaVersion = given()
+                .auth().oauth2(token)
+                .get(BASE_URL + "/admin/serverinfo")
+                .then().statusCode(200).extract().path("systemInfo.javaVersion");
+        assertEquals(Runtime.version().feature(), Runtime.Version.parse(javaVersion).feature(),
+                () -> "Windows service reported Java " + javaVersion);
     }
 
     private boolean waitForLogFile(Path logFile) {
@@ -223,16 +271,33 @@ public class WindowsServiceDistTest {
         String output = new String(process.getInputStream().readAllBytes());
         int exitCode = process.waitFor();
         if (exitCode != 0) {
-            System.err.println("Service start failed with exit code " + exitCode + ": " + output);
+            LOG.errorf("Service start failed with exit code %d: %s", exitCode, output);
         }
         return exitCode == 0;
     }
 
     private boolean stopService() throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder("net", "stop", testServiceName);
+        pb.redirectErrorStream(true);
         Process process = pb.start();
-        process.waitFor(SERVICE_STOP_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        if (!process.waitFor(SERVICE_STOP_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            LOG.errorf("'net stop' did not complete within %d seconds", SERVICE_STOP_TIMEOUT_SECONDS);
+            process.destroyForcibly();
+        } else if (process.exitValue() != 0) {
+            LOG.errorf("'net stop' failed with exit code %d: %s", process.exitValue(), new String(process.getInputStream().readAllBytes()));
+        }
         return true;
+    }
+
+    // Procrun stops the server by terminating the process tree, which can leave the server running and holding its port for the following tests
+    private void terminateLeftoverServerProcesses(Path distPath) {
+        String distDir = distPath.toString().toLowerCase();
+        ProcessHandle.allProcesses()
+                .filter(p -> p.info().commandLine().map(c -> c.toLowerCase().contains(distDir)).orElse(false))
+                .forEach(p -> {
+                    LOG.warnf("Terminating leftover process %d: %s", p.pid(), p.info().commandLine().orElse(""));
+                    p.destroyForcibly();
+                });
     }
 
     private void deleteService(KeycloakRunner runner) {
@@ -303,7 +368,7 @@ public class WindowsServiceDistTest {
         try {
             return given()
                     .when()
-                    .get("http://localhost:8080/realms/master/")
+                    .get(BASE_URL + "/realms/master/")
                     .getStatusCode() == 200;
         } catch (Exception e) {
             return false;

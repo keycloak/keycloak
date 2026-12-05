@@ -1041,7 +1041,7 @@ $ kcadm.sh get users -r demorealm -q q=username:testuser
 ----
 [NOTE]
 ====
-Filtering does not use exact matching. This example matches the value of the `username` attribute against the `\*testuser*` pattern.
+Filtering does not use exact matching. This example matches the value of the `username` attribute against the `+*testuser*+` pattern.
 ====
 
 For clients, groups, and users you can filter across multiple attributes by specifying a more complex `q` query parameter.  you may use something like -q q="field1:value1 field2:value2". {project_name} returns users that match the condition for all the attributes only.
@@ -1538,19 +1538,6 @@ For example:
 [options="nowrap"]
 ----
 $ kcadm.sh create identity-provider/instances -r demorealm -s alias=google -s providerId=google -s enabled=true  -s 'config.useJwksUrl="true"' -s config.clientId=GOOGLE_CLIENT_ID -s config.clientSecret=GOOGLE_CLIENT_SECRET
-----
-
-[discrete]
-==== Configuring a Twitter identity provider
-
-. Use `twitter` as the `providerId`.
-. Provide the `config` attributes `clientId` and `clientSecret`. You can find these attributes in the Twitter Application Management application configuration page for your application. See the <<_twitter, Twitter identity broker>> page for more information.
-+
-For example:
-+
-[options="nowrap"]
-----
-$ kcadm.sh create identity-provider/instances -r demorealm -s alias=google -s providerId=google -s enabled=true  -s 'config.useJwksUrl="true"' -s config.clientId=TWITTER_API_KEY -s config.clientSecret=TWITTER_API_SECRET
 ----
 
 [discrete]

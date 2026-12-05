@@ -473,5 +473,4 @@ public interface ServicesLogger extends BasicLogger {
     @LogMessage(level = INFO)
     @Message(id=111, value="Created initial admin user with username %s")
     void createdInitialAdminUser(String userName);
-
 }

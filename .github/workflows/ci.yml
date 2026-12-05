@@ -6,11 +6,11 @@ on:
       - main
       - dependabot/**
       - copilot/**
+      - tmp/**
   pull_request:
   workflow_dispatch:
 
 env:
-  MAVEN_ARGS: "-B -nsu -Daether.connector.http.connectionMaxTtl=25"
   SUREFIRE_RERUN_FAILING_COUNT: 2
   SUREFIRE_RETRY: "-Dsurefire.rerunFailingTestsCount=2"
   KC_TEST_GITHUB_SLOW_METHOD: "10"
@@ -39,6 +39,7 @@ jobs:
   conditional:
     name: Check conditional workflows and jobs
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       ci: ${{ steps.conditional.outputs.ci }}
       ci-quarkus: ${{ steps.conditional.outputs.ci-quarkus }}
@@ -55,6 +56,8 @@ jobs:
       pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
 
       - id: conditional
         uses: ./.github/actions/conditional
@@ -65,24 +68,18 @@ jobs:
         id: auroradb-tests
         run: |
           RUN_AURORADB_TESTS=false
-          if [[ $GITHUB_EVENT_NAME != "pull_request" && -n "${AWS_SECRET_ACCESS_KEY}" ]]; then
+          if [[ $GITHUB_EVENT_NAME != "pull_request" && -n "${AWS_AURORA_ROLE_ARN}" ]]; then
             RUN_AURORADB_TESTS=true
           fi
           echo "run-aurora-tests=$RUN_AURORADB_TESTS" >> $GITHUB_OUTPUT
 
         env:
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_AURORA_ROLE_ARN: ${{ secrets.AWS_AURORA_ROLE_ARN }}
       - name: Azure conditional check
         id: azure-tests
-        run: |
-          RUN_AZURE_TESTS=false
-          if [[ $GITHUB_EVENT_NAME != "pull_request" && -n "${AZURE_CREDENTIALS}" ]]; then
-            RUN_AZURE_TESTS=true
-          fi
-          echo "run-azure-tests=$RUN_AZURE_TESTS" >> $GITHUB_OUTPUT
-
         env:
-          AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+          RUN_AZURE_TESTS: ${{ github.event_name != 'pull_request' && vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' }}
+        run: echo "run-azure-tests=$RUN_AZURE_TESTS" >> "$GITHUB_OUTPUT"
       - name: Additional DBs conditional check
         id: additional-dbs-tests
         run: |
@@ -98,8 +95,11 @@ jobs:
   testsuite-deprecation-check:
     name: Testsuite Deprecation Check
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
 
       - id: conditional
         uses: ./.github/actions/testsuite-deprecation-check
@@ -111,17 +111,29 @@ jobs:
     if: needs.conditional.outputs.ci == 'true'
     runs-on: ubuntu-latest
     needs: conditional
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check base testsuites
         run: tests/base/check-base-suites.sh
 
+      - name: Check old testsuite lists
+        run: |
+          # Fail if a suite list references a test class or package that no longer exists, for example after a migration to the new test framework
+          cd testsuite/integration-arquillian/tests/base/testsuites
+          ./base-suite.sh 1 > /dev/null
+          for f in *-suite; do
+            [ "$f" == "base-suite" ] || ./suite.sh "${f%-suite}" > /dev/null
+          done
+
       - name: Build Keycloak
         uses: ./.github/actions/build-keycloak
+        with:
+          upload-dist: true
 
       - name: Spotless
-        run: ./mvnw -Pdocs,distribution,operator spotless:check
+        run: ./mvnw -Pspotless spotless:check
 
       - name: Check for unstaged proto.lock files
         if: github.event_name == 'pull_request' && startsWith(github.event.pull_request.base.ref, 'release/')
@@ -143,6 +155,25 @@ jobs:
         run: |
           ./mvnw test -am -pl "$(.github/scripts/find-modules-with-unit-tests.sh)"
 
+  sast-check:
+    name: SAST Check
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: unit-test-setup
+        name: Unit test setup
+        uses: ./.github/actions/unit-test-setup
+
+      - name: Run Checker Framework ResourceLeakChecker
+        run: |
+          # Select production dependencies via the distribution. Quarkus, model/infinispan,
+          # admin-cli, db-compatibility-verifier, src/test sources and skipDefs classes are not checked.
+          # Always do a clean build to ensure all resources are checked for leaks, as the Checker Framework plugin only checks resources that are compiled in the current build.
+          ./mvnw clean package -e --fail-at-end -am -DskipTests -Pcheckerframework -pl quarkus/dist
+
   base-integration-tests:
     name: Base IT
     needs: build
@@ -160,10 +191,11 @@ jobs:
         uses: ./.github/actions/integration-test-setup
 
       - name: Run base tests
+        # enable the http-optimized-serializers feature for the old testsuite to verify it works as expected
         run: |
           TESTS=`testsuite/integration-arquillian/tests/base/testsuites/base-suite.sh ${{ matrix.group }}`
           echo "Tests: $TESTS"
-          ./mvnw test ${{ env.SUREFIRE_RETRY }} -Pauth-server-quarkus -Dtest=$TESTS -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
+          ./mvnw test ${{ env.SUREFIRE_RETRY }} -Pauth-server-quarkus -Dauth.server.feature=http-optimized-serializers -Dtest=$TESTS -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
 
       - uses: ./.github/actions/upload-flaky-tests
         name: Upload flaky tests
@@ -176,7 +208,7 @@ jobs:
     name: Adapter IT
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -190,6 +222,7 @@ jobs:
         run: ./mvnw install -DskipTests -f distribution/pom.xml
 
       - name: Build app servers
+        id: build-app-servers
         run: ./mvnw install -DskipTests -Pbuild-app-servers -f testsuite/integration-arquillian/servers/app-server/pom.xml
 
       - name: Run adapter tests
@@ -198,45 +231,21 @@ jobs:
           echo "Tests: $TESTS"
           ./mvnw test ${{ env.SUREFIRE_RETRY }} -Pauth-server-quarkus -Papp-server-wildfly -Dtest=$TESTS -Dapp.server.ssl.required=true -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
 
+      # Reuses the adapter distributions and app servers built above instead of building them again in a separate job
+      - name: Run adapter tests (strict cookies)
+        if: ${{ !cancelled() && steps.build-app-servers.conclusion == 'success' }}
+        run: |
+          TESTS="org.keycloak.testsuite.adapter.**"
+          echo "Tests: $TESTS"
+          ./mvnw test ${{ env.SUREFIRE_RETRY }} -Pfirefox-strict-cookies -Pauth-server-quarkus -Papp-server-wildfly -Dtest=$TESTS -Dapp.server.ssl.required=true "-Dwebdriver.gecko.driver=$GECKOWEBDRIVER/geckodriver" -Dsurefire.reportNameSuffix=strict-cookies -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
+
       - uses: ./.github/actions/upload-flaky-tests
         name: Upload flaky tests
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
         with:
           job-name: Adapter IT
-
-  adapter-integration-tests-strict-cookies:
-    name: Adapter IT Strict Cookies
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - id: integration-test-setup
-        name: Integration test setup
-        uses: ./.github/actions/integration-test-setup
-        with:
-          jdk-version: "21"
-
-      - name: Build adapter distributions
-        run: ./mvnw install -DskipTests -f distribution/pom.xml
-
-      - name: Build app servers
-        run: ./mvnw install -DskipTests -Pbuild-app-servers -f testsuite/integration-arquillian/servers/app-server/pom.xml
-
-      - name: Run adapter tests
-        run: |
-          TESTS="org.keycloak.testsuite.adapter.**"
-          echo "Tests: $TESTS"
-          ./mvnw test ${{ env.SUREFIRE_RETRY }} -Pfirefox-strict-cookies -Pauth-server-quarkus -Papp-server-wildfly -Dtest=$TESTS -Dapp.server.ssl.required=true "-Dwebdriver.gecko.driver=$GECKOWEBDRIVER/geckodriver" -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
-
-      - uses: ./.github/actions/upload-flaky-tests
-        name: Upload flaky tests
-        env:
-          GH_TOKEN: ${{ github.token }}
-        with:
-          job-name: Adapter IT Strict Cookies
 
   quarkus-unit-tests:
     name: Quarkus UT
@@ -322,7 +331,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         dist: [temurin]
-        version: [17, 21]
+        version: [21, 27]
       fail-fast: false
     runs-on: ${{ matrix.os }}
     steps:
@@ -365,35 +374,6 @@ jobs:
         with:
           job-name: Java Distribution IT
 
-  login-v1-tests:
-    name: Login Theme v1 tests
-    needs: build
-    timeout-minutes: 100
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - id: integration-test-setup
-        name: Integration test setup
-        uses: ./.github/actions/integration-test-setup
-
-      - name: Run base tests
-        run: |
-          TESTS=`testsuite/integration-arquillian/tests/base/testsuites/suite.sh login`
-          echo "Tests: $TESTS"
-          ./mvnw test ${{ env.SUREFIRE_RETRY }} -Pauth-server-quarkus -Dtest=$TESTS -pl testsuite/integration-arquillian/tests/base 2>&1 | misc/log/trimmer.sh
-
-      - name: Run new base tests
-        run: |
-          ./mvnw package -f tests/pom.xml -Dtest=LoginV1TestSuite
-
-      - uses: ./.github/actions/upload-flaky-tests
-        name: Upload flaky tests
-        env:
-          GH_TOKEN: ${{ github.token }}
-        with:
-          job-name: Login Theme v1 tests
-
   volatile-sessions-tests:
     name: Volatile Sessions IT
     needs: [build, conditional]
@@ -423,6 +403,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         with:
           job-name: Volatile Sessions IT
+
+  http-client-v2-tests:
+    name: HTTP Client v2 IT
+    needs: [build, conditional]
+    if: needs.conditional.outputs.ci-quarkus == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: integration-test-setup
+        name: Integration test setup
+        uses: ./.github/actions/integration-test-setup
+
+      - name: Run HTTP Client v2 tests
+        run: |
+          ./mvnw package -f tests/pom.xml -Dtest=HttpClientV2TestSuite
+
+      - uses: ./.github/actions/upload-flaky-tests
+        name: Upload flaky tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          job-name: HTTP Client v2 IT
 
   external-infinispan-tests:
     name: External Infinispan IT
@@ -498,6 +502,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -509,15 +514,19 @@ jobs:
         if: github.ref == 'refs/heads/quarkus-next' || github.base_ref == 'quarkus-next'
         uses: ./.github/actions/quarkus-snapshot-cache
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_AURORA_ROLE_ARN }}
+          mask-aws-account-id: true
+          aws-region: us-east-1
+          role-duration-seconds: 10800
+
       - id: aurora-init
         name: Initialize Aurora environment
         run: |
           AWS_REGION=us-east-1
           echo "AWS Region: ${AWS_REGION}"
-
-          aws configure set aws_access_key_id "${AWS_ACCESS_KEY_ID}"
-          aws configure set aws_secret_access_key "${AWS_SECRET_ACCESS_KEY}"
-          aws configure set region ${AWS_REGION}
 
           AURORA_CLUSTER_NAME="gh-action-$(git rev-parse --short HEAD)-${{ github.run_id }}-${{ github.run_attempt }}"
           PASS=$(tr -dc A-Za-z0-9 </dev/urandom | head -c 13; echo)
@@ -526,14 +535,11 @@ jobs:
           echo "aurora-cluster-name=${AURORA_CLUSTER_NAME}" >> $GITHUB_OUTPUT
           echo "aurora-cluster-password=${PASS}" >> $GITHUB_OUTPUT
           echo "region=${AWS_REGION}" >> $GITHUB_OUTPUT
-          curl --fail-with-body https://truststore.pki.rds.amazonaws.com/${AWS_REGION}/${AWS_REGION}-bundle.pem -o aws.pem
+          curl --fail-with-body --retry 5 --retry-all-errors --retry-delay 5 https://truststore.pki.rds.amazonaws.com/${AWS_REGION}/${AWS_REGION}-bundle.pem -o aws.pem
 
           JDBC_PARAMS='?ssl=true&sslmode=verify-ca&sslrootcert=/opt/keycloak/aws.pem'
           echo "jdbc_params=${JDBC_PARAMS}" >> $GITHUB_OUTPUT
 
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       - id: aurora-create
         name: Create Aurora DB
         uses: ./.github/actions/aurora-create-database
@@ -671,6 +677,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -695,25 +702,13 @@ jobs:
           PROPS=''
           echo "maven_properties=${PROPS}" >> $GITHUB_OUTPUT
 
-      - name: Parse subscriptionId from Azure credentials
-        id: parse-creds
-        shell: bash
-        run: |
-          SUBSCRIPTION=$(echo "${AZURE_CREDENTIALS}" | jq -r '.subscriptionId')
-          if [[ -z "$SUBSCRIPTION" || "$SUBSCRIPTION" == "null" ]]; then
-            echo "ERROR: Failed to parse subscriptionId from AZURE_CREDENTIALS"
-            exit 1
-          fi
-          # Mask BEFORE outputting to ensure it's redacted in logs
-          echo "::add-mask::$SUBSCRIPTION"
-          echo "subscription=$SUBSCRIPTION" >> $GITHUB_OUTPUT
-
-        env:
-          AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
-      - name: Login to Azure
+      - id: azure-login
+        name: Login to Azure
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - id: azure-create
         name: Create Azure DB
@@ -721,7 +716,7 @@ jobs:
         with:
           name: ${{ steps.azure-init.outputs.azure-cluster-name }}
           region: ${{ steps.azure-init.outputs.region }}
-          subscription: ${{ steps.parse-creds.outputs.subscription }}
+          subscription: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           admin-user: ${{ vars.AZURE_ADMIN_USER }}
           db-user: ${{ vars.AZURE_DB_USER }}
           admin-password: ${{ secrets.AZURE_ADMIN_PASSWORD }}
@@ -836,8 +831,16 @@ jobs:
           name: azure-new-integration-tests-mvn-logs
           path: .github/scripts/ansible/files
 
+      - name: Renew Azure login before cleanup
+        if: always() && steps.azure-login.outcome == 'success'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
       - name: Delete all Azure resources (resource group)
-        if: always()
+        if: always() && steps.azure-login.outcome == 'success'
         working-directory: .github/scripts/ansible
         run: |
           ./azure_vm_manager.sh delete ${{ steps.azure-init.outputs.region }} ${{ steps.azure-init.outputs.azure-cluster-name }}
@@ -862,7 +865,7 @@ jobs:
 
   store-integration-tests-additional:
     name: Store IT (additional)
-    needs: build
+    needs: [build, conditional]
     runs-on: ubuntu-latest
     timeout-minutes: 75
     if: needs.conditional.outputs.ci-additional-dbs == 'true'
@@ -953,7 +956,7 @@ jobs:
           sudo insmod fake_fips.ko
 
       - name: Run crypto tests
-        run: docker run --rm --workdir /github/workspace -v "${{ github.workspace }}":"/github/workspace" -v "$HOME/.m2":"/root/.m2" registry.access.redhat.com/ubi9/ubi:latest .github/scripts/run-fips-ut.sh
+        run: docker run --rm --workdir /github/workspace -e "MAVEN_ARGS" -v "${{ github.workspace }}":"/github/workspace" -v "$HOME/.m2":"/root/.m2" registry.access.redhat.com/ubi9/ubi:latest .github/scripts/run-fips-ut.sh
 
   fips-integration-tests:
     name: FIPS IT
@@ -980,7 +983,7 @@ jobs:
           sudo insmod fake_fips.ko
 
       - name: Run base tests
-        run: docker run --rm --workdir /github/workspace -e "SUREFIRE_RERUN_FAILING_COUNT" -v "${{ github.workspace }}":"/github/workspace" -v "$HOME/.m2":"/root/.m2" registry.access.redhat.com/ubi9/ubi:latest .github/scripts/run-fips-it.sh ${{ matrix.mode }}
+        run: docker run --rm --workdir /github/workspace -e "SUREFIRE_RERUN_FAILING_COUNT" -e "MAVEN_ARGS" -v "${{ github.workspace }}":"/github/workspace" -v "$HOME/.m2":"/root/.m2" registry.access.redhat.com/ubi9/ubi:latest .github/scripts/run-fips-it.sh ${{ matrix.mode }}
 
       - uses: ./.github/actions/upload-flaky-tests
         name: Upload flaky tests
@@ -1185,18 +1188,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [Base1TestSuite, Base2TestSuite, Base3TestSuite]
+        suite: [Base1TestSuite, Base2TestSuite, Base3TestSuite, Base4TestSuite]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: integration-test-setup
         name: Integration test setup
         uses: ./.github/actions/integration-test-setup
-
-        # This step is necessary because test/clustering requires building a new Keycloak image built from tar.gz
-        # file that is not part of m2-keycloak.tzts archive
-      - name: Build tar keycloak-quarkus-dist
-        run: ./mvnw package -pl quarkus/server/,quarkus/dist/
+        with:
+          download-dist: true
 
       - name: Run tests
         run: ./mvnw package -f tests/pom.xml -Dtest=${{ matrix.suite }}
@@ -1213,11 +1213,8 @@ jobs:
       - id: integration-test-setup
         name: Integration test setup
         uses: ./.github/actions/integration-test-setup
-
-        # This step is necessary because test/clustering requires building a new Keycloak image built from tar.gz
-        # file that is not part of m2-keycloak.tzts archive
-      - name: Build tar keycloak-quarkus-dist
-        run: ./mvnw package -pl quarkus/server/,quarkus/dist/
+        with:
+          download-dist: true
 
       - name: Run tests
         run: ./mvnw package -f scim/tests/pom.xml
@@ -1234,11 +1231,8 @@ jobs:
       - id: integration-test-setup
         name: Integration test setup
         uses: ./.github/actions/integration-test-setup
-
-        # This step is necessary because test/clustering requires building a new Keycloak image built from tar.gz
-        # file that is not part of m2-keycloak.tzts archive
-      - name: Build tar keycloak-quarkus-dist
-        run: ./mvnw package -pl quarkus/server/,quarkus/dist/
+        with:
+          download-dist: true
 
       - name: Run tests
         run: ./mvnw package -f ssf/tests/pom.xml
@@ -1255,9 +1249,8 @@ jobs:
       - id: integration-test-setup
         name: Integration test setup
         uses: ./.github/actions/integration-test-setup
-
-      - name: Build tar keycloak-quarkus-dist
-        run: ./mvnw package -pl quarkus/server/,quarkus/dist/
+        with:
+          download-dist: true
 
       - name: Run tests
         run: ./mvnw package -f authzen/tests/pom.xml
@@ -1320,11 +1313,8 @@ jobs:
       - id: integration-test-setup
         name: Integration test setup
         uses: ./.github/actions/integration-test-setup
-
-        # This step is necessary because test/clustering requires building a new Keycloak image built from tar.gz
-        # file that is not part of m2-keycloak.tzts archive
-      - name: Build tar keycloak-quarkus-dist
-        run: ./mvnw package -pl quarkus/server/,quarkus/dist/
+        with:
+          download-dist: true
 
       - name: Run tests
         run: ./mvnw verify -pl tests/clustering
@@ -1332,7 +1322,7 @@ jobs:
           KC_TEST_SERVER_IMAGES: "quay.io/keycloak/keycloak:${{ matrix.version }},-"
 
       - name: Run tests with stateless
-        run: ./mvnw verify -pl tests/clustering -Dsurefire.reportsDirectory=target/surefire-reports-stateless
+        run: ./mvnw verify -pl tests/clustering -Dsurefire.reportNameSuffix=stateless
         env:
           KC_TEST_SERVER_IMAGES: "quay.io/keycloak/keycloak:${{ matrix.version }},-"
           KC_TEST_SERVER_STATELESS: "true"
@@ -1355,11 +1345,8 @@ jobs:
       - id: integration-test-setup
         name: Integration test setup
         uses: ./.github/actions/integration-test-setup
-
-        # This step is necessary because test/clustering requires building a new Keycloak image built from tar.gz
-        # file that is not part of m2-keycloak.tzts archive
-      - name: Build tar keycloak-quarkus-dist
-        run: ./mvnw package -pl quarkus/server/,quarkus/dist/
+        with:
+          download-dist: true
 
       - name: Run tests
         run: ./mvnw verify -pl tests/clustering
@@ -1380,14 +1367,16 @@ jobs:
       - conditional
       - build
       - unit-tests
+      - sast-check
       - base-integration-tests
       - adapter-integration-tests
-      - adapter-integration-tests-strict-cookies
       - quarkus-unit-tests
       - quarkus-integration-tests
       - jdk-integration-tests
       - store-integration-tests
+      - store-integration-tests-additional
       - volatile-sessions-tests
+      - http-client-v2-tests
       - store-model-tests
       - clustering-integration-tests
       - fips-unit-tests
@@ -1401,6 +1390,8 @@ jobs:
       - test-framework
       - base-new-integration-tests
       - mixed-cluster-compatibility-tests
+      - scim-integration-tests
+      - ssf-integration-tests
       - authzen-integration-tests
       - admin-v2-tests
       - jackson3-admin-client-tests
@@ -1408,8 +1399,11 @@ jobs:
       - stateless-tests
       - stateless-cluster-integration-tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
       - uses: ./.github/actions/status-check
         with:
           jobs: ${{ toJSON(needs) }}

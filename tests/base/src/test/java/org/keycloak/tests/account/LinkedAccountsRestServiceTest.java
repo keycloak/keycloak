@@ -25,12 +25,10 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.keycloak.admin.client.resource.IdentityProviderResource;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.representations.account.AccountLinkUriRepresentation;
 import org.keycloak.representations.account.LinkedAccountRepresentation;
 import org.keycloak.representations.idm.FederatedIdentityRepresentation;
-import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.annotations.InjectRealm;
@@ -183,7 +181,7 @@ public class LinkedAccountsRestServiceTest {
 
         // test order of linked accounts
         List<String> linkedAccountAliases = details.stream().map(LinkedAccountRepresentation::getProviderAlias).toList();
-        assertThat(linkedAccountAliases, contains("mysaml", "myoidc", "github", "gitlab", "twitter", "facebook", "bitbucket", "microsoft"));
+        assertThat(linkedAccountAliases, contains("mysaml", "myoidc", "github", "gitlab", "google", "facebook", "bitbucket", "microsoft"));
 
         List<String> expectedConnectedAccounts = List.of("github", "gitlab", "mysaml");
         for (LinkedAccountRepresentation account : details) {
@@ -236,7 +234,7 @@ public class LinkedAccountsRestServiceTest {
 
         linkedAccountAliases = accounts.stream().map(LinkedAccountRepresentation::getProviderAlias).toList();
         // the unlinked accounts are ordered by alias, not gui order (this test needs to be adjusted if the model is fixed to order by gui order)
-        assertThat(linkedAccountAliases, contains("bitbucket", "facebook", "microsoft", "myoidc", "twitter"));
+        assertThat(linkedAccountAliases, contains("bitbucket", "facebook", "google", "microsoft", "myoidc"));
         for (LinkedAccountRepresentation account : accounts) {
             assertFalse(account.isConnected());
         }
@@ -245,30 +243,58 @@ public class LinkedAccountsRestServiceTest {
         accounts = linkedAccountsRep("linked=false&first=0&max=3");
         assertEquals(3, accounts.size());
         linkedAccountAliases = accounts.stream().map(LinkedAccountRepresentation::getProviderAlias).toList();
-        assertThat(linkedAccountAliases, contains("bitbucket", "facebook", "microsoft"));
+        assertThat(linkedAccountAliases, contains("bitbucket", "facebook", "google"));
 
         accounts = linkedAccountsRep("linked=false&first=3&max=3");
         assertEquals(2, accounts.size());
         linkedAccountAliases = accounts.stream().map(LinkedAccountRepresentation::getProviderAlias).toList();
-        assertThat(linkedAccountAliases, contains("myoidc", "twitter"));
+        assertThat(linkedAccountAliases, contains("microsoft", "myoidc"));
 
         // now use a search string to filter the results.
         accounts = linkedAccountsRep("linked=false&search=*o*");
-        assertEquals(3, accounts.size());
+        assertEquals(4, accounts.size());
         linkedAccountAliases = accounts.stream().map(LinkedAccountRepresentation::getProviderAlias).toList();
-        assertThat(linkedAccountAliases, contains("facebook", "microsoft", "myoidc"));
+        assertThat(linkedAccountAliases, contains("facebook", "google", "microsoft", "myoidc"));
 
         // finally use the search string with pagination.
         accounts = linkedAccountsRep("linked=false&search=*o*&first=1&max=1");
         assertEquals(1, accounts.size());
         linkedAccountAliases = accounts.stream().map(LinkedAccountRepresentation::getProviderAlias).toList();
-        assertThat(linkedAccountAliases, contains("microsoft"));
+        assertThat(linkedAccountAliases, contains("google"));
 
         //search based on display name
         accounts = linkedAccountsRep("linked=false&search=*c-id*");
         assertEquals(1, accounts.size());
         linkedAccountAliases = accounts.stream().map(LinkedAccountRepresentation::getProviderAlias).toList();
         assertThat(linkedAccountAliases, contains("myoidc"));
+
+        // non-exact searches are case-insensitive on both branches
+        accounts = linkedAccountsRep("linked=true&search=GIT*");
+        assertEquals(2, accounts.size());
+        linkedAccountAliases = accounts.stream().map(LinkedAccountRepresentation::getProviderAlias).toList();
+        assertThat(linkedAccountAliases, contains("github", "gitlab"));
+
+        accounts = linkedAccountsRep("linked=false&search=*O*");
+        assertEquals(4, accounts.size());
+        linkedAccountAliases = accounts.stream().map(LinkedAccountRepresentation::getProviderAlias).toList();
+        assertThat(linkedAccountAliases, contains("facebook", "google", "microsoft", "myoidc"));
+    }
+
+    @Test
+    public void testGetLinkedAccountsWithEdgeCaseSearchValues() throws IOException {
+        // a lone '*' is the "contains everything" wildcard, equivalent to no search at all
+        List<LinkedAccountRepresentation> accounts = linkedAccountsRep("linked=true&search=*");
+        assertEquals(3, accounts.size());
+
+        accounts = linkedAccountsRep("linked=false&search=*");
+        assertEquals(5, accounts.size());
+
+        // a lone '"' must not crash the endpoint; it matches nothing on either branch
+        accounts = linkedAccountsRep("linked=true&search=%22");
+        assertEquals(0, accounts.size());
+
+        accounts = linkedAccountsRep("linked=false&search=%22");
+        assertEquals(0, accounts.size());
     }
 
     @Test
@@ -285,9 +311,9 @@ public class LinkedAccountsRestServiceTest {
         assertNotNull(findLinkedAccount("github", "linked=true"));
         assertNull(findLinkedAccount("github", "linked=false"));
         // Not linked
-        assertNotNull(findLinkedAccount("twitter"));
-        assertNull(findLinkedAccount("twitter", "linked=true"));
-        assertNotNull(findLinkedAccount("twitter", "linked=false"));
+        assertNotNull(findLinkedAccount("google"));
+        assertNull(findLinkedAccount("google", "linked=true"));
+        assertNotNull(findLinkedAccount("google", "linked=false"));
     }
 
     @Test
@@ -299,10 +325,10 @@ public class LinkedAccountsRestServiceTest {
             assertNull(findLinkedAccount("github", "linked=false"));
         });
         // Not linked
-        runUsingShowInAccountConsoleValue("twitter", "ALWAYS", () -> {
-            assertNotNull(findLinkedAccount("twitter"));
-            assertNull(findLinkedAccount("twitter", "linked=true"));
-            assertNotNull(findLinkedAccount("twitter", "linked=false"));
+        runUsingShowInAccountConsoleValue("google", "ALWAYS", () -> {
+            assertNotNull(findLinkedAccount("google"));
+            assertNull(findLinkedAccount("google", "linked=true"));
+            assertNotNull(findLinkedAccount("google", "linked=false"));
         });
     }
 
@@ -315,10 +341,10 @@ public class LinkedAccountsRestServiceTest {
             assertNull(findLinkedAccount("github", "linked=false"));
         });
         // Not linked
-        runUsingShowInAccountConsoleValue("twitter", "WHEN_LINKED", () -> {
-            assertNull(findLinkedAccount("twitter"));
-            assertNull(findLinkedAccount("twitter", "linked=true"));
-            assertNull(findLinkedAccount("twitter", "linked=false"));
+        runUsingShowInAccountConsoleValue("google", "WHEN_LINKED", () -> {
+            assertNull(findLinkedAccount("google"));
+            assertNull(findLinkedAccount("google", "linked=true"));
+            assertNull(findLinkedAccount("google", "linked=false"));
         });
     }
 
@@ -331,26 +357,16 @@ public class LinkedAccountsRestServiceTest {
             assertNull(findLinkedAccount("github", "linked=false"));
         });
         // Not linked
-        runUsingShowInAccountConsoleValue("twitter", "NEVER", () -> {
-            assertNull(findLinkedAccount("twitter"));
-            assertNull(findLinkedAccount("twitter", "linked=true"));
-            assertNull(findLinkedAccount("twitter", "linked=false"));
+        runUsingShowInAccountConsoleValue("google", "NEVER", () -> {
+            assertNull(findLinkedAccount("google"));
+            assertNull(findLinkedAccount("google", "linked=true"));
+            assertNull(findLinkedAccount("google", "linked=false"));
         });
     }
 
     private void runUsingShowInAccountConsoleValue(String identityProviderAlias, String showInAccountConsoleValue, ThrowingRunnable runnable) throws IOException {
-        IdentityProviderResource identityProviderResource = managedRealm.admin().identityProviders().get(identityProviderAlias);
-        IdentityProviderRepresentation representation = identityProviderResource.toRepresentation();
-        String attribute = "showInAccountConsole";
-        String genuineValue = representation.getConfig().get(attribute);
-        representation.getConfig().put(attribute, showInAccountConsoleValue);
-        identityProviderResource.update(representation);
-        try {
-            runnable.run();
-        } finally {
-            representation.getConfig().put(attribute, genuineValue);
-            identityProviderResource.update(representation);
-        }
+        managedRealm.updateIdentityProvider(identityProviderAlias, rep -> rep.getConfig().put("showInAccountConsole", showInAccountConsoleValue));
+        runnable.run();
     }
 
     private interface ThrowingRunnable {
@@ -364,7 +380,7 @@ public class LinkedAccountsRestServiceTest {
             super.configure(realm);
 
             realm.update(testRealm -> {
-                String[] providers = new String[] {"saml:mysaml:saml-idp", "oidc:myoidc:oidc-idp", "github", "gitlab", "twitter", "facebook", "bitbucket", "microsoft"};
+                String[] providers = new String[] {"saml:mysaml:saml-idp", "oidc:myoidc:oidc-idp", "github", "gitlab", "google", "facebook", "bitbucket", "microsoft"};
                 for (int i = 0; i < providers.length; i++) {
                     String[] idpInfo = providers[i].split(":");
                     testRealm.addIdentityProvider(IdentityProviderBuilder.create()

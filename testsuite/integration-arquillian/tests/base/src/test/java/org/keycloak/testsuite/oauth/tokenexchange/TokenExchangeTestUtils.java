@@ -19,6 +19,7 @@
 
 package org.keycloak.testsuite.oauth.tokenexchange;
 
+import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.common.Profile;
@@ -35,6 +36,7 @@ import org.keycloak.protocol.oidc.mappers.AudienceProtocolMapper;
 import org.keycloak.protocol.oidc.mappers.UserSessionNoteMapper;
 import org.keycloak.representations.idm.authorization.ClientPolicyRepresentation;
 import org.keycloak.representations.idm.authorization.DecisionStrategy;
+import org.keycloak.representations.idm.authorization.PolicyEnforcementMode;
 import org.keycloak.services.managers.ClientManager;
 import org.keycloak.services.managers.RealmManager;
 import org.keycloak.services.resources.admin.fgap.AdminPermissionManagement;
@@ -175,6 +177,19 @@ public class TokenExchangeTestUtils {
         serviceAccount.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
         serviceAccount.setFullScopeAllowed(false);
         new ClientManager(new RealmManager(session)).enableServiceAccount(serviceAccount);
+
+        // resource server used to obtain RPT subject tokens (transient client sessions)
+        ClientModel resourceServerClient = realm.addClient("resource-server");
+        resourceServerClient.setClientId("resource-server");
+        resourceServerClient.setPublicClient(false);
+        resourceServerClient.setEnabled(true);
+        resourceServerClient.setSecret("secret");
+        resourceServerClient.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
+        resourceServerClient.setFullScopeAllowed(false);
+        AuthorizationProvider authorization = session.getProvider(AuthorizationProvider.class);
+        ResourceServer resourceServer = authorization.getStoreFactory().getResourceServerStore().create(resourceServerClient);
+        resourceServer.setPolicyEnforcementMode(PolicyEnforcementMode.PERMISSIVE);
+        authorization.getStoreFactory().getResourceStore().create(resourceServer, "resource", resourceServer.getClientId());
 
         // permission for client to client exchange to "target" client
         ClientPolicyRepresentation clientRep = new ClientPolicyRepresentation();

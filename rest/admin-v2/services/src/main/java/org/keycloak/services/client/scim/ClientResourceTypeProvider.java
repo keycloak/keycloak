@@ -37,6 +37,7 @@ import org.keycloak.models.jpa.entities.ClientEntity;
 import org.keycloak.models.jpa.entities.RoleEntity;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.ModelToRepresentation;
+import org.keycloak.models.utils.StripSecretsUtilsV2;
 import org.keycloak.protocol.LoginProtocol;
 import org.keycloak.protocol.LoginProtocolFactory;
 import org.keycloak.protocol.oidc.OIDCClientSecretConfigWrapper;
@@ -47,7 +48,6 @@ import org.keycloak.representations.admin.v2.validation.CreateClient;
 import org.keycloak.representations.admin.v2.validation.PatchClient;
 import org.keycloak.representations.admin.v2.validation.PutClient;
 import org.keycloak.representations.idm.ClientRepresentation;
-import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.scim.filter.ScimFilterException;
 import org.keycloak.scim.model.filter.ScimAttributeJpaExpressionResolver;
 import org.keycloak.scim.model.filter.ScimJPAPredicateEvaluator;
@@ -56,7 +56,6 @@ import org.keycloak.scim.resource.schema.attribute.Attribute;
 import org.keycloak.scim.resource.spi.BaseResourceTypeProvider;
 import org.keycloak.scim.resource.spi.SearchOptions;
 import org.keycloak.scim.resource.spi.SortField;
-import org.keycloak.services.RolesService;
 import org.keycloak.services.ServiceException;
 import org.keycloak.services.client.ClientSortField;
 import org.keycloak.services.client.SimpleClientModel;
@@ -74,9 +73,9 @@ import org.keycloak.services.managers.ClientManager;
 import org.keycloak.services.managers.RealmManager;
 import org.keycloak.services.resources.admin.AdminEventBuilder;
 import org.keycloak.services.resources.admin.AdminRoot;
-import org.keycloak.services.resources.admin.RoleContainerResource;
 import org.keycloak.services.resources.admin.fgap.AdminPermissionEvaluator;
 import org.keycloak.services.resources.admin.fgap.AdminPermissions;
+import org.keycloak.services.roles.RoleService;
 import org.keycloak.validation.ValidationUtil;
 import org.keycloak.validation.jakarta.HibernateValidatorProvider;
 import org.keycloak.validation.jakarta.JakartaValidatorProvider;
@@ -92,7 +91,7 @@ import static org.keycloak.utils.StringUtil.isBlank;
  */
 public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientModel, BaseClientRepresentation> implements ScimAttributeJpaExpressionResolver {
 
-    private final static Map<String, BaseClientModelSchema<? extends BaseClientRepresentation>> SCHEMAS = Map.of(
+    public final static Map<String, BaseClientModelSchema<? extends BaseClientRepresentation>> SCHEMAS = Map.of(
             OIDCClientRepresentation.PROTOCOL, OIDCClientModelSchema.INSTANCE,
             SAMLClientRepresentation.PROTOCOL, SAMLClientModelSchema.INSTANCE);
     
@@ -100,17 +99,16 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     private final AdminEventBuilder adminEventBuilder;
     private final RealmModel realm;
     private final JakartaValidatorProvider validator;
-    private final RolesService rolesService;
+    private final RoleService roleService;
     
     public ClientResourceTypeProvider(KeycloakSession session) {
         super(session, SCHEMAS.values().stream());
         this.realm = session.getContext().getRealm();
-        var authInfo = AdminRoot.authenticateRealmAdminRequest(session);
-        session.getContext().setRealm(realm); // authenticateRealmAdminRequest clears the context realm
+        var authInfo = AdminRoot.getRealmAdminAuth(session).orElseThrow(() -> new IllegalStateException("Expected the admin to already be authenticated"));
         this.permissions = AdminPermissions.evaluator(session, realm, authInfo);
         this.adminEventBuilder = new AdminEventV2Builder(realm, permissions.adminAuth(), session, session.getContext().getConnection()).resource(ResourceType.CLIENT);
         this.validator = new HibernateValidatorProvider(new ValidationContext(session, realm));
-        this.rolesService = new RolesService(session, realm, permissions, adminEventBuilder);
+        this.roleService = new RoleService(session, realm, permissions);
     }
 
     public Map<String, BaseClientModelSchema<? extends BaseClientRepresentation>> getSchemaMap() {
@@ -234,8 +232,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             }
                     
             // Setup roles
-            var clientRoles = rolesService.resource(model);
-            handleRoles(clientRoles, client.getRoles());
+            handleRoles(model, client.getRoles());
     
             // OIDC specific
             if (client instanceof OIDCClientRepresentation oidcClient) {
@@ -267,25 +264,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     }
         
     @Override
-    protected boolean hasPermission(ClientModel model, String realmResourceType, String scope) {
-        // TODO: session.getContext().getPermissions() expects the context
-        // to have the auth realm set
-        // however subsequent v2 logic expects to have the context realm set
-        session.getContext().setRealm(permissions.adminAuth().getRealm());
-        try {
-            return super.hasPermission(model, realmResourceType, scope);
-        } finally {
-            session.getContext().setRealm(realm);
-        }
-    }
-
-    @Override
     protected boolean onDelete(ClientModel client) {
-        // TODO: the scim rest layer is handling the null check - seems like this should be in a common place
-        if (client == null) {
-            throw new ServiceException("Could not find client", Response.Status.NOT_FOUND);
-        }
-
         try {
             session.clientPolicy().triggerOnEvent(new AdminClientUnregisterContext(client, permissions.adminAuth()));
         } catch (ClientPolicyException e) {
@@ -305,19 +284,17 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     }
 
     /**
-     * Fires a v2 admin event for client operations (only enabled for testing now to avoid duplicated admin events)
+     * Fires a v2 admin event for client operations
      *
      * @param operationType  the type of operation (CREATE, UPDATE, DELETE)
      * @param representation the v2 representation of the client
      */
     protected void fireAdminEvent(OperationType operationType, BaseClientRepresentation representation) {
-        if (Boolean.parseBoolean(System.getProperty("kc.admin-v2.client-service.events.enabled", "false"))) {
-            adminEventBuilder
-                    .operation(operationType)
-                    .resourcePath(session.getContext().getUri())
-                    .representation(representation)
-                    .success();
-        }
+        adminEventBuilder
+                .operation(operationType)
+                .resourcePath(session.getContext().getUri())
+                .representation(representation)
+                .success();
     }
 
     @Override
@@ -412,7 +389,11 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     @Override
     protected BaseClientRepresentation createResourceTypeInstance(ClientModel model, List<String> attributes,
             List<String> excludedAttributes) {
-        return populateFromSchema(getSchema(model.getProtocol()), model, attributes, excludedAttributes);
+        BaseClientRepresentation result = populateFromSchema(getSchema(model.getProtocol()), model, attributes, excludedAttributes);
+        if (!permissions.clients().canManage(model)) {
+            result = StripSecretsUtilsV2.stripSecrets(session, result);
+        }
+        return result;
     }
     
     private static <R extends BaseClientRepresentation> R populateFromSchema(
@@ -487,25 +468,25 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     /**
      * Declaratively manage client roles - ensures the client has exactly the roles specified in 'rolesFromRep'
      * <p>
-     * Reuses API v1 logic
+     * Role events are intentionally not fired here, the client event carries the change.
      */
-    protected void handleRoles(RoleContainerResource clientRoles, Set<String> rolesFromRep) {
+    protected void handleRoles(ClientModel client, Set<String> rolesFromRep) {
         Set<String> desiredRoleNames = Optional.ofNullable(rolesFromRep)
                 .orElse(Collections.emptySet());
 
-        Set<String> currentRoleNames = clientRoles.getRoles(null, null, null, false)
-                .map(RoleRepresentation::getName)
+        Set<String> currentRoleNames = roleService.list(client, null, null, null)
+                .map(RoleModel::getName)
                 .collect(Collectors.toSet());
 
         // Add missing roles (in desiredRoleNames but not in currentRoleNames)
         desiredRoleNames.stream()
                 .filter(roleName -> !currentRoleNames.contains(roleName))
-                .forEach(roleName -> clientRoles.doCreateRole(new RoleRepresentation(roleName, "", false)));
+                .forEach(roleName -> roleService.create(client, roleName, "", null));
 
         // Remove extra roles (in currentRoleNames but not in desiredRoleNames)
         currentRoleNames.stream()
                 .filter(role -> !desiredRoleNames.contains(role))
-                .forEach(clientRoles::deleteRole);
+                .forEach(roleName -> roleService.delete(client, roleName));
     }
 
     /**

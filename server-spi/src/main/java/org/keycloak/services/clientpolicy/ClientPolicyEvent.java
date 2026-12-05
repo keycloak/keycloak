@@ -53,6 +53,7 @@ public enum ClientPolicyEvent {
     DEVICE_TOKEN_REQUEST,
     DEVICE_TOKEN_RESPONSE,
     TOKEN_EXCHANGE_REQUEST,
+    TOKEN_EXCHANGE_DELEGATION_REQUEST,
     TOKEN_EXCHANGE_RESPONSE,
     RESOURCE_OWNER_PASSWORD_CREDENTIALS_REQUEST,
     RESOURCE_OWNER_PASSWORD_CREDENTIALS_RESPONSE,
@@ -62,8 +63,16 @@ public enum ClientPolicyEvent {
 
     SAML_AUTHN_REQUEST,
     SAML_LOGOUT_REQUEST,
+    REGISTER_NODE,
 
     REGISTER_PROTOCOL_MAPPER,
     UPDATE_PROTOCOL_MAPPER,
     UNREGISTER_PROTOCOL_MAPPER,
+
+    /**
+     * Validate the effective authorization redirect URI before any response can redirect to it.
+     * Conditions and executors receive this event normally. Executors unrelated to redirect URI
+     * validation should ignore it and perform their checks during the regular authorization event.
+     */
+    AUTHORIZATION_REQUEST_REDIRECT_URI,
 }

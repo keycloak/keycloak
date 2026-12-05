@@ -17,6 +17,7 @@
 
 package org.keycloak.services.clientregistration;
 
+
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;

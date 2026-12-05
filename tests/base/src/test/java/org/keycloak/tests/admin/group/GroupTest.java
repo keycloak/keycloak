@@ -20,6 +20,7 @@ package org.keycloak.tests.admin.group;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -289,6 +290,27 @@ public class GroupTest extends AbstractGroupTest {
     }
 
     @Test
+    @DatabaseTest
+    public void rejectGroupNameLongerThan255Characters() {
+        RealmResource realm = managedRealm.admin();
+        GroupRepresentation group = GroupBuilder.create().name("g".repeat(255)).build();
+
+        try (Response response = realm.groups().add(group)) {
+            assertEquals(201, response.getStatus());
+            group.setId(ApiUtil.getCreatedId(response));
+        }
+
+        GroupRepresentation tooLongGroup = GroupBuilder.create().name("g".repeat(256)).build();
+        try (Response response = realm.groups().add(tooLongGroup)) {
+            assertEquals(400, response.getStatus());
+        }
+
+        group.setName("g".repeat(256));
+        ClientErrorException exception = assertThrows(ClientErrorException.class, () -> realm.groups().group(group.getId()).update(group));
+        assertEquals(400, exception.getResponse().getStatus());
+    }
+
+    @Test
     public void allowSameGroupNameAtDifferentLevel() {
         RealmResource realm = managedRealm.admin();
 
@@ -381,6 +403,130 @@ public class GroupTest extends AbstractGroupTest {
                 () -> realm.groups().group(groupId).update(group),
                 "Updating a group with null name should fail"
         );
+    }
+
+    // Issue #54721: Group names with control characters (e.g. NUL) are accepted without validation
+    @Test
+    @DatabaseTest
+    public void createGroupWithControlCharacterNameShouldFail() {
+        GroupRepresentation group = new GroupRepresentation();
+
+        group.setName("a\u0000b");
+        try (Response response = managedRealm.admin().groups().add(group)) {
+            assertEquals(Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+            ErrorRepresentation error = response.readEntity(ErrorRepresentation.class);
+            assertEquals("Group name contains control characters", error.getErrorMessage());
+        }
+
+        group.setName("del\u007Fete");
+        try (Response response = managedRealm.admin().groups().add(group)) {
+            assertEquals(Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+
+        group.setName("c1\u0085control");
+        try (Response response = managedRealm.admin().groups().add(group)) {
+            assertEquals(Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+    }
+
+    // Issue #54721: Renaming a group to a name containing control characters is rejected
+    @Test
+    @DatabaseTest
+    public void renamingGroupToControlCharacterNameShouldFail() {
+        RealmResource realm = managedRealm.admin();
+
+        GroupRepresentation group = new GroupRepresentation();
+        group.setName("cleanGroupName");
+
+        Response response = realm.groups().add(group);
+        String groupId = ApiUtil.getCreatedId(response);
+        managedRealm.cleanup().add(r -> r.groups().group(groupId).remove());
+
+        group.setName("cleanGroupName\u0000");
+        assertThrows(BadRequestException.class,
+                () -> realm.groups().group(groupId).update(group),
+                "Renaming a group to a name with control characters should fail"
+        );
+    }
+
+    // Issue #54721: The subgroup creation path validates names as well
+    @Test
+    @DatabaseTest
+    public void createSubGroupWithControlCharacterNameShouldFail() {
+        RealmResource realm = managedRealm.admin();
+
+        GroupRepresentation parent = new GroupRepresentation();
+        parent.setName("parentGroup");
+        String parentId = ApiUtil.getCreatedId(realm.groups().add(parent));
+        managedRealm.cleanup().add(r -> r.groups().group(parentId).remove());
+
+        GroupRepresentation child = new GroupRepresentation();
+        child.setName("childGroup\u0000");
+        try (Response response = realm.groups().group(parentId).subGroup(child)) {
+            assertEquals(Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+    }
+
+    // Issue #54721: Visible special characters (accents, CJK, emoji) remain valid
+    @Test
+    public void createGroupWithVisibleSpecialCharactersNameSucceeds() {
+        GroupRepresentation group = new GroupRepresentation();
+        group.setName("Gruppe M\u00FCnchen \u6771\u4EAC \uD83D\uDE80");
+
+        String groupId = ApiUtil.getCreatedId(managedRealm.admin().groups().add(group));
+        managedRealm.cleanup().add(r -> r.groups().group(groupId).remove());
+        assertEquals("Gruppe M\u00FCnchen \u6771\u4EAC \uD83D\uDE80",
+                managedRealm.admin().groups().group(groupId).toRepresentation().getName());
+    }
+
+    // Issue #54721: Legacy groups whose names already contain control characters can still be updated without renaming
+    @Test
+    public void updatingLegacyGroupWithControlCharactersInNameSucceeds() {
+        String realmName = managedRealm.getName();
+        final String groupId = runOnServer.fetch(session -> {
+            RealmModel realm = session.realms().getRealmByName(realmName);
+            GroupModel legacyGroup = realm.createGroup("legacy\u007FGroup");
+            return legacyGroup.getId();
+        }, String.class);
+        managedRealm.cleanup().add(r -> r.groups().group(groupId).remove());
+
+        GroupRepresentation rep = new GroupRepresentation();
+        rep.setName("legacy\u007FGroup");
+        managedRealm.admin().groups().group(groupId).update(rep);
+
+        assertEquals("legacy\u007FGroup", managedRealm.admin().groups().group(groupId).toRepresentation().getName());
+    }
+
+    // Issue #54721: moving a legacy group whose unchanged name contains control
+    // characters must not be blocked (the move endpoints do not apply the name)
+    @Test
+    public void moveLegacyGroupWithControlCharactersInNameSucceeds() {
+        String realmName = managedRealm.getName();
+        final String groupId = runOnServer.fetch(session -> {
+            RealmModel realm = session.realms().getRealmByName(realmName);
+            GroupModel legacyGroup = realm.createGroup("legacy\u007FGroup");
+            return legacyGroup.getId();
+        }, String.class);
+        managedRealm.cleanup().add(r -> r.groups().group(groupId).remove());
+
+        GroupRepresentation parent = new GroupRepresentation();
+        parent.setName("moveParentGroup");
+        String parentId = ApiUtil.getCreatedId(managedRealm.admin().groups().add(parent));
+        managedRealm.cleanup().add(r -> r.groups().group(parentId).remove());
+
+        GroupRepresentation rep = new GroupRepresentation();
+        rep.setId(groupId);
+        rep.setName("legacy\u007FGroup");
+
+        // top-level move endpoint: unchanged legacy name must not be validated
+        try (Response response = managedRealm.admin().groups().add(rep)) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+
+        // subgroup move endpoint: same guarantee
+        try (Response response = managedRealm.admin().groups().group(parentId).subGroup(rep)) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
     }
 
     @Test
@@ -562,6 +708,103 @@ public class GroupTest extends AbstractGroupTest {
         GroupRepresentation finalGroup = group;
         assertThrows(BadRequestException.class, () -> realm.groups().group(finalGroup.getId()).update(finalGroup));
         group.setName(" ");
+        assertThrows(BadRequestException.class, () -> realm.groups().group(finalGroup.getId()).update(finalGroup));
+    }
+
+    private static final int MAX_ATTRIBUTE_VALUE_LENGTH = 255;
+    private static final int MAX_ATTRIBUTE_NAME_LENGTH = 255;
+
+    @Test
+    public void createGroupWithTooLongAttributeValueReturnsBadRequest() {
+        RealmResource realm = managedRealm.admin();
+        String tooLongValue = "a".repeat(MAX_ATTRIBUTE_VALUE_LENGTH + 1);
+        GroupRepresentation group = GroupBuilder.create()
+                .name("group-long-attr-" + UUID.randomUUID())
+                .attribute("key", tooLongValue)
+                .build();
+        try (Response response = realm.groups().add(group)) {
+            assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+    }
+
+    @Test
+    public void createGroupWithTooLongAttributeNameReturnsBadRequest() {
+        RealmResource realm = managedRealm.admin();
+        String tooLongName = "a".repeat(MAX_ATTRIBUTE_NAME_LENGTH + 1);
+        GroupRepresentation group = GroupBuilder.create()
+                .name("group-long-attr-name-" + UUID.randomUUID())
+                .attribute(tooLongName, "val")
+                .build();
+        try (Response response = realm.groups().add(group)) {
+            assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+    }
+
+    @Test
+    public void updateGroupWithTooLongAttributeValueReturnsBadRequest() {
+        RealmResource realm = managedRealm.admin();
+        final String groupName = "group-" + UUID.randomUUID();
+        GroupRepresentation group = GroupBuilder.create().name(groupName).build();
+        createGroup(managedRealm, group);
+        group = realm.getGroupByPath("/" + groupName);
+
+        String tooLongValue = "a".repeat(MAX_ATTRIBUTE_VALUE_LENGTH + 1);
+        group.setAttributes(Map.of("key", List.of(tooLongValue)));
+        GroupRepresentation finalGroup = group;
+        assertThrows(BadRequestException.class, () -> realm.groups().group(finalGroup.getId()).update(finalGroup));
+    }
+
+    @Test
+    public void createGroupWithMaxLengthAttributeValueSucceeds() {
+        RealmResource realm = managedRealm.admin();
+        String maxValue = "a".repeat(MAX_ATTRIBUTE_VALUE_LENGTH);
+        final String groupName = "group-" + UUID.randomUUID();
+        GroupRepresentation group = GroupBuilder.create()
+                .name(groupName)
+                .attribute("key", maxValue)
+                .build();
+        createGroup(managedRealm, group);
+        group = realm.getGroupByPath("/" + groupName);
+        assertEquals(maxValue, group.getAttributes().get("key").get(0));
+    }
+
+
+    @Test
+    public void createGroupWithTooManyUnicodeUnitsReturnsBadRequest() {
+        // 254 ASCII chars + 1 emoji (2 UTF-16 units) = 256 UTF-16 units, exceeds NVARCHAR(255)
+        RealmResource realm = managedRealm.admin();
+        String tooLongUnicodeValue = "a".repeat(MAX_ATTRIBUTE_VALUE_LENGTH - 1) + "😀";
+        GroupRepresentation group = GroupBuilder.create()
+                .name("group-unicode-overflow-" + UUID.randomUUID())
+                .attribute("key", tooLongUnicodeValue)
+                .build();
+        try (Response response = realm.groups().add(group)) {
+            assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+    }
+
+    @Test
+    public void createGroupWithNullAttributeValueReturnsBadRequest() {
+        RealmResource realm = managedRealm.admin();
+        GroupRepresentation group = GroupBuilder.create()
+                .name("group-null-attr-" + UUID.randomUUID())
+                .build();
+        group.setAttributes(Collections.singletonMap("key", Collections.singletonList(null)));
+        try (Response response = realm.groups().add(group)) {
+            assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+    }
+
+    @Test
+    public void updateGroupWithNullAttributeValueReturnsBadRequest() {
+        RealmResource realm = managedRealm.admin();
+        final String groupName = "group-" + UUID.randomUUID();
+        GroupRepresentation group = GroupBuilder.create().name(groupName).build();
+        createGroup(managedRealm, group);
+        group = realm.getGroupByPath("/" + groupName);
+
+        group.setAttributes(Collections.singletonMap("key", Collections.singletonList(null)));
+        GroupRepresentation finalGroup = group;
         assertThrows(BadRequestException.class, () -> realm.groups().group(finalGroup.getId()).update(finalGroup));
     }
 
@@ -1099,6 +1342,66 @@ public class GroupTest extends AbstractGroupTest {
         assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), ex.getResponse().getStatus());
         ErrorRepresentation error = ex.getResponse().readEntity(ErrorRepresentation.class);
         assertEquals("Group representation is missing", error.getErrorMessage());
+    }
+
+    @Test
+    public void testAddChildToDescendantRejected() {
+        RealmResource realm = managedRealm.admin();
+
+        // Create the hierarchy parent -> child -> grandchild
+        GroupRepresentation parent = new GroupRepresentation();
+        parent.setName("move-descendant-parent");
+        try (Response response = realm.groups().add(parent)) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+            parent.setId(ApiUtil.getCreatedId(response));
+        }
+        managedRealm.cleanup().add(r -> r.groups().group(parent.getId()).remove());
+
+        GroupRepresentation child = new GroupRepresentation();
+        child.setName("move-descendant-child");
+        try (Response response = realm.groups().group(parent.getId()).subGroup(child)) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+            child.setId(ApiUtil.getCreatedId(response));
+        }
+
+        GroupRepresentation grandChild = new GroupRepresentation();
+        grandChild.setName("move-descendant-grandchild");
+        try (Response response = realm.groups().group(child.getId()).subGroup(grandChild)) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+            grandChild.setId(ApiUtil.getCreatedId(response));
+        }
+
+        // Moving a group under itself is rejected with a client error
+        GroupRepresentation selfMove = new GroupRepresentation();
+        selfMove.setId(parent.getId());
+        selfMove.setName(parent.getName());
+        try (Response response = realm.groups().group(parent.getId()).subGroup(selfMove)) {
+            assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+
+        // Moving a group under its direct child is rejected with a client error
+        try (Response response = realm.groups().group(child.getId()).subGroup(parent)) {
+            assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+            ErrorRepresentation error = response.readEntity(ErrorRepresentation.class);
+            assertEquals("Cannot move group 'move-descendant-parent' under itself or its descendants", error.getErrorMessage());
+        }
+
+        // Moving a group under a deeper descendant is rejected too
+        try (Response response = realm.groups().group(grandChild.getId()).subGroup(parent)) {
+            assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+
+        // The hierarchy is unchanged after the rejected moves
+        List<GroupRepresentation> parentSubGroups = realm.groups().group(parent.getId()).getSubGroups(null, null, null, null);
+        assertEquals(1, parentSubGroups.size());
+        assertEquals("move-descendant-child", parentSubGroups.get(0).getName());
+
+        // Moving a group under an ancestor (here the grandchild back under its grandparent) is still allowed
+        try (Response response = realm.groups().group(parent.getId()).subGroup(grandChild)) {
+            assertEquals(Response.Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+        List<GroupRepresentation> movedSubGroups = realm.groups().group(parent.getId()).getSubGroups(null, null, null, null);
+        assertEquals(2, movedSubGroups.size());
     }
 
     @Test

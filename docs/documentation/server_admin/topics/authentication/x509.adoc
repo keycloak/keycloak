@@ -1,5 +1,5 @@
 
-[[_x509]]
+[[x509]]
 === X.509 client certificate user authentication
 
 {project_name} supports logging in with an X.509 client certificate if you have configured the server to use mutual SSL authentication.
@@ -11,10 +11,12 @@ A typical workflow:
 * The container ({appserver_name}) validates the certificate PKIX path and the certificate expiration date.
 * The x.509 client certificate authenticator validates the client certificate by using the following methods:
 +
-** Checks the certificate revocation status by using CRL or CRL Distribution Points.
-** Checks the Certificate revocation status by using OCSP (Online Certificate Status Protocol).
+** Revalidates the PKIX path using the internal {project_name} trust store (or mTLS store).
+** Validates the Certificate Authority (CA) Subject DN of the presented certificate (trust-anchor) is one of the configured names (avoiding interferences between CAs in the trust store).
 ** Validates whether the key in the certificate matches the expected key.
 ** Validates whether the extended key in the certificate matches the expected extended key.
+** Checks the certificate revocation status by using CRL or CRL Distribution Points.
+** Checks the Certificate revocation status by using OCSP (Online Certificate Status Protocol).
 +
 * If any of the these checks fail, the x.509 authentication fails. Otherwise, the authenticator extracts the certificate identity and maps it to an existing user.
 
@@ -134,13 +136,13 @@ Defines the method to match the certificate identity with an existing user. _Use
 A custom attribute whose value matches against the certificate identity. Use multiple custom attributes when attribute mapping is related to multiple values, For example,  'Certificate Serial Number and IssuerDN'.
 
 *CRL Checking Enabled*::
-Check the revocation status of the certificate by using the Certificate Revocation List. The location of the list is defined in the *CRL file path* attribute.
+Check the revocation status of the certificate by using the Certificate Revocation List. The location of the list is defined in the *CRL Path* attribute.
 
 *Enable CRL Distribution Point to check certificate revocation status*::
 Use CDP to check the certificate revocation status. Most PKI authorities include CDP in their certificates.
 
-*CRL file path*::
-The path to a file containing a CRL list. The value must be a path to a valid file if the *CRL Checking Enabled* option is enabled.
+*CRL Path*::
+This option specifies the location of the CRL as an HTTP or LDAP URL or as the path to a CRL file. File paths are relative to the `conf` directory of the {project_name} installation, and {project_name} rejects any path that resolves outside that directory. You can add multiple locations, and the certificate is checked against each of them.
 
 *CRL abort if non updated*::
 A CRL conforming to link:https://datatracker.ietf.org/doc/html/rfc5280#section-5.1.2.5[RFC 5280] contains a next update field that indicates the date by which the next CRL will be issued. When that time is passed, the CRL is considered outdated and it should be refreshed. If this option is `true`, the authentication will fail if the CRL is outdated (recommended). If the option is set to `false`, the outdated CRL is still used to validate the user certificates.
@@ -151,7 +153,7 @@ Checks the certificate revocation status by using Online Certificate Status Prot
 *OCSP Fail-Open Behavior*::
 By default the OCSP check must return a positive response in order to continue with a successful authentication. Sometimes however this check can be inconclusive: for example, the OCSP server could be unreachable, overloaded, or the client certificate may not contain an OCSP responder URI. When this setting is turned ON, authentication will be denied only if an explicit negative response is received by the OCSP responder and the certificate is definitely revoked. If a valid OCSP response is not available the authentication attempt will be accepted.
 
-NOTE: OCSP retry behavior is configured server-wide through the HTTP client provider. See <@links.server id="outgoinghttp"/> for details on configuring retry settings for all outgoing HTTP requests, including OCSP validation.
+NOTE: OCSP retry behavior is configured server-wide through the HTTP client provider. See link:{server_guide_base_link}/outgoinghttp[Configuring outgoing HTTP requests] for details on configuring retry settings for all outgoing HTTP requests, including OCSP validation.
 
 *OCSP Responder URI*::
 Override the value of the OCSP responder URI in the certificate.
@@ -161,7 +163,7 @@ Verifies the certificate's KeyUsage extension bits are set. For example, "digita
 Leave this parameter empty to disable the Key Usage validation. See link:https://datatracker.ietf.org/doc/html/rfc5280#section-4.2.1.3[RFC 5280, Section-4.2.1.3] for more information. {project_name} raises an error when a key usage mismatch occurs.
 
 *Validate Extended Key Usage*::
-Verifies one or more purposes defined in the Extended Key Usage extension. See link:https://datatracker.ietf.org/doc/html/rfc5280#section-4.2.1.12[RFC 5280, Section-4.2.1.12] for more information. Leave this parameter empty to disable the Extended Key Usage validation. {project_name} raises an error when flagged as critical by the issuing CA and a key usage extension mismatch occurs.
+Verifies one or more purposes defined in the Extended Key Usage extension. See link:https://datatracker.ietf.org/doc/html/rfc5280#section-4.2.1.12[RFC 5280, Section-4.2.1.12] for more information. Leave this parameter empty to disable the Extended Key Usage validation. {project_name} raises an error when a key usage extension mismatch occurs.
 
 *Validate Certificate Policy*::
 Verifies one or more policy OIDs as defined in the Certificate Policy extension. See link:https://datatracker.ietf.org/doc/html/rfc5280#section-4.2.1.4[RFC 5280, Section-4.2.1.4]. Leave the parameter empty to disable the Certificate Policy validation. Multiple policies should be separated using a comma.

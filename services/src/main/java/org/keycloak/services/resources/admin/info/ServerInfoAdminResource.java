@@ -48,6 +48,7 @@ import org.keycloak.common.crypto.CryptoProvider;
 import org.keycloak.common.util.KeystoreUtil;
 import org.keycloak.component.ComponentFactory;
 import org.keycloak.crypto.ClientSignatureVerifierProvider;
+import org.keycloak.crypto.WebAuthnSignatureAlgorithms;
 import org.keycloak.events.EventType;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
@@ -294,19 +295,24 @@ public class ServerInfoAdminResource {
         LinkedList<String> filteredNames = new LinkedList<>(themeNames);
         boolean filterAdminV2 = (type == Theme.Type.ADMIN) &&
                 !Profile.isFeatureEnabled(Profile.Feature.ADMIN_V2);
-        boolean filterLoginV2 = (type == Theme.Type.LOGIN) &&
-                !Profile.isFeatureEnabled(Profile.Feature.LOGIN_V2);
 
-        if (filterAdminV2 || filterLoginV2) {
+        if (filterAdminV2) {
             filteredNames.remove("keycloak.v2");
             filteredNames.remove("rh-sso.v2");
         }
 
-        boolean filterAccountV3 = (type == Theme.Type.ACCOUNT) &&
-            !Profile.isFeatureEnabled(Profile.Feature.ACCOUNT_V3);
+        boolean filterLoginV3 = (type == Theme.Type.LOGIN) &&
+                !Profile.isFeatureEnabled(Profile.Feature.LOGIN_V3);
 
-        if (filterAccountV3) {
+        if (filterLoginV3) {
             filteredNames.remove("keycloak.v3");
+        }
+
+        boolean filterAccountV4 = (type == Theme.Type.ACCOUNT) &&
+            !Profile.isFeatureEnabled(Profile.Feature.ACCOUNT_V4);
+
+        if (filterAccountV4) {
+            filteredNames.remove("keycloak.v4");
         }
 
         return filteredNames;
@@ -501,6 +507,7 @@ public class ServerInfoAdminResource {
                 .collect(Collectors.toList()));
         info.setClientSignatureSymmetricAlgorithms(clientSignatureSymmetricAlgorithms);
         info.setClientSignatureAsymmetricAlgorithms(clientSignatureAsymmetricAlgorithms);
+        info.setWebAuthnSignatureAlgorithms(new ArrayList<>(WebAuthnSignatureAlgorithms.getSupportedAlgorithms().keySet()));
 
         return info;
     }

@@ -14,13 +14,23 @@ You can configure application clients from a command line with the Client Regist
 
 To allow a particular user to use `Client Registration CLI`, the {project_name} administrator typically uses the Admin Console to configure a new user with proper roles or to configure a new client and client secret to grant access to the Client Registration REST API.
 
+[NOTE]
+====
+The `kcreg` CLI tool uses the OpenID Connect dynamic client registration endpoint (`/realms/<realm>/clients-registrations/openid-connect`).
+The optional `-e` / `--endpoint` flag accepts only `oidc`.
+The OpenID Connect registration endpoint assigns `client_id`; do not set it on create.
+Use `kcreg create -i` to print that identifier, or read `client_id` from the JSON returned by `kcreg create -o`.
+The examples that retrieve, update, and delete a client use the `CLIENT_ID` variable set in <<_using_client_registration_cli>>.
+For Keycloak JSON client representations or SAML metadata, use the Admin REST API or `kcadm` instead.
+====
 
 [[_configuring_a_user_for_client_registration_cli]]
 == Configuring a new regular user for use with Client Registration CLI
 
 .Procedure
 
-. Log in to the Admin Console (for example, http://localhost:8080) as [command]`admin`.
+. Log in to the Admin Console (for example, https://keycloak.example.com:8443) as [command]`admin`.
+Substitute your own {project_name} hostname and port.
 . Select a realm to administer.
 . If you want to use an existing user, select that user to edit; otherwise, create a new user.
 
@@ -107,21 +117,22 @@ For example, on:
 +
 [options="npwrap",subs="attributes+"]
 ----
-$ kcreg.sh config credentials --server http://localhost:8080 --realm demo --user user --client reg-cli
-$ kcreg.sh create -s clientId=my_client -s 'redirectUris=["http://localhost:8980/myapp/*"]'
-$ kcreg.sh get my_client
+$ kcreg.sh config credentials --server https://keycloak.example.com:8443 --realm demo --user user --client reg-cli
+$ CLIENT_ID=$(kcreg.sh create -i -s client_name=my_client)
+$ kcreg.sh get "$CLIENT_ID"
 ----
 * Windows:
 +
 [options="npwrap",subs="attributes+"]
 ----
-c:\> kcreg config credentials --server http://localhost:8080 --realm demo --user user --client reg-cli
-c:\> kcreg create -s clientId=my_client -s "redirectUris=[\"http://localhost:8980/myapp/*\"]"
-c:\> kcreg get my_client
+c:\> kcreg config credentials --server https://keycloak.example.com:8443 --realm demo --user user --client reg-cli
+c:\> for /f %i in ('kcreg create -i -s client_name=my_client') do set CLIENT_ID=%i
+c:\> kcreg get %CLIENT_ID%
 ----
 +
 [NOTE]
 ====
+Replace `keycloak.example.com:8443` with your own {project_name} hostname and port.
 In a production environment, {project_name} has to be accessed with [filename]`https:` to avoid exposing tokens to network sniffers.
 ====
 . If a server's certificate is not issued by one of the trusted certificate authorities (CAs) that are included in Java's default certificate truststore, prepare a [filename]`truststore.jks` file and instruct the Client Registration CLI to use it.
@@ -200,28 +211,28 @@ For example, on:
 [options="nowrap"]
 ----
 $ kcreg.sh config initial-token $TOKEN
-$ kcreg.sh create -s clientId=myclient
+$ kcreg.sh create -s client_name=myclient
 ----
 
 or
 
 [options="nowrap"]
 ----
-$ kcreg.sh create -s clientId=myclient -t $TOKEN
+$ kcreg.sh create -s client_name=myclient -t $TOKEN
 ----
 
 * Windows:
 [options="nowrap"]
 ----
 c:\> kcreg config initial-token %TOKEN%
-c:\> kcreg create -s clientId=myclient
+c:\> kcreg create -s client_name=myclient
 ----
 
 or
 
 [options="nowrap"]
 ----
-c:\> kcreg create -s clientId=myclient -t %TOKEN%
+c:\> kcreg create -s client_name=myclient -t %TOKEN%
 ----
 
 When using an Initial Access Token, the server response includes a newly issued Registration Access Token. Any subsequent operation for that client needs to be performed by authenticating with that token, which is only valid for that client.
@@ -238,22 +249,24 @@ Run the [command]`kcreg config initial-token --help` and [command]`kcreg config 
 
 The first task after authenticating with credentials or configuring an Initial Access Token is usually to create a new client. Often you might want to use a prepared JSON file as a template and set or override some of the attributes.
 
-The following example shows how to read a JSON file, override any client id it may contain, set any other attributes, and print the configuration to a standard output after successful creation.
+The following example shows how to read a JSON file, set attributes such as `client_name` and `client_uri`, and print the configuration to a standard output after successful creation.
+The OpenID Connect registration endpoint assigns `client_id`, so remove any `client_id` field from the template before creating the client.
+If the application uses browser sign-in, configure its exact HTTPS callback in `redirect_uris`, for example `https://app.example.com/myclient/callback`.
 
 * Linux:
 [options="nowrap"]
 ----
-$ kcreg.sh create -f client-template.json -s clientId=myclient -s baseUrl=/myclient -s 'redirectUris=["/myclient/*"]' -o
+$ kcreg.sh create -f client-template.json -s client_name=myclient -s client_uri=https://app.example.com/myclient -o
 ----
 * Windows:
 [options="nowrap"]
 ----
-C:\> kcreg create -f client-template.json -s clientId=myclient -s baseUrl=/myclient -s "redirectUris=[\"/myclient/*\"]" -o
+C:\> kcreg create -f client-template.json -s client_name=myclient -s client_uri=https://app.example.com/myclient -o
 ----
 
 Run the [command]`kcreg create --help` for more information about the [command]`kcreg create` command.
 
-You can use [command]`kcreg attrs` to list available attributes. Keep in mind that many configuration attributes are not checked for validity or consistency. It is up to you to specify proper values. Remember that you should not have any id fields in your
+You can use [command]`kcreg attrs` to list available attributes. Keep in mind that many configuration attributes are not checked for validity or consistency. It is up to you to specify proper values. Remember that you should not have any `client_id` or other id fields in your
 template and should not specify them as arguments to the [command]`kcreg create` command.
 
 
@@ -266,27 +279,12 @@ For example, on:
 * Linux:
 [options="nowrap"]
 ----
-$ kcreg.sh get myclient
+$ kcreg.sh get "$CLIENT_ID"
 ----
 * Windows:
 [options="nowrap"]
 ----
-C:\> kcreg get myclient
-----
-
-You can also retrieve the client configuration as an adapter configuration file, which you can package with your web application.
-
-For example, on:
-
-* Linux:
-[options="nowrap"]
-----
-$ kcreg.sh get myclient -e install > keycloak.json
-----
-* Windows:
-[options="nowrap"]
-----
-C:\> kcreg get myclient -e install > keycloak.json
+C:\> kcreg get %CLIENT_ID%
 ----
 
 Run the [command]`kcreg get --help` command for more information about the [command]`kcreg get` command.
@@ -303,46 +301,55 @@ For example, on:
  * Linux:
 [options="nowrap"]
 ----
-$ kcreg.sh get myclient > myclient.json
+$ kcreg.sh get "$CLIENT_ID" > myclient.json
 $ vi myclient.json
-$ kcreg.sh update myclient -f myclient.json
+$ kcreg.sh update "$CLIENT_ID" -f myclient.json
 ----
 * Windows:
 [options="nowrap"]
 ----
-C:\> kcreg get myclient > myclient.json
+C:\> kcreg get %CLIENT_ID% > myclient.json
 C:\> notepad myclient.json
-C:\> kcreg update myclient -f myclient.json
+C:\> kcreg update %CLIENT_ID% -f myclient.json
 ----
 
-The second method fetches the current client, sets or deletes fields on it, and posts it back in one step.
+The second method fetches the current client, sets fields on it, and posts it back in one step.
 
 For example, on:
 
 * Linux:
 [options="nowrap"]
 ----
-$ kcreg.sh update myclient -s enabled=false -d redirectUris
+$ kcreg.sh update "$CLIENT_ID" -s client_name=my-renamed-client
 ----
 * Windows:
 [options="nowrap"]
 ----
-C:\> kcreg update myclient -s enabled=false -d redirectUris
+C:\> kcreg update %CLIENT_ID% -s client_name=my-renamed-client
 ----
 
 You can also use a file that contains only changes to be applied so you do not have to specify too many values as arguments. In this case, specify [command]`--merge` to tell the Client Registration CLI that rather than treating the JSON file as a full, new configuration, it should treat it as a set of attributes to be applied over the existing configuration.
 
-For example, on: 
+For example, if [filename]`mychanges.json` contains the following:
+
+[source,json]
+----
+{
+  "client_uri": "https://app.example.com/myclient-updated"
+}
+----
+
+Use the following command to apply the `client_uri` from the file and set `client_name` on the command line.
 
 * Linux:
 [options="nowrap"]
 ----
-$ kcreg.sh update myclient --merge -d redirectUris -f mychanges.json
+$ kcreg.sh update "$CLIENT_ID" --merge -f mychanges.json -s client_name=my-merged-client
 ----
 * Windows:
 [options="nowrap"]
 ----
-C:\> kcreg update myclient --merge -d redirectUris -f mychanges.json
+C:\> kcreg update %CLIENT_ID% --merge -f mychanges.json -s client_name=my-merged-client
 ----
 
 Run the [command]`kcreg update --help` command for more information about the [command]`kcreg update` command.
@@ -355,12 +362,12 @@ Use the following example to delete a client.
 * Linux:
 [options="nowrap"]
 ----
-$ kcreg.sh delete myclient
+$ kcreg.sh delete "$CLIENT_ID"
 ----
 *  Windows:
 [options="nowrap"]
 ----
-C:\> kcreg delete myclient
+C:\> kcreg delete %CLIENT_ID%
 ----
 
 Run the [command]`kcreg delete --help` command for more information about the [command]`kcreg delete` command.

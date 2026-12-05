@@ -5,11 +5,8 @@
 
 <@tmpl.guide
 title="Admin API v2: Reference"
-summary="REST API for managing Keycloak resources. Experimental feature.">
-
-<#include "/templates/experimental-feature.adoc">
-
-To provide feedback, use the https://github.com/keycloak/keycloak/discussions/50186[Client Admin API v2] GitHub Discussion.
+summary="REST API for managing Keycloak resources. Preview feature."
+preview="true">
 
 == Prerequisites
 
@@ -58,6 +55,15 @@ await kcAdminClient.auth({ username: "admin", password: "admin", grantType: "pas
 The Admin API v2 uses the same CLI tool described in the {adminguide_link}#admin-cli[{adminguide_name}] with the `--v2` flag:
 
 <@kc.admin parameters="--v2 config credentials --server http://localhost:8080 --realm master --user admin"/>
+
+== Admin Events
+
+When managing clients with the Admin API v2, administrative events are emitted at the client resource level (`resourceType=CLIENT`) rather than at the child resource level.
+Client roles configured on a client representation are managed declaratively and do not produce individual `CLIENT_ROLE` admin events.
+
+When a client is created, updated, or deleted through Admin API v2, {project_name} emits a single `CLIENT` admin event with the `apiVersion: v2` detail.
+The event representation contains the serialized client representation, including the full list of client roles in the `roles` field.
+Because the event representation reflects the desired resulting state of the client rather than an incremental diff of individual role changes, event listeners that need to track specific role additions or removals should compare the `roles` list in the event representation with a previously saved snapshot or state of that client.
 
 == Available Resources
 

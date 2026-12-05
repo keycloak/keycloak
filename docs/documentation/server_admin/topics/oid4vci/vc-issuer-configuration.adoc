@@ -1,4 +1,4 @@
-[[_oid4vci]]
+[[oid4vci]]
 == Configuring {project_name} as a Verifiable Credential Issuer
 
 [WARNING]
@@ -26,9 +26,14 @@ OpenID4VCI supports multiple credential formats for encoding and issuing credent
 
 - https://www.ietf.org/archive/id/draft-ietf-oauth-sd-jwt-vc-13.html[SD-JWT VC] – Selective Disclosure JSON Web Token Verifiable Credential
 - https://github.com/decentralized-identity/jwt-vc-presentation-profile[JWT VC] – JSON Web Token Verifiable Credential
+ifeval::[{project_community}==true]
 - https://www.iso.org/standard/69084.html[mDL/mdoc] – Mobile driver's license / mobile document format
+endif::[]
 
-{project_name} currently supports both SD-JWT VC and JWT VC for issuance. mDL/mdoc format has just experimental support in {project_name} and should not be used in production environments. It is planned for a proper support in the future releases.
+{project_name} currently supports both SD-JWT VC and JWT VC for issuance.
+ifeval::[{project_community}==true]
+mDL/mdoc format has just experimental support in {project_name} and should not be used in production environments.
+endif::[]
 
 === The Issuer-Holder-Verifier Model
 
@@ -88,7 +93,11 @@ image::images/oid4vci/authorization-code-flow.drawio.svg[Sequence diagram of the
 
 This flow is best suited for scenarios where the user should be in control and give explicit permission for each credential issued.
 
+ifeval::[{project_community}==true]
+[[_oid4vci_pre_authorized_code_flow]]
 ==== Pre-Authorized Code Flow
+
+WARNING: The Pre-Authorized Code Flow is experimental and not supported. It is disabled by default and requires the experimental `oid4vc-vci-preauth-code` feature in addition to `oid4vc-vci`. Creating offers via the `/protocol/oid4vc/create-credential-offer` endpoint additionally requires the experimental `oid4vc-vci-rest-credential-offer` feature. Do not use these features in production environments.
 
 The Pre-Authorized Code Flow is a non-interactive flow. The issuer creates a pre-approved credential offer, and the wallet can claim the credential without real-time user authentication. This is useful for bulk issuance, offline-capable scenarios, or when the user has already been authenticated through other means.
 
@@ -107,6 +116,7 @@ Pre-authorized credential offers can be created through the {project_name} Admin
 image::images/oid4vci/pre-authorized-code-flow.drawio.svg[Sequence diagram of the Pre-Authorized Code Flow, width=700]
 
 An optional transaction code (`tx_code`) can add a second layer of security. The `tx_code` must be communicated through a separate channel from the pre-authorized code itself.
+endif::[]
 
 === What This Chapter Covers
 
@@ -220,7 +230,7 @@ Elliptic Curve cryptography with the P-256 curve and `ES256` algorithm is recomm
 
 [NOTE]
 ====
-The keystore may contain a self-signed root certificate so that {project_name} can load and validate the complete chain. {project_name} removes a trailing self-signed root certificate from the SD-JWT VC `x5c` header. It does not remove a non-self-signed trust anchor, which must therefore be omitted from the configured chain.
+The keystore may contain a self-signed root certificate so that {project_name} can load and validate the complete chain. {project_name} removes a trailing self-signed root certificate from the SD-JWT VC and signed issuer metadata `x5c` headers. It does not remove a non-self-signed trust anchor, which must therefore be omitted from the configured chain.
 
 For details about the keystore location and provider fields, see <<realm_keys,Configuring realm keys>>.
 ====
@@ -280,6 +290,11 @@ The following table describes the available OID4VCI realm attributes:
 | `oid4vci.batch_credential_issuance.batch_size`
 | `2`
 | Maximum number of credentials that can be issued in a single batch request. Must be 2 or greater. Disabled if not set or invalid.
+
+| Issuer Info
+| `oid4vci.issuer_info`
+| Not set
+| JSON array of `issuer_info` elements published in the Credential Issuer Metadata as defined in ETSI TS 119 472-3, Section 4.2.3. Each element has a `format` and `data` member. Example: `[{"format": "registration_cert", "data": "<JWT>"}]`. Used for EUDI registration certificate support.
 |===
 
 ===== Time Claim Correlation Mitigation
@@ -336,7 +351,7 @@ choose some of the pre-defined OID4VCI credential scopes or some credential scop
 
 Once verifiable credential is created, administrator can send credential offer to the user by email by click **Send credential offer** in the table of available verifiable credentials.
 This link is available in case user has email. It is also needed that SMTP is properly configured for the realm as described in the <<_email,dedicated section>>. The email will also
-inform user that he has some verifiable credential available. User can also visit <<_account-service,Account console>> and request issuance of some available verifiable credential by himself.
+inform user that he has some verifiable credential available. User can also visit <<account-service,Account console>> and request issuance of some available verifiable credential by himself.
 
 [NOTE]
 ====
@@ -401,7 +416,10 @@ After selecting the OID4VCI protocol, the following configuration fields become 
 
 | Supported Format
 | SD-JWT VC (`dc+sd-jwt`)
-| The credential format. Supported options: *SD-JWT VC* (`dc+sd-jwt`) and *JWT VC* (`jwt_vc_json`). There is also experimental support for the mdoc format, which is available just if the {project_name} server is started with the feature `oid4vc-mdoc` (Not recommended to use in the production environments).
+| The credential format. Supported options: *SD-JWT VC* (`dc+sd-jwt`) and *JWT VC* (`jwt_vc_json`).
+ifeval::[{project_community}==true]
+There is also experimental support for the mdoc format, which is available just if the {project_name} server is started with the feature `oid4vc-mdoc` (Not recommended to use in the production environments).
+endif::[]
 
 | Token JWS Type
 | (auto)
@@ -425,7 +443,10 @@ After selecting the OID4VCI protocol, the following configuration fields become 
 
 | Cryptographic Binding Methods
 | (when binding enabled)
-| Comma-separated cryptographic binding methods. The default is `jwk` for SD-JWT VC and JWT VC, while mdoc uses `cose_key`.
+| Comma-separated cryptographic binding methods. The default is `jwk` for SD-JWT VC and JWT VC.
+ifeval::[{project_community}==true]
+The mdoc format uses `cose_key`.
+endif::[]
 
 | Binding Supported Proof Types
 | (when binding enabled)
@@ -607,7 +628,7 @@ Alternatively, you can create and configure the client programmatically. Ensure 
     "oid4vci.enabled": "true",
     "client.secret.creation.time": "1719785014",
     "client.introspection.response.allow.jwt.claim.enabled": "false",
-    "login_theme": "keycloak",
+    "login_theme": "keycloak.v2",
     "post.logout.redirect.uris": "http://localhost:8080"
   }
 }

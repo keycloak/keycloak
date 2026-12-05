@@ -11,12 +11,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
@@ -101,9 +101,12 @@ public class DistributionKeycloakServer implements KeycloakServer {
                 waitForStart(outputHandler);
                 ReadinessProbe.waitUntilReady(this, startTimeout);
             } catch (Exception e) {
+                // Must run before the process is killed, as it inspects the still running server
+                log.error(StartupDiagnostics.collect(keycloakProcess, outputHandler.output(), getErrorOutput()));
                 ProcessUtils.killRunningProcess(keycloakProcess);
                 throw e;
             } finally {
+                outputHandler.stopRecording();
                 stderrDrainer.interrupt();
             }
 
@@ -156,6 +159,9 @@ public class DistributionKeycloakServer implements KeycloakServer {
 
         ProcessBuilder pb = new ProcessBuilder(cmd);
         pb.directory(new File(keycloakHomeDir, "bin"));
+        // The output handler requires ECS JSON records, so don't allow overriding these from the environment
+        pb.environment().put("KC_LOG_CONSOLE_OUTPUT", "json");
+        pb.environment().put("KC_LOG_CONSOLE_JSON_FORMAT", "ecs");
 
         if (debug) {
             pb.environment().put("DEBUG", "true");
@@ -358,13 +364,17 @@ public class DistributionKeycloakServer implements KeycloakServer {
 
     private class OutputHandler implements Runnable {
 
-        private static final Pattern LOG_PATTERN = Pattern.compile("([^ ]*) ([^ ]*) ([A-Z]*)([ ]*)(.*)");
-        private static final Logger LOGGER = Logger.getLogger("managed.keycloak");
+        private static final String LOGGER_NAME = "managed.keycloak";
+        private static final Logger LOGGER = Logger.getLogger(LOGGER_NAME);
 
         private boolean startedInPrinted = false;
         private final Process process;
 
         private CountDownLatch startupLatch = new CountDownLatch(1);
+
+        // Raw lines regardless of the configured log level, to be reported if the startup fails
+        private final List<String> output = new ArrayList<>();
+        private boolean recording = true;
 
         private OutputHandler(Process process) {
             this.process = process;
@@ -375,25 +385,9 @@ public class DistributionKeycloakServer implements KeycloakServer {
             InputStream is = process.getInputStream();
             BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
             try {
-                for (String line = br.readLine(); process.isAlive() && line != null; line = br.readLine()) {
-                    if (!startedInPrinted && line.matches(".*Keycloak.* started in.*")) {
-                        startupLatch.countDown();
-                    }
-
-                    Matcher matcher = LOG_PATTERN.matcher(line);
-                    if (matcher.matches()) {
-                        String levelString = matcher.group(3);
-                        String message = matcher.group(5);
-                        if (levelString != null && message != null) {
-                            for (Logger.Level l : Logger.Level.values()) {
-                                if (l.name().equals(levelString)) {
-                                    LOGGER.log(l, message);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    LOGGER.info(line);
+                for (String line = br.readLine(); line != null; line = br.readLine()) {
+                    remember(line);
+                    logLine(line);
                 }
             } catch (IOException e) {
                 // Ignored
@@ -402,6 +396,48 @@ public class DistributionKeycloakServer implements KeycloakServer {
                     startupLatch.countDown();
                 }
             }
+        }
+
+        private void remember(String line) {
+            synchronized (output) {
+                if (recording) {
+                    output.add(line);
+                }
+            }
+        }
+
+        // Only the startup output is of interest, don't keep growing for the lifetime of the server
+        void stopRecording() {
+            synchronized (output) {
+                recording = false;
+                output.clear();
+            }
+        }
+
+        List<String> output() {
+            synchronized (output) {
+                return List.copyOf(output);
+            }
+        }
+
+        private void detectStartup(String text) {
+            if (!startedInPrinted && text.matches(".*Keycloak.* started in.*")) {
+                startupLatch.countDown();
+            }
+        }
+
+        private void logLine(String line) {
+            Optional<EcsLogRecord> record = line.startsWith("{") ? EcsLogRecord.parse(line) : Optional.empty();
+            if (record.isEmpty()) {
+                // Output that is not an ECS log record is forwarded unchanged
+                detectStartup(line);
+                LOGGER.info(line);
+                return;
+            }
+
+            detectStartup(record.get().message());
+            // Nested under the managed logger to keep its configured level, while preserving the original logger name
+            Logger.getLogger(LOGGER_NAME + "." + record.get().loggerName()).log(record.get().level(), record.get().fullMessage());
         }
 
         public boolean waitForStarted() {

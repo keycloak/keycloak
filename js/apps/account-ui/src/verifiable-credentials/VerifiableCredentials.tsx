@@ -1,31 +1,31 @@
-import { useEnvironment } from "@keycloak/keycloak-ui-shared";
 import {
-  DataList,
-  DataListCell,
-  DataListItem,
-  DataListItemCells,
-  DataListItemRow,
-  Stack,
-  StackItem,
-  Title,
-} from "@patternfly/react-core";
+  ErrorBoundaryProvider,
+  KeycloakDataTable,
+  ListEmptyState,
+  useEnvironment,
+} from "@keycloak/keycloak-ui-shared";
+import { Stack, StackItem, Title } from "@patternfly/react-core";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getVerifiableCredentials } from "../api/methods";
 import { UserVerifiableCredentialRepresentation } from "../api/representations";
-import { EmptyRow } from "../components/datalist/EmptyRow";
 import { Page } from "../components/page/Page";
-import { CredentialRow } from "./CredentialRow";
+import { formatDate, FORMAT_DATE_ONLY } from "../utils/formatDate";
+import { CredentialActions } from "./CredentialActions";
 
 export const VerifiableCredentials = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const formatCredentialDate = (date?: number) =>
+    date
+      ? formatDate(new Date(date), i18n.resolvedLanguage, FORMAT_DATE_ONLY)
+      : "—";
   const context = useEnvironment();
   const [credentials, setCredentials] = useState<
     UserVerifiableCredentialRepresentation[]
   >([]);
 
   const [key, setKey] = useState(1);
-  const refresh = () => setKey(key + 1);
+  const refresh = () => setKey((key) => key + 1);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -54,50 +54,48 @@ export const VerifiableCredentials = () => {
     >
       <Stack hasGutter>
         <StackItem>
-          <Title headingLevel="h2" className="pf-v5-u-mb-lg" size="xl">
+          <Title headingLevel="h2" className="pf-v6-u-mb-lg" size="xl">
             {t("myVerifiableCredentials")}
           </Title>
-          <DataList
-            id="verifiable-credentials"
-            aria-label={t("verifiableCredentials")}
-            isCompact
-          >
-            <DataListItem
-              id="verifiable-credentials-header"
-              aria-labelledby="Column headers"
-            >
-              <DataListItemRow>
-                <DataListItemCells
-                  dataListCells={[
-                    <DataListCell key="credential-name-header" width={2}>
-                      <strong>{t("credentialScopeName")}</strong>
-                    </DataListCell>,
-                    <DataListCell key="credential-created-header" width={2}>
-                      <strong>{t("credentialCreatedDate")}</strong>
-                    </DataListCell>,
-                    <DataListCell key="credential-updated-header" width={2}>
-                      <strong>{t("credentialUpdatedDate")}</strong>
-                    </DataListCell>,
-                    <DataListCell
-                      key="column-placeholder-header"
-                      width={2}
-                    ></DataListCell>,
-                  ]}
+          <ErrorBoundaryProvider>
+            <KeycloakDataTable
+              id="verifiable-credentials"
+              ariaLabelKey="verifiableCredentials"
+              compactToolbar
+              loader={credentials}
+              columns={[
+                { name: "credentialScopeName" },
+                {
+                  name: "createdDate",
+                  displayKey: "credentialCreatedDate",
+                  cellRenderer: ({ createdDate }) =>
+                    formatCredentialDate(createdDate),
+                },
+                {
+                  name: "updatedDate",
+                  displayKey: "credentialUpdatedDate",
+                  cellRenderer: ({ updatedDate }) =>
+                    formatCredentialDate(updatedDate),
+                },
+                {
+                  name: "action",
+                  cellRenderer: (credential) => (
+                    <CredentialActions
+                      key={credential.credentialScopeName}
+                      credential={credential}
+                      refresh={refresh}
+                    />
+                  ),
+                },
+              ]}
+              emptyState={
+                <ListEmptyState
+                  message={t("noVerifiableCredentials")}
+                  instructions={null}
                 />
-              </DataListItemRow>
-            </DataListItem>
-            {credentials.length > 0 ? (
-              credentials.map((credential) => (
-                <CredentialRow
-                  key={credential.credentialScopeName}
-                  credential={credential}
-                  refresh={refresh}
-                />
-              ))
-            ) : (
-              <EmptyRow message={t("noVerifiableCredentials")} />
-            )}
-          </DataList>
+              }
+            />
+          </ErrorBoundaryProvider>
         </StackItem>
       </Stack>
     </Page>

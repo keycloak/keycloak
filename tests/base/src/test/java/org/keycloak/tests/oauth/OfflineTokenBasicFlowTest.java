@@ -67,9 +67,12 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.keycloak.tests.utils.Assert.assertExpiration;
+import static org.keycloak.tests.utils.admin.AdminApiUtil.addAdminApiClientScope;
 import static org.keycloak.tests.utils.admin.AdminApiUtil.findRealmRoleByName;
 import static org.keycloak.tests.utils.admin.AdminApiUtil.findUserByUsername;
 import static org.keycloak.tests.utils.admin.AdminApiUtil.findUserByUsernameId;
+import static org.keycloak.tests.utils.admin.AdminApiUtil.removeAdminApiClientScope;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -112,9 +115,6 @@ public class OfflineTokenBasicFlowTest {
 
     @BeforeEach
     public void clientConfiguration() {
-
-        timeOffSet.set(0);
-
         // Reset OAuth client config to defaults
         oauth.realm("test");
         oauth.client("test-app");  // Reset to default client
@@ -146,34 +146,25 @@ public class OfflineTokenBasicFlowTest {
                 .filter((ClientScopeRepresentation clientScope) -> OAuth2Constants.OFFLINE_ACCESS.equals(clientScope.getName()))
                 .findFirst().orElseThrow();
 
+        realm.updateClientWithCleanup("offline-client", c -> c.fullScopeEnabled(false));
+
         ClientResource clientResource = realm.admin().clients()
                 .get(realm.admin().clients().findByClientId("offline-client").get(0).getId());
-
-        ClientRepresentation client = clientResource.toRepresentation();
-        client.setFullScopeAllowed(false);
-        clientResource.update(client);
         clientResource.removeOptionalClientScope(offlineScope.getId());
+        realm.cleanup().add(r -> r.clients().get(clientResource.toRepresentation().getId()).addOptionalClientScope(offlineScope.getId()));
 
-        try {
-            // Test that offline access is denied
-            oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
-            oauth.client("offline-client", "secret1");
-            oauth.redirectUri(OFFLINE_CLIENT_APP_URI);
-            oauth.openLoginForm();
+        // Test that offline access is denied
+        oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
+        oauth.client("offline-client", "secret1");
+        oauth.redirectUri(OFFLINE_CLIENT_APP_URI);
+        oauth.openLoginForm();
 
-            EventRepresentation errorEvent = events.poll();
-            EventAssertion.assertError(errorEvent)
-                    .type(EventType.LOGIN_ERROR)
-                    .clientId("offline-client")
-                    .error(Errors.INVALID_REQUEST)
-                    .details(Details.REASON, "Invalid scopes: openid offline_access");
-
-        } finally {
-            // Revert changes
-            client.setFullScopeAllowed(true);
-            clientResource.update(client);
-            clientResource.addOptionalClientScope(offlineScope.getId());
-        }
+        EventRepresentation errorEvent = events.poll();
+        EventAssertion.assertError(errorEvent)
+                .type(EventType.LOGIN_ERROR)
+                .clientId("offline-client")
+                .error(Errors.INVALID_REQUEST)
+                .details(Details.REASON, "Invalid scopes: openid offline_access");
     }
 
     @Test
@@ -251,7 +242,7 @@ public class OfflineTokenBasicFlowTest {
                 .details(Details.REFRESH_TOKEN_TYPE, TokenUtil.TOKEN_TYPE_OFFLINE);
 
         assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineToken.getType());
-        Assertions.assertNull(offlineToken.getExp());
+        assertExpiration(tokenResponse.getRefreshExpiresIn(), Constants.DEFAULT_OFFLINE_SESSION_IDLE_TIMEOUT);
 
         AccessTokenContext ctx = runOnServer.fetch(session -> {
             return session.getProvider(TokenContextEncoderProvider.class)
@@ -276,14 +267,10 @@ public class OfflineTokenBasicFlowTest {
         Assertions.assertEquals(400, response.getStatusCode());
         assertEquals("invalid_grant", response.getError());
 
-        EventRepresentation refreshErrorEvent = events.poll();
-        EventAssertion.assertError(refreshErrorEvent)
+        EventAssertion.assertError(events.poll())
                 .type(EventType.REFRESH_TOKEN_ERROR)
-                .sessionId(newRefreshToken.getSessionId())
-                //.userId(loginEvent.getUserId())
                 .clientId("offline-client")
-                .error(Errors.INVALID_TOKEN)
-                .details(Details.REFRESH_TOKEN_SUB, loginEvent.getUserId());
+                .error(Errors.INVALID_TOKEN);
         timeOffSet.set(0);
     }
 
@@ -338,7 +325,6 @@ public class OfflineTokenBasicFlowTest {
                 .details(Details.CODE_ID, codeId)
                 .details(Details.REFRESH_TOKEN_TYPE, TokenUtil.TOKEN_TYPE_OFFLINE);
         assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineRefreshToken.getType());
-        Assertions.assertNull(offlineRefreshToken.getExp());
         assertTrue(offlineTokenResponse.getScope().contains(OAuth2Constants.OFFLINE_ACCESS));
 
         // check both sessions are created
@@ -400,7 +386,6 @@ public class OfflineTokenBasicFlowTest {
                 .details(Details.USERNAME, "test-user@localhost");
 
         Assertions.assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineToken.getType());
-        Assertions.assertNull(offlineToken.getExp());
 
         // check only the offline session is created
         checkNumberOfSessions(userId, "offline-client", offlineToken.getSessionId(), 0, 1);
@@ -438,7 +423,6 @@ public class OfflineTokenBasicFlowTest {
                 .details(Details.USERNAME, "test-user@localhost");
 
         Assertions.assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineToken.getType());
-        Assertions.assertNull(offlineToken.getExp());
 
         String offlineTokenString2 = testRefreshWithOfflineToken(token, offlineToken, offlineTokenString, token.getSessionId(), userId);
         RefreshToken offlineToken2 = oauth.parseRefreshToken(offlineTokenString2);
@@ -475,60 +459,23 @@ public class OfflineTokenBasicFlowTest {
     }
 
     @Test
-    public void offlineTokenServiceAccountFlow() {
+    public void offlineTokenServiceAccountFlowNoRefreshToken() {
         setupCustomerUserRoles();
 
         oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
         oauth.client("offline-client", "secret1");
         AccessTokenResponse tokenResponse = oauth.doClientCredentialsGrantAccessTokenRequest();
 
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        Assertions.assertNotNull(tokenResponse.getAccessToken());
+        Assertions.assertNull(tokenResponse.getRefreshToken());
+
         AccessToken token = oauth.verifyToken(tokenResponse.getAccessToken());
-        String offlineTokenString = tokenResponse.getRefreshToken();
-        RefreshToken offlineToken = oauth.parseRefreshToken(offlineTokenString);
-
-        EventRepresentation loginEvent = events.poll();
-        EventAssertion.assertSuccess(loginEvent)
-                .type(EventType.CLIENT_LOGIN)
-                .clientId("offline-client")
-                .userId(serviceAccountUserId)
-                .sessionId(token.getSessionId())
-                .details(Details.TOKEN_ID, token.getId())
-                .details(Details.REFRESH_TOKEN_ID, offlineToken.getId())
-                .details(Details.REFRESH_TOKEN_TYPE, TokenUtil.TOKEN_TYPE_OFFLINE)
-                .details(Details.USERNAME, ServiceAccountConstants.SERVICE_ACCOUNT_USER_PREFIX + "offline-client");
-
-        Assertions.assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineToken.getType());
-        Assertions.assertNull(offlineToken.getExp());
-
-        // check only the offline session is created
-        checkNumberOfSessions(serviceAccountUserId, "offline-client", offlineToken.getSessionId(), 0, 1);
-
-        testRefreshWithOfflineToken(token, offlineToken, offlineTokenString, token.getSessionId(), serviceAccountUserId);
-
-        // Now retrieve another offline token and verify that previous offline token is still valid
-        tokenResponse = oauth.doClientCredentialsGrantAccessTokenRequest();
-
-        AccessToken token2 = oauth.verifyToken(tokenResponse.getAccessToken());
-        String offlineTokenString2 = tokenResponse.getRefreshToken();
-        RefreshToken offlineToken2 = oauth.parseRefreshToken(offlineTokenString2);
-
-        EventRepresentation loginEvent2 = events.poll();
-        EventAssertion.assertSuccess(loginEvent2)
-                .type(EventType.CLIENT_LOGIN)
-                .clientId("offline-client")
-                .userId(serviceAccountUserId)
-                .sessionId(token2.getSessionId())
-                .details(Details.TOKEN_ID, token2.getId())
-                .details(Details.REFRESH_TOKEN_ID, offlineToken2.getId())
-                .details(Details.REFRESH_TOKEN_TYPE, TokenUtil.TOKEN_TYPE_OFFLINE)
-                .details(Details.USERNAME, ServiceAccountConstants.SERVICE_ACCOUNT_USER_PREFIX + "offline-client");
-
-        // check only the offline session is created
-        checkNumberOfSessions(serviceAccountUserId, "offline-client", offlineToken2.getSessionId(), 0, 1);
-
-        // Refresh with both offline tokens is fine
-        testRefreshWithOfflineToken(token, offlineToken, offlineTokenString, token.getSessionId(), serviceAccountUserId);
-        testRefreshWithOfflineToken(token2, offlineToken2, offlineTokenString2, token2.getSessionId(), serviceAccountUserId);
+        Assertions.assertNull(token.getSessionId());
+        String clientUuid = AdminApiUtil.findClientByClientId(realm.admin(), "offline-client").toRepresentation().getId();
+        var serviceAccount = realm.admin().users().get(serviceAccountUserId);
+        Assertions.assertTrue(serviceAccount.getUserSessions().isEmpty());
+        Assertions.assertTrue(serviceAccount.getOfflineSessions(clientUuid).isEmpty());
     }
 
 
@@ -573,6 +520,9 @@ public class OfflineTokenBasicFlowTest {
         UserResource testUser = findUserByUsernameId(appRealm, "test-user@localhost");
         testUser.roles().clientLevel(realmMgmtUuid).add(Collections.singletonList(roleRep));
 
+        ClientResource offlineClient = AdminApiUtil.findClientByClientId(appRealm, "offline-client");
+        addAdminApiClientScope(appRealm, offlineClient, true);
+
         try {
             // Login with offline token now
             oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
@@ -605,6 +555,7 @@ public class OfflineTokenBasicFlowTest {
         } finally {
             // clean up the admin role
             testUser.roles().clientLevel(realmMgmtUuid).remove(Collections.singletonList(roleRep));
+            removeAdminApiClientScope(appRealm, offlineClient, true);
         }
     }
 
@@ -799,24 +750,18 @@ public class OfflineTokenBasicFlowTest {
     }
 
     private void conductOfflineTokenRequest(String expectedRefreshAlg, String expectedAccessAlg, String expectedIdTokenAlg) throws Exception {
-        try {
-            /// Realm Setting is used for ID Token Signature Algorithm
-            setupCustomerUserRoles();
-            changeRealmTokenSignatureProvider(expectedIdTokenAlg);
-            changeClientAccessTokenSignatureProvider(AdminApiUtil.findClientByClientId(adminClient.realm("test"), "offline-client"), expectedAccessAlg);
-            offlineTokenRequest(expectedRefreshAlg, expectedAccessAlg, expectedIdTokenAlg);
-            offlineTokenRequestWithScopeParameter(expectedRefreshAlg, expectedAccessAlg, expectedIdTokenAlg);
-        } finally {
-            changeRealmTokenSignatureProvider(Algorithm.RS256);
-            changeClientAccessTokenSignatureProvider(AdminApiUtil.findClientByClientId(adminClient.realm("test"), "offline-client"), Algorithm.RS256);
-        }
+        setupCustomerUserRoles();
+        realm.updateWithCleanup(r -> r.defaultSignatureAlgorithm(expectedIdTokenAlg));
+        realm.updateClientWithCleanup("offline-client", c -> c.attribute(OIDCConfigAttributes.ACCESS_TOKEN_SIGNED_RESPONSE_ALG, expectedAccessAlg));
+        offlineTokenRequest(expectedRefreshAlg, expectedAccessAlg, expectedIdTokenAlg);
+        offlineTokenRequestWithScopeParameter(expectedRefreshAlg, expectedAccessAlg, expectedIdTokenAlg);
     }
 
 
     private void offlineTokenRequest(String expectedRefreshAlg, String expectedAccessAlg, String expectedIdTokenAlg) throws Exception {
         oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
         oauth.client("offline-client", "secret1");
-        AccessTokenResponse tokenResponse = oauth.doClientCredentialsGrantAccessTokenRequest();
+        AccessTokenResponse tokenResponse = oauth.doPasswordGrantRequest("test-user@localhost", "password");
 
         JWSHeader header;
         String idToken = tokenResponse.getIdToken();
@@ -847,22 +792,22 @@ public class OfflineTokenBasicFlowTest {
 
         EventRepresentation clientLoginEvent = events.poll();
         EventAssertion.assertSuccess(clientLoginEvent)
-                .type(EventType.CLIENT_LOGIN)
+                .type(EventType.LOGIN)
                 .clientId("offline-client")
-                .userId(serviceAccountUserId)
+                .userId(userId)
                 .sessionId(token.getSessionId())
+                .details(Details.GRANT_TYPE, OAuth2Constants.PASSWORD)
                 .details(Details.TOKEN_ID, token.getId())
                 .details(Details.REFRESH_TOKEN_ID, offlineToken.getId())
                 .details(Details.REFRESH_TOKEN_TYPE, TokenUtil.TOKEN_TYPE_OFFLINE)
-                .details(Details.USERNAME, ServiceAccountConstants.SERVICE_ACCOUNT_USER_PREFIX + "offline-client");
+                .details(Details.USERNAME, "test-user@localhost");
 
         Assertions.assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineToken.getType());
-        Assertions.assertNull(offlineToken.getExp());
 
-        testRefreshWithOfflineToken(token, offlineToken, offlineTokenString, token.getSessionId(), serviceAccountUserId);
+        testRefreshWithOfflineToken(token, offlineToken, offlineTokenString, token.getSessionId(), userId);
 
         // Now retrieve another offline token and decode that previous offline token is still valid
-        tokenResponse = oauth.doClientCredentialsGrantAccessTokenRequest();
+        tokenResponse = oauth.doPasswordGrantRequest("test-user@localhost", "password");
 
         AccessToken token2 = oauth.verifyToken(tokenResponse.getAccessToken());
         String offlineTokenString2 = tokenResponse.getRefreshToken();
@@ -870,18 +815,19 @@ public class OfflineTokenBasicFlowTest {
 
         EventRepresentation clientLoginEvent2 = events.poll();
         EventAssertion.assertSuccess(clientLoginEvent2)
-                .type(EventType.CLIENT_LOGIN)
+                .type(EventType.LOGIN)
                 .clientId("offline-client")
-                .userId(serviceAccountUserId)
+                .userId(userId)
                 .sessionId(token2.getSessionId())
+                .details(Details.GRANT_TYPE, OAuth2Constants.PASSWORD)
                 .details(Details.TOKEN_ID, token2.getId())
                 .details(Details.REFRESH_TOKEN_ID, offlineToken2.getId())
                 .details(Details.REFRESH_TOKEN_TYPE, TokenUtil.TOKEN_TYPE_OFFLINE)
-                .details(Details.USERNAME, ServiceAccountConstants.SERVICE_ACCOUNT_USER_PREFIX + "offline-client");
+                .details(Details.USERNAME, "test-user@localhost");
 
         // Refresh with both offline tokens is fine
-        testRefreshWithOfflineToken(token, offlineToken, offlineTokenString, token.getSessionId(), serviceAccountUserId);
-        testRefreshWithOfflineToken(token2, offlineToken2, offlineTokenString2, token2.getSessionId(), serviceAccountUserId);
+        testRefreshWithOfflineToken(token, offlineToken, offlineTokenString, token.getSessionId(), userId);
+        testRefreshWithOfflineToken(token2, offlineToken2, offlineTokenString2, token2.getSessionId(), userId);
     }
 
 
@@ -889,67 +835,52 @@ public class OfflineTokenBasicFlowTest {
         ClientScopeRepresentation phoneScope = adminClient.realm("test").clientScopes().findAll().stream().filter((ClientScopeRepresentation clientScope) ->"phone".equals(clientScope.getName())).findFirst().get();
         ClientResource offlineClientResource = AdminApiUtil.findClientByClientId(adminClient.realm("test"), oauth.getClientId());
         offlineClientResource.addOptionalClientScope(phoneScope.getId());
-        try {
-            oauth.scope(OAuth2Constants.OFFLINE_ACCESS+" phone");
-            oauth.client("offline-client", "secret1");
-            AccessTokenResponse tokenResponse = oauth.doClientCredentialsGrantAccessTokenRequest();
+        realm.cleanup().add(r -> offlineClientResource.removeOptionalClientScope(phoneScope.getId()));
 
-            JWSHeader header;
-            String idToken = tokenResponse.getIdToken();
-            String accessToken = tokenResponse.getAccessToken();
-            String refreshToken = tokenResponse.getRefreshToken();
-            if (idToken != null) {
-                header = new JWSInput(idToken).getHeader();
-                assertEquals(expectedIdTokenAlg, header.getAlgorithm().name());
-                assertEquals("JWT", header.getType());
-                assertNull(header.getContentType());
-            }
-            if (accessToken != null) {
-                header = new JWSInput(accessToken).getHeader();
-                assertEquals(expectedAccessAlg, header.getAlgorithm().name());
-                assertEquals("JWT", header.getType());
-                assertNull(header.getContentType());
-            }
-            if (refreshToken != null) {
-                header = new JWSInput(refreshToken).getHeader();
-                assertEquals(expectedRefreshAlg, header.getAlgorithm().name());
-                assertEquals("JWT", header.getType());
-                assertNull(header.getContentType());
-            }
+        oauth.scope(OAuth2Constants.OFFLINE_ACCESS+" phone");
+        oauth.client("offline-client", "secret1");
+        AccessTokenResponse tokenResponse = oauth.doPasswordGrantRequest("test-user@localhost", "password");
 
-            AccessToken token = oauth.verifyToken(tokenResponse.getAccessToken());
-            String offlineTokenString = tokenResponse.getRefreshToken();
-            RefreshToken offlineToken = oauth.parseRefreshToken(offlineTokenString);
-
-            EventRepresentation clientLoginEvent3 = events.poll();
-            EventAssertion.assertSuccess(clientLoginEvent3)
-                    .type(EventType.CLIENT_LOGIN)
-                    .clientId("offline-client")
-                    .userId(serviceAccountUserId)
-                    .sessionId(token.getSessionId())
-                    .details(Details.TOKEN_ID, token.getId())
-                    .details(Details.REFRESH_TOKEN_ID, offlineToken.getId())
-                    .details(Details.REFRESH_TOKEN_TYPE, TokenUtil.TOKEN_TYPE_OFFLINE)
-                    .details(Details.USERNAME, ServiceAccountConstants.SERVICE_ACCOUNT_USER_PREFIX + "offline-client");
-
-            Assertions.assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineToken.getType());
-            Assertions.assertNull(offlineToken.getExp());
-        } finally {
-            //  remove the phone scope
-            offlineClientResource.removeOptionalClientScope(phoneScope.getId());
+        JWSHeader header;
+        String idToken = tokenResponse.getIdToken();
+        String accessToken = tokenResponse.getAccessToken();
+        String refreshToken = tokenResponse.getRefreshToken();
+        if (idToken != null) {
+            header = new JWSInput(idToken).getHeader();
+            assertEquals(expectedIdTokenAlg, header.getAlgorithm().name());
+            assertEquals("JWT", header.getType());
+            assertNull(header.getContentType());
         }
-    }
+        if (accessToken != null) {
+            header = new JWSInput(accessToken).getHeader();
+            assertEquals(expectedAccessAlg, header.getAlgorithm().name());
+            assertEquals("JWT", header.getType());
+            assertNull(header.getContentType());
+        }
+        if (refreshToken != null) {
+            header = new JWSInput(refreshToken).getHeader();
+            assertEquals(expectedRefreshAlg, header.getAlgorithm().name());
+            assertEquals("JWT", header.getType());
+            assertNull(header.getContentType());
+        }
 
-    private void changeRealmTokenSignatureProvider(String toSigAlgName) {
-        RealmRepresentation rep = realm.admin().toRepresentation();
-        rep.setDefaultSignatureAlgorithm(toSigAlgName);
-        realm.admin().update(rep);
-    }
+        AccessToken token = oauth.verifyToken(tokenResponse.getAccessToken());
+        String offlineTokenString = tokenResponse.getRefreshToken();
+        RefreshToken offlineToken = oauth.parseRefreshToken(offlineTokenString);
 
-    private void changeClientAccessTokenSignatureProvider(ClientResource client, String toSigAlgName) {
-        ClientRepresentation clientRep = client.toRepresentation();
-        clientRep.getAttributes().put(OIDCConfigAttributes.ACCESS_TOKEN_SIGNED_RESPONSE_ALG, toSigAlgName);
-        client.update(clientRep);
+        EventRepresentation clientLoginEvent3 = events.poll();
+        EventAssertion.assertSuccess(clientLoginEvent3)
+                .type(EventType.LOGIN)
+                .clientId("offline-client")
+                .userId(userId)
+                .sessionId(token.getSessionId())
+                .details(Details.GRANT_TYPE, OAuth2Constants.PASSWORD)
+                .details(Details.TOKEN_ID, token.getId())
+                .details(Details.REFRESH_TOKEN_ID, offlineToken.getId())
+                .details(Details.REFRESH_TOKEN_TYPE, TokenUtil.TOKEN_TYPE_OFFLINE)
+                .details(Details.USERNAME, "test-user@localhost");
+
+        Assertions.assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineToken.getType());
     }
 
     public static class OfflineTokenRealmConfig implements RealmConfig {
@@ -981,8 +912,7 @@ public class OfflineTokenBasicFlowTest {
                     .redirectUris(OFFLINE_CLIENT_APP_URI)
                     .adminUrl(OFFLINE_CLIENT_APP_URI)
                     .directAccessGrantsEnabled(true)
-                    .serviceAccountsEnabled(true)
-                    .attribute(OIDCConfigAttributes.USE_REFRESH_TOKEN_FOR_CLIENT_CREDENTIALS_GRANT, "true"));
+                    .serviceAccountsEnabled(true));
 
             // Users WITHOUT test-app client roles
             builder.users(UserBuilder.create("test-user@localhost")

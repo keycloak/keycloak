@@ -74,8 +74,6 @@ public final class OIDCConfigAttributes {
 
     public static final String LOGOUT_CONFIRMATION_ENABLED = "logout.confirmation.enabled";
 
-    public static final String USE_REFRESH_TOKEN_FOR_CLIENT_CREDENTIALS_GRANT = "client_credentials.use_refresh_token";
-
     public static final String USE_REFRESH_TOKEN = "use.refresh.tokens";
 
     public static final String USE_LOWER_CASE_IN_TOKEN_RESPONSE = "token.response.type.bearer.lower-case";
@@ -94,6 +92,7 @@ public final class OIDCConfigAttributes {
     
     public static final String STANDARD_TOKEN_EXCHANGE_ENABLED = "standard.token.exchange.enabled";
     public static final String STANDARD_TOKEN_EXCHANGE_REFRESH_ENABLED = "standard.token.exchange.enableRefreshRequestedTokenType";
+    public static final String STANDARD_TOKEN_EXCHANGE_ALLOW_EXPIRATION_AFTER_SUBJECT = "standard.token.exchange.allowTokenExpirationAfterSubjectTokenExpiration";
 
     public static final String JWT_AUTHORIZATION_GRANT_ENABLED = "oauth2.jwt.authorization.grant.enabled";
     public static final String JWT_AUTHORIZATION_GRANT_IDP = "oauth2.jwt.authorization.grant.idp";

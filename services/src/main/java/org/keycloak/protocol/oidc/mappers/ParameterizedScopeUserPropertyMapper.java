@@ -52,7 +52,7 @@ public class ParameterizedScopeUserPropertyMapper extends ParameterizedScopeMapp
 
     @Override
     public String getHelpText() {
-        return "Resolves a user from a parameterized scope parameter (username) and maps a user attribute or property to a token claim.";
+        return "Resolves a user from a parameterized scope parameter (username, or email when the realm allows login with email) and maps a user attribute or property to a token claim.";
     }
 
     @Override
@@ -69,17 +69,20 @@ public class ParameterizedScopeUserPropertyMapper extends ParameterizedScopeMapp
         }
 
         ParameterizedScopeTypeProvider scopeType = keycloakSession.getProvider(ParameterizedScopeTypeProvider.class, clientScope.getParameterizedScopeType());
+        if (!(scopeType instanceof UsernameScopeType usernameType)) {
+            return;
+        }
+
         RealmModel realm = userSession.getRealm();
 
         List<Object> resolvedValues = new ArrayList<>();
         for (String parameterValue : parameterValues) {
-            UserModel targetUser = keycloakSession.users().getUserByUsername(realm, parameterValue);
+            UserModel targetUser = UsernameScopeType.findUser(keycloakSession, realm, parameterValue);
             if (targetUser == null) {
                 continue;
             }
 
-            boolean accessDenied = scopeType instanceof UsernameScopeType usernameType && !usernameType.canAccessTargetUser(clientScope, userSession.getUser(), targetUser);
-            if (accessDenied) {
+            if (!usernameType.canAccessTargetUser(clientScope, userSession.getUser(), targetUser)) {
                 logger.debugf("Skipping user property claim for target user '%s' — authenticated user '%s' is not authorized to access the target user's data",
                         parameterValue, userSession.getUser().getUsername());
                 continue;

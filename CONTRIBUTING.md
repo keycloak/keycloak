@@ -59,6 +59,13 @@ Remember this may be the first thing a reviewer of your PR will look at to get a
 and it will also be used by the community in the future to find about what new features and enhancements are included in 
 new releases.
 
+For the best guided experience, use the [issue templates](https://github.com/keycloak/keycloak/issues/new/choose) when creating an issue.
+Pick the right type:
+
+- **Bug Report** -- something is broken or not working as documented
+- **Enhancement Request** -- an improvement to an existing feature
+- **Feature Request** -- a new capability that does not exist today
+
 ### Implementing
 
 Details for building from source and working with the codebase are provided in the 
@@ -128,14 +135,17 @@ If you use generative AI to assist with your contribution, all of the following 
 Spotless is used to check and apply code formatting. To check your code locally before sending a PR run:
 
 ```
-./mvnw spotless:check
+./mvnw -Pspotless spotless:check
 ```
 
 You can either use your IDE to fix these issues; or Spotless can fix them for you by running:
 
 ```
-./mvnw spotless:apply
+./mvnw -Pspotless spotless:apply
 ```
+
+The `spotless` profile includes modules that are not part of the default build (`docs`, `distribution` and `operator`),
+which is what CI checks.
 
 A good practice is to create a commit with your changes prior to running `spotless:apply` then you can see and
 review what changes Spotless has applied, for example by using a diff tool. Finally, if you are happy with the changes
@@ -147,7 +157,7 @@ git commit --amend
 ```
 
 Note: If you get the error `Could not find goal 'verify' in plugin com.diffplug.spotless:spotless-maven-plugin` you are
-probably running `mvn spotless:check` instead of `./mvnw spotless:check`. This is most likely a bug in Maven or the 
+probably running `mvn -Pspotless spotless:check` instead of `./mvnw -Pspotless spotless:check`. This is most likely a bug in Maven or the
 Spotless plugin.
  
 ### Commit messages and issue linking

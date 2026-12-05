@@ -55,16 +55,6 @@
                 "clientId": "facebookId",
                 "clientSecret": "facebookSecret"
             }
-        },
-        {
-            "providerId" : "twitter",
-            "alias" : "twitter1",
-            "enabled": true,
-            "config": {
-                "syncMode": "IMPORT",
-                "clientId": "twitterId",
-                "clientSecret": "twitterSecret"
-            }
         }
     ],
     "userFederationProviders": [
@@ -237,11 +227,6 @@
                     "identityProvider": "facebook1",
                     "userId": "facebook1",
                     "userName": "fbuser1"
-                },
-                {
-                    "identityProvider": "twitter1",
-                    "userId": "twitter1",
-                    "userName": "twuser1"
                 },
                 {
                     "identityProvider": "google1",

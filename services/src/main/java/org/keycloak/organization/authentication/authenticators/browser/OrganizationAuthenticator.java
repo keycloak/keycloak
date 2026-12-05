@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.stream.Stream;
 
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
@@ -59,6 +58,7 @@ import org.keycloak.organization.utils.Organizations;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.messages.Messages;
+import org.keycloak.services.validation.Validation;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.util.Booleans;
 
@@ -136,6 +136,29 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         }
 
         if (user == null && isBlank(username)) {
+            AuthenticationSessionModel authSession = context.getAuthenticationSession();
+            boolean isHiddenUsername = Boolean.parseBoolean(authSession.getAuthNote(AbstractUsernameFormAuthenticator.USERNAME_HIDDEN));
+
+            if (isHiddenUsername) {
+                AuthenticatorUtils.dummyHash(context);
+                context.getEvent().error(Errors.USER_NOT_FOUND);
+
+                if (webauthnAuth.isPasskeysEnabled()) {
+                    webauthnAuth.fillContextForm(context);
+                }
+
+                OrganizationModel organization = Organizations.resolveOrganization(session);
+                Function<LoginFormsProvider, Response> errorForm = form -> {
+                    form.addError(new FormMessage(Validation.FIELD_PASSWORD, Messages.INVALID_USER));
+                    return form.createLoginUsernamePassword();
+                };
+                Response challengeResponse = organization == null
+                        ? createLoginForm(context, errorForm)
+                        : errorForm.apply(createUnknownUserForm(context, organization, context.getRealm()));
+                context.failureChallenge(AuthenticationFlowError.INVALID_USER, challengeResponse);
+                return;
+            }
+
             initialChallenge(context, form -> {
                 form.addError(new FormMessage(UserModel.USERNAME, Messages.INVALID_USERNAME));
                 return form.createLoginUsername();
@@ -159,7 +182,11 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         UserModel user = resolveUser(context, username);
         RealmModel realm = context.getRealm();
         String domain = getEmailDomain(username);
-        OrganizationModel organization = resolveOrganization(user, domain);
+        OrganizationModel organization = resolveOrganization(context, user, domain);
+
+        if (FlowStatus.FAILED.equals(context.getStatus())) {
+            return;
+        }
 
         if (organization == null) {
             // remember the username before the org selection challenge so it can be preserved
@@ -196,7 +223,7 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         }
 
         if (user == null) {
-            unknownUserChallenge(context, organization, realm, domain != null);
+            unknownUserChallenge(context, organization, realm, username);
             return;
         }
 
@@ -219,20 +246,39 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         return realm.isOrganizationsEnabled();
     }
 
-    private OrganizationModel resolveOrganization(UserModel user, String domain) {
-        KeycloakContext context = session.getContext();
-        HttpRequest request = context.getHttpRequest();
-        AuthenticationSessionModel authSession = context.getAuthenticationSession();
+    private OrganizationModel resolveOrganization(AuthenticationFlowContext context, UserModel user, String domain) {
+        KeycloakContext kcContext = session.getContext();
+        HttpRequest request = kcContext.getHttpRequest();
+        AuthenticationSessionModel authSession = kcContext.getAuthenticationSession();
         MultivaluedMap<String, String> parameters = request.getDecodedFormParameters();
         // parameter from the organization selection page
-        List<String> alias = parameters.getOrDefault(OrganizationModel.ORGANIZATION_ATTRIBUTE, List.of());
-        OrganizationModel organization;
+        List<String> alias = OrganizationScope.ANY.equals(OrganizationScope.valueOfScope(session))
+                ? parameters.getOrDefault(OrganizationModel.ORGANIZATION_ATTRIBUTE, List.of())
+                : List.of();
+        OrganizationModel organization = null;
+
+        if (!alias.isEmpty()) {
+            organization = getOrganizationProvider().getByAlias(alias.get(0));
+
+            if (organization != null && !organization.isEnabled()) {
+                organization = null;
+            }
+
+            if (organization != null && user != null && !organization.isMember(user)) {
+                if (isRequiresMembership(context)) {
+                    notMemberError(context, organization, user);
+                    return null;
+                }
+                organization = null;
+            }
+
+            if (organization == null || user == null) {
+                alias = List.of();
+            }
+        }
 
         if (alias.isEmpty()) {
             organization = Organizations.resolveOrganization(session, user, domain);
-        } else {
-            OrganizationProvider provider = getOrganizationProvider();
-            organization = provider.getByAlias(alias.get(0));
         }
 
         if (organization == null || !organization.isEnabled()) {
@@ -244,12 +290,16 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
             authSession.setClientNote(OrganizationModel.ORGANIZATION_ATTRIBUTE, organization.getId());
         }
 
-        if (!alias.isEmpty()) {
-            // user explicitly selected an organization, allow switching later in the flow
+        if (!alias.isEmpty() && hasMultipleOrganizations(user)) {
+            // user explicitly selected one of several organizations, allow switching later in the flow
             authSession.setAuthNote(OrganizationModel.ORGANIZATION_SWITCHABLE_ATTRIBUTE, Boolean.TRUE.toString());
         }
 
         return organization;
+    }
+
+    private boolean hasMultipleOrganizations(UserModel user) {
+        return getOrganizationProvider().getByMember(user).filter(OrganizationModel::isEnabled).count() > 1;
     }
 
     private boolean shouldUserSelectOrganization(AuthenticationFlowContext context, UserModel user) {
@@ -264,10 +314,7 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
             return false;
         }
 
-        OrganizationProvider provider = getOrganizationProvider();
-        Stream<OrganizationModel> organizations = provider.getByMember(user).filter(OrganizationModel::isEnabled);
-
-        if (organizations.count() > 1) {
+        if (hasMultipleOrganizations(user)) {
             LoginFormsProvider form = context.form();
             form.setAttribute("user", new ProfileBean(user, session));
             form.setAttributeMapper(new Function<Map<String, Object>, Map<String, Object>>() {
@@ -288,22 +335,29 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
     }
 
     private boolean tryRedirectBroker(AuthenticationFlowContext context, OrganizationModel organization, UserModel user, String username, String domain) {
+        // an existing SSO session must be honoured as-is; redirecting to the broker under prompt=none
+        // would produce login_required even though the user is already authenticated (see #53154)
+        if (isSSOAuthentication(context.getAuthenticationSession())) {
+            return false;
+        }
+
         // the user has credentials set; do not redirect to allow the user to pick how to authenticate
         if (user != null && user.credentialManager().getFirstFactorCredentialsStream().findAny().isPresent()) {
             return false;
         }
 
+        String loginHint = getAttemptedUsernameOrDefault(context, username);
         List<IdentityProviderModel> broker = resolveHomeBroker(session, user);
 
         if (broker.size() == 1) {
             // user is a managed member and associated with a broker, redirect automatically
-            redirect(context, broker.get(0).getAlias(), user.getEmail());
+            redirect(context, broker.get(0).getAlias(), loginHint);
             return true;
         }
 
         domain = domain == null ? getEmailDomain(user) : domain;
 
-        return redirect(context, organization, username, domain);
+        return redirect(context, organization, loginHint, domain);
     }
 
     private boolean redirect(AuthenticationFlowContext context, OrganizationModel organization, String username, String domain) {
@@ -346,10 +400,28 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         return user;
     }
 
-    private void unknownUserChallenge(AuthenticationFlowContext context, OrganizationModel organization, RealmModel realm, boolean domainMatch) {
+    private void unknownUserChallenge(AuthenticationFlowContext context, OrganizationModel organization, RealmModel realm, String username) {
         // the user does not exist and is authenticating in the scope of the organization, show the identity-first login page and the
         // public organization brokers for selection
-        LoginFormsProvider form = context.form()
+        LoginFormsProvider form = createUnknownUserForm(context, organization, realm);
+
+        // user is null, setup webauthn data if enabled
+        if (webauthnAuth.isPasskeysEnabled()) {
+            webauthnAuth.fillContextForm(context);
+        }
+
+        if (username != null) {
+            AuthenticationSessionModel authenticationSession = context.getAuthenticationSession();
+            authenticationSession.setAuthNote(AbstractUsernameFormAuthenticator.ATTEMPTED_USERNAME, username);
+            authenticationSession.setAuthNote(AbstractUsernameFormAuthenticator.USERNAME_HIDDEN, Boolean.TRUE.toString());
+            context.challenge(form.createLoginUsernamePassword());
+        } else {
+            context.challenge(form.createLoginUsername());
+        }
+    }
+
+    private LoginFormsProvider createUnknownUserForm(AuthenticationFlowContext context, OrganizationModel organization, RealmModel realm) {
+        return context.form()
                 .setAttributeMapper(attributes -> {
                     if (hasPublicBrokers(organization)) {
                         attributes.computeIfPresent("social",
@@ -371,16 +443,6 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
 
                     return attributes;
                 });
-
-        if (domainMatch) {
-            form.addError(new FormMessage("Your email domain matches an organization but you don't have an account yet."));
-        }
-
-        // user is null, setup webauthn data if enabled
-        if (webauthnAuth.isPasskeysEnabled()) {
-            webauthnAuth.fillContextForm(context);
-        }
-        context.challenge(form.createLoginUsername());
     }
 
     private void initialChallenge(AuthenticationFlowContext context) {
@@ -407,7 +469,8 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
             context.success();
         } else {
             // user is re-authenticating, there is no organization to process
-            attempted(context, user.getUsername());
+            String username = getAttemptedUsernameOrDefault(context, null);
+            attempted(context, username == null ? user.getUsername() : username);
         }
     }
 
@@ -444,6 +507,11 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         }
 
         return formCreator == null ? form.createLoginUsername() : formCreator.apply(form);
+    }
+
+    private String getAttemptedUsernameOrDefault(AuthenticationFlowContext context, String username) {
+        return username != null ? username
+                : context.getAuthenticationSession().getAuthNote(AbstractUsernameFormAuthenticator.ATTEMPTED_USERNAME);
     }
 
     private void attempted(AuthenticationFlowContext context) {
@@ -499,6 +567,12 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
             return false;
         }
 
+        notMemberError(context, organization, user);
+
+        return true;
+    }
+
+    private static void notMemberError(AuthenticationFlowContext context, OrganizationModel organization, UserModel user) {
         // do not show try another way
         context.setAuthenticationSelections(List.of());
 
@@ -519,7 +593,5 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         context.failure(AuthenticationFlowError.GENERIC_AUTHENTICATION_ERROR,
                 form.createErrorPage(Response.Status.FORBIDDEN),
                 failureMessage, errorMessage);
-
-        return true;
     }
 }

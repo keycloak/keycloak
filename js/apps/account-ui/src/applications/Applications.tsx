@@ -2,6 +2,7 @@ import {
   ContinueCancelModal,
   label,
   useEnvironment,
+  LoadingSpinner,
 } from "@keycloak/keycloak-ui-shared";
 import {
   Button,
@@ -18,7 +19,6 @@ import {
   DescriptionListTerm,
   Grid,
   GridItem,
-  Spinner,
 } from "@patternfly/react-core";
 import {
   CheckIcon,
@@ -99,7 +99,7 @@ export const Applications = () => {
   };
 
   if (!applications) {
-    return <Spinner />;
+    return <LoadingSpinner />;
   }
 
   return (
@@ -121,28 +121,28 @@ export const Applications = () => {
                 <DataListCell
                   key="applications-list-client-id-header"
                   width={2}
-                  className="pf-v5-u-pt-md"
+                  className="pf-v6-u-pt-md"
                 >
                   <strong>{t("name")}</strong>
                 </DataListCell>,
                 <DataListCell
                   key="applications-list-app-type-header"
                   width={2}
-                  className="pf-v5-u-pt-md"
+                  className="pf-v6-u-pt-md"
                 >
                   <strong>{t("applicationType")}</strong>
                 </DataListCell>,
                 <DataListCell
                   key="applications-list-status"
                   width={2}
-                  className="pf-v5-u-pt-md"
+                  className="pf-v6-u-pt-md"
                 >
                   <strong>{t("status")}</strong>
                 </DataListCell>,
                 <DataListCell
                   key="applications-list-action-header"
                   width={2}
-                  className="pf-v5-u-pt-md"
+                  className="pf-v6-u-pt-md"
                 />,
               ]}
             />
@@ -155,7 +155,7 @@ export const Applications = () => {
             data-testid="applications-list-item"
             isExpanded={application.open}
           >
-            <DataListItemRow className="pf-v5-u-align-items-center">
+            <DataListItemRow className="pf-v6-u-align-items-center">
               <DataListToggle
                 onClick={() => toggleOpen(application.clientId)}
                 isExpanded={application.open}
@@ -163,21 +163,23 @@ export const Applications = () => {
                 aria-controls={`content-${application.clientId}`}
               />
               <DataListItemCells
-                className="pf-v5-u-align-items-center"
+                className="pf-v6-u-align-items-center"
                 dataListCells={[
                   <DataListCell width={2} key={`client${application.clientId}`}>
                     {application.effectiveUrl && (
                       <Button
-                        className="pf-v5-u-pl-0 title-case"
+                        icon={<ExternalLinkAltIcon />}
+                        className="pf-v6-u-pl-0 title-case"
                         component="a"
                         variant="link"
-                        onClick={() => window.open(application.effectiveUrl)}
+                        href={application.effectiveUrl}
+                        target="_blank"
+                        rel="noreferrer noopener"
                       >
                         {label(
                           t,
                           application.clientName || application.clientId,
                         )}{" "}
-                        <ExternalLinkAltIcon />
                       </Button>
                     )}
                     {!application.effectiveUrl && (
@@ -237,7 +239,7 @@ export const Applications = () => {
 
             <DataListContent
               id={`content-${application.clientId}`}
-              className="pf-v5-u-pl-4xl"
+              className="pf-v6-u-pl-4xl"
               aria-label={t("applicationDetails", {
                 clientId: application.clientId,
               })}
@@ -256,7 +258,7 @@ export const Applications = () => {
                       {t("description")}
                     </DescriptionListTerm>
                     <DescriptionListDescription>
-                      {application.description}
+                      {label(t, application.description)}
                     </DescriptionListDescription>
                   </DescriptionListGroup>
                 )}

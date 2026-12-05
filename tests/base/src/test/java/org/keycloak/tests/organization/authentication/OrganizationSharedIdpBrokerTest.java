@@ -1,5 +1,6 @@
 package org.keycloak.tests.organization.authentication;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 
@@ -15,6 +16,8 @@ import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.injection.LifeCycle;
+import org.keycloak.testframework.mail.MailServer;
+import org.keycloak.testframework.mail.annotations.InjectMailServer;
 import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.ManagedRealm;
@@ -24,12 +27,15 @@ import org.keycloak.testframework.ui.annotations.InjectWebDriver;
 import org.keycloak.testframework.ui.page.LoginPage;
 import org.keycloak.testframework.ui.page.LoginUpdateProfilePage;
 import org.keycloak.testframework.ui.page.LoginUsernamePage;
+import org.keycloak.testframework.ui.page.VerifyEmailPage;
 import org.keycloak.testframework.ui.webdriver.ManagedWebDriver;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.organization.admin.AbstractOrganizationTest;
+import org.keycloak.tests.utils.MailUtils;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.TimeoutException;
 
 import static org.hamcrest.CoreMatchers.hasItem;
 import static org.hamcrest.CoreMatchers.not;
@@ -37,6 +43,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 @KeycloakIntegrationTest
 public class OrganizationSharedIdpBrokerTest {
@@ -68,6 +75,12 @@ public class OrganizationSharedIdpBrokerTest {
     @InjectPage
     LoginUpdateProfilePage loginUpdateProfilePage;
 
+    @InjectMailServer
+    MailServer mail;
+
+    @InjectPage
+    VerifyEmailPage verifyEmailPage;
+
     @Test
     @SuppressWarnings("unchecked")
     public void testSharedIdpResolvesOrgFromEmailDomain() {
@@ -80,8 +93,7 @@ public class OrganizationSharedIdpBrokerTest {
         loginUsernamePage.fillLoginWithUsernameOnly("alice@" + ORG_A_DOMAIN);
         loginUsernamePage.submit();
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be redirected to provider realm");
+        assertRedirectedToProviderRealm("Should be redirected to provider realm");
 
         loginPage.fillLogin("alice", "password");
         loginPage.submit();
@@ -109,8 +121,7 @@ public class OrganizationSharedIdpBrokerTest {
         loginUsernamePage.fillLoginWithUsernameOnly("bob@" + ORG_B_DOMAIN);
         loginUsernamePage.submit();
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be redirected to provider realm");
+        assertRedirectedToProviderRealm("Should be redirected to provider realm");
 
         loginPage.fillLogin("bob", "password");
         loginPage.submit();
@@ -131,7 +142,7 @@ public class OrganizationSharedIdpBrokerTest {
     }
 
     @Test
-    public void testAuthNotePreservedOverridesEmailDomain() {
+    public void testAuthNotePreservedOverridesEmailDomain() throws IOException {
         createSharedIdpSetup();
         createProviderUser("alice", "alice@" + ORG_A_DOMAIN, "password");
 
@@ -140,8 +151,7 @@ public class OrganizationSharedIdpBrokerTest {
         loginUsernamePage.fillLoginWithUsernameOnly("newuser@" + ORG_B_DOMAIN);
         loginUsernamePage.submit();
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be redirected to provider realm via org-B's domain routing");
+        assertRedirectedToProviderRealm("Should be redirected to provider realm via org-B's domain routing");
 
         loginPage.fillLogin("alice", "password");
         loginPage.submit();
@@ -151,6 +161,10 @@ public class OrganizationSharedIdpBrokerTest {
                 "Email domain validation should reject orga.org when org context is org-B");
 
         loginUpdateProfilePage.update("New", "User", "newuser@" + ORG_B_DOMAIN);
+
+        verifyEmailPage.assertCurrent();
+        mail.waitForIncomingEmail(1);
+        driver.open(MailUtils.getPasswordResetEmailLink(mail.getLastReceivedMessage()));
 
         String code = oauth.parseLoginResponse().getCode();
         assertNotNull(code, "Should have received an auth code after profile update");
@@ -190,8 +204,7 @@ public class OrganizationSharedIdpBrokerTest {
         loginUsernamePage.fillLoginWithUsernameOnly("alice@" + ORG_A_DOMAIN);
         loginUsernamePage.submit();
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be redirected to provider realm");
+        assertRedirectedToProviderRealm("Should be redirected to provider realm");
 
         loginPage.fillLogin("alice", "password");
         loginPage.submit();
@@ -274,8 +287,7 @@ public class OrganizationSharedIdpBrokerTest {
         loginUsernamePage.fillLoginWithUsernameOnly("carol@hr.acme.com");
         loginUsernamePage.submit();
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be redirected to provider realm via IdP-Y");
+        assertRedirectedToProviderRealm("Should be redirected to provider realm via IdP-Y");
 
         loginPage.fillLogin("carol", "password");
         loginPage.submit();
@@ -305,8 +317,7 @@ public class OrganizationSharedIdpBrokerTest {
         loginUsernamePage.fillLoginWithUsernameOnly("dave@sales.acme.com");
         loginUsernamePage.submit();
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be redirected to provider realm via IdP-X");
+        assertRedirectedToProviderRealm("Should be redirected to provider realm via IdP-X");
 
         loginPage.fillLogin("dave", "password");
         loginPage.submit();
@@ -357,8 +368,7 @@ public class OrganizationSharedIdpBrokerTest {
         loginUsernamePage.fillLoginWithUsernameOnly("alice@acme.com");
         loginUsernamePage.submit();
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "alice should be redirected to provider realm via IdP-X");
+        assertRedirectedToProviderRealm("alice should be redirected to provider realm via IdP-X");
 
         loginPage.fillLogin("alice", "password");
         loginPage.submit();
@@ -385,8 +395,7 @@ public class OrganizationSharedIdpBrokerTest {
         loginUsernamePage.fillLoginWithUsernameOnly("bob@partner.com");
         loginUsernamePage.submit();
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "bob should be redirected to provider realm via IdP-Y");
+        assertRedirectedToProviderRealm("bob should be redirected to provider realm via IdP-Y");
 
         loginPage.fillLogin("bob", "password");
         loginPage.submit();
@@ -414,6 +423,16 @@ public class OrganizationSharedIdpBrokerTest {
 
         assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + consumerRealm.getName() + "/"),
                 "carol should stay on consumer realm (non-federated domain)");
+    }
+
+    // The submit returns before the browser has navigated, so wait for the redirect instead of reading the URL once
+    private void assertRedirectedToProviderRealm(String message) {
+        String realmPath = "/realms/" + providerRealm.getName() + "/";
+        try {
+            driver.waiting().until(d -> d.getCurrentUrl() != null && d.getCurrentUrl().contains(realmPath));
+        } catch (TimeoutException e) {
+            fail(message + ", but the URL is " + driver.getCurrentUrl());
+        }
     }
 
     private void createSharedIdpSetup() {

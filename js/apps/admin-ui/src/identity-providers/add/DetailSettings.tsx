@@ -82,11 +82,14 @@ import { KubernetesSettings } from "./KubernetesSettings";
 import { JWTAuthorizationGrantAssertionSettings } from "./JWTAuthorizationGrantAssertionSettings";
 import JWTAuthorizationGrantSettings from "./JWTAuthorizationGrantSettings";
 import { DefaultSwitchControl } from "../../components/SwitchControl";
-import { GroupResourceContext } from "../../context/group-resource/GroupResourceContext";
 import DefaultTrustSettings from "./DefaultTrustSettings";
 import { IdpDomainsTab } from "./IdpDomainsTab";
 import { IdpOrganizationsTab } from "./IdpOrganizationsTab";
 import Oid4VpSettings from "./Oid4VpSettings";
+import {
+  toRequestedCredentialsForm,
+  toRequestedCredentialsJson,
+} from "./requestedCredentials";
 
 type HeaderProps = {
   onChange: (value: boolean) => void;
@@ -115,6 +118,11 @@ const Header = ({ onChange, value, save, toggleDeleteDialog }: HeaderProps) => {
   const validateSignature = useWatch({
     control,
     name: "config.validateSignature",
+  });
+
+  const wantAssertionsSigned = useWatch({
+    control,
+    name: "config.wantAssertionsSigned",
   });
 
   const useMetadataDescriptorUrl = useWatch({
@@ -199,7 +207,7 @@ const Header = ({ onChange, value, save, toggleDeleteDialog }: HeaderProps) => {
         divider={false}
         dropdownItems={[
           ...(provider?.providerId?.includes("saml") &&
-          validateSignature === "true" &&
+          (validateSignature === "true" || wantAssertionsSigned === "true") &&
           useMetadataDescriptorUrl === "true" &&
           metadataDescriptorUrl &&
           !formState.isDirty &&
@@ -213,7 +221,8 @@ const Header = ({ onChange, value, save, toggleDeleteDialog }: HeaderProps) => {
                 </DropdownItem>,
               ]
             : provider?.providerId?.includes("saml") &&
-                validateSignature === "true" &&
+                (validateSignature === "true" ||
+                  wantAssertionsSigned === "true") &&
                 useMetadataDescriptorUrl !== "true" &&
                 metadataDescriptorUrl &&
                 !formState.isDirty
@@ -290,18 +299,31 @@ export default function DetailSettings() {
 
   const toFormValues = (
     p: IdentityProviderRepresentation,
-  ): IdentityProviderRepresentation =>
-    p.config
-      ? {
-          ...p,
-          config: Object.fromEntries(
-            Object.entries(p.config).map(([key, value]) => [
-              beerify(key),
-              value,
-            ]),
-          ),
-        }
-      : p;
+  ): IdentityProviderRepresentation => {
+    if (!p.config) return p;
+
+    const transformedConfig = Object.fromEntries(
+      Object.entries(p.config).map(([key, value]) => [beerify(key), value]),
+    );
+
+    if (p.providerId === "oid4vp") {
+      transformedConfig.requestedCredentials = toRequestedCredentialsForm(
+        transformedConfig.requestedCredentials,
+      );
+    }
+
+    if (p.providerId?.includes("saml")) {
+      // Header (outside the Controller) reads these to show Reload/Import keys,
+      // and the server treats an absent value as true.
+      if (transformedConfig.validateSignature === undefined) {
+        transformedConfig.validateSignature = "true";
+      }
+      if (transformedConfig.wantAssertionsSigned === undefined) {
+        transformedConfig.wantAssertionsSigned = "true";
+      }
+    }
+    return { ...p, config: transformedConfig };
+  };
 
   const [selectedMapper, setSelectedMapper] =
     useState<IdPWithMapperAttributes>();
@@ -378,6 +400,11 @@ export default function DetailSettings() {
     const p = convertFormValuesToObject<IdentityProviderRepresentation>(
       savedProvider || getValues(),
     );
+    if (providerId === "oid4vp" && p.config?.requestedCredentials) {
+      p.config.requestedCredentials = toRequestedCredentialsJson(
+        p.config.requestedCredentials,
+      );
+    }
     const origAuthnContextClassRefs = p.config?.authnContextClassRefs;
     if (p.config?.authnContextClassRefs)
       p.config.authnContextClassRefs = JSON.stringify(
@@ -498,10 +525,6 @@ export default function DetailSettings() {
     (isOAuth2 || isOIDC) &&
     !!provider.types?.includes(IdentityProviderType.JWT_AUTHORIZATION_GRANT) &&
     isFeatureEnabled(Feature.JWTAuthorizationGrant);
-  const firstOrgLink = provider.organizationLinks?.[0];
-  const groupResource = firstOrgLink?.organizationId
-    ? adminClient.organizations.groups(firstOrgLink.organizationId)
-    : adminClient.groups;
 
   const loader = async () => {
     const [loaderMappers, loaderMapperTypes] = await Promise.all([
@@ -819,78 +842,76 @@ export default function DetailSettings() {
             title={<TabTitleText>{t("mappers")}</TabTitleText>}
             {...mappersTab}
           >
-            <GroupResourceContext value={groupResource}>
-              <KeycloakDataTable
-                emptyState={
-                  <ListEmptyState
-                    message={t("noMappers")}
-                    instructions={t("noMappersInstructions")}
-                    primaryActionText={t("addMapper")}
-                    onPrimaryAction={() =>
-                      void navigate(
-                        toIdentityProviderAddMapper({
+            <KeycloakDataTable
+              emptyState={
+                <ListEmptyState
+                  message={t("noMappers")}
+                  instructions={t("noMappersInstructions")}
+                  primaryActionText={t("addMapper")}
+                  onPrimaryAction={() =>
+                    void navigate(
+                      toIdentityProviderAddMapper({
+                        realm,
+                        alias: alias!,
+                        providerId: provider.providerId!,
+                        tab: "mappers",
+                      }),
+                    )
+                  }
+                />
+              }
+              loader={loader}
+              key={key}
+              ariaLabelKey="mappersList"
+              searchPlaceholderKey="searchForMapper"
+              toolbarItem={
+                <ToolbarItem>
+                  <Button
+                    id="add-mapper-button"
+                    component={(props) => (
+                      <Link
+                        {...props}
+                        to={toIdentityProviderAddMapper({
                           realm,
                           alias: alias!,
                           providerId: provider.providerId!,
                           tab: "mappers",
-                        }),
-                      )
-                    }
-                  />
-                }
-                loader={loader}
-                key={key}
-                ariaLabelKey="mappersList"
-                searchPlaceholderKey="searchForMapper"
-                toolbarItem={
-                  <ToolbarItem>
-                    <Button
-                      id="add-mapper-button"
-                      component={(props) => (
-                        <Link
-                          {...props}
-                          to={toIdentityProviderAddMapper({
-                            realm,
-                            alias: alias!,
-                            providerId: provider.providerId!,
-                            tab: "mappers",
-                          })}
-                        />
-                      )}
-                      data-testid="addMapper"
-                    >
-                      {t("addMapper")}
-                    </Button>
-                  </ToolbarItem>
-                }
-                columns={[
-                  {
-                    name: "name",
-                    displayKey: "name",
-                    cellRenderer: (row) => (
-                      <MapperLink {...row} provider={provider} />
-                    ),
+                        })}
+                      />
+                    )}
+                    data-testid="addMapper"
+                  >
+                    {t("addMapper")}
+                  </Button>
+                </ToolbarItem>
+              }
+              columns={[
+                {
+                  name: "name",
+                  displayKey: "name",
+                  cellRenderer: (row) => (
+                    <MapperLink {...row} provider={provider} />
+                  ),
+                },
+                {
+                  name: "category",
+                  displayKey: "category",
+                },
+                {
+                  name: "type",
+                  displayKey: "type",
+                },
+              ]}
+              actions={[
+                {
+                  title: t("delete"),
+                  onRowClick: (mapper) => {
+                    setSelectedMapper(mapper);
+                    toggleDeleteMapperDialog();
                   },
-                  {
-                    name: "category",
-                    displayKey: "category",
-                  },
-                  {
-                    name: "type",
-                    displayKey: "type",
-                  },
-                ]}
-                actions={[
-                  {
-                    title: t("delete"),
-                    onRowClick: (mapper) => {
-                      setSelectedMapper(mapper);
-                      toggleDeleteMapperDialog();
-                    },
-                  } as Action<IdPWithMapperAttributes>,
-                ]}
-              />
-            </GroupResourceContext>
+                } as Action<IdPWithMapperAttributes>,
+              ]}
+            />
           </Tab>
           {(provider.organizationLinks?.length ?? 0) > 0 && (
             <Tab

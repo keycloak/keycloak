@@ -43,7 +43,9 @@ import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.jose.jws.JWSInputException;
 import org.keycloak.jose.jws.crypto.HashUtils;
 import org.keycloak.models.AccountRoles;
+import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.Constants;
+import org.keycloak.models.UserSessionModel;
 import org.keycloak.models.UserSessionProvider;
 import org.keycloak.models.sessions.infinispan.InfinispanUserSessionProviderFactory;
 import org.keycloak.models.utils.KeycloakModelUtils;
@@ -60,6 +62,7 @@ import org.keycloak.representations.idm.RealmEventsConfigRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.sessions.CommonClientSessionModel;
 import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.InjectEvents;
 import org.keycloak.testframework.annotations.InjectRealm;
@@ -101,6 +104,8 @@ import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.openqa.selenium.Cookie;
 
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.CLIENT_SESSION_CACHE_NAME;
@@ -112,7 +117,10 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -163,7 +171,6 @@ public class RefreshTokenTest {
         public RealmBuilder configure(RealmBuilder realm) {
             realm.clients(ClientBuilder.create("service-account-app")
                     .serviceAccountsEnabled(true)
-                    .attribute(OIDCConfigAttributes.USE_REFRESH_TOKEN_FOR_CLIENT_CREDENTIALS_GRANT, "true")
                     .secret("secret"));
             realm.realmRoles("user");
             return realm;
@@ -183,6 +190,71 @@ public class RefreshTokenTest {
             enabledEventTypes.addAll(List.of(EventType.REFRESH_TOKEN.name(), EventType.REFRESH_TOKEN_ERROR.name()));
             realm.admin().updateRealmEventsConfig(realmEventsConfig);
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserSessionModel.State.class, names = "LOGGED_IN", mode = EnumSource.Mode.EXCLUDE)
+    public void rejectRefreshAfterUserLogoutBegins(UserSessionModel.State state) {
+        assertRefreshRejected(state, null, "Session not active");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = CommonClientSessionModel.Action.class, names = {"LOGGING_OUT", "LOGGED_OUT"})
+    public void rejectRefreshAfterClientLogoutBegins(CommonClientSessionModel.Action action) {
+        assertRefreshRejected(UserSessionModel.State.LOGGED_IN, action.name(), "Client session not active");
+    }
+
+    private void assertRefreshRejected(UserSessionModel.State state, String action, String errorDescription) {
+        AccessTokenResponse tokens = loginForRefreshToken();
+        String sessionId = oauth.parseRefreshToken(tokens.getRefreshToken()).getSessionId();
+        int[] timestamps = runOnServer.fetch(session -> {
+            UserSessionModel userSession = session.sessions().getUserSession(session.getContext().getRealm(), sessionId);
+            userSession.setState(state);
+            AuthenticatedClientSessionModel clientSession = userSession.getAuthenticatedClientSessions().values().iterator().next();
+            clientSession.setAction(action);
+            return new int[] { userSession.getLastSessionRefresh(), clientSession.getTimestamp() };
+        }, int[].class);
+
+        timeOffSet.set(10);
+        AccessTokenResponse response = oauth.doRefreshTokenRequest(tokens.getRefreshToken());
+        assertThat(response.getStatusCode(), is(400));
+        assertThat(response.getError(), is(OAuthErrorException.INVALID_GRANT));
+        assertThat(response.getErrorDescription(), is(errorDescription));
+        assertThat(response.getAccessToken(), nullValue());
+        assertThat(response.getRefreshToken(), nullValue());
+
+        // A rejected refresh must neither extend idle validity nor remove state needed to complete SLO.
+        runOnServer.run(session -> {
+            UserSessionModel userSession = session.sessions().getUserSession(session.getContext().getRealm(), sessionId);
+            assertThat(userSession, notNullValue());
+            assertThat(userSession.getState(), is(state));
+            assertThat(userSession.getLastSessionRefresh(), is(timestamps[0]));
+            AuthenticatedClientSessionModel clientSession = userSession.getAuthenticatedClientSessions().values().iterator().next();
+            assertThat(clientSession.getAction(), is(action));
+            assertThat(clientSession.getTimestamp(), is(timestamps[1]));
+        });
+    }
+
+    @Test
+    public void offlineRefreshAfterLogout() {
+        try {
+            oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
+            AccessTokenResponse tokens = loginForRefreshToken();
+            user.admin().logout();
+
+            AccessTokenResponse response = oauth.doRefreshTokenRequest(tokens.getRefreshToken());
+            assertThat(response.getStatusCode(), is(200));
+            assertThat(response.getAccessToken(), notNullValue());
+            assertThat(response.getRefreshToken(), notNullValue());
+        } finally {
+            oauth.scope(null);
+        }
+    }
+
+    private AccessTokenResponse loginForRefreshToken() {
+        AccessTokenResponse response = oauth.doPasswordGrantRequest(user.getUsername(), user.getPassword());
+        assertThat(response.getStatusCode(), is(200));
+        return response;
     }
 
     /**
@@ -1026,31 +1098,27 @@ public class RefreshTokenTest {
     @Test
     public void refreshTokenAfterUserAdminLogoutEndpointAndLoginAgain() {
         String refreshToken1 = loginAndForceNewLoginPage();
+
+        // Logout sets notBefore on the user, which can't be reset through an update, so the user is re-created after the test
+        user.dirty();
         user.admin().logout();
 
-        try {
-            // Continue with login
-            timeOffSet.set(2);
-            driver.navigate().refresh();
-            oauth.fillLoginForm("test-user@localhost", "password");
+        // Continue with login
+        timeOffSet.set(2);
+        driver.navigate().refresh();
+        oauth.fillLoginForm("test-user@localhost", "password");
 
-            AccessTokenResponse tokenResponse2;
-            String code = oauth.parseLoginResponse().getCode();
-            tokenResponse2 = oauth.doAccessTokenRequest(code);
+        AccessTokenResponse tokenResponse2;
+        String code = oauth.parseLoginResponse().getCode();
+        tokenResponse2 = oauth.doAccessTokenRequest(code);
 
-            // Now try refresh with the original refreshToken1 created in logged-out userSession. It should fail
-            AccessTokenResponse responseReuseExceeded = oauth.doRefreshTokenRequest(refreshToken1);
-            assertEquals(400, responseReuseExceeded.getStatusCode());
+        // Now try refresh with the original refreshToken1 created in logged-out userSession. It should fail
+        AccessTokenResponse responseReuseExceeded = oauth.doRefreshTokenRequest(refreshToken1);
+        assertEquals(400, responseReuseExceeded.getStatusCode());
 
-            // Finally try with valid refresh token
-            responseReuseExceeded = oauth.doRefreshTokenRequest(tokenResponse2.getRefreshToken());
-            assertEquals(200, responseReuseExceeded.getStatusCode());
-        } finally {
-            // Need to reset not-before of user, which was updated during user.logout()
-            UserRepresentation userRep = user.admin().toRepresentation();
-            userRep.setNotBefore(0);
-            user.admin().update(userRep);
-        }
+        // Finally try with valid refresh token
+        responseReuseExceeded = oauth.doRefreshTokenRequest(tokenResponse2.getRefreshToken());
+        assertEquals(200, responseReuseExceeded.getStatusCode());
     }
 
 
@@ -1099,24 +1167,16 @@ public class RefreshTokenTest {
         assertNotNull(refreshTokenString);
         events.clear();
 
-        UserRepresentation userRep = user.admin().toRepresentation();
+        user.updateWithCleanup(u -> u.enabled(false));
 
-        try {
-            userRep.setEnabled(false);
-            user.admin().update(userRep);
+        response = oauth.doRefreshTokenRequest(refreshTokenString);
+        assertEquals(400, response.getStatusCode());
+        assertEquals("invalid_grant", response.getError());
 
-            response = oauth.doRefreshTokenRequest(refreshTokenString);
-            assertEquals(400, response.getStatusCode());
-            assertEquals("invalid_grant", response.getError());
-
-            EventAssertion.assertError(events.poll())
-                    .type(EventType.REFRESH_TOKEN_ERROR)
-                    .sessionId(sessionId)
-                    .error(Errors.INVALID_TOKEN);
-        } finally {
-            userRep.setEnabled(true);
-            user.admin().update(userRep);
-        }
+        EventAssertion.assertError(events.poll())
+                .type(EventType.REFRESH_TOKEN_ERROR)
+                .sessionId(sessionId)
+                .error(Errors.INVALID_TOKEN);
     }
 
     @Test
@@ -1153,14 +1213,13 @@ public class RefreshTokenTest {
     }
 
     @Test
-    public void refreshTokenServiceAccount() {
+    public void clientCredentialsGrantNoRefreshToken() {
         String origClientId = oauth.config().getClientId();
         String origClientSecret = oauth.config().getClientSecret();
         try {
             AccessTokenResponse response = oauth.client("service-account-app", "secret").doClientCredentialsGrantAccessTokenRequest();
-            assertNotNull(response.getRefreshToken());
-            response = oauth.doRefreshTokenRequest(response.getRefreshToken());
-            assertNotNull(response.getRefreshToken());
+            assertNotNull(response.getAccessToken());
+            assertNull(response.getRefreshToken());
         } finally {
             oauth.client(origClientId, origClientSecret);
         }
@@ -1168,7 +1227,6 @@ public class RefreshTokenTest {
 
     @Test
     public void refreshTokenRequestNoRefreshToken() {
-        ClientRepresentation client = oauth.clientResource().toRepresentation();
         oauth.doLogin("test-user@localhost", "password");
 
         String code = oauth.parseLoginResponse().getCode();
@@ -1177,19 +1235,12 @@ public class RefreshTokenTest {
 
         String refreshTokenString = tokenResponse.getRefreshToken();
 
-        client.getAttributes().put(OIDCConfigAttributes.USE_REFRESH_TOKEN, "false");
-        oauth.clientResource().update(client);
+        realm.updateClientWithCleanup("test-app", c -> c.attribute(OIDCConfigAttributes.USE_REFRESH_TOKEN, "false"));
 
-        try {
+        AccessTokenResponse response = oauth.doRefreshTokenRequest(refreshTokenString);
 
-            AccessTokenResponse response = oauth.doRefreshTokenRequest(refreshTokenString);
-
-            assertNotNull(response.getAccessToken());
-            assertNull(response.getRefreshToken());
-        } finally {
-            client.getAttributes().put(OIDCConfigAttributes.USE_REFRESH_TOKEN, "true");
-            oauth.clientResource().update(client);
-        }
+        assertNotNull(response.getAccessToken());
+        assertNull(response.getRefreshToken());
     }
 
     @Test
@@ -1259,37 +1310,17 @@ public class RefreshTokenTest {
 
         int currentTime = (int) (System.currentTimeMillis() / 1000);
 
-        ClientRepresentation clientRep = oauth.clientResource().toRepresentation();
-        int originalClientNotBefore = clientRep.getNotBefore() != null ? clientRep.getNotBefore() : 0;
+        realm.updateClientWithCleanup("test-app", c -> c.notBefore(currentTime - 100));
 
-        try {
-            //Test realm notBefore with client notBefore both set
-            // Set client notBefore to past
-            clientRep.setNotBefore(currentTime - 100);
-            oauth.clientResource().update(clientRep);
+        tokenResponse = oauth.doRefreshTokenRequest(refreshToken);
+        assertEquals(200, tokenResponse.getStatusCode());
 
-            tokenResponse = oauth.doRefreshTokenRequest(refreshToken);
-            assertEquals(200, tokenResponse.getStatusCode());
+        // Set realm notBefore to future
+        realm.updateWithCleanup(r -> r.notBefore(currentTime + 100));
 
-            // Set realm notBefore to future
-            RealmRepresentation realmRep = realm.admin().toRepresentation();
-            int originalRealmNotBefore = realmRep.getNotBefore() != null ? realmRep.getNotBefore() : 0;
-            try {
-                realmRep.setNotBefore(currentTime + 100);
-                realm.admin().update(realmRep);
-
-                tokenResponse = oauth.doRefreshTokenRequest(refreshToken);
-                assertEquals(400, tokenResponse.getStatusCode());
-                assertEquals(OAuthErrorException.INVALID_GRANT, tokenResponse.getError());
-            } finally {
-                realmRep.setNotBefore(originalRealmNotBefore);
-                realm.admin().update(realmRep);
-            }
-
-        } finally {
-            clientRep.setNotBefore(originalClientNotBefore);
-            oauth.clientResource().update(clientRep);
-        }
+        tokenResponse = oauth.doRefreshTokenRequest(refreshToken);
+        assertEquals(400, tokenResponse.getStatusCode());
+        assertEquals(OAuthErrorException.INVALID_GRANT, tokenResponse.getError());
     }
 
     @Test
@@ -1318,62 +1349,25 @@ public class RefreshTokenTest {
 
         int currentTime = (int) (System.currentTimeMillis() / 1000);
 
-        RealmRepresentation realmRep = realm.admin().toRepresentation();
-        int originalRealmNotBefore = realmRep.getNotBefore() != null ? realmRep.getNotBefore() : 0;
+        // Set realm notBefore to the past
+        realm.updateWithCleanup(r -> r.notBefore(currentTime - 200));
 
-        ClientRepresentation clientRep = oauth.clientResource().toRepresentation();
-        int originalClientNotBefore = clientRep.getNotBefore() != null ? clientRep.getNotBefore() : 0;
+        tokenResponse = oauth.doRefreshTokenRequest(refreshToken);
+        assertEquals(200, tokenResponse.getStatusCode(), "Token should be valid when only an older realm notBefore is set");
 
-        try {
-            // Set realm notBefore to the past
-            realmRep.setNotBefore(currentTime - 200);
-            realm.admin().update(realmRep);
+        realm.updateClientWithCleanup("test-app", c -> c.notBefore(currentTime + 100));
 
-            tokenResponse = oauth.doRefreshTokenRequest(refreshToken);
-            assertEquals(200, tokenResponse.getStatusCode(), "Token should be valid when only an older realm notBefore is set");
-
-            //set the client nbf
-            clientRep.setNotBefore(currentTime + 100);
-            oauth.clientResource().update(clientRep);
-
-            // The token was issued before clientNotBefore, must be rejected
-            tokenResponse = oauth.doRefreshTokenRequest(refreshToken);
-            assertEquals(400, tokenResponse.getStatusCode());
-            assertEquals(OAuthErrorException.INVALID_GRANT, tokenResponse.getError());
-
-        } finally {
-            realmRep.setNotBefore(originalRealmNotBefore);
-            realm.admin().update(realmRep);
-
-            clientRep.setNotBefore(originalClientNotBefore);
-            oauth.clientResource().update(clientRep);
-        }
+        // The token was issued before clientNotBefore, must be rejected
+        tokenResponse = oauth.doRefreshTokenRequest(refreshToken);
+        assertEquals(400, tokenResponse.getStatusCode());
+        assertEquals(OAuthErrorException.INVALID_GRANT, tokenResponse.getError());
     }
 
     private void conductTokenRefreshRequest(String expectedRefreshAlg, String expectedAccessAlg, String expectedIdTokenAlg) throws Exception {
-        try {
-            // Realm setting is used for ID Token signature algorithm
-            changeRealmTokenSignatureProvider(expectedIdTokenAlg);
-            changeClientAccessTokenSignatureProvider(expectedAccessAlg);
-            refreshToken(expectedRefreshAlg, expectedAccessAlg, expectedIdTokenAlg);
-        } finally {
-            changeRealmTokenSignatureProvider(Constants.DEFAULT_SIGNATURE_ALGORITHM);
-            changeClientAccessTokenSignatureProvider(Constants.DEFAULT_SIGNATURE_ALGORITHM);
-        }
-    }
-
-    private void changeRealmTokenSignatureProvider(String toSigAlgName) {
-        RealmRepresentation rep = realm.admin().toRepresentation();
-        log.tracef("change realm test signature algorithm from %s to %s", rep.getDefaultSignatureAlgorithm(), toSigAlgName);
-        rep.setDefaultSignatureAlgorithm(toSigAlgName);
-        realm.admin().update(rep);
-    }
-
-    private void changeClientAccessTokenSignatureProvider(String toSigAlgName) {
-        ClientRepresentation clientRep = oauth.clientResource().toRepresentation();
-        log.tracef("change client %s access token signature algorithm from %s to %s", clientRep.getClientId(), clientRep.getAttributes().get(OIDCConfigAttributes.ACCESS_TOKEN_SIGNED_RESPONSE_ALG), toSigAlgName);
-        clientRep.getAttributes().put(OIDCConfigAttributes.ACCESS_TOKEN_SIGNED_RESPONSE_ALG, toSigAlgName);
-        oauth.clientResource().update(clientRep);
+        // Realm setting is used for ID Token signature algorithm
+        realm.updateWithCleanup(r -> r.defaultSignatureAlgorithm(expectedIdTokenAlg));
+        realm.updateClientWithCleanup("test-app", c -> c.attribute(OIDCConfigAttributes.ACCESS_TOKEN_SIGNED_RESPONSE_ALG, expectedAccessAlg));
+        refreshToken(expectedRefreshAlg, expectedAccessAlg, expectedIdTokenAlg);
     }
 
     private void refreshToken(String expectedRefreshAlg, String expectedAccessAlg, String expectedIdTokenAlg) throws Exception {

@@ -10,6 +10,7 @@ export { Help, useHelp } from "./context/HelpContext";
 export {
   KeycloakProvider,
   useEnvironment,
+  type ActionUpdate,
   type KeycloakContext,
 } from "./context/KeycloakContext";
 export {
@@ -59,6 +60,7 @@ export {
   beerify,
   debeerify,
   isBundleKey,
+  isRootAttribute,
   isUserProfileError,
   label,
   setUserProfileServerError,
@@ -91,6 +93,7 @@ export { PaginatingTableToolbar } from "./controls/table/PaginatingTableToolbar"
 export { TableToolbar } from "./controls/table/TableToolbar";
 export { ListEmptyState } from "./controls/table/ListEmptyState";
 export { KeycloakSpinner } from "./controls/KeycloakSpinner";
+export { LoadingSpinner } from "./controls/LoadingSpinner";
 export { useFetch } from "./utils/useFetch";
 export {
   useErrorBoundary,

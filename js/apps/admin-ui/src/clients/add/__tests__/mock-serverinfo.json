@@ -289,11 +289,6 @@
      },
      {
         "groupName":"Social",
-        "name":"Twitter",
-        "id":"twitter"
-     },
-     {
-        "groupName":"Social",
         "name":"Openshift v4",
         "id":"openshift-v4"
      },
@@ -363,11 +358,6 @@
         "groupName":"Social",
         "name":"BitBucket",
         "id":"bitbucket"
-     },
-     {
-        "groupName":"Social",
-        "name":"Twitter",
-        "id":"twitter"
      },
      {
         "groupName":"Social",
@@ -679,9 +669,6 @@
      "client-registration":{
         "internal":true,
         "providers":{
-           "default":{
-              "order":0
-           },
            "install":{
               "order":0
            },
@@ -1569,9 +1556,6 @@
               "order":0
            },
            "microsoft":{
-              "order":0
-           },
-           "twitter":{
               "order":0
            },
            "openshift-v4":{

@@ -29,6 +29,8 @@ import org.keycloak.TokenVerifier;
 import org.keycloak.common.VerificationException;
 import org.keycloak.events.Details;
 import org.keycloak.events.EventType;
+import org.keycloak.models.UserModel;
+import org.keycloak.models.credential.PasswordCredentialModel;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
@@ -38,6 +40,7 @@ import org.keycloak.testsuite.admin.AdminApiUtil;
 import org.keycloak.testsuite.arquillian.annotation.IgnoreBrowserDriver;
 import org.keycloak.testsuite.pages.ErrorPage;
 import org.keycloak.testsuite.pages.InfoPage;
+import org.keycloak.testsuite.pages.LoginPasswordUpdatePage;
 import org.keycloak.testsuite.util.MailServer;
 import org.keycloak.testsuite.util.MailUtils;
 import org.keycloak.testsuite.util.WaitUtils;
@@ -48,6 +51,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.jupiter.api.Assertions;
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebElement;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.firefox.FirefoxDriver;
@@ -69,6 +73,9 @@ public class AppInitiatedActionUpdateEmailWithVerificationTest extends AbstractA
 	@Page
 	protected ErrorPage errorPage;
 
+	@Page
+	protected LoginPasswordUpdatePage changePasswordPage;
+
 	@Override
 	public void configureTestRealm(RealmRepresentation testRealm) {
 		testRealm.setVerifyEmail(true);
@@ -81,8 +88,14 @@ public class AppInitiatedActionUpdateEmailWithVerificationTest extends AbstractA
 
 	@Override
 	protected void changeEmailUsingAIA(String newEmail) throws Exception {
+		changeEmailUsingAIA(newEmail, true);
+	}
+
+	protected void changeEmailUsingAIA(String newEmail, boolean login) throws Exception {
 		doAIA();
-		loginPage.login("test-user@localhost", "password");
+		if (login) {
+			loginPage.login("test-user@localhost", "password");
+		}
 
 		emailUpdatePage.assertCurrent();
 		assertTrue(emailUpdatePage.isCancelDisplayed());
@@ -106,6 +119,32 @@ public class AppInitiatedActionUpdateEmailWithVerificationTest extends AbstractA
 				.details(Details.UPDATED_EMAIL, "new@localhost");
 
 		Assertions.assertEquals("new@localhost", ActionUtil.findUserWithAdminClient(adminClient, "test-user@localhost").getEmail());
+	}
+
+	@Test
+	public void updateEmailAlreadyLoggedIn() throws Exception {
+		oauth.doLogin("test-user@localhost", "password");
+		EventAssertion.expectLoginSuccess(events.poll());
+
+		changeEmailUsingAIA("new@localhost", false);
+
+		EventAssertion.assertSuccess(events.poll()).type(EventType.UPDATE_EMAIL)
+				.details(Details.PREVIOUS_EMAIL, "test-user@localhost")
+				.details(Details.UPDATED_EMAIL, "new@localhost");
+
+		Assertions.assertEquals("new@localhost", ActionUtil.findUserWithAdminClient(adminClient, "test-user@localhost").getEmail());
+
+		doAIA(UserModel.RequiredAction.UPDATE_PASSWORD.name());
+		changePasswordPage.assertCurrent();
+		assertTrue(changePasswordPage.isCancelDisplayed());
+
+		changePasswordPage.changePassword("password", "password");
+		Assertions.assertNotNull(oauth.parseLoginResponse().getCode());
+		assertKcActionStatus(SUCCESS);
+
+		EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
+		EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
+		EventAssertion.expectLoginSuccess(events.poll());
 	}
 
 	@Test
@@ -248,4 +287,25 @@ public class AppInitiatedActionUpdateEmailWithVerificationTest extends AbstractA
 			managedRealm.admin().clients().get(client.getId()).update(client);
 		}
 	}
+
+        @Test
+        public void updateEmailNoExcutionCode() throws Exception {
+		doAIA();
+		loginPage.login("test-user@localhost", "password");
+
+		emailUpdatePage.assertCurrent();
+		assertEquals("test-user@localhost", emailUpdatePage.getEmail());
+		assertTrue(emailUpdatePage.isCancelDisplayed());
+		((JavascriptExecutor) driver).executeScript(
+			"""
+			const form = document.getElementById("kc-update-email-form");
+			const url = new URL(form.action);
+			url.searchParams.delete("session_code");
+			url.searchParams.delete("execution");
+			form.action = url.toString();
+			""");
+		emailUpdatePage.changeEmail("new@localhost");
+		emailUpdatePage.assertCurrent();
+		assertEquals("test-user@localhost", emailUpdatePage.getEmail());
+        }
 }
