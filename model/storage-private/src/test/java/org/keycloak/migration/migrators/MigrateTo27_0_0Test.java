@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 
 import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.AuthenticationFlowModel;
+import org.keycloak.models.AuthenticatorConfigModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.delegate.ClientModelLazyDelegate;
@@ -146,6 +147,26 @@ public class MigrateTo27_0_0Test {
         assertThat(realm.getPostBrokerLoginFlow().getAlias(), is("post broker login"));
     }
 
+    @Test
+    public void migrateRealmPointsConditionsAtTheRenamedFlow() {
+        FlowRealm realm = new FlowRealm();
+        realm.addAuthenticationFlow(buildFlow("post broker login"));
+        String renamedFlowConditionId = realm.addAuthenticatorConfig(buildFlowToCheckConfig("post broker login")).getId();
+        String otherFlowConditionId = realm.addAuthenticatorConfig(buildFlowToCheckConfig("browser")).getId();
+
+        migrator.migrateRealm(null, realm);
+
+        assertThat(realm.configsById.get(renamedFlowConditionId).getConfig().get("flow_to_check"), is("post broker login custom"));
+        assertThat(realm.configsById.get(otherFlowConditionId).getConfig().get("flow_to_check"), is("browser"));
+    }
+
+    private static AuthenticatorConfigModel buildFlowToCheckConfig(String flowAlias) {
+        AuthenticatorConfigModel config = new AuthenticatorConfigModel();
+        config.setAlias(UUID.randomUUID().toString());
+        config.setConfig(new HashMap<>(Map.of("flow_to_check", flowAlias)));
+        return config;
+    }
+
     private void assertLoginThemeMigrated(String before, String after) {
         RealmModel realm = realmWithThemes(before, null);
         migrator.migrateImport(null, realm, new RealmRepresentation(), false);
@@ -223,6 +244,7 @@ public class MigrateTo27_0_0Test {
 
         private final Map<String, AuthenticationFlowModel> flowsById = new HashMap<>();
         private final List<AuthenticationExecutionModel> executions = new ArrayList<>();
+        private final Map<String, AuthenticatorConfigModel> configsById = new HashMap<>();
         private AuthenticationFlowModel postBrokerLoginFlow;
 
         private FlowRealm() {
@@ -265,6 +287,31 @@ public class MigrateTo27_0_0Test {
         public AuthenticationExecutionModel addAuthenticatorExecution(AuthenticationExecutionModel model) {
             executions.add(model);
             return model;
+        }
+
+        @Override
+        public AuthenticatorConfigModel addAuthenticatorConfig(AuthenticatorConfigModel model) {
+            model.setId(UUID.randomUUID().toString());
+            configsById.put(model.getId(), copyConfig(model));
+            return model;
+        }
+
+        @Override
+        public Stream<AuthenticatorConfigModel> getAuthenticatorConfigsStream() {
+            return configsById.values().stream().map(FlowRealm::copyConfig);
+        }
+
+        @Override
+        public void updateAuthenticatorConfig(AuthenticatorConfigModel model) {
+            configsById.put(model.getId(), copyConfig(model));
+        }
+
+        private static AuthenticatorConfigModel copyConfig(AuthenticatorConfigModel config) {
+            AuthenticatorConfigModel copy = new AuthenticatorConfigModel();
+            copy.setId(config.getId());
+            copy.setAlias(config.getAlias());
+            copy.setConfig(new HashMap<>(config.getConfig()));
+            return copy;
         }
 
         @Override

@@ -800,6 +800,11 @@ public class DefaultAuthenticationFlows {
     }
 
     /**
+     * Configuration key holding the alias of the flow a "conditional-sub-flow-executed" condition checks.
+     */
+    public static final String CONDITIONAL_SUB_FLOW_EXECUTED_FLOW_TO_CHECK = "flow_to_check";
+
+    /**
      * Builds the alias a custom flow holding {@link #POST_BROKER_LOGIN_FLOW} is renamed to, so the built-in flow can take that alias.
      */
     public static String buildCustomPostBrokerLoginFlowAlias(Predicate<String> isAliasTaken) {

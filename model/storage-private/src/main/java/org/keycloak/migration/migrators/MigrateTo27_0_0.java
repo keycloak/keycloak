@@ -72,11 +72,25 @@ public class MigrateTo27_0_0 extends RealmMigration {
         String defaultFlowAlias = DefaultAuthenticationFlows.POST_BROKER_LOGIN_FLOW;
         AuthenticationFlowModel preExistingCustomFlow = realm.getFlowByAlias(defaultFlowAlias);
         if (preExistingCustomFlow != null) {
-            preExistingCustomFlow.setAlias(DefaultAuthenticationFlows.buildCustomPostBrokerLoginFlowAlias(alias -> realm.getFlowByAlias(alias) != null));
+            String customAlias = DefaultAuthenticationFlows.buildCustomPostBrokerLoginFlowAlias(alias -> realm.getFlowByAlias(alias) != null);
+            preExistingCustomFlow.setAlias(customAlias);
             realm.updateAuthenticationFlow(preExistingCustomFlow);
+            renameFlowToCheck(realm, defaultFlowAlias, customAlias);
         }
         DefaultAuthenticationFlows.postBrokerLoginFlow(realm, defaultFlowAlias);
         LOG.debugf("Flow '%s' has been bound to realm %s as 'Post broker login' flow", defaultFlowAlias, realm.getName());
+    }
+
+    private void renameFlowToCheck(RealmModel realm, String oldAlias, String newAlias) {
+        String key = DefaultAuthenticationFlows.CONDITIONAL_SUB_FLOW_EXECUTED_FLOW_TO_CHECK;
+        realm.getAuthenticatorConfigsStream()
+                .filter(config -> config.getConfig() != null)
+                .filter(config -> oldAlias.equals(config.getConfig().get(key)))
+                .toList()
+                .forEach(config -> {
+                    config.getConfig().put(key, newAlias);
+                    realm.updateAuthenticatorConfig(config);
+                });
     }
 
     private void updateAccountTheme(RealmModel realm) {

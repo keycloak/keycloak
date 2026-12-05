@@ -693,6 +693,13 @@ public class DefaultExportImportManager implements ExportImportManager {
                 renameFlowReference(identityProvider::getPostBrokerLoginFlowAlias, identityProvider::setPostBrokerLoginFlowAlias, builtInAlias, customAlias);
             }
         }
+        if (rep.getAuthenticatorConfig() != null) {
+            String key = DefaultAuthenticationFlows.CONDITIONAL_SUB_FLOW_EXECUTED_FLOW_TO_CHECK;
+            rep.getAuthenticatorConfig().stream()
+                    .map(AuthenticatorConfigRepresentation::getConfig)
+                    .filter(Objects::nonNull)
+                    .forEach(config -> renameFlowReference(() -> config.get(key), alias -> config.put(key, alias), builtInAlias, customAlias));
+        }
     }
 
     private static void renameFlowReference(Supplier<String> reference, Consumer<String> referenceSetter, String oldAlias, String newAlias) {
