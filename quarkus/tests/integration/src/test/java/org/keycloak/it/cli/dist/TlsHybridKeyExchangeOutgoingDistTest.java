@@ -23,10 +23,12 @@ import java.util.Map;
 import org.keycloak.it.cli.dist.FakeTlsServer.Handshake;
 import org.keycloak.it.cli.dist.FakeTlsServer.Preamble;
 import org.keycloak.it.junit5.extension.DistributionTest;
+import org.keycloak.it.junit5.extension.KeycloakRunner;
 import org.keycloak.it.junit5.extension.RawDistOnly;
 import org.keycloak.it.junit5.extension.StopServer.Mode;
 import org.keycloak.it.junit5.extension.WithEnvVars;
 import org.keycloak.it.utils.KeycloakDistribution;
+import org.keycloak.it.utils.RawKeycloakDistribution;
 
 import io.quarkus.test.junit.main.Launch;
 import io.restassured.http.ContentType;
@@ -140,6 +142,40 @@ public class TlsHybridKeyExchangeOutgoingDistTest {
     @Test
     void mysql(KeycloakDistribution dist) throws Exception {
         assertHybridPreferredOnStartup(dist, Preamble.MYSQL, "mysql", "mysql");
+    }
+
+    @Test
+    void oracle(KeycloakRunner runner) throws Exception {
+        // the driver is not part of the distribution
+        RawKeycloakDistribution dist = runner.getDistribution(RawKeycloakDistribution.class);
+        dist.copyProvider("com.oracle.database.jdbc", "ojdbc17");
+        try (FakeTlsServer server = new FakeTlsServer()) {
+            assertHybridPreferredOnStartup(dist, server, "start-dev", FEATURE, "--db=oracle",
+                    "--db-url=jdbc:oracle:thin:@tcps://" + server.getHost() + ":" + server.getPort() + "/keycloak",
+                    "--db-username=keycloak", "--db-password=keycloak", "--db-tls-mode=verify-server");
+        }
+    }
+
+    @Test
+    void openTelemetry(KeycloakDistribution dist) throws Exception {
+        try (FakeTlsServer server = new FakeTlsServer()) {
+            dist.runKc("start-dev", FEATURE, "--tracing-enabled=true", "--tracing-endpoint=https://" + server.getHost() + ":" + server.getPort());
+
+            // the exporter connects once there are spans to export
+            Handshake handshake = null;
+            long deadline = System.nanoTime() + STARTUP_TIMEOUT.toNanos();
+            while (handshake == null && System.nanoTime() < deadline) {
+                try {
+                    given().get(SERVER_URL + "/realms/master");
+                } catch (Exception ignored) {
+                    // the server is not started yet
+                }
+                handshake = server.awaitHandshake(Duration.ofSeconds(2));
+            }
+            assertHybridPreferred(handshake);
+        } finally {
+            dist.stop();
+        }
     }
 
     @Test
