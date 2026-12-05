@@ -23,16 +23,13 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.DefaultAuthenticationFlows;
 import org.keycloak.representations.idm.RealmRepresentation;
 
-import org.jboss.logging.Logger;
-
 /**
  * Migrates login themes from Login v1 (`keycloak`) and Login v2 (`keycloak.v2`)
  * to Login v3 / PatternFly 6 (`keycloak.v3`), and Account Console themes
  * {@code keycloak} / {@code keycloak.v2} / {@code keycloak.v3} to {@code keycloak.v4}.
+ * Binds the default post broker login flow to every realm that has none.
  */
 public class MigrateTo27_0_0 extends RealmMigration {
-
-    private static final Logger LOG = Logger.getLogger(MigrateTo27_0_0.class);
 
     public static final ModelVersion VERSION = new ModelVersion("27.0.0");
 
@@ -46,14 +43,8 @@ public class MigrateTo27_0_0 extends RealmMigration {
     }
 
     @Override
-    public void migrate(KeycloakSession session) {
-        // Liquibase migrates persisted themes; Java migration is only needed for imports.
-    }
-
-    @Override
     public void migrateRealm(KeycloakSession session, RealmModel realm) {
-        updateLoginTheme(realm);
-        updateAccountTheme(realm);
+        // Liquibase migrates persisted themes; only imports need the Java theme migration.
         bindPostBrokerLoginFlow(realm);
     }
 
@@ -81,13 +72,8 @@ public class MigrateTo27_0_0 extends RealmMigration {
         String defaultFlowAlias = DefaultAuthenticationFlows.POST_BROKER_LOGIN_FLOW;
         AuthenticationFlowModel preExistingCustomFlow = realm.getFlowByAlias(defaultFlowAlias);
         if (preExistingCustomFlow != null) {
-            int renameIteration = 0;
-            String preExistingCustomFlowNewAlias = defaultFlowAlias + " custom";
-            while (realm.getFlowByAlias(preExistingCustomFlowNewAlias) != null) {
-                renameIteration++;
-                preExistingCustomFlowNewAlias = defaultFlowAlias + " custom " + renameIteration;
-            }
-            preExistingCustomFlow.setAlias(preExistingCustomFlowNewAlias);
+            preExistingCustomFlow.setAlias(DefaultAuthenticationFlows.buildCustomPostBrokerLoginFlowAlias(alias -> realm.getFlowByAlias(alias) != null));
+            realm.updateAuthenticationFlow(preExistingCustomFlow);
         }
         DefaultAuthenticationFlows.postBrokerLoginFlow(realm, defaultFlowAlias);
         LOG.debugf("Flow '%s' has been bound to realm %s as 'Post broker login' flow", defaultFlowAlias, realm.getName());

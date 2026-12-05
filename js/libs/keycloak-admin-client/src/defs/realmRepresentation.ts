@@ -97,6 +97,7 @@ export default interface RealmRepresentation {
   otpPolicyCodeReusable?: boolean;
   passwordPolicy?: string;
   permanentLockout?: boolean;
+  postBrokerLoginFlow?: string;
   // ProtocolMapperRepresentation
   protocolMappers?: any[];
   quickLoginCheckMilliSeconds?: number;

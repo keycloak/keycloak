@@ -22,6 +22,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
@@ -796,6 +797,19 @@ public class DefaultAuthenticationFlows {
         execution.setAuthenticatorFlow(false);
 
         realm.addAuthenticatorExecution(execution);
+    }
+
+    /**
+     * Builds the alias a custom flow holding {@link #POST_BROKER_LOGIN_FLOW} is renamed to, so the built-in flow can take that alias.
+     */
+    public static String buildCustomPostBrokerLoginFlowAlias(Predicate<String> isAliasTaken) {
+        String alias = POST_BROKER_LOGIN_FLOW + " custom";
+        int renameIteration = 0;
+        while (isAliasTaken.test(alias)) {
+            renameIteration++;
+            alias = POST_BROKER_LOGIN_FLOW + " custom " + renameIteration;
+        }
+        return alias;
     }
 
     public static void postBrokerLoginFlow(final RealmModel realm) {
