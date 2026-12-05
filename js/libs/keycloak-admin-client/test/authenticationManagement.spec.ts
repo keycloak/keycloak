@@ -235,6 +235,7 @@ describe("Authentication management", () => {
         "reset credentials",
         "clients",
         "first broker login",
+        "post broker login",
         "docker auth",
       ]);
     });
