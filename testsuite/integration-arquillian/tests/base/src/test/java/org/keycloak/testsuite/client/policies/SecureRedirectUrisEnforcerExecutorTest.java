@@ -16,33 +16,44 @@
  */
 package org.keycloak.testsuite.client.policies;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
-import static org.keycloak.testsuite.admin.AbstractAdminTest.loadJson;
-import static org.keycloak.testsuite.util.ClientPoliciesUtil.createAnyClientConditionConfig;
-import static org.keycloak.testsuite.util.ClientPoliciesUtil.createSecureRedirectUrisEnforcerExecutorConfig;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
-import org.junit.Assert;
-import org.junit.Test;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.client.registration.ClientRegistrationException;
+import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
+import org.keycloak.events.EventType;
+import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
+import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.oidc.OIDCClientRepresentation;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.condition.AnyClientConditionFactory;
-import org.keycloak.services.clientpolicy.executor.SecureRedirectUrisEnforcerExecutor;
+import org.keycloak.services.clientpolicy.condition.ClientProtocolConditionFactory;
 import org.keycloak.services.clientpolicy.executor.SecureRedirectUrisEnforcerExecutorFactory;
+import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testsuite.util.ClientPoliciesUtil;
-import org.keycloak.testsuite.util.OAuthClient;
 import org.keycloak.testsuite.util.ServerURLs;
+import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+import org.keycloak.testsuite.util.oauth.AuthorizationEndpointResponse;
 
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
+import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+
+import static org.keycloak.testsuite.AbstractAdminTest.loadJson;
+import static org.keycloak.testsuite.util.ClientPoliciesUtil.createAnyClientConditionConfig;
+import static org.keycloak.testsuite.util.ClientPoliciesUtil.createClientProtocolConditionConfig;
+import static org.keycloak.testsuite.util.ClientPoliciesUtil.createSecureRedirectUrisEnforcerExecutorConfig;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 
 public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPoliciesTest {
 
@@ -50,6 +61,83 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
     public void addTestRealms(List<RealmRepresentation> testRealms) {
         RealmRepresentation realm = loadJson(getClass().getResourceAsStream("/testrealm.json"), RealmRepresentation.class);
         testRealms.add(realm);
+    }
+
+    @Test
+    public void testNotRedirectBasedFlowClient_normalUri() throws Exception {
+        // register profiles
+        String json = (new ClientPoliciesUtil.ClientProfilesBuilder()).addProfile(
+                (new ClientPoliciesUtil.ClientProfileBuilder()).createProfile(PROFILE_NAME, "Le Premier Profil")
+                        .addExecutor(SecureRedirectUrisEnforcerExecutorFactory.PROVIDER_ID,
+                                createSecureRedirectUrisEnforcerExecutorConfig(it->{}))
+                        .toRepresentation()
+        ).toString();
+        updateProfiles(json);
+
+        // register policies
+        json = (new ClientPoliciesUtil.ClientPoliciesBuilder()).addPolicy(
+                (new ClientPoliciesUtil.ClientPolicyBuilder()).createPolicy(POLICY_NAME, "La Premiere Politique", Boolean.TRUE)
+                        .addCondition(AnyClientConditionFactory.PROVIDER_ID,
+                                createAnyClientConditionConfig())
+                        .addProfile(PROFILE_NAME)
+                        .toRepresentation()
+        ).toString();
+        updatePolicies(json);
+
+        // The executor's redirect uri check is not executed to an auth code flow or implicit flow disabled client.
+        // The post-logout redirect uri check is executed regardless of the enabled flows, so the client below
+        // switches the post-logout redirect uris off ("-") to keep its redirect uris out of that check.
+
+        // Registration
+        // Success - even if not setting a valid redirect uri
+        String clientId;
+        String cId = null;
+        try {
+            clientId = generateSuffixedName(CLIENT_NAME);
+            cId = createClientByAdmin(clientId, (ClientRepresentation clientRep) -> {
+                clientRep.setSecret("secret");
+                clientRep.setRedirectUris(List.of("http://oauth.redirect/some")); // normally, a redirect url with http scheme is not allowed.
+                OIDCAdvancedConfigWrapper.fromClientRepresentation(clientRep).setPostLogoutRedirectUris(List.of("-"));
+                clientRep.setStandardFlowEnabled(false);
+                clientRep.setImplicitFlowEnabled(false);
+                clientRep.setServiceAccountsEnabled(true);
+            });
+            ClientRepresentation cRep = getClientByAdmin(cId);
+            assertEquals(new HashSet<>(List.of("http://oauth.redirect/some")), new HashSet<>(cRep.getRedirectUris()));
+        } catch (ClientPolicyException cpe) {
+            fail();
+        }
+
+        // Registration
+        // Fail - the post-logout redirect uri is checked even though both redirect based flows are disabled
+        try {
+            createClientByAdmin(generateSuffixedName(CLIENT_NAME), (ClientRepresentation clientRep) -> {
+                clientRep.setSecret("secret");
+                clientRep.setRedirectUris(List.of("https://oauth.redirect/some"));
+                OIDCAdvancedConfigWrapper.fromClientRepresentation(clientRep)
+                        .setPostLogoutRedirectUris(List.of("http://oauth.redirect/post-logout"));
+                clientRep.setStandardFlowEnabled(false);
+                clientRep.setImplicitFlowEnabled(false);
+                clientRep.setServiceAccountsEnabled(true);
+            });
+            fail("Expected to fail with an http post-logout redirect uri");
+        } catch (ClientPolicyException cpe) {
+            assertEquals(OAuthErrorException.INVALID_REQUEST, cpe.getError());
+        }
+
+        // Update
+        // Success - even if not setting a valid redirect uri
+        try {
+            updateClientByAdmin(cId, (ClientRepresentation clientRep) -> {
+                clientRep.setAttributes(new HashMap<>());
+                clientRep.setRedirectUris(List.of("")); // empty redirect uris are filtered out before persistence.
+            });
+            ClientRepresentation cRep = getClientByAdmin(cId);
+            assertEquals(Collections.emptySet(), new HashSet<>(cRep.getRedirectUris()));
+        } catch (ClientPolicyException cpe) {
+            fail();
+        }
+
     }
 
     @Test
@@ -162,8 +250,11 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
         String json = (new ClientPoliciesUtil.ClientProfilesBuilder()).addProfile(
                 (new ClientPoliciesUtil.ClientProfileBuilder()).createProfile(PROFILE_NAME, "Le Premier Profil")
                         .addExecutor(SecureRedirectUrisEnforcerExecutorFactory.PROVIDER_ID,
-                                createSecureRedirectUrisEnforcerExecutorConfig(it->
-                                    it.setAllowIPv6LoopbackAddress(true)))
+                                createSecureRedirectUrisEnforcerExecutorConfig(it-> {
+                                    it.setOAuth2_1Compliant(true);
+                                    it.setAllowIPv6LoopbackAddress(true);
+                                })
+                        )
                         .toRepresentation()
         ).toString();
         updateProfiles(json);
@@ -180,6 +271,10 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
 
         // register - fail
         // IPv4 loopback address not allowed
+        testSecureRedirectUrisEnforcerExecutor_failRegisterDynamically(Arrays.asList("https://[::1]/", "https://127.0.0.1/auth/admin"));
+
+        // register - fail
+        // IPv4 loopback address not allowed (even when "localhost" is used)
         testSecureRedirectUrisEnforcerExecutor_failRegisterDynamically(Arrays.asList("https://[::1]/", "https://localhost/auth/admin"));
 
         // register - success
@@ -189,7 +284,7 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
         String alphaCid = registerResultList.get(1);
 
         // update - fail
-        // representation of IPv6 loopback address [0:0:0:0:0:0:0:1] not allowed
+        // representation of IPv6 loopback address [0:0:0:0:0:0:0:1] not allowed with OAuth 2.1 mode enabled
         testSecureRedirectUrisEnforcerExecutor_failUpdateByAdmin(alphaCid, List.of("https://[0:0:0:0:0:0:0:1]/oauth2redirect/example-provider"));
 
         // update - success
@@ -375,6 +470,27 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
         testSecureRedirectUrisEnforcerExecutor_failUpdateDynamically(alphaClientId,
                 Arrays.asList("http://dev.oauth.redirect/*", "http://test-example.com/redirect"));
 
+        // update using rootUrl - fail
+        try {
+            updateClientByAdmin(alphaCid, (ClientRepresentation clientRep) -> {
+                clientRep.setAttributes(new HashMap<>());
+                clientRep.setRootUrl("http://incorrect.org");
+                clientRep.setRedirectUris(List.of("/redirect"));
+            });
+            fail("Expected to fail when updating clientId " + alphaCid + " with redirectUris: '/redirect'");
+        } catch (ClientPolicyException cpe) {
+            assertEquals(Errors.INVALID_REQUEST, cpe.getError());
+        }
+
+        // update using rootUrl - success
+        updateClientByAdmin(alphaCid, (ClientRepresentation clientRep) -> {
+            clientRep.setAttributes(new HashMap<>());
+            clientRep.setRootUrl("http://dev-example.org");
+            clientRep.setRedirectUris(List.of("/redirect"));
+        });
+        ClientRepresentation cRep = getClientByAdmin(alphaCid);
+        assertEquals(List.of("/redirect"), cRep.getRedirectUris());
+
         // update - success
         testSecureRedirectUrisEnforcerExecutor_successUpdateByAdmin(alphaCid,
                 Arrays.asList("http://oauth.redirect/*", "http://dev-example.org/redirect", ServerURLs.getAuthServerContextRoot() + "/*"));
@@ -388,7 +504,7 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
     }
 
     @Test
-    public void testSecureRedirectUrisEnforcerExecutor_OAuth2_1Complient() throws Exception {
+    public void testSecureRedirectUrisEnforcerExecutor_OAuth2_1Compliant() throws Exception {
         // register profiles
         String json = (new ClientPoliciesUtil.ClientProfilesBuilder()).addProfile(
                 (new ClientPoliciesUtil.ClientProfileBuilder()).createProfile(PROFILE_NAME, "Le Premier Profil")
@@ -437,6 +553,62 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
     }
 
     @Test
+    public void testSecureRedirectUrisEnforcerExecutor_OAuth2_0Compliant() throws Exception {
+        // register profiles - OAuth 2.0 compliant rejects fragments and wildcards
+        // but is less strict than OAuth 2.1 (allows localhost, HTTP, single-word schemes)
+        String json = (new ClientPoliciesUtil.ClientProfilesBuilder()).addProfile(
+                (new ClientPoliciesUtil.ClientProfileBuilder()).createProfile(PROFILE_NAME, "Le Premier Profil")
+                        .addExecutor(SecureRedirectUrisEnforcerExecutorFactory.PROVIDER_ID,
+                                createSecureRedirectUrisEnforcerExecutorConfig(it->{
+                                    it.setAllowIPv4LoopbackAddress(true);
+                                    it.setAllowIPv6LoopbackAddress(true);
+                                    it.setAllowHttpScheme(true);
+                                    it.setOAuth2_0Compliant(true);}))
+                        .toRepresentation()
+        ).toString();
+        updateProfiles(json);
+
+        // register policies
+        json = (new ClientPoliciesUtil.ClientPoliciesBuilder()).addPolicy(
+                (new ClientPoliciesUtil.ClientPolicyBuilder()).createPolicy(POLICY_NAME, "La Premiere Politique", Boolean.TRUE)
+                        .addCondition(AnyClientConditionFactory.PROVIDER_ID,
+                                createAnyClientConditionConfig())
+                        .addProfile(PROFILE_NAME)
+                        .toRepresentation()
+        ).toString();
+        updatePolicies(json);
+
+        // register - fail
+        // fragment in redirect URI not allowed per RFC 6749
+        testSecureRedirectUrisEnforcerExecutor_failRegisterByAdmin(List.of("https://example.com/callback#fragment"));
+
+        // register - fail
+        // wildcard in redirect URI not allowed
+        testSecureRedirectUrisEnforcerExecutor_failRegisterByAdmin(List.of("https://example.com/*"));
+
+        // register - success
+        // localhost is still allowed (unlike OAuth 2.1)
+        List<String> registerResultList = testSecureRedirectUrisEnforcerExecutor_successRegisterByAdmin(
+                List.of("http://localhost/auth/admin"));
+        String alphaClientId = registerResultList.get(0);
+        String alphaCid = registerResultList.get(1);
+
+        // update - fail
+        // fragment not allowed
+        testSecureRedirectUrisEnforcerExecutor_failUpdateByAdmin(alphaCid,
+                List.of("http://localhost/auth/admin#frag"));
+
+        // update - success
+        // HTTP scheme and localhost are allowed under OAuth 2.0 (unlike OAuth 2.1)
+        testSecureRedirectUrisEnforcerExecutor_successUpdateByAdmin(alphaCid,
+                List.of("http://localhost/auth/redirect", "http://127.0.0.1:8080/callback"));
+
+        // authorization request - fail
+        // redirect_uri not match with registered redirect uris
+        testSecureRedirectUrisEnforcerExecutor_failAuthorizationRequest(alphaClientId, "http://localhost/auth/other");
+    }
+
+    @Test
     public void testSecureRedirectUrisEnforcerExecutor_AllowOpenRedirect() throws Exception {
         // Allow open redirect
         String json = (new ClientPoliciesUtil.ClientProfilesBuilder()).addProfile(
@@ -464,6 +636,95 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
         testSecureRedirectUrisEnforcerExecutor_successRegisterByAdmin(List.of(""));
     }
 
+    @Test
+    public void testSecureRedirectUrisEnforcerExecutor_postLogoutRedirectUris() throws Exception {
+        // register profiles
+        String json = (new ClientPoliciesUtil.ClientProfilesBuilder()).addProfile(
+                (new ClientPoliciesUtil.ClientProfileBuilder()).createProfile(PROFILE_NAME, "Le Premier Profil")
+                        .addExecutor(SecureRedirectUrisEnforcerExecutorFactory.PROVIDER_ID,
+                                createSecureRedirectUrisEnforcerExecutorConfig(it-> it.setAllowPermittedDomains(List.of("oauth.redirect")))
+                        )
+                        .toRepresentation()
+        ).toString();
+        updateProfiles(json);
+
+        // register policies
+        json = (new ClientPoliciesUtil.ClientPoliciesBuilder()).addPolicy(
+                (new ClientPoliciesUtil.ClientPolicyBuilder()).createPolicy(POLICY_NAME, "La Premiere Politique", Boolean.TRUE)
+                        .addCondition(AnyClientConditionFactory.PROVIDER_ID,
+                                createAnyClientConditionConfig())
+                        .addProfile(PROFILE_NAME)
+                        .toRepresentation()
+        ).toString();
+        updatePolicies(json);
+
+        // Success - register without post-logout redirect uris
+        String clientId = testSecureRedirectUrisEnforcerExecutor_successRegisterDynamically(List.of("https://oauth.redirect/something"));
+
+        // Success - update with post-logout redirect uris as "+"
+        updateClientDynamically(clientId, (OIDCClientRepresentation clientRep) -> {
+                clientRep.setRedirectUris(List.of("https://oauth.redirect/some"));
+                clientRep.setPostLogoutRedirectUris(List.of("+"));
+        });
+        OIDCClientRepresentation clientRepp = reg.oidc().get(clientId);
+        Assertions.assertEquals(List.of("https://oauth.redirect/some"), clientRepp.getRedirectUris());
+        Assertions.assertEquals(List.of("https://oauth.redirect/some"), clientRepp.getPostLogoutRedirectUris());
+
+        // Fail - incorrect domain for post-logout redirect uri
+        try {
+            updateClientDynamically(clientId, (OIDCClientRepresentation clientRep) -> {
+                clientRep.setRedirectUris(List.of("https://oauth.redirect/some"));
+                clientRep.setPostLogoutRedirectUris(List.of("https://incorrect.domain/some"));
+            });
+            fail();
+        } catch (ClientRegistrationException e) {
+            assertEquals(ERR_MSG_CLIENT_REG_FAIL, e.getMessage());
+        }
+
+        // Success - update with post-logout redirect uris as "+"
+        updateClientDynamically(clientId, (OIDCClientRepresentation clientRep) -> {
+            clientRep.setRedirectUris(List.of("https://oauth.redirect/some"));
+            clientRep.setPostLogoutRedirectUris(List.of("https://oauth.redirect/some-post-logout"));
+        });
+        clientRepp = reg.oidc().get(clientId);
+        Assertions.assertEquals(List.of("https://oauth.redirect/some"), clientRepp.getRedirectUris());
+        Assertions.assertEquals(List.of("https://oauth.redirect/some-post-logout"), clientRepp.getPostLogoutRedirectUris());
+    }
+
+    @Test
+    public void testSecureRedirectUrisEnforcerExecutor_authorizationRequestWithClientProtocolConditionOidc() throws Exception {
+        // Create a client before enabling the policy.
+        // The redirect URI is registered, so the standard redirect_uri validation should pass.
+        List<String> registerResultList = testSecureRedirectUrisEnforcerExecutor_successRegisterByAdmin(
+                List.of("http://oauth.redirect/some"));
+        String alphaClientId = registerResultList.get(0);
+
+        // register profiles
+        String json = (new ClientPoliciesUtil.ClientProfilesBuilder()).addProfile(
+                (new ClientPoliciesUtil.ClientProfileBuilder()).createProfile(PROFILE_NAME, "Le Premier Profil")
+                        .addExecutor(SecureRedirectUrisEnforcerExecutorFactory.PROVIDER_ID,
+                                createSecureRedirectUrisEnforcerExecutorConfig(it -> {
+                                    it.setAllowHttpScheme(false);
+                                }))
+                        .toRepresentation()
+        ).toString();
+        updateProfiles(json);
+
+        // register policies
+        json = (new ClientPoliciesUtil.ClientPoliciesBuilder()).addPolicy(
+                (new ClientPoliciesUtil.ClientPolicyBuilder()).createPolicy(POLICY_NAME, "La Premiere Politique", Boolean.TRUE)
+                        .addCondition(ClientProtocolConditionFactory.PROVIDER_ID,
+                                createClientProtocolConditionConfig(OIDCLoginProtocol.LOGIN_PROTOCOL))
+                        .addProfile(PROFILE_NAME)
+                        .toRepresentation()
+        ).toString();
+        updatePolicies(json);
+
+        // authorization request - fail
+        // The redirect_uri matches the registered redirect URI, but HTTP scheme should be rejected
+        // before response type validation or an error redirect can occur.
+        testSecureRedirectUrisEnforcerExecutor_failAuthorizationRequestWithRedirectUriToClient(alphaClientId, "http://oauth.redirect/some");
+    }
 
     private void testSecureRedirectUrisEnforcerExecutor_failRegisterByAdmin(List<String> redirectUrisList) {
         try {
@@ -481,11 +742,13 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
         try {
             createClientDynamically(generateSuffixedName(CLIENT_NAME), (OIDCClientRepresentation clientRep) ->
                 clientRep.setRedirectUris(redirectUrisList));
+            fail("Expected to fail with redirectUris: " +redirectUrisList);
         } catch (ClientRegistrationException cre) {
             assertEquals(ERR_MSG_CLIENT_REG_FAIL, cre.getMessage());
         }
     }
 
+    // First item in the list is clientId. Second item is clientUUID (DB entity ID)
     private List<String> testSecureRedirectUrisEnforcerExecutor_successRegisterByAdmin(List<String> redirectUrisList) {
         String alphaClientId = null;
         String alphaCid = null;
@@ -496,11 +759,26 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
                 clientRep.setRedirectUris(redirectUrisList);
             });
             ClientRepresentation cRep = getClientByAdmin(alphaCid);
-            assertEquals(new HashSet<>(redirectUrisList), new HashSet<>(cRep.getRedirectUris()));
+            Set<String> expectedUris = redirectUrisList.stream()
+                    .filter(s -> s != null && !s.isBlank())
+                    .collect(Collectors.toSet());
+            assertEquals(expectedUris, new HashSet<>(cRep.getRedirectUris()));
         } catch (ClientPolicyException cpe) {
             fail();
         }
         return Arrays.asList(alphaClientId, alphaCid);
+    }
+
+    // Return clientId (not DB UUID)
+    private String testSecureRedirectUrisEnforcerExecutor_successRegisterDynamically(List<String> redirectUrisList) {
+        try {
+            return createClientDynamically(generateSuffixedName(CLIENT_NAME), (OIDCClientRepresentation clientRep) ->
+                    clientRep.setRedirectUris(redirectUrisList));
+        } catch (ClientRegistrationException cre) {
+            fail("Did not expected to fail when dynamically registering client with redirectUris: " + redirectUrisList);
+            // Should not be here
+            return null;
+        }
     }
 
     private void testSecureRedirectUrisEnforcerExecutor_failUpdateByAdmin(String cId, List<String> redirectUrisList) {
@@ -509,6 +787,7 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
                 clientRep.setAttributes(new HashMap<>());
                 clientRep.setRedirectUris(redirectUrisList);
             });
+            fail("Expected to failwhen updating clientId " + cId + " with redirectUris: " +redirectUrisList);
         } catch (ClientPolicyException cpe) {
             assertEquals(Errors.INVALID_REQUEST, cpe.getError());
         }
@@ -538,19 +817,30 @@ public class SecureRedirectUrisEnforcerExecutorTest extends AbstractClientPolici
     }
 
     private void testSecureRedirectUrisEnforcerExecutor_failAuthorizationRequest(String clientId, String redirectUri) {
-        oauth.clientId(clientId);
+        oauth.client(clientId);
         oauth.redirectUri(redirectUri);
         oauth.openLoginForm();
-        assertTrue(errorPage.isCurrent());
+        errorPage.assertCurrent();
     }
 
     private void testSecureRedirectUrisEnforcerExecutor_successAuthorizationRequest(String clientId, String redirectUri) {
-        oauth.clientId(clientId);
+        oauth.client(clientId, "secret");
         oauth.redirectUri(redirectUri);
-        OAuthClient.AuthorizationEndpointResponse response = oauth.doLogin("test-user@localhost", "password");
-        Assert.assertNotNull(response.getCode());
-        OAuthClient.AccessTokenResponse res = oauth.doAccessTokenRequest(response.getCode(), "secret");
+        AuthorizationEndpointResponse response = oauth.doLogin("test-user@localhost", "password");
+        Assertions.assertNotNull(response.getCode());
+        AccessTokenResponse res = oauth.doAccessTokenRequest(response.getCode());
         assertEquals(200, res.getStatusCode());
-        oauth.doLogout(res.getRefreshToken(), "secret");
+        oauth.doLogout(res.getRefreshToken());
+    }
+
+    private void testSecureRedirectUrisEnforcerExecutor_failAuthorizationRequestWithRedirectUriToClient(String clientId, String redirectUri) {
+        oauth.client(clientId);
+        oauth.redirectUri(redirectUri);
+        oauth.openLoginForm();
+        errorPage.assertCurrent();
+        EventAssertion.assertError(events.poll()).type(EventType.LOGIN_ERROR).error(Errors.INVALID_REQUEST)
+                .details(Details.REASON, Details.CLIENT_POLICY_ERROR)
+                .details(Details.REDIRECT_URI, redirectUri)
+                .details(Details.CLIENT_POLICY_ERROR, OAuthErrorException.INVALID_REQUEST);
     }
 }

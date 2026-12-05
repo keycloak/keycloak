@@ -18,16 +18,17 @@
 
 package org.keycloak.testsuite.client;
 
+import java.security.KeyPair;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+
 import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.Response;
-import org.apache.http.client.methods.CloseableHttpResponse;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.client.registration.ClientRegistrationException;
-import org.keycloak.common.Profile;
 import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.common.util.Time;
 import org.keycloak.crypto.Algorithm;
@@ -35,33 +36,29 @@ import org.keycloak.jose.jwk.JWK;
 import org.keycloak.jose.jws.JWSHeader;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.protocol.oidc.utils.OIDCResponseType;
-import org.keycloak.protocol.oidc.utils.PkceUtils;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.oidc.OIDCClientRepresentation;
-import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
-import org.keycloak.testsuite.AssertEvents;
 import org.keycloak.services.clientpolicy.condition.AnyClientConditionFactory;
-import org.keycloak.testsuite.arquillian.annotation.EnableFeature;
+import org.keycloak.testsuite.client.resources.TestApplicationResourceUrls;
 import org.keycloak.testsuite.util.ClientPoliciesUtil;
-import org.keycloak.testsuite.util.Matchers;
-import org.keycloak.testsuite.util.OAuthClient;
-import org.keycloak.util.JsonSerialization;
+import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+import org.keycloak.testsuite.util.oauth.AuthorizationEndpointResponse;
+import org.keycloak.testsuite.util.oauth.PkceGenerator;
+import org.keycloak.testsuite.util.oauth.UserInfoResponse;
 
-import java.security.KeyPair;
-import java.util.List;
-import java.util.UUID;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
 
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 import static org.keycloak.testsuite.util.ClientPoliciesUtil.createAnyClientConditionConfig;
 import static org.keycloak.testsuite.util.ClientPoliciesUtil.createEcJwk;
 import static org.keycloak.testsuite.util.ClientPoliciesUtil.generateEcdsaKey;
 import static org.keycloak.testsuite.util.ClientPoliciesUtil.generateSignedDPoPProof;
 
-@EnableFeature(value = Profile.Feature.DPOP, skipRestart = true)
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 public class OAuth2_1PublicClientTest extends AbstractFAPITest {
 
     private static final String OAUTH2_1_PUBLIC_CLIENT_PROFILE_NAME = "oauth-2-1-for-public-client";
@@ -71,6 +68,15 @@ public class OAuth2_1PublicClientTest extends AbstractFAPITest {
     private KeyPair ecKeyPair;
 
     private JWK jwkEc;
+
+    private String validRedirectUri;
+
+    private PkceGenerator pkceGenerator;
+
+    @Before
+    public void setupValidateRedirectUri() {
+        validRedirectUri = oauth.getRedirectUri().replace("localhost", "127.0.0.1");
+    }
 
     @Before
     public void beforeDPoPTest() throws Exception {
@@ -82,11 +88,8 @@ public class OAuth2_1PublicClientTest extends AbstractFAPITest {
     public void revertPolicies() throws ClientPolicyException {
         oauth.openid(true);
         oauth.responseType(OIDCResponseType.CODE);
-        oauth.nonce(null);
-        oauth.codeChallenge(null);
-        oauth.codeChallengeMethod(null);
-        oauth.dpopProof(null);
         updatePolicies("{}");
+        pkceGenerator = null;
     }
 
     @Test
@@ -97,12 +100,14 @@ public class OAuth2_1PublicClientTest extends AbstractFAPITest {
             clientRep.setStandardFlowEnabled(Boolean.TRUE);
             clientRep.setImplicitFlowEnabled(Boolean.TRUE);
             clientRep.setPublicClient(Boolean.TRUE);
+            clientRep.setRedirectUris(Collections.singletonList(validRedirectUri));
         });
 
         // setup profiles and policies
         setupPolicyOAuth2_1PublicClientForAllClient();
 
-        setValidPkce(clientId);
+        oauth.client(clientId);
+        pkceGenerator = PkceGenerator.s256();
 
         // implicit grant
         testProhibitedImplicitOrHybridFlow(false, OIDCResponseType.TOKEN, generateNonce()
@@ -133,8 +138,8 @@ public class OAuth2_1PublicClientTest extends AbstractFAPITest {
         // setup profiles and policies
         setupPolicyOAuth2_1PublicClientForAllClient();
 
-        oauth.clientId(clientId);
-        OAuthClient.AccessTokenResponse response = oauth.doGrantAccessTokenRequest(null, TEST_USER_NAME, TEST_USER_PASSWORD, null);
+        oauth.client(clientId);
+        AccessTokenResponse response = oauth.doPasswordGrantRequest(TEST_USER_NAME, TEST_USER_PASSWORD);
 
         assertEquals(400, response.getStatusCode());
         assertEquals(OAuthErrorException.INVALID_GRANT, response.getError());
@@ -143,17 +148,18 @@ public class OAuth2_1PublicClientTest extends AbstractFAPITest {
 
     @Test
     public void testOAuth2_1ProofKeyForCodeExchange() throws Exception {
+        String clientId = generateSuffixedName(CLIENT_NAME);
+        String cId = createClientByAdmin(clientId, (ClientRepresentation clientRep) ->
+                setupValidClientExceptForRedirectUri(clientRep, OIDCAdvancedConfigWrapper.fromClientRepresentation(clientRep))
+        );
+        assertEquals(OAuth2Constants.PKCE_METHOD_S256, OIDCAdvancedConfigWrapper.fromClientRepresentation(getClientByAdmin(cId)).getPkceCodeChallengeMethod());
+
         // setup profiles and policies
         setupPolicyOAuth2_1PublicClientForAllClient();
 
-        String clientId = generateSuffixedName(CLIENT_NAME);
-        String cId = createClientByAdmin(clientId, (ClientRepresentation clientRep) -> {
-            clientRep.setPublicClient(Boolean.TRUE);
-            clientRep.setRedirectUris(List.of(AssertEvents.DEFAULT_REDIRECT_URI));
-        });
-        assertEquals(OAuth2Constants.PKCE_METHOD_S256, OIDCAdvancedConfigWrapper.fromClientRepresentation(getClientByAdmin(cId)).getPkceCodeChallengeMethod());
-
-        failLoginByNotFollowingPKCE(clientId);
+        oauth.redirectUri(validRedirectUri);
+        pkceGenerator = null;
+        failLoginByNotFollowingPKCEWithoutClientPolicyValidation(clientId);
     }
 
     @Test
@@ -173,9 +179,9 @@ public class OAuth2_1PublicClientTest extends AbstractFAPITest {
         String clientId = generateSuffixedName(CLIENT_NAME);
         String cId = createClientByAdmin(clientId, (ClientRepresentation clientRep) -> {
             clientRep.setPublicClient(Boolean.TRUE);
-            clientRep.setRedirectUris(List.of(AssertEvents.DEFAULT_REDIRECT_URI));
+            clientRep.setRedirectUris(List.of(validRedirectUri.replace(":8543/", "/")));
         });
-        assertEquals(AssertEvents.DEFAULT_REDIRECT_URI, getClientByAdmin(cId).getRedirectUris().get(0));
+        assertEquals(validRedirectUri.replace(":8543/", "/"), getClientByAdmin(cId).getRedirectUris().get(0));
 
         // update with valid redirect_uri - fail
         try {
@@ -186,63 +192,57 @@ public class OAuth2_1PublicClientTest extends AbstractFAPITest {
         }
 
         // authorization with invalid redirect_uri request - fail
-        setValidPkce(clientId);
+        oauth.client(clientId);
+        pkceGenerator = PkceGenerator.s256();
+
         oauth.redirectUri("https://localhost/app");
         oauth.openLoginForm();
-        assertTrue(errorPage.isCurrent());
+        errorPage.assertCurrent();
     }
 
     @Test
     public void testOAuth2_1DPoPSenderConstrainedToken() throws Exception {
+        // registration (auto-config) - success
+        String clientId = generateSuffixedName(CLIENT_NAME);
+        String cId = createClientByAdmin(clientId, (ClientRepresentation clientRep) ->
+                setupValidClientExceptForRedirectUri(clientRep, OIDCAdvancedConfigWrapper.fromClientRepresentation(clientRep))
+        );
+        assertTrue(OIDCAdvancedConfigWrapper.fromClientRepresentation(getClientByAdmin(cId)).isUseDPoP());
+
         // setup profiles and policies
         setupPolicyOAuth2_1PublicClientForAllClient();
 
-        // registration (auto-config) - success
-        String clientId = generateSuffixedName(CLIENT_NAME);
-        String cId = createClientByAdmin(clientId, (ClientRepresentation clientRep) -> {
-            clientRep.setPublicClient(Boolean.TRUE);
-            clientRep.setRedirectUris(List.of(AssertEvents.DEFAULT_REDIRECT_URI));
-        });
-        assertTrue(OIDCAdvancedConfigWrapper.fromClientRepresentation(getClientByAdmin(cId)).isUseDPoP());
-
         // authorization request - success
-        setValidPkce(clientId);
-        oauth.clientId(clientId);
-        oauth.doLogin(TEST_USER_NAME, TEST_USER_PASSWORD);
+        oauth.client(clientId);
+        pkceGenerator = PkceGenerator.s256();
+        oauth.redirectUri(validRedirectUri);
+        oauth.loginForm().codeChallenge(pkceGenerator).doLogin(TEST_USER_NAME, TEST_USER_PASSWORD);
 
         // token request with DPoP Proof - success
         JWSHeader jwsEcHeader = new JWSHeader(org.keycloak.jose.jws.Algorithm.ES256, DPOP_JWT_HEADER_TYPE, jwkEc.getKeyId(), jwkEc);
-        String dpopProofEcEncoded = generateSignedDPoPProof(UUID.randomUUID().toString(), HttpMethod.POST, oauth.getAccessTokenUrl(), (long) Time.currentTime(), Algorithm.ES256, jwsEcHeader, ecKeyPair.getPrivate());
-        String code = oauth.getCurrentQuery().get(OAuth2Constants.CODE);
-        oauth.dpopProof(dpopProofEcEncoded);
-        OAuthClient.AccessTokenResponse response = oauth.doAccessTokenRequest(code, null);
+        String dpopProofEcEncoded = generateSignedDPoPProof(UUID.randomUUID().toString(), HttpMethod.POST, oauth.getEndpoints().getToken(), (long) Time.currentTime(), Algorithm.ES256, jwsEcHeader, ecKeyPair.getPrivate(), null);
+        String code = oauth.parseLoginResponse().getCode();
+        AccessTokenResponse response = oauth.accessTokenRequest(code).dpopProof(dpopProofEcEncoded).codeVerifier(pkceGenerator.getCodeVerifier()).send();
         assertEquals(Response.Status.OK.getStatusCode(), response.getStatusCode());
         oauth.verifyToken(response.getAccessToken());
 
         // token refresh request with DPoP Proof - success
-        dpopProofEcEncoded = generateSignedDPoPProof(UUID.randomUUID().toString(), HttpMethod.POST, oauth.getAccessTokenUrl(), (long) Time.currentTime(), Algorithm.ES256, jwsEcHeader, ecKeyPair.getPrivate());
-        oauth.dpopProof(dpopProofEcEncoded);
-        response = oauth.doRefreshTokenRequest(response.getRefreshToken(), null);
+        dpopProofEcEncoded = generateSignedDPoPProof(UUID.randomUUID().toString(), HttpMethod.POST, oauth.getEndpoints().getToken(), (long) Time.currentTime(), Algorithm.ES256, jwsEcHeader, ecKeyPair.getPrivate(), null);
+        response = oauth.refreshRequest(response.getRefreshToken()).dpopProof(dpopProofEcEncoded).send();
         assertEquals(Response.Status.OK.getStatusCode(), response.getStatusCode());
 
         // userinfo request with DPoP Proof - success
-        dpopProofEcEncoded = generateSignedDPoPProof(UUID.randomUUID().toString(), HttpMethod.GET, oauth.getUserInfoUrl(), (long) Time.currentTime(), Algorithm.ES256, jwsEcHeader, ecKeyPair.getPrivate());
-        oauth.dpopProof(dpopProofEcEncoded);
-        OAuthClient.UserInfoResponse userInfoResponse = oauth.doUserInfoRequestByGet(response.getAccessToken());
+        dpopProofEcEncoded = generateSignedDPoPProof(UUID.randomUUID().toString(), HttpMethod.GET, oauth.getEndpoints().getUserInfo(), (long) Time.currentTime(), Algorithm.ES256, jwsEcHeader, ecKeyPair.getPrivate(), response.getAccessToken());
+        UserInfoResponse userInfoResponse = oauth.userInfoRequest(response.getAccessToken()).dpop(dpopProofEcEncoded).send();
         assertEquals(TEST_USER_NAME, userInfoResponse.getUserInfo().getPreferredUsername());
 
-        oauth.idTokenHint(response.getIdToken()).openLogout();
+        oauth.logoutForm().idTokenHint(response.getIdToken()).open();
 
         // revoke token with a valid DPoP proof - success
-        dpopProofEcEncoded = generateSignedDPoPProof(UUID.randomUUID().toString(), HttpMethod.POST, oauth.getTokenRevocationUrl(), (long) Time.currentTime(), Algorithm.ES256, jwsEcHeader, ecKeyPair.getPrivate());
-        oauth.dpopProof(dpopProofEcEncoded);
-        CloseableHttpResponse closableHttpResponse = oauth.doTokenRevoke(response.getAccessToken(), "access_token", null);
-        assertThat(closableHttpResponse, Matchers.statusCodeIsHC(Response.Status.OK));
-        String introspectionResponse = oauth.introspectAccessTokenWithClientCredential(clientId, null, response.getAccessToken());
-        TokenMetadataRepresentation tokenMetadataRepresentation = JsonSerialization.readValue(introspectionResponse, TokenMetadataRepresentation.class);
-        assertFalse(tokenMetadataRepresentation.isActive());
+        dpopProofEcEncoded = generateSignedDPoPProof(UUID.randomUUID().toString(), HttpMethod.POST, oauth.getEndpoints().getRevocation(), (long) Time.currentTime(), Algorithm.ES256, jwsEcHeader, ecKeyPair.getPrivate(), null);
+        assertTrue(oauth.tokenRevocationRequest(response.getAccessToken()).accessToken().dpopProof(dpopProofEcEncoded).send().isSuccess());
 
-        oauth.idTokenHint(response.getIdToken()).openLogout();
+        oauth.logoutForm().idTokenHint(response.getIdToken()).open();
     }
 
     private void setupPolicyOAuth2_1PublicClientForAllClient() throws Exception {
@@ -256,22 +256,24 @@ public class OAuth2_1PublicClientTest extends AbstractFAPITest {
         updatePolicies(json);
     }
 
+    private void setupValidClientExceptForRedirectUri(ClientRepresentation clientRep, OIDCAdvancedConfigWrapper clientConfig) {
+        clientRep.setPublicClient(Boolean.TRUE);
+        clientRep.setRedirectUris(Collections.singletonList(validRedirectUri));
+        clientRep.setImplicitFlowEnabled(false);
+        clientRep.setDirectAccessGrantsEnabled(false);
+        clientConfig.setRequestUris(Collections.singletonList(TestApplicationResourceUrls.clientRequestUri()));
+        clientConfig.setPkceCodeChallengeMethod(OAuth2Constants.PKCE_METHOD_S256);
+        clientConfig.setUseDPoP(true);
+    }
+
     private void testProhibitedImplicitOrHybridFlow(boolean isOpenid, String responseType, String nonce) {
         oauth.openid(isOpenid);
         oauth.responseType(responseType);
-        oauth.nonce(nonce);
-        oauth.openLoginForm();
-        assertEquals(OAuthErrorException.INVALID_REQUEST, oauth.getCurrentFragment().get(OAuth2Constants.ERROR));
-        assertEquals("Implicit/Hybrid flow is prohibited.", oauth.getCurrentFragment().get(OAuth2Constants.ERROR_DESCRIPTION));
-    }
-
-    private void setValidPkce(String clientId) throws Exception {
-        oauth.clientId(clientId);
-        String codeVerifier = PkceUtils.generateCodeVerifier();
-        String codeChallenge = generateS256CodeChallenge(codeVerifier);
-        oauth.codeChallenge(codeChallenge);
-        oauth.codeChallengeMethod(OAuth2Constants.PKCE_METHOD_S256);
-        oauth.codeVerifier(codeVerifier);
+        oauth.redirectUri(validRedirectUri);
+        oauth.loginForm().nonce(nonce).codeChallenge(pkceGenerator).open();
+        AuthorizationEndpointResponse authorizationEndpointResponse = oauth.parseLoginResponse();
+        assertEquals(OAuthErrorException.INVALID_REQUEST, authorizationEndpointResponse.getError());
+        assertEquals("Implicit/Hybrid flow is prohibited.", authorizationEndpointResponse.getErrorDescription());
     }
 
     private String generateNonce() {

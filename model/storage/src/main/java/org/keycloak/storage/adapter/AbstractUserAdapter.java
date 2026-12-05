@@ -16,6 +16,14 @@
  */
 package org.keycloak.storage.adapter;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.models.ClientModel;
@@ -28,14 +36,6 @@ import org.keycloak.models.UserModelDefaultMethods;
 import org.keycloak.models.utils.RoleUtils;
 import org.keycloak.storage.ReadOnlyException;
 import org.keycloak.storage.StorageId;
-
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * This abstract class provides implementations for everything but getUsername().  getId() returns a default value
@@ -234,17 +234,17 @@ public abstract class AbstractUserAdapter extends UserModelDefaultMethods {
     }
 
     /**
-     * This method should not be overriden
+     * This method should not be overridden
      *
      * @return
      */
     @Override
     public String getFederationLink() {
-        return null;
+        return StorageId.providerId(getId());
     }
 
     /**
-     * This method should not be overriden
+     * This method should not be overridden
      *
      * @return
      */
@@ -255,7 +255,7 @@ public abstract class AbstractUserAdapter extends UserModelDefaultMethods {
     }
 
     /**
-     * This method should not be overriden
+     * This method should not be overridden
      *
      * @return
      */
@@ -265,7 +265,7 @@ public abstract class AbstractUserAdapter extends UserModelDefaultMethods {
     }
 
     /**
-     * This method should not be overriden
+     * This method should not be overridden
      *
      * @return
      */

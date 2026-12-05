@@ -17,6 +17,11 @@
 
 package org.keycloak.models;
 
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
 import org.keycloak.component.ComponentModel;
 import org.keycloak.provider.InvalidationHandler.InvalidableObjectType;
 import org.keycloak.provider.Provider;
@@ -24,9 +29,7 @@ import org.keycloak.services.clientpolicy.ClientPolicyManager;
 import org.keycloak.sessions.AuthenticationSessionProvider;
 import org.keycloak.vault.VaultTranscriber;
 
-import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
+import org.checkerframework.checker.mustcall.qual.NotOwning;
 
 /**
  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
@@ -41,7 +44,7 @@ public interface KeycloakSession extends AutoCloseable {
     /**
      * Get dedicated provider instance of provider type clazz that was created for this session.  If one hasn't been created yet,
      * find the factory and allocate by calling ProviderFactory.create(KeycloakSession).  The provider to use is determined
-     * by the "provider" config entry in keycloak-server boot configuration. (keycloak-server.json)
+     * by the "provider" config entry in keycloak-server boot configuration. See the <a href="https://www.keycloak.org/docs/latest/server_development/index.html#_use_available_providers">Server developer guide</a> for the details.
      *
      *
      *
@@ -49,6 +52,7 @@ public interface KeycloakSession extends AutoCloseable {
      * @param <T>
      * @return
      */
+    @NotOwning
     <T extends Provider> T getProvider(Class<T> clazz);
 
     /**
@@ -61,6 +65,7 @@ public interface KeycloakSession extends AutoCloseable {
      * @param <T>
      * @return
      */
+    @NotOwning
     <T extends Provider> T getProvider(Class<T> clazz, String id);
 
     /**
@@ -72,6 +77,7 @@ public interface KeycloakSession extends AutoCloseable {
      * @throws IllegalArgumentException If the realm is not set in the context.
      * @return Provider configured according to the {@param componentId}, {@code null} if it cannot be instantiated.
      */
+    @NotOwning
     <T extends Provider> T getComponentProvider(Class<T> clazz, String componentId);
 
     /**
@@ -84,6 +90,7 @@ public interface KeycloakSession extends AutoCloseable {
      * @throws IllegalArgumentException If the realm is not set in the context.
      * @return Provider configured according to the {@param componentId}, {@code null} if it cannot be instantiated.
      */
+    @NotOwning
     <T extends Provider> T getComponentProvider(Class<T> clazz, String componentId, Function<KeycloakSessionFactory, ComponentModel> modelGetter);
 
     /**
@@ -94,6 +101,8 @@ public interface KeycloakSession extends AutoCloseable {
      * @return
      * @deprecated Deprecated in favor of {@link #getComponentProvider)
      */
+    @Deprecated
+    @NotOwning
     <T extends Provider> T getProvider(Class<T> clazz, ComponentModel componentModel);
 
     /**
@@ -105,6 +114,7 @@ public interface KeycloakSession extends AutoCloseable {
      */
     <T extends Provider> Set<String> listProviderIds(Class<T> clazz);
 
+    @NotOwning
     <T extends Provider> Set<T> getAllProviders(Class<T> clazz);
 
     Class<? extends Provider> getProviderClass(String providerClassName);
@@ -125,6 +135,18 @@ public interface KeycloakSession extends AutoCloseable {
     void setAttribute(String name, Object value);
 
     Map<String, Object> getAttributes();
+
+    /**
+     * Returns whether this session is currently in read-only mode.
+     */
+    boolean isReadOnly();
+
+    /**
+     * Executes the given supplier in read-only mode. The read-only flag is set before invoking the
+     * supplier and restored after the supplier returns. If the supplier returns a Stream, the flag
+     * remains active until the stream is closed, making it safe for lazily consumed streams.
+     */
+    <T> T runAsReadOnly(Supplier<T> supplier);
 
     /**
      * Invalidates intermediate states of the given objects, both immediately and at the end of this session.
@@ -203,6 +225,16 @@ public interface KeycloakSession extends AutoCloseable {
 
     SingleUseObjectProvider singleUseObjects();
 
+    RevokedTokenProvider revokedTokens();
+
+    /**
+     * Returns the default IDP provider .
+     *
+     * @return the default IDP provider.
+     */
+    IdentityProviderStorageProvider identityProviders();
+
+    @Override
     void close();
 
     /**
@@ -242,5 +274,7 @@ public interface KeycloakSession extends AutoCloseable {
      * Client Policy Manager
      */
     ClientPolicyManager clientPolicy();
+
+    boolean isClosed();
 
 }

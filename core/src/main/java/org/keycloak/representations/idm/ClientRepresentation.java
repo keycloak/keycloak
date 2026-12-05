@@ -17,10 +17,10 @@
 
 package org.keycloak.representations.idm;
 
-import org.keycloak.representations.idm.authorization.ResourceServerRepresentation;
-
 import java.util.List;
 import java.util.Map;
+
+import org.keycloak.representations.idm.authorization.ResourceServerRepresentation;
 
 /**
  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
@@ -31,6 +31,7 @@ public class ClientRepresentation {
     protected String clientId;
     protected String name;
     protected String description;
+    protected String type;
     protected String rootUrl;
     protected String adminUrl;
     protected String baseUrl;
@@ -51,6 +52,7 @@ public class ClientRepresentation {
     protected Boolean implicitFlowEnabled;
     protected Boolean directAccessGrantsEnabled;
     protected Boolean serviceAccountsEnabled;
+    protected String serviceAccountUserId;
     protected Boolean authorizationServicesEnabled;
     @Deprecated
     protected Boolean directGrantsOnly;
@@ -103,6 +105,14 @@ public class ClientRepresentation {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getType() {
+        return type;
+    }
+
+    public void setType(String type) {
+        this.type = type;
     }
 
     public String getClientId() {
@@ -265,6 +275,14 @@ public class ClientRepresentation {
 
     public void setServiceAccountsEnabled(Boolean serviceAccountsEnabled) {
         this.serviceAccountsEnabled = serviceAccountsEnabled;
+    }
+
+    public String getServiceAccountUserId() {
+        return serviceAccountUserId;
+    }
+
+    public void setServiceAccountUserId(String serviceAccountUserId) {
+        this.serviceAccountUserId = serviceAccountUserId;
     }
 
     public Boolean getAuthorizationServicesEnabled() {

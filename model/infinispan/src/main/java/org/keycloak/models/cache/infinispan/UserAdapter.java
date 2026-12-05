@@ -17,10 +17,25 @@
 
 package org.keycloak.models.cache.infinispan;
 
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.keycloak.common.util.CollectionUtil;
 import org.keycloak.credential.CredentialModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.GroupModel;
+import org.keycloak.models.GroupModel.Type;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.MembershipMetadata;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
 import org.keycloak.models.SubjectCredentialManager;
@@ -29,17 +44,6 @@ import org.keycloak.models.cache.CachedUserModel;
 import org.keycloak.models.cache.infinispan.entities.CachedUser;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.RoleUtils;
-
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
-import java.util.stream.Stream;
 
 /**
  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
@@ -59,7 +63,7 @@ public class UserAdapter implements CachedUserModel {
         this.userProviderCache = userProvider;
         this.keycloakSession = keycloakSession;
         this.realm = realm;
-        this.modelSupplier = this::getUserModel;
+        this.modelSupplier = new LazyModel<>(this::getUserModel);
     }
 
     @Override
@@ -99,7 +103,7 @@ public class UserAdapter implements CachedUserModel {
     @Override
     public UserModel getDelegateForUpdate() {
         if (updated == null) {
-            userProviderCache.registerUserInvalidation(realm, cached);
+            userProviderCache.registerUserInvalidation(cached);
             updated = modelSupplier.get();
             if (updated == null) throw new IllegalStateException("Not found in database");
         }
@@ -160,6 +164,21 @@ public class UserAdapter implements CachedUserModel {
     }
 
     @Override
+    public Long getLastModifiedTimestamp() {
+        if (updated != null) return updated.getLastModifiedTimestamp();
+        return cached.getLastModifiedTimestamp();
+    }
+
+    @Override
+    public void setLastModifiedTimestamp(Long timestamp) {
+        if (updated == null && Objects.equals(cached.getLastModifiedTimestamp(), timestamp)) {
+            return;
+        }
+        getDelegateForUpdate();
+        updated.setLastModifiedTimestamp(timestamp);
+    }
+
+    @Override
     public boolean isEnabled() {
         if (updated != null) return updated.isEnabled();
         return cached.isEnabled();
@@ -167,31 +186,51 @@ public class UserAdapter implements CachedUserModel {
 
     @Override
     public void setEnabled(boolean enabled) {
+        if (updated == null && cached.isEnabled() == enabled) {
+            return;
+        }
         getDelegateForUpdate();
         updated.setEnabled(enabled);
     }
 
     @Override
     public void setSingleAttribute(String name, String value) {
-        getDelegateForUpdate();
         if (UserModel.USERNAME.equals(name) || UserModel.EMAIL.equals(name)) {
             value = KeycloakModelUtils.toLowerCaseSafe(value);
         }
+        if (updated == null) {
+            List<String> oldEntries = getAttributeStream(name).sorted().collect(Collectors.toList());
+            List<String> newEntries = value == null ? List.of() : List.of(value);
+            if (CollectionUtil.collectionEquals(oldEntries, newEntries)) {
+                return;
+            }
+        }
+        getDelegateForUpdate();
         updated.setSingleAttribute(name, value);
     }
 
     @Override
     public void setAttribute(String name, List<String> values) {
-        getDelegateForUpdate();
         if (UserModel.USERNAME.equals(name) || UserModel.EMAIL.equals(name)) {
             String lowerCasedFirstValue = KeycloakModelUtils.toLowerCaseSafe((values != null && values.size() > 0) ? values.get(0) : null);
             if (lowerCasedFirstValue != null) values = Collections.singletonList(lowerCasedFirstValue);
         }
+        if (updated == null) {
+            List<String> oldEntries = getAttributeStream(name).sorted().collect(Collectors.toList());
+            List<String> newEntries = values == null ? List.of() : values.stream().sorted().toList();
+            if (CollectionUtil.collectionEquals(oldEntries, newEntries)) {
+                return;
+            }
+        }
+        getDelegateForUpdate();
         updated.setAttribute(name, values);
     }
 
     @Override
     public void removeAttribute(String name) {
+        if (updated == null && getFirstAttribute(name) == null) {
+            return;
+        }
         getDelegateForUpdate();
         updated.removeAttribute(name);
     }
@@ -199,50 +238,66 @@ public class UserAdapter implements CachedUserModel {
     @Override
     public String getFirstAttribute(String name) {
         if (updated != null) return updated.getFirstAttribute(name);
-        return cached.getFirstAttribute(name, modelSupplier);
+        return cached.getFirstAttribute(keycloakSession, name, modelSupplier);
     }
 
     @Override
     public Stream<String> getAttributeStream(String name) {
         if (updated != null) return updated.getAttributeStream(name);
-        List<String> result = cached.getAttributes(modelSupplier).get(name);
+        List<String> result = cached.getAttributes(keycloakSession, modelSupplier).get(name);
         return (result == null) ? Stream.empty() : result.stream();
     }
 
     @Override
     public Map<String, List<String>> getAttributes() {
         if (updated != null) return updated.getAttributes();
-        return cached.getAttributes(modelSupplier);
+        return cached.getAttributes(keycloakSession, modelSupplier);
     }
 
     @Override
     public Stream<String> getRequiredActionsStream() {
         if (updated != null) return updated.getRequiredActionsStream();
-        return cached.getRequiredActions(modelSupplier).stream();
+        return cached.getRequiredActions(keycloakSession, modelSupplier).stream();
     }
 
     @Override
     public void addRequiredAction(RequiredAction action) {
+        if (action == null || updated == null && getCachedRequiredActions().contains(action.name())) {
+            return;
+        }
         getDelegateForUpdate();
         updated.addRequiredAction(action);
     }
 
     @Override
     public void removeRequiredAction(RequiredAction action) {
+        if (action == null || updated == null && !getCachedRequiredActions().contains(action.name())) {
+            return;
+        }
         getDelegateForUpdate();
         updated.removeRequiredAction(action);
     }
 
     @Override
     public void addRequiredAction(String action) {
+        if (updated == null && getCachedRequiredActions().contains(action)) {
+            return;
+        }
         getDelegateForUpdate();
         updated.addRequiredAction(action);
     }
 
     @Override
     public void removeRequiredAction(String action) {
+        if (updated == null && !getCachedRequiredActions().contains(action)) {
+            return;
+        }
         getDelegateForUpdate();
         updated.removeRequiredAction(action);
+    }
+
+    private Set<String> getCachedRequiredActions() {
+        return cached.getRequiredActions(keycloakSession, modelSupplier);
     }
 
     @Override
@@ -253,6 +308,9 @@ public class UserAdapter implements CachedUserModel {
 
     @Override
     public void setEmailVerified(boolean verified) {
+        if (updated == null && cached.isEmailVerified() == verified) {
+            return;
+        }
         getDelegateForUpdate();
         updated.setEmailVerified(verified);
     }
@@ -265,6 +323,9 @@ public class UserAdapter implements CachedUserModel {
 
     @Override
     public void setFederationLink(String link) {
+        if (updated == null && Objects.equals(cached.getFederationLink(), link)) {
+            return;
+        }
         getDelegateForUpdate();
         updated.setFederationLink(link);
     }
@@ -277,6 +338,9 @@ public class UserAdapter implements CachedUserModel {
 
     @Override
     public void setServiceAccountClientLink(String clientInternalId) {
+        if (updated == null && Objects.equals(cached.getServiceAccountClientLink(), clientInternalId)) {
+            return;
+        }
         getDelegateForUpdate();
         updated.setServiceAccountClientLink(clientInternalId);
     }
@@ -290,7 +354,7 @@ public class UserAdapter implements CachedUserModel {
             @Override
             public CredentialModel getStoredCredentialById(String id) {
                 if (updated == null) {
-                    return cached.getStoredCredentials(modelSupplier).stream().filter(credential ->
+                    return cached.getStoredCredentials(keycloakSession, modelSupplier).stream().filter(credential ->
                                     Objects.equals(id, credential.getId()))
                             .findFirst().orElse(null);
                 }
@@ -300,7 +364,7 @@ public class UserAdapter implements CachedUserModel {
             @Override
             public Stream<CredentialModel> getStoredCredentialsStream() {
                 if (updated == null) {
-                    return cached.getStoredCredentials(modelSupplier).stream();
+                    return cached.getStoredCredentials(keycloakSession, modelSupplier).stream();
                 }
                 return super.getStoredCredentialsStream();
             }
@@ -308,7 +372,7 @@ public class UserAdapter implements CachedUserModel {
             @Override
             public Stream<CredentialModel> getStoredCredentialsByTypeStream(String type) {
                 if (updated == null) {
-                    return cached.getStoredCredentials(modelSupplier).stream().filter(credential -> Objects.equals(type, credential.getType()));
+                    return cached.getStoredCredentials(keycloakSession, modelSupplier).stream().filter(credential -> Objects.equals(type, credential.getType()));
                 }
                 return super.getStoredCredentialsByTypeStream(type);
             }
@@ -316,7 +380,7 @@ public class UserAdapter implements CachedUserModel {
             @Override
             public CredentialModel getStoredCredentialByNameAndType(String name, String type) {
                 if (updated == null) {
-                    return cached.getStoredCredentials(modelSupplier).stream().filter(credential ->
+                    return cached.getStoredCredentials(keycloakSession, modelSupplier).stream().filter(credential ->
                             Objects.equals(type, credential.getType()) && Objects.equals(name, credential.getUserLabel()))
                             .findFirst().orElse(null);
                 }
@@ -347,19 +411,22 @@ public class UserAdapter implements CachedUserModel {
     @Override
     public boolean hasDirectRole(RoleModel role) {
         if (updated != null) return updated.hasDirectRole(role);
-        return cached.getRoleMappings(modelSupplier).contains(role.getId());
+        return cached.getRoleMappings(keycloakSession, modelSupplier).contains(role.getId());
     }
 
     @Override
     public boolean hasRole(RoleModel role) {
         if (updated != null) return updated.hasRole(role);
-        return cached.getRoleMappings(modelSupplier).contains(role.getId()) ||
+        return cached.getRoleMappings(keycloakSession, modelSupplier).contains(role.getId()) ||
                 getRoleMappingsStream().anyMatch(r -> r.hasRole(role)) ||
                 RoleUtils.hasRoleFromGroup(getGroupsStream(), role, true);
     }
 
     @Override
     public void grantRole(RoleModel role) {
+        if (updated == null && cached.getRoleMappings(keycloakSession, modelSupplier).contains(role.getId())) {
+            return;
+        }
         getDelegateForUpdate();
         updated.grantRole(role);
     }
@@ -368,7 +435,7 @@ public class UserAdapter implements CachedUserModel {
     public Stream<RoleModel> getRoleMappingsStream() {
         if (updated != null) return updated.getRoleMappingsStream();
         Set<RoleModel> roles = new HashSet<>();
-        for (String id : cached.getRoleMappings(modelSupplier)) {
+        for (String id : cached.getRoleMappings(keycloakSession, modelSupplier)) {
             RoleModel roleById = keycloakSession.roles().getRoleById(realm, id);
             if (roleById == null) {
                 // chance that role was removed, so just delete to persistence and get user invalidated
@@ -383,25 +450,43 @@ public class UserAdapter implements CachedUserModel {
 
     @Override
     public void deleteRoleMapping(RoleModel role) {
+        if (updated == null && !cached.getRoleMappings(keycloakSession, modelSupplier).contains(role.getId())) {
+            return;
+        }
         getDelegateForUpdate();
         updated.deleteRoleMapping(role);
     }
 
     @Override
     public Stream<GroupModel> getGroupsStream() {
-        if (updated != null) return updated.getGroupsStream();
-        Set<GroupModel> groups = new LinkedHashSet<>();
-        for (String id : cached.getGroups(modelSupplier)) {
-            GroupModel groupModel = keycloakSession.groups().getGroupById(realm, id);
-            if (groupModel == null) {
-                // chance that role was removed, so just delete to persistence and get user invalidated
-                getDelegateForUpdate();
-                return updated.getGroupsStream();
-            }
-            groups.add(groupModel);
+        Stream<GroupModel> result = Stream.empty();
 
+        if (updated != null) {
+            result = updated.getGroupsStream();
+        } else {
+            Set<GroupModel> groups = null;
+            for (String id : cached.getGroups(keycloakSession, modelSupplier)) {
+                GroupModel groupModel = keycloakSession.groups().getGroupById(realm, id);
+                if (groupModel == null) {
+                    // chance that role was removed, so just delegate to persistence and get user invalidated
+                    getDelegateForUpdate();
+                    result = updated.getGroupsStream();
+                    break;
+                } else {
+                    if (groups == null) {
+                        groups = new HashSet<>();
+                    }
+                    groups.add(groupModel);
+                }
+            }
+
+            // don't replace the groups from the store with the partial result collected before a missing group
+            if (updated == null && groups != null) {
+                result = groups.stream();
+            }
         }
-        return groups.stream();
+
+        return result.filter(g -> Type.REALM.equals(g.getType())).sorted(Comparator.comparing(GroupModel::getName));
     }
 
     @Override
@@ -412,13 +497,26 @@ public class UserAdapter implements CachedUserModel {
 
     @Override
     public void joinGroup(GroupModel group) {
+        joinGroup(group, null);
+    }
+
+    @Override
+    public void joinGroup(GroupModel group, MembershipMetadata metadata) {
+        // Only REALM groups are cached; organization groups always delegate to persistence
+        if (group.getType() == Type.REALM && updated == null && cached.getGroups(keycloakSession, modelSupplier).contains(group.getId())) {
+            return;
+        }
         getDelegateForUpdate();
-        updated.joinGroup(group);
+        updated.joinGroup(group, metadata);
 
     }
 
     @Override
     public void leaveGroup(GroupModel group) {
+        // Only REALM groups are cached; organization groups always delegate to persistence
+        if (group.getType() == Type.REALM && updated == null && !cached.getGroups(keycloakSession, modelSupplier).contains(group.getId())) {
+            return;
+        }
         getDelegateForUpdate();
         updated.leaveGroup(group);
     }
@@ -426,7 +524,7 @@ public class UserAdapter implements CachedUserModel {
     @Override
     public boolean isMemberOf(GroupModel group) {
         if (updated != null) return updated.isMemberOf(group);
-        return cached.getGroups(modelSupplier).contains(group.getId()) || RoleUtils.isMember(getGroupsStream(), group);
+        return cached.getGroups(keycloakSession, modelSupplier).contains(group.getId()) || RoleUtils.isMember(getGroupsStream(), group);
     }
 
     @Override

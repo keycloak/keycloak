@@ -17,37 +17,40 @@
 
 package org.keycloak.testsuite.oauth;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThrows;
-import static org.hamcrest.CoreMatchers.containsString;
-import static org.hamcrest.MatcherAssert.assertThat;
-
-import jakarta.ws.rs.BadRequestException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.Test;
+
+import jakarta.ws.rs.BadRequestException;
+
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.common.constants.ServiceAccountConstants;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
-import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.userprofile.config.UPAttribute;
 import org.keycloak.representations.userprofile.config.UPAttributeRequired;
 import org.keycloak.representations.userprofile.config.UPConfig;
+import org.keycloak.testframework.realm.ClientBuilder;
+import org.keycloak.testframework.realm.RealmBuilder;
+import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testsuite.AbstractKeycloakTest;
-import org.keycloak.testsuite.util.ClientBuilder;
-import org.keycloak.testsuite.util.RealmBuilder;
-import org.keycloak.testsuite.util.UserBuilder;
+import org.keycloak.testsuite.events.TestEventsListenerProviderFactory;
 import org.keycloak.userprofile.UserProfileConstants;
 import org.keycloak.validate.validators.EmailValidator;
+
+import org.junit.Test;
+
+import static org.hamcrest.CoreMatchers.containsString;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
@@ -61,17 +64,16 @@ public class ServiceAccountUserProfileTest extends AbstractKeycloakTest {
     public void addTestRealms(List<RealmRepresentation> testRealms) {
 
         RealmBuilder realm = RealmBuilder.create().name("test")
-                .testEventListener();
+                .eventsListeners(TestEventsListenerProviderFactory.PROVIDER_ID);
 
         ClientRepresentation enabledApp = ClientBuilder.create()
                 .id(KeycloakModelUtils.generateId())
                 .clientId("service-account-cl-refresh-on")
                 .secret("secret1")
                 .serviceAccountsEnabled(true)
-                .attribute(OIDCConfigAttributes.USE_REFRESH_TOKEN_FOR_CLIENT_CREDENTIALS_GRANT, "true")
                 .build();
 
-        realm.client(enabledApp);
+        realm.clients(enabledApp);
 
         ClientRepresentation enabledAppWithSkipRefreshToken = ClientBuilder.create()
                 .id(KeycloakModelUtils.generateId())
@@ -80,7 +82,7 @@ public class ServiceAccountUserProfileTest extends AbstractKeycloakTest {
                 .serviceAccountsEnabled(true)
                 .build();
 
-        realm.client(enabledAppWithSkipRefreshToken);
+        realm.clients(enabledAppWithSkipRefreshToken);
 
         ClientRepresentation disabledApp = ClientBuilder.create()
                 .id(KeycloakModelUtils.generateId())
@@ -88,7 +90,7 @@ public class ServiceAccountUserProfileTest extends AbstractKeycloakTest {
                 .secret("secret1")
                 .build();
 
-        realm.client(disabledApp);
+        realm.clients(disabledApp);
 
         ClientRepresentation secretsWithSpecialCharacterClient = ClientBuilder.create()
             .id(KeycloakModelUtils.generateId())
@@ -97,12 +99,12 @@ public class ServiceAccountUserProfileTest extends AbstractKeycloakTest {
             .serviceAccountsEnabled(true)
             .build();
 
-        realm.client(secretsWithSpecialCharacterClient);
+        realm.clients(secretsWithSpecialCharacterClient);
 
         UserBuilder defaultUser = UserBuilder.create()
                 .id(KeycloakModelUtils.generateId())
                 .username("test-user@localhost");
-        realm.user(defaultUser);
+        realm.users(defaultUser);
 
         userName = ServiceAccountConstants.SERVICE_ACCOUNT_USER_PREFIX + enabledApp.getClientId();
 
@@ -110,7 +112,7 @@ public class ServiceAccountUserProfileTest extends AbstractKeycloakTest {
                 .id(KeycloakModelUtils.generateId())
                 .username(userName)
                 .serviceAccountId(enabledApp.getClientId());
-        realm.user(serviceAccountUser);
+        realm.users(serviceAccountUser);
 
         RealmRepresentation realmRep = realm.build();
         testRealms.add(realmRep);
@@ -132,6 +134,7 @@ public class ServiceAccountUserProfileTest extends AbstractKeycloakTest {
         UserRepresentation representation = serviceAccount.toRepresentation();
         String username = representation.getUsername();
 
+        assertNotNull(username);
         assertNull(representation.getEmail());
 
         serviceAccount.update(representation);
@@ -158,6 +161,10 @@ public class ServiceAccountUserProfileTest extends AbstractKeycloakTest {
         representation = serviceAccount.toRepresentation();
         assertFalse(representation.getAttributes().isEmpty());
         assertEquals("attr-1-value", representation.getAttributes().get("attr-1").get(0));
+
+        Map<String, List<String>> unmanagedAttributes = test.users().get(userId).getUnmanagedAttributes();
+
+        assertEquals(1, unmanagedAttributes.size());
     }
 
     @Test
@@ -175,7 +182,7 @@ public class ServiceAccountUserProfileTest extends AbstractKeycloakTest {
         final RealmResource realm = adminClient.realm("test");
         UPConfig config = realm.users().userProfile().getConfiguration();
         UPAttribute lastName = config.getAttribute(UserModel.LAST_NAME);
-        assertNotNull("The attribute lastName is not defined in User Profile", lastName);
+        assertNotNull(lastName, "The attribute lastName is not defined in User Profile");
         UPAttributeRequired upRequired = new UPAttributeRequired(Set.of(
                 UserProfileConstants.ROLE_ADMIN, UserProfileConstants.ROLE_USER), null);
         lastName.setRequired(upRequired);

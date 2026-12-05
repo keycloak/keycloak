@@ -1,12 +1,19 @@
 import type ClientScopeRepresentation from "@keycloak/keycloak-admin-client/lib/defs/clientScopeRepresentation";
 import type { UserProfileConfig } from "@keycloak/keycloak-admin-client/lib/defs/userProfileMetadata";
 import {
+  HelpItem,
+  KeycloakSelect,
+  KeycloakSpinner,
+  SelectControl,
+  SelectVariant,
+  TextControl,
+  useFetch,
+} from "@keycloak/keycloak-ui-shared";
+import {
   Divider,
   FormGroup,
   Radio,
-  Select,
   SelectOption,
-  SelectVariant,
   Switch,
 } from "@patternfly/react-core";
 import { isEqual } from "lodash-es";
@@ -18,19 +25,16 @@ import {
   useWatch,
 } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { HelpItem } from "ui-shared";
-
-import { adminClient } from "../../../admin-client";
-import { DefaultSwitchControl } from "../../../components/SwitchControl";
+import { useAdminClient } from "../../../admin-client";
 import { FormAccess } from "../../../components/form/FormAccess";
-import { KeycloakSpinner } from "../../../components/keycloak-spinner/KeycloakSpinner";
-import { KeycloakTextInput } from "../../../components/keycloak-text-input/KeycloakTextInput";
-import { useFetch } from "../../../utils/useFetch";
+import { DefaultSwitchControl } from "../../../components/SwitchControl";
 import { useParams } from "../../../utils/useParams";
 import { USERNAME_EMAIL } from "../../NewAttributeSettings";
-import type { AttributeParams } from "../../routes/Attribute";
+import { AttributeParams } from "../../routes/Attribute";
+import { TranslatableField } from "./TranslatableField";
 
 import "../../realm-settings-section.css";
+import useLocaleSort, { mapByKey } from "../../../utils/useLocaleSort";
 
 const REQUIRED_FOR = [
   { label: "requiredForLabel.both", value: ["admin", "user"] },
@@ -39,6 +43,7 @@ const REQUIRED_FOR = [
 ] as const;
 
 export const AttributeGeneralSettings = () => {
+  const { adminClient } = useAdminClient();
   const { t } = useTranslation();
   const form = useFormContext();
   const [clientScopes, setClientScopes] =
@@ -46,8 +51,10 @@ export const AttributeGeneralSettings = () => {
   const [config, setConfig] = useState<UserProfileConfig>();
   const [selectEnabledWhenOpen, setSelectEnabledWhenOpen] = useState(false);
   const [selectRequiredForOpen, setSelectRequiredForOpen] = useState(false);
-  const [isAttributeGroupDropdownOpen, setIsAttributeGroupDropdownOpen] =
-    useState(false);
+
+  const [enabledWhenSearch, setEnableWhenSearch] = useState("");
+  const localeSort = useLocaleSort();
+
   const { attributeName } = useParams<AttributeParams>();
   const editMode = attributeName ? true : false;
 
@@ -82,32 +89,31 @@ export const AttributeGeneralSettings = () => {
     form.setValue("hasRequiredScopes", hasRequiredScopes);
   }
 
+  const items = () =>
+    localeSort(clientScopes, mapByKey("name"))
+      .filter(
+        (s) => enabledWhenSearch === "" || s.name?.includes(enabledWhenSearch),
+      )
+      .map((option) => (
+        <SelectOption key={option.name} value={option.name}>
+          {option.name}
+        </SelectOption>
+      ));
+
+  const ROOT_ATTRIBUTE = [...USERNAME_EMAIL, "firstName", "lastName"];
+
   return (
-    <FormAccess role="manage-realm" isHorizontal>
-      <FormProvider {...form}>
-        <FormGroup
+    <FormProvider {...form}>
+      <FormAccess role="manage-realm" isHorizontal>
+        <TextControl
+          name="name"
           label={t("attributeName")}
-          labelIcon={
-            <HelpItem
-              helpText={t("upAttributeNameHelp")}
-              fieldLabelId="attributeName"
-            />
-          }
-          fieldId="kc-attribute-name"
-          isRequired
-          validated={form.formState.errors.name ? "error" : "default"}
-          helperTextInvalid={t("validateAttributeName")}
-        >
-          <KeycloakTextInput
-            isRequired
-            id="kc-attribute-name"
-            defaultValue=""
-            data-testid="attribute-name"
-            isDisabled={editMode}
-            validated={form.formState.errors.name ? "error" : "default"}
-            {...form.register("name", { required: true })}
-          />
-        </FormGroup>
+          labelIcon={t("upAttributeNameHelp")}
+          isDisabled={editMode}
+          rules={{
+            required: t("validateAttributeName"),
+          }}
+        />
         <FormGroup
           label={t("attributeDisplayName")}
           labelIcon={
@@ -116,13 +122,18 @@ export const AttributeGeneralSettings = () => {
               fieldLabelId="attributeDisplayName"
             />
           }
-          fieldId="kc-attribute-display-name"
+          fieldId="kc-attribute-displayName"
         >
-          <KeycloakTextInput
-            id="kc-attribute-display-name"
-            defaultValue=""
-            data-testid="attribute-display-name"
-            {...form.register("displayName")}
+          <TranslatableField
+            attributeName="name"
+            prefix="profile.attributes"
+            fieldName="displayName"
+            predefinedAttributes={[
+              "username",
+              "email",
+              "firstName",
+              "lastName",
+            ]}
           />
         </FormGroup>
         <DefaultSwitchControl
@@ -130,49 +141,28 @@ export const AttributeGeneralSettings = () => {
           label={t("multivalued")}
           labelIcon={t("multivaluedHelp")}
         />
-        <FormGroup
+        {!ROOT_ATTRIBUTE.includes(attributeName) && (
+          <TextControl
+            name="defaultValue"
+            label={t("defaultValue")}
+            labelIcon={t("defaultValueHelp")}
+          />
+        )}
+        <SelectControl
+          name="group"
           label={t("attributeGroup")}
-          labelIcon={
-            <HelpItem
-              helpText={t("attributeGroupHelp")}
-              fieldLabelId="realm-setting:attributeGroup"
-            />
-          }
-          fieldId="kc-attributeGroup"
-        >
-          <Controller
-            name="group"
-            defaultValue=""
-            control={form.control}
-            render={({ field }) => (
-              <Select
-                toggleId="kc-attributeGroup"
-                aria-label={t("attributeGroup")}
-                onToggle={() =>
-                  setIsAttributeGroupDropdownOpen(!isAttributeGroupDropdownOpen)
-                }
-                isOpen={isAttributeGroupDropdownOpen}
-                onSelect={(_, value) => {
-                  field.onChange(value.toString());
-                  setIsAttributeGroupDropdownOpen(false);
-                }}
-                selections={[field.value || t("none")]}
-                variant={SelectVariant.single}
-              >
-                {[
-                  <SelectOption key="empty" value="">
-                    {t("none")}
-                  </SelectOption>,
-                  ...(config?.groups?.map((group) => (
-                    <SelectOption key={group.name} value={group.name}>
-                      {group.name}
-                    </SelectOption>
-                  )) || []),
-                ]}
-              </Select>
-            )}
-          ></Controller>
-        </FormGroup>
+          labelIcon={t("attributeGroupHelp")}
+          controller={{
+            defaultValue: "",
+          }}
+          options={[
+            { key: "", value: t("none") },
+            ...(config?.groups?.map((g) => ({
+              key: g.name!,
+              value: g.name!,
+            })) || []),
+          ]}
+        />
         {!USERNAME_EMAIL.includes(attributeName) && (
           <>
             <Divider />
@@ -194,7 +184,7 @@ export const AttributeGeneralSettings = () => {
                 name="enabledWhen"
                 label={t("always")}
                 onChange={() => setHasSelector(false)}
-                className="pf-u-mb-md"
+                className="pf-v5-u-mb-md"
               />
               <Radio
                 id="scopesAsRequested"
@@ -203,7 +193,7 @@ export const AttributeGeneralSettings = () => {
                 name="enabledWhen"
                 label={t("scopesAsRequested")}
                 onChange={() => setHasSelector(true)}
-                className="pf-u-mb-md"
+                className="pf-v5-u-mb-md"
               />
             </FormGroup>
             {hasSelector && (
@@ -213,10 +203,13 @@ export const AttributeGeneralSettings = () => {
                   control={form.control}
                   defaultValue={[]}
                   render={({ field }) => (
-                    <Select
-                      name="scopes"
+                    <KeycloakSelect
                       data-testid="enabled-when-scope-field"
                       variant={SelectVariant.typeaheadMulti}
+                      onFilter={(value) => {
+                        setEnableWhenSearch(value);
+                        return items();
+                      }}
                       typeAheadAriaLabel="Select"
                       chipGroupProps={{
                         numChips: 3,
@@ -225,7 +218,7 @@ export const AttributeGeneralSettings = () => {
                       }}
                       onToggle={(isOpen) => setSelectEnabledWhenOpen(isOpen)}
                       selections={field.value}
-                      onSelect={(_, selectedValue) => {
+                      onSelect={(selectedValue) => {
                         const option = selectedValue.toString();
                         let changedValue = [""];
                         if (field.value) {
@@ -240,17 +233,14 @@ export const AttributeGeneralSettings = () => {
 
                         field.onChange(changedValue);
                       }}
-                      onClear={(selectedValues) => {
-                        selectedValues.stopPropagation();
+                      onClear={() => {
                         field.onChange([]);
                       }}
                       isOpen={selectEnabledWhenOpen}
                       aria-labelledby={"scope"}
                     >
-                      {clientScopes.map((option) => (
-                        <SelectOption key={option.name} value={option.name} />
-                      ))}
-                    </Select>
+                      {items()}
+                    </KeycloakSelect>
                   )}
                 />
               </FormGroup>
@@ -338,7 +328,7 @@ export const AttributeGeneralSettings = () => {
                     name="requiredWhen"
                     label={t("always")}
                     onChange={() => setHasRequiredScopes(false)}
-                    className="pf-u-mb-md"
+                    className="pf-v5-u-mb-md"
                   />
                   <Radio
                     id="requiredScopesAsRequested"
@@ -347,7 +337,7 @@ export const AttributeGeneralSettings = () => {
                     name="requiredWhen"
                     label={t("scopesAsRequested")}
                     onChange={() => setHasRequiredScopes(true)}
-                    className="pf-u-mb-md"
+                    className="pf-v5-u-mb-md"
                   />
                 </FormGroup>
                 {hasRequiredScopes && (
@@ -357,8 +347,7 @@ export const AttributeGeneralSettings = () => {
                       control={form.control}
                       defaultValue={[]}
                       render={({ field }) => (
-                        <Select
-                          name="scopeRequired"
+                        <KeycloakSelect
                           data-testid="required-when-scope-field"
                           variant={SelectVariant.typeaheadMulti}
                           typeAheadAriaLabel="Select"
@@ -371,7 +360,7 @@ export const AttributeGeneralSettings = () => {
                             setSelectRequiredForOpen(isOpen)
                           }
                           selections={field.value}
-                          onSelect={(_, selectedValue) => {
+                          onSelect={(selectedValue) => {
                             const option = selectedValue.toString();
                             let changedValue = [""];
                             if (field.value) {
@@ -385,20 +374,18 @@ export const AttributeGeneralSettings = () => {
                             }
                             field.onChange(changedValue);
                           }}
-                          onClear={(selectedValues) => {
-                            selectedValues.stopPropagation();
+                          onClear={() => {
                             field.onChange([]);
                           }}
                           isOpen={selectRequiredForOpen}
                           aria-labelledby={"scope"}
                         >
                           {clientScopes.map((option) => (
-                            <SelectOption
-                              key={option.name}
-                              value={option.name}
-                            />
+                            <SelectOption key={option.name} value={option.name}>
+                              {option.name}
+                            </SelectOption>
                           ))}
-                        </Select>
+                        </KeycloakSelect>
                       )}
                     />
                   </FormGroup>
@@ -407,7 +394,7 @@ export const AttributeGeneralSettings = () => {
             )}
           </>
         )}
-      </FormProvider>
-    </FormAccess>
+      </FormAccess>
+    </FormProvider>
   );
 };

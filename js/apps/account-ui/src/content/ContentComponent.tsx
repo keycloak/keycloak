@@ -1,7 +1,6 @@
-import { Spinner } from "@patternfly/react-core";
 import { Suspense, lazy, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { useEnvironment } from "../root/KeycloakContext";
+import { useEnvironment, LoadingSpinner } from "@keycloak/keycloak-ui-shared";
 import { MenuItem } from "../root/PageNav";
 import { ContentComponentParams } from "../routes";
 import { joinPath } from "../utils/joinPath";
@@ -21,7 +20,10 @@ function findComponent(
       return item.modulePath;
     }
     if ("children" in item) {
-      return findComponent(item.children, componentId);
+      const modulePath = findComponent(item.children, componentId);
+      if (modulePath) {
+        return modulePath;
+      }
     }
   }
   return undefined;
@@ -39,7 +41,7 @@ export const ContentComponent = () => {
     [content, componentId],
   );
 
-  return modulePath && <Component modulePath={modulePath} />;
+  return modulePath && <Component key={modulePath} modulePath={modulePath} />;
 };
 
 type ComponentProps = {
@@ -50,10 +52,11 @@ const Component = ({ modulePath }: ComponentProps) => {
   const { environment } = useEnvironment();
 
   const Element = lazy(
-    () => import(joinPath(environment.resourceUrl, modulePath)),
+    () =>
+      import(/* @vite-ignore */ joinPath(environment.resourceUrl, modulePath)),
   );
   return (
-    <Suspense fallback={<Spinner />}>
+    <Suspense fallback={<LoadingSpinner />}>
       <Element />
     </Suspense>
   );

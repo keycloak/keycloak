@@ -18,18 +18,17 @@
 package org.keycloak.cluster;
 
 
-import org.keycloak.provider.Provider;
-
+import java.util.Collection;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
+
+import org.keycloak.provider.Provider;
 
 /**
  * Various utils related to clustering and concurrent tasks on cluster nodes
  *
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
- * @deprecated This is only available when the legacy store is enabled. Support for this will be eventually removed.
  */
-@Deprecated
 public interface ClusterProvider extends Provider {
 
     /**
@@ -78,19 +77,41 @@ public interface ClusterProvider extends Provider {
      * @param taskKey
      * @param event
      * @param ignoreSender if true, then sender node itself won't receive the notification
-     * @param dcNotify Specify which DCs to notify. See {@link DCNotify} enum values for more info
      */
-    void notify(String taskKey, ClusterEvent event, boolean ignoreSender, DCNotify dcNotify);
+    void notify(String taskKey, ClusterEvent event, boolean ignoreSender);
 
-    enum DCNotify {
-        /** Send message to all cluster nodes in all DCs **/
-        ALL_DCS,
+    /**
+     * An alternative to {@link #notify(String, ClusterEvent, boolean)} that sends multiple events in a single
+     * network call.
+     * <p>
+     * Notifies registered listeners on all cluster nodes in all datacenters. It will notify listeners registered under
+     * given {@code taskKey}
+     *
+     * @param taskKey
+     * @param events
+     * @param ignoreSender if true, then sender node itself won't receive the notification
+     * @see #notify(String, ClusterEvent, boolean)
+     */
+    void notify(String taskKey, Collection<? extends ClusterEvent> events, boolean ignoreSender);
 
-        /** Send message to all cluster nodes on THIS datacenter only **/
-        LOCAL_DC_ONLY,
+    /**
+     * Checks if the current cluster is the primary cluster.
+     *
+     * @return {@code true} if this node is the coordinator.
+     */
+    default boolean isPrimaryCluster() {
+        return false;
+    }
 
-        /** Send message to all cluster nodes in all datacenters, but NOT to this datacenter. Option "ignoreSender" of method {@link #notify} will be ignored as sender is ignored anyway due it is in this datacenter **/
-        ALL_BUT_LOCAL_DC
+    /**
+     * Checks if the primary cluster check is supported.
+     * <p>
+     * Not all configurations use JDBC_PING and can determine this information.
+     *
+     * @return {@code true} if the coordinator check is supported.
+     */
+    default boolean isPrimaryClusterSupported() {
+        return false;
     }
 
 }

@@ -17,134 +17,90 @@
 
 package org.keycloak.cluster.infinispan;
 
-import org.keycloak.cluster.ClusterEvent;
-import java.io.IOException;
-import java.io.ObjectInput;
-import java.io.ObjectOutput;
+import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 
-import org.infinispan.commons.marshall.Externalizer;
-import org.infinispan.commons.marshall.MarshallUtil;
-import org.infinispan.commons.marshall.SerializeWith;
+import org.keycloak.cluster.ClusterEvent;
+import org.keycloak.marshalling.Marshalling;
+
+import org.infinispan.protostream.WrappedMessage;
+import org.infinispan.protostream.annotations.ProtoFactory;
+import org.infinispan.protostream.annotations.ProtoField;
+import org.infinispan.protostream.annotations.ProtoReserved;
+import org.infinispan.protostream.annotations.ProtoTypeId;
 
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
  */
-@SerializeWith(WrapperClusterEvent.ExternalizerImpl.class)
+@ProtoTypeId(Marshalling.WRAPPED_CLUSTER_EVENT)
+@ProtoReserved(
+        value = {3, 4},
+        names = {"senderSite", "siteFilter"}
+)
 public class WrapperClusterEvent implements ClusterEvent {
 
-    private String eventKey;
-    private String sender;
-    private String senderSite;
-    private boolean ignoreSender;
-    private boolean ignoreSenderSite;
-    private ClusterEvent delegateEvent;
+    @ProtoField(1)
+    final String eventKey;
+    @ProtoField(2)
+    final String senderAddress; // null means invoke everywhere
+    private final Collection<? extends ClusterEvent> events;
+
+    private WrapperClusterEvent(String eventKey, String senderAddress, Collection<? extends ClusterEvent> events) {
+        this.eventKey = Objects.requireNonNull(eventKey);
+        this.senderAddress = senderAddress;
+        this.events = Objects.requireNonNull(events);
+    }
+
+    @ProtoFactory
+    static WrapperClusterEvent protoFactory(String eventKey, String senderAddress, List<WrappedMessage> eventPS) {
+        var events = eventPS.stream().map(WrappedMessage::getValue).map(ClusterEvent.class::cast).toList();
+        return new WrapperClusterEvent(eventKey, senderAddress, events);
+    }
+
+    public static WrapperClusterEvent wrap(String eventKey, Collection<? extends ClusterEvent> events, String senderAddress, boolean ignoreSender) {
+        senderAddress = ignoreSender ? Objects.requireNonNull(senderAddress) : null;
+        return new WrapperClusterEvent(eventKey, senderAddress, events);
+    }
+
+    @ProtoField(5)
+    List<WrappedMessage> getEventPS() {
+        return events.stream().map(WrappedMessage::new).toList();
+    }
 
     public String getEventKey() {
         return eventKey;
     }
 
-    public void setEventKey(String eventKey) {
-        this.eventKey = eventKey;
+    public Collection<? extends ClusterEvent> getDelegateEvents() {
+        return events;
     }
 
-    public String getSender() {
-        return sender;
-    }
-
-    public void setSender(String sender) {
-        this.sender = sender;
-    }
-
-    public String getSenderSite() {
-        return senderSite;
-    }
-
-    public void setSenderSite(String senderSite) {
-        this.senderSite = senderSite;
-    }
-
-    public boolean isIgnoreSender() {
-        return ignoreSender;
-    }
-
-    public void setIgnoreSender(boolean ignoreSender) {
-        this.ignoreSender = ignoreSender;
-    }
-
-    public boolean isIgnoreSenderSite() {
-        return ignoreSenderSite;
-    }
-
-    public void setIgnoreSenderSite(boolean ignoreSenderSite) {
-        this.ignoreSenderSite = ignoreSenderSite;
-    }
-
-    public ClusterEvent getDelegateEvent() {
-        return delegateEvent;
-    }
-
-    public void setDelegateEvent(ClusterEvent delegateEvent) {
-        this.delegateEvent = delegateEvent;
+    public boolean rejectEvent(String mySiteAddress) {
+        return senderAddress != null && senderAddress.equals(mySiteAddress);
     }
 
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
+
         WrapperClusterEvent that = (WrapperClusterEvent) o;
-        return ignoreSender == that.ignoreSender && ignoreSenderSite == that.ignoreSenderSite && Objects.equals(eventKey, that.eventKey) && Objects.equals(sender, that.sender) && Objects.equals(senderSite, that.senderSite) && Objects.equals(delegateEvent, that.delegateEvent);
+        return eventKey.equals(that.eventKey) &&
+                Objects.equals(senderAddress, that.senderAddress) &&
+                events.equals(that.events);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(eventKey, sender, senderSite, ignoreSender, ignoreSenderSite, delegateEvent);
+        int result = eventKey.hashCode();
+        result = 31 * result + Objects.hashCode(senderAddress);
+        result = 31 * result + events.hashCode();
+        return result;
     }
 
     @Override
     public String toString() {
-        return String.format("WrapperClusterEvent [ eventKey=%s, sender=%s, senderSite=%s, delegateEvent=%s ]", eventKey, sender, senderSite, delegateEvent.toString());
-    }
-
-    public static class ExternalizerImpl implements Externalizer<WrapperClusterEvent> {
-
-        private static final int VERSION_1 = 1;
-
-        @Override
-        public void writeObject(ObjectOutput output, WrapperClusterEvent obj) throws IOException {
-            output.writeByte(VERSION_1);
-
-            MarshallUtil.marshallString(obj.eventKey, output);
-            MarshallUtil.marshallString(obj.sender, output);
-            MarshallUtil.marshallString(obj.senderSite, output);
-            output.writeBoolean(obj.ignoreSender);
-            output.writeBoolean(obj.ignoreSenderSite);
-
-            output.writeObject(obj.delegateEvent);
-        }
-
-        @Override
-        public WrapperClusterEvent readObject(ObjectInput input) throws IOException, ClassNotFoundException {
-            switch (input.readByte()) {
-                case VERSION_1:
-                    return readObjectVersion1(input);
-                default:
-                    throw new IOException("Unknown version");
-            }
-        }
-
-        public WrapperClusterEvent readObjectVersion1(ObjectInput input) throws IOException, ClassNotFoundException {
-            WrapperClusterEvent res = new WrapperClusterEvent();
-
-            res.eventKey = MarshallUtil.unmarshallString(input);
-            res.sender = MarshallUtil.unmarshallString(input);
-            res.senderSite = MarshallUtil.unmarshallString(input);
-            res.ignoreSender = input.readBoolean();
-            res.ignoreSenderSite = input.readBoolean();
-
-            res.delegateEvent = (ClusterEvent) input.readObject();
-
-            return res;
-        }
+        return String.format("WrapperClusterEvent [ eventKey=%s, sender=%s, delegateEvents=%s ]", eventKey, senderAddress, events);
     }
 }

@@ -17,79 +17,69 @@
 
 package org.keycloak.it.junit5.extension;
 
-import io.quarkus.deployment.util.FileUtil;
-import io.quarkus.runtime.configuration.QuarkusConfigFactory;
-import io.quarkus.test.junit.QuarkusMainTestExtension;
-import io.quarkus.test.junit.main.Launch;
-import io.quarkus.test.junit.main.LaunchResult;
-import org.junit.jupiter.api.extension.ExtensionContext;
-import org.junit.jupiter.api.extension.ExtensionContext.Namespace;
-import org.junit.jupiter.api.extension.ExtensionContext.Store;
-import org.junit.jupiter.api.extension.ParameterContext;
-import org.junit.jupiter.api.extension.ParameterResolutionException;
-import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
+
+import org.keycloak.Keycloak;
 import org.keycloak.it.utils.KeycloakDistribution;
 import org.keycloak.it.utils.RawDistRootPath;
 import org.keycloak.it.utils.RawKeycloakDistribution;
 import org.keycloak.quarkus.runtime.Environment;
 import org.keycloak.quarkus.runtime.cli.command.Start;
 import org.keycloak.quarkus.runtime.cli.command.StartDev;
-import org.keycloak.quarkus.runtime.configuration.KeycloakPropertiesConfigSource;
-import org.keycloak.quarkus.runtime.configuration.test.TestConfigArgsConfigSource;
-import org.keycloak.quarkus.runtime.integration.QuarkusPlatform;
 
-import java.io.IOException;
-import java.lang.annotation.Annotation;
-import java.lang.reflect.Method;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import io.quarkus.runtime.configuration.QuarkusConfigFactory;
+import io.quarkus.test.common.TestResourceManager;
+import io.quarkus.test.junit.QuarkusMainTestExtension;
+import io.quarkus.test.junit.main.Launch;
+import io.quarkus.test.junit.main.LaunchResult;
+import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.ParameterContext;
+import org.junit.jupiter.api.extension.ParameterResolutionException;
+import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
 
 import static java.lang.System.setProperty;
-import static org.keycloak.it.junit5.extension.DistributionTest.ReInstall.BEFORE_ALL;
+
 import static org.keycloak.it.junit5.extension.DistributionType.RAW;
-import static org.keycloak.quarkus.runtime.Environment.forceTestLaunchMode;
-import static org.keycloak.quarkus.runtime.cli.command.Main.CONFIG_FILE_LONG_NAME;
-import static org.keycloak.quarkus.runtime.cli.command.Main.CONFIG_FILE_SHORT_NAME;
+import static org.keycloak.quarkus.runtime.Environment.forceExitAfterStartLaunchMode;
 
 public class CLITestExtension extends QuarkusMainTestExtension {
 
-    private static final String SYS_PROPS = "sys-props";
-    private static final String KEY_VALUE_SEPARATOR = "[=]";
-    private KeycloakDistribution dist;
+    private KeycloakRunner runner;
     private DatabaseContainer databaseContainer;
     private InfinispanContainer infinispanContainer;
     private CLIResult result;
-    static String[] CLI_ARGS = new String[0];
-
+    private boolean beforeAll;
+    
     @Override
     public void beforeEach(ExtensionContext context) throws Exception {
         DistributionTest distConfig = getDistributionConfig(context);
         Launch launch = context.getRequiredTestMethod().getAnnotation(Launch.class);
-        getStore(context).put(SYS_PROPS, new HashMap<>(System.getProperties()));
 
         if (launch != null && distConfig == null) {
-            for (String arg : launch.value()) {
-                if (arg.contains(CONFIG_FILE_SHORT_NAME) || arg.contains(CONFIG_FILE_LONG_NAME)) {
-                    Pattern kvSeparator = Pattern.compile(KEY_VALUE_SEPARATOR);
-                    String[] cfKeyValue = kvSeparator.split(arg);
-                    setProperty(KeycloakPropertiesConfigSource.KEYCLOAK_CONFIG_FILE_PROP, cfKeyValue[1]);
-                } else if (arg.startsWith("-D")) {
-                    // allow setting system properties from JVM tests
-                    int keyValueSeparator = arg.indexOf('=');
-
-                    if (keyValueSeparator == -1) {
-                        continue;
+            Stream.of(launch.value()).forEach(arg -> {
+                if (arg.startsWith("-D")) {
+                    int index = arg.indexOf("=");
+                    if (index > 0) {
+                        setProperty(arg.substring(2, index), arg.substring(index + 1, arg.length()));
+                    } else {
+                        setProperty(arg.substring(2), "");
                     }
-
-                    String name = arg.substring(2, keyValueSeparator);
-                    String value = arg.substring(keyValueSeparator + 1);
-                    setProperty(name, value);
                 }
+            });
+        }
+        
+        if (isRaw() && distConfig != null && runner != null) {
+            try {
+                runner.getDistribution(RawKeycloakDistribution.class).reset(beforeAll);
+                beforeAll = false;
+            } catch (Exception cause) {
+                throw new RuntimeException("Failed to partially reset", cause);
             }
         }
 
@@ -97,10 +87,8 @@ public class CLITestExtension extends QuarkusMainTestExtension {
         infinispanContainer = configureExternalInfinispan(context);
 
         if (distConfig != null) {
-            onKeepServerAlive(context.getRequiredTestMethod().getAnnotation(KeepServerAlive.class));
-
-            if (dist == null) {
-                dist = createDistribution(distConfig, getStoreConfig(context), getDatabaseConfig(context));
+            if (runner == null) {
+                runner = createDistribution(distConfig);
             }
 
             copyTestProvider(context.getRequiredTestClass().getAnnotation(TestProvider.class));
@@ -110,23 +98,21 @@ public class CLITestExtension extends QuarkusMainTestExtension {
 
             configureEnvVars(context.getRequiredTestClass().getAnnotation(WithEnvVars.class));
             configureEnvVars(context.getRequiredTestMethod().getAnnotation(WithEnvVars.class));
+            
+            var stopServer = Optional.ofNullable(context.getRequiredTestMethod().getAnnotation(StopServer.class)).map(StopServer::value).orElse(distConfig.stopServer());
+            
+            runner.setStopServer(stopServer);
 
             if (launch != null) {
-                result = dist.run(Stream.concat(List.of(launch.value()).stream(), List.of(distConfig.defaultOptions()).stream()).collect(Collectors.toList()));
+                result = runner.run(List.of(launch.value()));
             }
         } else {
-            CLI_ARGS = launch == null ? new String[] {} : launch.value();
+            if (!Keycloak.initSys(launch == null ? new String[] {} : launch.value())) {
+                return;
+            }
             configureProfile(context);
             super.beforeEach(context);
         }
-    }
-
-    private Store getStore(ExtensionContext context) {
-        return context.getStore(Namespace.create(context.getRequiredTestClass(), context.getRequiredTestMethod()));
-    }
-
-    private static Storage getStoreConfig(ExtensionContext context) {
-        return context.getTestClass().get().getDeclaredAnnotation(Storage.class);
     }
 
     private void copyTestProvider(TestProvider provider) {
@@ -134,19 +120,23 @@ public class CLITestExtension extends QuarkusMainTestExtension {
             return;
         }
 
-        if (RAW.equals(DistributionType.getCurrent().orElse(RAW))) {
+        if (isRaw()) {
             try {
-                dist.unwrap(RawKeycloakDistribution.class).copyProvider(provider.value().getDeclaredConstructor().newInstance());
+                runner.getDistribution(RawKeycloakDistribution.class).copyProvider(provider.value().getDeclaredConstructor().newInstance());
             } catch (Exception cause) {
                 throw new RuntimeException("Failed to instantiate test provider: " + provider.getClass(), cause);
             }
         }
     }
 
+    private boolean isRaw() {
+        return RAW.equals(DistributionType.getCurrent().orElse(RAW));
+    }
+
     @Override
     public void interceptTestMethod(Invocation<Void> invocation,
             ReflectiveInvocationContext<Method> invocationContext, ExtensionContext extensionContext) throws Throwable {
-        if (dist == null) {
+        if (runner == null) {
             super.interceptTestMethod(invocation, invocationContext, extensionContext);
         } else {
             invocation.proceed();
@@ -156,19 +146,9 @@ public class CLITestExtension extends QuarkusMainTestExtension {
     private void onBeforeStartDistribution(BeforeStartDistribution annotation) {
         if (annotation != null) {
             try {
-                annotation.value().getDeclaredConstructor().newInstance().accept(dist);
+                annotation.value().getDeclaredConstructor().newInstance().accept(runner.getDistribution(RawKeycloakDistribution.class));
             } catch (Exception cause) {
                 throw new RuntimeException("Error when invoking " + annotation.value() + " instance before starting distribution", cause);
-            }
-        }
-    }
-
-    private void onKeepServerAlive(KeepServerAlive annotation) {
-        if(annotation != null && dist != null) {
-            try {
-                dist.setManualStop(true);
-            } catch (Exception cause) {
-                throw new RuntimeException("Error when invoking " + annotation, cause);
             }
         }
     }
@@ -177,14 +157,9 @@ public class CLITestExtension extends QuarkusMainTestExtension {
     public void afterEach(ExtensionContext context) throws Exception {
         DistributionTest distConfig = getDistributionConfig(context);
 
-        if (distConfig != null) {
-            if (distConfig.keepAlive()) {
-                dist.stop();
-            }
-
-            if (DistributionTest.ReInstall.BEFORE_TEST.equals(distConfig.reInstall())) {
-                dist = null;
-            }
+        if (runner != null) {
+            runner.stop();
+            runner.getDistribution().clearEnv();
         }
 
         super.afterEach(context);
@@ -193,10 +168,6 @@ public class CLITestExtension extends QuarkusMainTestExtension {
 
     private void reset(DistributionTest distConfig, ExtensionContext context) {
         QuarkusConfigFactory.setConfig(null);
-        HashMap props = getStore(context).remove(SYS_PROPS, HashMap.class);
-        System.getProperties().clear();
-        System.getProperties().putAll(props);
-        TestConfigArgsConfigSource.setCliArgs(new String[0]);
         if (databaseContainer != null && databaseContainer.isRunning()) {
             databaseContainer.stop();
             databaseContainer = null;
@@ -205,32 +176,36 @@ public class CLITestExtension extends QuarkusMainTestExtension {
             infinispanContainer.stop();
         }
         result = null;
-        if (RAW.equals(DistributionType.getCurrent().orElse(RAW))) {
-            if (distConfig != null && !DistributionTest.ReInstall.NEVER.equals(distConfig.reInstall()) && dist != null) {
-                try {
-                    FileUtil.deleteDirectory(getDistPath().getDistRootPath().resolve("conf"));
-                    getDistPath().getDistRootPath().resolve("conf").toFile().mkdirs();
-                    FileUtil.deleteDirectory(getDistPath().getDistRootPath().resolve("providers"));
-                    getDistPath().getDistRootPath().resolve("providers").toFile().mkdirs();
-                    FileUtil.deleteDirectory(getDistPath().getDistRootPath().resolve("data"));
-                    getDistPath().getDistRootPath().resolve("data").toFile().mkdirs();
-                } catch (IOException e) {
-                    throw new RuntimeException("Failed to delete conf directory");
-                }
-            }
-        }
     }
 
     @Override
     public void beforeAll(ExtensionContext context) throws Exception {
+        // taken from QuarkusUnitTest - QuarkusMainTestExtension does not do resource management
+        ExtensionContext.Store store = context.getRoot().getStore(ExtensionContext.Namespace.GLOBAL);
+        TestResourceManager testResourceManager = (TestResourceManager) store.get(TestResourceManager.class.getName());
+        if (testResourceManager == null) {
+            testResourceManager = new TestResourceManager(context.getRequiredTestClass());
+            testResourceManager.init(null);
+            testResourceManager.start();
+            TestResourceManager tm = testResourceManager;
+            store.put(TestResourceManager.class.getName(), testResourceManager);
+            store.put(TestResourceManager.CLOSEABLE_NAME, new AutoCloseable() {
+
+                @Override
+                public void close() throws Exception {
+                    tm.close();
+                }
+            });
+        }
+        
+        beforeAll = true;
+        
         DistributionTest distConfig = getDistributionConfig(context);
 
         if (distConfig != null) {
-            if (BEFORE_ALL.equals(distConfig.reInstall())) {
-                dist = createDistribution(distConfig, getStoreConfig(context), getDatabaseConfig(context));
-            }
+            runner = createDistribution(distConfig);
         } else {
-            forceTestLaunchMode();
+            forceExitAfterStartLaunchMode();
         }
 
         super.beforeAll(context);
@@ -238,15 +213,15 @@ public class CLITestExtension extends QuarkusMainTestExtension {
 
     @Override
     public void afterAll(ExtensionContext context) throws Exception {
-        if (dist != null) {
+        if (runner != null) {
             // just to make sure the server is stopped after all tests
-            dist.stop();
+            runner.stop();
         }
         super.afterAll(context);
     }
 
-    private KeycloakDistribution createDistribution(DistributionTest config, Storage storeConfig, WithDatabase databaseConfig) {
-        return new KeycloakDistributionDecorator(storeConfig, databaseConfig, config, DistributionType.getCurrent().orElse(RAW).newInstance(config));
+    private KeycloakRunner createDistribution(DistributionTest config) {
+        return new KeycloakRunner(config, DistributionType.getCurrent().orElse(RAW).newInstance(config));
     }
 
     @Override
@@ -254,7 +229,7 @@ public class CLITestExtension extends QuarkusMainTestExtension {
             throws ParameterResolutionException {
         Class<?> type = parameterContext.getParameter().getType();
 
-        if (type == LaunchResult.class) {
+        if (type == LaunchResult.class || type == CLIResult.class) {
             boolean isDistribution = getDistributionConfig(context) != null;
 
             if (isDistribution) {
@@ -273,12 +248,16 @@ public class CLITestExtension extends QuarkusMainTestExtension {
             //assuming the path to the distribution directory
             return getDistPath();
         }
+        
+        if (type.equals(KeycloakRunner.class)) {
+            return this.runner;
+        }
 
-        if (type.equals(KeycloakDistribution.class)) {
+        if (KeycloakDistribution.class.isAssignableFrom(type)) {
             if (context.getTestClass().orElse(Object.class).getDeclaredAnnotation(DistributionTest.class) == null) {
                 throw new RuntimeException("Only tests annotated with " + DistributionTest.class + " can inject a distribution instance");
             }
-            return dist;
+            return runner.getDistribution((Class<? extends KeycloakDistribution>) type);
         }
 
         // for now, no support for manual launching using QuarkusMainLauncher
@@ -289,7 +268,7 @@ public class CLITestExtension extends QuarkusMainTestExtension {
     public boolean supportsParameter(ParameterContext parameterContext, ExtensionContext extensionContext)
             throws ParameterResolutionException {
         Class<?> type = parameterContext.getParameter().getType();
-        return type == LaunchResult.class || type == RawDistRootPath.class || type == KeycloakDistribution.class;
+        return type == LaunchResult.class || type == CLIResult.class || type == RawDistRootPath.class || type == KeycloakDistribution.class || type == KeycloakRunner.class;
     }
 
     private void configureProfile(ExtensionContext context) {
@@ -309,7 +288,7 @@ public class CLITestExtension extends QuarkusMainTestExtension {
         WithDatabase database = getDatabaseConfig(context);
 
         if (database != null) {
-            if (dist == null) {
+            if (runner == null) {
                 configureDevServices();
                 setProperty("kc.db", database.alias());
                 setProperty("kc.db-password", DatabaseContainer.DEFAULT_PASSWORD);
@@ -318,28 +297,34 @@ public class CLITestExtension extends QuarkusMainTestExtension {
 
                 databaseContainer.start();
 
+                RawKeycloakDistribution rawDist = runner.getDistribution(RawKeycloakDistribution.class);
                 if (database.buildOptions().length == 0) {
-                    dist.setProperty("db", database.alias());
+                    rawDist.setProperty("db", database.alias());
                 } else {
                     for (String option : database.buildOptions()) {
-                        dist.setProperty(option.substring(0, option.indexOf('=')), option.substring(option.indexOf('=') + 1));
+                        rawDist.setProperty(option.substring(0, option.indexOf('=')), option.substring(option.indexOf('=') + 1));
                     }
                 }
 
-                databaseContainer.configureDistribution(dist);
+                databaseContainer.configureDistribution(rawDist);
 
-                dist.run("build");
+                runner.run("build");
             }
-        } else {
+        } else if (runner == null) {
             // This is for re-creating the H2 database instead of using the default in home
-            setProperty("kc.db-url-path", new QuarkusPlatform().getTmpDirectory().getAbsolutePath());
+            setProperty("kc.db-url-path", Keycloak.initTempDirectory("h2-home").toFile().getAbsolutePath());
         }
     }
 
     private static InfinispanContainer configureExternalInfinispan(ExtensionContext context) {
         if (getAnnotationFromTestContext(context, WithExternalInfinispan.class) != null) {
             InfinispanContainer infinispanContainer = new InfinispanContainer();
-            infinispanContainer.start();
+            try {
+                infinispanContainer.start();
+            }  catch (RuntimeException e) {
+                infinispanContainer.stop();
+                throw e;
+            }
             return infinispanContainer;
         }
 
@@ -368,7 +353,7 @@ public class CLITestExtension extends QuarkusMainTestExtension {
         }
 
         for (int i=0; i<envVars.value().length; i=i+2) {
-            dist.setEnvVar(envVars.value()[i], envVars.value()[i+1]);
+            runner.getDistribution().setEnvVar(envVars.value()[i], envVars.value()[i+1]);
         }
     }
 
@@ -387,6 +372,6 @@ public class CLITestExtension extends QuarkusMainTestExtension {
     }
 
     private RawDistRootPath getDistPath(){
-        return new RawDistRootPath(dist.unwrap(RawKeycloakDistribution.class).getDistPath());
+        return new RawDistRootPath(runner.getDistribution(RawKeycloakDistribution.class).getDistPath());
     }
 }

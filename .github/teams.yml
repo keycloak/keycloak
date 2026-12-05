@@ -1,31 +1,49 @@
 team/cloud-native:
+  - area/admin/api-v2
   - area/admin/cli
   - area/dist/quarkus
   - area/operator
+  - area/observability
+  - area/welcome/ui
 
-team/continuous-testing:
+team/continuous-delivery:
   - area/ci
   - area/testsuite
 
 team/core-clients:
+
+team/core-protocols:
   - area/adapter/fuse
   - area/adapter/java-cli
   - area/adapter/jee
   - area/adapter/jee-saml
   - area/adapter/spring
-  - area/authentication
-  - area/authentication/webauthn
-  - area/login/ui
+  - area/adapter/javascript
   - area/oidc
   - area/oid4vc
   - area/saml
   - area/token-exchange
+  - area/token-exchange/federated
+  - area/token-exchange/standard
+  - area/token-exchange/subject-impersonation
 
 team/core-iam:
   - area/admin/fine-grained-permissions
+  - area/admin/rbac
   - area/authorization-services
+  - area/events
   - area/identity-brokering
+  - area/ldap
+  - area/organizations
+  - area/scim
+  - area/ssf
   - area/user-profile
+  - area/workflows
+
+team/core-authn:
+  - area/authentication
+  - area/authentication/webauthn
+  - area/login/ui
 
 team/core-shared:
   - area/account/api
@@ -34,17 +52,14 @@ team/core-shared:
   - area/core
   - area/import-export
   - area/infinispan
-  - area/ldap
   - area/storage
-
-team/cross-dc:
-
-team/ui:
   - area/account/ui
-  - area/adapter/javascript
   - area/admin/client-js
   - area/admin/ui
-  - area/welcome/ui
+
+team/production-readiness:
+  - area/observability
+  - area/performance
 
 team/community:
   - area/translations
@@ -52,3 +67,4 @@ team/community:
 no-team:
   - area/docs
   - area/dependencies
+  - area/extensions

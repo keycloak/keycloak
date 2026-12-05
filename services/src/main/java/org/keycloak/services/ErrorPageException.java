@@ -17,45 +17,36 @@
 
 package org.keycloak.services;
 
+import jakarta.ws.rs.core.Response;
+
+import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.sessions.AuthenticationSessionModel;
-
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
 
 /**
  * @author <a href="mailto:sthorger@redhat.com">Stian Thorgersen</a>
  */
-public class ErrorPageException extends WebApplicationException {
+public class ErrorPageException extends RollbackWebApplicationException {
 
-    private final KeycloakSession session;
-    private Response.Status status;
-    private final String errorMessage;
-    private final Object[] parameters;
-    private final AuthenticationSessionModel authSession;
-
-    
     public ErrorPageException(KeycloakSession session, Response.Status status, String errorMessage, Object... parameters) {
-        this.session = session;
-        this.status = status;
-        this.errorMessage = errorMessage;
-        this.parameters = parameters;
-        this.authSession = null;
+        super(errorMessage, ErrorPage.error(session, null, status, errorMessage, parameters));
     }
-    
+
     public ErrorPageException(KeycloakSession session, AuthenticationSessionModel authSession, Response.Status status, String errorMessage, Object... parameters) {
-        this.session = session;
-        this.status = status;
-        this.errorMessage = errorMessage;
-        this.parameters = parameters;
-        this.authSession = authSession;
+        super(errorMessage, ErrorPage.error(session, authSession, status, errorMessage, parameters));
     }
 
-
-
-    @Override
-    public Response getResponse() {
-        return ErrorPage.error(session, authSession, status, errorMessage, parameters);
+    public static ErrorPageException oauthError(KeycloakSession session, AuthenticationSessionModel authSession,
+            Response.Status status, String error, String errorMessage, Object... parameters) {
+        session.getTransactionManager().setRollbackOnly();
+        Response response = session.getProvider(LoginFormsProvider.class)
+                .setAuthenticationSession(authSession)
+                .setError(errorMessage, parameters)
+                .createErrorPage(status, error);
+        return new ErrorPageException(response);
     }
 
+    public ErrorPageException(Response response) {
+        super((Throwable) null, response);
+    }
 }

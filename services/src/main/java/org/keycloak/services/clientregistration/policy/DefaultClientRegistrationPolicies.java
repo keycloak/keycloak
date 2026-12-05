@@ -32,8 +32,10 @@ import org.keycloak.protocol.saml.mappers.UserAttributeStatementMapper;
 import org.keycloak.protocol.saml.mappers.UserPropertyAttributeStatementMapper;
 import org.keycloak.services.clientregistration.policy.impl.ClientScopesClientRegistrationPolicyFactory;
 import org.keycloak.services.clientregistration.policy.impl.ConsentRequiredClientRegistrationPolicyFactory;
+import org.keycloak.services.clientregistration.policy.impl.DefaultRolesClientRegistrationPolicyFactory;
 import org.keycloak.services.clientregistration.policy.impl.MaxClientsClientRegistrationPolicyFactory;
 import org.keycloak.services.clientregistration.policy.impl.ProtocolMappersClientRegistrationPolicyFactory;
+import org.keycloak.services.clientregistration.policy.impl.RegistrationWebOriginsPolicyFactory;
 import org.keycloak.services.clientregistration.policy.impl.ScopeClientRegistrationPolicyFactory;
 import org.keycloak.services.clientregistration.policy.impl.TrustedHostClientRegistrationPolicyFactory;
 
@@ -42,7 +44,7 @@ import org.keycloak.services.clientregistration.policy.impl.TrustedHostClientReg
  */
 public class DefaultClientRegistrationPolicies {
 
-    private static String[] DEFAULT_ALLOWED_PROTOCOL_MAPPERS = {
+    private static final String[] DEFAULT_ALLOWED_PROTOCOL_MAPPERS = {
             UserAttributeStatementMapper.PROVIDER_ID,
             UserAttributeMapper.PROVIDER_ID,
             UserPropertyAttributeStatementMapper.PROVIDER_ID,
@@ -98,10 +100,18 @@ public class DefaultClientRegistrationPolicies {
 
 
     private static void addAuthPolicies(RealmModel realm, String policyTypeKey) {
+        ComponentModel scopeModel = createModelInstance("Full Scope Disabled", realm, ScopeClientRegistrationPolicyFactory.PROVIDER_ID, policyTypeKey);
+        realm.addComponentModel(scopeModel);
+
         addGenericPolicies(realm, policyTypeKey);
     }
 
     private static void addGenericPolicies(RealmModel realm, String policyTypeKey) {
+        // Retain this provider for existing realm components and custom registration providers.
+        // OIDC metadata does not expose defaultRoles; removing the factory would break existing policy lookup.
+        ComponentModel defaultRolesModel = createModelInstance("Default Roles Disabled", realm, DefaultRolesClientRegistrationPolicyFactory.PROVIDER_ID, policyTypeKey);
+        realm.addComponentModel(defaultRolesModel);
+
         ComponentModel protMapperModel = createModelInstance("Allowed Protocol Mapper Types", realm, ProtocolMappersClientRegistrationPolicyFactory.PROVIDER_ID, policyTypeKey);
         protMapperModel.getConfig().put(ProtocolMappersClientRegistrationPolicyFactory.ALLOWED_PROTOCOL_MAPPER_TYPES, Arrays.asList(DEFAULT_ALLOWED_PROTOCOL_MAPPERS));
         realm.addComponentModel(protMapperModel);
@@ -110,8 +120,10 @@ public class DefaultClientRegistrationPolicies {
         clientTemplatesModel.getConfig().put(ClientScopesClientRegistrationPolicyFactory.ALLOWED_CLIENT_SCOPES, Collections.emptyList());
         clientTemplatesModel.put(ClientScopesClientRegistrationPolicyFactory.ALLOW_DEFAULT_SCOPES, true);
         realm.addComponentModel(clientTemplatesModel);
+
+        ComponentModel allowedRegistrationWebOrigins = createModelInstance("Allowed Registration Web Origins", realm, RegistrationWebOriginsPolicyFactory.PROVIDER_ID, policyTypeKey);
+        allowedRegistrationWebOrigins.getConfig().put(RegistrationWebOriginsPolicyFactory.WEB_ORIGINS, Collections.emptyList());
+        realm.addComponentModel(allowedRegistrationWebOrigins);
     }
-
-
 
 }

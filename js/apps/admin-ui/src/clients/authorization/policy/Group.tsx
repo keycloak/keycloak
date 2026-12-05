@@ -1,23 +1,15 @@
 import type GroupRepresentation from "@keycloak/keycloak-admin-client/lib/defs/groupRepresentation";
+import { HelpItem, TextControl, useFetch } from "@keycloak/keycloak-ui-shared";
 import { Button, Checkbox, FormGroup } from "@patternfly/react-core";
 import { MinusCircleIcon } from "@patternfly/react-icons";
-import {
-  TableComposable,
-  Tbody,
-  Td,
-  Th,
-  Thead,
-  Tr,
-} from "@patternfly/react-table";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
 import { Controller, useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { HelpItem } from "ui-shared";
-
-import { adminClient } from "../../../admin-client";
+import { useAdminClient } from "../../../admin-client";
+import { MissingPolicyReference } from "../../../components/MissingPolicyReference";
 import { GroupPickerDialog } from "../../../components/group/GroupPickerDialog";
-import { KeycloakTextInput } from "../../../components/keycloak-text-input/KeycloakTextInput";
-import { useFetch } from "../../../utils/useFetch";
+import { GroupResourceContext } from "../../../context/group-resource/GroupResourceContext";
 
 type GroupForm = {
   groups?: GroupValue[];
@@ -25,100 +17,87 @@ type GroupForm = {
 };
 
 export type GroupValue = {
-  id: string;
+  id?: string | null;
+  path?: string | null;
   extendChildren: boolean;
 };
 
+type SelectedGroup = GroupRepresentation & { unresolvedPath?: string };
+
 export const Group = () => {
+  const { adminClient } = useAdminClient();
+
   const { t } = useTranslation();
-  const {
-    control,
-    register,
-    getValues,
-    setValue,
-    formState: { errors },
-  } = useFormContext<GroupForm>();
+  const { control, getValues, setValue } = useFormContext<GroupForm>();
   const values = getValues("groups");
 
   const [open, setOpen] = useState(false);
-  const [selectedGroups, setSelectedGroups] = useState<GroupRepresentation[]>(
-    [],
-  );
+  const [selectedGroups, setSelectedGroups] = useState<SelectedGroup[]>([]);
 
   useFetch(
     () => {
       if (values && values.length > 0)
         return Promise.all(
-          values.map((g) => adminClient.groups.findOne({ id: g.id })),
+          values.map(async ({ id, path }): Promise<SelectedGroup> => {
+            if (!id) {
+              return { unresolvedPath: path ?? undefined, subGroupCount: 0 };
+            }
+            return (
+              (await adminClient.groups.findOne({ id })) ?? {
+                id,
+                subGroupCount: 0,
+              }
+            );
+          }),
         );
       return Promise.resolve([]);
     },
-    (groups) => {
-      const filteredGroup = groups.filter((g) => g) as GroupRepresentation[];
-      setSelectedGroups(filteredGroup);
-    },
+    setSelectedGroups,
     [],
   );
 
   return (
     <>
-      <FormGroup
+      <TextControl
+        name="groupsClaim"
         label={t("groupsClaim")}
-        labelIcon={
-          <HelpItem
-            helpText={t("groupsClaimHelp")}
-            fieldLabelId="groupsClaim"
-          />
-        }
-        fieldId="groups"
-      >
-        <KeycloakTextInput
-          type="text"
-          id="groupsClaim"
-          data-testid="groupsClaim"
-          {...register("groupsClaim")}
-        />
-      </FormGroup>
+        labelIcon={t("groupsClaimHelp")}
+      />
       <FormGroup
         label={t("groups")}
         labelIcon={
           <HelpItem helpText={t("policyGroupsHelp")} fieldLabelId="groups" />
         }
         fieldId="groups"
-        helperTextInvalid={t("requiredGroups")}
-        validated={errors.groups ? "error" : "default"}
-        isRequired
       >
         <Controller
           name="groups"
           control={control}
           defaultValue={[]}
-          rules={{
-            validate: (value?: GroupValue[]) =>
-              value && value.filter(({ id }) => id).length > 0,
-          }}
           render={({ field }) => (
             <>
               {open && (
-                <GroupPickerDialog
-                  type="selectMany"
-                  text={{
-                    title: "addGroupsToGroupPolicy",
-                    ok: "add",
-                  }}
-                  onConfirm={(groups) => {
-                    field.onChange([
-                      ...(field.value || []),
-                      ...(groups || []).map(({ id }) => ({ id })),
-                    ]);
-                    setSelectedGroups([...selectedGroups, ...(groups || [])]);
-                    setOpen(false);
-                  }}
-                  onClose={() => {
-                    setOpen(false);
-                  }}
-                  filterGroups={selectedGroups}
-                />
+                <GroupResourceContext value={adminClient.groups}>
+                  <GroupPickerDialog
+                    type="selectMany"
+                    text={{
+                      title: "addGroupsToGroupPolicy",
+                      ok: "add",
+                    }}
+                    onConfirm={(groups) => {
+                      field.onChange([
+                        ...(field.value || []),
+                        ...(groups || []).map(({ id }) => ({ id })),
+                      ]);
+                      setSelectedGroups([...selectedGroups, ...(groups || [])]);
+                      setOpen(false);
+                    }}
+                    onClose={() => {
+                      setOpen(false);
+                    }}
+                    filterGroups={selectedGroups}
+                  />
+                </GroupResourceContext>
               )}
               <Button
                 data-testid="select-group-button"
@@ -133,7 +112,7 @@ export const Group = () => {
           )}
         />
         {selectedGroups.length > 0 && (
-          <TableComposable variant="compact">
+          <Table variant="compact">
             <Thead>
               <Tr>
                 <Th>{t("groups")}</Th>
@@ -143,8 +122,15 @@ export const Group = () => {
             </Thead>
             <Tbody>
               {selectedGroups.map((group, index) => (
-                <Tr key={group.id}>
-                  <Td>{group.path}</Td>
+                <Tr key={group.id ?? group.unresolvedPath}>
+                  <Td>
+                    {group.path ?? (
+                      <MissingPolicyReference
+                        id={group.id ?? group.unresolvedPath}
+                        label={t("missingGroup")}
+                      />
+                    )}
+                  </Td>
                   <Td>
                     <Controller
                       name={`groups.${index}.extendChildren`}
@@ -157,7 +143,7 @@ export const Group = () => {
                           name="extendChildren"
                           isChecked={field.value}
                           onChange={field.onChange}
-                          isDisabled={group.subGroups?.length === 0}
+                          isDisabled={group.subGroupCount === 0}
                         />
                       )}
                     />
@@ -168,19 +154,24 @@ export const Group = () => {
                       className="keycloak__client-authorization__policy-row-remove"
                       icon={<MinusCircleIcon />}
                       onClick={() => {
-                        setValue("groups", [
-                          ...(values || []).filter(({ id }) => id !== group.id),
-                        ]);
-                        setSelectedGroups([
-                          ...selectedGroups.filter(({ id }) => id !== group.id),
-                        ]);
+                        setValue(
+                          "groups",
+                          (getValues("groups") || []).filter(
+                            (_, position) => position !== index,
+                          ),
+                        );
+                        setSelectedGroups(
+                          selectedGroups.filter(
+                            (_, position) => position !== index,
+                          ),
+                        );
                       }}
                     />
                   </Td>
                 </Tr>
               ))}
             </Tbody>
-          </TableComposable>
+          </Table>
         )}
       </FormGroup>
     </>

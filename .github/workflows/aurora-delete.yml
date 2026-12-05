@@ -1,0 +1,38 @@
+name: Aurora Delete
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: 'The name of the Aurora DB cluster'
+        type: string
+        required: true
+      region:
+        description: 'The AWS region used to host the Aurora DB'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  delete:
+    name: Delete Aurora DB
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_AURORA_ROLE_ARN }}
+          mask-aws-account-id: true
+          aws-region: ${{ inputs.region }}
+      - id: delete
+        shell: bash
+        run: ./aurora_delete.sh
+        working-directory: .github/scripts/aws/rds
+        env:
+          AURORA_CLUSTER: ${{ inputs.name }}
+          AURORA_REGION: ${{ inputs.region }}

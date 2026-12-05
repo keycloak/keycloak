@@ -17,25 +17,25 @@
 
 package org.keycloak.exportimport.singlefile;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import org.jboss.logging.Logger;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.Objects;
+import java.util.stream.Stream;
+
 import org.keycloak.exportimport.ExportProvider;
 import org.keycloak.exportimport.util.ExportImportSessionTask;
 import org.keycloak.exportimport.util.ExportUtils;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.RealmModel;
-import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.services.ServicesLogger;
-import org.keycloak.services.util.ObjectMapperResolver;
+import org.keycloak.util.JsonSerialization;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.util.Objects;
-import java.util.stream.Stream;
+import com.fasterxml.jackson.databind.ObjectWriter;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import org.jboss.logging.Logger;
 
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
@@ -60,55 +60,51 @@ public class SingleFileExportProvider implements ExportProvider {
 
     @Override
     public void exportModel() {
-        if (realmName != null) {
-            ServicesLogger.LOGGER.realmExportRequested(realmName);
-            exportRealm(realmName);
-        } else {
-            ServicesLogger.LOGGER.fullModelExportRequested();
-            logger.infof("Exporting model into file %s", this.file.getAbsolutePath());
-            KeycloakModelUtils.runJobInTransaction(factory, new ExportImportSessionTask() {
 
-                @Override
-                protected void runExportImportTask(KeycloakSession session) throws IOException {
+        new ExportImportSessionTask() {
+
+            @Override
+            protected void runExportImportTask(KeycloakSession session) throws IOException {
+                if (realmName != null) {
+                    ServicesLogger.LOGGER.realmExportRequested(realmName);
+                    exportRealm(session, realmName);
+                } else {
+                    ServicesLogger.LOGGER.fullModelExportRequested();
+                    logger.infof("Exporting model into file %s", file.getAbsolutePath());
                     Stream<RealmRepresentation> realms = session.realms().getRealmsStream()
+                            .peek(realm -> session.getContext().setRealm(realm))
                             .map(realm -> ExportUtils.exportRealm(session, realm, true, true));
 
                     writeToFile(realms);
                 }
-            });
-        }
+            }
+        }.runTask(factory);
         ServicesLogger.LOGGER.exportSuccess();
     }
 
-    private void exportRealm(final String realmName) {
+    private void exportRealm(KeycloakSession session, final String realmName) throws IOException {
         logger.infof("Exporting realm '%s' into file %s", realmName, this.file.getAbsolutePath());
-        KeycloakModelUtils.runJobInTransaction(factory, new ExportImportSessionTask() {
-
-            @Override
-            protected void runExportImportTask(KeycloakSession session) throws IOException {
-                RealmModel realm = session.realms().getRealmByName(realmName);
-                Objects.requireNonNull(realm, "realm not found by realm name '" + realmName + "'");
-                RealmRepresentation realmRep = ExportUtils.exportRealm(session, realm, true, true);
-                writeToFile(realmRep);
-            }
-
-        });
+        RealmModel realm = session.realms().getRealmByName(realmName);
+        Objects.requireNonNull(realm, "realm not found by realm name '" + realmName + "'");
+        session.getContext().setRealm(realm);
+        RealmRepresentation realmRep = ExportUtils.exportRealm(session, realm, true, true);
+        writeToFile(realmRep);
     }
 
     @Override
     public void close() {
     }
 
-    private ObjectMapper getObjectMapper() {
-        ObjectMapper streamSerializer = ObjectMapperResolver.createStreamSerializer();
-        streamSerializer.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
-        streamSerializer.enable(SerializationFeature.INDENT_OUTPUT);
-        return streamSerializer;
+    private ObjectWriter getObjectWriter() {
+        // use the same mapper as SingleFileImportProvider so that the file can always be read back,
+        // derive from the shared mapper, which must not be reconfigured
+        return JsonSerialization.mapper.writer(SerializationFeature.INDENT_OUTPUT);
     }
 
     private void writeToFile(Object reps) throws IOException {
-        FileOutputStream stream = new FileOutputStream(this.file);
-        getObjectMapper().writeValue(stream, reps);
+        try (FileOutputStream stream = new FileOutputStream(this.file)) {
+            getObjectWriter().writeValue(stream, reps);
+        }
     }
 
     public ExportProvider withRealmName(String realmName) {

@@ -16,16 +16,16 @@
  */
 package org.keycloak.partialimport;
 
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
 import org.keycloak.representations.idm.PartialImportRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.services.resources.admin.RoleResource;
-
-import java.util.List;
-import java.util.Objects;
-import java.util.Set;
 
 /**
  * PartialImport handler for Realm Roles.
@@ -81,7 +81,7 @@ public class RealmRolesPartialImport extends AbstractPartialImport<RoleRepresent
     @Override
     public void remove(RealmModel realm, KeycloakSession session, RoleRepresentation roleRep) {
         RoleModel role = realm.getRole(getName(roleRep));
-        RoleHelper helper = new RoleHelper(realm);
+        RoleHelper helper = new RoleHelper();
         helper.deleteRole(role);
     }
 
@@ -91,10 +91,6 @@ public class RealmRolesPartialImport extends AbstractPartialImport<RoleRepresent
     }
 
     public static class RoleHelper extends RoleResource {
-        public RoleHelper(RealmModel realm) {
-            super(realm);
-        }
-
         @Override
         protected void deleteRole(RoleModel role) {
             super.deleteRole(role);

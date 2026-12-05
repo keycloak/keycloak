@@ -28,14 +28,23 @@
 
     <artifactId>keycloak-saml-core</artifactId>
     <name>Keycloak SAML Core</name>
-    <description/>
+    <description>Keycloak SAML Core</description>
 
     <properties>
+        <maven.compiler.source>${java.adapter.minimum.version}</maven.compiler.source>
+        <maven.compiler.target>${java.adapter.minimum.version}</maven.compiler.target>
+        <maven.compiler.release>${java.adapter.minimum.version}</maven.compiler.release>
         <timestamp>${maven.build.timestamp}</timestamp>
         <skip.security-manager.tests>true</skip.security-manager.tests>
         <maven.build.timestamp.format>yyyy-MM-dd HH:mm</maven.build.timestamp.format>
     </properties>
     <dependencies>
+        <dependency>
+            <groupId>org.checkerframework</groupId>
+            <artifactId>checker-qual</artifactId>
+            <version>${checkerframework.version}</version>
+            <optional>true</optional>
+        </dependency>
         <dependency>
             <groupId>org.jboss.logging</groupId>
             <artifactId>jboss-logging</artifactId>

@@ -17,13 +17,13 @@
 
 package org.keycloak.protocol.oid4vc.model;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Pojo to represent a CredentialSubject for internal handling
@@ -32,7 +32,6 @@ import java.util.Map;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class CredentialSubject {
-
 
     @JsonIgnore
     private Map<String, Object> claims = new HashMap<>();
@@ -45,5 +44,10 @@ public class CredentialSubject {
     @JsonAnySetter
     public void setClaims(String name, Object claim) {
         claims.put(name, claim);
+    }
+
+    public CredentialSubject setClaims(Map<String, Object> claims) {
+        this.claims = claims;
+        return this;
     }
 }

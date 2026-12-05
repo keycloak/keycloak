@@ -1,18 +1,20 @@
 import type ClientScopeRepresentation from "@keycloak/keycloak-admin-client/lib/defs/clientScopeRepresentation";
+import { useAlerts } from "@keycloak/keycloak-ui-shared";
 import {
   AlertVariant,
   Button,
   ButtonVariant,
   Dropdown,
   DropdownItem,
-  KebabToggle,
+  DropdownList,
+  MenuToggle,
   ToolbarItem,
 } from "@patternfly/react-core";
+import { EllipsisVIcon } from "@patternfly/react-icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-
-import { adminClient } from "../../admin-client";
+import { useAdminClient } from "../../admin-client";
 import { ChangeTypeDropdown } from "../../client-scopes/ChangeTypeDropdown";
 import {
   SearchDropdown,
@@ -21,7 +23,6 @@ import {
   nameFilter,
   typeFilter,
 } from "../../client-scopes/details/SearchFilter";
-import { useAlerts } from "../../components/alert/Alerts";
 import {
   AllClientScopeType,
   AllClientScopes,
@@ -29,19 +30,21 @@ import {
   ClientScope,
   addClientScope,
   changeClientScope,
+  ParameterizedScopeLabel,
+  isParameterizedScope,
   removeClientScope,
 } from "../../components/client-scope/ClientScopeTypes";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
-import { ListEmptyState } from "../../components/list-empty-state/ListEmptyState";
-import {
-  Action,
-  KeycloakDataTable,
-} from "../../components/table-toolbar/KeycloakDataTable";
+import { ListEmptyState } from "@keycloak/keycloak-ui-shared";
+import { Action, KeycloakDataTable } from "@keycloak/keycloak-ui-shared";
 import { useAccess } from "../../context/access/Access";
 import { useRealm } from "../../context/realm-context/RealmContext";
+import { translationFormatter } from "../../utils/translationFormatter";
 import useLocaleSort, { mapByKey } from "../../utils/useLocaleSort";
 import { toDedicatedScope } from "../routes/DedicatedScopeDetails";
 import { AddScopeDialog } from "./AddScopeDialog";
+import useIsFeatureEnabled, { Feature } from "../../utils/useIsFeatureEnabled";
+import { PROTOCOL_OIDC, PROTOCOL_OID4VC } from "../constants";
 
 import "./client-scopes.css";
 
@@ -61,32 +64,32 @@ const DEDICATED_ROW = "dedicated";
 
 type TypeSelectorProps = Row & {
   clientId: string;
-  fineGrainedAccess?: boolean;
+  canManageClientScopes: boolean;
   refresh: () => void;
 };
 
 const TypeSelector = ({
   clientId,
   refresh,
-  fineGrainedAccess,
+  canManageClientScopes,
   ...scope
 }: TypeSelectorProps) => {
+  const { adminClient } = useAdminClient();
+
   const { t } = useTranslation();
   const { addAlert, addError } = useAlerts();
 
-  const { hasAccess } = useAccess();
-
   const isDedicatedRow = (value: Row) => value.id === DEDICATED_ROW;
-  const isManager = hasAccess("manage-clients") || fineGrainedAccess;
 
   return (
     <CellDropdown
-      isDisabled={isDedicatedRow(scope) || !isManager}
+      isDisabled={isDedicatedRow(scope) || !canManageClientScopes}
       clientScope={scope}
       type={scope.type}
       onSelect={async (value) => {
         try {
           await changeClientScope(
+            adminClient,
             clientId,
             scope,
             scope.type,
@@ -108,6 +111,9 @@ export const ClientScopes = ({
   clientName,
   fineGrainedAccess,
 }: ClientScopesProps) => {
+  const { adminClient } = useAdminClient();
+  const isFeatureEnabled = useIsFeatureEnabled();
+
   const { t } = useTranslation();
   const { addAlert, addError } = useAlerts();
   const { realm } = useRealm();
@@ -132,7 +138,7 @@ export const ClientScopes = ({
   const isDedicatedRow = (value: Row) => value.id === DEDICATED_ROW;
 
   const { hasAccess } = useAccess();
-  const isManager = hasAccess("manage-clients") || fineGrainedAccess;
+  const isManager = !!fineGrainedAccess;
   const isViewer = hasAccess("view-clients") || fineGrainedAccess;
 
   const loader = async (first?: number, max?: number, search?: string) => {
@@ -140,46 +146,45 @@ export const ClientScopes = ({
       await adminClient.clients.listDefaultClientScopes({ id: clientId });
     const optionalClientScopes =
       await adminClient.clients.listOptionalClientScopes({ id: clientId });
-    const clientScopes = await adminClient.clientScopes.find();
+    const clientScopes = isManager
+      ? await adminClient.clients.listAvailableClientScopes({ id: clientId })
+      : [];
 
-    const find = (id: string) =>
-      clientScopes.find((clientScope) => id === clientScope.id);
+    const optional = optionalClientScopes.map<Row>((scope) => ({
+      ...scope,
+      type: ClientScope.optional,
+    }));
 
-    const optional = optionalClientScopes.map((c) => {
-      const scope = find(c.id!);
-      const row: Row = {
-        ...c,
-        type: ClientScope.optional,
-        description: scope?.description,
-      };
-      return row;
-    });
+    const defaultScopes = defaultClientScopes.map<Row>((scope) => ({
+      ...scope,
+      type: ClientScope.default,
+    }));
 
-    const defaultScopes = defaultClientScopes.map((c) => {
-      const scope = find(c.id!);
-      const row: Row = {
-        ...c,
-        type: ClientScope.default,
-        description: scope?.description,
-      };
-      return row;
-    });
-
-    const rows = [...optional, ...defaultScopes];
+    let rows = [...optional, ...defaultScopes];
     const names = rows.map((row) => row.name);
+
+    const allowedProtocols = (() => {
+      if (protocol === PROTOCOL_OIDC) {
+        return isFeatureEnabled(Feature.OpenId4VCI)
+          ? [PROTOCOL_OIDC, PROTOCOL_OID4VC]
+          : [PROTOCOL_OIDC];
+      }
+      return [protocol];
+    })();
+
     setRest(
       clientScopes
         .filter((scope) => !names.includes(scope.name))
-        .filter((scope) => scope.protocol === protocol),
+        .filter(
+          (scope) =>
+            scope.protocol && allowedProtocols.includes(scope.protocol),
+        ),
     );
 
-    const filter =
-      searchType === "name" ? nameFilter(search) : typeFilter(searchTypeType);
-    const firstNum = Number(first);
-    const page = localeSort(rows.filter(filter), mapByKey("name"));
+    rows = localeSort(rows, mapByKey("name"));
 
     if (isViewer) {
-      page.unshift({
+      rows.unshift({
         id: DEDICATED_ROW,
         name: t("dedicatedScopeName", { clientName }),
         type: AllClientScopes.none,
@@ -187,7 +192,11 @@ export const ClientScopes = ({
       });
     }
 
-    return page.slice(firstNum, firstNum + Number(max));
+    const filter =
+      searchType === "name" ? nameFilter(search) : typeFilter(searchTypeType);
+    const firstNum = Number(first);
+
+    return rows.filter(filter).slice(firstNum, firstNum + Number(max));
   };
 
   const [toggleDeleteDialog, DeleteConfirm] = useConfirmDialog({
@@ -201,6 +210,7 @@ export const ClientScopes = ({
     onConfirm: async () => {
       try {
         await removeClientScope(
+          adminClient,
           clientId,
           selectedRows[0],
           selectedRows[0].type as ClientScope,
@@ -215,7 +225,7 @@ export const ClientScopes = ({
 
   return (
     <>
-      {rest && (
+      {isManager && rest && (
         <AddScopeDialog
           clientScopes={rest}
           clientName={clientName!}
@@ -226,7 +236,12 @@ export const ClientScopes = ({
               await Promise.all(
                 scopes.map(
                   async (scope) =>
-                    await addClientScope(clientId, scope.scope, scope.type!),
+                    await addClientScope(
+                      adminClient,
+                      clientId,
+                      scope.scope,
+                      scope.type!,
+                    ),
                 ),
               );
               addAlert(t("clientScopeSuccess"), AlertVariant.success);
@@ -241,7 +256,7 @@ export const ClientScopes = ({
       <KeycloakDataTable
         key={key}
         loader={loader}
-        ariaLabelKey={`clientScopeList-${key}`}
+        ariaLabelKey="clientScopeList"
         searchPlaceholderKey={
           searchType === "name" ? "searchByName" : undefined
         }
@@ -283,12 +298,22 @@ export const ClientScopes = ({
                 </ToolbarItem>
                 <ToolbarItem>
                   <Dropdown
-                    toggle={
-                      <KebabToggle onToggle={() => setKebabOpen(!kebabOpen)} />
-                    }
+                    onOpenChange={(isOpen) => setKebabOpen(isOpen)}
+                    toggle={(ref) => (
+                      <MenuToggle
+                        data-testid="kebab"
+                        aria-label="Kebab toggle"
+                        ref={ref}
+                        variant="plain"
+                        onClick={() => setKebabOpen(!kebabOpen)}
+                        isExpanded={kebabOpen}
+                      >
+                        <EllipsisVIcon />
+                      </MenuToggle>
+                    )}
                     isOpen={kebabOpen}
-                    isPlain
-                    dropdownItems={[
+                  >
+                    <DropdownList>
                       <DropdownItem
                         key="deleteAll"
                         isDisabled={selectedRows.length === 0}
@@ -297,6 +322,7 @@ export const ClientScopes = ({
                             await Promise.all(
                               selectedRows.map((row) =>
                                 removeClientScope(
+                                  adminClient,
                                   clientId,
                                   { ...row },
                                   row.type as ClientScope,
@@ -314,9 +340,9 @@ export const ClientScopes = ({
                         }}
                       >
                         {t("remove")}
-                      </DropdownItem>,
-                    ]}
-                  />
+                      </DropdownItem>
+                    </DropdownList>
+                  </Dropdown>
                 </ToolbarItem>
               </>
             )}
@@ -334,17 +360,27 @@ export const ClientScopes = ({
                   </Link>
                 );
               }
-              return row.name!;
+              return (
+                <>
+                  {row.name}{" "}
+                  {isParameterizedScope(row) && <ParameterizedScopeLabel />}
+                </>
+              );
             },
           },
           {
             name: "type",
             displayKey: "assignedType",
             cellRenderer: (row) => (
-              <TypeSelector clientId={clientId} refresh={refresh} {...row} />
+              <TypeSelector
+                clientId={clientId}
+                refresh={refresh}
+                {...row}
+                canManageClientScopes={isManager}
+              />
             ),
           },
-          { name: "description" },
+          { name: "description", cellFormatters: [translationFormatter(t)] },
         ]}
         actions={
           isManager
@@ -364,7 +400,9 @@ export const ClientScopes = ({
           <ListEmptyState
             message={t("emptyClientScopes")}
             instructions={t("emptyClientScopesInstructions")}
-            primaryActionText={t("emptyClientScopesPrimaryAction")}
+            primaryActionText={
+              isManager ? t("emptyClientScopesPrimaryAction") : undefined
+            }
             onPrimaryAction={() => setAddDialogOpen(true)}
           />
         }

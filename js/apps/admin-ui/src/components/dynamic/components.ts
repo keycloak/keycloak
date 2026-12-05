@@ -3,6 +3,8 @@ import { FunctionComponent } from "react";
 
 import { BooleanComponent } from "./BooleanComponent";
 import { ClientSelectComponent } from "./ClientSelectComponent";
+import { ClaimDisplayComponent } from "./ClaimDisplayComponent";
+import { IdentityProviderMultiSelectComponent } from "./IdentityProviderMultiSelectComponent";
 import { FileComponent } from "./FileComponent";
 import { GroupComponent } from "./GroupComponent";
 import { ListComponent } from "./ListComponent";
@@ -14,51 +16,71 @@ import { RoleComponent } from "./RoleComponent";
 import { ScriptComponent } from "./ScriptComponent";
 import { StringComponent } from "./StringComponent";
 import { TextComponent } from "./TextComponent";
+import { UrlComponent } from "./UrlComponent";
 import { UserProfileAttributeListComponent } from "./UserProfileAttributeListComponent";
+import { IntComponent } from "./IntComponent";
+import { NumberComponent } from "./NumberComponent";
+import { OID4VPCredentialListComponent } from "./OID4VPCredentialListComponent";
 
 export type ComponentProps = Omit<ConfigPropertyRepresentation, "type"> & {
   isDisabled?: boolean;
   isNew?: boolean;
   stringify?: boolean;
+  convertToName: (name: string) => string;
+  onSearch?: (search: string) => void;
 };
 
-const ComponentTypes = [
-  "String",
-  "Text",
-  "boolean",
-  "List",
-  "Role",
-  "Script",
-  "Map",
-  "Group",
-  "MultivaluedList",
-  "ClientList",
-  "UserProfileAttributeList",
-  "MultivaluedString",
-  "File",
-  "Password",
-] as const;
+export type NumberComponentProps = ComponentProps & {
+  min?: number;
+  max?: number;
+};
 
-export type Components = (typeof ComponentTypes)[number];
+type ComponentType =
+  | "String"
+  | "Text"
+  | "Integer"
+  | "Number"
+  | "boolean"
+  | "List"
+  | "Role"
+  | "Script"
+  | "Map"
+  | "Group"
+  | "MultivaluedList"
+  | "ClientList"
+  | "IdentityProviderMultiList"
+  | "UserProfileAttributeList"
+  | "MultivaluedString"
+  | "File"
+  | "Password"
+  | "Url"
+  | "ClaimDisplay"
+  | "OID4VPCredentialList";
 
 export const COMPONENTS: {
-  [index in Components]: FunctionComponent<ComponentProps>;
+  [index in ComponentType]: FunctionComponent<ComponentProps>;
 } = {
   String: StringComponent,
   Text: TextComponent,
   boolean: BooleanComponent,
+  Integer: IntComponent,
+  Number: NumberComponent,
   List: ListComponent,
   Role: RoleComponent,
   Script: ScriptComponent,
   Map: MapComponent,
   Group: GroupComponent,
   ClientList: ClientSelectComponent,
+  IdentityProviderMultiList: IdentityProviderMultiSelectComponent,
   UserProfileAttributeList: UserProfileAttributeListComponent,
   MultivaluedList: MultiValuedListComponent,
   MultivaluedString: MultiValuedStringComponent,
   File: FileComponent,
   Password: PasswordComponent,
+  Url: UrlComponent,
+  ClaimDisplay: ClaimDisplayComponent,
+  OID4VPCredentialList: OID4VPCredentialListComponent,
 } as const;
 
-export const isValidComponentType = (value: string): value is Components =>
+export const isValidComponentType = (value: string): value is ComponentType =>
   value in COMPONENTS;

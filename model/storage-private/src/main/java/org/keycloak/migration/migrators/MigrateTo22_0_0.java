@@ -19,7 +19,6 @@
 
 package org.keycloak.migration.migrators;
 
-import org.jboss.logging.Logger;
 import org.keycloak.migration.ModelVersion;
 import org.keycloak.models.AuthenticationFlowModel;
 import org.keycloak.models.KeycloakSession;
@@ -28,10 +27,12 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.RealmRepresentation;
 
+import org.jboss.logging.Logger;
+
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
  */
-public class MigrateTo22_0_0 implements Migration {
+public class MigrateTo22_0_0 extends RealmMigration {
 
     public static final ModelVersion VERSION = new ModelVersion("22.0.0");
 
@@ -40,26 +41,26 @@ public class MigrateTo22_0_0 implements Migration {
     private static final Logger LOG = Logger.getLogger(MigrateTo22_0_0.class);
 
     @Override
-    public void migrate(KeycloakSession session) {
-        session.realms().getRealmsStream().forEach(this::removeHttpChallengeFlow);
+    public void migrateRealm(KeycloakSession session, RealmModel realm) {
+        removeHttpChallengeFlow(session, realm);
         //login, account, email themes are handled by JpaUpdate22_0_0_RemoveRhssoThemes
     }
 
     @Override
     public void migrateImport(KeycloakSession session, RealmModel realm, RealmRepresentation rep, boolean skipUserDependent) {
-        removeHttpChallengeFlow(realm);
+        removeHttpChallengeFlow(session, realm);
         updateLoginTheme(realm);
         updateAccountTheme(realm);
         updateEmailTheme(realm);
         updateClientAttributes(realm);
     }
 
-    private void removeHttpChallengeFlow(RealmModel realm) {
+    private void removeHttpChallengeFlow(KeycloakSession session, RealmModel realm) {
         AuthenticationFlowModel httpChallenge = realm.getFlowByAlias(HTTP_CHALLENGE_FLOW);
         if (httpChallenge == null) return;
 
         try {
-            KeycloakModelUtils.deepDeleteAuthenticationFlow(realm, httpChallenge, () -> {}, () -> {});
+            KeycloakModelUtils.deepDeleteAuthenticationFlow(session, realm, httpChallenge, () -> {}, () -> {}, httpChallenge.isBuiltIn());
             LOG.debugf("Removed '%s' authentication flow in realm '%s'", HTTP_CHALLENGE_FLOW, realm.getName());
         } catch (ModelException me) {
             LOG.errorf("Authentication flow '%s' is in use in realm '%s' and cannot be removed. Please update your deployment to avoid using this flow before migration to latest Keycloak",

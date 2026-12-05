@@ -1,6 +1,7 @@
 name: Bug Report
 description: Report a non-security sensitive bug in Keycloak
 labels: ["kind/bug", "status/triage"]
+type: bug
 body:
   - type: checkboxes
     attributes:
@@ -48,22 +49,27 @@ body:
         - infinispan
         - ldap
         - login/ui
+        - observability
         - oidc
         - oid4vc
         - operator
+        - organizations
         - saml
+        - scim
+        - ssf
         - storage
         - testsuite
         - token-exchange
         - translations
         - user-profile
         - welcome/ui
+        - workflows
     validations:
       required: true
   - type: textarea
     id: description
     attributes:
-      label: Describe the bug
+      label: Bug Description
       description: Provide a clear and concise description of what the problem is.
     validations:
       required: true

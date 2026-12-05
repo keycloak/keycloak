@@ -23,15 +23,17 @@ import java.util.Map;
 import java.util.Set;
 
 import org.keycloak.authorization.AuthorizationProvider;
+import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.policy.provider.PolicyProviderFactory;
 import org.keycloak.authorization.store.ResourceServerStore;
 import org.keycloak.authorization.store.StoreFactory;
-import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.ClientModel.ClientRemovedEvent;
+import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.provider.ProviderFactory;
 import org.keycloak.representations.idm.authorization.ClientPolicyRepresentation;
+import org.keycloak.representations.idm.authorization.Logic;
 
 /**
  * @author <a href="mailto:psilva@redhat.com">Pedro Igor</a>
@@ -42,6 +44,8 @@ public class ClientApplicationSynchronizer implements Synchronizer<ClientRemoved
     public void synchronize(ClientRemovedEvent event, KeycloakSessionFactory factory) {
         ProviderFactory<AuthorizationProvider> providerFactory = factory.getProviderFactory(AuthorizationProvider.class);
         AuthorizationProvider authorizationProvider = providerFactory.create(event.getKeycloakSession());
+
+        AdminPermissionsSchema.SCHEMA.removeResourceObject(authorizationProvider, event);
 
         removeFromClientPolicies(event, authorizationProvider);
     }
@@ -64,6 +68,9 @@ public class ClientApplicationSynchronizer implements Synchronizer<ClientRemoved
         List<Policy> search = storeFactory.getPolicyStore().find(null, attributes, null, null);
 
         for (Policy policy : search) {
+            if (Logic.NEGATIVE.equals(policy.getLogic())) {
+                continue;
+            }
             PolicyProviderFactory policyFactory = authorizationProvider.getProviderFactory(policy.getType());
             ClientPolicyRepresentation representation = ClientPolicyRepresentation.class.cast(policyFactory.toRepresentation(policy, authorizationProvider));
             Set<String> clients = representation.getClients();

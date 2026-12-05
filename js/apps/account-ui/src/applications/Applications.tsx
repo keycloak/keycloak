@@ -1,4 +1,10 @@
 import {
+  ContinueCancelModal,
+  label,
+  useEnvironment,
+  LoadingSpinner,
+} from "@keycloak/keycloak-ui-shared";
+import {
   Button,
   DataList,
   DataListCell,
@@ -13,7 +19,6 @@ import {
   DescriptionListTerm,
   Grid,
   GridItem,
-  Spinner,
 } from "@patternfly/react-core";
 import {
   CheckIcon,
@@ -22,13 +27,18 @@ import {
 } from "@patternfly/react-icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ContinueCancelModal, useAlerts } from "ui-shared";
-import { deleteConsent, getApplications } from "../api/methods";
+
+import { AccountEnvironment } from "..";
+import {
+  deleteApplicationSessions,
+  deleteConsent,
+  getApplications,
+} from "../api/methods";
 import { ClientRepresentation } from "../api/representations";
 import { Page } from "../components/page/Page";
-import { TFuncKey } from "../i18n";
-import { useEnvironment } from "../root/KeycloakContext";
+import type { TFuncKey } from "../i18n-type";
 import { formatDate } from "../utils/formatDate";
+import { useAccountAlerts } from "../utils/useAccountAlerts";
 import { usePromise } from "../utils/usePromise";
 
 type Application = ClientRepresentation & {
@@ -37,8 +47,8 @@ type Application = ClientRepresentation & {
 
 export const Applications = () => {
   const { t } = useTranslation();
-  const context = useEnvironment();
-  const { addAlert, addError } = useAlerts();
+  const context = useEnvironment<AccountEnvironment>();
+  const { addAlert, addError } = useAccountAlerts();
 
   const [applications, setApplications] = useState<Application[]>();
   const [key, setKey] = useState(1);
@@ -46,7 +56,17 @@ export const Applications = () => {
 
   usePromise(
     (signal) => getApplications({ signal, context }),
-    (clients) => setApplications(clients.map((c) => ({ ...c, open: false }))),
+    (clients) =>
+      setApplications(
+        [...clients]
+          .sort((a, b) =>
+            (a.clientName || a.clientId).localeCompare(
+              b.clientName || b.clientId,
+              context.environment.locale,
+            ),
+          )
+          .map((c) => ({ ...c, open: false })),
+      ),
     [key],
   );
 
@@ -64,12 +84,22 @@ export const Applications = () => {
       refresh();
       addAlert(t("removeConsentSuccess"));
     } catch (error) {
-      addError(t("removeConsentError", { error }).toString());
+      addError("removeConsentError", error);
+    }
+  };
+
+  const endApplicationSession = async (id: string, name: string) => {
+    try {
+      await deleteApplicationSessions(context, id);
+      refresh();
+      addAlert(t("endApplicationSessionSuccess", { name }));
+    } catch (error) {
+      addError("endApplicationSessionError", error);
     }
   };
 
   if (!applications) {
-    return <Spinner />;
+    return <LoadingSpinner />;
   }
 
   return (
@@ -91,24 +121,29 @@ export const Applications = () => {
                 <DataListCell
                   key="applications-list-client-id-header"
                   width={2}
-                  className="pf-u-pt-md"
+                  className="pf-v6-u-pt-md"
                 >
                   <strong>{t("name")}</strong>
                 </DataListCell>,
                 <DataListCell
                   key="applications-list-app-type-header"
                   width={2}
-                  className="pf-u-pt-md"
+                  className="pf-v6-u-pt-md"
                 >
                   <strong>{t("applicationType")}</strong>
                 </DataListCell>,
                 <DataListCell
                   key="applications-list-status"
                   width={2}
-                  className="pf-u-pt-md"
+                  className="pf-v6-u-pt-md"
                 >
                   <strong>{t("status")}</strong>
                 </DataListCell>,
+                <DataListCell
+                  key="applications-list-action-header"
+                  width={2}
+                  className="pf-v6-u-pt-md"
+                />,
               ]}
             />
           </DataListItemRow>
@@ -120,7 +155,7 @@ export const Applications = () => {
             data-testid="applications-list-item"
             isExpanded={application.open}
           >
-            <DataListItemRow className="pf-u-align-items-center">
+            <DataListItemRow className="pf-v6-u-align-items-center">
               <DataListToggle
                 onClick={() => toggleOpen(application.clientId)}
                 isExpanded={application.open}
@@ -128,24 +163,32 @@ export const Applications = () => {
                 aria-controls={`content-${application.clientId}`}
               />
               <DataListItemCells
-                className="pf-u-align-items-center"
+                className="pf-v6-u-align-items-center"
                 dataListCells={[
                   <DataListCell width={2} key={`client${application.clientId}`}>
                     {application.effectiveUrl && (
                       <Button
-                        className="pf-u-pl-0 title-case"
+                        icon={<ExternalLinkAltIcon />}
+                        className="pf-v6-u-pl-0 title-case"
                         component="a"
                         variant="link"
-                        onClick={() => window.open(application.effectiveUrl)}
+                        href={application.effectiveUrl}
+                        target="_blank"
+                        rel="noreferrer noopener"
                       >
-                        {application.clientName || application.clientId}{" "}
-                        <ExternalLinkAltIcon />
+                        {label(
+                          t,
+                          application.clientName || application.clientId,
+                        )}{" "}
                       </Button>
                     )}
                     {!application.effectiveUrl && (
-                      <span>
-                        {application.clientName || application.clientId}
-                      </span>
+                      <>
+                        {label(
+                          t,
+                          application.clientName || application.clientId,
+                        )}
+                      </>
                     )}
                   </DataListCell>,
                   <DataListCell
@@ -158,7 +201,37 @@ export const Applications = () => {
                     {application.offlineAccess ? ", " + t("offlineAccess") : ""}
                   </DataListCell>,
                   <DataListCell width={2} key={`status${application.clientId}`}>
-                    {application.inUse ? t("inUse") : t("notInUse")}
+                    {application.inUse || application.offlineAccess
+                      ? t("inUse")
+                      : t("notInUse")}
+                  </DataListCell>,
+                  <DataListCell width={2} key={`action${application.clientId}`}>
+                    {(application.inUse || application.offlineAccess) &&
+                      application.clientId !== context.environment.clientId && (
+                        <ContinueCancelModal
+                          buttonTitle={t("endApplicationSession")}
+                          modalTitle={t("endApplicationSession")}
+                          continueLabel={t("confirm")}
+                          cancelLabel={t("cancel")}
+                          buttonVariant="secondary"
+                          onContinue={() =>
+                            endApplicationSession(
+                              application.clientId,
+                              label(
+                                t,
+                                application.clientName || application.clientId,
+                              ),
+                            )
+                          }
+                        >
+                          {t("endApplicationSessionMessage", {
+                            name: label(
+                              t,
+                              application.clientName || application.clientId,
+                            ),
+                          })}
+                        </ContinueCancelModal>
+                      )}
                   </DataListCell>,
                 ]}
               />
@@ -166,7 +239,7 @@ export const Applications = () => {
 
             <DataListContent
               id={`content-${application.clientId}`}
-              className="pf-u-pl-4xl"
+              className="pf-v6-u-pl-4xl"
               aria-label={t("applicationDetails", {
                 clientId: application.clientId,
               })}
@@ -185,7 +258,7 @@ export const Applications = () => {
                       {t("description")}
                     </DescriptionListTerm>
                     <DescriptionListDescription>
-                      {application.description}
+                      {label(t, application.description)}
                     </DescriptionListDescription>
                   </DescriptionListGroup>
                 )}
@@ -205,7 +278,8 @@ export const Applications = () => {
                       </DescriptionListTerm>
                       {application.consent.grantedScopes.map((scope) => (
                         <DescriptionListDescription key={`scope${scope.id}`}>
-                          <CheckIcon /> {t(scope.name as TFuncKey)}
+                          <CheckIcon />{" "}
+                          {t(scope.name as TFuncKey, scope.displayText)}
                         </DescriptionListDescription>
                       ))}
                     </DescriptionListGroup>
@@ -242,7 +316,10 @@ export const Applications = () => {
                         {t("accessGrantedOn")}
                       </DescriptionListTerm>
                       <DescriptionListDescription>
-                        {formatDate(new Date(application.consent.createdDate))}
+                        {formatDate(
+                          new Date(application.consent.createdDate),
+                          context.environment.locale,
+                        )}
                       </DescriptionListDescription>
                     </DescriptionListGroup>
                   </>

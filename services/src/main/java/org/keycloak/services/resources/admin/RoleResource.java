@@ -17,24 +17,19 @@
 
 package org.keycloak.services.resources.admin;
 
-import org.keycloak.events.admin.OperationType;
+import java.util.List;
+import java.util.function.Supplier;
+
+import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.core.Response;
+
 import org.keycloak.events.admin.ResourceType;
-import org.keycloak.models.ClientModel;
-import org.keycloak.models.KeycloakSession;
-import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
 import org.keycloak.models.utils.ModelToRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
-import org.keycloak.services.resources.admin.permissions.AdminPermissionEvaluator;
-
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.core.UriInfo;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Stream;
+import org.keycloak.services.ErrorResponse;
+import org.keycloak.services.ServiceException;
+import org.keycloak.services.roles.RoleService;
 
 /**
  * @resource Roles
@@ -42,12 +37,6 @@ import java.util.stream.Stream;
  * @version $Revision: 1 $
  */
 public abstract class RoleResource {
-    protected RealmModel realm;
-
-    public RoleResource(RealmModel realm) {
-        this.realm = realm;
-    }
-
     protected RoleRepresentation getRole(RoleModel roleModel) {
         return ModelToRepresentation.toRepresentation(roleModel);
     }
@@ -58,108 +47,29 @@ public abstract class RoleResource {
         }
     }
 
-    protected void updateRole(RoleRepresentation rep, RoleModel role, RealmModel realm,
-            KeycloakSession session) {
-        String newName = rep.getName();
-        String previousName = role.getName();
-        if (!Objects.equals(previousName, newName)) {
-            role.setName(newName);
-
-            session.getKeycloakSessionFactory().publish(new RoleModel.RoleNameChangeEvent() {
-                @Override
-                public RealmModel getRealm() {
-                    return realm;
-                }
-
-                @Override
-                public String getNewName() {
-                    return newName;
-                }
-
-                @Override
-                public String getPreviousName() {
-                    return previousName;
-                }
-
-                @Override
-                public String getClientId() {
-                    if (!role.isClientRole()) {
-                        return null;
-                    }
-
-                    return ((ClientModel) role.getContainer()).getClientId();
-                }
-
-                @Override
-                public KeycloakSession getKeycloakSession() {
-                    return session;
-                }
-            });
-        }
-
-        role.setDescription(rep.getDescription());
-
-        if (rep.getAttributes() != null) {
-            Set<String> attrsToRemove = new HashSet<>(role.getAttributes().keySet());
-            attrsToRemove.removeAll(rep.getAttributes().keySet());
-
-            for (Map.Entry<String, List<String>> attr : rep.getAttributes().entrySet()) {
-                role.setAttribute(attr.getKey(), attr.getValue());
-            }
-
-            for (String attr : attrsToRemove) {
-                role.removeAttribute(attr);
-            }
-        }
+    protected static List<String> ids(List<RoleRepresentation> roles) {
+        return roles.stream().map(RoleRepresentation::getId).toList();
     }
 
-    protected void addComposites(AdminPermissionEvaluator auth, AdminEventBuilder adminEvent, UriInfo uriInfo, List<RoleRepresentation> roles, RoleModel role) {
-        for (RoleRepresentation rep : roles) {
-            if (rep.getId() == null) throw new NotFoundException("Could not find composite role");
-            RoleModel composite = realm.getRoleById(rep.getId());
-            if (composite == null) {
-                throw new NotFoundException("Could not find composite role");
-            }
-            auth.roles().requireMapComposite(composite);
-            role.addCompositeRole(composite);
-        }
-
-        if (role.isClientRole()) {
-            adminEvent.resource(ResourceType.CLIENT_ROLE);
-        } else {
-            adminEvent.resource(ResourceType.REALM_ROLE);
-        }
-
-        adminEvent.operation(OperationType.CREATE).resourcePath(uriInfo).representation(roles).success();
+    protected static ResourceType resourceType(RoleModel role) {
+        return role.isClientRole() ? ResourceType.CLIENT_ROLE : ResourceType.REALM_ROLE;
     }
 
-    protected Stream<RoleRepresentation> getRealmRoleComposites(RoleModel role) {
-        return role.getCompositesStream()
-                .filter(composite -> composite.getContainer() instanceof RealmModel)
-                .map(ModelToRepresentation::toBriefRepresentation);
-    }
-
-    protected Stream<RoleRepresentation> getClientRoleComposites(ClientModel app, RoleModel role) {
-        return role.getCompositesStream()
-                .filter(composite -> Objects.equals(composite.getContainer(), app))
-                .map(ModelToRepresentation::toBriefRepresentation);
-    }
-
-    protected void deleteComposites(AdminEventBuilder adminEvent, UriInfo uriInfo, List<RoleRepresentation> roles, RoleModel role) {
-        for (RoleRepresentation rep : roles) {
-            RoleModel composite = realm.getRoleById(rep.getId());
-            if (composite == null) {
-                throw new NotFoundException("Could not find composite role");
-            }
-            role.removeCompositeRole(composite);
+    /**
+     * Runs a role service call, translating {@link ServiceException} to the Admin REST API v1 error response format.
+     * <p>
+     * For backwards compatibility, the failures that v1 has always reported through {@link ErrorResponse}
+     * (an {@code errorMessage} property) keep that format. All other failures were, and remain, plain JAX-RS exceptions
+     * rendered with an {@code error} property.
+     */
+    protected static <T> T call(Supplier<T> operation) {
+        try {
+            return operation.get();
+        } catch (RoleService.RoleAlreadyExistsException | RoleService.UnknownCompositeRoleException
+                 | RoleService.DefaultRoleRemovalException e) {
+            throw ErrorResponse.error(e.getMessage(), e.getSuggestedResponseStatus().orElse(Response.Status.INTERNAL_SERVER_ERROR));
+        } catch (ServiceException e) {
+            throw e.toWebApplicationException();
         }
-
-        if (role.isClientRole()) {
-            adminEvent.resource(ResourceType.CLIENT_ROLE);
-        } else {
-            adminEvent.resource(ResourceType.REALM_ROLE);
-        }
-
-        adminEvent.operation(OperationType.DELETE).resourcePath(uriInfo).representation(roles).success();
     }
 }

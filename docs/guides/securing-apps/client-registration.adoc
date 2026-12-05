@@ -1,0 +1,231 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Using the client registration service"
+priority=100
+summary="Use the client registration service.">
+
+In order for an application or service to utilize {project_name} it has to register a client in {project_name}.
+An admin can do this through the admin console (or admin REST endpoints), but clients can also register themselves through the {project_name} client registration service.
+
+The Client Registration Service provides built-in support for OpenID Connect Client Meta Data.
+The Client Registration Service endpoint is `/realms/<realm>/clients-registrations/<provider>`.
+
+The built-in supported `providers` are:
+
+* openid-connect - OpenID Connect Client Metadata Description (JSON)
+
+The following sections will describe how to use the different providers.
+
+[#_authentication]
+== Authentication
+
+To invoke the Client Registration Services you usually need a token. The token can be a bearer token, an initial access token or a registration access token.
+There is an alternative to register new client without any token as well, but then you need to configure Client Registration Policies (see below).
+
+=== Bearer token
+
+The bearer token can be issued on behalf of a user or a Service Account. The following permissions are required to invoke the endpoints (see link:{adminguide_link}[{adminguide_name}] for more details):
+
+* create-client or manage-client - To create clients
+* view-client or manage-client - To view clients
+* manage-client - To update or delete client
+
+If you are using a bearer token to create clients it's recommend to use a token from a Service Account with only the `create-client` role (see link:{adminguide_link}[{adminguide_name}] for more details).
+
+[[_initial_access_token]]
+=== Initial Access Token
+
+The recommended approach to registering new clients is by using initial access tokens.
+An initial access token can only be used to create clients and has a configurable expiration as well as a configurable limit on how many clients can be created.
+
+An initial access token can be created through the admin console.
+To create a new initial access token first select the realm in the admin console, then click on `Client` in the menu on the left, followed by
+`Initial access token` in the tabs displayed in the page.
+
+You will now be able to see any existing initial access tokens. If you have access you can delete tokens that are no longer required. You can only retrieve the
+value of the token when you are creating it. To create a new token click on `Create`. You can now optionally add how long the token should be valid, also how
+many clients can be created using the token. After you click on `Save` the token value is displayed.
+
+It is important that you copy/paste this token now as you won't be able to retrieve it later. If you forget to copy/paste it, then delete the token and create another one.
+
+The token value is used as a standard bearer token when invoking the Client Registration Services, by adding it to the Authorization header in the request.
+For example:
+
+[source]
+----
+Authorization: bearer eyJhbGciOiJSUz...
+----
+
+[[_registration_access_token]]
+=== Registration Access Token
+
+When you create a client through the Client Registration Service the response will include a registration access token.
+The registration access token provides access to retrieve the client configuration later, but also to update or delete the client.
+The registration access token is included with the request in the same way as a bearer token or initial access token.
+
+By default, registration access token rotation is enabled. This means a registration access token is only valid once. When the token is used, the response will include a new token. Note that registration access token rotation can be disabled by using link:{adminguide_link}#client_policies[Client Policies].
+
+If a client was created outside of the Client Registration Service it won't have a registration access token associated with it.
+You can create one through the admin console. This can also be useful if you lose the token for a particular client.
+To create a new token find the client in the admin console and click on `Credentials`. Then click on `Generate registration access token`.
+
+=== Cross-Origin Resource Sharing (CORS)
+
+In case when clients are registered through the user-agent it is required to configure what web origins are permitted
+for client registration.
+
+For bearer tokens the permitted web origin can be configured in the client the token was issued to. When creating an
+initial access token, the permitted web origins can be supplied directly.
+
+For anonymous access, or as a realm wide configuration, permitted web origins can be configured by going to
+clients, then client registration and updating the `Allowed Registration Web Origins` policy to list web origins
+that should be allowed.
+
+== Managing {project_name} Client Representations
+
+Use the Admin REST API to create, retrieve, update and delete clients in {project_name} Client Representation format.
+Create a client with `POST /admin/realms/<realm>/clients`, then use `/admin/realms/<realm>/clients/<client-uuid>` for the other operations.
+These endpoints require an administrator access token with the appropriate client-management permissions; they do not accept initial access tokens or registration access tokens.
+For self-service OIDC registration, use the OpenID Connect dynamic client registration endpoint described below.
+
+== OpenID Connect Dynamic Client Registration
+
+{project_name} implements https://openid.net/specs/openid-connect-registration-1_0.html[OpenID Connect Dynamic Client Registration], which extends https://datatracker.ietf.org/doc/html/rfc7591[OAuth 2.0 Dynamic Client Registration Protocol] and https://datatracker.ietf.org/doc/html/rfc7592[OAuth 2.0 Dynamic Client Registration Management Protocol].
+
+The endpoint to use these specifications to register clients in {project_name} is `/realms/<realm>/clients-registrations/openid-connect[/<client id>]`.
+
+This endpoint can also be found in the OpenID Connect Discovery endpoint for the realm, `/realms/<realm>/.well-known/openid-configuration`.
+
+[WARNING]
+====
+{project_name} supports most of the options mentioned in the OpenID Connect Dynamic Client Registration specification. However not everything is properly supported. For
+instance OpenID Connect client option `application_type` is not supported right now and it will be ignored by {project_name} if you use it when registering your client.
+
+For the indication of what OpenID Connect client options are supported, you may try to see client documentation section in the link:{adminguide_link}[{adminguide_name}] or inspect the
+available options in the admin console when configuring the client. OIDC client options, which have counterparts in the {project_name} admin console are usually supported
+and can be understood by {project_name}. Note that in some cases, the semantics is a bit different. For example, OpenID Connect option `response_types` is mapped in the
+{project_name} client configuration to different individual On/Off switches like `Standard flow`, `Implicit flow` and others.
+====
+
+== Example using CURL
+
+The following example creates an OIDC client named `myclient` using CURL.
+The response contains the server-generated `client_id` to use for subsequent operations. You need to replace `eyJhbGciOiJSUz...` with a proper initial access token or
+bearer token, and `keycloak.example.com:8443` with your own {project_name} hostname and port.
+
+[source,bash,subs="attributes+"]
+----
+curl -X POST \
+    -d '{ "client_name": "myclient", "client_uri": "https://app.example.com/myclient" }' \
+    -H "Content-Type:application/json" \
+    -H "Authorization: bearer eyJhbGciOiJSUz..." \
+    https://keycloak.example.com:8443/realms/master/clients-registrations/openid-connect
+----
+
+== Example using Java Client Registration API
+
+The Client Registration Java API makes it easy to use the Client Registration Service using Java.
+To use include the dependency `org.keycloak:keycloak-client-registration-api:>VERSION<` from Maven.
+
+For full instructions on using the Client Registration refer to the JavaDocs.
+Below is an example of creating a client. You need to replace `eyJhbGciOiJSUz...` with a proper initial access token or bearer token, and `keycloak.example.com:8443` with your own {project_name} hostname and port.
+[WARNING]
+====
+New integrations should use the replacement Admin REST API endpoints described above, or the OpenID Connect dynamic client registration endpoint for OIDC client registration.
+====
+[source,java,subs="attributes+"]
+----
+String token = "eyJhbGciOiJSUz...";
+
+OIDCClientRepresentation client = new OIDCClientRepresentation();
+client.setClientName("myclient");
+client.setClientUri("https://app.example.com/myclient");
+
+ClientRegistration reg = ClientRegistration.create()
+    .url("https://keycloak.example.com:8443", "myrealm")
+    .build();
+
+reg.auth(Auth.token(token));
+
+client = reg.oidc().create(client);
+
+String clientId = client.getClientId();
+
+String registrationAccessToken = client.getRegistrationAccessToken();
+----
+
+[[_client_registration_policies]]
+== Client Registration Policies
+
+WARNING: Client Registration Policies apply to requests made through the Client Registration Service. They are not executed for arbitrary Admin REST API requests.
+
+NOTE: The current plans are for the Client Registration Policies to be removed in favor of the Client Policies described in the link:{adminguide_link}#client_policies[{adminguide_name}].
+Client Policies are more flexible and support more use case.
+For example the case of enforcing client URIs like the JWKS to link:{adminguide_link}#ssrf[prevent SSRF attacks] allowing only trusted patterns or domains.
+
+{project_name} currently supports two ways how new clients can be registered through Client Registration Service.
+
+* Authenticated requests - Request to register new client must contain either `Initial Access Token` or `Bearer Token` as mentioned above.
+
+* Anonymous requests - Request to register new client doesn't need to contain any token at all
+
+Anonymous client registration requests are very interesting and powerful feature, however you usually don't want that anyone is able to register new
+client without any limitations. Hence we have `Client Registration Policy SPI`, which provide a way to limit who can register new clients and under which conditions.
+
+In {project_name} admin console, you can click to `Client Registration` tab and then `Client Registration Policies` sub-tab. Here you will see what policies
+are configured by default for anonymous requests and what policies are configured for authenticated requests.
+
+NOTE: The anonymous requests (requests without any token) are allowed just for creating (registration) of new clients. So when you register
+new client through anonymous request, the response will contain Registration Access Token, which must be used for Read, Update or Delete request of particular client.
+However using this Registration Access Token from anonymous registration will be then subject to Anonymous Policy too! This means that for example request for update
+client also needs to come from Trusted Host if you have `Trusted Hosts` policy. Also for example it won't be allowed to disable `Consent Required` when updating client and
+when `Consent Required` policy is present etc.
+
+Currently we have these policy implementations:
+
+* Trusted Hosts Policy - Configures trusted hosts and domains for registration requests and client URLs.
+When *Client URIs Must Match* is enabled, all supplied client URI fields must use a trusted host or domain on both registration and update.
+This includes root, home and admin URLs, redirect and post-logout redirect URIs, logout endpoints, web origins, JWKS and request URIs,
+the CIBA notification endpoint, logo, policy, terms of service and sector identifier attributes, and SAML endpoints and metadata URLs.
+The policy checks supplied fields regardless of the client's protocol. Add external hosts, such as a logo CDN, to the policy when needed.
+Web origin markers `+`, `*` and `null`, post-logout markers `+` and `-`, and embedded `data:` logos remain accepted.
+Redirect URIs referenced by `+` are checked separately; explicit URLs supplied alongside the marker are also checked.
+Web origins without a scheme and scheme-relative browser URLs, including front-channel logout and its home URL fallback, are checked against their own host.
+Relative logo URLs are checked against the {project_name} frontend host instead of the client's root URL, and their configured values are preserved.
+Redirect paths retain the runtime resolution against the client's root URL, including paths starting with `//`.
+By default, the trusted-host list is empty, so anonymous registration is disabled.
+
+NOTE: {project_name} normalizes loopback addresses to `localhost` to avoid platform-specific
+reverse-DNS differences (for example on Windows a reverse lookup of loopback may return the numeric IP rather than `localhost`). All other trusted domains must be based upon the primary reverse-DNS lookup returned by the platform.
+
+* Consent Required Policy - Newly registered clients will have `Consent Allowed` switch enabled. So after successful authentication, user will always
+see consent screen when he needs to approve permissions (client scopes). It means that client won't have access to any personal
+info or permission of user unless user approves it.
+
+* Protocol Mappers Policy - Filters automatically installed protocol mappers on newly registered clients according to the allowed mapper types.
+A mapper type must be present in both the policy's *Allowed Protocol Mapper Types* list and the realm-level *Allowed protocol mapper types for client administrators* setting.
+OIDC client metadata does not expose arbitrary protocol mappers; this policy remains relevant to filtering built-in mappers and to custom registration providers that accept mapper configuration.
+
+* Client Scope Policy - Allows you to specify `Client Scopes` that can be used with newly registered or updated clients.
+There are no allowed scopes by default; only the client scopes defined as `Realm Default Client Scopes` are allowed by default.
+The policy also checks scopes requested through the deprecated `clientTemplate` field, after converting spaces in legacy names to underscores.
++
+WARNING: Realm administrators should take care before adding `Allowed Client Scopes` to this client registration policy.
+Client scopes can contain role scope mappings and various protocol mappers, which can modify issued tokens or assertions.
+When a client is assigned an allowed client scope, all of those role scope mappings and protocol mappers will be applied.
+
+* Full Scope Policy - Newly registered clients will have `Full Scope Allowed` switch disabled. This means they won't have any scoped
+realm roles or client roles of other clients. This policy is present by default for both anonymous and authenticated client registration.
+
+* Default Roles Policy - Rejects changes to the realm-wide default-role composite through the deprecated `defaultRoles` representation field.
+OIDC metadata does not expose this field.
+The policy remains available for compatibility with existing realm policy components and custom registration providers that accept {project_name} Client Representations.
+
+* Max Clients Policy - Rejects registration if current number of clients in the realm is same or bigger than specified limit. It's 200 by default for anonymous registrations.
+
+* Client Disabled Policy - Newly registered client will be disabled. This means that admin needs to manually approve and enable all newly registered clients.
+This policy is not used by default even for anonymous registration.
+
+</@tmpl.guide>

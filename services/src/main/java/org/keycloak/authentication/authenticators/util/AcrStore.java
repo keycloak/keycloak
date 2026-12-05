@@ -20,17 +20,32 @@ package org.keycloak.authentication.authenticators.util;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import org.jboss.logging.Logger;
 import org.keycloak.authentication.AuthenticatorUtil;
+import org.keycloak.authentication.CredentialAction;
+import org.keycloak.authentication.RequiredActionProvider;
+import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.common.util.Time;
 import org.keycloak.models.AuthenticatedClientSessionModel;
+import org.keycloak.models.AuthenticationFlowModel;
+import org.keycloak.models.ClientModel;
 import org.keycloak.models.Constants;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserModel;
+import org.keycloak.models.utils.AuthenticationFlowResolver;
+import org.keycloak.protocol.oidc.utils.AcrUtils;
+import org.keycloak.protocol.saml.SamlProtocol;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.util.JsonSerialization;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import org.jboss.logging.Logger;
+
+import static org.keycloak.models.Constants.NO_LOA;
 
 /**
  * CRUD data in the authentication session, which are related to step-up authentication
@@ -41,9 +56,11 @@ public class AcrStore {
 
     private static final Logger logger = Logger.getLogger(AcrStore.class);
 
+    private final KeycloakSession session;
     private final AuthenticationSessionModel authSession;
 
-    public AcrStore(AuthenticationSessionModel authSession) {
+    public AcrStore(KeycloakSession session, AuthenticationSessionModel authSession) {
+        this.session = session;
         this.authSession = authSession;
     }
 
@@ -53,21 +70,107 @@ public class AcrStore {
     }
 
 
-    public int getRequestedLevelOfAuthentication() {
+    public int getRequestedLevelOfAuthentication(AuthenticationFlowModel executionModel) {
         String requiredLoa = authSession.getClientNote(Constants.REQUESTED_LEVEL_OF_AUTHENTICATION);
-        return requiredLoa == null ? Constants.NO_LOA : Integer.parseInt(requiredLoa);
+        int requestedLoaByClient = requiredLoa == null ? getRequestedLevelOfAuthenticationByClientConfig() : Integer.parseInt(requiredLoa);
+        int requestedLoaByKcAction = getRequestedLevelOfAuthenticationByKcAction(executionModel);
+        logger.tracef("Level requested by client: %d, level requested by kc_action parameter: %d", requestedLoaByClient, requestedLoaByKcAction);
+        return Math.max(requestedLoaByClient, requestedLoaByKcAction);
     }
 
+    private int getRequestedLevelOfAuthenticationByClientConfig() {
+        ClientModel client = authSession.getClient();
+        if (client == null || SamlProtocol.LOGIN_PROTOCOL.equals(client.getProtocol())) {
+            return NO_LOA;
+        }
+        List<String> acrValues = AcrUtils.getAcrValues(null, null, client);
+        return AcrUtils.getLowestLoaForAcrValues(acrValues, client).orElse(NO_LOA);
+    }
 
-    public boolean isLevelOfAuthenticationSatisfiedFromCurrentAuthentication() {
-        return getRequestedLevelOfAuthentication()
-                <= getAuthenticatedLevelCurrentAuthentication();
+    //
+    private int getRequestedLevelOfAuthenticationByKcAction(AuthenticationFlowModel topLevelFlow) {
+        RealmModel realm = authSession.getRealm();
+        UserModel user = authSession.getAuthenticatedUser();
+        String kcAction = authSession.getClientNote(Constants.KC_ACTION);
+        if (user != null && kcAction != null) {
+            RequiredActionProvider reqAction = session.getProvider(RequiredActionProvider.class, kcAction);
+            if (reqAction instanceof CredentialAction) {
+                String credentialType = ((CredentialAction) reqAction).getCredentialType(session, authSession);
+                if (credentialType != null) {
+                    Map<String, Integer> credentialTypesToLoa = LoAUtil.getCredentialTypesToLoAMap(session, realm, topLevelFlow);
+
+                    Integer credentialTypeLevel = credentialTypesToLoa.get(credentialType);
+                    if (credentialTypeLevel != null) {
+                        // We check if user has any credentials of given type available. For instance if user doesn't yet have any 2nd-factor configured, we don't request level2 from him
+                        MultivaluedHashMap<Integer, String> loaToCredentialTypes = reverse(credentialTypesToLoa);
+                        return getHighestLevelAvailableForUser(user, loaToCredentialTypes, credentialTypeLevel);
+                    }
+                }
+            }
+        }
+        return NO_LOA;
+    }
+
+    private MultivaluedHashMap<Integer, String> reverse(Map<String, Integer> orig) {
+        MultivaluedHashMap<Integer, String> reverse = new MultivaluedHashMap<>();
+        orig.forEach((key, value) -> reverse.add(value, key));
+        return reverse;
+    }
+
+    private Integer getHighestLevelAvailableForUser(UserModel user, MultivaluedHashMap<Integer, String> loaToCredentialTypes, int levelToTry) {
+        if (levelToTry <= NO_LOA) return levelToTry;
+
+        List<String> currentLevelCredentialTypes = loaToCredentialTypes.get(levelToTry);
+        if (currentLevelCredentialTypes == null || currentLevelCredentialTypes.isEmpty()) {
+            // No credentials required for authentication on this level
+            return levelToTry;
+        }
+
+        boolean hasCredentialOfLevel = user.credentialManager().getStoredCredentialsStream()
+                .anyMatch(credentialModel -> currentLevelCredentialTypes.contains(credentialModel.getType()));
+        if (hasCredentialOfLevel) {
+            logger.tracef("User %s has credential of level %d available", user.getUsername(), levelToTry);
+            return levelToTry;
+        } else {
+            // Fallback to lower level
+            return getHighestLevelAvailableForUser(user, loaToCredentialTypes, levelToTry - 1);
+        }
+    }
+
+    /**
+     * @return true if the current authentication reached the requested level, see {@link #getEffectiveLevelOfAuthentication()}
+     */
+    public boolean isLevelOfAuthenticationSatisfiedFromCurrentAuthentication(AuthenticationFlowModel topFlow) {
+        return getRequestedLevelOfAuthentication(topFlow) <= getEffectiveLevelOfAuthentication();
+    }
+
+    /**
+     * @return the level reached by the current authentication, see {@link #getEffectiveLevelOfAuthentication(int, boolean)}
+     */
+    public int getEffectiveLevelOfAuthentication() {
+        return getEffectiveLevelOfAuthentication(getLevelOfAuthenticationFromCurrentAuthentication(), AuthenticatorUtil.isSSOAuthentication(authSession));
+    }
+
+    /**
+     * Level reached by an authentication, shared by the enforcement of a requested level and by the ACR protocol mapper. A recorded
+     * level wins. Without one, an active authentication is {@link Constants#DEFAULT_AUTHENTICATED_LOA}
+     * and an authentication satisfied solely by the SSO cookie is {@link Constants#MINIMUM_LOA}.
+     *
+     * @param level level recorded for the authentication, {@link Constants#NO_LOA} if none
+     * @param ssoAuthentication true if the authentication was satisfied solely by the SSO cookie
+     * @return the effective level, never lower than {@link Constants#MINIMUM_LOA}
+     */
+    public static int getEffectiveLevelOfAuthentication(int level, boolean ssoAuthentication) {
+        if (level < Constants.MINIMUM_LOA) {
+            return ssoAuthentication ? Constants.MINIMUM_LOA : Constants.DEFAULT_AUTHENTICATED_LOA;
+        }
+        return level;
     }
 
 
     public static int getCurrentLevelOfAuthentication(AuthenticatedClientSessionModel clientSession) {
         String clientSessionLoaNote = clientSession.getNote(Constants.LEVEL_OF_AUTHENTICATION);
-        return clientSessionLoaNote == null ? Constants.NO_LOA : Integer.parseInt(clientSessionLoaNote);
+        return clientSessionLoaNote == null ? NO_LOA : Integer.parseInt(clientSessionLoaNote);
     }
 
 
@@ -101,7 +204,7 @@ public class AcrStore {
      */
     public int getLevelOfAuthenticationFromCurrentAuthentication() {
         String authSessionLoaNote = authSession.getAuthNote(Constants.LEVEL_OF_AUTHENTICATION);
-        return authSessionLoaNote == null ? Constants.NO_LOA : Integer.parseInt(authSessionLoaNote);
+        return authSessionLoaNote == null ? NO_LOA : Integer.parseInt(authSessionLoaNote);
     }
 
 
@@ -124,6 +227,30 @@ public class AcrStore {
         authSession.setAuthNote(Constants.LEVEL_OF_AUTHENTICATION, String.valueOf(level));
     }
 
+    /**
+     * Set the level assigned by the client policy flow selector to the current authentication session, if it is higher than the
+     * current level. It applies only when the completed flow is the flow the policy selected, so a registration or a reset credentials
+     * flow does not reach it.
+     *
+     * @param completedFlow top level flow which completed the authentication
+     */
+    public void setAuthFlowLevelAuthenticatedToCurrentRequest(AuthenticationFlowModel completedFlow) {
+        // Prefer the client notes; fall back to the auth notes for logins started on an older server.
+        String authFlowLoaNote = authSession.getClientNote(Constants.AUTHENTICATION_FLOW_LEVEL_OF_AUTHENTICATION);
+        if (authFlowLoaNote == null) {
+            authFlowLoaNote = authSession.getAuthNote(Constants.AUTHENTICATION_FLOW_LEVEL_OF_AUTHENTICATION);
+        }
+        if (authFlowLoaNote == null) {
+            return;
+        }
+        if (!completedFlow.getAlias().equals(AuthenticationFlowResolver.getRequestedFlowAlias(authSession))) {
+            return;
+        }
+        int authFlowLoa = Integer.parseInt(authFlowLoaNote);
+        if (getLevelOfAuthenticationFromCurrentAuthentication() < authFlowLoa) {
+            setLevelAuthenticatedToCurrentRequest(authFlowLoa);
+        }
+    }
 
     private void setLevelAuthenticatedToMap(int level) {
         Map<Integer, Integer> levels = getCurrentAuthenticatedLevelsMap();
@@ -135,24 +262,23 @@ public class AcrStore {
     }
 
 
-    private int getAuthenticatedLevelCurrentAuthentication() {
-        String authSessionLoaNote = authSession.getAuthNote(Constants.LEVEL_OF_AUTHENTICATION);
-        return authSessionLoaNote == null ? Constants.NO_LOA : Integer.parseInt(authSessionLoaNote);
-    }
-
     /**
      * @return highest authenticated level from previous authentication, which is still valid (not yet expired)
      */
-    public int getHighestAuthenticatedLevelFromPreviousAuthentication() {
+    public int getHighestAuthenticatedLevelFromPreviousAuthentication(String flowId) {
         // No map found. User was not yet authenticated in this session
         Map<Integer, Integer> levels = getCurrentAuthenticatedLevelsMap();
-        if (levels == null || levels.isEmpty()) return Constants.NO_LOA;
+        if (levels == null || levels.isEmpty()) return NO_LOA;
 
         // Map was already saved, so it is SSO authentication at minimum. Using "0" level as the minimum level in this case
         int maxLevel = Constants.MINIMUM_LOA;
         int currentTime = Time.currentTime();
 
-        Map<Integer, Integer> configuredMaxAges = LoAUtil.getLoaMaxAgesConfiguredInRealmBrowserFlow(authSession.getRealm());
+        Map<Integer, Integer> configuredMaxAges = LoAUtil.getLoaMaxAgesConfiguredInRealmFlow(authSession.getRealm(), flowId);
+        if (configuredMaxAges.isEmpty()) {
+            // the flow has no level conditions, the levels of the previous authentications do not apply to it
+            return NO_LOA;
+        }
         levels = new TreeMap<>(levels);
 
         for (Map.Entry<Integer, Integer> entry : levels.entrySet()) {

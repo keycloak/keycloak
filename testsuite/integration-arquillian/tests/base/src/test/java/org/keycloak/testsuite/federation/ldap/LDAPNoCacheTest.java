@@ -26,12 +26,8 @@ import java.util.stream.Collectors;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 
-import org.jboss.arquillian.graphene.page.Page;
-import org.junit.ClassRule;
-import org.junit.FixMethodOrder;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.runners.MethodSorters;
+import org.keycloak.authentication.authenticators.resetcred.ResetCredentialEmail;
+import org.keycloak.authentication.requiredactions.util.EmailCooldownManager;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.LDAPConstants;
 import org.keycloak.models.RealmModel;
@@ -43,24 +39,30 @@ import org.keycloak.storage.ldap.LDAPStorageProvider;
 import org.keycloak.storage.ldap.idm.model.LDAPObject;
 import org.keycloak.storage.ldap.mappers.UserAttributeLDAPStorageMapper;
 import org.keycloak.storage.ldap.mappers.UserAttributeLDAPStorageMapperFactory;
-import org.keycloak.testsuite.Assert;
 import org.keycloak.testsuite.client.KeycloakTestingClient;
-import org.keycloak.testsuite.pages.AppPage;
 import org.keycloak.testsuite.pages.LoginPage;
 import org.keycloak.testsuite.pages.LoginPasswordResetPage;
 import org.keycloak.testsuite.pages.LoginPasswordUpdatePage;
-import org.keycloak.testsuite.util.GreenMailRule;
 import org.keycloak.testsuite.util.LDAPRule;
 import org.keycloak.testsuite.util.LDAPTestUtils;
+import org.keycloak.testsuite.util.MailServer;
 import org.keycloak.testsuite.util.MailUtils;
+
+import org.jboss.arquillian.graphene.page.Page;
+import org.junit.ClassRule;
+import org.junit.FixMethodOrder;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.runners.MethodSorters;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.not;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
-import static org.junit.Assert.assertEquals;
-import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.Assume.assumeThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Test for the scenarios with disabled cache for LDAP provider. This involves scenarios when something is changed directly in LDAP server
@@ -108,10 +110,7 @@ public class LDAPNoCacheTest extends AbstractLDAPTest {
     }
 
     @Rule
-    public GreenMailRule greenMail = new GreenMailRule();
-
-    @Page
-    protected AppPage appPage;
+    public MailServer mail = new MailServer();
 
     @Page
     protected LoginPage loginPage;
@@ -128,10 +127,10 @@ public class LDAPNoCacheTest extends AbstractLDAPTest {
 
             RealmModel realm = ctx.getRealm();
             UserModel user = session.users().getUserByUsername(realm, username);
-            Assert.assertNotNull("User not found", user);
-            Assert.assertEquals(newEmail, user.getEmail());
-            Assert.assertEquals(Collections.singletonList(newEmail), user.getAttributes().get(UserModel.EMAIL));
-            Assert.assertEquals(Collections.singletonList(newEmail), user.getAttributeStream(UserModel.EMAIL).collect(Collectors.toList()));
+            Assertions.assertNotNull(user, "User not found");
+            Assertions.assertEquals(newEmail, user.getEmail());
+            Assertions.assertEquals(Collections.singletonList(newEmail), user.getAttributes().get(UserModel.EMAIL));
+            Assertions.assertEquals(Collections.singletonList(newEmail), user.getAttributeStream(UserModel.EMAIL).collect(Collectors.toList()));
         });
     }
 
@@ -140,7 +139,7 @@ public class LDAPNoCacheTest extends AbstractLDAPTest {
     @Test
     public void resetPasswordLink() throws IOException, MessagingException {
         // Trigger reset password from the login page
-        loginPage.open();
+        oauth.openLoginForm();
 
         // Send and email to the current email address of john. This will sync john to the Keycloak DB
         triggerForgetPasswordForUser("john_old@email.org", 1, "john_old@email.org");
@@ -169,7 +168,7 @@ public class LDAPNoCacheTest extends AbstractLDAPTest {
     @Test
     public void resetPasswordLinkCheckOldAddressLast() throws IOException, MessagingException {
         // Trigger reset password from the login page
-        loginPage.open();
+        oauth.openLoginForm();
 
         triggerForgetPasswordForUser("john_old@email.org", 1, "john_old@email.org");
 
@@ -208,12 +207,20 @@ public class LDAPNoCacheTest extends AbstractLDAPTest {
         loginPage.assertCurrent();
         assertEquals("You should receive an email shortly with further instructions.", loginPage.getSuccessMessage());
 
-        MimeMessage[] messages = greenMail.getReceivedMessages();
-        Assert.assertEquals(expectedCountOfMessages, messages.length);
-        MimeMessage message = greenMail.getReceivedMessages()[expectedCountOfMessages - 1];
+        Assertions.assertTrue(mail.waitForIncomingEmail(expectedCountOfMessages));
+        MimeMessage[] messages = mail.getReceivedMessages();
+        Assertions.assertEquals(expectedCountOfMessages, messages.length);
+        MimeMessage message = mail.getReceivedMessages()[expectedCountOfMessages - 1];
 
         String emailAddress = MailUtils.getRecipient(message);
-        Assert.assertEquals(expectedEmail, emailAddress);
+        Assertions.assertEquals(expectedEmail, emailAddress);
+
+        // the next email for the same user would not be sent during the cooldown
+        testingClient.server().run((KeycloakSession session) -> {
+            RealmModel realm = LDAPTestContext.init(session).getRealm();
+            UserModel user = session.users().getUserByUsername(realm, "johnkeycloak");
+            session.singleUseObjects().remove(EmailCooldownManager.getHashedCacheKey(ResetCredentialEmail.EMAIL_COOLDOWN_KEY_PREFIX, user.getId()));
+        });
     }
 
     private static void changeEmailAddressInLDAP(KeycloakTestingClient testingClient, String newEmail) {

@@ -17,6 +17,10 @@
 
 package org.keycloak.util;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -24,10 +28,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
+import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 /**
  * Utility class to handle simple JSON serializable for Keycloak.
@@ -36,16 +38,75 @@ import java.io.OutputStream;
  * @version $Revision: 1 $
  */
 public class JsonSerialization {
-    public static final ObjectMapper mapper = new ObjectMapper();
-    public static final ObjectMapper prettyMapper = new ObjectMapper();
-    public static final ObjectMapper sysPropertiesAwareMapper = new ObjectMapper(new SystemPropertiesJsonParserFactory());
+    /**
+     * The mapper with the Keycloak defaults: no null values are written, empty beans are allowed and the
+     * JDK 8 and Java time modules are registered.
+     * <p>
+     * Shared and must not be reconfigured.
+     */
+    public static final ObjectMapper mapper = createObjectMapperWithDefaults();
 
-    static {
+    /**
+     * A mapper with indented output that, like {@link #mapper}, does not write null values and allows empty beans.
+     * Unlike {@link #mapper} it does not register the JDK 8 and Java time modules.
+     * <p>
+     * Shared and must not be reconfigured.
+     */
+    public static final ObjectMapper prettyMapper = createPrettyObjectMapperWithDefaults();
+
+    /**
+     * An {@link ObjectMapper} with the plain Jackson defaults, and no Keycloak specific configuration or modules.
+     * <p>
+     * Use this instead of creating a new {@code ObjectMapper} when the exact Jackson default behavior is required,
+     * for example when the serialized form is hashed or signed, or when {@link #mapper} would change the result by
+     * omitting null values. Prefer {@link #mapper} otherwise.
+     * <p>
+     * Shared and must not be reconfigured, as that would affect every other user. To derive a variation use
+     * {@link ObjectMapper#writer(com.fasterxml.jackson.core.PrettyPrinter)}, {@link ObjectMapper#readerFor(Class)},
+     * {@link ObjectMapper#writer(SerializationFeature)} or {@link ObjectMapper#copy()}. If a different configuration
+     * is needed, create a dedicated mapper instead.
+     */
+    public static final ObjectMapper plainMapper = new ObjectMapper();
+
+    public static ObjectMapper createObjectMapperWithDefaults() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new Jdk8Module());
+        mapper.registerModule(new JavaTimeModule());
         mapper.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
-        mapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
+        mapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
+        return mapper;
+    }
+
+    public static ObjectMapper createPrettyObjectMapperWithDefaults() {
+        ObjectMapper prettyMapper = new ObjectMapper();
         prettyMapper.configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false);
         prettyMapper.enable(SerializationFeature.INDENT_OUTPUT);
-        prettyMapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
+        prettyMapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
+        return prettyMapper;
+    }
+
+    public static String valueAsString(Object obj) {
+        try {
+            return mapper.writeValueAsString(obj);
+        } catch (IOException e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    public static String valueAsPrettyString(Object obj) {
+        try {
+            return prettyMapper.writeValueAsString(obj);
+        } catch (IOException e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    public static <T> T valueFromString(String string, Class<T> type) {
+        try {
+            return mapper.readValue(string, type);
+        } catch (IOException e) {
+            throw new IllegalArgumentException(e);
+        }
     }
 
     public static void writeValueToStream(OutputStream os, Object obj) throws IOException {
@@ -67,6 +128,10 @@ public class JsonSerialization {
         return mapper.writeValueAsBytes(obj);
     }
 
+    public static JsonNode writeValueAsNode(Object obj) {
+        return mapper.valueToTree(obj);
+    }
+
     public static <T> T readValue(byte[] bytes, Class<T> type) throws IOException {
         return mapper.readValue(bytes, type);
     }
@@ -76,7 +141,11 @@ public class JsonSerialization {
     }
 
     public static <T> T readValue(InputStream bytes, Class<T> type) throws IOException {
-        return readValue(bytes, type, false);
+        return mapper.readValue(bytes, type);
+    }
+
+    public static <T> T readValue(byte[] bytes, TypeReference<T> type) throws IOException {
+        return mapper.readValue(bytes, type);
     }
 
     public static <T> T readValue(String string, TypeReference<T> type) throws IOException {
@@ -85,14 +154,6 @@ public class JsonSerialization {
 
     public static <T> T readValue(InputStream bytes, TypeReference<T> type) throws IOException {
         return mapper.readValue(bytes, type);
-    }
-
-    public static <T> T readValue(InputStream bytes, Class<T> type, boolean replaceSystemProperties) throws IOException {
-        if (replaceSystemProperties) {
-            return sysPropertiesAwareMapper.readValue(bytes, type);
-        } else {
-            return mapper.readValue(bytes, type);
-        }
     }
 
     /**
@@ -108,8 +169,10 @@ public class JsonSerialization {
         }
 
         ObjectNode objectNode = createObjectNode();
-        JsonParser jsonParser = mapper.getFactory().createParser(writeValueAsBytes(pojo));
-        JsonNode jsonNode = jsonParser.readValueAsTree();
+        JsonNode jsonNode;
+        try (JsonParser jsonParser = mapper.getFactory().createParser(writeValueAsBytes(pojo))) {
+            jsonNode = jsonParser.readValueAsTree();
+        }
 
         if (!jsonNode.isObject()) {
             throw new RuntimeException("JsonNode [" + jsonNode + "] is not a object.");

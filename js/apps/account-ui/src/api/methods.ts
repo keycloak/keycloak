@@ -1,20 +1,25 @@
-import { KeycloakContext } from "../root/KeycloakContext";
-import { joinPath } from "../utils/joinPath";
+import {
+  BaseEnvironment,
+  type KeycloakContext,
+} from "@keycloak/keycloak-ui-shared";
+
+import OrganizationRepresentation from "@keycloak/keycloak-admin-client/lib/defs/organizationRepresentation";
 import { parseResponse } from "./parse-response";
 import {
   ClientRepresentation,
   CredentialContainer,
-  CredentialRepresentation,
   DeviceRepresentation,
   Group,
+  IssuedUserVerifiableCredentialRepresentation,
   LinkedAccountRepresentation,
   Permission,
   UserRepresentation,
+  UserVerifiableCredentialRepresentation,
 } from "./representations";
 import { request } from "./request";
 
 export type CallOptions = {
-  context: KeycloakContext;
+  context: KeycloakContext<BaseEnvironment>;
   signal?: AbortSignal;
 };
 
@@ -42,7 +47,7 @@ export async function getSupportedLocales({
 }
 
 export async function savePersonalInfo(
-  context: KeycloakContext,
+  context: KeycloakContext<BaseEnvironment>,
   info: UserRepresentation,
 ): Promise<void> {
   const response = await request("/", context, { body: info, method: "POST" });
@@ -82,14 +87,47 @@ export async function getApplications({
   return parseResponse<ClientRepresentation[]>(response);
 }
 
-export async function deleteConsent(context: KeycloakContext, id: string) {
-  return request(`/applications/${id}/consent`, context, { method: "DELETE" });
+export async function deleteConsent(
+  context: KeycloakContext<BaseEnvironment>,
+  id: string,
+) {
+  const response = await request(
+    `/applications/${encodeURIComponent(id)}/consent`,
+    context,
+    { method: "DELETE" },
+  );
+  if (!response.ok) {
+    throw await parseResponse(response);
+  }
+  return response;
 }
 
-export async function deleteSession(context: KeycloakContext, id?: string) {
-  return request(`/sessions${id ? `/${id}` : ""}`, context, {
+export async function deleteSession(
+  context: KeycloakContext<BaseEnvironment>,
+  id?: string,
+) {
+  const response = await request(`/sessions${id ? `/${id}` : ""}`, context, {
     method: "DELETE",
   });
+  if (!response.ok) {
+    throw await parseResponse(response);
+  }
+  return response;
+}
+
+export async function deleteApplicationSessions(
+  context: KeycloakContext<BaseEnvironment>,
+  clientId: string,
+) {
+  const response = await request(
+    `/applications/${encodeURIComponent(clientId)}/sessions`,
+    context,
+    { method: "DELETE" },
+  );
+  if (!response.ok) {
+    throw await parseResponse(response);
+  }
+  return response;
 }
 
 export async function getCredentials({ signal, context }: CallOptions) {
@@ -99,22 +137,27 @@ export async function getCredentials({ signal, context }: CallOptions) {
   return parseResponse<CredentialContainer[]>(response);
 }
 
-export async function deleteCredentials(
-  context: KeycloakContext,
-  credential: CredentialRepresentation,
-) {
-  return request("/credentials/" + credential.id, context, {
-    method: "DELETE",
-  });
-}
+export type LinkedAccountQueryParams = PaginationParams & {
+  search?: string;
+  linked?: boolean;
+};
 
-export async function getLinkedAccounts({ signal, context }: CallOptions) {
-  const response = await request("/linked-accounts", context, { signal });
+export async function getLinkedAccounts(
+  { signal, context }: CallOptions,
+  query: LinkedAccountQueryParams,
+) {
+  const response = await request("/linked-accounts", context, {
+    searchParams: Object.entries(query).reduce(
+      (acc, [key, value]) => ({ ...acc, [key]: value.toString() }),
+      {},
+    ),
+    signal,
+  });
   return parseResponse<LinkedAccountRepresentation[]>(response);
 }
 
 export async function unLinkAccount(
-  context: KeycloakContext,
+  context: KeycloakContext<BaseEnvironment>,
   account: LinkedAccountRepresentation,
 ) {
   const response = await request(
@@ -124,29 +167,8 @@ export async function unLinkAccount(
       method: "DELETE",
     },
   );
+  if (response.ok) return;
   return parseResponse(response);
-}
-
-export async function linkAccount(
-  context: KeycloakContext,
-  account: LinkedAccountRepresentation,
-) {
-  const redirectUri = encodeURIComponent(
-    joinPath(
-      context.environment.authUrl,
-      "realms",
-      context.environment.realm,
-      "account",
-    ),
-  );
-  const response = await request(
-    "/linked-accounts/" + account.providerName,
-    context,
-    {
-      searchParams: { providerId: account.providerName, redirectUri },
-    },
-  );
-  return parseResponse<{ accountLinkUri: string }>(response);
 }
 
 export async function getGroups({ signal, context }: CallOptions) {
@@ -154,4 +176,60 @@ export async function getGroups({ signal, context }: CallOptions) {
     signal,
   });
   return parseResponse<Group[]>(response);
+}
+
+export async function getUserOrganizations({ signal, context }: CallOptions) {
+  const response = await request("/organizations", context, { signal });
+  return parseResponse<OrganizationRepresentation[]>(response);
+}
+
+export async function getVerifiableCredentials({
+  signal,
+  context,
+}: CallOptions): Promise<UserVerifiableCredentialRepresentation[]> {
+  const response = await request("/verifiable-credentials", context, {
+    signal,
+  });
+  return parseResponse<UserVerifiableCredentialRepresentation[]>(response);
+}
+
+export async function deleteVerifiableCredential(
+  context: KeycloakContext<BaseEnvironment>,
+  credentialScopeName: string,
+): Promise<void> {
+  const response = await request(
+    `/verifiable-credentials/${credentialScopeName}`,
+    context,
+    { method: "DELETE" },
+  );
+  if (!response.ok) {
+    const error = await parseResponse(response);
+    throw error;
+  }
+}
+
+export async function getIssuedVerifiableCredentials({
+  signal,
+  context,
+}: CallOptions): Promise<IssuedUserVerifiableCredentialRepresentation[]> {
+  const response = await request("/issued-verifiable-credentials", context, {
+    signal,
+  });
+  return parseResponse<IssuedUserVerifiableCredentialRepresentation[]>(
+    response,
+  );
+}
+
+export async function revokeIssuedVerifiableCredential(
+  context: KeycloakContext<BaseEnvironment>,
+  issuedVerifiableCredentialId: string,
+): Promise<void> {
+  const response = await request(
+    `/issued-verifiable-credentials/${issuedVerifiableCredentialId}`,
+    context,
+    { method: "DELETE" },
+  );
+  if (!response.ok) {
+    throw await parseResponse(response);
+  }
 }

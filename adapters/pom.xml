@@ -24,15 +24,20 @@
         <relativePath>../pom.xml</relativePath>
     </parent>
     <name>Keycloak Adapters</name>
-    <description/>
+    <description>Keycloak Adapters Parent</description>
     <modelVersion>4.0.0</modelVersion>
 
     <artifactId>keycloak-adapters-pom</artifactId>
     <packaging>pom</packaging>
 
+    <properties>
+        <maven.compiler.source>${java.adapter.minimum.version}</maven.compiler.source>
+        <maven.compiler.target>${java.adapter.minimum.version}</maven.compiler.target>
+        <maven.compiler.release>${java.adapter.minimum.version}</maven.compiler.release>
+    </properties>
+
     <modules>
         <module>spi</module>
         <module>saml</module>
-        <module>oidc</module>
     </modules>
 </project>

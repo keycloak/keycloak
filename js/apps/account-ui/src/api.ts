@@ -1,9 +1,13 @@
+import {
+  KeycloakContext,
+  type BaseEnvironment,
+} from "@keycloak/keycloak-ui-shared";
+
 import { CallOptions } from "./api/methods";
 import { Links, parseLinks } from "./api/parse-links";
 import { parseResponse } from "./api/parse-response";
 import { Permission, Resource, Scope } from "./api/representations";
 import { request } from "./api/request";
-import { KeycloakContext } from "./root/KeycloakContext";
 
 export const fetchResources = async (
   { signal, context }: CallOptions,
@@ -16,13 +20,7 @@ export const fetchResources = async (
     { searchParams: shared ? requestParams : undefined, signal },
   );
 
-  let links: Links;
-
-  try {
-    links = parseLinks(response);
-  } catch (error) {
-    links = {};
-  }
+  const links = parseLinks(response);
 
   return {
     data: checkResponse(await response.json()),
@@ -43,7 +41,7 @@ export const fetchPermission = async (
 };
 
 export const updateRequest = (
-  context: KeycloakContext,
+  context: KeycloakContext<BaseEnvironment>,
   resourceId: string,
   username: string,
   scopes: Scope[] | string[],
@@ -54,7 +52,7 @@ export const updateRequest = (
   });
 
 export const updatePermissions = (
-  context: KeycloakContext,
+  context: KeycloakContext<BaseEnvironment>,
   resourceId: string,
   permissions: Permission[],
 ) =>

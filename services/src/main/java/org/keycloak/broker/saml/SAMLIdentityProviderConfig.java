@@ -16,8 +16,7 @@
  */
 package org.keycloak.broker.saml;
 
-import static org.keycloak.common.util.UriUtils.checkUrl;
-
+import org.keycloak.common.Profile;
 import org.keycloak.common.enums.SslRequired;
 import org.keycloak.dom.saml.v2.protocol.AuthnContextComparisonType;
 import org.keycloak.models.IdentityProviderModel;
@@ -26,6 +25,8 @@ import org.keycloak.protocol.saml.SamlPrincipalType;
 import org.keycloak.saml.common.constants.JBossSAMLURIConstants;
 import org.keycloak.saml.common.util.XmlKeyInfoKeyNameTransformer;
 import org.keycloak.utils.StringUtil;
+
+import static org.keycloak.common.util.UriUtils.checkUrl;
 
 /**
  * @author Pedro Igor
@@ -44,11 +45,13 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
     public static final String POST_BINDING_AUTHN_REQUEST = "postBindingAuthnRequest";
     public static final String POST_BINDING_LOGOUT = "postBindingLogout";
     public static final String POST_BINDING_RESPONSE = "postBindingResponse";
+    public static final String ARTIFACT_BINDING_RESPONSE = "artifactBindingResponse";
     public static final String SIGNATURE_ALGORITHM = "signatureAlgorithm";
     public static final String ENCRYPTION_ALGORITHM = "encryptionAlgorithm";
     public static final String SIGNING_CERTIFICATE_KEY = "signingCertificate";
     public static final String SINGLE_LOGOUT_SERVICE_URL = "singleLogoutServiceUrl";
     public static final String SINGLE_SIGN_ON_SERVICE_URL = "singleSignOnServiceUrl";
+    public static final String ARTIFACT_RESOLUTION_SERVICE_URL = "artifactResolutionServiceUrl";
     public static final String VALIDATE_SIGNATURE = "validateSignature";
     public static final String PRINCIPAL_TYPE = "principalType";
     public static final String PRINCIPAL_ATTRIBUTE = "principalAttribute";
@@ -65,6 +68,10 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
     public static final String ATTRIBUTE_CONSUMING_SERVICE_INDEX = "attributeConsumingServiceIndex";
     public static final String ATTRIBUTE_CONSUMING_SERVICE_NAME = "attributeConsumingServiceName";
     public static final String USE_METADATA_DESCRIPTOR_URL = "useMetadataDescriptorUrl";
+    public static final String DESCRIPTOR_CACHE_SECONDS = "descriptorCacheSeconds";
+    public static final String ONE_TIME_USE_MAX_AGE_SECONDS = "oneTimeUseMaxAgeSeconds";
+    public static final long DEFAULT_ONE_TIME_USE_MAX_AGE_SECONDS = 60 * 60;
+    public static final String PROXY_RESTRICTION_VALIDATION = "proxyRestrictionValidation";
 
     public SAMLIdentityProviderConfig() {
     }
@@ -97,6 +104,14 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
         getConfig().put(SINGLE_SIGN_ON_SERVICE_URL, singleSignOnServiceUrl);
     }
 
+    public String getArtifactResolutionServiceUrl() {
+        return getConfig().get(ARTIFACT_RESOLUTION_SERVICE_URL);
+    }
+
+    public void setArtifactResolutionServiceUrl(String artifactResolutionServiceUrl) {
+        getConfig().put(ARTIFACT_RESOLUTION_SERVICE_URL, artifactResolutionServiceUrl);
+    }
+
     public String getSingleLogoutServiceUrl() {
         return getConfig().get(SINGLE_LOGOUT_SERVICE_URL);
     }
@@ -106,7 +121,7 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
     }
 
     public boolean isValidateSignature() {
-        return Boolean.valueOf(getConfig().get(VALIDATE_SIGNATURE));
+        return Boolean.valueOf(getConfig().getOrDefault(VALIDATE_SIGNATURE, "true"));
     }
 
     public void setValidateSignature(boolean validateSignature) {
@@ -175,7 +190,7 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
     }
 
     public boolean isWantAssertionsSigned() {
-        return Boolean.valueOf(getConfig().get(WANT_ASSERTIONS_SIGNED));
+        return Boolean.valueOf(getConfig().getOrDefault(WANT_ASSERTIONS_SIGNED, "true"));
     }
 
     public void setWantAssertionsSigned(boolean wantAssertionsSigned) {
@@ -238,10 +253,17 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
         getConfig().put(POST_BINDING_RESPONSE, String.valueOf(postBindingResponse));
     }
 
+    public boolean isProxyRestrictionValidationEnabled() {
+        String proxyRestrictionValidation = getConfig().get(PROXY_RESTRICTION_VALIDATION);
+        // Fail closed: keep validation enabled unless it is explicitly disabled with "false". Any missing,
+        // malformed or unexpected value leaves validation on so a misconfiguration never silently bypasses it.
+        return proxyRestrictionValidation == null || !"false".equalsIgnoreCase(proxyRestrictionValidation.trim());
+    }
+
     public boolean isPostBindingLogout() {
         String postBindingLogout = getConfig().get(POST_BINDING_LOGOUT);
         if (postBindingLogout == null) {
-            // To maintain unchanged behavior when adding this field, we set the inital value to equal that
+            // To maintain unchanged behavior when adding this field, we set the initial value to equal that
             // of the binding for the response:
             return isPostBindingResponse();
         }
@@ -258,6 +280,14 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
 
     public void setBackchannelSupported(boolean backchannel) {
         getConfig().put(BACKCHANNEL_SUPPORTED, String.valueOf(backchannel));
+    }
+
+    public boolean isArtifactBindingResponse() {
+        return Boolean.valueOf(getConfig().get(ARTIFACT_BINDING_RESPONSE));
+    }
+
+    public void setArtifactBindingResponse(boolean backchannel) {
+        getConfig().put(ARTIFACT_BINDING_RESPONSE, String.valueOf(backchannel));
     }
 
     /**
@@ -357,7 +387,7 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
     public void setSignSpMetadata(boolean signSpMetadata) {
         getConfig().put(SIGN_SP_METADATA, String.valueOf(signSpMetadata));
     }
-    
+
     public boolean isAllowCreate() {
         return Boolean.valueOf(getConfig().get(ALLOW_CREATE));
     }
@@ -410,6 +440,29 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
         return Boolean.parseBoolean(getConfig().get(USE_METADATA_DESCRIPTOR_URL));
     }
 
+    public Long getDescriptorCacheSeconds() {
+        String descriptorCacheSeconds = getConfig().get(DESCRIPTOR_CACHE_SECONDS);
+        if (descriptorCacheSeconds != null && !descriptorCacheSeconds.isEmpty()) {
+            try {
+                Long descriptorCacheSecondsLong = Long.valueOf(descriptorCacheSeconds);
+                if (descriptorCacheSecondsLong > 0) {
+                    return descriptorCacheSecondsLong;
+                }
+            } catch (NumberFormatException e) {
+                // ignore it and use null
+            }
+        }
+        return null;
+    }
+
+    public void setDescriptorCacheSeconds(Long descriptorCacheSeconds) {
+        if (descriptorCacheSeconds == null || descriptorCacheSeconds <= 0) {
+            getConfig().remove(DESCRIPTOR_CACHE_SECONDS);
+        } else {
+            getConfig().put(DESCRIPTOR_CACHE_SECONDS, String.valueOf(descriptorCacheSeconds));
+        }
+    }
+
     @Override
     public void validate(RealmModel realm) {
         SslRequired sslRequired = realm.getSslRequired();
@@ -424,9 +477,42 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
                 throw new IllegalArgumentException(USE_METADATA_DESCRIPTOR_URL + " needs a non-empty URL for " + METADATA_DESCRIPTOR_URL);
             }
         }
+        if (StringUtil.isNotBlank(getArtifactResolutionServiceUrl())) {
+            checkUrl(sslRequired, getArtifactResolutionServiceUrl(), ARTIFACT_RESOLUTION_SERVICE_URL);
+        }
         //transient name id format is not accepted together with principaltype SubjectnameId
         if (JBossSAMLURIConstants.NAMEID_FORMAT_TRANSIENT.get().equals(getNameIDPolicyFormat()) && SamlPrincipalType.SUBJECT == getPrincipalType())
             throw new IllegalArgumentException("Can not have Transient NameID Policy Format together with SUBJECT Principal Type");
-        
+
+    }
+
+    public long getOneTimeUseMaxAgeSeconds() {
+        String value = getConfig().get(ONE_TIME_USE_MAX_AGE_SECONDS);
+        if (value != null && !value.isEmpty()) {
+            try {
+                long result = Long.parseLong(value);
+                if (result > 0) {
+                    return result;
+                }
+            } catch (NumberFormatException e) {
+                // ignore and use default
+            }
+        }
+        return DEFAULT_ONE_TIME_USE_MAX_AGE_SECONDS;
+    }
+
+    public void setOneTimeUseMaxAgeSeconds(long oneTimeUseMaxAgeSeconds) {
+        if (oneTimeUseMaxAgeSeconds <= 0) {
+            getConfig().remove(ONE_TIME_USE_MAX_AGE_SECONDS);
+        } else {
+            getConfig().put(ONE_TIME_USE_MAX_AGE_SECONDS, String.valueOf(oneTimeUseMaxAgeSeconds));
+        }
+    }
+
+    @Override
+    public boolean isStoreTokenInSession() {
+        // for saml is false by default
+        return Profile.isFeatureEnabled(Profile.Feature.IDENTITY_BROKERING_API_V2)
+                & Boolean.parseBoolean(getConfig().get(STORE_TOKEN_IN_SESSION));
     }
 }

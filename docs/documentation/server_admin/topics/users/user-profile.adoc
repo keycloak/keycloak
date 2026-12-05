@@ -120,7 +120,7 @@ To specify a different minimum or maximum length, change the unmanaged attribute
 WARNING: {project_name} caches user-related objects in its internal caches.
 The longer the attributes are, the more memory the cache consumes.
 Therefore, limiting the size of the length attributes is recommended.
-Consider storing large objects outside Keycloak and reference them by ID or URL.
+Consider storing large objects outside {project_Name} and reference them by ID or URL.
 
 == Managing the User Profile
 
@@ -154,11 +154,15 @@ Name::
 The name of the attribute, used to uniquely identify an attribute.
 
 Display name::
-A user-friendly name for the attribute, mainly used when rendering user-facing forms. It also supports link:#_using-internationalized-messages[Using Internationalized Messages]
+A user-friendly name for the attribute, mainly used when rendering user-facing forms. It also supports <<_using-internationalized-messages,Using Internationalized Messages>>.
 
 Multivalued::
 If enabled, the attribute supports multiple values and UIs are rendered accordingly to allow setting many values. When enabling this
 setting, make sure to add a validator to set a hard limit to the number of values.
+
+Default Value::
+Defines the value that will be automatically assigned to the attribute if the user does not provide one.
+Ensure that this default value complies with all configured validators for the attribute.
 
 Attribute Group::
 The attribute group to which the attribute belongs to, if any.
@@ -167,8 +171,8 @@ Enabled when::
 Enables or disables an attribute. If set to `Always`, the attribute is available from any user profile context.
 If set to `Scopes are requested`, the attribute is only available when the client acting on behalf of the user is requesting a
 set of one or more scopes. You can use this option to dynamically enforce certain attributes depending on the client scopes
-being requested. For the account and administration consoles, scopes are not evaluated and the attribute is always enabled.
-That is because filtering attributes by scopes only works when running authentication flows.
+being requested. For the administration console, scopes are not evaluated and the attribute is always enabled.
+That is because filtering attributes by scopes only works when running end-user authentication flows.
 
 Required::
 Set the conditions to mark an attribute as required. If disabled, the attribute is optional.
@@ -188,11 +192,11 @@ The `Who can view` setting mark an attribute as read-only by `User` and/or `Admi
 Validation::
 In this section, you can define the validations that will be performed when managing the attribute value.
 {project_name} provides a set of built-in validators you can choose from with the possibility to add your own. For more details, look at
-the link:#_validating-attributes[Validating Attributes] section.
+the <<_validating-attributes,Validating Attributes>> section.
 
 Annotation::
 In this section, you can associate annotations to the attribute. Annotations are mainly useful to pass over additional metadata to frontends for rendering purposes.
-For more details, look at the link:#_defining-ui-annotations[Defining UI Annotations] section.
+For more details, look at the <<_defining-ui-annotations,Defining UI Annotations>> section.
 
 When you create an attribute, the attribute is only available from administrative contexts to avoid unexpectedly exposing attributes to end-users.
 Effectively, the attribute won't be accessible to end-users when they are managing their profile through the end-user contexts. You can change the `Permissions` settings anytime accordingly
@@ -265,12 +269,16 @@ The list below provides a list of all the built-in validators:
 *error-message*: the key of the error message in i18n bundle. If not set a generic message is used.
 
 |email
-|Check if the value has a valid e-mail format.
+|Check if the value has a valid e-mail format. If <<_email, the realm is configured to send emails>> and the option *Allow UTF-8* is not enabled to support internationalized emails, this validator also checks that the local part of the address contains only ASCII characters.
 |
 *max-local-length*: an integer to define the maximum length for the local part of the email. It defaults to 64 per specification.
 
 |local-date
 |Check if the value has a valid format based on the realm and/or user locale.
+| None
+
+|iso-date
+|Check if the value has a valid format based on ISO 8601. This validator can be used with inputs using the html5-date input type.
 | None
 
 |person-name-prohibited-characters
@@ -281,6 +289,7 @@ The list below provides a list of all the built-in validators:
 
 |username-prohibited-characters
 | Check if the value is a valid username as an additional barrier for attacks such as script injection. The validation is based on a default RegEx pattern that blocks characters not common in usernames.
+When the realm setting `Email as username` is enabled, this validator is skipped to allow email values.
 |
 
 *error-message*: the key of the error message in i18n bundle. If not set a generic message is used.
@@ -315,7 +324,7 @@ In order to pass additional information to frontends, attributes can be decorate
 annotations to dictate how attributes are rendered. This capability is mainly useful when extending {project_name} themes
 to render pages dynamically based on the annotations associated with attributes.
 
-Annotations are used, for example, for link:#_changing-the-html-type-for-an-attribute[Changing the HTML `type` for an Attribute] and link:#_changing-the-dom-representation-of-an-attribute[Changing the DOM representation of an Attribute], as you will
+Annotations are used, for example, for <<_changing-the-html-type-for-an-attribute,Changing the HTML `type` for an Attribute>> and <<_changing-the-dom-representation-of-an-attribute,Changing the DOM representation of an Attribute>>, as you will
 see in the following sections.
 
 .Attribute Annotation
@@ -351,13 +360,13 @@ Text is NOT html escaped when rendered into the page, so you can use html tags h
 Text is NOT html escaped when rendered into the page, so you can use html tags here to format the text, but you also have to correctly escape html control characters.
 
 |inputOptionsFromValidation
-|Annotation for select and multiselect types. Optional name of custom attribute validation to get input options from. See link:#_managing_options_for_select_fields[detailed description] below.
+|Annotation for select and multiselect types. Optional name of custom attribute validation to get input options from. See the <<_managing_options_for_select_fields,detailed description>> below.
 
 |inputOptionLabelsI18nPrefix
-|Annotation for select and multiselect types. Internationalization key prefix to render options in UI. See link:#_managing_options_for_select_fields[detailed description] below.
+|Annotation for select and multiselect types. Internationalization key prefix to render options in UI. See the <<_managing_options_for_select_fields,detailed description>> below.
 
 |inputOptionLabels
-|Annotation for select and multiselect types. Optional map to define UI labels for options (directly or using internationalization). See link:#_managing_options_for_select_fields[detailed description] below.
+|Annotation for select and multiselect types. Optional map to define UI labels for options (directly or using internationalization). See the <<_managing_options_for_select_fields,detailed description>> below.
 
 |inputTypePlaceholder
 |HTML input `placeholder` attribute applied to the field - specifies a short hint that describes the expected value of an input field (e.g. a sample value
@@ -404,7 +413,7 @@ number of digits expected in a determined position. For instance, a format `(\{2
 |Number UnFormat
 |If set, the `data-kcNumberUnFormat` attribute is added to the field to format the value based on a given format before submitting the form. This annotation
 is useful if you do not want to store any format for a specific attribute but only format the value on the client side. For instance, if the current value
-is `(00) 00000-0000`, the value will change to `00000000000` if you set the value `\{11}` to this annotation or any other format you want by specifying a set of one or ore group of digits.
+is `(00) 00000-0000`, the value will change to `00000000000` if you set the value `\{11}` to this annotation or any other format you want by specifying a set of one or more group of digits.
 Make sure to add validators to perform server-side validations before storing values.
 
 |===
@@ -436,19 +445,19 @@ You can change the `type` of a HTML5 input element by setting the `inputType` an
 |textarea
 
 |select
-|Common single select input. See link:#_managing_options_for_select_fields[description how to configure options] below.
+|Common single select input. See the <<_managing_options_for_select_fields,description of how to configure options>> below.
 |select
 
 |select-radiobuttons
-|Single select input through group of radio buttons. See link:#_managing_options_for_select_fields[description how to configure options] below.
+|Single select input through group of radio buttons. See the <<_managing_options_for_select_fields,description of how to configure options>> below.
 |group of input
 
 |multiselect
-|Common multiselect input. See link:#_managing_options_for_select_fields[description how to configure options] below.
+|Common multiselect input. See the <<_managing_options_for_select_fields,description of how to configure options>> below.
 |select
 
 |multiselect-checkboxes
-|Multiselect input through group of checkboxes. See link:#_managing_options_for_select_fields[description how to configure options] below.
+|Multiselect input through group of checkboxes. See the <<_managing_options_for_select_fields,description of how to configure options>> below.
 |group of input
 
 |html5-email
@@ -663,10 +672,10 @@ Name::
 The name of the attribute, used to uniquely identify an attribute.
 
 Display name::
-A user-friendly name for the attribute, mainly used when rendering user-facing forms. It also supports link:#_using-internationalized-messages[Using Internationalized Messages]
+A user-friendly name for the attribute, mainly used when rendering user-facing forms. It also supports <<_using-internationalized-messages,Using Internationalized Messages>>.
 
 Display description::
-A user-friendly text that will be displayed as a tooltip when rendering user-facing forms. It also supports link:#_using-internationalized-messages[Using Internationalized Messages]
+A user-friendly text that will be displayed as a tooltip when rendering user-facing forms. It also supports <<_using-internationalized-messages,Using Internationalized Messages>>.
 
 Annotation::
 In this section, you can associate annotations to the attribute. Annotations are mainly useful to pass over additional metadata to frontends for rendering purposes.
@@ -728,7 +737,7 @@ The JSON schema is defined as follows:
 The schema supports as many attributes and groups as you need.
 
 The `unmanagedAttributePolicy` property defines the unmanaged attribute policy by setting one of following values. For more details,
-look at the link:#_understanding-managed-and-unmanaged-attributes[Understanding Managed and Unmanaged Attributes].
+look at the <<_understanding-managed-and-unmanaged-attributes,Understanding Managed and Unmanaged Attributes>>.
 
 * `DISABLED`
 * `ENABLED`
@@ -897,4 +906,4 @@ If you want to use internationalized messages when configuring attributes, attri
 set their display name, description, and values, using a placeholder that will translate to a message from a message bundle.
 
 For that, you can use a placeholder to resolve messages keys such as `${myAttributeName}`, where `myAttributeName` is the key for a message in a message bundle. For more details,
-look at link:{developerguide_link}#messages[{developerguide_name}] about how to add message bundles to custom themes.
+see link:{ui_customization_guide_link}localization#_localizing_messages_in_a_theme[Localizing messages in a theme] about how to add message bundles to custom themes.

@@ -21,9 +21,12 @@ package org.keycloak.authentication.authenticators.browser;
 import java.util.Collections;
 import java.util.List;
 
+import jakarta.ws.rs.core.MultivaluedMap;
+
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.RequiredActionFactory;
 import org.keycloak.authentication.RequiredActionProvider;
+import org.keycloak.authentication.authenticators.util.AuthenticatorUtils;
 import org.keycloak.authentication.requiredactions.WebAuthnPasswordlessRegisterFactory;
 import org.keycloak.credential.CredentialProvider;
 import org.keycloak.credential.WebAuthnPasswordlessCredentialProvider;
@@ -83,6 +86,23 @@ public class WebAuthnPasswordlessAuthenticator extends WebAuthnAuthenticator {
     @Override
     public boolean requiresUser() {
         return false;
+    }
+
+    @Override
+    public void action(AuthenticationFlowContext context) {
+        MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();
+        if (formData.containsKey("cancel")) {
+            context.cancelLogin();
+            return;
+        }
+
+        // process rememberMe if present
+        if (formData.containsKey("rememberMe")) {
+            AuthenticatorUtils.processRememberMe(context, formData);
+        }
+
+        // user selected a webauthn credential, proceed with webauthn authentication
+        super.action(context);
     }
 
 }

@@ -1,20 +1,26 @@
 import {
+  IconMapper,
+  label,
+  useEnvironment,
+} from "@keycloak/keycloak-ui-shared";
+import {
   Button,
   DataListAction,
   DataListCell,
   DataListItem,
   DataListItemCells,
   DataListItemRow,
+  Icon,
   Label,
   Split,
   SplitItem,
 } from "@patternfly/react-core";
 import { LinkIcon, UnlinkIcon } from "@patternfly/react-icons";
 import { useTranslation } from "react-i18next";
-import { IconMapper, useAlerts } from "ui-shared";
-import { linkAccount, unLinkAccount } from "../api/methods";
+
+import { unLinkAccount } from "../api/methods";
 import { LinkedAccountRepresentation } from "../api/representations";
-import { useEnvironment } from "../root/KeycloakContext";
+import { useAccountAlerts } from "../utils/useAccountAlerts";
 
 type AccountRowProps = {
   account: LinkedAccountRepresentation;
@@ -22,26 +28,23 @@ type AccountRowProps = {
   refresh: () => void;
 };
 
-export const AccountRow = ({ account, isLinked = false }: AccountRowProps) => {
+export const AccountRow = ({
+  account,
+  isLinked = false,
+  refresh,
+}: AccountRowProps) => {
   const { t } = useTranslation();
   const context = useEnvironment();
-  const { addAlert, addError } = useAlerts();
+  const { login } = context.keycloak;
+  const { addAlert, addError } = useAccountAlerts();
 
   const unLink = async (account: LinkedAccountRepresentation) => {
     try {
       await unLinkAccount(context, account);
       addAlert(t("unLinkSuccess"));
+      refresh();
     } catch (error) {
-      addError(t("unLinkError", { error }).toString());
-    }
-  };
-
-  const link = async (account: LinkedAccountRepresentation) => {
-    try {
-      const { accountLinkUri } = await linkAccount(context, account);
-      location.href = accountLinkUri;
-    } catch (error) {
-      addError(t("linkError", { error }).toString());
+      addError("unLinkError", error);
     }
   };
 
@@ -59,19 +62,19 @@ export const AccountRow = ({ account, isLinked = false }: AccountRowProps) => {
           dataListCells={[
             <DataListCell key="idp">
               <Split>
-                <SplitItem className="pf-u-mr-sm">
+                <SplitItem className="pf-v6-u-mr-sm">
                   <IconMapper icon={account.providerName} />
                 </SplitItem>
-                <SplitItem className="pf-u-my-xs" isFilled>
+                <SplitItem className="pf-v6-u-my-xs" isFilled>
                   <span id={`${account.providerAlias}-idp-name`}>
-                    {account.displayName}
+                    {label(t, account.displayName)}
                   </span>
                 </SplitItem>
               </Split>
             </DataListCell>,
             <DataListCell key="label">
               <Split>
-                <SplitItem className="pf-u-my-xs" isFilled>
+                <SplitItem className="pf-v6-u-my-xs" isFilled>
                   <span id={`${account.providerAlias}-idp-label`}>
                     <Label color={account.social ? "blue" : "green"}>
                       {t(account.social ? "socialLogin" : "systemDefined")}
@@ -82,7 +85,7 @@ export const AccountRow = ({ account, isLinked = false }: AccountRowProps) => {
             </DataListCell>,
             <DataListCell key="username" width={5}>
               <Split>
-                <SplitItem className="pf-u-my-xs" isFilled>
+                <SplitItem className="pf-v6-u-my-xs" isFilled>
                   <span id={`${account.providerAlias}-idp-username`}>
                     {account.linkedUsername}
                   </span>
@@ -98,20 +101,36 @@ export const AccountRow = ({ account, isLinked = false }: AccountRowProps) => {
         >
           {isLinked && (
             <Button
+              icon={
+                <Icon size="sm">
+                  <UnlinkIcon />
+                </Icon>
+              }
               id={`${account.providerAlias}-idp-unlink`}
               variant="link"
               onClick={() => unLink(account)}
             >
-              <UnlinkIcon size="sm" /> {t("unLink")}
+              {" "}
+              {t("unLink")}
             </Button>
           )}
           {!isLinked && (
             <Button
+              icon={
+                <Icon size="sm">
+                  <LinkIcon />
+                </Icon>
+              }
               id={`${account.providerAlias}-idp-link`}
               variant="link"
-              onClick={() => link(account)}
+              onClick={async () => {
+                await login({
+                  action: "idp_link:" + account.providerAlias,
+                });
+              }}
             >
-              <LinkIcon size="sm" /> {t("link")}
+              {" "}
+              {t("link")}
             </Button>
           )}
         </DataListAction>

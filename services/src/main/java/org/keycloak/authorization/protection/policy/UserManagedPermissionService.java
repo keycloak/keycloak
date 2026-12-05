@@ -17,6 +17,7 @@
 package org.keycloak.authorization.protection.policy;
 
 import java.io.IOException;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -32,7 +33,6 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
-import org.jboss.resteasy.reactive.NoCache;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.admin.PermissionService;
@@ -43,10 +43,14 @@ import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.store.ResourceStore;
+import org.keycloak.events.admin.OperationType;
+import org.keycloak.events.admin.ResourceType;
 import org.keycloak.representations.idm.authorization.UmaPermissionRepresentation;
 import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.resources.admin.AdminEventBuilder;
 import org.keycloak.util.JsonSerialization;
+
+import org.jboss.resteasy.reactive.NoCache;
 
 /**
  * @author <a href="mailto:federico@martel-innovate.com">Federico M. Facca</a>
@@ -57,11 +61,13 @@ public class UserManagedPermissionService {
     private final Identity identity;
     private final AuthorizationProvider authorization;
     private final PermissionService delegate;
+    private final AdminEventBuilder adminEvent;
 
     public UserManagedPermissionService(KeycloakIdentity identity, ResourceServer resourceServer, AuthorizationProvider authorization, AdminEventBuilder eventBuilder) {
         this.identity = identity;
         this.resourceServer = resourceServer;
         this.authorization = authorization;
+        this.adminEvent = eventBuilder;
         delegate = new PermissionService(resourceServer, authorization, null, eventBuilder);
     }
 
@@ -79,7 +85,16 @@ public class UserManagedPermissionService {
         representation.addResource(resourceId);
         representation.setOwner(identity.getId());
 
-        return findById(delegate.create(representation).getId());
+        Policy policy = delegate.create(representation);
+
+        representation.setId(policy.getId());
+        adminEvent.resource(ResourceType.AUTHORIZATION_POLICY)
+                .operation(OperationType.CREATE)
+                .resourcePath("authz", "protection", "uma-policy", policy.getId())
+                .representation(representation)
+                .success();
+
+        return findById(policy.getId());
     }
 
     @Path("{policyId}")
@@ -95,15 +110,23 @@ public class UserManagedPermissionService {
             throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "Failed to parse representation", Status.BAD_REQUEST);
         }
 
-        checkRequest(getAssociatedResourceId(policyId), representation);
+        Policy policy = getOwnedPolicy(policyId);
+        String resourceId = getAssociatedResourceId(policy);
+        Set<String> resources = Optional.ofNullable(representation.getResources()).orElse(Set.of());
 
-        return PolicyTypeResourceService.class.cast(delegate.getResource(policyId)).update(payload);
+        if (resources.isEmpty() || (resources.size() == 1 && resources.contains(resourceId))) {
+            checkRequest(resourceId, representation);
+
+            return PolicyTypeResourceService.class.cast(delegate.getResource(policyId)).update(payload);
+        }
+
+        throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "Uma permission resource cannot be changed", Response.Status.BAD_REQUEST);
     }
 
     @Path("{policyId}")
     @DELETE
     public Response delete(@PathParam("policyId") String policyId) {
-        checkRequest(getAssociatedResourceId(policyId), null);
+        checkRequest(getAssociatedResourceId(getOwnedPolicy(policyId)), null);
         PolicyTypeResourceService.class.cast(delegate.getResource(policyId)).delete();
         return Response.noContent().build();
     }
@@ -112,7 +135,7 @@ public class UserManagedPermissionService {
     @GET
     @Produces("application/json")
     public Response findById(@PathParam("policyId") String policyId) {
-        checkRequest(getAssociatedResourceId(policyId), null);
+        checkRequest(getAssociatedResourceId(getOwnedPolicy(policyId)), null);
         return PolicyTypeResourceService.class.cast(delegate.getResource(policyId)).findById(null);
     }
 
@@ -124,7 +147,7 @@ public class UserManagedPermissionService {
                          @QueryParam("scope") String scope,
                          @QueryParam("first") Integer firstResult,
                          @QueryParam("max") Integer maxResult) {
-        return  delegate.findAll(null, name, "uma", resource, scope, true, identity.getId(), null, firstResult, maxResult);
+        return  delegate.findAll(null, name, "uma", null, resource, scope, true, identity.getId(), null, firstResult, maxResult);
     }
 
     private Policy getPolicy(@PathParam("policyId") String policyId) {
@@ -158,6 +181,10 @@ public class UserManagedPermissionService {
         }
 
         if (representation != null) {
+            if (representation.getResourceType() != null) {
+                throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "Resource type cannot be set on a user-managed permission", Response.Status.BAD_REQUEST);
+            }
+
             Set<String> resourceScopes = resource.getScopes().stream().map(scope -> scope.getName()).collect(Collectors.toSet());
             Set<String> scopes = representation.getScopes();
 
@@ -169,10 +196,32 @@ public class UserManagedPermissionService {
             if (!resourceScopes.containsAll(scopes)) {
                 throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "Some of the scopes [" + scopes + "] are not valid for resource [" + resourceId + "]", Response.Status.BAD_REQUEST);
             }
+
+            Set<String> resources = Optional.ofNullable(representation.getResources()).orElse(Set.of());
+
+            if (!resources.isEmpty() && (resources.size() != 1 || !resources.contains(resource.getId()))) {
+                throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "Invalid resource", Response.Status.BAD_REQUEST);
+            }
         }
     }
 
-    private String getAssociatedResourceId(String policyId) {
-        return getPolicy(policyId).getResources().iterator().next().getId();
+    private String getAssociatedResourceId(Policy policy) {
+        return policy.getResources().iterator().next().getId();
+    }
+
+    private Policy getOwnedPolicy(String policyId) {
+        Policy policy = getPolicy(policyId);
+
+        // the by-id endpoints otherwise have no way to tell an administrator-authored permission (any policy
+        // type, any owner) from one created through this self-service API; the resource ownership check in
+        // checkRequest() is not enough on its own, since the caller may happen to own the resource an
+        // admin-authored permission of a different type governs. A policy with more than one resource is
+        // also rejected here, since checkRequest() only ever validates ownership of the first one, and such
+        // a policy may also govern a resource owned by someone else
+        if (!"uma".equals(policy.getType()) || !identity.getId().equals(policy.getOwner()) || policy.getResources().size() != 1) {
+            throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "Policy with [" + policyId + "] does not exist", Status.NOT_FOUND);
+        }
+
+        return policy;
     }
 }

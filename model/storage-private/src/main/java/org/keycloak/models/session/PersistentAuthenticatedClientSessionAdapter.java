@@ -17,7 +17,12 @@
 
 package org.keycloak.models.session;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
@@ -26,11 +31,8 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserSessionModel;
 import org.keycloak.util.JsonSerialization;
 
-import java.io.IOException;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
@@ -52,9 +54,45 @@ public class PersistentAuthenticatedClientSessionAdapter implements Authenticate
         data.setNotes(clientSession.getNotes());
         data.setRedirectUri(clientSession.getRedirectUri());
 
-        model = new PersistentClientSessionModel();
+        model = new PersistentClientSessionModel() {
+            private String userSessionId;
+            private String clientId;
+            private int timestamp;
+            private String data;
+
+            public String getUserSessionId() {
+                return userSessionId;
+            }
+
+            public void setUserSessionId(String userSessionId) {
+                this.userSessionId = userSessionId;
+            }
+
+            public String getClientId() {
+                return clientId;
+            }
+
+            public void setClientId(String clientId) {
+                this.clientId = clientId;
+            }
+
+            public int getTimestamp() {
+                return timestamp;
+            }
+
+            public void setTimestamp(int timestamp) {
+                this.timestamp = timestamp;
+            }
+
+            public String getData() {
+                return data;
+            }
+
+            public void setData(String data) {
+                this.data = data;
+            }
+        };
         model.setClientId(clientSession.getClient().getId());
-        model.setUserId(clientSession.getUserSession().getUser().getId());
         model.setUserSessionId(clientSession.getUserSession().getId());
         model.setTimestamp(clientSession.getTimestamp());
 
@@ -78,7 +116,7 @@ public class PersistentAuthenticatedClientSessionAdapter implements Authenticate
             try {
                 data = JsonSerialization.readValue(model.getData(), PersistentClientSessionData.class);
             } catch (IOException ioe) {
-                throw new ModelException(ioe);
+                throw new ModelException("Error restoring session", ioe);
             }
         }
 
@@ -88,10 +126,13 @@ public class PersistentAuthenticatedClientSessionAdapter implements Authenticate
     // Write updated model with latest serialized data
     public PersistentClientSessionModel getUpdatedModel() {
         try {
-            String updatedData = JsonSerialization.writeValueAsString(getData());
-            this.model.setData(updatedData);
+            if (data != null) {
+                // If data hasn't been initialized, it hasn't been touched and is unchanged. So need to deserialize and serialize it
+                String updatedData = JsonSerialization.writeValueAsString(getData());
+                this.model.setData(updatedData);
+            }
         } catch (IOException ioe) {
-            throw new ModelException(ioe);
+            throw new ModelException("Error persisting session", ioe);
         }
 
         return this.model;
@@ -146,27 +187,10 @@ public class PersistentAuthenticatedClientSessionAdapter implements Authenticate
 
     @Override
     public void setTimestamp(int timestamp) {
+        if (timestamp <= model.getTimestamp()) {
+            return;
+        }
         model.setTimestamp(timestamp);
-    }
-
-    @Override
-    public String getCurrentRefreshToken() {
-        return null; // Information not persisted.
-    }
-
-    @Override
-    public void setCurrentRefreshToken(String currentRefreshToken) {
-        // Information not persisted.
-    }
-
-    @Override
-    public int getCurrentRefreshTokenUseCount() {
-        return 0; // Information not persisted.
-    }
-
-    @Override
-    public void setCurrentRefreshTokenUseCount(int currentRefreshTokenUseCount) {
-        // Information not persisted.
     }
 
     @Override
@@ -215,29 +239,34 @@ public class PersistentAuthenticatedClientSessionAdapter implements Authenticate
     @Override
     public Map<String, String> getNotes() {
         PersistentClientSessionData entity = getData();
-        if (entity.getNotes() == null || entity.getNotes().isEmpty()) return Collections.emptyMap();
+        if (entity.getNotes() == null) {
+            entity.setNotes(new HashMap<>());
+        }
         return entity.getNotes();
     }
 
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (o == null || !(o instanceof AuthenticatedClientSessionModel)) return false;
+        if (!(o instanceof AuthenticatedClientSessionModel that)) return false;
 
-        AuthenticatedClientSessionModel that = (AuthenticatedClientSessionModel) o;
-        return that.getId().equals(getId());
+        return Objects.equals(getId(), that.getId());
     }
 
     @Override
     public int hashCode() {
-        return getId().hashCode();
+        return Objects.hashCode(getId());
     }
 
     @Override
     public String toString() {
-        return getId();
+        return "PersistentAuthenticatedClientSessionAdapter{" +
+                "userSessionId=" + model.getUserSessionId() +
+                "clientId=" + model.getClientId() +
+                "}";
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     protected static class PersistentClientSessionData {
 
         @JsonProperty("authMethod")
@@ -263,7 +292,6 @@ public class PersistentAuthenticatedClientSessionAdapter implements Authenticate
         private Set<String> protocolMappers;
         @JsonProperty("roles")
         private Set<String> roles;
-
 
         public String getAuthMethod() {
             return authMethod;
@@ -336,5 +364,6 @@ public class PersistentAuthenticatedClientSessionAdapter implements Authenticate
         public void setRoles(Set<String> roles) {
             this.roles = roles;
         }
+
     }
 }

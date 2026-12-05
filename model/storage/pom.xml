@@ -9,7 +9,7 @@
 
     <artifactId>keycloak-model-storage</artifactId>
     <name>Keycloak Database Support</name>
-    <description/>
+    <description>Keycloak Database Support</description>
 
     <dependencies>
         <dependency>
@@ -36,6 +36,11 @@
         <dependency>
             <groupId>org.jboss.logging</groupId>
             <artifactId>jboss-logging-annotations</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.infinispan.protostream</groupId>
+            <artifactId>protostream</artifactId>
             <scope>provided</scope>
         </dependency>
         <dependency>

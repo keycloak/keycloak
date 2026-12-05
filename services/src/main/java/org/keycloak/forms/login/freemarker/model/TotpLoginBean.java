@@ -21,12 +21,12 @@ package org.keycloak.forms.login.freemarker.model;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.keycloak.authentication.authenticators.browser.OTPFormAuthenticator;
 import org.keycloak.credential.CredentialModel;
 import org.keycloak.credential.CredentialProvider;
 import org.keycloak.credential.OTPCredentialProvider;
 import org.keycloak.credential.OTPCredentialProviderFactory;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.OTPPolicy;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.credential.OTPCredentialModel;
@@ -40,6 +40,7 @@ public class TotpLoginBean {
 
     private final String selectedCredentialId;
     private final List<OTPCredential> userOtpCredentials;
+    private OTPPolicy policy;
 
     public TotpLoginBean(KeycloakSession session, RealmModel realm, UserModel user, String selectedCredentialId) {
 
@@ -57,6 +58,7 @@ public class TotpLoginBean {
         }
 
         this.selectedCredentialId = selectedCredentialId;
+        this.policy = realm.getOTPPolicy();
     }
 
 
@@ -68,6 +70,9 @@ public class TotpLoginBean {
         return selectedCredentialId;
     }
 
+    public OTPPolicy getPolicy() {
+        return policy;
+    }
 
     public static class OTPCredential {
 
@@ -76,8 +81,8 @@ public class TotpLoginBean {
 
         public OTPCredential(CredentialModel credentialModel) {
             this.id = credentialModel.getId();
-            // TODO: "Unnamed" OTP credentials should be displayed in the UI in gray
-            this.userLabel = credentialModel.getUserLabel() == null || credentialModel.getUserLabel().isEmpty() ? OTPFormAuthenticator.UNNAMED : credentialModel.getUserLabel();
+            // TODO: Credentials without a name should be displayed in the UI in gray
+            this.userLabel = credentialModel.getUserLabel();
         }
 
         public String getId() {

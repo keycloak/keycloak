@@ -1,3 +1,12 @@
+import type RealmRepresentation from "@keycloak/keycloak-admin-client/lib/defs/realmRepresentation";
+import {
+  KeycloakSelect,
+  ListEmptyState,
+  PaginatingTableToolbar,
+  SelectVariant,
+  useAlerts,
+  useFetch,
+} from "@keycloak/keycloak-ui-shared";
 import {
   AlertVariant,
   Button,
@@ -5,28 +14,27 @@ import {
   Divider,
   Dropdown,
   DropdownItem,
+  DropdownList,
   Form,
   FormGroup,
-  KebabToggle,
-  Select,
+  MenuToggle,
   SelectGroup,
   SelectOption,
-  SelectVariant,
-  TextContent,
   Text,
-  ToolbarItem,
+  TextContent,
+  TextInput,
   TextVariants,
+  ToolbarItem,
 } from "@patternfly/react-core";
 import {
   CheckIcon,
+  EllipsisVIcon,
   PencilAltIcon,
   SearchIcon,
   TimesIcon,
 } from "@patternfly/react-icons";
 import {
   ActionsColumn,
-  IRow,
-  IRowCell,
   Table,
   Tbody,
   Td,
@@ -34,21 +42,15 @@ import {
   Thead,
   Tr,
 } from "@patternfly/react-table";
-import RealmRepresentation from "libs/keycloak-admin-client/lib/defs/realmRepresentation";
-import { cloneDeep, isEqual, uniqWith } from "lodash-es";
-import { ChangeEvent, useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { adminClient } from "../../admin-client";
-import { useAlerts } from "../../components/alert/Alerts";
+import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { KeyValueType } from "../../components/key-value-form/key-value-convert";
-import { KeycloakTextInput } from "../../components/keycloak-text-input/KeycloakTextInput";
-import { ListEmptyState } from "../../components/list-empty-state/ListEmptyState";
-import { PaginatingTableToolbar } from "../../components/table-toolbar/PaginatingTableToolbar";
 import { useRealm } from "../../context/realm-context/RealmContext";
 import { useWhoAmI } from "../../context/whoami/WhoAmI";
-import { DEFAULT_LOCALE } from "../../i18n/i18n";
+import { DEFAULT_LOCALE } from "../../i18n/constants";
 import { localeToDisplayName } from "../../util";
 import { AddTranslationModal } from "../AddTranslationModal";
 
@@ -56,9 +58,23 @@ type RealmOverridesProps = {
   internationalizationEnabled: boolean;
   watchSupportedLocales: string[];
   realm: RealmRepresentation;
+  tableData: Record<string, string>[] | undefined;
 };
 
-type EditStatesType = { [key: number]: boolean };
+type TranslationDraft = {
+  value: string;
+  isSaving: boolean;
+};
+
+type LocaleTranslations = {
+  realm: string;
+  locale: string;
+  entries: [string, string][];
+};
+
+function translationId(realm: string, locale: string, key: string) {
+  return JSON.stringify([realm, locale, key]);
+}
 
 export type TranslationForm = {
   key: string;
@@ -77,17 +93,20 @@ export const RealmOverrides = ({
   internationalizationEnabled,
   watchSupportedLocales,
   realm,
+  tableData,
 }: RealmOverridesProps) => {
-  const { t } = useTranslation();
+  const { adminClient } = useAdminClient();
+
+  const { t, i18n } = useTranslation();
   const [addTranslationModalOpen, setAddTranslationModalOpen] = useState(false);
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
-  const [translations, setTranslations] = useState<[string, string][]>([]);
   const [selectMenuLocale, setSelectMenuLocale] = useState(DEFAULT_LOCALE);
   const [kebabOpen, setKebabOpen] = useState(false);
-  const { getValues, handleSubmit } = useForm();
   const [selectMenuValueSelected, setSelectMenuValueSelected] = useState(false);
-  const [tableRows, setTableRows] = useState<IRow[]>([]);
+  const [localeTranslations, setLocaleTranslations] =
+    useState<LocaleTranslations>();
   const [tableKey, setTableKey] = useState(0);
+  const tableRevision = useRef(0);
   const [max, setMax] = useState(10);
   const [first, setFirst] = useState(0);
   const [filter, setFilter] = useState("");
@@ -97,83 +116,72 @@ export const RealmOverrides = ({
   const { whoAmI } = useWhoAmI();
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [areAllRowsSelected, setAreAllRowsSelected] = useState(false);
-  const [editStates, setEditStates] = useState<EditStatesType>({});
-  const [formValue, setFormValue] = useState("");
+  const [drafts, setDrafts] = useState<
+    Partial<Record<string, TranslationDraft>>
+  >({});
+  const [deletingIds, setDeletingIds] = useState(() => new Set<string>());
+  const realmName = realm.realm!;
+  const isDeleting = deletingIds.size > 0;
+  const canDeleteSelection =
+    !isDeleting &&
+    selectedRowKeys.length > 0 &&
+    !selectedRowKeys.some(
+      (key) =>
+        drafts[translationId(realmName, selectMenuLocale, key)]?.isSaving,
+    );
+
   const refreshTable = () => {
-    setTableKey(tableKey + 1);
+    // Invalidate pending reads before the refresh effect runs.
+    setTableKey(++tableRevision.current);
   };
 
-  useEffect(() => {
-    const fetchLocalizationTexts = async () => {
-      try {
-        let result = await adminClient.realms.getRealmLocalizationTexts({
-          first,
-          max,
-          realm: realm.realm!,
-          selectedLocale:
-            selectMenuLocale ||
-            getValues("defaultLocale") ||
-            whoAmI.getLocale(),
+  const updateLocaleTranslations = (
+    updateEntries: (
+      entries: LocaleTranslations["entries"],
+    ) => LocaleTranslations["entries"],
+  ) => {
+    setLocaleTranslations((previous) =>
+      previous?.realm === realmName && previous.locale === selectMenuLocale
+        ? { ...previous, entries: updateEntries(previous.entries) }
+        : previous,
+    );
+    refreshTable();
+  };
+
+  useFetch(
+    () =>
+      adminClient.realms
+        .getRealmLocalizationTexts({
+          realm: realmName,
+          selectedLocale: selectMenuLocale,
+        })
+        .catch(() => undefined),
+    (result) => {
+      if (result && tableKey === tableRevision.current) {
+        setLocaleTranslations({
+          realm: realmName,
+          locale: selectMenuLocale,
+          entries: Object.entries(result),
         });
-
-        if (filter) {
-          const searchInTranslations = (idx: number) => {
-            return Object.entries(result).filter((i) =>
-              i[idx].includes(filter),
-            );
-          };
-
-          const filtered = uniqWith(
-            searchInTranslations(0).concat(searchInTranslations(1)),
-            isEqual,
-          );
-
-          result = Object.fromEntries(filtered);
-        }
-
-        return Object.entries(result).slice(first, first + max);
-      } catch (error) {
-        return [];
       }
-    };
+    },
+    [adminClient, realmName, selectMenuLocale, tableKey, tableData, first, max],
+  );
 
-    fetchLocalizationTexts().then((translations) => {
-      setTranslations(translations);
-
-      const updatedRows: IRow[] = translations.map(
-        (translation): IRow => ({
-          rowEditBtnAriaLabel: () =>
-            t("rowEditBtnAriaLabel", {
-              translation: translation[1],
-            }),
-          rowSaveBtnAriaLabel: () =>
-            t("rowSaveBtnAriaLabel", {
-              translation: translation[1],
-            }),
-          rowCancelBtnAriaLabel: () =>
-            t("rowCancelBtnAriaLabel", {
-              translation: translation[1],
-            }),
-          cells: [
-            {
-              title: translation[0],
-              props: {
-                value: translation[0],
-              },
-            },
-            {
-              title: translation[1],
-              props: {
-                value: translation[1],
-              },
-            },
-          ],
-        }),
-      );
-
-      setTableRows(updatedRows);
-    });
-  }, [tableKey, first, max, filter]);
+  const translations =
+    localeTranslations?.realm === realmName &&
+    localeTranslations.locale === selectMenuLocale
+      ? localeTranslations.entries
+      : [];
+  const filteredTranslations = filter
+    ? [
+        ...translations.filter(([key]) => key.includes(filter)),
+        ...translations.filter(
+          ([key, value]) => !key.includes(filter) && value.includes(filter),
+        ),
+      ]
+    : translations;
+  const tableRows = filteredTranslations.slice(first, first + max);
 
   const handleModalToggle = () => {
     setAddTranslationModalOpen(!addTranslationModalOpen);
@@ -182,14 +190,14 @@ export const RealmOverrides = ({
   const options = [
     <SelectGroup label={t("defaultLocale")} key="group1">
       <SelectOption key={DEFAULT_LOCALE} value={DEFAULT_LOCALE}>
-        {localeToDisplayName(DEFAULT_LOCALE, whoAmI.getDisplayName())}
+        {localeToDisplayName(DEFAULT_LOCALE, whoAmI.displayName)}
       </SelectOption>
     </SelectGroup>,
     <Divider key="divider" />,
     <SelectGroup label={t("supportedLocales")} key="group2">
       {watchSupportedLocales.map((locale) => (
         <SelectOption key={locale} value={locale}>
-          {localeToDisplayName(locale, whoAmI.getLocale())}
+          {localeToDisplayName(locale, whoAmI.locale)}
         </SelectOption>
       ))}
     </SelectGroup>,
@@ -200,8 +208,7 @@ export const RealmOverrides = ({
       await adminClient.realms.addLocalization(
         {
           realm: currentRealm!,
-          selectedLocale:
-            selectMenuLocale || getValues("defaultLocale") || DEFAULT_LOCALE,
+          selectedLocale: selectMenuLocale,
           key: pair.key,
         },
         pair.value,
@@ -213,10 +220,23 @@ export const RealmOverrides = ({
       refreshTable();
       translationForm.setValue("key", "");
       translationForm.setValue("value", "");
+      await i18n.reloadResources();
+
       addAlert(t("addTranslationSuccess"), AlertVariant.success);
     } catch (error) {
-      addError(t("addTranslationError"), error);
+      addError("addTranslationError", error);
     }
+  };
+
+  const clearDraft = (id: string, expectedDraft?: TranslationDraft) => {
+    setDrafts((previous) => {
+      if (!previous[id] || (expectedDraft && previous[id] !== expectedDraft)) {
+        return previous;
+      }
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
   };
 
   const [toggleDeleteDialog, DeleteConfirm] = useConfirmDialog({
@@ -226,36 +246,63 @@ export const RealmOverrides = ({
     }),
     continueButtonLabel: "delete",
     continueButtonVariant: ButtonVariant.danger,
+    confirmButtonDisabled: !canDeleteSelection,
     onCancel: () => {
       setSelectedRowKeys([]);
       setAreAllRowsSelected(false);
     },
     onConfirm: async () => {
+      const deletedKeys = new Set<string>();
+      setDeletingIds(
+        new Set(
+          selectedRowKeys.map((key) =>
+            translationId(realmName, selectMenuLocale, key),
+          ),
+        ),
+      );
+
       try {
         for (const key of selectedRowKeys) {
           await adminClient.realms.deleteRealmLocalizationTexts({
-            realm: currentRealm!,
+            realm: realmName,
             selectedLocale: selectMenuLocale,
-            key: key,
+            key,
           });
+          deletedKeys.add(key);
+
+          const messages = i18n.getResourceBundle(
+            selectMenuLocale,
+            encodeURIComponent(realmName),
+          ) as Record<string, string> | undefined;
+          if (messages) {
+            delete messages[key];
+          }
         }
-        setAreAllRowsSelected(false);
-        setSelectedRowKeys([]);
-        refreshTable();
         addAlert(t("deleteAllTranslationsSuccess"), AlertVariant.success);
       } catch (error) {
         addError("deleteAllTranslationsError", error);
+      } finally {
+        if (deletedKeys.size > 0) {
+          updateLocaleTranslations((entries) =>
+            entries.filter(([key]) => !deletedKeys.has(key)),
+          );
+          for (const key of deletedKeys) {
+            clearDraft(translationId(realmName, selectMenuLocale, key));
+          }
+          setSelectedRowKeys((previous) =>
+            previous === selectedRowKeys
+              ? previous.filter((key) => !deletedKeys.has(key))
+              : previous,
+          );
+          setAreAllRowsSelected(false);
+        }
+        setDeletingIds(new Set());
       }
     },
   });
 
-  const handleRowSelect = (
-    event: ChangeEvent<HTMLInputElement>,
-    rowIndex: number,
-  ) => {
-    const selectedKey = (tableRows[rowIndex].cells?.[0] as IRowCell).props
-      .value;
-    if (event.target.checked) {
+  const handleRowSelect = (selectedKey: string, isSelected: boolean) => {
+    if (isSelected) {
       setSelectedRowKeys((prevSelected) => [...prevSelected, selectedKey]);
     } else {
       setSelectedRowKeys((prevSelected) =>
@@ -264,8 +311,7 @@ export const RealmOverrides = ({
     }
 
     setAreAllRowsSelected(
-      tableRows.length ===
-        selectedRowKeys.length + (event.target.checked ? 1 : -1),
+      tableRows.length === selectedRowKeys.length + (isSelected ? 1 : -1),
     );
   };
 
@@ -273,48 +319,33 @@ export const RealmOverrides = ({
     if (areAllRowsSelected) {
       setSelectedRowKeys([]);
     } else {
-      setSelectedRowKeys(
-        tableRows.map((row) => (row.cells?.[0] as IRowCell).props.value),
-      );
+      setSelectedRowKeys(tableRows.map(([key]) => key));
     }
     setAreAllRowsSelected(!areAllRowsSelected);
   };
 
-  const isRowSelected = (key: any) => {
-    return selectedRowKeys.includes(key);
-  };
-
-  const onSubmit = async (inputValue: string, rowIndex: number) => {
-    const newRows = cloneDeep(tableRows);
-
-    const newRow = cloneDeep(newRows[rowIndex]);
-    (newRow.cells?.[1] as IRowCell).props.value = inputValue;
-    newRows[rowIndex] = newRow;
+  const saveTranslation = async (key: string, draft: TranslationDraft) => {
+    const id = translationId(realmName, selectMenuLocale, key);
+    const savingDraft = { ...draft, isSaving: true };
+    setDrafts((previous) => ({ ...previous, [id]: savingDraft }));
 
     try {
-      const key = (newRow.cells?.[0] as IRowCell).props.value;
-      const value = (newRow.cells?.[1] as IRowCell).props.value;
-
       await adminClient.realms.addLocalization(
-        {
-          realm: realm.realm!,
-          selectedLocale:
-            selectMenuLocale || getValues("defaultLocale") || DEFAULT_LOCALE,
-          key,
-        },
-        value,
+        { realm: realmName, selectedLocale: selectMenuLocale, key },
+        draft.value,
       );
 
+      updateLocaleTranslations((entries) =>
+        entries.map((entry) => (entry[0] === key ? [key, draft.value] : entry)),
+      );
+      clearDraft(id, savingDraft);
       addAlert(t("updateTranslationSuccess"), AlertVariant.success);
-      setTableRows(newRows);
     } catch (error) {
-      addAlert(t("updateTranslationError"), AlertVariant.danger);
+      setDrafts((previous) =>
+        previous[id] === savingDraft ? { ...previous, [id]: draft } : previous,
+      );
+      addError("updateTranslationError", error);
     }
-
-    setEditStates((prevEditStates) => ({
-      ...prevEditStates,
-      [rowIndex]: false,
-    }));
   };
 
   return (
@@ -323,15 +354,18 @@ export const RealmOverrides = ({
       {addTranslationModalOpen && (
         <AddTranslationModal
           handleModalToggle={handleModalToggle}
-          save={(pair: any) => {
-            addKeyValue(pair);
+          save={async (pair: any) => {
+            await addKeyValue(pair);
             handleModalToggle();
           }}
           form={translationForm}
         />
       )}
       <TextContent>
-        <Text className="pf-u-mt-lg pf-u-ml-md" component={TextVariants.p}>
+        <Text
+          className="pf-v5-u-mt-lg pf-v5-u-ml-md"
+          component={TextVariants.p}
+        >
           {t("realmOverridesDescription")}
         </Text>
       </TextContent>
@@ -350,6 +384,7 @@ export const RealmOverrides = ({
           setFilter(search);
           setFirst(0);
           setMax(10);
+          refreshTable();
         }}
         inputGroupPlaceholder={t("searchForTranslation")}
         toolbarItem={
@@ -366,19 +401,29 @@ export const RealmOverrides = ({
             </Button>
             <ToolbarItem>
               <Dropdown
-                toggle={
-                  <KebabToggle onToggle={() => setKebabOpen(!kebabOpen)} />
-                }
+                onOpenChange={(isOpen) => setKebabOpen(isOpen)}
+                toggle={(ref) => (
+                  <MenuToggle
+                    ref={ref}
+                    onClick={() => setKebabOpen(!kebabOpen)}
+                    variant="plain"
+                    isExpanded={kebabOpen}
+                    data-testid="toolbar-deleteBtn"
+                    aria-label="kebab"
+                  >
+                    <EllipsisVIcon />
+                  </MenuToggle>
+                )}
                 isOpen={kebabOpen}
                 isPlain
-                data-testid="toolbar-deleteBtn"
-                dropdownItems={[
+              >
+                <DropdownList>
                   <DropdownItem
                     key="action"
                     component="button"
                     data-testid="delete-selected-TranslationBtn"
                     isDisabled={
-                      translations.length === 0 || selectedRowKeys.length === 0
+                      translations.length === 0 || !canDeleteSelection
                     }
                     onClick={() => {
                       toggleDeleteDialog();
@@ -386,37 +431,43 @@ export const RealmOverrides = ({
                     }}
                   >
                     {t("delete")}
-                  </DropdownItem>,
-                ]}
-              />
+                  </DropdownItem>
+                </DropdownList>
+              </Dropdown>
             </ToolbarItem>
           </>
         }
         searchTypeComponent={
           <ToolbarItem>
-            <Select
+            <KeycloakSelect
               width={180}
               isOpen={filterDropdownOpen}
               className="kc-filter-by-locale-select"
               variant={SelectVariant.single}
               isDisabled={!internationalizationEnabled}
               onToggle={(isExpanded) => setFilterDropdownOpen(isExpanded)}
-              onSelect={(_, value) => {
-                setSelectMenuLocale(value.toString());
+              onSelect={(value) => {
+                const locale = value.toString();
+                if (locale !== selectMenuLocale) {
+                  setSelectMenuLocale(locale);
+                  setSelectedRowKeys([]);
+                  setAreAllRowsSelected(false);
+                  setFirst(0);
+                }
                 setSelectMenuValueSelected(true);
                 refreshTable();
                 setFilterDropdownOpen(false);
               }}
               selections={
                 selectMenuValueSelected
-                  ? localeToDisplayName(selectMenuLocale, whoAmI.getLocale())
+                  ? localeToDisplayName(selectMenuLocale, whoAmI.locale)
                   : realm.defaultLocale !== ""
-                    ? localeToDisplayName(DEFAULT_LOCALE, whoAmI.getLocale())
+                    ? localeToDisplayName(DEFAULT_LOCALE, whoAmI.locale)
                     : t("placeholderText")
               }
             >
               {options}
-            </Select>
+            </KeycloakSelect>
           </ToolbarItem>
         }
       >
@@ -444,142 +495,145 @@ export const RealmOverrides = ({
           >
             <Thead>
               <Tr>
-                <Th className="pf-u-px-lg">
+                <Th className="pf-v5-u-px-lg">
                   <input
                     type="checkbox"
                     aria-label={t("selectAll")}
                     checked={areAllRowsSelected}
+                    disabled={isDeleting}
                     onChange={toggleSelectAllRows}
                     data-testid="selectAll"
                   />
                 </Th>
-                <Th className="pf-u-py-lg">{t("key")}</Th>
-                <Th className="pf-u-py-lg">{t("value")}</Th>
+                <Th className="pf-v5-u-py-lg">{t("key")}</Th>
+                <Th className="pf-v5-u-py-lg">{t("value")}</Th>
                 <Th aria-hidden="true" />
               </Tr>
             </Thead>
             <Tbody>
-              {tableRows.map((row, rowIndex) => (
-                <Tr key={(row.cells?.[0] as IRowCell).props.value}>
-                  <Td
-                    className="pf-u-px-lg"
-                    select={{
-                      rowIndex,
-                      onSelect: (event) =>
-                        handleRowSelect(
-                          event as ChangeEvent<HTMLInputElement>,
-                          rowIndex,
-                        ),
-                      isSelected: isRowSelected(
-                        (row.cells?.[0] as IRowCell).props.value,
-                      ),
-                    }}
-                  />
-                  <Td className="pf-m-sm pf-u-px-sm" dataLabel={t("key")}>
-                    {(row.cells?.[0] as IRowCell).props.value}
-                  </Td>
-                  <Td
-                    className="pf-m-sm pf-u-px-sm"
-                    dataLabel={t("value")}
-                    key={rowIndex}
-                  >
-                    <Form
-                      isHorizontal
-                      className="kc-form-translationValue"
-                      onSubmit={handleSubmit(() => {
-                        onSubmit(formValue, rowIndex);
-                      })}
-                    >
-                      <FormGroup
-                        fieldId="kc-translationValue"
-                        className="pf-u-display-inline-block"
-                      >
-                        {editStates[rowIndex] ? (
-                          <>
-                            <KeycloakTextInput
-                              aria-label={t("editTranslationValue")}
-                              type="text"
-                              className="pf-u-w-initial"
-                              data-testid={`editTranslationValueInput-${rowIndex}`}
-                              value={formValue}
-                              onChange={(
-                                event: ChangeEvent<HTMLInputElement>,
-                              ) => {
-                                setFormValue(event.target.value);
-                              }}
-                              key={`edit-input-${rowIndex}`}
-                            />
-                            <Button
-                              variant="link"
-                              className="pf-m-plain"
-                              data-testid={`editTranslationAcceptBtn-${rowIndex}`}
-                              type="submit"
-                              aria-label={t("acceptBtn")}
-                              icon={<CheckIcon />}
-                            />
-                            <Button
-                              variant="link"
-                              className="pf-m-plain"
-                              data-testid={`editTranslationCancelBtn-${rowIndex}`}
-                              icon={<TimesIcon />}
-                              aria-label={t("cancelBtn")}
-                              onClick={() => {
-                                setEditStates((prevEditStates) => ({
-                                  ...prevEditStates,
-                                  [rowIndex]: false,
-                                }));
-                              }}
-                            />
-                          </>
-                        ) : (
-                          <>
-                            <span>
-                              {(row.cells?.[1] as IRowCell).props.value}
-                            </span>
-                            <Button
-                              onClick={() => {
-                                const currentValue = (
-                                  tableRows[rowIndex].cells?.[1] as IRowCell
-                                ).props.value;
-                                setFormValue(currentValue);
-                                setEditStates((prevState) => ({
-                                  ...prevState,
-                                  [rowIndex]: true,
-                                }));
-                              }}
-                              key={`edit-button-${rowIndex}`}
-                              aria-label={t("editBtn")}
-                              variant="link"
-                              className="pf-m-plain"
-                              data-testid={`editTranslationBtn-${rowIndex}`}
-                            >
-                              <PencilAltIcon />
-                            </Button>
-                          </>
-                        )}
-                      </FormGroup>
-                    </Form>
-                  </Td>
-                  <Td isActionCell>
-                    <ActionsColumn
-                      items={[
-                        {
-                          title: t("delete"),
-                          onClick: () => {
-                            setSelectedRowKeys([
-                              (row.cells?.[0] as IRowCell).props.value,
-                            ]);
-                            translations.length === 1 &&
-                              setAreAllRowsSelected(true);
-                            toggleDeleteDialog();
-                            setKebabOpen(false);
-                          },
-                        },
-                      ]}
+              {tableRows.map(([key, value], rowIndex) => {
+                const id = translationId(realmName, selectMenuLocale, key);
+                const draft = drafts[id];
+                const isDeletingRow = deletingIds.has(id);
+
+                return (
+                  <Tr key={id}>
+                    <Td
+                      className="pf-v5-u-px-lg"
+                      select={{
+                        rowIndex,
+                        onSelect: (_, isSelected) =>
+                          handleRowSelect(key, isSelected),
+                        isSelected: selectedRowKeys.includes(key),
+                        isDisabled: isDeleting,
+                      }}
                     />
-                  </Td>
-                </Tr>
-              ))}
+                    <Td className="pf-m-sm pf-v5-u-px-sm" dataLabel={t("key")}>
+                      {key}
+                    </Td>
+                    <Td
+                      className="pf-m-sm pf-v5-u-px-sm"
+                      dataLabel={t("value")}
+                    >
+                      <Form
+                        isHorizontal
+                        className="kc-form-translationValue"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          if (draft && !draft.isSaving && !isDeletingRow) {
+                            void saveTranslation(key, draft);
+                          }
+                        }}
+                      >
+                        <FormGroup
+                          fieldId="kc-translationValue"
+                          className="pf-v5-u-display-inline-block"
+                        >
+                          {draft ? (
+                            <>
+                              <TextInput
+                                aria-label={t("editTranslationValue")}
+                                type="text"
+                                className="pf-v5-u-w-initial"
+                                data-testid={`editTranslationValueInput-${rowIndex}`}
+                                value={draft.value}
+                                isDisabled={draft.isSaving || isDeletingRow}
+                                onChange={(_, value) => {
+                                  setDrafts((previous) => ({
+                                    ...previous,
+                                    [id]: { ...draft, value },
+                                  }));
+                                }}
+                              />
+                              <Button
+                                key="save"
+                                variant="link"
+                                className="pf-m-plain"
+                                data-testid={`editTranslationAcceptBtn-${rowIndex}`}
+                                type="submit"
+                                isDisabled={draft.isSaving || isDeletingRow}
+                                aria-label={t("acceptBtn")}
+                                icon={<CheckIcon />}
+                              />
+                              <Button
+                                variant="link"
+                                className="pf-m-plain"
+                                data-testid={`editTranslationCancelBtn-${rowIndex}`}
+                                type="button"
+                                isDisabled={draft.isSaving || isDeletingRow}
+                                icon={<TimesIcon />}
+                                aria-label={t("cancelBtn")}
+                                onClick={() => clearDraft(id, draft)}
+                              />
+                            </>
+                          ) : (
+                            <>
+                              <span>{value}</span>
+                              <Button
+                                key="edit"
+                                type="button"
+                                isDisabled={isDeletingRow}
+                                onClick={() => {
+                                  setDrafts((previous) => ({
+                                    ...previous,
+                                    [id]: { value, isSaving: false },
+                                  }));
+                                }}
+                                aria-label={t("editBtn")}
+                                variant="link"
+                                className="pf-m-plain"
+                                data-testid={`editTranslationBtn-${rowIndex}`}
+                              >
+                                <PencilAltIcon />
+                              </Button>
+                            </>
+                          )}
+                        </FormGroup>
+                      </Form>
+                    </Td>
+                    <Td isActionCell>
+                      <ActionsColumn
+                        isDisabled={isDeleting || draft?.isSaving}
+                        items={[
+                          {
+                            title: t("delete"),
+                            onClick: () => {
+                              setSelectedRowKeys([key]);
+
+                              if (translations.length === 1) {
+                                setAreAllRowsSelected(true);
+                              }
+
+                              toggleDeleteDialog();
+                              setKebabOpen(false);
+                            },
+                          },
+                        ]}
+                      />
+                    </Td>
+                  </Tr>
+                );
+              })}
             </Tbody>
           </Table>
         )}

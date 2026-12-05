@@ -16,10 +16,34 @@
 
 package org.keycloak.credential;
 
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import jakarta.annotation.Nonnull;
+
+import org.keycloak.authentication.authenticators.browser.WebAuthnAuthenticatorMetadata;
+import org.keycloak.authentication.authenticators.browser.WebAuthnMetadataService;
+import org.keycloak.authentication.requiredactions.WebAuthnRegisterFactory;
+import org.keycloak.common.util.Time;
+import org.keycloak.crypto.WebAuthnSignatureAlgorithms;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserModel;
+import org.keycloak.models.WebAuthnPolicy;
+import org.keycloak.models.credential.WebAuthnCredentialModel;
+import org.keycloak.models.credential.dto.WebAuthnCredentialData;
+import org.keycloak.models.credential.dto.WebAuthnCredentialPresentationData;
+import org.keycloak.util.JsonSerialization;
+
 import com.webauthn4j.WebAuthnAuthenticationManager;
-import com.webauthn4j.authenticator.Authenticator;
-import com.webauthn4j.authenticator.AuthenticatorImpl;
 import com.webauthn4j.converter.util.ObjectConverter;
+import com.webauthn4j.credential.CredentialRecord;
+import com.webauthn4j.credential.CredentialRecordImpl;
 import com.webauthn4j.data.AuthenticationData;
 import com.webauthn4j.data.AuthenticationParameters;
 import com.webauthn4j.data.AuthenticatorTransport;
@@ -31,25 +55,9 @@ import com.webauthn4j.data.client.Origin;
 import com.webauthn4j.server.ServerProperty;
 import com.webauthn4j.util.AssertUtil;
 import com.webauthn4j.util.exception.WebAuthnException;
-import com.webauthn4j.validator.OriginValidatorImpl;
-import com.webauthn4j.validator.exception.BadOriginException;
-import org.checkerframework.checker.nullness.qual.NonNull;
+import com.webauthn4j.verifier.OriginVerifierImpl;
+import com.webauthn4j.verifier.exception.BadOriginException;
 import org.jboss.logging.Logger;
-import org.keycloak.authentication.requiredactions.WebAuthnRegisterFactory;
-import org.keycloak.common.util.Base64;
-import org.keycloak.common.util.Time;
-import org.keycloak.models.KeycloakSession;
-import org.keycloak.models.RealmModel;
-import org.keycloak.models.UserModel;
-import org.keycloak.models.WebAuthnPolicy;
-import org.keycloak.models.credential.WebAuthnCredentialModel;
-import org.keycloak.models.credential.dto.WebAuthnCredentialData;
-
-import java.io.IOException;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Credential provider for WebAuthn 2-factor credential of the user
@@ -57,18 +65,17 @@ import java.util.stream.Collectors;
 public class WebAuthnCredentialProvider implements CredentialProvider<WebAuthnCredentialModel>, CredentialInputValidator {
 
     private static final Logger logger = Logger.getLogger(WebAuthnCredentialProvider.class);
+    private static final String WEBAUTHN_AUTHENTICATOR_PROVIDER = "webauthn-authenticator-provider";
+    private static final String WEBAUTHN_TRANSPORTS = "webauthn-transports";
 
-    private KeycloakSession session;
+    private final KeycloakSession session;
+    private final WebAuthnMetadataService metadataService;
+    private final CredentialPublicKeyConverter credentialPublicKeyConverter;
 
-    private CredentialPublicKeyConverter credentialPublicKeyConverter;
-    private AttestationStatementConverter attestationStatementConverter;
-
-    public WebAuthnCredentialProvider(KeycloakSession session, ObjectConverter objectConverter) {
+    public WebAuthnCredentialProvider(KeycloakSession session, WebAuthnMetadataService metadataService, ObjectConverter objectConverter) {
         this.session = session;
-        if (credentialPublicKeyConverter == null)
-            credentialPublicKeyConverter = new CredentialPublicKeyConverter(objectConverter);
-        if (attestationStatementConverter == null)
-            attestationStatementConverter = new AttestationStatementConverter(objectConverter);
+        this.metadataService = metadataService;
+        this.credentialPublicKeyConverter = new CredentialPublicKeyConverter(objectConverter);
     }
 
     @Override
@@ -91,6 +98,22 @@ public class WebAuthnCredentialProvider implements CredentialProvider<WebAuthnCr
         return WebAuthnCredentialModel.createFromCredentialModel(model);
     }
 
+    @Override
+    public WebAuthnCredentialModel getCredentialForPresentationFromModel(CredentialModel model) {
+        WebAuthnCredentialModel origCredential = getCredentialFromModel(model);
+        WebAuthnCredentialData data = origCredential.getWebAuthnCredentialData();
+
+        WebAuthnAuthenticatorMetadata metadata = metadataService.getAuthenticatorMetadata(data.getAaguid());
+        if (metadata == null) {
+            return origCredential;
+        }
+
+        WebAuthnCredentialPresentationData presentationData = new WebAuthnCredentialPresentationData(
+                data.getAaguid(), data.getCredentialId(), data.getCounter(), data.getAttestationStatement(), data.getCredentialPublicKey(),
+                data.getAttestationStatementFormat(), data.getTransports(), metadata.name(), metadata.iconLight(), metadata.iconDark());
+        return WebAuthnCredentialModel.create(origCredential.getId(), origCredential.getType(), origCredential.getCreatedDate(), origCredential.getUserLabel(),
+                presentationData, origCredential.getWebAuthnSecretData());
+    }
 
     /**
      * Convert WebAuthn credential input to the model, which can be saved in the persistent storage (DB)
@@ -104,7 +127,7 @@ public class WebAuthnCredentialProvider implements CredentialProvider<WebAuthnCr
         WebAuthnCredentialModelInput webAuthnModel = (WebAuthnCredentialModelInput) input;
 
         String aaguid = webAuthnModel.getAttestedCredentialData().getAaguid().toString();
-        String credentialId = Base64.encodeBytes(webAuthnModel.getAttestedCredentialData().getCredentialId());
+        String credentialId = Base64.getEncoder().encodeToString(webAuthnModel.getAttestedCredentialData().getCredentialId());
         String credentialPublicKey = credentialPublicKeyConverter.convertToDatabaseColumn(webAuthnModel.getAttestedCredentialData().getCOSEKey());
         long counter = webAuthnModel.getCount();
         String attestationStatementFormat = webAuthnModel.getAttestationStatementFormat();
@@ -135,17 +158,15 @@ public class WebAuthnCredentialProvider implements CredentialProvider<WebAuthnCr
     /**
      * Convert WebAuthnCredentialModel, which was usually retrieved from DB, to the CredentialInput, which contains data in the webauthn4j specific format
      */
-    private WebAuthnCredentialModelInput getCredentialInputFromCredentialModel(CredentialModel credential) {
-        WebAuthnCredentialModel webAuthnCredential = getCredentialFromModel(credential);
-
-        WebAuthnCredentialData credData = webAuthnCredential.getWebAuthnCredentialData();
+    private WebAuthnCredentialModelInput getCredentialInputFromCredentialModel(WebAuthnCredentialModel credential) {
+        WebAuthnCredentialData credData = credential.getWebAuthnCredentialData();
 
         WebAuthnCredentialModelInput auth = new WebAuthnCredentialModelInput(getType());
 
         byte[] credentialId = null;
         try {
-            credentialId = Base64.decode(credData.getCredentialId());
-        } catch (IOException ioe) {
+            credentialId = Base64.getMimeDecoder().decode(credData.getCredentialId());
+        } catch (IllegalArgumentException ex) {
             // NOP
         }
 
@@ -176,54 +197,77 @@ public class WebAuthnCredentialProvider implements CredentialProvider<WebAuthnCr
     @Override
     public boolean isConfiguredFor(RealmModel realm, UserModel user, String credentialType) {
         if (!supportsCredentialType(credentialType)) return false;
-        return user.credentialManager().getStoredCredentialsByTypeStream(credentialType).count() > 0;
+        return user.credentialManager().getStoredCredentialsByTypeStream(credentialType).findAny().isPresent();
     }
 
 
     @Override
     public boolean isValid(RealmModel realm, UserModel user, CredentialInput input) {
-        if (!WebAuthnCredentialModelInput.class.isInstance(input)) return false;
+        if (!(input instanceof WebAuthnCredentialModelInput context)) return false;
 
-        WebAuthnCredentialModelInput context = WebAuthnCredentialModelInput.class.cast(input);
-        List<WebAuthnCredentialModelInput> auths = getWebAuthnCredentialModelList(realm, user);
+        List<CredentialModel> credentials = user.credentialManager().getStoredCredentialsByTypeStream(getType())
+                .collect(Collectors.toList());
 
         WebAuthnAuthenticationManager webAuthnAuthenticationManager = getWebAuthnAuthenticationManager();
-        AuthenticationData authenticationData = null;
+        AuthenticationData authenticationData;
 
         try {
-            for (WebAuthnCredentialModelInput auth : auths) {
+            for (CredentialModel credModel : credentials) {
+                WebAuthnCredentialModel webAuthnCredModel = getCredentialFromModel(credModel);
+                WebAuthnCredentialModelInput auth = getCredentialInputFromCredentialModel(webAuthnCredModel);
 
                 byte[] credentialId = auth.getAttestedCredentialData().getCredentialId();
+
                 if (Arrays.equals(credentialId, context.getAuthenticationRequest().getCredentialId())) {
-                    Authenticator authenticator = new AuthenticatorImpl(
-                            auth.getAttestedCredentialData(),
+                    if (!WebAuthnSignatureAlgorithms.isEnabled(auth.getAttestedCredentialData().getCOSEKey().getAlgorithm())) {
+                        logger.debug("WebAuthn credential signature algorithm is disabled");
+                        return false;
+                    }
+                    // Legacy storage does not include UV initialization or backup flags.
+                    CredentialRecord credentialRecord = new CredentialRecordImpl(
                             auth.getAttestationStatement(),
-                            auth.getCount()
+                            null,
+                            null,
+                            null,
+                            auth.getCount(),
+                            auth.getAttestedCredentialData(),
+                            null,
+                            null,
+                            null,
+                            auth.getTransports()
                     );
 
                     // parse
                     authenticationData = webAuthnAuthenticationManager.parse(context.getAuthenticationRequest());
+
                     // validate
                     AuthenticationParameters authenticationParameters = new AuthenticationParameters(
                             context.getAuthenticationParameters().getServerProperty(),
-                            authenticator,
+                            credentialRecord,
+                            List.of(credentialId),
                             context.getAuthenticationParameters().isUserVerificationRequired()
                     );
-                    webAuthnAuthenticationManager.validate(authenticationData, authenticationParameters);
+                    webAuthnAuthenticationManager.verify(authenticationData, authenticationParameters);
 
 
                     logger.debugv("response.getAuthenticatorData().getFlags() = {0}", authenticationData.getAuthenticatorData().getFlags());
 
-                    CredentialModel credModel = user.credentialManager().getStoredCredentialById(auth.getCredentialDBId());
-                    WebAuthnCredentialModel webAuthnCredModel = getCredentialFromModel(credModel);
-
                     // update authenticator counter
                     // counters are an optional feature of the spec - if an authenticator does not support them, it
                     // will always send zero. MacOS/iOS does this for keys stored in the secure enclave (TouchID/FaceID)
-                    long count = auth.getCount();
-                    if (count > 0) {
-                        webAuthnCredModel.updateCounter(count + 1);
-                        user.credentialManager().updateStoredCredential(webAuthnCredModel);
+                    final long storedCounter = auth.getCount();
+                    final long clientCounter = authenticationData.getAuthenticatorData().getSignCount();
+                    if (storedCounter > 0 || clientCounter > 0) {
+                        if (clientCounter <= storedCounter) {
+                            logger.debugf("Invalid client counter, authenticator may have been cloned");
+                            return false;
+                        }
+
+                        webAuthnCredModel.updateCounter(clientCounter);
+                        if (!user.credentialManager().updateStoredCredential(credModel, webAuthnCredModel)) {
+                            logger.debugf("WebAuthn credential changed while validating user %s", user.getUsername());
+                            return false;
+                        }
                     }
 
                     logger.debugf("Successfully validated WebAuthn credential for user %s", user.getUsername());
@@ -246,14 +290,14 @@ public class WebAuthnCredentialProvider implements CredentialProvider<WebAuthnCr
                 .map(Origin::new)
                 .collect(Collectors.toSet());
         WebAuthnAuthenticationManager webAuthnAuthenticationManager = new WebAuthnAuthenticationManager();
-        webAuthnAuthenticationManager.getAuthenticationDataValidator().setOriginValidator(new OriginValidatorImpl(){
+        webAuthnAuthenticationManager.getAuthenticationDataVerifier().setOriginVerifier(new OriginVerifierImpl() {
             @Override
-            protected void validate(@NonNull CollectedClientData collectedClientData,
-                                    @NonNull ServerProperty serverProperty) {
+            protected void verify(@Nonnull CollectedClientData collectedClientData,
+                                    @Nonnull ServerProperty serverProperty) {
                 AssertUtil.notNull(collectedClientData, "collectedClientData must not be null");
                 AssertUtil.notNull(serverProperty, "serverProperty must not be null");
                 final Origin clientOrigin = collectedClientData.getOrigin();
-                if (serverProperty.getOrigins().contains(clientOrigin)) return;
+                if (serverProperty.getOriginPredicate().test(clientOrigin)) return;
                 // https://github.com/w3c/webauthn/issues/1297
                 if (origins.contains(clientOrigin)) return;
                 throw new BadOriginException("The collectedClientData '" + clientOrigin + "' origin doesn't match any of the preconfigured origins.");
@@ -271,12 +315,6 @@ public class WebAuthnCredentialProvider implements CredentialProvider<WebAuthnCr
         return WebAuthnCredentialModel.TYPE_TWOFACTOR;
     }
 
-
-    private List<WebAuthnCredentialModelInput> getWebAuthnCredentialModelList(RealmModel realm, UserModel user) {
-        return user.credentialManager().getStoredCredentialsByTypeStream(getType())
-                .map(this::getCredentialInputFromCredentialModel)
-                .collect(Collectors.toList());
-    }
 
     public void dumpCredentialModel(WebAuthnCredentialModel credential, WebAuthnCredentialModelInput auth) {
         if(logger.isDebugEnabled()) {
@@ -302,6 +340,40 @@ public class WebAuthnCredentialProvider implements CredentialProvider<WebAuthnCr
 
     protected KeycloakSession getKeycloakSession() {
         return session;
+    }
+    @Override
+    public CredentialMetadata getCredentialMetadata(WebAuthnCredentialModel credentialModel, CredentialTypeMetadata credentialTypeMetadata) {
+
+        CredentialMetadata credentialMetadata = new CredentialMetadata();
+        List<CredentialMetadata.LocalizedMessage> properties = new LinkedList<>();
+
+        try {
+            credentialModel = getCredentialForPresentationFromModel(credentialModel);
+            WebAuthnCredentialPresentationData credentialData = JsonSerialization.readValue(credentialModel.getCredentialData(), WebAuthnCredentialPresentationData.class);
+            Set<String> transports = credentialData.getTransports();
+            if (credentialData.getAuthenticatorProvider() != null) {
+                properties.add(new CredentialMetadata.LocalizedMessage(WEBAUTHN_AUTHENTICATOR_PROVIDER, new String[] { credentialData.getAuthenticatorProvider() }));
+            }
+            if (transports != null && !transports.isEmpty()) {
+                String joinedTransports = String.join(", ", transports);
+                properties.add(new CredentialMetadata.LocalizedMessage(WEBAUTHN_TRANSPORTS, new String[] { joinedTransports }));
+            }
+            if (!properties.isEmpty()) {
+                credentialMetadata.setInfoProperties(properties);
+            }
+            credentialMetadata.setIconLight(credentialData.getIconLight());
+            credentialMetadata.setIconDark(credentialData.getIconDark());
+        } catch (
+                IOException e) {
+            logger.warn("unable to deserialize model information, skipping messages", e);
+        }
+
+        credentialMetadata.setCredentialModel(credentialModel);
+        return credentialMetadata;
+    }
+
+    public WebAuthnMetadataService getMetadataService() {
+        return metadataService;
     }
 
 }

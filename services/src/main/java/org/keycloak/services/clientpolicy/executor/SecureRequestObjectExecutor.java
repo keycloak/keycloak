@@ -17,15 +17,12 @@
 
 package org.keycloak.services.clientpolicy.executor;
 
-import static org.keycloak.OAuthErrorException.INVALID_REQUEST_OBJECT;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import jakarta.ws.rs.core.MultivaluedMap;
 
-import org.jboss.logging.Logger;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.common.util.Time;
 import org.keycloak.models.KeycloakSession;
@@ -39,6 +36,9 @@ import org.keycloak.services.clientpolicy.context.AuthorizationRequestContext;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
+import org.jboss.logging.Logger;
+
+import static org.keycloak.OAuthErrorException.INVALID_REQUEST_OBJECT;
 
 /**
  * @author <a href="mailto:takashi.norimatsu.ws@hitachi.com">Takashi Norimatsu</a>
@@ -47,7 +47,8 @@ public class SecureRequestObjectExecutor implements ClientPolicyExecutorProvider
 
     private static final Logger logger = Logger.getLogger(SecureRequestObjectExecutor.class);
 
-    public static final Integer DEFAULT_AVAILABLE_PERIOD = Integer.valueOf(3600); // (sec) from FAPI 1.0 Advanced requirement
+    public static final Integer DEFAULT_AVAILABLE_PERIOD = 3600; // (sec) from FAPI 1.0 Advanced requirement
+    public static final Integer DEFAULT_ALLOWED_CLOCK_SKEW = 15; // (sec) from FAPI 2.0 requirement
 
     private final KeycloakSession session;
     private Configuration configuration;
@@ -63,6 +64,7 @@ public class SecureRequestObjectExecutor implements ClientPolicyExecutorProvider
             configuration.setVerifyNbf(Boolean.TRUE);
             configuration.setAvailablePeriod(DEFAULT_AVAILABLE_PERIOD);
             configuration.setEncryptionRequired(Boolean.FALSE);
+            configuration.setAllowedClockSkew(DEFAULT_ALLOWED_CLOCK_SKEW);
         } else {
             configuration = config;
             if (config.isVerifyNbf() == null) {
@@ -74,6 +76,9 @@ public class SecureRequestObjectExecutor implements ClientPolicyExecutorProvider
             if (config.isEncryptionRequired() == null) {
                 configuration.setEncryptionRequired(Boolean.FALSE);
             }
+            if (config.getAllowedClockSkew() == null) {
+                configuration.setAllowedClockSkew(DEFAULT_ALLOWED_CLOCK_SKEW);
+            }
         }
     }
 
@@ -83,12 +88,14 @@ public class SecureRequestObjectExecutor implements ClientPolicyExecutorProvider
     }
 
     public static class Configuration extends ClientPolicyExecutorConfigurationRepresentation {
-        @JsonProperty("available-period")
+        @JsonProperty(SecureRequestObjectExecutorFactory.AVAILABLE_PERIOD)
         protected Integer availablePeriod;
-        @JsonProperty("verify-nbf")
+        @JsonProperty(SecureRequestObjectExecutorFactory.VERIFY_NBF)
         protected Boolean verifyNbf;
         @JsonProperty(SecureRequestObjectExecutorFactory.ENCRYPTION_REQUIRED)
         private Boolean encryptionRequired;
+        @JsonProperty(SecureRequestObjectExecutorFactory.ALLOWED_CLOCK_SKEW)
+        protected Integer allowedClockSkew;
 
         public Integer getAvailablePeriod() {
             return availablePeriod;
@@ -112,6 +119,14 @@ public class SecureRequestObjectExecutor implements ClientPolicyExecutorProvider
 
         public Boolean isEncryptionRequired() {
             return encryptionRequired;
+        }
+    
+        public Integer getAllowedClockSkew() {
+            return allowedClockSkew;
+        }
+
+        public void setAllowedClockSkew(Integer allowedClockSkew) {
+            this.allowedClockSkew = allowedClockSkew;
         }
     }
 
@@ -175,7 +190,7 @@ public class SecureRequestObjectExecutor implements ClientPolicyExecutorProvider
         }
 
         // check whether request object not expired
-        long exp = requestObject.get("exp").asLong();
+        long exp = getTimestampClaim(requestObject, "exp", context);
         if (Time.currentTime() > exp) { // TODO: Time.currentTime() is int while exp is long...
             logger.trace("request object expired.");
             throw new ClientPolicyException(INVALID_REQUEST_OBJECT, "Request Expired");
@@ -183,6 +198,7 @@ public class SecureRequestObjectExecutor implements ClientPolicyExecutorProvider
 
         // "nbf" check is not needed for FAPI-RW ID2 security profile
         // while needed for FAPI 1.0 Advanced security profile
+        // "nbf" check with clock skew is needed for FAPI 2.0
         if (Optional.ofNullable(configuration.isVerifyNbf()).orElse(Boolean.FALSE).booleanValue()) {
             // check whether "nbf" claim exists
             if (requestObject.get("nbf") == null) {
@@ -191,17 +207,40 @@ public class SecureRequestObjectExecutor implements ClientPolicyExecutorProvider
             }
 
             // check whether request object not yet being processed
-            long nbf = requestObject.get("nbf").asLong();
-            if (Time.currentTime() < nbf) { // TODO: Time.currentTime() is int while nbf is long...
+            // "currentTime + skew" is computed instead of "nbf - skew" so that a crafted nbf cannot overflow
+            long nbf = getTimestampClaim(requestObject, "nbf", context);
+            if ((long) Time.currentTime() + configuration.getAllowedClockSkew().intValue() < nbf) { // TODO: Time.currentTime() is int while nbf is long...
                 logger.trace("request object not yet being processed.");
                 throwClientPolicyException(INVALID_REQUEST_OBJECT, "Request not yet being processed", context);
             }
 
+            // check whether request object expires before nbf
+            if (exp < nbf) {
+                logger.trace("request object request expires before the lower bound nbf.");
+                throwClientPolicyException(INVALID_REQUEST_OBJECT, "Invalid parameter in the 'request' object: exp is before nbf", context);
+            }
+
             // check whether request object's available period is short
             int availablePeriod = Optional.ofNullable(configuration.getAvailablePeriod()).orElse(DEFAULT_AVAILABLE_PERIOD).intValue();
-            if (exp - nbf > availablePeriod) {
+            long lifetime;
+            try {
+                lifetime = Math.subtractExact(exp, nbf);
+            } catch (ArithmeticException e) {
+                //does not even fit into a long, so defo longer than the available period
+                lifetime = Long.MAX_VALUE;
+            }
+            if (lifetime > availablePeriod) {
                 logger.trace("request object's available period is long.");
                 throwClientPolicyException(INVALID_REQUEST_OBJECT, "Request's available period is long", context);
+            }
+        }
+
+        // check "iat" with clock skew
+        if (requestObject.get("iat") != null) {
+            long iat = getTimestampClaim(requestObject, "iat", context);
+            if ((long) Time.currentTime() + configuration.getAllowedClockSkew().intValue() < iat) {// TODO: Time.currentTime() is int while nbf is long...
+                logger.trace("request object issued in the future.");
+                throwClientPolicyException(INVALID_REQUEST_OBJECT, "Request issued in the future", context);
             }
         }
 
@@ -254,6 +293,15 @@ public class SecureRequestObjectExecutor implements ClientPolicyExecutorProvider
         if (param.equals(OIDCLoginProtocol.REQUEST_PARAM) || param.equals(OIDCLoginProtocol.REQUEST_URI_PARAM)) return true;
         if (requestObject.hasNonNull(param)) return requestObject.get(param).asText().equals(value);
         return false;
+    }
+
+    private long getTimestampClaim(JsonNode requestObject, String claim, AuthorizationRequestContext context) throws ClientPolicyException {
+        JsonNode value = requestObject.get(claim);
+        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
+            logger.tracef("request object claim '%s' is not a valid timestamp.", claim);
+            throwClientPolicyException(INVALID_REQUEST_OBJECT, "Invalid parameter in the 'request' object: " + claim, context);
+        }
+        return value.asLong();
     }
 
     private void throwClientPolicyException(String error, String message,

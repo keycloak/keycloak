@@ -34,9 +34,16 @@ import org.keycloak.provider.EnvironmentDependentProviderFactory;
  */
 public class CibaGrantTypeFactory implements OAuth2GrantTypeFactory, EnvironmentDependentProviderFactory {
 
+    public static final String GRANT_SHORTCUT = "ci";
+
     @Override
     public String getId() {
         return OAuth2Constants.CIBA_GRANT_TYPE;
+    }
+
+    @Override
+    public String getShortcut() {
+        return GRANT_SHORTCUT;
     }
 
     @Override
@@ -45,7 +52,7 @@ public class CibaGrantTypeFactory implements OAuth2GrantTypeFactory, Environment
     }
 
     @Override
-    public boolean isSupported() {
+    public boolean isSupported(Config.Scope config) {
         return Profile.isFeatureEnabled(Profile.Feature.CIBA);
     }
 

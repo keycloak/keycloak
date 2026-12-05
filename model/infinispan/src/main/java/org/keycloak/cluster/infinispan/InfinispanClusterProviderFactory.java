@@ -17,161 +17,192 @@
 
 package org.keycloak.cluster.infinispan;
 
-import org.infinispan.Cache;
-import org.infinispan.client.hotrod.exceptions.HotRodClientException;
-import org.infinispan.lifecycle.ComponentStatus;
-import org.infinispan.manager.EmbeddedCacheManager;
-import org.infinispan.notifications.Listener;
-import org.infinispan.notifications.cachemanagerlistener.annotation.ViewChanged;
-import org.infinispan.notifications.cachemanagerlistener.event.ViewChangedEvent;
-import org.infinispan.persistence.remote.RemoteStore;
-import org.infinispan.remoting.transport.Address;
-import org.infinispan.remoting.transport.Transport;
-import org.jboss.logging.Logger;
-import org.keycloak.Config;
-import org.keycloak.cluster.ClusterProvider;
-import org.keycloak.cluster.ClusterProviderFactory;
-import org.keycloak.common.util.Retry;
-import org.keycloak.common.util.Time;
-import org.keycloak.connections.infinispan.DefaultInfinispanConnectionProviderFactory;
-import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
-import org.keycloak.connections.infinispan.TopologyInfo;
-import org.keycloak.models.KeycloakSession;
-import org.keycloak.models.KeycloakSessionFactory;
-import org.keycloak.connections.infinispan.InfinispanUtil;
-
-import java.io.Serializable;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import org.keycloak.Config;
+import org.keycloak.cluster.ClusterProvider;
+import org.keycloak.cluster.ClusterProviderFactory;
+import org.keycloak.common.Profile;
+import org.keycloak.common.util.Time;
+import org.keycloak.connections.infinispan.DefaultInfinispanConnectionProviderFactory;
+import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
+import org.keycloak.infinispan.util.InfinispanUtils;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.KeycloakSessionFactory;
+import org.keycloak.provider.EnvironmentDependentProviderFactory;
+import org.keycloak.provider.Provider;
+import org.keycloak.provider.ProviderConfigProperty;
+import org.keycloak.provider.ProviderConfigurationBuilder;
+import org.keycloak.timer.TimerProvider;
+
+import org.infinispan.Cache;
+import org.infinispan.configuration.cache.CacheMode;
+import org.infinispan.context.Flag;
+import org.infinispan.lifecycle.ComponentStatus;
+import org.infinispan.notifications.Listener;
+import org.infinispan.notifications.cachemanagerlistener.annotation.Merged;
+import org.infinispan.notifications.cachemanagerlistener.annotation.ViewChanged;
+import org.infinispan.notifications.cachemanagerlistener.event.MergeEvent;
+import org.infinispan.notifications.cachemanagerlistener.event.ViewChangedEvent;
+import org.infinispan.remoting.transport.Address;
+import org.jboss.logging.Logger;
+
+import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.LOCAL_CACHE_NAMES;
+import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.WORK_CACHE_NAME;
 
 /**
  * This impl is aware of Cross-Data-Center scenario too
  *
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
  */
-public class InfinispanClusterProviderFactory implements ClusterProviderFactory {
+public class InfinispanClusterProviderFactory implements ClusterProviderFactory, EnvironmentDependentProviderFactory {
 
-    public static final String PROVIDER_ID = "infinispan";
+    public static final String CLEAR_ALL_LOCAL_CACHES_EVENT = "CLEAR_ALL_LOCAL_CACHES_EVENT";
 
     protected static final Logger logger = Logger.getLogger(InfinispanClusterProviderFactory.class);
 
-    // Infinispan cache
-    private volatile Cache<String, Serializable> workCache;
+    private static final long DEFAULT_CLOCK_SKEW_THRESHOLD_MILLIS = 100;
+    private static final long DEFAULT_CLOCK_SKEW_SAMPLE_INTERVAL_SECONDS = 60;
+    // TTL is 3x the interval to ensure samples don't expire before other nodes can read them,
+    // accounting for network delays, GC pauses, and cluster coordination time
+    private static final int SAMPLE_TTL_MULTIPLIER = 3;
 
-    // Ensure that atomic operations (like putIfAbsent) must work correctly in any of: non-clustered, clustered or cross-Data-Center (cross-DC) setups
-    private CrossDCAwareCacheFactory crossDCAwareCacheFactory;
+    private volatile Cache<String, Object> workCache;
+    private volatile ClusterProvider clusterProvider;
 
-    private int clusterStartupTime;
-
-    // Just to extract notifications related stuff to separate class
-    private InfinispanNotificationsManager notificationsManager;
-
-    private ExecutorService localExecutor = Executors.newCachedThreadPool(r -> {
+    protected final ExecutorService localExecutor = Executors.newCachedThreadPool(r -> {
         Thread thread = Executors.defaultThreadFactory().newThread(r);
         thread.setName(this.getClass().getName() + "-" + thread.getName());
         return thread;
     });
 
     private ViewChangeListener workCacheListener;
+    private Object workCacheEntryListener;
+    protected long clockSkewThresholdMillis;
+    protected long clockSkewSampleIntervalSeconds;
+    protected boolean clockSkewDetectionEnabled;
 
     @Override
     public ClusterProvider create(KeycloakSession session) {
-        lazyInit(session);
-        String myAddress = InfinispanUtil.getTopologyInfo(session).getMyNodeName();
-        return new InfinispanClusterProvider(clusterStartupTime, myAddress, crossDCAwareCacheFactory, notificationsManager, localExecutor);
+        return lazyInit(session);
     }
 
-    private void lazyInit(KeycloakSession session) {
-        if (workCache == null) {
-            synchronized (this) {
-                if (workCache == null) {
-                    InfinispanConnectionProvider ispnConnections = session.getProvider(InfinispanConnectionProvider.class);
-                    workCache = ispnConnections.getCache(InfinispanConnectionProvider.WORK_CACHE_NAME);
+    private ClusterProvider lazyInit(KeycloakSession session) {
+        if (clusterProvider != null)
+            return clusterProvider;
 
-                    workCacheListener = new ViewChangeListener();
-                    workCache.getCacheManager().addListener(workCacheListener);
+        synchronized (this) {
+            if (clusterProvider != null)
+                return clusterProvider;
+            InfinispanConnectionProvider ispnConnections = session.getProvider(InfinispanConnectionProvider.class);
+            this.workCache = ispnConnections.getCache(WORK_CACHE_NAME);
 
-                    // See if we have RemoteStore (external JDG) configured for cross-Data-Center scenario
-                    Set<RemoteStore> remoteStores = InfinispanUtil.getRemoteStores(workCache);
-                    crossDCAwareCacheFactory = CrossDCAwareCacheFactory.getFactory(workCache, remoteStores);
+            workCacheListener = new ViewChangeListener();
+            workCache.getCacheManager().addListener(workCacheListener);
 
-                    clusterStartupTime = initClusterStartupTime(session);
+            var clusterStartupTime = initClusterStartupTime(session);
+            var cp = new InfinispanClusterProvider(clusterStartupTime, ispnConnections.getNodeInfo(), workCache, localExecutor, clockSkewThresholdMillis);
 
-                    TopologyInfo topologyInfo = InfinispanUtil.getTopologyInfo(session);
-                    String myAddress = topologyInfo.getMyNodeName();
-                    String mySite = topologyInfo.getMySiteName();
+            // We need CacheEntryListener for communication within current DC
+            workCacheEntryListener = cp.new CacheEntryListener();
+            workCache.addListener(workCacheEntryListener);
+            logger.debugf("Added listener for infinispan cache: %s", workCache.getName());
 
-                    notificationsManager = InfinispanNotificationsManager.create(session, workCache, myAddress, mySite, remoteStores);
-                }
+            cp.registerListener(CLEAR_ALL_LOCAL_CACHES_EVENT, event -> localExecutor.execute(() ->
+                    Arrays.stream(LOCAL_CACHE_NAMES)
+                            .filter(workCache.getCacheManager()::cacheExists)
+                            .map(name -> workCache.getCacheManager().getCache(name))
+                            .filter(cache -> cache.getCacheConfiguration().clustering().cacheMode() == CacheMode.LOCAL)
+                            .forEach(Cache::clear)
+            ));
+
+            if (clockSkewDetectionEnabled) {
+                scheduleClockSkewDetection(session, ispnConnections);
             }
+
+            this.clusterProvider = cp;
+            return clusterProvider;
         }
     }
 
-
     protected int initClusterStartupTime(KeycloakSession session) {
-        Integer existingClusterStartTime = (Integer) crossDCAwareCacheFactory.getCache().get(InfinispanClusterProvider.CLUSTER_STARTUP_TIME_KEY);
+        Integer existingClusterStartTime = (Integer) workCache.get(InfinispanClusterProvider.CLUSTER_STARTUP_TIME_KEY);
         if (existingClusterStartTime != null) {
-            logger.debugf("Loaded cluster startup time: %s", Time.toDate(existingClusterStartTime).toString());
+            if (logger.isDebugEnabled()) {
+                logger.debugf("Loaded cluster startup time: %s", Time.toDate(existingClusterStartTime).toString());
+            }
             return existingClusterStartTime;
         } else {
             // clusterStartTime not yet initialized. Let's try to put our startupTime
             int serverStartTime = (int) (session.getKeycloakSessionFactory().getServerStartupTimestamp() / 1000);
 
-            existingClusterStartTime = putIfAbsentWithRetries(crossDCAwareCacheFactory, InfinispanClusterProvider.CLUSTER_STARTUP_TIME_KEY, serverStartTime, -1);
+            existingClusterStartTime = (Integer) workCache.putIfAbsent(InfinispanClusterProvider.CLUSTER_STARTUP_TIME_KEY, serverStartTime);
             if (existingClusterStartTime == null) {
-                logger.debugf("Initialized cluster startup time to %s", Time.toDate(serverStartTime).toString());
+                if (logger.isDebugEnabled()) {
+                    logger.debugf("Initialized cluster startup time to %s", Time.toDate(serverStartTime).toString());
+                }
                 return serverStartTime;
             } else {
-                logger.debugf("Loaded cluster startup time: %s", Time.toDate(existingClusterStartTime).toString());
+                if (logger.isDebugEnabled()) {
+                    logger.debugf("Loaded cluster startup time: %s", Time.toDate(existingClusterStartTime).toString());
+                }
                 return existingClusterStartTime;
             }
         }
     }
 
-
-    // Will retry few times for the case when backup site not available in cross-dc environment.
-    // The site might be taken offline automatically if "take-offline" properly configured
-    static <V extends Serializable> V putIfAbsentWithRetries(CrossDCAwareCacheFactory crossDCAwareCacheFactory, String key, V value, int taskTimeoutInSeconds) {
-        AtomicReference<V> resultRef = new AtomicReference<>();
-
-        Retry.executeWithBackoff((int iteration) -> {
-
-            try {
-                V result;
-                if (taskTimeoutInSeconds > 0) {
-                    long lifespanMs = InfinispanUtil.toHotrodTimeMs(crossDCAwareCacheFactory.getCache(), Time.toMillis(taskTimeoutInSeconds));
-                    result = (V) crossDCAwareCacheFactory.getCache().putIfAbsent(key, value, lifespanMs, TimeUnit.MILLISECONDS);
-                } else {
-                    result = (V) crossDCAwareCacheFactory.getCache().putIfAbsent(key, value);
-                }
-                resultRef.set(result);
-
-            } catch (HotRodClientException re) {
-                logger.warnf(re, "Failed to write key '%s' and value '%s' in iteration '%d' . Retrying", key, value, iteration);
-
-                // Rethrow the exception. Retry will take care of handle the exception and eventually retry the operation.
-                throw re;
-            }
-
-        }, 10, 10);
-
-        return resultRef.get();
-    }
-
-
-
     @Override
     public void init(Config.Scope config) {
+        clockSkewDetectionEnabled = config.getBoolean("clockSkewDetectionEnabled", true);
+
+        // Threshold is fixed at 100ms per issue #54284 (non-configurable)
+        clockSkewThresholdMillis = DEFAULT_CLOCK_SKEW_THRESHOLD_MILLIS;
+
+        clockSkewSampleIntervalSeconds = config.getLong("clockSkewSampleIntervalSeconds", DEFAULT_CLOCK_SKEW_SAMPLE_INTERVAL_SECONDS);
+
+        if (clockSkewSampleIntervalSeconds <= 0) {
+            throw new IllegalArgumentException("clockSkewSampleIntervalSeconds must be positive, got: " + clockSkewSampleIntervalSeconds);
+        }
+
+        if (clockSkewDetectionEnabled) {
+            logger.debugf("Clock skew detection enabled: threshold=%d ms, sample interval=%d seconds",
+                    clockSkewThresholdMillis, clockSkewSampleIntervalSeconds);
+        } else {
+            logger.warnf("Clock skew detection has been DISABLED. This removes an important operational safety check.");
+        }
     }
 
     @Override
     public void postInit(KeycloakSessionFactory factory) {
+    }
+
+    @Override
+    public Set<Class<? extends Provider>> dependsOn() {
+        return Set.of(InfinispanConnectionProvider.class, TimerProvider.class);
+    }
+
+    protected void scheduleClockSkewDetection(KeycloakSession session, InfinispanConnectionProvider ispnConnections) {
+        String nodeName = ispnConnections.getNodeInfo().nodeName();
+
+        long sampleTtlSeconds = clockSkewSampleIntervalSeconds * SAMPLE_TTL_MULTIPLIER;
+
+        ClockSkewDetectionTask task = new ClockSkewDetectionTask(nodeName, sampleTtlSeconds);
+
+        logger.debugf("Scheduling clock skew detection task for node '%s': interval=%d seconds, TTL=%d seconds",
+                nodeName, clockSkewSampleIntervalSeconds, sampleTtlSeconds);
+
+        org.keycloak.timer.TimerProvider timer = session.getProvider(org.keycloak.timer.TimerProvider.class);
+        if (timer != null) {
+            timer.scheduleTask(task, clockSkewSampleIntervalSeconds * 1000);
+        } else {
+            logger.warnf("Clock skew detection is enabled but TimerProvider is not available. Detection will not run.");
+        }
     }
 
 
@@ -179,34 +210,96 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory 
     public void close() {
         synchronized (this) {
             if (workCache != null && workCacheListener != null) {
-                workCache.removeListener(workCacheListener);
+                workCache.getCacheManager().removeListener(workCacheListener);
                 workCacheListener = null;
+                if (workCacheEntryListener != null) {
+                    workCache.removeListener(workCacheEntryListener);
+                    workCacheEntryListener = null;
+                }
                 localExecutor.shutdown();
             }
         }
     }
 
     @Override
+    public List<ProviderConfigProperty> getConfigMetadata() {
+        return ProviderConfigurationBuilder.create()
+                .property()
+                    .name("clockSkewDetectionEnabled")
+                    .type("boolean")
+                    .helpText("Enable clock skew detection between cluster nodes. When enabled, nodes periodically publish timestamps and warn if other nodes' clocks are significantly ahead. The threshold is fixed at 100ms.")
+                    .defaultValue("true")
+                    .add()
+                .property()
+                    .name("clockSkewSampleIntervalSeconds")
+                    .type("long")
+                    .helpText("Interval in seconds between clock skew samples. Each node publishes its timestamp at this interval for other nodes to compare.")
+                    .defaultValue(String.valueOf(DEFAULT_CLOCK_SKEW_SAMPLE_INTERVAL_SECONDS))
+                    .add()
+                .build();
+    }
+
+    @Override
     public String getId() {
-        return PROVIDER_ID;
+        return InfinispanUtils.EMBEDDED_PROVIDER_ID;
+    }
+
+    @Override
+    public boolean isSupported(Config.Scope config) {
+        return InfinispanUtils.isEmbeddedInfinispan() &&
+                !Profile.isFeatureEnabled(Profile.Feature.STATELESS);
     }
 
     @Listener
     public class ViewChangeListener {
 
+        @Merged
+        public void mergeEvent(MergeEvent event) {
+            // During split-brain only Keycloak instances contained within the same partition will receive updates via
+            // the work cache. On split-brain healing, it's necessary for us to clear all local caches so that potentially
+            // stale values are invalidated and subsequent requests are forced to read from the DB.
+            localExecutor.execute(() ->
+                    DefaultInfinispanConnectionProviderFactory.runWithReadLockOnCacheManager(() -> {
+                        if (workCache.getStatus() != ComponentStatus.RUNNING) {
+                            logger.warn("work cache is not running, ignoring merge event for local caches");
+                            return;
+                        }
+                        Arrays.stream(InfinispanConnectionProvider.LOCAL_CACHE_NAMES)
+                                .filter(workCache.getCacheManager()::cacheExists)
+                                .map(name -> workCache.getCacheManager().getCache(name))
+                                .filter(cache -> cache.getCacheConfiguration().clustering().cacheMode() == CacheMode.LOCAL)
+                                .forEach(Cache::clear);
+                    })
+            );
+
+            if (Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
+                // If persistent user sessions are enabled, the reasoning from above is true for the user and client sessions as well.
+                // As the session caches are distributed caches and as this runs on every node, run it locally on each node.
+                localExecutor.execute(() ->
+                        DefaultInfinispanConnectionProviderFactory.runWithReadLockOnCacheManager(() -> {
+                            if (workCache.getStatus() != ComponentStatus.RUNNING) {
+                                logger.warn("work cache is not running, ignoring merge event for session caches");
+                                return;
+                            }
+                            Arrays.stream(InfinispanConnectionProvider.USER_AND_CLIENT_SESSION_CACHES)
+                                    .filter(workCache.getCacheManager()::cacheExists)
+                                    .map(name -> workCache.getCacheManager().getCache(name).getAdvancedCache().withFlags(Flag.CACHE_MODE_LOCAL))
+                                    .forEach(Cache::clear);
+                        })
+                );
+            }
+        }
+
         @ViewChanged
         public void viewChanged(ViewChangedEvent event) {
-            final Set<String> removedNodesAddresses = convertAddresses(event.getOldMembers());
-            final Set<String> newAddresses = convertAddresses(event.getNewMembers());
+            Set<String> removedNodesAddresses = convertAddresses(event.getOldMembers());
+            Set<String> newAddresses = convertAddresses(event.getNewMembers());
 
             // Use separate thread to avoid potential deadlock
             localExecutor.execute(() -> {
                 try {
-                    EmbeddedCacheManager cacheManager = workCache.getCacheManager();
-                    Transport transport = cacheManager.getTransport();
-
                     // Coordinator makes sure that entries for outdated nodes are cleaned up
-                    if (transport != null && transport.isCoordinator()) {
+                    if (workCache.getCacheManager().isCoordinator()) {
 
                         removedNodesAddresses.removeAll(newAddresses);
 
@@ -230,17 +323,7 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory 
         }
 
         private Set<String> convertAddresses(Collection<Address> addresses) {
-            return addresses.stream().map(new Function<Address, String>() {
-
-                @Override
-                public String apply(Address address) {
-                    return address.toString();
-                }
-
-            }).collect(Collectors.toSet());
+            return addresses.stream().map(Object::toString).collect(Collectors.toSet());
         }
-
     }
-
-
 }

@@ -1,21 +1,13 @@
 import type ClientScopeRepresentation from "@keycloak/keycloak-admin-client/lib/defs/clientScopeRepresentation";
+import { HelpItem, useFetch } from "@keycloak/keycloak-ui-shared";
 import { Button, Checkbox, FormGroup } from "@patternfly/react-core";
 import { MinusCircleIcon } from "@patternfly/react-icons";
-import {
-  TableComposable,
-  Tbody,
-  Td,
-  Th,
-  Thead,
-  Tr,
-} from "@patternfly/react-table";
+import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useState } from "react";
 import { Controller, useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { HelpItem } from "ui-shared";
-
-import { adminClient } from "../../../admin-client";
-import { useFetch } from "../../../utils/useFetch";
+import { useAdminClient } from "../../../admin-client";
+import { MissingPolicyReference } from "../../../components/MissingPolicyReference";
 import useLocaleSort, { mapByKey } from "../../../utils/useLocaleSort";
 import { AddScopeDialog } from "../../scopes/AddScopeDialog";
 
@@ -25,13 +17,10 @@ export type RequiredIdValue = {
 };
 
 export const ClientScope = () => {
+  const { adminClient } = useAdminClient();
+
   const { t } = useTranslation();
-  const {
-    control,
-    getValues,
-    setValue,
-    formState: { errors },
-  } = useFormContext<{
+  const { control, getValues, setValue } = useFormContext<{
     clientScopes: RequiredIdValue[];
   }>();
 
@@ -46,9 +35,10 @@ export const ClientScope = () => {
   useFetch(
     () => adminClient.clientScopes.find(),
     (scopes) => {
+      const clientScopes = getValues("clientScopes");
       setSelectedScopes(
-        getValues("clientScopes").map(
-          (s) => scopes.find((c) => c.id === s.id)!,
+        clientScopes.map(
+          (s) => scopes.find((c) => c.id === s.id) ?? { id: s.id },
         ),
       );
       setScopes(localeSort(scopes, mapByKey("name")));
@@ -66,18 +56,11 @@ export const ClientScope = () => {
         />
       }
       fieldId="clientScopes"
-      helperTextInvalid={t("requiredClientScope")}
-      validated={errors.clientScopes ? "error" : "default"}
-      isRequired
     >
       <Controller
         name="clientScopes"
         control={control}
         defaultValue={[]}
-        rules={{
-          validate: (value: RequiredIdValue[]) =>
-            value.filter((c) => c.id).length > 0,
-        }}
         render={({ field }) => (
           <>
             {open && (
@@ -118,7 +101,7 @@ export const ClientScope = () => {
         )}
       />
       {selectedScopes.length > 0 && (
-        <TableComposable variant="compact">
+        <Table variant="compact">
           <Thead>
             <Tr>
               <Th>{t("clientScopeTitle")}</Th>
@@ -129,7 +112,14 @@ export const ClientScope = () => {
           <Tbody>
             {selectedScopes.map((scope, index) => (
               <Tr key={scope.id}>
-                <Td>{scope.name}</Td>
+                <Td>
+                  {scope.name ?? (
+                    <MissingPolicyReference
+                      id={scope.id}
+                      label={t("missingClientScope")}
+                    />
+                  )}
+                </Td>
                 <Td>
                   <Controller
                     name={`clientScopes.${index}.required`}
@@ -166,7 +156,7 @@ export const ClientScope = () => {
               </Tr>
             ))}
           </Tbody>
-        </TableComposable>
+        </Table>
       )}
     </FormGroup>
   );

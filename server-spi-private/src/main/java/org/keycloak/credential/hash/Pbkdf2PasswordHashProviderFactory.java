@@ -17,8 +17,9 @@
 
 package org.keycloak.credential.hash;
 
-import org.jboss.logging.Logger;
 import org.keycloak.models.KeycloakSession;
+
+import org.jboss.logging.Logger;
 
 /**
  * Provider factory for SHA1 variant of the PBKDF2 password hash algorithm.
@@ -54,5 +55,10 @@ public class Pbkdf2PasswordHashProviderFactory extends AbstractPbkdf2PasswordHas
     @Override
     public String getId() {
         return ID;
+    }
+
+    @Override
+    public int order() {
+        return -100;
     }
 }

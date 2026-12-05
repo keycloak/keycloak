@@ -17,16 +17,14 @@
 
 package org.keycloak.models.sessions.infinispan.events;
 
-import org.jboss.logging.Logger;
 import org.keycloak.cluster.ClusterEvent;
 import org.keycloak.cluster.ClusterListener;
-import org.keycloak.cluster.ClusterProvider;
-import org.keycloak.connections.infinispan.TopologyInfo;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
-import org.keycloak.connections.infinispan.InfinispanUtil;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.provider.Provider;
+
+import org.jboss.logging.Logger;
 
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
@@ -39,46 +37,32 @@ public abstract class AbstractUserSessionClusterListener<SE extends SessionClust
 
     private final Class<T> providerClazz;
 
-    public AbstractUserSessionClusterListener(KeycloakSessionFactory sessionFactory, Class<T> providerClazz) {
+    private final String providerId;
+
+    /**
+     * @param providerId the ID of the provider that handles the event, so it reaches that provider even when another
+     *                   provider of the same type, for example a wrapper, is the default
+     */
+    public AbstractUserSessionClusterListener(KeycloakSessionFactory sessionFactory, Class<T> providerClazz, String providerId) {
         this.sessionFactory = sessionFactory;
         this.providerClazz = providerClazz;
+        this.providerId = providerId;
     }
 
 
     @Override
     public void eventReceived(ClusterEvent event) {
         KeycloakModelUtils.runJobInTransaction(sessionFactory, (KeycloakSession session) -> {
-            T provider = session.getProvider(providerClazz);
+            T provider = session.getProvider(providerClazz, providerId);
             SE sessionEvent = (SE) event;
 
-            boolean shouldResendEvent = shouldResendEvent(session, sessionEvent);
-
             if (log.isDebugEnabled()) {
-                log.debugf("Received user session event '%s'. Should resend event: %b", sessionEvent.toString(), shouldResendEvent);
+                log.debugf("Received user session event '%s'.", sessionEvent.toString());
             }
 
-            eventReceived(session, provider, sessionEvent);
-
-            if (shouldResendEvent) {
-                session.getProvider(ClusterProvider.class).notify(sessionEvent.getEventKey(), event, true, ClusterProvider.DCNotify.ALL_BUT_LOCAL_DC);
-            }
-
+            eventReceived(provider, sessionEvent);
         });
     }
 
-    protected abstract void eventReceived(KeycloakSession session, T provider, SE sessionEvent);
-
-
-    private boolean shouldResendEvent(KeycloakSession session, SessionClusterEvent event) {
-        if (!event.isResendingEvent()) {
-            return false;
-        }
-
-        // Just the initiator will re-send the event after receiving it
-        TopologyInfo topology = InfinispanUtil.getTopologyInfo(session);
-        String myNode = topology.getMyNodeName();
-        String mySite = topology.getMySiteName();
-        return (event.getNodeId() != null && event.getNodeId().equals(myNode) && event.getSiteId() != null && event.getSiteId().equals(mySite));
-    }
-
+    protected abstract void eventReceived(T provider, SE sessionEvent);
 }

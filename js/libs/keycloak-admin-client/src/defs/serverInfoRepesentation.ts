@@ -11,6 +11,7 @@ import type SystemInfoRepresentation from "./systemInfoRepersantation.js";
  */
 export interface ServerInfoRepresentation {
   systemInfo?: SystemInfoRepresentation;
+  cpuInfo?: CpuInfoRepresentation;
   memoryInfo?: MemoryInfoRepresentation;
   profileInfo?: ProfileInfoRepresentation;
   features?: FeatureRepresentation[];
@@ -26,11 +27,18 @@ export interface ServerInfoRepresentation {
   componentTypes?: { [index: string]: ComponentTypeRepresentation[] };
   passwordPolicies?: PasswordPolicyTypeRepresentation[];
   enums?: { [index: string]: string[] };
+  parameterizedScopeTypes?: ParameterizedScopeTypeRepresentation[];
+}
+
+export interface ParameterizedScopeTypeRepresentation {
+  name: string;
+  repeatable: boolean;
 }
 
 export interface ThemeInfoRepresentation {
   name: string;
   locales?: string[];
+  description?: string;
 }
 
 export interface SpiInfoRepresentation {
@@ -63,6 +71,10 @@ export interface MemoryInfoRepresentation {
   freeFormated: string;
 }
 
+export interface CpuInfoRepresentation {
+  processorCount: number;
+}
+
 export interface ProtocolMapperTypeRepresentation {
   id: string;
   name: string;
@@ -77,4 +89,5 @@ export interface CryptoInfoRepresentation {
   supportedKeystoreTypes: string[];
   clientSignatureSymmetricAlgorithms: string[];
   clientSignatureAsymmetricAlgorithms: string[];
+  webAuthnSignatureAlgorithms: string[];
 }

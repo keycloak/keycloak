@@ -16,21 +16,21 @@
  */
 package org.keycloak.saml.processing.core.saml.v2.util;
 
-import org.keycloak.saml.common.PicketLinkLogger;
-import org.keycloak.saml.common.PicketLinkLoggerFactory;
-import org.keycloak.saml.common.constants.GeneralConstants;
-import org.keycloak.saml.common.util.SecurityActions;
-import org.keycloak.saml.common.util.SystemPropertiesUtil;
-import org.keycloak.common.util.Time;
-
+import java.util.GregorianCalendar;
+import java.util.TimeZone;
+import java.util.concurrent.TimeUnit;
 import javax.xml.datatype.DatatypeConfigurationException;
 import javax.xml.datatype.DatatypeConstants;
 import javax.xml.datatype.DatatypeFactory;
 import javax.xml.datatype.Duration;
 import javax.xml.datatype.XMLGregorianCalendar;
-import java.util.GregorianCalendar;
-import java.util.TimeZone;
-import java.util.concurrent.TimeUnit;
+
+import org.keycloak.common.util.Time;
+import org.keycloak.saml.common.PicketLinkLogger;
+import org.keycloak.saml.common.PicketLinkLoggerFactory;
+import org.keycloak.saml.common.constants.GeneralConstants;
+import org.keycloak.saml.common.util.SecurityActions;
+import org.keycloak.saml.common.util.SystemPropertiesUtil;
 
 /**
  * Util class dealing with xml based time
@@ -42,8 +42,14 @@ public class XMLTimeUtil {
 
     private static final PicketLinkLogger logger = PicketLinkLoggerFactory.getLogger();
 
+    // DatatypeFactory.newXMLGregorianCalendar() and newDuration() internally parse numeric components
+    // via BigDecimal(String)/BigInteger(String) which have O(n^2) complexity for large inputs.
+    // A valid ISO 8601 dateTime or duration never exceeds ~40 characters; 100 is a generous upper bound.
+    // See CVE-2026-68497 (Jackson) for the underlying JDK issue.
+    static final int MAX_TIME_STRING_LENGTH = 100;
+
     /**
-     * Add additional time in miliseconds
+     * Add additional time in milliseconds
      *
      * @param value calendar whose value needs to be updated
      * @param millis
@@ -68,10 +74,10 @@ public class XMLTimeUtil {
     }
 
     /**
-     * Subtract some miliseconds from the time value
+     * Subtract some milliseconds from the time value
      *
      * @param value
-     * @param millis miliseconds entered in a positive value
+     * @param millis milliseconds entered in a positive value
      *
      * @return
      */
@@ -128,7 +134,7 @@ public class XMLTimeUtil {
     }
 
     /**
-     * Convert the minutes into miliseconds
+     * Convert the minutes into milliseconds
      *
      * @param valueInMins
      *
@@ -180,8 +186,9 @@ public class XMLTimeUtil {
      */
     public static Duration parseAsDuration(String timeValue) {
         if (timeValue == null) {
-            PicketLinkLoggerFactory.getLogger().nullArgumentError("duration time");
+            throw logger.nullArgumentError("duration time");
         }
+        validateLength(timeValue, "duration");
 
         DatatypeFactory factory = DATATYPE_FACTORY.get();
 
@@ -190,10 +197,10 @@ public class XMLTimeUtil {
             if (timeValue.startsWith("P")) {
                 return factory.newDuration(timeValue);
             } else {
-                return factory.newDuration(Long.valueOf(timeValue));
+                return factory.newDuration(Long.parseLong(timeValue));
             }
         } catch (Exception e) {
-            throw logger.samlMetaDataFailedToCreateCacheDuration(timeValue);
+            throw logger.samlMetaDataFailedToCreateCacheDuration();
         }
     }
 
@@ -205,8 +212,20 @@ public class XMLTimeUtil {
      * @return
      */
     public static XMLGregorianCalendar parse(String timeString) {
+        if (timeString == null) {
+            throw logger.nullArgumentError("timeString");
+        }
+
+        validateLength(timeString, "dateTime");
         DatatypeFactory factory = DATATYPE_FACTORY.get();
         return factory.newXMLGregorianCalendar(timeString);
+    }
+
+    private static void validateLength(String value, String type) {
+        if (value != null && value.length() > MAX_TIME_STRING_LENGTH) {
+            throw new IllegalArgumentException("XML " + type + " value length (" + value.length()
+                    + ") exceeds the maximum allowed (" + MAX_TIME_STRING_LENGTH + ")");
+        }
     }
 
     private static final ThreadLocal<DatatypeFactory> DATATYPE_FACTORY = new ThreadLocal<DatatypeFactory>() {

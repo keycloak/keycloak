@@ -1,5 +1,5 @@
-[[_account-service]]
 
+[[account-service]]
 == Account Console
 
 {project_name} users can manage their accounts through the Account Console. They can configure their profiles, add two-factor authentication, include identity provider accounts, and oversee device activity.
@@ -19,6 +19,8 @@
 
 .Account Console
 image:images/account-console-intro.png[Account Console]
+
+You can also ask for additional scopes when calling the account console URL by setting the `scope` parameter in this format: _server-root_{kc_realms_path}/{realm-name}/account?scope=phone.
 
 === Configuring ways to sign in
 
@@ -53,16 +55,16 @@ image:images/account-console-signing-in.png[Signing in]
 .Procedure
 
 . Click *Account Security* in the menu.
-. Click *Signing in*.
-. Click *Set up Security Key*.
+. Click *Signing In*.
+. Click *Set up a Passkey*.
 +
 .Signing In
-image:images/account-console-signing-in-webauthn-2factor.png[Signing In With Security Key]
+image:images/account-console-signing-in-webauthn-2factor.png[Signing in with a Passkey]
 
-. Prepare your WebAuthn Security Key. How you prepare this key depends on the type of WebAuthn security key you use. For example, for a USB based Yubikey, you may need to put your key into the USB port on your laptop.
-. Click *Register* to register your security key.
+. Prepare your Passkey. How you prepare this key depends on the type of Passkey you use. For example, for a USB based Yubikey, you may need to put your key into the USB port on your laptop.
+. Click *Register* to register your Passkey.
 . Log out and log in again.
-. Assuming authentication flow was correctly set, a message appears asking you to authenticate with your Security Key as second factor.
+. Assuming authentication flow was correctly set, a message appears asking you to authenticate with your Passkey as second factor.
 
 ==== Passwordless authentication with WebAuthn
 
@@ -74,16 +76,15 @@ image:images/account-console-signing-in-webauthn-2factor.png[Signing In With Sec
 
 . Click *Account Security* in the menu.
 . Click *Signing In*.
-. Click *Set up Security Key* in the *Passwordless* section.
+. Click *Set up a Passkey* in the *Passwordless* section.
 +
 .Signing In
-image:images/account-console-signing-in-webauthn-passwordless.png[Signing In With Security Key]
+image:images/account-console-signing-in-webauthn-passwordless.png[Signing in with a Passkey]
 
-. Prepare your WebAuthn Security Key. How you prepare this key depends on the type of WebAuthn security key you use. For example, for a USB based Yubikey, you may need to put your key into the USB port on your laptop.
-
-. Click *Register* to register your security key.
+. Prepare your Passkey. How you prepare this key depends on the type of Passkey you use. For example, for a USB based Yubikey, you may need to put your key into the USB port on your laptop.
+. Click *Register* to register your Passkey.
 . Log out and log in again.
-. Assuming authentication flow was correctly set, a message appears asking you to authenticate with your Security Key as second factor. You no longer need to provide your password to log in.
+. Assuming authentication flow was correctly set, a message appears asking you to authenticate with your Passkey as second factor. You no longer need to provide your password to log in.
 
 === Viewing device activity
 
@@ -100,7 +101,7 @@ image:images/account-console-device.png[Devices]
 
 === Adding an identity provider account
 
-You can link your account with an <<_identity_broker, identity broker>>. This option is often used to link social provider accounts.
+You can link your account with an <<identity_broker, identity broker>>. This option is often used to link social provider accounts.
 
 .Procedure
 
@@ -123,6 +124,21 @@ The *Applications* menu item shows users which applications you can access. In t
 .Applications
 
 image:images/account-console-applications.png[Applications]
+
+==== Ending an application session
+
+You can end your active sessions with a specific application directly from the *Applications* page. Applications that have an active session are marked as *In use* and display an *End application session* button. The Account Console itself does not display this button.
+
+.Procedure
+
+. Click *Applications* in the menu.
+. Find the application whose session you want to end.
+. Click *End application session* next to the application.
+. Click *Confirm* in the confirmation dialog.
+
+Your sessions with the application are ended, including any offline sessions. If the application supports it, {project_name} also notifies the application. Because this does not sign you out from {project_name}, the application can sign you in again without asking for your credentials when you access it again. To fully sign out from all applications, use the *Sign out* action on the *Device activity* page instead.
+
+Ending an application session does not revoke the access you granted to the application, so it can obtain new sessions the next time you use it. To revoke the granted access, use the *Remove access* action for the application.
 
 === Viewing group memberships
 

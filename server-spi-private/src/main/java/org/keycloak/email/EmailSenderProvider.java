@@ -17,19 +17,31 @@
 
 package org.keycloak.email;
 
+import java.util.Map;
+
 import org.keycloak.models.UserModel;
 import org.keycloak.provider.Provider;
-
-import java.util.Map;
 
 /**
  * @author <a href="mailto:sthorger@redhat.com">Stian Thorgersen</a>
  */
 public interface EmailSenderProvider extends Provider {
 
+    String CONFIG_ALLOW_UTF8 = "allowutf8";
+
+    /** Require SMTPUTF8 for an SMTP test even if its addresses are ASCII-only. */
+    String CONFIG_REQUIRE_SMTPUTF8_FOR_TEST = "_requireSmtpUtf8ForTest";
+
     default void send(Map<String, String> config, UserModel user, String subject, String textBody, String htmlBody) throws EmailException {
         send(config, user.getEmail(), subject, textBody, htmlBody);
     }
 
     void send(Map<String, String> config, String address, String subject, String textBody, String htmlBody) throws EmailException;
+
+    /**
+     * Validates configuration for the SMTP sender.
+     * @param config The configuration to test
+     * @throws EmailException If some error is found
+     */
+    void validate(Map<String, String> config) throws EmailException;
 }

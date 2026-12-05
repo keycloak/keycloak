@@ -17,10 +17,11 @@
 
 package org.keycloak.protocol.oidc.grants;
 
+import java.util.List;
+import java.util.Set;
+
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
-
-import java.util.List;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
@@ -30,10 +31,8 @@ import org.keycloak.authorization.util.Tokens;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
-import org.keycloak.jose.jws.JWSInput;
-import org.keycloak.jose.jws.JWSInputException;
 import org.keycloak.models.ClientModel;
-import org.keycloak.models.KeycloakSession;
+import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.AccessTokenResponse;
 import org.keycloak.representations.idm.authorization.AuthorizationRequest;
@@ -67,25 +66,33 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
             AccessToken accessToken = Tokens.getAccessToken(session);
 
             if (accessToken == null) {
-                try {
-                    // In case the access token is invalid because it's expired or the user is disabled, identify the client
-                    // from the access token anyway in order to set correct CORS headers.
-                    AccessToken invalidToken = new JWSInput(accessTokenString).readJsonContent(AccessToken.class);
-                    ClientModel client = realm.getClientByClientId(invalidToken.getIssuedFor());
-                    cors.allowedOrigins(session, client);
-                    event.client(client);
-                } catch (JWSInputException ignore) {
+                // This allows SPA clients to receive CORS headers on error responses (e.g. expired tokens, disabled users)
+                AccessToken signatureVerifiedToken = session.tokens().decode(accessTokenString, AccessToken.class);
+                if (signatureVerifiedToken != null) {
+                    ClientModel clientFromToken = realm.getClientByClientId(signatureVerifiedToken.getIssuedFor());
+                    cors.checkAllowedOrigins(session, clientFromToken);
+                    event.client(clientFromToken);
                 }
                 event.error(Errors.INVALID_TOKEN);
-                throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_GRANT, "Invalid bearer token", Response.Status.UNAUTHORIZED);
+                throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_GRANT, "Invalid bearer token", Response.Status.BAD_REQUEST);
             }
 
             ClientModel client = realm.getClientByClientId(accessToken.getIssuedFor());
 
             session.getContext().setClient(client);
 
-            cors.allowedOrigins(session, client);
+            cors.checkAllowedOrigins(session, client);
             event.client(client);
+
+            if (client.getProtocol() != null && !OIDCLoginProtocol.LOGIN_PROTOCOL.equals(client.getProtocol())) {
+                event.error(Errors.INVALID_CLIENT);
+                throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_CLIENT, "Wrong client protocol.", Response.Status.BAD_REQUEST);
+            }
+
+            if (client.isBearerOnly()) {
+                event.error(Errors.INVALID_CLIENT);
+                throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_CLIENT, "Bearer-only not allowed", Response.Status.BAD_REQUEST);
+            }
         }
 
         String claimToken = null;
@@ -136,8 +143,10 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
         if (rpt != null) {
             AccessToken accessToken = session.tokens().decode(rpt, AccessToken.class);
             if (accessToken == null) {
+                String errorMessage = "RPT signature is invalid";
+                event.detail(Details.REASON, errorMessage);
                 event.error(Errors.INVALID_REQUEST);
-                throw new CorsErrorResponseException(cors, "invalid_rpt", "RPT signature is invalid", Response.Status.FORBIDDEN);
+                throw new CorsErrorResponseException(cors, "invalid_rpt", errorMessage, Response.Status.FORBIDDEN);
             }
 
             authorizationRequest.setRpt(accessToken);
@@ -156,12 +165,14 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
 
         // permissions have a format like RESOURCE#SCOPE1,SCOPE2
         List<String> permissions = formParams.get("permission");
+        String responsePermissionsLimit = formParams.getFirst("response_permissions_limit");
+        Integer maxResults = responsePermissionsLimit != null ? Integer.parseInt(responsePermissionsLimit) : null;
 
         if (permissions != null) {
             event.detail(Details.PERMISSION, String.join("|", permissions));
             String permissionResourceFormat = formParams.getFirst("permission_resource_format");
             boolean permissionResourceMatchingUri = Boolean.parseBoolean(formParams.getFirst("permission_resource_matching_uri"));
-            authorizationRequest.addPermissions(permissions, permissionResourceFormat, permissionResourceMatchingUri);
+            authorizationRequest.addPermissions(permissions, permissionResourceFormat, permissionResourceMatchingUri, maxResults);
         }
 
         AuthorizationRequest.Metadata metadata = new AuthorizationRequest.Metadata();
@@ -172,10 +183,8 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
             metadata.setIncludeResourceName(Boolean.parseBoolean(responseIncludeResourceName));
         }
 
-        String responsePermissionsLimit = formParams.getFirst("response_permissions_limit");
-
         if (responsePermissionsLimit != null) {
-            metadata.setLimit(Integer.parseInt(responsePermissionsLimit));
+            metadata.setLimit(maxResults);
         }
 
         metadata.setResponseMode(formParams.getFirst("response_mode"));
@@ -192,6 +201,11 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
     @Override
     public EventType getEventType() {
         return EventType.PERMISSION_TOKEN;
+    }
+
+    @Override
+    public Set<String> getTokenParameterNames() {
+        return Set.of("claim_token", "subject_token");
     }
 
 }

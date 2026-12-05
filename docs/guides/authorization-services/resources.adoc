@@ -1,0 +1,119 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Managing resources and scopes"
+priority=40
+summary="Create and manage protected resources and their associated scopes.">
+
+Resource management is straightforward and generic. After creating a resource server, you can start creating the resources and scopes that you want to protect.
+Resources and scopes can be managed by navigating to the *Resource* and *Authorization Scopes* tabs, respectively.
+
+== Viewing resources
+
+On the *Resource* page, you see a list of the resources associated with a resource server.
+
+.Resources
+image::resource/view.png[alt="Resources"]
+
+The resource list provides information about the protected resources, such as:
+
+* Type
+* Owner
+* URIs
+* Associated scopes, if any
+* Associated permissions
+
+From this list, you can also directly create a permission by clicking *Create Permission* for the resource for which you want to create the permission.
+
+[NOTE]
+Before creating permissions for your resources, be sure you have already defined the policies that you want to associate with the permission.
+
+[[creating-resources]]
+== Creating resources
+
+Creating a resource is straightforward and generic. Your main concern is the granularity of the resources you create. In other words, resources can
+be created to represent a set of one or more resources and the way you define them is crucial to managing permissions.
+
+To create a new resource, click *Create resource*.
+
+.Add resource
+image::resource/create.png[alt="Add resource"]
+
+In {project_name}, a resource defines a small set of information that is common to different types of resources, such as:
+
+* *Name*
++
+A human-readable and unique string describing this resource.
+
+* *Type*
++
+A string uniquely identifying the type of a set of one or more resources. The type is a _string_ used to group different resource instances.
+
+* *URIS*
++
+URIS that provides the locations/addresses for the resource. For HTTP resources, the URIS
+are usually the relative paths used to serve these resources.
++
+URIs can use the following pattern syntax for path matching:
++
+** `+{param}+` -- A named path parameter that matches a single path segment. For example, `+/api/{id}/info+` matches `+/api/123/info+`. Parameter names must not be empty and must not contain `+/+`.
+** `+/*+` -- A trailing wildcard that matches any path starting with the prefix. For example, `+/api/*+` matches `+/api/foo+` and `+/api/foo/bar/baz+`.
+** `+/*.ext+` -- A suffix wildcard that matches any URI ending with the given file extension. The extension must not be empty (`+/*.+` is not valid). For example, `+/*.html+` matches `+/page.html+` and `+/some/path/report.html+`.
++
+When the pattern has a path in front of the wildcard, that path must match as well: `+/public/*.json+` matches `+/public/report.json+` and `+/public/reports/2026.json+`, but not `+/admin/secret.json+`. A suffix wildcard also does not match the bare path in front of it, so `+/public/*.json+` does not match `+/public+`.
++
+A pattern is matched in the form it is registered. A pattern that contains only a path, such as `+/*.html+`, matches requested URIs given as paths, such as `+/page.html+`, and does not match a requested URI given in absolute form, such as `+https://myserver/page.html+`. To match absolute URIs, register the resource with an absolute URI, in which case the scheme and authority must match too: `+https://myserver/public/*.json+` does not match `+https://other.example/public/report.json+`.
++
+These patterns can be combined, for example `+/api/{id}/files/*+`.
+A `+*+` is recognized as a wildcard only when it is the last character of the pattern, or when it is preceded by `+/+` and followed by `+.+`; everywhere else it is treated as a literal character.
+For example, `+/a/*.x/b+` is read as the literal prefix `+/a/+`, a suffix wildcard, and the extension `+.x/b+`, so it matches `+/a/some.x/b+`. `+/api/*/info+`, however, has its `+*+` followed by `+/+`, so it is never recognized as a wildcard and the pattern is instead treated as a literal path that matches only `+/api/*/info+` itself.
+A `+*+` used in neither of the recognized forms is rejected when creating or updating resources.
++
+When a requested URI matches more than one pattern, the patterns are compared segment by segment and the one that pins the most down is selected.
+Within a segment, a literal name such as `+admin+` is the strongest constraint, a parameter such as `+{id}+` accepts any single segment, and a wildcard accepts everything that is left; the first segment where two patterns differ decides between them.
+For example, `+/public/private/secret.json+` is matched by both `+/public/*.json+` and `+/public/private/*+`, and resolves to `+/public/private/*+` because `+private+` is a literal where the other pattern has a wildcard.
+Likewise `+/api/acme/admin/report.json+` resolves to `+/api/{tenant}/admin/*+` rather than `+/api/*+`.
+Only the registered pattern is compared, never the form it takes once its parameters are filled in from the request.
+Where two patterns agree on every segment, the one that constrains its wildcard more wins, so `+/public/*.json+` is preferred over `+/public/*+`, and a pattern that stops exactly where the request does is preferred over one that continues with a wildcard, so `+/api/{id}/files+` is preferred over `+/api/{id}/files/*+`.
++
+This is a ranking, not a test for which pattern covers the fewest URIs.
+Two patterns that match the same URI usually cover neither more nor less than each other, so there is no narrowest one to select and the rule above simply has to settle them.
+Where one pattern does cover every URI the other does, the rule normally selects the narrower one, but not in every case: ranking a parameter above a wildcard is what selects `+/api/{tenant}/admin/*+` over the `+/api/*+` that contains it, and the same comparison selects `+/public/{dir}/*+` over the `+/public/*.json+` that it in turn contains.
+If two of your resources overlap and you need a specific one to answer, register a URI that matches the requests you mean to send it.
++
+* *Scopes*
++
+One or more scopes to associate with the resource.
+
+=== Resource attributes
+
+Resources may have attributes associated with them. These attributes can be used to provide additional information about
+a resource and to provide additional information to policies when evaluating permissions associated with a resource.
+
+Each attribute is a key and value pair where the value can be a set of one or many strings. Multiple values can be defined for an attribute by separating each value with a comma.
+
+
+[[typed-resources]]
+=== Typed resources
+
+The type field of a resource can be used to group different resources together, so they can be protected using a common set of permissions.
+
+=== Resource owners
+
+Resources also have an owner. By default, resources are owned by the resource server.
+
+However, resources can also be associated with users, so you can create permissions based on the resource owner. For example, only the resource owner is allowed to delete or update a given resource.
+
+=== Managing resources remotely
+
+Resource management is also exposed through the <@links.authorizationservices id="services" anchor="authz-protection-api" title="Protection API"/> to allow resource servers to remotely manage their resources.
+
+When using the Protection API, resource servers can be implemented to manage resources owned by their users. In this case, you can
+specify the user identifier to configure a resource as belonging to a specific user.
+
+[NOTE]
+{project_name} provides resource servers complete control over their resources. In the future, we should be able to
+allow users to control their own resources as well as approve authorization requests and manage permissions, especially when using the UMA protocol.
+
+</@tmpl.guide>

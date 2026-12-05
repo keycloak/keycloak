@@ -26,7 +26,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
- * Key locator for a bunch of keys. It can be initializaed with or without
+ * Key locator for a bunch of keys. It can be initialized with or without
  * key names.
  *
  * @author <a href="mailto:hmlnarik@redhat.com">Hynek Mlnařík</a>
@@ -42,6 +42,7 @@ public class HardcodedKeyLocator implements KeyLocator, Iterable<Key> {
         this.byKey = Collections.singletonMap(new KeyHash(key), key);
     }
 
+    @SuppressWarnings("return") // Checker Framework false positive on wildcard capture
     public HardcodedKeyLocator(Collection<? extends Key> keys) {
         Objects.requireNonNull(keys, "Keys must not be null");
         this.byName = Collections.emptyMap();
@@ -49,6 +50,7 @@ public class HardcodedKeyLocator implements KeyLocator, Iterable<Key> {
                 Collectors.toMap(k -> new KeyHash(k), k -> k, (k1, k2) -> k1)));
     }
 
+    @SuppressWarnings("return") // Checker Framework false positive on wildcard capture
     public HardcodedKeyLocator(Map<String, ? extends Key> keys) {
         Objects.requireNonNull(keys, "Keys must not be null");
         this.byName = Collections.unmodifiableMap(keys);

@@ -1,22 +1,24 @@
 import {
+  UserProfileFields,
+  beerify,
+  debeerify,
+  setUserProfileServerError,
+  useEnvironment,
+  LoadingSpinner,
+} from "@keycloak/keycloak-ui-shared";
+import {
   ActionGroup,
   Alert,
+  AlertVariant,
   Button,
   ExpandableSection,
   Form,
-  Spinner,
 } from "@patternfly/react-core";
 import { ExternalLinkSquareAltIcon } from "@patternfly/react-icons";
 import { TFunction } from "i18next";
 import { useState } from "react";
 import { ErrorOption, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import {
-  UserProfileFields,
-  debeerify,
-  setUserProfileServerError,
-  useAlerts,
-} from "ui-shared";
 
 import {
   getPersonalInfo,
@@ -28,19 +30,20 @@ import {
   UserRepresentation,
 } from "../api/representations";
 import { Page } from "../components/page/Page";
-import { TFuncKey, i18n } from "../i18n";
-import { useEnvironment } from "../root/KeycloakContext";
+import { type AccountEnvironment } from "..";
+import type { TFuncKey } from "../i18n-type";
+import { useAccountAlerts } from "../utils/useAccountAlerts";
 import { usePromise } from "../utils/usePromise";
 
 export const PersonalInfo = () => {
   const { t } = useTranslation();
-  const context = useEnvironment();
+  const context = useEnvironment<AccountEnvironment>();
   const [userProfileMetadata, setUserProfileMetadata] =
     useState<UserProfileMetadata>();
   const [supportedLocales, setSupportedLocales] = useState<string[]>([]);
   const form = useForm<UserRepresentation>({ mode: "onChange" });
-  const { handleSubmit, reset, setError } = form;
-  const { addAlert, addError } = useAlerts();
+  const { handleSubmit, reset, setValue, setError } = form;
+  const { addAlert } = useAccountAlerts();
 
   usePromise(
     (signal) =>
@@ -52,6 +55,9 @@ export const PersonalInfo = () => {
       setUserProfileMetadata(personalInfo.userProfileMetadata);
       setSupportedLocales(supportedLocales);
       reset(personalInfo);
+      Object.entries(personalInfo.attributes || {}).forEach(([k, v]) =>
+        setValue(`attributes[${beerify(k)}]`, v),
+      );
     },
   );
 
@@ -65,15 +71,15 @@ export const PersonalInfo = () => {
       );
       await savePersonalInfo(context, { ...user, attributes });
       const locale = attributes["locale"]?.toString();
-      i18n.changeLanguage(locale, (error) => {
-        if (error) {
-          console.warn("Error(s) loading locale", locale, error);
-        }
-      });
-      context.keycloak.updateToken();
+      if (locale) {
+        window.dispatchEvent(
+          new CustomEvent("languageChanged", { detail: { language: locale } }),
+        );
+      }
+      await context.keycloak.updateToken();
       addAlert(t("accountUpdatedMessage"));
     } catch (error) {
-      addError(t("accountUpdatedError").toString());
+      addAlert(t("accountUpdatedError"), AlertVariant.danger);
 
       setUserProfileServerError(
         { responseData: { errors: error as any } },
@@ -85,8 +91,13 @@ export const PersonalInfo = () => {
   };
 
   if (!userProfileMetadata) {
-    return <Spinner />;
+    return <LoadingSpinner />;
   }
+
+  const allFieldsReadOnly = () =>
+    userProfileMetadata.attributes
+      .map((a) => a.readOnly)
+      .reduce((p, c) => p && c, true);
 
   const {
     updateEmailFeatureEnabled,
@@ -101,15 +112,20 @@ export const PersonalInfo = () => {
           form={form}
           userProfileMetadata={userProfileMetadata}
           supportedLocales={supportedLocales}
+          currentLocale={context.environment.locale}
           t={
             ((key: unknown, params) =>
               t(key as TFuncKey, params as any)) as TFunction
           }
-          renderer={(attribute) =>
-            attribute.name === "email" &&
-            updateEmailFeatureEnabled &&
-            updateEmailActionEnabled &&
-            (!isRegistrationEmailAsUsername || isEditUserNameAllowed) ? (
+          renderer={(attribute) => {
+            const annotations = attribute.annotations
+              ? attribute.annotations
+              : {};
+            return attribute.name === "email" &&
+              updateEmailFeatureEnabled &&
+              updateEmailActionEnabled &&
+              annotations["kc.required.action.supported"] &&
+              (!isRegistrationEmailAsUsername || isEditUserNameAllowed) ? (
               <Button
                 id="update-email-btn"
                 variant="link"
@@ -121,27 +137,29 @@ export const PersonalInfo = () => {
               >
                 {t("updateEmail")}
               </Button>
-            ) : undefined
-          }
+            ) : undefined;
+          }}
         />
-        <ActionGroup>
-          <Button
-            data-testid="save"
-            type="submit"
-            id="save-btn"
-            variant="primary"
-          >
-            {t("save")}
-          </Button>
-          <Button
-            data-testid="cancel"
-            id="cancel-btn"
-            variant="link"
-            onClick={() => reset()}
-          >
-            {t("cancel")}
-          </Button>
-        </ActionGroup>
+        {!allFieldsReadOnly() && (
+          <ActionGroup>
+            <Button
+              data-testid="save"
+              type="submit"
+              id="save-btn"
+              variant="primary"
+            >
+              {t("save")}
+            </Button>
+            <Button
+              data-testid="cancel"
+              id="cancel-btn"
+              variant="link"
+              onClick={() => reset()}
+            >
+              {t("cancel")}
+            </Button>
+          </ActionGroup>
+        )}
         {context.environment.features.deleteAccountAllowed && (
           <ExpandableSection
             data-testid="delete-account"

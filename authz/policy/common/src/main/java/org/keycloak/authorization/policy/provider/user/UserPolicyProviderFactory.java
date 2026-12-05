@@ -19,6 +19,7 @@
 package org.keycloak.authorization.policy.provider.user;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,6 +37,7 @@ import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserProvider;
+import org.keycloak.representations.idm.authorization.Logic;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.UserPolicyRepresentation;
 import org.keycloak.util.JsonSerialization;
@@ -45,7 +47,10 @@ import org.keycloak.util.JsonSerialization;
  */
 public class UserPolicyProviderFactory implements PolicyProviderFactory<UserPolicyRepresentation> {
 
-    private UserPolicyProvider provider = new UserPolicyProvider(this::toRepresentation);
+    public static final String ID = "user";
+    private static final String UNRESOLVED_USERS = "unresolvedUsers";
+
+    private UserPolicyProvider provider = new UserPolicyProvider();
 
     @Override
     public String getName() {
@@ -64,24 +69,17 @@ public class UserPolicyProviderFactory implements PolicyProviderFactory<UserPoli
 
     @Override
     public PolicyProvider create(KeycloakSession session) {
-        return null;
+        return provider;
     }
 
     @Override
     public UserPolicyRepresentation toRepresentation(Policy policy, AuthorizationProvider authorization) {
         UserPolicyRepresentation representation = new UserPolicyRepresentation();
 
-        try {
-            String users = policy.getConfig().get("users");
-
-            if (users == null) {
-                representation.setUsers(Collections.emptySet());
-            } else {
-                representation.setUsers(JsonSerialization.readValue(users, Set.class));
-            }
-        } catch (IOException cause) {
-            throw new RuntimeException("Failed to deserialize roles", cause);
-        }
+        Set<String> users = getUsers(policy);
+        representation.setUsers(Logic.NEGATIVE.equals(policy.getLogic()) ? users : users.stream()
+                .filter(id -> getUserById(id, authorization) != null)
+                .collect(Collectors.toSet()));
 
         return representation;
     }
@@ -93,33 +91,50 @@ public class UserPolicyProviderFactory implements PolicyProviderFactory<UserPoli
 
     @Override
     public void onCreate(Policy policy, UserPolicyRepresentation representation, AuthorizationProvider authorization) {
-        updateUsers(policy, representation, authorization);
+        updateUsers(policy, authorization, representation.getUsers(), Set.of(), Set.of());
     }
 
     @Override
     public void onUpdate(Policy policy, UserPolicyRepresentation representation, AuthorizationProvider authorization) {
-        updateUsers(policy, representation, authorization);
+        updateUsers(policy, authorization, representation.getUsers(), getUsers(policy), Set.of());
     }
 
     @Override
     public void onImport(Policy policy, PolicyRepresentation representation, AuthorizationProvider authorization) {
-        try {
-            updateUsers(policy, authorization, JsonSerialization.readValue(representation.getConfig().get("users"), Set.class));
-        } catch (IOException cause) {
-            throw new RuntimeException("Failed to deserialize users during import", cause);
+        onImport(policy, representation, authorization, Map.of());
+    }
+
+    @Override
+    public void onImport(Policy policy, PolicyRepresentation representation, AuthorizationProvider authorization, Map<String, String> previousConfig) {
+        Map<String, String> config = representation.getConfig();
+        String users = config.get("users");
+        if (users == null) {
+            throw new RuntimeException("No users provided.");
         }
+        updateUsers(policy, authorization, readUsers(users), readUsers(previousConfig.get("users")),
+                readUsers(config.get(UNRESOLVED_USERS)));
+        policy.removeConfig(UNRESOLVED_USERS);
     }
 
     @Override
     public void onExport(Policy policy, PolicyRepresentation representation, AuthorizationProvider authorizationProvider) {
-        UserPolicyRepresentation userRep = toRepresentation(policy, authorizationProvider);
         Map<String, String> config = new HashMap<>();
+        Set<String> resolved = new HashSet<>();
+        Set<String> unresolved = new HashSet<>();
+        for (String id : getUsers(policy)) {
+            UserModel user = getUserById(id, authorizationProvider);
+            if (user == null) {
+                unresolved.add(id);
+            } else {
+                resolved.add(user.getUsername());
+            }
+        }
 
         try {
-            UserProvider userProvider = authorizationProvider.getKeycloakSession().users();
-            RealmModel realm = authorizationProvider.getRealm();
-
-            config.put("users", JsonSerialization.writeValueAsString(userRep.getUsers().stream().map(id -> userProvider.getUserById(realm, id).getUsername()).collect(Collectors.toList())));
+            config.put("users", JsonSerialization.writeValueAsString(resolved));
+            if (!unresolved.isEmpty()) {
+                config.put(UNRESOLVED_USERS, JsonSerialization.writeValueAsString(unresolved));
+            }
         } catch (IOException cause) {
             throw new RuntimeException("Failed to export user policy [" + policy.getName() + "]", cause);
         }
@@ -127,28 +142,17 @@ public class UserPolicyProviderFactory implements PolicyProviderFactory<UserPoli
         representation.setConfig(config);
     }
 
-    private void updateUsers(Policy policy, UserPolicyRepresentation representation, AuthorizationProvider authorization) {
-        updateUsers(policy, authorization, representation.getUsers());
-    }
-
-    private void updateUsers(Policy policy, AuthorizationProvider authorization, Set<String> users) {
-        KeycloakSession session = authorization.getKeycloakSession();
-        RealmModel realm = authorization.getRealm();
-        UserProvider userProvider = session.users();
-        Set<String> updatedUsers = new HashSet<>();
+    private void updateUsers(Policy policy, AuthorizationProvider authorization, Set<String> users,
+            Set<String> existingUsers, Set<String> unresolvedUsers) {
+        Set<String> updatedUsers = new HashSet<>(unresolvedUsers);
 
         if (users != null) {
             for (String userId : users) {
-                UserModel user = null;
-
-                try {
-                    user = userProvider.getUserByUsername(realm, userId);
-                } catch (Exception ignore) {
+                if (existingUsers.contains(userId)) {
+                    updatedUsers.add(userId);
+                    continue;
                 }
-
-                if (user == null) {
-                    user = userProvider.getUserById(realm, userId);
-                }
+                UserModel user = getUser(userId, authorization);
 
                 if (user == null) {
                     throw new RuntimeException("Error while updating policy [" + policy.getName()  + "]. User [" + userId + "] could not be found.");
@@ -164,6 +168,43 @@ public class UserPolicyProviderFactory implements PolicyProviderFactory<UserPoli
         } catch (IOException cause) {
             throw new RuntimeException("Failed to serialize users", cause);
         }
+    }
+
+    static Set<String> getUsers(Policy policy) {
+        return readUsers(policy.getConfig().get("users"));
+    }
+
+    private static Set<String> readUsers(String users) {
+        if (users == null) {
+            return Collections.emptySet();
+        }
+        try {
+            return Set.copyOf(Arrays.asList(JsonSerialization.readValue(users, String[].class)));
+        } catch (IOException cause) {
+            throw new RuntimeException("Failed to deserialize users", cause);
+        }
+    }
+
+    static UserModel getUserById(String userId, AuthorizationProvider authorization) {
+        return authorization.getKeycloakSession().users().getUserById(authorization.getRealm(), userId);
+    }
+
+    private static UserModel getUser(String userId, AuthorizationProvider authorization) {
+        if (userId == null) {
+            return null;
+        }
+
+        KeycloakSession session = authorization.getKeycloakSession();
+        RealmModel realm = authorization.getRealm();
+        UserProvider userProvider = session.users();
+        UserModel user = userProvider.getUserById(realm, userId);
+
+        if (user == null) {
+            // fallback - userId is possibly a username
+            user = userProvider.getUserByUsername(realm, userId);
+        }
+
+        return user;
     }
 
     @Override
@@ -183,20 +224,6 @@ public class UserPolicyProviderFactory implements PolicyProviderFactory<UserPoli
 
     @Override
     public String getId() {
-        return "user";
-    }
-
-    static String[] getUsers(Policy policy) {
-        String users = policy.getConfig().get("users");
-
-        if (users != null) {
-            try {
-                return JsonSerialization.readValue(users.getBytes(), String[].class);
-            } catch (IOException e) {
-                throw new RuntimeException("Could not parse users [" + users + "] from policy config [" + policy.getName() + ".", e);
-            }
-        }
-
-        return new String[0];
+        return ID;
     }
 }
