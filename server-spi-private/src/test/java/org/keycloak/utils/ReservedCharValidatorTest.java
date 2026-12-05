@@ -105,6 +105,30 @@ public class ReservedCharValidatorTest {
     }
 
     @Test
+    public void testValidateNoControlCharsAcceptsUrl() {
+        ReservedCharValidator.validateNoControlChars("https://example.com/my-app");
+    }
+
+    @Test
+    public void testValidateNoControlCharsRejectsEscape() {
+        ReservedCharException ex = assertThrows(ReservedCharException.class,
+                () -> ReservedCharValidator.validateNoControlChars("my-app\u001B"));
+        assertThat(ex.getMessage(), containsString("0x1b"));
+    }
+
+    @Test
+    public void testValidateNoControlCharsRejectsDel() {
+        ReservedCharException ex = assertThrows(ReservedCharException.class,
+                () -> ReservedCharValidator.validateNoControlChars("my-app\u007F"));
+        assertThat(ex.getMessage(), containsString("0x7f"));
+    }
+
+    @Test
+    public void testValidateNoControlCharsAcceptsNull() {
+        ReservedCharValidator.validateNoControlChars(null);
+    }
+
+    @Test
     public void testValidateLocalesRejectsPercent() {
         assertThrows(ReservedCharException.class,
                 () -> ReservedCharValidator.validateLocales(Arrays.asList("en%US")));

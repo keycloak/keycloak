@@ -32,7 +32,9 @@ import org.jboss.logging.Logger;
 public class ReservedCharValidator {
     protected static final Logger logger = Logger.getLogger(ReservedCharValidator.class);
 
-    // https://tools.ietf.org/html/rfc3986#section-2.2 + all ANSI control characters including TAB, CR, LF
+    private static final Pattern CONTROL_CHARS_PATTERN = Pattern.compile("[\u0000-\u001F\u007F]");
+
+    // https://tools.ietf.org/html/rfc3986#section-2.2 + all ASCII control characters including TAB, CR, LF
     private static final Pattern RESERVED_CHARS_PATTERN = Pattern.compile("[\u0000-\u001F:/?#@!$&()*+,;=\\[\\]\\\\]");
 
     // KEYCLOAK-14231 - Supported Locales: Three new characters were added on top of this RFC: "{", "}", "%"
@@ -53,8 +55,8 @@ public class ReservedCharValidator {
         if (matcher.find()) {
             if(message == null) {
                 String c = matcher.group();
-                if (c.length() == 1 && c.getBytes()[0] < 32) {
-                    c = "0x" + Integer.toHexString(c.getBytes()[0]);
+                if (c.length() == 1 && (c.charAt(0) < 32 || c.charAt(0) == 127)) {
+                    c = "0x" + Integer.toHexString(c.charAt(0));
                 } else {
                     c = "'" + c + "'";
                 }
@@ -72,6 +74,10 @@ public class ReservedCharValidator {
 
     public static void validate(String str) {
         validate(str, RESERVED_CHARS_PATTERN);
+    }
+
+    public static void validateNoControlChars(String str) {
+        validate(str, CONTROL_CHARS_PATTERN);
     }
 
     public static void validateLocales(Iterable<String> strIterable) {
