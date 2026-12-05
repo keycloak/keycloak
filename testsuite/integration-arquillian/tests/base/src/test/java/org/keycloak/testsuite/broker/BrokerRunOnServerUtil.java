@@ -16,6 +16,7 @@
  */
 package org.keycloak.testsuite.broker;
 
+import org.keycloak.authentication.authenticators.access.AllowAccessAuthenticatorFactory;
 import org.keycloak.authentication.authenticators.broker.IdpAutoLinkAuthenticatorFactory;
 import org.keycloak.authentication.authenticators.browser.OTPFormAuthenticatorFactory;
 import org.keycloak.authentication.authenticators.browser.PasswordFormFactory;
@@ -65,6 +66,43 @@ final class BrokerRunOnServerUtil {
             idp.setPostBrokerLoginFlowId(postBrokerFlow.getId());
             session.identityProviders().update(idp);
         };
+    }
+
+    static RunOnServer bindRealmPostBrokerLoginFlowWithOTP() {
+        return session -> {
+            RealmModel realm = session.getContext().getRealm();
+            AuthenticationFlowModel flow = addPostBrokerLoginFlow(realm, "realm post-broker", OTPFormAuthenticatorFactory.PROVIDER_ID);
+            realm.setPostBrokerLoginFlow(flow);
+        };
+    }
+
+    static RunOnServer configurePostBrokerLoginAllowingAccess(String idpAlias) {
+        return session -> {
+            RealmModel realm = session.getContext().getRealm();
+            AuthenticationFlowModel flow = addPostBrokerLoginFlow(realm, "allow access post-broker", AllowAccessAuthenticatorFactory.PROVIDER_ID);
+
+            IdentityProviderModel idp = session.identityProviders().getByAlias(idpAlias);
+            idp.setPostBrokerLoginFlowId(flow.getId());
+            session.identityProviders().update(idp);
+        };
+    }
+
+    private static AuthenticationFlowModel addPostBrokerLoginFlow(RealmModel realm, String alias, String authenticator) {
+        AuthenticationFlowModel flow = new AuthenticationFlowModel();
+        flow.setAlias(alias);
+        flow.setProviderId("basic-flow");
+        flow.setTopLevel(true);
+        flow.setBuiltIn(false);
+        flow = realm.addAuthenticationFlow(flow);
+
+        AuthenticationExecutionModel execution = new AuthenticationExecutionModel();
+        execution.setParentFlow(flow.getId());
+        execution.setRequirement(AuthenticationExecutionModel.Requirement.REQUIRED);
+        execution.setAuthenticator(authenticator);
+        execution.setPriority(10);
+        execution.setAuthenticatorFlow(false);
+        realm.addAuthenticatorExecution(execution);
+        return flow;
     }
 
     static RunOnServer disablePostBrokerLoginFlow(String idpAlias) {
