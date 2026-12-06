@@ -1,4 +1,4 @@
-import { useEnvironment } from "@keycloak/keycloak-ui-shared";
+import { useEnvironment, LoadingSpinner } from "@keycloak/keycloak-ui-shared";
 import {
   Nav,
   NavExpandable,
@@ -7,7 +7,6 @@ import {
   PageContext,
   PageSidebar,
   PageSidebarBody,
-  Spinner,
 } from "@patternfly/react-core";
 import {
   PropsWithChildren,
@@ -47,6 +46,7 @@ type MenuItemWithChildren = {
 export type MenuItem = RootMenuItem | MenuItemWithChildren;
 
 export const PageNav = () => {
+  const { t } = useTranslation();
   const [menuItems, setMenuItems] = useState<MenuItem[]>();
   const context = useEnvironment<AccountEnvironment>();
 
@@ -54,9 +54,9 @@ export const PageNav = () => {
   return (
     <PageSidebar>
       <PageSidebarBody>
-        <Nav>
+        <Nav aria-label={t("mainNavigation")}>
           <NavList>
-            <Suspense fallback={<Spinner />}>
+            <Suspense fallback={<LoadingSpinner />}>
               {menuItems
                 ?.filter((menuItem) =>
                   menuItem.isVisible
@@ -139,7 +139,7 @@ type NavLinkProps = {
   isActive: boolean;
 };
 
-// Matches PatternFly's own "--pf-v5-global--breakpoint--xl" token, which is
+// Matches PatternFly's own "--pf-t--global--breakpoint--xl" token, which is
 // the width below which its Page component switches the sidebar from a
 // persistent panel to a slide-over that must be closed after navigating.
 const PAGE_SIDEBAR_OVERLAY_BREAKPOINT_PX = 1200;

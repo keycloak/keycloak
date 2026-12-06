@@ -35,10 +35,12 @@ import org.keycloak.common.util.ConcurrentMultivaluedHashMap;
 import org.keycloak.common.util.Retry;
 import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.common.util.Time;
+import org.keycloak.connections.infinispan.DefaultInfinispanConnectionProviderFactory;
 import org.keycloak.connections.infinispan.NodeInfo;
 import org.keycloak.models.sessions.infinispan.CacheDecorators;
 
 import org.infinispan.Cache;
+import org.infinispan.lifecycle.ComponentStatus;
 import org.infinispan.notifications.Listener;
 import org.infinispan.notifications.cachelistener.annotation.CacheEntryCreated;
 import org.infinispan.notifications.cachelistener.annotation.CacheEntryModified;
@@ -191,20 +193,16 @@ public class InfinispanClusterProvider implements ClusterProvider {
     }
 
     @Override
-    public void notify(String taskKey, ClusterEvent event, boolean ignoreSender, DCNotify dcNotify) {
-        notify(taskKey, Collections.singleton(event), ignoreSender, dcNotify);
-    }
-
-    public void notify(String taskKey, Collection<? extends ClusterEvent> events, boolean ignoreSender) {
-        notify(taskKey, events, ignoreSender, DCNotify.ALL_DCS);
+    public void notify(String taskKey, ClusterEvent event, boolean ignoreSender) {
+        notify(taskKey, Collections.singleton(event), ignoreSender);
     }
 
     @Override
-    public void notify(String taskKey, Collection<? extends ClusterEvent> events, boolean ignoreSender, DCNotify dcNotify) {
+    public void notify(String taskKey, Collection<? extends ClusterEvent> events, boolean ignoreSender) {
         if (events == null || events.isEmpty()) {
             return;
         }
-        var wrappedEvent = WrapperClusterEvent.wrap(taskKey, events, nodeInfo.nodeName(), nodeInfo.siteName(), dcNotify, ignoreSender);
+        var wrappedEvent = WrapperClusterEvent.wrap(taskKey, events, nodeInfo.nodeName(), ignoreSender);
 
         String eventKey = SecretGenerator.getInstance().generateSecureID();
 
@@ -221,18 +219,31 @@ public class InfinispanClusterProvider implements ClusterProvider {
 
         @CacheEntryCreated
         public void cacheEntryCreated(CacheEntryCreatedEvent<String, Object> event) {
-            eventReceived(event.getKey(), event.getValue());
+            runIfRunning(() -> eventReceived(event.getKey(), event.getValue()));
         }
 
         @CacheEntryModified
         public void cacheEntryModified(CacheEntryModifiedEvent<String, Object> event) {
-            eventReceived(event.getKey(), event.getNewValue());
+            runIfRunning(() -> eventReceived(event.getKey(), event.getNewValue()));
         }
 
         @CacheEntryRemoved
         public void cacheEntryRemoved(CacheEntryRemovedEvent<String, Object> event) {
             taskFinished(event.getKey());
         }
+    }
+
+    // A remote node can still deliver events while this node is stopping. The handlers access other caches of the
+    // same cache manager, which fail with IllegalLifecycleStateException once terminated, and that failure would
+    // be reported back to the writing node. The read lock prevents the cache manager from stopping meanwhile.
+    private void runIfRunning(Runnable task) {
+        DefaultInfinispanConnectionProviderFactory.runWithReadLockOnCacheManager(() -> {
+            if (workCache.getCacheManager().getStatus() != ComponentStatus.RUNNING) {
+                logger.debug("Cache manager is not running, ignoring cluster event");
+                return;
+            }
+            task.run();
+        });
     }
 
     private void eventReceived(String key, Object obj) {
@@ -250,7 +261,7 @@ public class InfinispanClusterProvider implements ClusterProvider {
     }
 
     private void handleWrapperClusterEvent(WrapperClusterEvent event) {
-        if (event.rejectEvent(nodeInfo.nodeName(), nodeInfo.siteName())) {
+        if (event.rejectEvent(nodeInfo.nodeName())) {
             return;
         }
 

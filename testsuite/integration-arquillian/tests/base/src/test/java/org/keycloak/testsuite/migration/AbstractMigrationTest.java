@@ -137,6 +137,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 public abstract class AbstractMigrationTest extends AbstractKeycloakTest {
     public static final String MIGRATION = "Migration";
     public static final String MIGRATION2 = "Migration2";
+    private static final String PREFERRED_DEFAULT_LOGIN_THEME = "keycloak.v3";
     protected RealmResource migrationRealm;
     protected RealmResource migrationRealm2;
     protected RealmResource masterRealm;
@@ -194,7 +195,7 @@ public abstract class AbstractMigrationTest extends AbstractKeycloakTest {
         assertThat("Login theme modified for test purposes", rep.getLoginTheme(), anyOf(nullValue(), equalTo(PREFERRED_DEFAULT_LOGIN_THEME)));
         Assertions.assertNull(rep.getEmailTheme(), "Email theme was not modified");
         // there should be either new default or left null if not set
-        assertThat("Account theme was not modified", rep.getAccountTheme(), anyOf(equalTo("keycloak.v2"), nullValue()));
+        assertThat("Account theme was not modified", rep.getAccountTheme(), anyOf(equalTo("keycloak.v4"), nullValue()));
         // check the client theme is also removed
         List<ClientRepresentation> client = realm.clients().findByClientId("migration-saml-client");
         Assertions.assertNotNull(client, "migration-saml-client client is missing");
@@ -485,16 +486,23 @@ public abstract class AbstractMigrationTest extends AbstractKeycloakTest {
     }
 
     protected void testMigrationTo27_0_0(RealmResource realmWithUnsetTheme) {
-        Assertions.assertEquals("keycloak.v2", migrationRealm.toRepresentation().getLoginTheme(),
-                "Login v1 realm theme was not migrated to keycloak.v2");
+        Assertions.assertEquals(PREFERRED_DEFAULT_LOGIN_THEME, migrationRealm.toRepresentation().getLoginTheme(),
+                "Login v1 realm theme was not migrated to keycloak.v3");
         Assertions.assertEquals("custom-theme", migrationRealm2.toRepresentation().getLoginTheme(),
                 "Custom login theme should be preserved");
         Assertions.assertNull(realmWithUnsetTheme.toRepresentation().getLoginTheme(),
                 "Unset login theme should be preserved");
 
-        assertClientLoginTheme(migrationRealm, "migration-test-client", "keycloak.v2");
+        assertClientLoginTheme(migrationRealm, "migration-test-client", PREFERRED_DEFAULT_LOGIN_THEME);
         assertClientLoginTheme(migrationRealm, "broker", "keycloak-custom");
         assertClientLoginTheme(migrationRealm, "admin-cli", null);
+
+        Assertions.assertEquals("keycloak.v4", migrationRealm.toRepresentation().getAccountTheme(),
+                "Legacy account theme was not migrated to keycloak.v4");
+        Assertions.assertNull(migrationRealm2.toRepresentation().getAccountTheme(),
+                "Unset account theme should be preserved");
+        Assertions.assertNull(realmWithUnsetTheme.toRepresentation().getAccountTheme(),
+                "Unset account theme should be preserved");
     }
 
     private void testAuthnContextClassRefIsPresent(RealmResource realm) {

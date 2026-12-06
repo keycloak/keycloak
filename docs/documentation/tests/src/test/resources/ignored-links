@@ -53,3 +53,10 @@ https://www.iso.org/*
 https://hosted.weblate.org/projects/keycloak/
 # Blocks automated HTTP requests from CI runners (returns 403), but loads fine in a browser.
 https://docs.redhat.com/*
+# Blocks automated HTTP requests from CI runners (returns 403), but loads fine in a browser.
+https://developer.linkedin.com*
+# Will fail until authorization services guide is published in 27
+https://www.keycloak.org/guides#authorization-services
+https://www.keycloak.org/authorization-services/policies
+https://www.keycloak.org/authorization-services/services#obtaining-permissions
+https://www.keycloak.org/authorization-services/services#discovering-endpoints-and-metadata

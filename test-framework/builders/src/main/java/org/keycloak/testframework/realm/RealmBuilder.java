@@ -349,6 +349,11 @@ public class RealmBuilder extends Builder<RealmRepresentation> {
         return this;
     }
 
+    public RealmBuilder accessCodeLifespanLogin(int accessCodeLifespanLogin) {
+        rep.setAccessCodeLifespanLogin(accessCodeLifespanLogin);
+        return this;
+    }
+
     public RealmBuilder actionTokenGeneratedByUserLifespan(int actionTokenGeneratedByUserLifespan) {
         rep.setActionTokenGeneratedByUserLifespan(actionTokenGeneratedByUserLifespan);
         return this;
@@ -416,6 +421,11 @@ public class RealmBuilder extends Builder<RealmRepresentation> {
 
     public RealmBuilder passwordPolicy(String passwordPolicy) {
         rep.setPasswordPolicy(passwordPolicy);
+        return this;
+    }
+
+    public RealmBuilder userManagedAccessAllowed(boolean userManagedAccessAllowed) {
+        rep.setUserManagedAccessAllowed(userManagedAccessAllowed);
         return this;
     }
 

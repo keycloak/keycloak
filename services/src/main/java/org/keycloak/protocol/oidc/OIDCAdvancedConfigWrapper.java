@@ -229,20 +229,6 @@ public class OIDCAdvancedConfigWrapper extends AbstractClientConfigWrapper {
         setAttribute(USE_RFC9068_ACCESS_TOKEN_HEADER_TYPE, String.valueOf(useRfc9068AccessTokenHeaderType));
     }
 
-    /**
-     * If true, then Client Credentials Grant generates refresh token and creates user session. This is not per specs, so it is false by default
-     * For the details @see https://tools.ietf.org/html/rfc6749#section-4.4.3
-     */
-    public boolean isUseRefreshTokenForClientCredentialsGrant() {
-        String val = getAttribute(OIDCConfigAttributes.USE_REFRESH_TOKEN_FOR_CLIENT_CREDENTIALS_GRANT, "false");
-        return Boolean.parseBoolean(val);
-    }
-
-    public void setUseRefreshTokenForClientCredentialsGrant(boolean enable) {
-        String val =  String.valueOf(enable);
-        setAttribute(OIDCConfigAttributes.USE_REFRESH_TOKEN_FOR_CLIENT_CREDENTIALS_GRANT, val);
-    }
-
     public boolean isStandardTokenExchangeEnabled() {
         String val = getAttribute(OIDCConfigAttributes.STANDARD_TOKEN_EXCHANGE_ENABLED, "false");
         return Boolean.parseBoolean(val);
@@ -320,16 +306,6 @@ public class OIDCAdvancedConfigWrapper extends AbstractClientConfigWrapper {
 
     public void setTlsClientAuthCASubjectDn(String caSubjectDn) {
         setAttribute(X509ClientAuthenticator.ATTR_CA_SUBJECT_DN, caSubjectDn);
-    }
-
-    public boolean getAllowRegexPatternComparison() {
-        String attrVal = getAttribute(X509ClientAuthenticator.ATTR_ALLOW_REGEX_PATTERN_COMPARISON);
-        // Allow Regex Pattern Comparison by default due the backwards compatibility
-        return attrVal == null || Boolean.parseBoolean(attrVal);
-    }
-
-    public void setAllowRegexPatternComparison(boolean allowRegexPatternComparison) {
-        setAttribute(X509ClientAuthenticator.ATTR_ALLOW_REGEX_PATTERN_COMPARISON, String.valueOf(allowRegexPatternComparison));
     }
 
     public String getPkceCodeChallengeMethod() {

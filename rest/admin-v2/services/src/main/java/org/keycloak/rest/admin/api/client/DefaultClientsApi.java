@@ -8,14 +8,9 @@ import java.util.stream.Stream;
 
 import jakarta.annotation.Nonnull;
 import jakarta.validation.Valid;
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.api.ListOptions;
@@ -89,8 +84,6 @@ public class DefaultClientsApi implements ClientsApi {
         throw new IllegalArgumentException("sort direction must be asc or desc");
     }
     
-    @GET
-    @Produces(MediaType.APPLICATION_JSON)
     @Override
     public Stream<BaseClientRepresentation> getClients(ListOptions listOptions) {
         try {
@@ -127,7 +120,6 @@ public class DefaultClientsApi implements ClientsApi {
         }
     }
 
-    @POST
     @Override
     public Response createClient(@Valid BaseClientRepresentation client) {
         try {
@@ -141,23 +133,9 @@ public class DefaultClientsApi implements ClientsApi {
         }
     }
 
-    /**
-     * When the path {@code clientId} does not resolve, return 403 if the caller
-     * cannot list clients
-     * (anti client-ID phishing), matching {@code ClientsResource#getClient} for
-     * Admin API v1.
-     */
-    private void enforceAntiPhishingIfClientMissing(String clientId) {
-        // TODO: align with the scim anti-phishing check once https://github.com/keycloak/keycloak/issues/52147 is addressed
-        if (realm.getClientByClientId(clientId) == null && !typeProvider.getPermissions().clients().canList()) {
-            throw new ForbiddenException();
-        }
-    }
-
     @Path("{id}")
     @Override
     public ClientApi client(@PathParam("id") String clientId) {
-        enforceAntiPhishingIfClientMissing(clientId);
         return new DefaultClientApi(session, clientId, typeProvider);
     }
 

@@ -61,8 +61,8 @@
 
         <@buttons.actionGroup horizontal=isAppInitiatedAction?? id="kc-form-buttons">
             <#if isAppInitiatedAction??>
-                <@buttons.button id="saveRecoveryAuthnCodesBtn" label="recovery-codes-action-complete" fullWidth=false class=["kcButtonLargeClass"] value=msg("recovery-codes-action-complete") disabled="disabled" />
-                <@buttons.button id="cancelRecoveryAuthnCodesBtn" name="cancel-aia" label="recovery-codes-action-cancel" type="secondary" fullWidth=false class=["kcButtonLargeClass"] value="true" />
+                <@buttons.button id="saveRecoveryAuthnCodesBtn" label="recovery-codes-action-complete" class=["kcButtonLargeClass"] value=msg("recovery-codes-action-complete") disabled="disabled" />
+                <@buttons.button id="cancelRecoveryAuthnCodesBtn" name="cancel-aia" label="recovery-codes-action-cancel" type="secondary" class=["kcButtonLargeClass"] value="true" />
             <#else>
                 <@buttons.button id="saveRecoveryAuthnCodesBtn" label="recovery-codes-action-complete" class=["kcButtonLargeClass"] value=msg("recovery-codes-action-complete") disabled="disabled" />
             </#if>
@@ -93,7 +93,7 @@
                 timeZoneName: 'short'
             };
 
-            return dt.toLocaleString('en-US', options);
+            return dt.toLocaleString('${lang}', options);
         }
 
         function parseRecoveryCodeList() {
@@ -112,15 +112,6 @@
 
         function buildDownloadContent() {
             const recoveryCodeList = parseRecoveryCodeList();
-            const dt = new Date();
-            const options = {
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-                hour: 'numeric',
-                minute: 'numeric',
-                timeZoneName: 'short'
-            };
 
             return fileBodyContent =
                 ${msg("recovery-codes-download-file-header")?c} + "\n\n" +
