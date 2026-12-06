@@ -8,6 +8,11 @@ In minor or patch releases, {project_name} will only introduce breaking changes 
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.
 
+=== Policy-selected authentication flows enforce assurance for SSO
+
+This change affects realms with client policies that use the `auth-flow-enforcer` executor.
+Existing SSO sessions must now meet its configured authentication level, even when the client does not request an ACR.
+
 === Authorization policies with deleted references
 
 Role policies with a missing required role and negative role, group, user, client, or client scope policies with unresolved references now evaluate as invalid.
