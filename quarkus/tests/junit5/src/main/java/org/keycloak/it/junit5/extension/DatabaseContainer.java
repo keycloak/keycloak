@@ -61,7 +61,11 @@ public class DatabaseContainer {
     }
 
     private String getJdbcUrl() {
-        return ((JdbcDatabaseContainer<?>)container).getJdbcUrl();
+        String url = ((JdbcDatabaseContainer<?>) container).getJdbcUrl();
+        if (container instanceof MSSQLServerContainer) {
+            url += ";databaseName=keycloak";
+        }
+        return url;
     }
 
     String getUsername() {
@@ -85,7 +89,6 @@ public class DatabaseContainer {
 
     private JdbcDatabaseContainer<?> configureJdbcContainer(JdbcDatabaseContainer<?> jdbcDatabaseContainer) {
         if (jdbcDatabaseContainer instanceof MSSQLServerContainer) {
-            jdbcDatabaseContainer.withEnv("MSSQL_COLLATION", "Latin1_General_100_CI_AS_SC_UTF8");
             return jdbcDatabaseContainer;
         }
 
@@ -120,7 +123,6 @@ public class DatabaseContainer {
                 return configureJdbcContainer(new MSSQLServerContainer(MSSQL) {
                     @Override
                     public void start() {
-                        // avoid WARNING [com.microsoft.sqlserver.jdbc.internals.SQLServerConnection] (main) ConnectionID:32 ClientConnectionId: Prelogin error ...
                         Logger mssqlLogger = LogManager.getLogManager().getLogger("com.microsoft.sqlserver.jdbc.internals.SQLServerConnection");
                         java.util.logging.Level level = mssqlLogger.getLevel();
                         try {
@@ -129,10 +131,12 @@ public class DatabaseContainer {
                         } finally {
                             mssqlLogger.setLevel(level);
                         }
+                        String sql = "CREATE DATABASE keycloak COLLATE Latin1_General_100_CI_AS_SC_UTF8; "
+                                + "ALTER DATABASE keycloak SET DELAYED_DURABILITY = ALLOWED;";
                         if (enableRcsi) {
-                            execSqlCmd("ALTER DATABASE master SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE");
+                            sql += " ALTER DATABASE keycloak SET READ_COMMITTED_SNAPSHOT ON;";
                         }
-                        execSqlCmd("ALTER DATABASE master SET DELAYED_DURABILITY = ALLOWED");
+                        execSqlCmd(sql);
                     }
 
                     private void execSqlCmd(String sql) {

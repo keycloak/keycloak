@@ -33,7 +33,7 @@ public class MssqlIsolationLevelDistTest {
     @Test
     @Launch({"start", "--optimized", "--http-enabled=true", "--hostname-strict=false"})
     void testFailsWithoutReadCommittedSnapshot(CLIResult cliResult) {
-        cliResult.assertError("Keycloak requires 'read committed snapshot' isolation level");
+        cliResult.assertMessage("Keycloak requires 'read committed snapshot' isolation level");
         cliResult.assertNoMessage("Listening on:");
     }
 }
