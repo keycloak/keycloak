@@ -24,6 +24,7 @@ import org.keycloak.it.utils.RawKeycloakDistribution;
 
 import org.jboss.logmanager.Level;
 import org.jboss.logmanager.LogManager;
+import org.testcontainers.containers.Container;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.JdbcDatabaseContainer;
 import org.testcontainers.mariadb.MariaDBContainer;
@@ -129,12 +130,22 @@ public class DatabaseContainer {
                             mssqlLogger.setLevel(level);
                         }
                         if (enableRcsi) {
-                            try {
-                                execInContainer("/opt/mssql-tools18/bin/sqlcmd", "-U", "sa", "-P", getPassword(), "-No", "-Q",
-                                        "ALTER DATABASE master SET READ_COMMITTED_SNAPSHOT ON;");
-                            } catch (Exception e) {
-                                throw new RuntimeException("Failed to enable READ_COMMITTED_SNAPSHOT on master", e);
+                            execSqlCmd("ALTER DATABASE master SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE");
+                        }
+                        execSqlCmd("ALTER DATABASE master SET DELAYED_DURABILITY = ALLOWED");
+                    }
+
+                    private void execSqlCmd(String sql) {
+                        try {
+                            Container.ExecResult result = execInContainer(
+                                    "/opt/mssql-tools18/bin/sqlcmd", "-U", "sa", "-P", getPassword(), "-No", "-Q", sql);
+                            if (result.getExitCode() != 0) {
+                                throw new RuntimeException("sqlcmd failed (exit " + result.getExitCode() + "): " + result.getStderr());
                             }
+                        } catch (RuntimeException e) {
+                            throw e;
+                        } catch (Exception e) {
+                            throw new RuntimeException("Failed to execute: " + sql, e);
                         }
                     }
                 });
