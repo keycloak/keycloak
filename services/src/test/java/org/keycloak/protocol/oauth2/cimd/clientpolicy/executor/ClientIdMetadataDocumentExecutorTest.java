@@ -59,6 +59,27 @@ public class ClientIdMetadataDocumentExecutorTest {
     }
 
     @Test
+    public void rejectsSharedSecretAuthMethodsSupported() {
+        clientMetadata.setTokenEndpointAuthMethodsSupported(List.of("client_secret_basic", "client_secret_post"));
+        assertRejected(AbstractClientIdMetadataDocumentExecutor.ERR_METADATA_NOTALLOWED_CLIENTAUTH);
+    }
+
+    @Test
+    public void parsesTokenEndpointAuthMethodsSupported() throws Exception {
+        String document = """
+                {
+                  "client_id": "https://client.example.com/metadata",
+                  "redirect_uris": ["https://client.example.com/callback"],
+                  "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post"]
+                }
+                """;
+
+        OIDCClientRepresentation parsed = executor.parseClientMetadata(document);
+
+        assertEquals(List.of("client_secret_basic", "client_secret_post"), parsed.getTokenEndpointAuthMethodsSupported());
+    }
+
+    @Test
     public void backchannelLogoutUriIsVerifiedAsServerRequestedUrl() throws Exception {
         assertVerifiedAsServerRequestedUrl(OIDCClientRepresentation::setBackchannelLogoutUri);
     }

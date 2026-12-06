@@ -35,6 +35,8 @@ public class OIDCClientRepresentation {
 
     private String token_endpoint_auth_method;
 
+    private List<String> token_endpoint_auth_methods_supported;
+
     private String token_endpoint_auth_signing_alg;
 
     private List<String> grant_types;
@@ -164,6 +166,14 @@ public class OIDCClientRepresentation {
 
     public void setTokenEndpointAuthMethod(String token_endpoint_auth_method) {
         this.token_endpoint_auth_method = token_endpoint_auth_method;
+    }
+
+    public List<String> getTokenEndpointAuthMethodsSupported() {
+        return token_endpoint_auth_methods_supported;
+    }
+
+    public void setTokenEndpointAuthMethodsSupported(List<String> token_endpoint_auth_methods_supported) {
+        this.token_endpoint_auth_methods_supported = token_endpoint_auth_methods_supported;
     }
 
     public String getTokenEndpointAuthSigningAlg() {
