@@ -104,14 +104,13 @@ export async function selectMultiItem(
     "selectMultiItem: dropdown closed after selection — " +
       "use selectItem() for single-select dropdowns",
   ).toHaveAttribute("aria-expanded", "true");
-  // Click the caret to close instead of pressing Escape, which could bubble
-  // up and close a parent modal dialog if focus is not on the typeahead input.
-  // PF6 typeahead MenuToggle is a div: a click at its center hits a selected
-  // chip, whose close button stops propagation and removes the chip instead of
-  // collapsing the menu, so aria-expanded stays "true".
-  const toggleButton = element.locator("button.pf-v6-c-menu-toggle__button");
-  if ((await toggleButton.count()) > 0) {
-    await toggleButton.click();
+  // Close via the filter input instead of clicking the MenuToggle/combobox root.
+  // That root wraps selected chips; a center click can hit a chip remove button
+  // (stopPropagation), leaving aria-expanded "true". Escape is avoided because
+  // it can bubble and close a parent modal.
+  const filterInput = element.locator("input");
+  if ((await filterInput.count()) > 0) {
+    await filterInput.first().click();
   } else {
     await element.click();
   }
