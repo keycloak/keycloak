@@ -55,7 +55,7 @@ public final class Utils {
 
     public static JGroupsCertificate generateSelfSignedCertificate(Duration validity) {
         var endDate = Date.from(Instant.now().plus(validity));
-        var keyPair = KeyUtils.generateRsaKeyPair(2048);
+        var keyPair = KeyUtils.generateRsaKeyPair(3072);
         var certificate = CertificateUtils.generateV1SelfSignedCertificate(keyPair, JGROUPS_SUBJECT, BigInteger.valueOf(System.currentTimeMillis()), endDate);
 
         logger.debugf("Created JGroups certificate. Valid until %s", certificate.getNotAfter());
