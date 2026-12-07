@@ -264,7 +264,7 @@ public class ClientScopeResource {
             return;
         }
         String guiOrder = clientScope.getAttributes().get(ClientScopeModel.GUI_ORDER);
-        if (guiOrder == null || guiOrder.isBlank()) {
+        if (guiOrder == null || guiOrder.trim().isEmpty()) {
             return;
         }
         try {
