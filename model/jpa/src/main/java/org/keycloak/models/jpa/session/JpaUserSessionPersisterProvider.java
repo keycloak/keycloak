@@ -274,20 +274,19 @@ public class JpaUserSessionPersisterProvider implements UserSessionPersisterProv
         final int currentTime = Time.currentTime();
         final KeycloakSessionFactory sessionFactory = session.getKeycloakSessionFactory();
 
+        final boolean regularSessionsEmpty = !MultiSiteUtils.isPersistentSessionsEnabled() || isRealmEmpty(sessionFactory, realm, false);
+        if (!regularSessionsEmpty) {
+            UserSessionExpirationLogic.migrateRememberMe(sessionFactory, realm, false, expirationBatch);
+        }
+
         if (!isRealmEmpty(sessionFactory, realm, true)) {
-            UserSessionExpirationLogic.migrateOfflineRememberMe(sessionFactory, realm, currentTime, expiration, expirationBatch);
+            UserSessionExpirationLogic.migrateRememberMe(sessionFactory, realm, true, expirationBatch);
             UserSessionExpirationLogic.expireOfflineSessions(sessionFactory, realm, currentTime, expiration, expirationBatch);
         }
 
-        if (!MultiSiteUtils.isPersistentSessionsEnabled()) {
+        if (regularSessionsEmpty) {
             return;
         }
-
-        if (isRealmEmpty(sessionFactory, realm, false)) {
-            return;
-        }
-
-        UserSessionExpirationLogic.migrateRememberMe(sessionFactory, realm, expiration, currentTime, expirationBatch);
 
         UserSessionExpirationLogic.expireRegularSessions(sessionFactory, realm, currentTime, expiration, false, expirationBatch);
         if (realm.isRememberMe()) {
