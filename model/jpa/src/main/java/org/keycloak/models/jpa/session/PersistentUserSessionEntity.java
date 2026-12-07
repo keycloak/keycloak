@@ -82,7 +82,7 @@ import org.hibernate.annotations.DynamicUpdate;
         @NamedQuery(name = "updateUserSessionRememberMeColumn",
                 query = "UPDATE PersistentUserSessionEntity sess" +
                         " SET sess.rememberMe = :rememberMe" +
-                        " WHERE sess.userSessionId IN (:userSessionIds)"),
+                        " WHERE sess.offline = :offline AND sess.userSessionId IN (:userSessionIds)"),
         @NamedQuery(name = "findExpiredOfflineUserSessionsLastRefresh",
                 query = "SELECT sess.userSessionId, sess.userId, sess.lastSessionRefresh" +
                         " FROM PersistentUserSessionEntity sess" +

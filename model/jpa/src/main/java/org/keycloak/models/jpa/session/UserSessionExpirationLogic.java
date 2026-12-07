@@ -289,9 +289,9 @@ final class UserSessionExpirationLogic {
                     }
                 });
 
-        int updateCount = updateRememberMeColumn(em, false, sessionsWithoutRememberMeCollector);
+        int updateCount = updateRememberMeColumn(em, false, false, sessionsWithoutRememberMeCollector);
         if (rememberMeEnabled) {
-            int rememberMeUpdateCount = updateRememberMeColumn(em, true, sessionsWithRememberMeCollector.stream().map(UserSessionAndUser::userSessionId).toList());
+            int rememberMeUpdateCount = updateRememberMeColumn(em, false, true, sessionsWithRememberMeCollector.stream().map(UserSessionAndUser::userSessionId).toList());
             logger.debugf("%d sessions with remember me, and %d sessions without remember updated, for realm '%s'", rememberMeUpdateCount, updateCount, realmName);
         } else {
             int deletedCount = handleResultsToRemove(session, em, realmId, false, Details.INVALID_USER_SESSION_REMEMBER_ME_REASON, "(rememberMe disabled in realm settings)", sessionsWithRememberMeCollector);
@@ -317,8 +317,8 @@ final class UserSessionExpirationLogic {
         }
 
         // Unlike regular sessions, offline sessions are kept when remember me is disabled in the realm.
-        int withoutCount = updateRememberMeColumn(em, false, sessionsWithoutRememberMe);
-        int withCount = updateRememberMeColumn(em, true, sessionsWithRememberMe);
+        int withoutCount = updateRememberMeColumn(em, true, false, sessionsWithoutRememberMe);
+        int withCount = updateRememberMeColumn(em, true, true, sessionsWithRememberMe);
         logger.debugf("%d offline sessions with remember me, and %d without remember me updated, for realm '%s'", withCount, withoutCount, realmId);
 
         return count >= batchSize;
@@ -417,12 +417,13 @@ final class UserSessionExpirationLogic {
         return us;
     }
 
-    private static int updateRememberMeColumn(EntityManager em, boolean rememberMe, Collection<String> sessionIds) {
+    private static int updateRememberMeColumn(EntityManager em, boolean offline, boolean rememberMe, Collection<String> sessionIds) {
         if (sessionIds.isEmpty()) {
             return 0;
         }
         return em.createNamedQuery("updateUserSessionRememberMeColumn")
                 .setParameter("rememberMe", rememberMe)
+                .setParameter("offline", offlineToString(offline))
                 .setParameter("userSessionIds", sessionIds)
                 .executeUpdate();
     }
