@@ -31,6 +31,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import javax.naming.directory.SearchControls;
 
@@ -344,8 +345,24 @@ public class LDAPUtils {
     }
 
 
+    // Attribute description (RFC 4512): a name or numeric OID, optionally followed by ";option" parts.
+    private static final String LDAP_ATTRIBUTE_DESCRIPTION = "(?:[A-Za-z][A-Za-z0-9-]*|[0-9]+(?:\\.[0-9]+)*)(?:;[A-Za-z0-9-]+)*";
+    private static final String LDAP_MATCHING_RULE = "[A-Za-z0-9.-]+";
+
+    // A single filter item (RFC 4515): simple, presence, substring or extensible match. Surrounding whitespace
+    // around the attribute is tolerated because the JNDI LDAP provider accepts it as well.
+    private static final Pattern LDAP_FILTER_ITEM = Pattern.compile(
+            "\\s*(?:"
+                    + LDAP_ATTRIBUTE_DESCRIPTION + "\\s*[~<>]?="
+                    + "|" + LDAP_ATTRIBUTE_DESCRIPTION + "\\s*(?::[dD][nN])?(?::" + LDAP_MATCHING_RULE + ")?:="
+                    + "|(?::[dD][nN])?:" + LDAP_MATCHING_RULE + ":="
+                    + ").*",
+            Pattern.DOTALL);
+
     /**
-     * Validate configured customFilter matches the requested format
+     * Validate configured customFilter matches the requested format: it must be enclosed in parentheses and be
+     * a syntactically valid LDAP search filter (RFC 4515), so that a broken filter is rejected when it is saved
+     * and not only when the directory is queried.
      *
      * @param customFilter
      * @throws ComponentValidationException
@@ -361,7 +378,63 @@ public class LDAPUtils {
             if (!customFilter.startsWith("(") || !customFilter.endsWith(")")) {
                 throw new ComponentValidationException("ldapErrorInvalidCustomFilter");
             }
+
+            if (parseLdapFilter(customFilter, 0) != customFilter.length()) {
+                throw new ComponentValidationException("ldapErrorInvalidCustomFilterSyntax");
+            }
         }
+    }
+
+    /**
+     * Checks the structure of the LDAP filter starting at the given index.
+     *
+     * @return the index just after the filter, or -1 if the filter is malformed
+     */
+    private static int parseLdapFilter(String filter, int start) {
+        if (start >= filter.length() || filter.charAt(start) != '(') {
+            return -1;
+        }
+        int i = start + 1;
+        if (i >= filter.length()) {
+            return -1;
+        }
+
+        char first = filter.charAt(i);
+        if (first == '&' || first == '|' || first == '!') {
+            i = skipWhitespace(filter, i + 1);
+            int count = 0;
+            while (i < filter.length() && filter.charAt(i) == '(') {
+                i = parseLdapFilter(filter, i);
+                if (i < 0) {
+                    return -1;
+                }
+                count++;
+                i = skipWhitespace(filter, i);
+            }
+            if (count == 0 || (first == '!' && count != 1)) {
+                return -1;
+            }
+            return i < filter.length() && filter.charAt(i) == ')' ? i + 1 : -1;
+        }
+
+        int itemStart = i;
+        while (i < filter.length() && filter.charAt(i) != '(' && filter.charAt(i) != ')') {
+            if (filter.charAt(i) == '\\') {
+                i++; // skip the escaped character
+            }
+            i++;
+        }
+        if (i >= filter.length() || filter.charAt(i) != ')') {
+            return -1;
+        }
+        return LDAP_FILTER_ITEM.matcher(filter.substring(itemStart, i)).matches() ? i + 1 : -1;
+    }
+
+    private static int skipWhitespace(String s, int i) {
+        while (i < s.length() && Character.isWhitespace(s.charAt(i))) {
+            i++;
+        }
+        return i;
     }
 
     private static LDAPQuery createLdapQueryForRangeAttribute(LDAPStorageProvider ldapProvider, LDAPObject ldapObject, String name) {
