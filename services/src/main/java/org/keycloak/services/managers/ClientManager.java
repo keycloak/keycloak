@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
 import org.keycloak.common.constants.ServiceAccountConstants;
+import org.keycloak.common.util.LogValues;
 import org.keycloak.common.util.Time;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientScopeModel;
@@ -215,7 +216,7 @@ public class ClientManager {
 
     public void clientIdChanged(ClientModel client, ClientRepresentation newClientRepresentation) {
         String newClientId = newClientRepresentation.getClientId();
-        logger.debugf("Updating clientId from '%s' to '%s'", client.getClientId(), newClientId);
+        logger.debugf("Updating clientId from %s to %s", LogValues.quote(client.getClientId()), LogValues.quote(newClientId));
 
         UserModel serviceAccountUser = realmManager.getSession().users().getServiceAccount(client);
         if (serviceAccountUser != null) {
