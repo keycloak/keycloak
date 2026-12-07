@@ -1,0 +1,148 @@
+/*
+ * Copyright 2025 Red Hat, Inc. and/or its affiliates
+ * and other contributors as indicated by the @author tags.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.keycloak.themeverifier;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.apache.maven.model.Resource;
+import org.apache.maven.plugin.AbstractMojo;
+import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugins.annotations.LifecyclePhase;
+import org.apache.maven.plugins.annotations.Mojo;
+import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.project.MavenProject;
+
+/**
+ * Derives the <code>locales</code> property of the <code>base</code> themes from the available
+ * <code>messages_&lt;locale&gt;.properties</code> files, so it doesn't need to be maintained by hand.
+ * <p>
+ * For each theme type (for example <code>login</code> or <code>admin</code>), the locales of all themes in the
+ * project's resource directories and in the additional resource directories are combined.
+ * The result is appended to the <code>theme.properties</code> of the <code>base</code> theme of that type
+ * in the build output directory, so the source files stay untouched.
+ */
+@Mojo(name = "generate-locales", defaultPhase = LifecyclePhase.PROCESS_RESOURCES, threadSafe = true)
+public class GenerateLocalesMojo extends AbstractMojo {
+
+    private static final Pattern MESSAGES_FILE = Pattern.compile("messages_(.+)\\.properties");
+
+    @Parameter(defaultValue = "${project}", readonly = true)
+    private MavenProject mavenProject;
+
+    @Parameter(defaultValue = "${project.build.outputDirectory}", readonly = true)
+    private File outputDirectory;
+
+    /**
+     * Resource directories of other modules that contribute messages to themes of this module, for example the
+     * admin UI. Each directory needs to contain <code>theme/&lt;name&gt;/&lt;type&gt;/messages</code>.
+     */
+    @Parameter
+    private List<File> additionalResourceDirectories = new ArrayList<>();
+
+    @Override
+    public void execute() throws MojoExecutionException {
+        List<File> roots = new ArrayList<>();
+        for (Resource resource : mavenProject.getResources()) {
+            roots.add(new File(resource.getDirectory()));
+        }
+        roots.addAll(additionalResourceDirectories);
+
+        Map<String, Set<String>> localesByType = new TreeMap<>();
+        for (File root : roots) {
+            collect(root.toPath().resolve("theme"), localesByType);
+        }
+
+        for (Map.Entry<String, Set<String>> entry : localesByType.entrySet()) {
+            write(entry.getKey(), entry.getValue());
+        }
+    }
+
+    private void collect(Path themeRoot, Map<String, Set<String>> localesByType) throws MojoExecutionException {
+        if (!Files.isDirectory(themeRoot)) {
+            return;
+        }
+        try (Stream<Path> files = Files.walk(themeRoot, 4)) {
+            for (Path file : files.filter(Files::isRegularFile).collect(Collectors.toList())) {
+                Matcher matcher = MESSAGES_FILE.matcher(file.getFileName().toString());
+                Path messagesDir = file.getParent();
+                if (matcher.matches() && messagesDir.getFileName().toString().equals("messages")
+                        && themeRoot.relativize(messagesDir).getNameCount() == 3) {
+                    String type = messagesDir.getParent().getFileName().toString();
+                    localesByType.computeIfAbsent(type, k -> new TreeSet<>()).add(toLocale(matcher.group(1)));
+                }
+            }
+        } catch (IOException e) {
+            throw new MojoExecutionException("Unable to scan " + themeRoot, e);
+        }
+    }
+
+    /**
+     * Converts the suffix of a message file to the locale used in the <code>locales</code> property.
+     * Simplified and Traditional Chinese keep the legacy codes <code>zh-CN</code> and <code>zh-TW</code> that are
+     * stored in existing realms and users.
+     */
+    static String toLocale(String suffix) {
+        switch (suffix) {
+            case "zh_Hans":
+                return "zh-CN";
+            case "zh_Hant":
+                return "zh-TW";
+            default:
+                return suffix.replace('_', '-');
+        }
+    }
+
+    private void write(String type, Set<String> found) throws MojoExecutionException {
+        Set<String> locales = new TreeSet<>(found);
+        locales.add("en");
+        if (locales.size() == 1) {
+            // no translations present, for example when community translations are skipped
+            return;
+        }
+        Path properties = outputDirectory.toPath().resolve("theme/base").resolve(type).resolve("theme.properties");
+        try {
+            Files.createDirectories(properties.getParent());
+            String existing = Files.exists(properties) ? Files.readString(properties, StandardCharsets.ISO_8859_1) : "";
+            if (Pattern.compile("^locales\\s*[=:]", Pattern.MULTILINE).matcher(existing).find()) {
+                throw new MojoExecutionException("The theme.properties of base/" + type
+                        + " must not define 'locales', as it is generated from the message files");
+            }
+            if (!existing.isEmpty() && !existing.endsWith("\n")) {
+                existing += "\n";
+            }
+            Files.writeString(properties, existing + "locales=" + String.join(",", locales) + "\n",
+                    StandardCharsets.ISO_8859_1);
+        } catch (IOException e) {
+            throw new MojoExecutionException("Unable to write " + properties, e);
+        }
+        getLog().info("Generated locales for base/" + type + ": " + String.join(",", locales));
+    }
+}
