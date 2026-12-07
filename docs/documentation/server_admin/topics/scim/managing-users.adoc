@@ -375,6 +375,11 @@ Only the password credential is affected. Other credentials of the user, such as
 The password of a user imported from a read-only user storage provider cannot be set. Such a request is rejected with
 a `400 Bad Request` response and `scimType: "mutability"`.
 
+A rejected request is rolled back in the {project_name} database only. If the realm has a user storage provider (for
+example, LDAP) configured to synchronize registrations, a `POST` request rejected for its password can leave the user
+that the provider already created in the external store, as with the Admin REST API when it creates a user with
+credentials.
+
 NOTE: A password set through SCIM is always permanent. SCIM has no equivalent of a temporary password, so the
 *Update Password* required action is not added to the user, and a pending one is removed, as the reset password
 endpoint of the Admin REST API does for a password that is not temporary. To make the user choose a new password at
