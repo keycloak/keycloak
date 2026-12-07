@@ -33,6 +33,7 @@ import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ClientPolicyBuilder;
 import org.keycloak.testframework.realm.ClientProfileBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
+import org.keycloak.tests.suites.DatabaseTest;
 
 import org.junit.jupiter.api.Test;
 
@@ -46,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * A client profile that a client policy uses cannot be renamed or removed, because the policy would point at a
  * profile that does not exist and would no longer apply its executors.
  */
+@DatabaseTest
 @KeycloakIntegrationTest
 public class ClientProfilesUsedByPoliciesTest extends AbstractClientPoliciesTest {
 
@@ -123,17 +125,35 @@ public class ClientProfilesUsedByPoliciesTest extends AbstractClientPoliciesTest
         RealmRepresentation rep = realm.admin().toRepresentation();
         rep.setParsedClientProfiles(profiles(profile("renamed")));
         rep.setParsedClientPolicies(null);
-        assertThrows(Exception.class, () -> realm.admin().update(rep));
+        assertBadRequest("Client profile " + PROFILE + " is used by client policy " + POLICY, () -> realm.admin().update(rep));
+
+        assertProfileNames(PROFILE);
+        assertPolicyProfiles(PROFILE);
+    }
+
+    @Test
+    public void realmUpdateWithPolicyUsingMissingProfileIsRejected() throws Exception {
+        setupPolicy(realm, FullScopeDisabledExecutorFactory.PROVIDER_ID, createFullScopeDisabledExecutorConfig(Boolean.TRUE),
+                AnyClientConditionFactory.PROVIDER_ID, createAnyClientConditionConfig());
+
+        RealmRepresentation rep = realm.admin().toRepresentation();
+        rep.setParsedClientProfiles(null);
+        rep.setParsedClientPolicies(policies(policy("missing")));
+        assertBadRequest("Policy " + POLICY + " contains invalid profile missing", () -> realm.admin().update(rep));
 
         assertProfileNames(PROFILE);
         assertPolicyProfiles(PROFILE);
     }
 
     private void assertRejected(ClientProfilesRepresentation profiles) {
-        BadRequestException e = assertThrows(BadRequestException.class,
+        assertBadRequest("Client profile " + PROFILE + " is used by client policy " + POLICY,
                 () -> realm.admin().clientPoliciesProfilesResource().updateProfiles(profiles));
+    }
+
+    private static void assertBadRequest(String expectedMessage, Runnable request) {
+        BadRequestException e = assertThrows(BadRequestException.class, request::run);
         ErrorRepresentation error = e.getResponse().readEntity(ErrorRepresentation.class);
-        assertEquals("Client profile " + PROFILE + " is used by client policy " + POLICY, error.getErrorMessage());
+        assertEquals(expectedMessage, error.getErrorMessage());
     }
 
     private void assertProfileNames(String... names) {

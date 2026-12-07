@@ -22,6 +22,7 @@ import java.util.List;
 
 import org.keycloak.common.Profile;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.representations.idm.ClientPoliciesRepresentation;
 import org.keycloak.representations.idm.ClientProfilesRepresentation;
@@ -198,7 +199,8 @@ public class DefaultClientPolicyManager implements ClientPolicyManager {
                 updateClientProfiles(realm, rep.getParsedClientProfiles(), clientPolicies == null);
             } catch (ClientPolicyException e) {
                 logger.warnv("VALIDATE SERIALIZE IMPORTED REALM PROFILES FAILED :: error = {0}, error detail = {1}", e.getError(), e.getErrorDetail());
-                throw new RuntimeException("Failed to update client profiles", e);
+                // ModelException keeps the validation message, which the realm admin API returns as 400
+                throw new ModelException(e.getError(), e);
             }
         }
 
@@ -207,7 +209,7 @@ public class DefaultClientPolicyManager implements ClientPolicyManager {
                 updateClientPolicies(realm, clientPolicies);
             } catch (ClientPolicyException e) {
                 logger.warnv("VALIDATE SERIALIZE IMPORTED REALM POLICIES FAILED :: error = {0}, error detail = {1}", e.getError(), e.getErrorDetail());
-                throw new RuntimeException("Failed to update client policies", e);
+                throw new ModelException(e.getError(), e);
             }
         } else {
             setupClientPoliciesOnCreatedRealm(realm);
