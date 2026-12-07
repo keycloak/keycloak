@@ -66,4 +66,50 @@ describe("partitionDependentPolicies", () => {
     expect(willBeDeleted.map((p) => p.name)).toEqual(["Orphan"]);
     expect(willRemain).toEqual([]);
   });
+
+  it("cascades deletion through dependents that only reference removed policies", () => {
+    const { willBeDeleted, willRemain } = partitionDependentPolicies(
+      deletedPolicyId,
+      [
+        {
+          id: "first",
+          name: "First",
+          associatedPolicies: [{ id: deletedPolicyId }],
+        },
+        {
+          id: "second",
+          name: "Second",
+          associatedPolicies: [{ id: deletedPolicyId }, { id: "first" }],
+        },
+      ],
+    );
+
+    expect(willBeDeleted.map((p) => p.name)).toEqual(["First", "Second"]);
+    expect(willRemain).toEqual([]);
+  });
+
+  it("keeps a transitive dependent when another association survives", () => {
+    const { willBeDeleted, willRemain } = partitionDependentPolicies(
+      deletedPolicyId,
+      [
+        {
+          id: "first",
+          name: "First",
+          associatedPolicies: [{ id: deletedPolicyId }],
+        },
+        {
+          id: "second",
+          name: "Second",
+          associatedPolicies: [
+            { id: deletedPolicyId },
+            { id: "first" },
+            { id: "policy-b" },
+          ],
+        },
+      ],
+    );
+
+    expect(willBeDeleted.map((p) => p.name)).toEqual(["First"]);
+    expect(willRemain.map((p) => p.name)).toEqual(["Second"]);
+  });
 });
