@@ -297,11 +297,13 @@ public class RequiredActionEmailVerificationTest extends AbstractTestRealmKeyclo
         infoPageSecondBrowser.assertCurrent();
         Assertions.assertEquals("Your account has been updated.", infoPageSecondBrowser.getInfo());
 
-        // Refresh in the original browser. Authentication session is expired and user needs to login from the beginning
+        // Refresh in the original browser. Authentication session was removed, so the user logs in from the beginning,
+        // told that their email is verified
         infoPage.setDriver(driver);
         driver.navigate().refresh();
         loginPage.assertCurrent();
-        Assertions.assertEquals("Your login attempt timed out. Login will start from the beginning.", loginPage.getError());
+        Assertions.assertEquals("Your email address has been verified.", loginPage.getSuccessMessage());
+        Assertions.assertNull(loginPage.getError());
         loginPage.login("verifyemail-br2", "password");
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
     }
