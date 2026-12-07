@@ -130,11 +130,21 @@ public class GenerateLocalesMojo extends AbstractMojo {
         Path properties = outputDirectory.toPath().resolve("theme/base").resolve(type).resolve("theme.properties");
         try {
             Files.createDirectories(properties.getParent());
-            String existing = Files.exists(properties) ? Files.readString(properties, StandardCharsets.ISO_8859_1) : "";
-            if (Pattern.compile("^locales\\s*[=:]", Pattern.MULTILINE).matcher(existing).find()) {
-                throw new MojoExecutionException("The theme.properties of base/" + type
-                        + " must not define 'locales', as it is generated from the message files");
+            for (Resource resource : mavenProject.getResources()) {
+                Path source = Path.of(resource.getDirectory(), "theme", "base", type, "theme.properties");
+                if (Files.isRegularFile(source)) {
+                    java.util.Properties sourceProperties = new java.util.Properties();
+                    try (java.io.Reader reader = Files.newBufferedReader(source, StandardCharsets.ISO_8859_1)) {
+                        sourceProperties.load(reader);
+                    }
+                    if (sourceProperties.containsKey("locales")) {
+                        throw new MojoExecutionException("The theme.properties of base/" + type
+                                + " must not define 'locales', as it is generated from the message files");
+                    }
+                }
             }
+            String existing = Files.exists(properties) ? Files.readString(properties, StandardCharsets.ISO_8859_1) : "";
+            existing = existing.replaceAll("(?m)^locales\\s*[=:][^\\r\\n]*(?:\\r?\\n|$)", "");
             if (!existing.isEmpty() && !existing.endsWith("\n")) {
                 existing += "\n";
             }
