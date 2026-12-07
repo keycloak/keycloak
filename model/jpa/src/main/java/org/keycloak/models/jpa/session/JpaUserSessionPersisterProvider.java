@@ -275,6 +275,7 @@ public class JpaUserSessionPersisterProvider implements UserSessionPersisterProv
         final KeycloakSessionFactory sessionFactory = session.getKeycloakSessionFactory();
 
         if (!isRealmEmpty(sessionFactory, realm, true)) {
+            UserSessionExpirationLogic.migrateOfflineRememberMe(sessionFactory, realm, currentTime, expiration, expirationBatch);
             UserSessionExpirationLogic.expireOfflineSessions(sessionFactory, realm, currentTime, expiration, expirationBatch);
         }
 
@@ -286,7 +287,6 @@ public class JpaUserSessionPersisterProvider implements UserSessionPersisterProv
             return;
         }
 
-        // The offline sessions do not have remember_me flag. We do not waste time migrating them.
         UserSessionExpirationLogic.migrateRememberMe(sessionFactory, realm, expiration, currentTime, expirationBatch);
 
         UserSessionExpirationLogic.expireRegularSessions(sessionFactory, realm, currentTime, expiration, false, expirationBatch);

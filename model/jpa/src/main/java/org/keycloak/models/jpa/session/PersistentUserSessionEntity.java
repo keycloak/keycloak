@@ -71,6 +71,14 @@ import org.hibernate.annotations.DynamicUpdate;
                 query = "SELECT sess.userSessionId, sess.userId, sess.data" +
                         " FROM PersistentUserSessionEntity sess" +
                         " WHERE sess.realmId = :realmId AND sess.offline = '0' AND sess.rememberMe IS NULL AND sess.createdOn < :createdOn"),
+        @NamedQuery(name = "findOfflineUserSessionAndDataWithNullRememberMeLastRefresh",
+                query = "SELECT sess.userSessionId, sess.userId, sess.data" +
+                        " FROM PersistentUserSessionEntity sess" +
+                        " WHERE sess.realmId = :realmId AND sess.offline = '1' AND sess.rememberMe IS NULL AND sess.sessionBucket = :sessionBucket AND sess.lastSessionRefreshCoarse < :lastSessionRefreshCoarse"),
+        @NamedQuery(name = "findOfflineUserSessionAndDataWithNullRememberMeCreatedOn",
+                query = "SELECT sess.userSessionId, sess.userId, sess.data" +
+                        " FROM PersistentUserSessionEntity sess" +
+                        " WHERE sess.realmId = :realmId AND sess.offline = '1' AND sess.rememberMe IS NULL AND sess.sessionBucket = :sessionBucket AND sess.createdOn < :createdOn"),
         @NamedQuery(name = "updateUserSessionRememberMeColumn",
                 query = "UPDATE PersistentUserSessionEntity sess" +
                         " SET sess.rememberMe = :rememberMe" +
@@ -78,11 +86,11 @@ import org.hibernate.annotations.DynamicUpdate;
         @NamedQuery(name = "findExpiredOfflineUserSessionsLastRefresh",
                 query = "SELECT sess.userSessionId, sess.userId, sess.lastSessionRefresh" +
                         " FROM PersistentUserSessionEntity sess" +
-                        " WHERE sess.realmId = :realmId AND sess.offline = '1' AND sess.sessionBucket = :sessionBucket AND sess.lastSessionRefreshCoarse < :lastSessionRefreshCoarse"),
+                        " WHERE sess.realmId = :realmId AND sess.offline = '1' AND sess.rememberMe = :rememberMe AND sess.sessionBucket = :sessionBucket AND sess.lastSessionRefreshCoarse < :lastSessionRefreshCoarse"),
         @NamedQuery(name = "findExpiredOfflineUserSessionsCreatedOn",
                 query = "SELECT sess.userSessionId, sess.userId" +
                         " FROM PersistentUserSessionEntity sess" +
-                        " WHERE sess.realmId = :realmId AND sess.offline = '1' AND sess.sessionBucket = :sessionBucket AND sess.createdOn < :createdOn"),
+                        " WHERE sess.realmId = :realmId AND sess.offline = '1' AND sess.rememberMe = :rememberMe AND sess.sessionBucket = :sessionBucket AND sess.createdOn < :createdOn"),
         @NamedQuery(name = "setLastSessionRefreshCoarseToExact",
                 query = "UPDATE PersistentUserSessionEntity sess" +
                         " SET sess.lastSessionRefreshCoarse = sess.lastSessionRefresh" +
