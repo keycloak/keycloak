@@ -15,8 +15,8 @@ public interface EventTypeProvider extends Provider {
      * The custom event types. The names must be unique across all event types, so it is recommended to prefix them,
      * for instance {@code ACME_RISK_SCORE} and {@code ACME_RISK_SCORE_ERROR}.
      * <p>
-     * A name consists of upper case letters, digits and underscores, and starts with a letter, otherwise the startup
-     * fails. An event type can have a counterpart for failed events, whose name is the name of the event type
+     * A name consists of at most 255 upper case letters, digits and underscores, and starts with a letter, otherwise
+     * the startup fails. An event type can have a counterpart for failed events, whose name is the name of the event type
      * followed by {@code _ERROR}. Without such a counterpart, a failed event keeps its type and is only recognizable
      * by its error.
      */

@@ -19,6 +19,9 @@ public final class EventTypeRegistry {
 
     private static final String ERROR_SUFFIX = "_ERROR";
 
+    // the length of the columns that hold the type of a stored event and the enabled event types of a realm
+    private static final int MAX_NAME_LENGTH = 255;
+
     private static final Pattern VALID_NAME = Pattern.compile("[A-Z][A-Z0-9_]*");
 
     private static final Map<String, EventType> BUILTIN = builtinTypes();
@@ -47,6 +50,10 @@ public final class EventTypeRegistry {
                 if (name == null || !VALID_NAME.matcher(name).matches()) {
                     throw new IllegalStateException("Invalid event type name '" + name + "' provided by '" + factory.getId()
                             + "', names must consist of upper case letters, digits and underscores, and start with a letter");
+                }
+                if (name.length() > MAX_NAME_LENGTH) {
+                    throw new IllegalStateException("Event type name '" + name + "' provided by '" + factory.getId()
+                            + "' is longer than " + MAX_NAME_LENGTH + " characters");
                 }
                 EventType existing = all.putIfAbsent(name, type);
                 if (existing != null && existing != type) {

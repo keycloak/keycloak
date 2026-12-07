@@ -53,6 +53,13 @@ public class EventTypeRegistryTest {
     }
 
     @Test
+    public void rejectsNamesThatDoNotFitIntoTheEventStore() {
+        assertRejected("is longer than 255 characters", factory("acme", "A".repeat(256)));
+
+        EventTypeRegistry.register(List.of(factory("acme", "A".repeat(255))));
+    }
+
+    @Test
     public void errorTypeIsTheErrorCounterpartIfThereIsOne() {
         EventTypeRegistry.register(List.of(factory("acme", "ACME_SCORE", "ACME_SCORE_ERROR", "ACME_INFO")));
 
