@@ -5,7 +5,7 @@ import styles from "@patternfly/react-styles/css/components/Table/table";
 import stylesTreeView from "@patternfly/react-styles/css/components/Table/table-tree-view";
 import { TrashIcon } from "@patternfly/react-icons";
 import { Td, Tr } from "@patternfly/react-table";
-import { DragEvent } from "react";
+import { DragEvent, KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ExpandableExecution } from "../execution-model";
 import { AddFlowDropdown } from "./AddFlowDropdown";
@@ -97,6 +97,9 @@ export const FlowRow = ({
         }
         onDragEnd={(event: DragEvent<HTMLTableRowElement>) =>
           dragDrop?.onRowDragEnd(event)
+        }
+        onKeyDown={(event: KeyboardEvent<HTMLTableRowElement>) =>
+          dragDrop?.onRowKeyDown(event, execution.id!)
         }
       >
         <Td
