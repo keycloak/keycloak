@@ -35,5 +35,19 @@ describe("TextAreaControl", () => {
     const { container } = render(<Harness />);
 
     expect(container.querySelector(".pf-v5-c-helper-text")).toBeNull();
+    expect(
+      screen.getByRole("textbox").getAttribute("aria-describedby"),
+    ).toBeNull();
+  });
+
+  it("describes the text area with the helper text", () => {
+    render(<Harness helperText="Shown as Offline access" />);
+
+    expect(screen.getByRole("textbox").getAttribute("aria-describedby")).toBe(
+      "description-helper",
+    );
+    expect(
+      document.getElementById("description-helper")?.textContent,
+    ).toContain("Shown as Offline access");
   });
 });
