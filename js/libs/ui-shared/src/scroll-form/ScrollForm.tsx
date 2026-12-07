@@ -102,7 +102,9 @@ export const ScrollForm = ({
                   key={title}
                   href={`#${scrollId}`}
                   isActive={activeSection === index}
-                  onClick={() => {
+                  onClick={(event) => {
+                    // HashRouter treats href hashes as routes; only scroll in-page.
+                    event.preventDefault();
                     const element = document.getElementById(scrollId);
                     if (element) {
                       element.scrollIntoView({
