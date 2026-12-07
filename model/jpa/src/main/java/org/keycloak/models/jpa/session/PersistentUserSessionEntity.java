@@ -66,7 +66,7 @@ import org.hibernate.annotations.DynamicUpdate;
         @NamedQuery(name = "findUserSessionAndDataWithNullRememberMe",
                 query = "SELECT sess.userSessionId, sess.userId, sess.data" +
                         " FROM PersistentUserSessionEntity sess" +
-                        " WHERE sess.realmId = :realmId AND sess.offline = :offline AND sess.rememberMe IS NULL AND sess.sessionBucket = :sessionBucket"),
+                        " WHERE sess.realmId = :realmId AND sess.offline = :offline AND sess.rememberMe IS NULL"),
         @NamedQuery(name = "updateUserSessionRememberMeColumn",
                 query = "UPDATE PersistentUserSessionEntity sess" +
                         " SET sess.rememberMe = :rememberMe" +

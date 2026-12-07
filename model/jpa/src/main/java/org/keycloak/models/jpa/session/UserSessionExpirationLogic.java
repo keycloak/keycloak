@@ -154,8 +154,8 @@ final class UserSessionExpirationLogic {
      * Migrates the remember me flag into its own column, for an efficient query.
      * <p>
      * Sessions created before the column existed have no value in it, and the expiration queries filter on it to use
-     * the expiration indexes. All sessions without a value are migrated, one session bucket at a time, so every
-     * query is a range scan of the index. Migrated sessions leave the result set, so the task ends when no session
+     * the expiration indexes. All sessions without a value are migrated in batches. The query is a range scan on the
+     * leading columns of the index, and migrated sessions leave the result set, so the task ends when no session
      * without a value is left.
      *
      * @param sessionFactory The {@link KeycloakSessionFactory}, used to start transactions.
@@ -177,12 +177,10 @@ final class UserSessionExpirationLogic {
             sessionsWithoutRememberMe.clear();
         };
 
-        for (int bucket = 0; bucket < PersistentUserSessionEntity.SESSION_BUCKET_COUNT; bucket++) {
-            Consumer<TypedQuery<Object[]>> params = UserSessionExpirationLogic.<Object[]>setOffline(offline).andThen(setSessionBucket(bucket));
-            runInBatches(sessionFactory,
-                    s -> handleRememberMeColumnValue(s, realmId, realmName, batchSize, offline, rememberMeEnabledInRealm, params, sessionsWithRememberMe, sessionsWithoutRememberMe),
-                    cleanup);
-        }
+        Consumer<TypedQuery<Object[]>> params = setOffline(offline);
+        runInBatches(sessionFactory,
+                s -> handleRememberMeColumnValue(s, realmId, realmName, batchSize, offline, rememberMeEnabledInRealm, params, sessionsWithRememberMe, sessionsWithoutRememberMe),
+                cleanup);
 
         long duration = System.nanoTime() - start;
         logger.debugf("Migration task completed for %s sessions in realm '%s'. Took %dms", offline ? "offline" : "regular", realmName, TimeUnit.NANOSECONDS.toMillis(duration));
