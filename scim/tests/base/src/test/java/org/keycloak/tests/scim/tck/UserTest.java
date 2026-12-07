@@ -928,8 +928,17 @@ public class UserTest extends AbstractScimTest {
                 .remove("password")
                 .build()));
         assertInvalidValue(sce);
+        assertEquals("Invalid password: the password cannot be removed, only set or replaced.", sce.getError().getDetail());
         assertPassword(created.getId(), password);
         assertNotPassword(created.getId(), newPassword);
+
+        // only the last password operation of a request counts: a remove followed by an add sets the new password
+        client.users().patch(created.getId(), PatchRequest.create()
+                .remove("password")
+                .add("password", newPassword)
+                .build());
+        assertPassword(created.getId(), newPassword);
+        assertNotPassword(created.getId(), password);
     }
 
     @Test
@@ -977,6 +986,7 @@ public class UserTest extends AbstractScimTest {
         user.setPassword(" ");
         ScimClientException sce = assertThrows(ScimClientException.class, () -> client.users().create(user));
         assertInvalidValue(sce);
+        assertEquals("Invalid password: must not be blank.", sce.getError().getDetail());
         assertTrue(realm.admin().users().search(user.getUserName(), true).isEmpty());
     }
 

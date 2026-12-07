@@ -166,6 +166,9 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
         UserProfileProvider provider = session.getProvider(UserProfileProvider.class);
         UserProfile profile = provider.create(UserProfileContext.SCIM, recorder.getAttributes(), recorder.getDelegate());
 
+        // before the profile is updated, so that a denied password does not depend on the rollback of the request
+        checkPassword(recorder);
+
         try {
             profile.validate();
             profile.update(true);
@@ -176,12 +179,25 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
         updatePassword(recorder);
     }
 
-    private void updatePassword(UserModelAttributeRecorder recorder) {
+    private void checkPassword(UserModelAttributeRecorder recorder) {
         if (recorder.isPasswordRemoved()) {
             // SCIM sets or replaces the password, it does not delete the credential
-            throw new ScimInvalidValueException("password cannot be removed");
+            throw new ScimInvalidValueException(UserCoreModelSchema.PASSWORD_REMOVED_MESSAGE);
         }
 
+        if (recorder.getPassword() == null) {
+            return;
+        }
+
+        // managing a user does not imply resetting its password, as with the reset password endpoint of the admin
+        // API. Creating a user is stricter than the admin API, which only requires manage for a user with credentials
+        if (!hasPermission(recorder.getDelegate(), getRealmResourceType(), AdminPermissionsSchema.RESET_PASSWORD)) {
+            recorder.setPassword(null);
+            throw new ForbiddenException();
+        }
+    }
+
+    private void updatePassword(UserModelAttributeRecorder recorder) {
         String password = recorder.getPassword();
 
         if (password == null) {
@@ -190,19 +206,12 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
 
         UserModel user = recorder.getDelegate();
 
-        // managing a user does not imply resetting its password, as with the reset password endpoint of the admin
-        // API. Creating a user is stricter than the admin API, which only requires manage for a user with credentials
-        if (!session.getContext().getPermissions().hasPermission(user, AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.RESET_PASSWORD)) {
-            recorder.setPassword(null);
-            throw new ForbiddenException();
-        }
-
         try {
             // as the admin API does when it resets a password; the password policy of the realm applies
             user.credentialManager().updateCredential(UserCredentialModel.password(password, false));
         } catch (ReadOnlyException roe) {
             // e.g. a user imported from a read-only user storage provider; not a ModelException
-            throw new ScimMutabilityException("password cannot be set as the account is read only");
+            throw new ScimMutabilityException(UserCoreModelSchema.PASSWORD_READ_ONLY_MESSAGE);
         } catch (ModelIllegalStateException mise) {
             // an inconsistent state on the server, not an invalid value sent by the client
             throw mise;

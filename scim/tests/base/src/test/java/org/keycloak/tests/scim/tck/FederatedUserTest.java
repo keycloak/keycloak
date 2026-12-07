@@ -221,6 +221,7 @@ public class FederatedUserTest extends AbstractScimTest {
                     .build()));
             assertEquals(HttpStatus.SC_BAD_REQUEST, exception.getError().getStatusInt());
             assertEquals("mutability", exception.getError().getScimType());
+            assertEquals("The password cannot be set as the account is read only.", exception.getError().getDetail());
 
             // a full replace is rejected as well, and nothing of it is kept
             created.setPassword(KeycloakModelUtils.generateId());

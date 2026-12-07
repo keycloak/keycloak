@@ -39,7 +39,7 @@ class Error {
         } else if (e instanceof ScimFilterException) {
             return badRequest("invalidFilter", e.getMessage());
         } else if (e instanceof ScimMutabilityException) {
-            return badRequest("mutability", e.getMessage());
+            return badRequest("mutability", localizeIfKey(session, e.getMessage()));
         } else if (e instanceof ScimPatchException) {
             return badRequest("tooMany", e.getMessage());
         } else if (e instanceof ForbiddenException) {
@@ -90,6 +90,14 @@ class Error {
                 .replace("{{", "{").replace("}}", "}")
                 .replace("'", "");
         return MessageFormat.format(format, parameters);
+    }
+
+    /**
+     * Resolves the message if it is a key of the message bundle, and returns it as it is otherwise.
+     */
+    private static String localizeIfKey(KeycloakSession session, String message) {
+        String language = session.getContext().getRequestHeaders().getHeaderString(HttpHeaders.ACCEPT_LANGUAGE);
+        return getMessageBundle(session, language).getProperty(message, message);
     }
 
     private static Properties getMessageBundle(KeycloakSession session, String lang) {

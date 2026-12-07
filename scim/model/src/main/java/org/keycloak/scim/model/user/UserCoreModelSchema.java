@@ -35,6 +35,11 @@ import static org.keycloak.utils.StringUtil.isBlank;
 
 public final class UserCoreModelSchema extends AbstractUserModelSchema {
 
+    // keys of the message bundle
+    static final String PASSWORD_BLANK_MESSAGE = "scimPasswordBlankMessage";
+    static final String PASSWORD_REMOVED_MESSAGE = "scimPasswordRemovedMessage";
+    static final String PASSWORD_READ_ONLY_MESSAGE = "scimPasswordReadOnlyMessage";
+
     private final List<MembershipChange> membershipChanges = new ArrayList<>();
 
     public UserCoreModelSchema(KeycloakSession session) {
@@ -168,7 +173,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                         throw new IllegalStateException("password can only be set while the user is persisted");
                     }
                     if (value.isBlank()) {
-                        throw new ScimInvalidValueException("password must not be blank");
+                        throw new ScimInvalidValueException(PASSWORD_BLANK_MESSAGE);
                     }
                     recorder.setPassword(value);
                 }, (BiConsumer<User, Object>) (user, value) -> {

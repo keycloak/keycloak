@@ -46,6 +46,10 @@ public class UserModelAttributeRecorder extends UserModelDelegate {
     /**
      * Records a PATCH remove of the password and drops a password staged before it. A PATCH replace is a remove
      * followed by an add, which stages the new password again.
+     * <p>
+     * All operations of a request share one recorder, so only the last password operation of the request counts: a
+     * remove is rejected if it is the last one, and a remove followed by an add sets the new password, whether the two
+     * come from one replace or from separate operations.
      */
     public void removePassword() {
         this.password = null;
