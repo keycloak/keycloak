@@ -343,7 +343,8 @@ All other comparison operators are not supported.
 The `password` attribute sets the password credential of the user, as the reset password endpoint of the Admin REST
 API does: the new password replaces the current one, and the current password is not required. Use it from trusted
 provisioning clients. The attribute is write-only (`mutability: writeOnly`, `returned: never`), so it is never
-included in a response, also not when requested with the `attributes` parameter.
+included in a response, also not when requested with the `attributes` parameter. It cannot be used in a filter
+either: a filter on `password` is rejected with a `400 Bad Request` response and `scimType: "invalidFilter"`.
 
 The password can be set when creating a user (`POST`), with a full replace (`PUT`), and with a `PATCH` operation:
 

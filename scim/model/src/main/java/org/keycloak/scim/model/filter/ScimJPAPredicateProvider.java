@@ -90,6 +90,12 @@ public class ScimJPAPredicateProvider {
             return JPAFilterResult.unsupported(cb.disjunction());
         }
 
+        if (attrInfo.isWriteOnly()) {
+            // a write-only value (e.g. password) is not stored as an attribute that a query could compare: reject
+            // the filter rather than answer it with resources that do not match it
+            throw new ScimFilterException("Filtering is not supported for write-only attribute: " + path);
+        }
+
         String op = operator.toLowerCase();
         // validate operator before normalization or predicate building
         validateOperator(attrInfo, path, op);
