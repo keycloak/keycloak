@@ -1256,7 +1256,7 @@ Remember to back up your database prior to upgrading.
 The value of `iss` claim in access and id tokens have changed from `realm name` to `realm url`.
 This is required by OpenID Connect specification.
 If you're using our adapters no change is required, except if you've been using bearer-only without specifying the `auth-server-url`, you have to add it now.
-If you're using another library (or RSATokenVerifier) you need to make the corresponding changes when verifying `iss`.
+If you're using another library (or `TokenVerifier`) you need to make the corresponding changes when verifying `iss`.
 
 ==== OpenID Connect endpoints
 
