@@ -933,6 +933,45 @@ public class UserTest extends AbstractScimTest {
     }
 
     @Test
+    public void testPasswordRemovesUpdatePasswordRequiredAction() {
+        User created = client.users().create(createUser());
+        String updatePassword = UserModel.RequiredAction.UPDATE_PASSWORD.name();
+
+        // a change that does not set the password keeps the required action
+        addRequiredAction(created.getId(), updatePassword);
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("displayName", "Patched")
+                .build());
+        created.setDisplayName("Replaced");
+        client.users().update(created);
+        assertEquals(List.of(updatePassword), realm.admin().users().get(created.getId()).toRepresentation().getRequiredActions());
+
+        // as the reset password endpoint of the admin API: a permanent password removes it
+        String password = KeycloakModelUtils.generateId();
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("password", password)
+                .build());
+        assertTrue(realm.admin().users().get(created.getId()).toRepresentation().getRequiredActions().isEmpty());
+        assertPassword(created.getId(), password);
+
+        addRequiredAction(created.getId(), updatePassword);
+        password = KeycloakModelUtils.generateId();
+        created.setPassword(password);
+        client.users().update(created);
+        assertTrue(realm.admin().users().get(created.getId()).toRepresentation().getRequiredActions().isEmpty());
+        assertPassword(created.getId(), password);
+
+        // a rejected password keeps it
+        realm.updateWithCleanup(r -> r.passwordPolicy("length(12)"));
+        addRequiredAction(created.getId(), updatePassword);
+        ScimClientException sce = assertThrows(ScimClientException.class, () -> client.users().patch(created.getId(), PatchRequest.create()
+                .replace("password", "short")
+                .build()));
+        assertInvalidValue(sce);
+        assertEquals(List.of(updatePassword), realm.admin().users().get(created.getId()).toRepresentation().getRequiredActions());
+    }
+
+    @Test
     public void testBlankPassword() {
         User user = createUser();
         user.setPassword(" ");
@@ -3761,6 +3800,12 @@ public class UserTest extends AbstractScimTest {
             session.getKeycloakSessionFactory().unregister(collector);
             collector.clear();
         });
+    }
+
+    private void addRequiredAction(String userId, String requiredAction) {
+        UserRepresentation rep = realm.admin().users().get(userId).toRepresentation();
+        rep.setRequiredActions(List.of(requiredAction));
+        realm.admin().users().get(userId).update(rep);
     }
 
     private void assertPassword(String userId, String password) {

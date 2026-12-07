@@ -4,16 +4,23 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.keycloak.common.util.MultivaluedHashMap;
+import org.keycloak.component.ComponentModel;
 import org.keycloak.models.LDAPConstants;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.ComponentRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.scim.client.ResourceFilter;
 import org.keycloak.scim.client.ScimClientException;
+import org.keycloak.scim.protocol.request.PatchRequest;
 import org.keycloak.scim.protocol.response.ListResponse;
+import org.keycloak.scim.resource.user.Name;
 import org.keycloak.scim.resource.user.User;
 import org.keycloak.storage.StorageId;
 import org.keycloak.storage.UserStorageProvider;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.util.ApiUtil;
@@ -54,6 +61,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class FederatedUserTest extends AbstractScimTest {
 
     private static final String PROVIDER_ID = "user-password-map-arq";
+
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
 
     /**
      * Verifies that SCIM filtered and unfiltered searches return consistent results
@@ -182,6 +192,50 @@ public class FederatedUserTest extends AbstractScimTest {
             ScimClientException exception = assertThrows(ScimClientException.class, () -> client.users().delete(created.getId()));
             assertEquals(HttpStatus.SC_NOT_FOUND, exception.getError().getStatusInt(),
                     "DELETE should return 404 for a non-imported federated user");
+        } finally {
+            realm.admin().components().component(federationComponentId).remove();
+        }
+    }
+
+    /**
+     * A user imported from a read-only provider is in local storage, so it is managed through SCIM, but the provider
+     * refuses to update its password. As with the reset password endpoint of the Admin API, that is a 400, not a 500.
+     */
+    @Test
+    public void testPasswordOfReadOnlyFederatedUser() {
+        String federationComponentId = registerFederationProvider(true, true);
+        try {
+            User created = createScimUser("read-only-user");
+            assertTrue(StorageId.isLocalStorage(created.getId()));
+
+            // the edit mode is not a config property the provider declares, so the admin API does not set it
+            runOnServer.run(session -> {
+                RealmModel realmModel = session.getContext().getRealm();
+                ComponentModel provider = realmModel.getComponent(federationComponentId);
+                provider.getConfig().putSingle(LDAPConstants.EDIT_MODE, UserStorageProvider.EditMode.READ_ONLY.name());
+                realmModel.updateComponent(provider);
+            });
+
+            ScimClientException exception = assertThrows(ScimClientException.class, () -> client.users().patch(created.getId(), PatchRequest.create()
+                    .replace("password", KeycloakModelUtils.generateId())
+                    .build()));
+            assertEquals(HttpStatus.SC_BAD_REQUEST, exception.getError().getStatusInt());
+            assertEquals("mutability", exception.getError().getScimType());
+
+            // a full replace is rejected as well, and nothing of it is kept
+            created.setPassword(KeycloakModelUtils.generateId());
+            Name name = new Name();
+            name.setGivenName("changed");
+            created.setName(name);
+            exception = assertThrows(ScimClientException.class, () -> client.users().update(created));
+            assertEquals(HttpStatus.SC_BAD_REQUEST, exception.getError().getStatusInt());
+            assertEquals("mutability", exception.getError().getScimType());
+            assertNull(realm.admin().users().get(created.getId()).toRepresentation().getFirstName());
+
+            // without the password the user is still managed through SCIM
+            created.setPassword(null);
+            client.users().update(created);
+            assertEquals("changed", realm.admin().users().get(created.getId()).toRepresentation().getFirstName());
         } finally {
             realm.admin().components().component(federationComponentId).remove();
         }

@@ -159,7 +159,6 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
         attributes.addAll(Attribute.<UserModel, User>simple("password")
                 .writeOnly()
                 .returned(Attribute.RETURNED_NEVER)
-                .caseExact()
                 .modelAttributeResolver(Attribute::getName)
                 .withModelSetter((TriConsumer<UserModel, String, String>) (model, name, value) -> {
                     if (value == null) {

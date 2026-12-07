@@ -23,6 +23,7 @@ import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.GroupModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelException;
+import org.keycloak.models.ModelIllegalStateException;
 import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.Permissions;
 import org.keycloak.models.RealmModel;
@@ -43,9 +44,11 @@ import org.keycloak.scim.resource.schema.attribute.Attribute;
 import org.keycloak.scim.resource.spi.AbstractScimResourceTypeProvider;
 import org.keycloak.scim.resource.spi.MembershipChange;
 import org.keycloak.scim.resource.spi.ScimInvalidValueException;
+import org.keycloak.scim.resource.spi.ScimMutabilityException;
 import org.keycloak.scim.resource.spi.ScimPatchException;
 import org.keycloak.scim.resource.spi.SearchOptions;
 import org.keycloak.scim.resource.user.User;
+import org.keycloak.storage.ReadOnlyException;
 import org.keycloak.storage.StorageId;
 import org.keycloak.storage.UserStoragePrivateUtil;
 import org.keycloak.userprofile.UserProfile;
@@ -187,7 +190,8 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
 
         UserModel user = recorder.getDelegate();
 
-        // as the admin API: managing a user does not imply resetting its password
+        // managing a user does not imply resetting its password, as with the reset password endpoint of the admin
+        // API. Creating a user is stricter than the admin API, which only requires manage for a user with credentials
         if (!session.getContext().getPermissions().hasPermission(user, AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.RESET_PASSWORD)) {
             recorder.setPassword(null);
             throw new ForbiddenException();
@@ -196,12 +200,21 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
         try {
             // as the admin API does when it resets a password; the password policy of the realm applies
             user.credentialManager().updateCredential(UserCredentialModel.password(password, false));
+        } catch (ReadOnlyException roe) {
+            // e.g. a user imported from a read-only user storage provider; not a ModelException
+            throw new ScimMutabilityException("password cannot be set as the account is read only");
+        } catch (ModelIllegalStateException mise) {
+            // an inconsistent state on the server, not an invalid value sent by the client
+            throw mise;
         } catch (ModelException me) {
             // e.g. PasswordPolicyNotMetException; its message is a key of the message bundle
             throw new ScimInvalidValueException(me.getMessage(), me.getParameters());
         } finally {
             recorder.setPassword(null);
         }
+
+        // the password is permanent: as the admin API, drop a pending request to update it
+        user.removeRequiredAction(UserModel.RequiredAction.UPDATE_PASSWORD);
     }
 
     @Override

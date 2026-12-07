@@ -122,9 +122,9 @@ public class SchemaTest extends AbstractScimTest {
         assertAttribute(findAttribute(schema, "active"), "boolean", false, false, false, "readWrite", "none");
         assertAttribute(findAttribute(schema, "groups"), "complex", true, false, false, "readWrite", "none");
 
-        // RFC 7643, Section 4.1.1: the password is write-only and never returned
+        // RFC 7643, Section 4.1.1 and 8.7.1: the password is write-only, never returned and not case exact
         Schema.Attribute password = findAttribute(schema, "password");
-        assertAttribute(password, "string", false, false, true, "writeOnly", "none");
+        assertAttribute(password, "string", false, false, false, "writeOnly", "none");
         assertEquals("never", password.getReturned());
 
         // Verify name sub-attributes
