@@ -628,6 +628,15 @@ It has been deprecated since {project_name} 24.0.3.
 
 To remove a credential of the current user, use the `delete_credential` application-initiated action, for example by adding `kc_action=delete_credential:<credentialId>` to the login URL.
 
+=== Combining `db-url` with `db-url-host`, `db-url-port`, `db-url-database`, or `db-url-properties` is rejected
+// https://github.com/keycloak/keycloak/issues/53907
+
+Setting `db-url` together with `db-url-host`, `db-url-port`, `db-url-database`, or `db-url-properties` now fails at startup with a configuration error.
+Previously, the JDBC URL set in `db-url` silently took precedence and the other options were ignored.
+The same validation applies to named datasource options such as `db-url-full-<datasource>` and `db-url-host-<datasource>`.
+
+If you set both `db-url` and any of these options, either remove `db-url` and use the individual options to build the URL, or remove the individual options and include their values directly in the JDBC URL.
+
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
 
