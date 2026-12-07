@@ -28,11 +28,11 @@ For general theme structure, see <@links.uicustomization id="themes" />.
 | PatternFly 6
 
 | Account Console
-| `keycloak.v4` (replaces `keycloak.v3`) when the Account PF6 migration is enabled
+| `keycloak.v4` (replaces `keycloak.v3`)
 | PatternFly 6
 
 | Admin Console
-| `keycloak.v3` (replaces `keycloak.v2`) when the Admin PF6 migration is enabled
+| `keycloak.v3` (replaces `keycloak.v2`)
 | PatternFly 6
 |===
 
@@ -109,7 +109,8 @@ node misc/scripts/migrate-login-theme-pf5-to-pf6.mjs \
 ----
 
 `--theme-path` may point at the theme root or at the `login` directory.
-When the theme root has a sibling `common/` directory used through `import=common/...`, that directory is migrated as well.
+When `<theme-root>/common` exists next to `login/` (the usual layout for `import=common/...`), that `common` directory is migrated as well.
+The helper does not look for a `common/` directory outside the theme root.
 
 The script:
 
@@ -170,15 +171,17 @@ If you maintain a fork of `@keycloak/keycloak-account-ui` (or an equivalent sour
 . Replace removed PatternFly 5 React APIs and `pf-v5-*` class names.
 . Point the account theme `parent=` at `keycloak.v4`.
 
-Those upstream PatternFly tools operate on an Account UI *source checkout*.
+PatternFly *React* codemods (`@patternfly/pf-codemods`) need an Account UI *source checkout*.
 They do not rewrite installed or inherited theme directories under `themes/`.
+You can still run `@patternfly/css-vars-updater` and `@patternfly/class-name-updater` on unpacked custom theme resources (CSS/HTML you own), but not on inherited built-in theme files.
 
 === CSS-only account themes
 
 If your custom account theme only overrides resources of `keycloak.v3`:
 
 . Change `parent=` to `keycloak.v4`.
-. Update PatternFly 5 classes and CSS variables to PatternFly 6 manually; the helper script does not process those theme directories.
+. Update PatternFly 5 classes and CSS variables to PatternFly 6.
+  You can run `@patternfly/css-vars-updater` and `@patternfly/class-name-updater` on those overridden resources; the login helper script does not process account theme directories.
 . Re-test the Account Console pages you styled.
 
 == Admin Console themes
