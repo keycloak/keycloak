@@ -72,6 +72,7 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
     public static final String ONE_TIME_USE_MAX_AGE_SECONDS = "oneTimeUseMaxAgeSeconds";
     public static final long DEFAULT_ONE_TIME_USE_MAX_AGE_SECONDS = 60 * 60;
     public static final String PROXY_RESTRICTION_VALIDATION = "proxyRestrictionValidation";
+    public static final String IDP_INITIATED_REDIRECT_URL = "idpInitiatedRedirectUrl";
 
     public SAMLIdentityProviderConfig() {
     }
@@ -282,6 +283,14 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
         getConfig().put(BACKCHANNEL_SUPPORTED, String.valueOf(backchannel));
     }
 
+    public String getIdpInitiatedRedirectUrl() {
+        return getConfig().get(IDP_INITIATED_REDIRECT_URL);
+    }
+
+    public void setIdpInitiatedRedirectUrl(String idpInitiatedRedirectUrl) {
+        getConfig().put(IDP_INITIATED_REDIRECT_URL, idpInitiatedRedirectUrl);
+    }
+
     public boolean isArtifactBindingResponse() {
         return Boolean.valueOf(getConfig().get(ARTIFACT_BINDING_RESPONSE));
     }
@@ -479,6 +488,9 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
         }
         if (StringUtil.isNotBlank(getArtifactResolutionServiceUrl())) {
             checkUrl(sslRequired, getArtifactResolutionServiceUrl(), ARTIFACT_RESOLUTION_SERVICE_URL);
+        }
+        if (StringUtil.isNotBlank(getIdpInitiatedRedirectUrl())) {
+            checkUrl(sslRequired, getIdpInitiatedRedirectUrl(), IDP_INITIATED_REDIRECT_URL);
         }
         //transient name id format is not accepted together with principaltype SubjectnameId
         if (JBossSAMLURIConstants.NAMEID_FORMAT_TRANSIENT.get().equals(getNameIDPolicyFormat()) && SamlPrincipalType.SUBJECT == getPrincipalType())

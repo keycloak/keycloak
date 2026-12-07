@@ -90,6 +90,13 @@ const Fields = ({ readOnly }: DescriptorSettingsProps) => {
           type="url"
           readOnly={readOnly}
         />
+        <TextControl
+          name="config.idpInitiatedRedirectUrl"
+          label={t("idpInitiatedRedirectUrl")}
+          labelIcon={t("idpInitiatedRedirectUrlHelp")}
+          type="url"
+          readOnly={readOnly}
+        />
         <DefaultSwitchControl
           name="config.backchannelSupported"
           label={t("backchannelLogout")}

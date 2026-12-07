@@ -296,6 +296,51 @@ public class KcSamlIdPInitiatedSsoTest extends AbstractKeycloakTest {
         assertThat(errorPage.getError(), is("Could not send authentication request to identity provider."));
     }
 
+    @Test
+    public void testUnsolicitedResponseWithoutRelayStateRedirect() {
+        ClientsResource providerClients = adminClient.realm(REALM_PROV_NAME).clients();
+        ClientRepresentation providerClient = providerClients.findAll().stream()
+                .filter(c -> "samlbroker".equals(c.getAttributes().get(SamlProtocol.SAML_IDP_INITIATED_SSO_URL_NAME)))
+                .findAny()
+                .orElse(null);
+        assertNotNull(providerClient);
+        String originalAcs = providerClient.getAttributes().get("saml_assertion_consumer_url_post");
+        providerClient.getAttributes().put("saml_assertion_consumer_url_post", getSamlBrokerUrl(REALM_CONS_NAME));
+        providerClients.get(providerClient.getId()).update(providerClient);
+        getCleanup(REALM_PROV_NAME).addCleanup(() -> {
+            providerClient.getAttributes().put("saml_assertion_consumer_url_post", originalAcs);
+            providerClients.get(providerClient.getId()).update(providerClient);
+        });
+
+        IdentityProviderResource idp = adminClient.realm(REALM_CONS_NAME).identityProviders().get("saml-leaf");
+        getCleanup(REALM_CONS_NAME).addCleanup(() -> {
+            IdentityProviderRepresentation cleanup = idp.toRepresentation();
+            cleanup.getConfig().remove(SAMLIdentityProviderConfig.IDP_INITIATED_REDIRECT_URL);
+            idp.update(cleanup);
+        });
+
+        driver.navigate().to(getSamlIdpInitiatedUrl(REALM_PROV_NAME, "samlbroker"));
+        waitForPage("sign in to", true);
+        accountLoginPage.login(PROVIDER_REALM_USER_NAME, PROVIDER_REALM_USER_PASSWORD);
+        errorPage.assertCurrent();
+        assertThat(errorPage.getError(), is("Unexpected error when authenticating with identity provider"));
+
+        String redirectUrl = urlRealmConsumer + "/protocol/openid-connect/auth"
+                + "?client_id=account"
+                + "&response_type=code"
+                + "&redirect_uri=" + URLEncoder.encode(urlRealmConsumer + "/account", StandardCharsets.UTF_8);
+        IdentityProviderRepresentation rep = idp.toRepresentation();
+        rep.getConfig().put(SAMLIdentityProviderConfig.IDP_INITIATED_REDIRECT_URL, redirectUrl);
+        idp.update(rep);
+
+        driver.navigate().to(getSamlIdpInitiatedUrl(REALM_PROV_NAME, "samlbroker"));
+        waitForPage("sign in to", true);
+        assertThat("The browser must have been redirected to the consumer realm",
+                driver.getCurrentUrl(), containsString("/auth/realms/" + REALM_CONS_NAME + "/"));
+        assertThat("Nobody must have been logged in by the ignored response",
+                adminClient.realm(REALM_CONS_NAME).users().search(CONSUMER_CHOSEN_USERNAME), hasSize(0));
+    }
+
     private String getSamlIdpInitiatedUrl(String realmName, String samlIdpInitiatedSsoUrlName) {
         return getAuthRoot() + "/auth/realms/" + realmName + "/protocol/saml/clients/" + samlIdpInitiatedSsoUrlName;
     }

@@ -301,10 +301,22 @@ public class SAMLEndpoint {
             return new HardcodedKeyLocator(keys);
         }
 
+        private Response redirectUnsolicitedResponse(String samlRequest, String samlResponse, String samlArt, String relayState, String clientId) {
+            String redirectUrl = config.getIdpInitiatedRedirectUrl();
+            if (StringUtil.isBlank(redirectUrl) || samlRequest != null || samlArt != null || samlResponse == null
+                    || StringUtil.isNotBlank(relayState) || StringUtil.isNotBlank(clientId)) {
+                return null;
+            }
+            logger.debugf("Ignoring unsolicited SAML response without RelayState for identity provider '%s' and redirecting to the configured IdP-initiated redirect URL", config.getAlias());
+            return Response.seeOther(URI.create(redirectUrl)).build();
+        }
+
         public Response execute(String samlRequest, String samlResponse, String samlArt, String relayState, String clientId) {
             event = new EventBuilder(realm, session, clientConnection)
                     .detail(Details.IDENTITY_PROVIDER, config.getAlias());
             Response response = basicChecks(samlRequest, samlResponse, samlArt);
+            if (response != null) return response;
+            response = redirectUnsolicitedResponse(samlRequest, samlResponse, samlArt, relayState, clientId);
             if (response != null) return response;
             if (samlRequest != null) return handleSamlRequest(samlRequest, relayState);
             if (samlArt != null) return handleSamlArt(samlArt, relayState, clientId);
