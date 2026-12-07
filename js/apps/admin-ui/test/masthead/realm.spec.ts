@@ -121,6 +121,7 @@ test.describe.serial("Realm tests", () => {
 
   test("should disable preview if json very long", async ({ page }) => {
     await page.getByTestId("create").click();
+    await assertRequiredFieldError(page, "realm");
     await getTextArea(page).fill("{}");
     await assertTextAreaContains(page, "{}");
 
