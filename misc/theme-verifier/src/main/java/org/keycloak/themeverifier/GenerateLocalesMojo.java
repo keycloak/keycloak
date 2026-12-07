@@ -18,12 +18,14 @@ package org.keycloak.themeverifier;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -85,19 +87,35 @@ public class GenerateLocalesMojo extends AbstractMojo {
         }
     }
 
+    /**
+     * Number of path elements of a message file relative to the <code>theme</code> directory:
+     * <code>&lt;name&gt;/&lt;type&gt;/messages/messages_&lt;locale&gt;.properties</code>.
+     */
+    private static final int MESSAGES_FILE_PATH_ELEMENTS = 4;
+
+    private static final int THEME_TYPE_INDEX = 1;
+
+    private static final int MESSAGES_DIRECTORY_INDEX = 2;
+
     private void collect(Path themeRoot, Map<String, Set<String>> localesByType) throws MojoExecutionException {
         if (!Files.isDirectory(themeRoot)) {
             return;
         }
-        try (Stream<Path> files = Files.walk(themeRoot, 4)) {
+        try (Stream<Path> files = Files.walk(themeRoot)) {
             for (Path file : files.filter(Files::isRegularFile).collect(Collectors.toList())) {
                 Matcher matcher = MESSAGES_FILE.matcher(file.getFileName().toString());
-                Path messagesDir = file.getParent();
-                if (matcher.matches() && messagesDir.getFileName().toString().equals("messages")
-                        && themeRoot.relativize(messagesDir).getNameCount() == 3) {
-                    String type = messagesDir.getParent().getFileName().toString();
-                    localesByType.computeIfAbsent(type, k -> new TreeSet<>()).add(toLocale(matcher.group(1)));
+                if (!matcher.matches()) {
+                    continue;
                 }
+                // Fail early if the layout changes, as otherwise locales would silently go missing.
+                Path relative = themeRoot.relativize(file);
+                if (relative.getNameCount() != MESSAGES_FILE_PATH_ELEMENTS
+                        || !relative.getName(MESSAGES_DIRECTORY_INDEX).toString().equals("messages")) {
+                    throw new MojoExecutionException("Unexpected location of " + file
+                            + ", message files are expected in theme/<name>/<type>/messages/");
+                }
+                String type = relative.getName(THEME_TYPE_INDEX).toString();
+                localesByType.computeIfAbsent(type, k -> new TreeSet<>()).add(toLocale(matcher.group(1)));
             }
         } catch (IOException e) {
             throw new MojoExecutionException("Unable to scan " + themeRoot, e);
@@ -133,8 +151,8 @@ public class GenerateLocalesMojo extends AbstractMojo {
             for (Resource resource : mavenProject.getResources()) {
                 Path source = Path.of(resource.getDirectory(), "theme", "base", type, "theme.properties");
                 if (Files.isRegularFile(source)) {
-                    java.util.Properties sourceProperties = new java.util.Properties();
-                    try (java.io.Reader reader = Files.newBufferedReader(source, StandardCharsets.ISO_8859_1)) {
+                    Properties sourceProperties = new Properties();
+                    try (Reader reader = Files.newBufferedReader(source, StandardCharsets.ISO_8859_1)) {
                         sourceProperties.load(reader);
                     }
                     if (sourceProperties.containsKey("locales")) {
@@ -144,6 +162,7 @@ public class GenerateLocalesMojo extends AbstractMojo {
                 }
             }
             String existing = Files.exists(properties) ? Files.readString(properties, StandardCharsets.ISO_8859_1) : "";
+            // drop the value of a previous run, so that repeated and incremental builds replace it instead of failing
             existing = existing.replaceAll("(?m)^locales\\s*[=:][^\\r\\n]*(?:\\r?\\n|$)", "");
             if (!existing.isEmpty() && !existing.endsWith("\n")) {
                 existing += "\n";
