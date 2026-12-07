@@ -17,9 +17,8 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 
 /**
- * Migrates realms for 26.8.2: Admin API client scope assignment, plus client registration
- * policies that block {@code defaultRoles} and enable {@code Full Scope Disabled} for
- * authenticated Dynamic Client Registration.
+ * Migrates realms for 26.8.2: Admin API client scope assignment, plus the client registration
+ * policy that enables {@code Full Scope Disabled} for authenticated Dynamic Client Registration.
  */
 public class MigrateTo26_8_2 extends RealmMigration {
 
@@ -27,9 +26,7 @@ public class MigrateTo26_8_2 extends RealmMigration {
 
     private static final String CLIENT_REGISTRATION_POLICY =
             "org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy";
-    private static final String DEFAULT_ROLES_PROVIDER_ID = "default-roles";
     private static final String SCOPE_PROVIDER_ID = "scope";
-    private static final String ANONYMOUS = "anonymous";
     private static final String AUTHENTICATED = "authenticated";
 
     @Override
@@ -40,8 +37,6 @@ public class MigrateTo26_8_2 extends RealmMigration {
     @Override
     public void migrateRealm(KeycloakSession session, RealmModel realm) {
         migrateAdminApiClientScope(session, realm);
-        addPolicyIfMissing(realm, "Default Roles Disabled", DEFAULT_ROLES_PROVIDER_ID, ANONYMOUS);
-        addPolicyIfMissing(realm, "Default Roles Disabled", DEFAULT_ROLES_PROVIDER_ID, AUTHENTICATED);
         addPolicyIfMissing(realm, "Full Scope Disabled", SCOPE_PROVIDER_ID, AUTHENTICATED);
     }
 
