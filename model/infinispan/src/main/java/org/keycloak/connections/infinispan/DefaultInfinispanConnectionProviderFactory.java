@@ -487,6 +487,9 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
         var cacheManagerInfo = cacheManager.getCacheManagerInfo();
         info.put("clusterSize", Integer.toString(cacheManagerInfo.getClusterSize()));
         var cacheNames = Arrays.stream(CLUSTERED_CACHE_NAMES)
+                // Only caches with a configuration: login-failures:v2 and stateless remove some of
+                // CLUSTERED_CACHE_NAMES, and Infinispan reports a cache it does not know as FAILED.
+                .filter(cacheManager::cacheConfigurationExists)
                 .sorted()
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         for (CacheHealth health : cacheManager.getHealth().getCacheHealth(cacheNames)) {
