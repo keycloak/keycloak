@@ -1444,6 +1444,10 @@ public abstract class AbstractFirstBrokerLoginTest extends AbstractInitializedBa
                 .details(Details.IDENTITY_PROVIDER_USERNAME, "no-first-name")
                 .details(Details.REGISTER_METHOD, "broker");
 
+        EventAssertion.assertSuccess(getFirstConsumerEvent()).type(EventType.IDENTITY_PROVIDER_POST_LOGIN)
+                .clientId("broker-app")
+                .userId(null);
+
         EventAssertion.assertSuccess(getFirstConsumerEvent()).type(EventType.LOGIN).clientId("broker-app")
                 .hasUserId()
                 .hasSessionId()
@@ -1507,6 +1511,10 @@ public abstract class AbstractFirstBrokerLoginTest extends AbstractInitializedBa
                 .sessionId(null)
                 .details(Details.IDENTITY_PROVIDER_USERNAME, "no-first-name")
                 .details(Details.REGISTER_METHOD, "broker");
+
+        EventAssertion.assertSuccess(getFirstConsumerEvent()).type(EventType.IDENTITY_PROVIDER_POST_LOGIN)
+                .clientId("broker-app")
+                .userId(null);
 
         EventAssertion.assertSuccess(events.poll()).type(EventType.LOGIN).clientId("broker-app")
                 .hasUserId()

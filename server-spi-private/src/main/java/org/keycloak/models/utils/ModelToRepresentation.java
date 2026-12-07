@@ -208,6 +208,7 @@ public class ModelToRepresentation {
         REALM_EXCLUDED_ATTRIBUTES.add(Constants.CLIENT_PROFILES);
 
         REALM_EXCLUDED_ATTRIBUTES.add("firstBrokerLoginFlowId");
+        REALM_EXCLUDED_ATTRIBUTES.add("postBrokerLoginFlowId");
 
         REALM_EXCLUDED_ATTRIBUTES.add("organizationsEnabled");
         REALM_EXCLUDED_ATTRIBUTES.add("verifiableCredentialsEnabled");
@@ -640,6 +641,7 @@ public class ModelToRepresentation {
         if (realm.getClientAuthenticationFlow() != null) rep.setClientAuthenticationFlow(realm.getClientAuthenticationFlow().getAlias());
         if (realm.getDockerAuthenticationFlow() != null) rep.setDockerAuthenticationFlow(realm.getDockerAuthenticationFlow().getAlias());
         if (realm.getFirstBrokerLoginFlow() != null) rep.setFirstBrokerLoginFlow(realm.getFirstBrokerLoginFlow().getAlias());
+        if (realm.getPostBrokerLoginFlow() != null) rep.setPostBrokerLoginFlow(realm.getPostBrokerLoginFlow().getAlias());
 
         rep.setDefaultRole(toBriefRepresentation(realm.getDefaultRole()));
 

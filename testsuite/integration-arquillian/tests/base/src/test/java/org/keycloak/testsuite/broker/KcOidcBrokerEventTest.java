@@ -91,6 +91,10 @@ public final class KcOidcBrokerEventTest extends AbstractBrokerTest {
             Assertions.assertEquals(eventRep2.getUserId(), consumerUserId);
         }
 
+        EventAssertion.assertSuccess(events.poll()).type(EventType.IDENTITY_PROVIDER_POST_LOGIN)
+                .clientId("broker-app")
+                .userId(null);
+
         EventRepresentation eventRep3 = EventAssertion.assertSuccess(events.poll()).type(EventType.LOGIN)
                 .clientId("broker-app")
                 .hasSessionId()
@@ -121,6 +125,10 @@ public final class KcOidcBrokerEventTest extends AbstractBrokerTest {
                 .hasSessionId()
                 .userId(providerUserId)
                 .clientId(bc.getIDPClientIdInProviderRealm());
+
+        EventAssertion.assertSuccess(events.poll()).type(EventType.IDENTITY_PROVIDER_POST_LOGIN)
+                .clientId("broker-app")
+                .userId(null);
 
         EventRepresentation eventRep = EventAssertion.assertSuccess(events.poll()).type(EventType.LOGIN)
                 .clientId("broker-app")

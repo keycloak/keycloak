@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import jakarta.ws.rs.core.MediaType;
@@ -656,6 +657,57 @@ public class DefaultExportImportManager implements ExportImportManager {
         return appMap;
     }
 
+    private static void renameCustomFlowHoldingPostBrokerLoginAlias(RealmRepresentation rep) {
+        if (rep.getAuthenticationFlows() == null) {
+            return;
+        }
+        String builtInAlias = DefaultAuthenticationFlows.POST_BROKER_LOGIN_FLOW;
+        Optional<AuthenticationFlowRepresentation> customFlow = rep.getAuthenticationFlows().stream()
+                .filter(flow -> builtInAlias.equals(flow.getAlias()))
+                .findFirst();
+        if (customFlow.isEmpty()) {
+            return;
+        }
+
+        Set<String> aliases = rep.getAuthenticationFlows().stream()
+                .map(AuthenticationFlowRepresentation::getAlias)
+                .collect(Collectors.toSet());
+        String customAlias = DefaultAuthenticationFlows.buildCustomPostBrokerLoginFlowAlias(aliases::contains);
+        customFlow.get().setAlias(customAlias);
+
+        rep.getAuthenticationFlows().stream()
+                .map(AuthenticationFlowRepresentation::getAuthenticationExecutions)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .forEach(execution -> renameFlowReference(execution::getFlowAlias, execution::setFlowAlias, builtInAlias, customAlias));
+        renameFlowReference(rep::getBrowserFlow, rep::setBrowserFlow, builtInAlias, customAlias);
+        renameFlowReference(rep::getRegistrationFlow, rep::setRegistrationFlow, builtInAlias, customAlias);
+        renameFlowReference(rep::getDirectGrantFlow, rep::setDirectGrantFlow, builtInAlias, customAlias);
+        renameFlowReference(rep::getResetCredentialsFlow, rep::setResetCredentialsFlow, builtInAlias, customAlias);
+        renameFlowReference(rep::getClientAuthenticationFlow, rep::setClientAuthenticationFlow, builtInAlias, customAlias);
+        renameFlowReference(rep::getDockerAuthenticationFlow, rep::setDockerAuthenticationFlow, builtInAlias, customAlias);
+        renameFlowReference(rep::getFirstBrokerLoginFlow, rep::setFirstBrokerLoginFlow, builtInAlias, customAlias);
+        if (rep.getIdentityProviders() != null) {
+            for (IdentityProviderRepresentation identityProvider : rep.getIdentityProviders()) {
+                renameFlowReference(identityProvider::getFirstBrokerLoginFlowAlias, identityProvider::setFirstBrokerLoginFlowAlias, builtInAlias, customAlias);
+                renameFlowReference(identityProvider::getPostBrokerLoginFlowAlias, identityProvider::setPostBrokerLoginFlowAlias, builtInAlias, customAlias);
+            }
+        }
+        if (rep.getAuthenticatorConfig() != null) {
+            String key = DefaultAuthenticationFlows.CONDITIONAL_SUB_FLOW_EXECUTED_FLOW_TO_CHECK;
+            rep.getAuthenticatorConfig().stream()
+                    .map(AuthenticatorConfigRepresentation::getConfig)
+                    .filter(Objects::nonNull)
+                    .forEach(config -> renameFlowReference(() -> config.get(key), alias -> config.put(key, alias), builtInAlias, customAlias));
+        }
+    }
+
+    private static void renameFlowReference(Supplier<String> reference, Consumer<String> referenceSetter, String oldAlias, String newAlias) {
+        if (oldAlias.equals(reference.get())) {
+            referenceSetter.accept(newAlias);
+        }
+    }
+
     private static void importIdentityProviders(RealmRepresentation rep, RealmModel newRealm, KeycloakSession session) {
         if (rep.getIdentityProviders() != null) {
             for (IdentityProviderRepresentation representation : rep.getIdentityProviders()) {
@@ -1039,6 +1091,9 @@ public class DefaultExportImportManager implements ExportImportManager {
         }
         if (rep.getFirstBrokerLoginFlow() != null) {
             realm.setFirstBrokerLoginFlow(realm.getFlowByAlias(rep.getFirstBrokerLoginFlow()));
+        }
+        if (rep.getPostBrokerLoginFlow() != null) {
+            realm.setPostBrokerLoginFlow(realm.getFlowByAlias(rep.getPostBrokerLoginFlow()));
         }
     }
 
@@ -1518,6 +1573,11 @@ public class DefaultExportImportManager implements ExportImportManager {
     public static Map<String, String> importAuthenticationFlows(KeycloakSession session, RealmModel newRealm, RealmRepresentation rep) {
         Map<String, String> mappedFlows = new HashMap<>();
 
+        if (rep.getPostBrokerLoginFlow() == null) {
+            // Exported before realms had a post broker login flow: a flow holding the built-in alias is a custom one
+            renameCustomFlowHoldingPostBrokerLoginAlias(rep);
+        }
+
         if (rep.getAuthenticatorConfig() != null) {
             for (AuthenticatorConfigRepresentation configRep : rep.getAuthenticatorConfig()) {
                 if (configRep.getAlias() == null) {
@@ -1601,6 +1661,16 @@ public class DefaultExportImportManager implements ExportImportManager {
             }
         } else {
             newRealm.setFirstBrokerLoginFlow(newRealm.getFlowByAlias(rep.getFirstBrokerLoginFlow()));
+        }
+        if (rep.getPostBrokerLoginFlow() == null) {
+            AuthenticationFlowModel postBrokerLoginFlow = newRealm.getFlowByAlias(DefaultAuthenticationFlows.POST_BROKER_LOGIN_FLOW);
+            if (postBrokerLoginFlow == null) {
+                DefaultAuthenticationFlows.postBrokerLoginFlow(newRealm);
+            } else {
+                newRealm.setPostBrokerLoginFlow(postBrokerLoginFlow);
+            }
+        } else {
+            newRealm.setPostBrokerLoginFlow(newRealm.getFlowByAlias(rep.getPostBrokerLoginFlow()));
         }
 
         // Added in 2.2

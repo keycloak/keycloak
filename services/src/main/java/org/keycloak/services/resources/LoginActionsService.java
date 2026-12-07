@@ -930,6 +930,9 @@ public class LoginActionsService {
             }
         } else {
             flowId = brokerContext.getIdpConfig().getPostBrokerLoginFlowId();
+            if (flowId == null) {
+                flowId = realm.getPostBrokerLoginFlow().getId();
+            }
         }
         if (flowId == null) {
             ServicesLogger.LOGGER.flowNotConfigForIDP(identityProviderAlias);

@@ -1509,6 +1509,14 @@ public class SamlProtocolTest {
         public void setFirstBrokerLoginFlow(org.keycloak.models.AuthenticationFlowModel flow) {}
 
         @Override
+        public AuthenticationFlowModel getPostBrokerLoginFlow() {
+            return null;
+        }
+
+        @Override
+        public void setPostBrokerLoginFlow(org.keycloak.models.AuthenticationFlowModel flow) {}
+
+        @Override
         public boolean isOrganizationsEnabled() {
             return false;
         }

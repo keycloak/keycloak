@@ -134,7 +134,7 @@ public class KcSamlBrokerRedirectBindingSignatureTest extends AbstractKcSamlBrok
         }
 
         assertEquals(Response.Status.OK.getStatusCode(),
-                getWithoutCookies(idpInitiatedEndpoint() + "?" + victim.toSignedRedirectQuery(signingKeyPair, null)));
+                getInNewBrowser(idpInitiatedEndpoint() + "?" + victim.toSignedRedirectQuery(signingKeyPair, null)));
         assertEquals(1, victimSessions().size());
     }
 
@@ -165,7 +165,7 @@ public class KcSamlBrokerRedirectBindingSignatureTest extends AbstractKcSamlBrok
             int status;
             if (idpInitiated) {
                 victim.toUnsolicited(idpInitiatedEndpoint());
-                status = getWithoutCookies(idpInitiatedEndpoint() + "?SAMLResponse=" + victim.toRedirectBinding());
+                status = getInNewBrowser(idpInitiatedEndpoint() + "?SAMLResponse=" + victim.toRedirectBinding());
             } else {
                 status = response.submitRedirect("SAMLResponse=" + victim.toRedirectBinding()
                         + "&RelayState=" + RedirectBindingUtil.urlEncode(response.relayState()));
@@ -306,6 +306,13 @@ public class KcSamlBrokerRedirectBindingSignatureTest extends AbstractKcSamlBrok
 
     private static String duplicateName(String name, boolean encoded) {
         return encoded ? "%" + Integer.toHexString(name.charAt(0)) + name.substring(1) : name;
+    }
+
+    // The login ends on the post broker login flow, which needs the authentication session cookie set on the way.
+    private int getInNewBrowser(String url) throws Exception {
+        try (SamlBrowserlessBrokerClient browser = newBrokerClient()) {
+            return browser.get(url);
+        }
     }
 
     private static int getWithoutCookies(String url) throws Exception {
