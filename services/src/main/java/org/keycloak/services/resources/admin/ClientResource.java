@@ -859,7 +859,6 @@ public class ClientResource {
         updateClientServiceAccount(session, client, rep.isServiceAccountsEnabled());
 
         if (rep.getClientId() != null && !rep.getClientId().equals(client.getClientId())) {
-            ReservedCharValidator.validateNoControlChars(rep.getClientId());
             new ClientManager(new RealmManager(session)).clientIdChanged(client, rep);
         }
 
