@@ -218,6 +218,46 @@ describe("createKeycloakFetch", () => {
     expect(init.signal).toBeNull();
   });
 
+  it("inherits a Request signal when init.signal is undefined", async () => {
+    const response = new Response("{}");
+    const keycloakFetch = vi.fn().mockResolvedValue(response);
+    const keycloak = {
+      token: "current-token",
+      fetch: keycloakFetch,
+    } as unknown as Keycloak;
+
+    const controller = new AbortController();
+    const fetchImpl = createKeycloakFetch(keycloak);
+    const request = new Request("http://example.test/admin", {
+      signal: controller.signal,
+    });
+
+    await fetchImpl(request, { signal: undefined });
+
+    const [, init] = keycloakFetch.mock.calls[0];
+    expect(init.signal).toBe(request.signal);
+  });
+
+  it("inherits a Request body when init.body is null", async () => {
+    const response = new Response("{}");
+    const keycloakFetch = vi.fn().mockResolvedValue(response);
+    const keycloak = {
+      token: "current-token",
+      fetch: keycloakFetch,
+    } as unknown as Keycloak;
+
+    const fetchImpl = createKeycloakFetch(keycloak);
+    const request = new Request("http://example.test/admin/resources", {
+      method: "POST",
+      body: JSON.stringify({ name: "resource" }),
+    });
+
+    await fetchImpl(request, { body: null });
+
+    const [, init] = keycloakFetch.mock.calls[0];
+    expect(init.body).toBeTruthy();
+  });
+
   it("aborts body buffering when the request signal is already aborted", async () => {
     const keycloakFetch = vi.fn();
     const keycloak = {

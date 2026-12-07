@@ -28,8 +28,8 @@ function resolveSignal(
   init: RequestInit | undefined,
   request?: Request,
 ): AbortSignal | null | undefined {
-  // Distinguish explicit `signal: null` (clear) from omitted signal (inherit).
-  if (init && "signal" in init) {
+  // `signal: undefined` and an omitted signal both inherit; only `null` clears.
+  if (init?.signal !== undefined) {
     return init.signal;
   }
   return request?.signal;
@@ -54,9 +54,9 @@ function normalizeFetchArgs(
 
   const method = normalizeMethod(init?.method ?? input.method);
   const headers = new Headers(init?.headers ?? input.headers);
-  // Preserve an inherited body even when the method is overridden to GET/HEAD so
-  // the underlying fetch keeps native TypeError validation for that combination.
-  const body = init?.body !== undefined ? init.body : input.body;
+  // Preserve an inherited body when init.body is null/undefined (native fetch
+  // nullish inheritance), including GET/HEAD overrides so fetch still validates.
+  const body = init?.body ?? input.body;
 
   return {
     url: input.url,
