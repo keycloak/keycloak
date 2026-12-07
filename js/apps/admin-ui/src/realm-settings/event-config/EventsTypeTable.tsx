@@ -34,8 +34,8 @@ export function EventsTypeTable({
 
   const data = eventTypes.map((type) => ({
     id: type,
-    name: t(`eventTypes.${type}.name`),
-    description: t(`eventTypes.${type}.description`),
+    name: t(`eventTypes.${type}.name`, { defaultValue: type }),
+    description: t(`eventTypes.${type}.description`, { defaultValue: "" }),
   }));
   return (
     <KeycloakDataTable

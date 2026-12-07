@@ -712,6 +712,7 @@ Event listeners can receive events of types they do not know.
 Events read from the event store whose type is no longer provided by any deployed extension are returned with a placeholder type that carries the stored name.
 
 Custom event types are provided by implementing the `EventTypeProviderFactory` SPI.
+The Admin Console shows the name of a custom event type as its label, unless the admin theme or the realm localization defines the `eventTypes.<name>.name` and `eventTypes.<name>.description` messages.
 
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
