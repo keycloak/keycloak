@@ -3,7 +3,10 @@ package org.keycloak.tests.admin.event;
 import java.util.List;
 
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.events.Event;
 import org.keycloak.events.EventBuilder;
+import org.keycloak.events.EventStoreProvider;
+import org.keycloak.events.EventType;
 import org.keycloak.models.RealmModel;
 import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.testframework.annotations.InjectAdminClient;
@@ -16,6 +19,7 @@ import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.tests.common.CustomProvidersServerConfig;
 import org.keycloak.tests.providers.events.MyEventType;
+import org.keycloak.tests.suites.DatabaseTest;
 
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Assertions;
@@ -52,6 +56,7 @@ public class CustomEventTypeTest {
     }
 
     @Test
+    @DatabaseTest
     public void customEventIsStored() {
         fireCustomEvent();
 
@@ -62,6 +67,7 @@ public class CustomEventTypeTest {
     }
 
     @Test
+    @DatabaseTest
     public void customEventCanBeFilteredByType() {
         fireCustomEvent();
 
@@ -71,6 +77,7 @@ public class CustomEventTypeTest {
     }
 
     @Test
+    @DatabaseTest
     public void customEventIsNotStoredIfTypeIsNotEnabled() {
         managedRealm.updateWithCleanup(r -> r.setEnabledEventTypes(List.of("LOGIN")));
         fireCustomEvent();
@@ -79,6 +86,24 @@ public class CustomEventTypeTest {
         managedRealm.updateWithCleanup(r -> r.setEnabledEventTypes(List.of("LOGIN", MyEventType.MY_EVENT.name())));
         fireCustomEvent();
         Assertions.assertEquals(1, managedRealm.admin().getEvents().size());
+    }
+
+    @Test
+    @DatabaseTest
+    public void storedEventOfUnknownTypeIsStillListed() {
+        String realmId = managedRealm.getId();
+        runOnServer.run(session -> {
+            // simulates an event stored by an extension that is no longer deployed
+            Event event = new Event();
+            event.setType(EventType.resolve("REMOVED_EVENT"));
+            event.setRealmId(realmId);
+            event.setTime(System.currentTimeMillis());
+            session.getProvider(EventStoreProvider.class).onEvent(event);
+        });
+        fireCustomEvent();
+
+        List<String> types = managedRealm.admin().getEvents().stream().map(EventRepresentation::getType).toList();
+        assertThat(types, Matchers.containsInAnyOrder("REMOVED_EVENT", MyEventType.MY_EVENT.name()));
     }
 
     private void fireCustomEvent() {

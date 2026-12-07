@@ -56,6 +56,14 @@ public final class EventTypeRegistry {
         return type;
     }
 
+    static EventType resolve(String name) {
+        if (name == null) {
+            throw new NullPointerException("Name is null");
+        }
+        EventType type = types.get(name);
+        return type != null ? type : new UnknownEventType(name);
+    }
+
     static EventType[] values() {
         return types.values().toArray(new EventType[0]);
     }
@@ -66,5 +74,22 @@ public final class EventTypeRegistry {
             builtin.put(type.name(), type);
         }
         return Collections.unmodifiableMap(builtin);
+    }
+
+    /**
+     * Stands in for an event type that is no longer registered, for example because the extension that provided it
+     * was removed while events of that type are still stored.
+     */
+    private record UnknownEventType(String name) implements EventType {
+
+        @Override
+        public boolean isSaveByDefault() {
+            return false;
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
     }
 }

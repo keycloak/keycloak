@@ -689,6 +689,30 @@ The deprecated dynamic scope Java APIs have been removed.
 Update custom providers to use the corresponding parameterized scope methods and constants.
 In authorization details payloads, replace `https://keycloak.org/auth-type/dynamic-oauth2-scope` with `https://keycloak.org/auth-type/parameterized-oauth2-scope`.
 
+=== `EventType` is now an interface
+// https://github.com/keycloak/keycloak/issues/55852
+
+To allow extensions to define custom user event types, `org.keycloak.events.EventType` is now an interface instead of an enum.
+The event types that ship with {project_name} moved to the new `org.keycloak.events.BuiltinEventType` enum, and are still available as constants of `EventType`, for example `EventType.LOGIN`.
+
+Extensions that reference `EventType`, such as custom event listeners, must be recompiled against {project_name} 27.
+Code that relies on `EventType` being an enum needs to be adapted:
+
+* A `switch` over `event.getType()` no longer compiles.
+Check that the type is a `BuiltinEventType` and switch over that instead, or compare with `==` or `equals`.
+* `EnumSet<EventType>` and `EnumMap<EventType, ...>` no longer compile.
+Use a regular `Set` or `Map`, or `BuiltinEventType` as the element or key type.
+* `ordinal()`, `compareTo()`, and `getDeclaringClass()` are no longer available on `EventType`.
+Use `BuiltinEventType` if you need the stable index of a built-in event type.
+* `EventType.values()` and `EventType.valueOf(String)` now also cover the custom event types of the deployed extensions, which are only known once the provider factories are loaded.
+Do not call them from a static initializer or from `ProviderFactory.init`; use `ProviderFactory.postInit` or later.
+* Use `name()` instead of `toString()` to obtain the name of an event type, as custom event types are not required to be enums.
+
+Event listeners can receive events of types they do not know.
+Events read from the event store whose type is no longer provided by any deployed extension are returned with a placeholder type that carries the stored name.
+
+Custom event types are provided by implementing the `EventTypeProviderFactory` SPI.
+
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
 

@@ -235,6 +235,18 @@ public interface EventType {
     }
 
     /**
+     * Returns the event type with the given name like {@link #valueOf(String)}, but returns a placeholder with that
+     * name instead of failing if there is no such event type. The placeholder is not registered and is not saved by
+     * default.
+     * <p>
+     * This is meant for reading stored events, whose type might have been provided by an extension that is no longer
+     * deployed. Use {@link #valueOf(String)} to validate input and configuration.
+     */
+    static EventType resolve(String name) {
+        return EventTypeRegistry.resolve(name);
+    }
+
+    /**
      * Returns all known event types: the built-in event types followed by the custom event types, see
      * {@link #valueOf(String)} for when those are available.
      */

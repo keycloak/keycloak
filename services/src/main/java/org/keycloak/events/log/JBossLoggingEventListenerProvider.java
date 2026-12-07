@@ -93,7 +93,7 @@ public class JBossLoggingEventListenerProvider implements EventListenerProvider 
             StringBuilder sb = new StringBuilder();
 
             sb.append("type=");
-            sanitize(sb, event.getType().toString());
+            sanitize(sb, event.getType().name());
             sb.append(", realmId=");
             sanitize(sb, event.getRealmId());
             sb.append(", realmName=");
