@@ -86,12 +86,17 @@ public class JGroupsCertificateRotationClusterTest extends AbstractClusterTest {
         int survivorIdx = (coordinatorIdx + 1) % getClusterSize();
         assertClusterSize(getClusterSize() - 1, survivorIdx);
         assertTrue(isCoordinator(survivorIdx));
-        assertTrue(hasRotationTask(survivorIdx));
+        // CertificateReloadManager schedules rotation asynchronously after view changes.
+        Awaitility.waitAtMost(Duration.ofMinutes(1))
+                .pollDelay(Duration.ofSeconds(1))
+                .untilAsserted(() -> assertTrue(hasRotationTask(survivorIdx)));
 
         failback();
         assertClusterSize();
         assertTrue(isCoordinator(survivorIdx));
-        assertTrue(hasRotationTask(survivorIdx));
+        Awaitility.waitAtMost(Duration.ofMinutes(1))
+                .pollDelay(Duration.ofSeconds(1))
+                .untilAsserted(() -> assertTrue(hasRotationTask(survivorIdx)));
     }
 
     private boolean isMtlsEnabled() {

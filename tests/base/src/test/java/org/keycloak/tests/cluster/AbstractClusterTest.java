@@ -11,6 +11,7 @@ import org.keycloak.testframework.annotations.InjectLoadBalancer;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.clustering.LoadBalancer;
+import org.keycloak.testframework.conditions.DisabledForServers;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
@@ -19,6 +20,7 @@ import org.jboss.logging.Logger;
 import org.junit.jupiter.api.BeforeEach;
 
 @KeycloakIntegrationTest
+@DisabledForServers({"embedded", "remote", "distribution"})
 public abstract class AbstractClusterTest {
 
     protected static final Logger log = Logger.getLogger(AbstractClusterTest.class);

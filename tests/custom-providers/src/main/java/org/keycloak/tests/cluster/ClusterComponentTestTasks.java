@@ -71,6 +71,7 @@ public final class ClusterComponentTestTasks {
                     + "' for '" + componentModel.getName() + "' (id=" + componentModel.getId()
                     + ") could not be resolved");
         }
-        return ((TestComponentProviderFactory) factory).create(session, componentModel);
+        TestComponentProviderFactory<?> typedFactory = (TestComponentProviderFactory<?>) factory;
+        return (TestComponentProvider) typedFactory.create(session, componentModel);
     }
 }
