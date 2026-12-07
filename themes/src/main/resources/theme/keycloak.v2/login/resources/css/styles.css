@@ -160,9 +160,10 @@ hr {
 
 /* QR code */
 
+/* Shown at its own size, so each module keeps whole pixels and sharp edges for a scanner */
 .kc-qr-code img {
-    width: 200px;
-    height: 200px;
+    max-width: 100%;
+    image-rendering: pixelated;
     border-radius: 10px;
     border: 2px solid var(--pf-v5-global--BorderColor--100);
     box-shadow: var(--pf-v5-global--BoxShadow--lg-right);
