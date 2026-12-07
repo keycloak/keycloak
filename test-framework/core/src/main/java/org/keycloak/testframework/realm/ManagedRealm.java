@@ -200,7 +200,7 @@ public class ManagedRealm extends ManagedTestResource {
         ClientProfilesRepresentation profilesToUpdate = realmResource.clientPoliciesProfilesResource().getProfiles(true);
         profilesToUpdate.setProfiles(profiles);
         realmResource.clientPoliciesProfilesResource().updateProfiles(profilesToUpdate);
-        cleanup().add(r -> r.clientPoliciesProfilesResource().updateProfiles(oldProfiles));
+        cleanup().addFirst(r -> r.clientPoliciesProfilesResource().updateProfiles(oldProfiles));
     }
 
     public void updateClientPolicy(List<ClientPolicyRepresentation> policies) {
@@ -208,7 +208,7 @@ public class ManagedRealm extends ManagedTestResource {
         ClientPoliciesRepresentation policiesToUpdate = realmResource.clientPoliciesPoliciesResource().getPolicies();
         policiesToUpdate.setPolicies(policies);
         realmResource.clientPoliciesPoliciesResource().updatePolicies(policiesToUpdate);
-        cleanup().add(r -> r.clientPoliciesPoliciesResource().updatePolicies(oldPolicies));
+        cleanup().addFirst(r -> r.clientPoliciesPoliciesResource().updatePolicies(oldPolicies));
     }
 
     /**
