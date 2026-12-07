@@ -206,9 +206,11 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
 
         UserModel user = recorder.getDelegate();
 
+        boolean updated;
+
         try {
             // as the admin API does when it resets a password; the password policy of the realm applies
-            user.credentialManager().updateCredential(UserCredentialModel.password(password, false));
+            updated = user.credentialManager().updateCredential(UserCredentialModel.password(password, false));
         } catch (ReadOnlyException roe) {
             // e.g. a user imported from a read-only user storage provider; not a ModelException
             throw new ScimMutabilityException(UserCoreModelSchema.PASSWORD_READ_ONLY_MESSAGE);
@@ -220,6 +222,12 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
             throw new ScimInvalidValueException(me.getMessage(), me.getParameters());
         } finally {
             recorder.setPassword(null);
+        }
+
+        if (!updated) {
+            // no credential provider handled the password, e.g. no password hash provider is available: fail the
+            // request, so that it is rolled back instead of reporting a password that was not set
+            throw new IllegalStateException("The password of user " + user.getId() + " was not updated: no credential provider handled it");
         }
 
         // the password is permanent: as the admin API, drop a pending request to update it
