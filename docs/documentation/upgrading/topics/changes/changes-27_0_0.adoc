@@ -1154,3 +1154,12 @@ The Twitter Identity Broker and the `twitter-broker` feature have been removed.
 The broker relied on the unmaintained `twitter4j` library and Twitter's legacy OAuth 1.0a endpoints.
 It was deprecated in {project_name} 26.7.
 Use the generic OAuth 2.0 identity provider as a replacement; see the link:{upgradingGuide_link}#twitter-identity-broker-deprecated-for-removal[26.7 migration instructions] for details.
+
+=== Passkeys Conditional UI Authenticator and its feature flag are removed
+// https://github.com/keycloak/keycloak/issues/41574
+
+The *Passkeys Conditional UI Authenticator* and its associated feature `passkeys-conditional-ui-authenticator` flag have been removed in this release.
+
+This authenticator was an early implementation of passkeys support. It was deprecated in previous versions once passkeys were integrated directly into the default login pages, and it was maintained only for backward compatibility.
+
+If you are still using this authenticator, migrate to the default link:{adminguide_link}#passkeys_server_administration_guide[Passkeys] integration in {project_name}.
