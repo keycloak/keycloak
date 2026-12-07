@@ -42,15 +42,10 @@ public class MigrateTo27_0_0 extends RealmMigration {
     }
 
     @Override
-    public void migrate(KeycloakSession session) {
-        // JPA stores: Liquibase custom changes migrate login, account, and admin themes
-        // (JpaUpdate27_0_0_LoginThemes / AccountThemes / AdminThemes).
-        // Java migrateRealm / migrateImport cover realm import, non-JPA stores,
-        // and retirement of client registration policies.
-    }
-
-    @Override
     public void migrateRealm(KeycloakSession session, RealmModel realm) {
+        // JPA stores also migrate login/account/admin themes via Liquibase
+        // (JpaUpdate27_0_0_LoginThemes / AccountThemes / AdminThemes); the theme
+        // updates here are idempotent for that path and cover non-JPA stores.
         removeRetiredClientRegistrationPolicies(realm);
         updateAdminTheme(realm);
         updateLoginTheme(realm);
