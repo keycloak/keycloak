@@ -15,26 +15,32 @@
  * limitations under the License.
  */
 
-package org.keycloak.testsuite.x509;
+package org.keycloak.tests.x509;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 
 import org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel;
 import org.keycloak.events.Details;
 import org.keycloak.models.Constants;
 import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
+import org.keycloak.testframework.annotations.InjectHttpServer;
+import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.conditions.DisabledForServers;
 import org.keycloak.testframework.events.EventAssertion;
-import org.keycloak.testsuite.util.AccountHelper;
-import org.keycloak.testsuite.util.ContainerAssume;
-import org.keycloak.testsuite.util.HtmlUnitBrowser;
-import org.keycloak.testsuite.util.MutualTLSUtils;
+import org.keycloak.testframework.https.InjectCertificates;
+import org.keycloak.testframework.https.ManagedCertificates;
+import org.keycloak.tests.client.AbstractMutualTLSClientTest;
 
-import org.jboss.arquillian.drone.api.annotation.Drone;
-import org.junit.Before;
-import org.junit.ClassRule;
-import org.junit.Test;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
-import org.openqa.selenium.WebDriver;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.IdentityMapperType.USERNAME_EMAIL;
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTDN_EMAIL;
@@ -45,26 +51,54 @@ import static org.hamcrest.Matchers.containsString;
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
  */
+@KeycloakIntegrationTest
 public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
 
-    @ClassRule
-    public static CRLRule crlRule = new CRLRule();
+    @InjectCertificates(config = X509CertificatesEnabled.class)
+    ManagedCertificates managedCertificates;
 
-    @Drone
-    @HtmlUnitBrowser
-    private WebDriver htmlUnit;
+    @InjectHttpServer
+    HttpServer httpServer;
 
+    private CrlResponder crlResponder;
 
-    @Before
-    public void replaceTheDefaultDriver() {
-        replaceDefaultWebDriver(htmlUnit);
+    private CrlResponder distributionPoints;
+
+    private Path crlInConfigDirectory;
+
+    @BeforeEach
+    void clearCrlCache() {
+        // The server caches CRLs by location for all realms. Without this, the server reuses a CRL that an earlier test
+        // method or test class has loaded, and does not request it from the responder or read it from the file.
+        managedRealm.admin().clearCrlCache();
     }
 
+    @BeforeEach
+    void startCrlResponder() {
+        crlResponder = new CrlResponder(httpServer);
+    }
+
+    @AfterEach
+    void stopCrlResponder() {
+        crlResponder.close();
+        if (distributionPoints != null) {
+            distributionPoints.close();
+        }
+    }
+
+    @AfterEach
+    void deleteCrlFromConfigDirectory() throws IOException {
+        if (crlInConfigDirectory != null) {
+            Files.deleteIfExists(crlInConfigDirectory);
+        }
+    }
 
     @Test
-    public void loginSuccessWithEmptyRevocationListFromFile() {
-        // Not possible to test file CRL on undertow at this moment - jboss config dir doesn't exist
-        ContainerAssume.assumeNotAuthServerUndertow();
+    // Not possible to test file CRL on the embedded server, which has no jboss config dir, nor on the remote server, whose
+    // config dir the test cannot write to
+    @DisabledForServers({"embedded", "remote"})
+    public void loginSuccessWithEmptyRevocationListFromFile() throws Exception {
+        copyCrlToConfigDirectory(EMPTY_CRL_PATH);
 
         X509AuthenticatorConfigModel config =
                 new X509AuthenticatorConfigModel()
@@ -74,14 +108,16 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
-        x509BrowserLogin(config, userId, "test-user@localhost", "test-user@localhost");
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
+        x509BrowserLogin(config, x509User.getId(), x509User.getUsername(), x509User.getUsername());
     }
 
     @Test
-    public void loginFailureWithEmptyRevocationListFromFileButExpired() {
-        // Not possible to test file CRL on undertow at this moment - jboss config dir doesn't exist
-        ContainerAssume.assumeNotAuthServerUndertow();
+    // Not possible to test file CRL on the embedded server, which has no jboss config dir, nor on the remote server, whose
+    // config dir the test cannot write to
+    @DisabledForServers({"embedded", "remote"})
+    public void loginFailureWithEmptyRevocationListFromFileButExpired() throws Exception {
+        copyCrlToConfigDirectory(EMPTY_EXPIRED_CRL_PATH);
 
         X509AuthenticatorConfigModel config =
                 new X509AuthenticatorConfigModel()
@@ -91,7 +127,7 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
@@ -100,9 +136,11 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
     }
 
     @Test
-    public void loginFailedWithIntermediateRevocationListFromFile() {
-        // Not possible to test file CRL on undertow at this moment - jboss config dir doesn't exist
-        ContainerAssume.assumeNotAuthServerUndertow();
+    // Not possible to test file CRL on the embedded server, which has no jboss config dir, nor on the remote server, whose
+    // config dir the test cannot write to
+    @DisabledForServers({"embedded", "remote"})
+    public void loginFailedWithIntermediateRevocationListFromFile() throws Exception {
+        copyCrlToConfigDirectory(INTERMEDIATE_CA_CRL_PATH);
 
         X509AuthenticatorConfigModel config =
                 new X509AuthenticatorConfigModel()
@@ -112,7 +150,7 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
@@ -127,12 +165,14 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
                 new X509AuthenticatorConfigModel()
                         .setCRLEnabled(true)
                         .setCrlAbortIfNonUpdated(true)
-                        .setCRLRelativePath(CRLRule.CRL_RESPONDER_ORIGIN + "/" + EMPTY_CRL_PATH)
+                        .setCRLRelativePath(crlResponder.getUrl(EMPTY_CRL_PATH))
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
-        x509BrowserLogin(config, userId, "test-user@localhost", "test-user@localhost");
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
+        x509BrowserLogin(config, x509User.getId(), x509User.getUsername(), x509User.getUsername());
+
+        Assertions.assertEquals(1, crlResponder.getCounter(EMPTY_CRL_PATH));
     }
 
     @Test
@@ -141,16 +181,18 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
                 new X509AuthenticatorConfigModel()
                         .setCRLEnabled(true)
                         .setCrlAbortIfNonUpdated(true)
-                        .setCRLRelativePath(CRLRule.CRL_RESPONDER_ORIGIN + "/" + EMPTY_EXPIRED_CRL_PATH)
+                        .setCRLRelativePath(crlResponder.getUrl(EMPTY_EXPIRED_CRL_PATH))
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
         assertLoginFailedDueRevokedCertificate();
+
+        Assertions.assertEquals(1, crlResponder.getCounter(EMPTY_EXPIRED_CRL_PATH));
     }
 
     @Test
@@ -158,48 +200,44 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
         X509AuthenticatorConfigModel config =
                 new X509AuthenticatorConfigModel()
                         .setCRLEnabled(true)
-                        .setCRLRelativePath(CRLRule.CRL_RESPONDER_ORIGIN + "/cached-crl")
+                        .setCRLRelativePath(crlResponder.getUrl("cached-crl"))
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
-        try {
-            // change CRL to the empty but expired, it should login OK
-            crlRule.addHandler("cached-crl", EMPTY_EXPIRED_CRL_PATH);
-            x509BrowserLogin(config, userId, "test-user@localhost", "test-user@localhost");
-            AccountHelper.logout(managedRealm.admin(), "test-user@localhost");
-            Assertions.assertEquals(1, crlRule.getCounter("cached-crl"));
+        // change CRL to the empty but expired, it should login OK
+        crlResponder.addHandler("cached-crl", EMPTY_EXPIRED_CRL_PATH);
+        x509BrowserLogin(config, x509User.getId(), x509User.getUsername(), x509User.getUsername());
+        x509User.admin().logout();
+        Assertions.assertEquals(1, crlResponder.getCounter("cached-crl"));
 
-            // change the CRL to the new one but it is cached the min time
-            crlRule.setCrlForHandler("cached-crl", INTERMEDIATE_CA_CRL_PATH);
-            x509BrowserLogin(config, userId, "test-user@localhost", "test-user@localhost");
-            AccountHelper.logout(managedRealm.admin(), "test-user@localhost");
-            Assertions.assertEquals(1, crlRule.getCounter("cached-crl"));
+        // change the CRL to the new one but it is cached the min time
+        crlResponder.setCrlForHandler("cached-crl", INTERMEDIATE_CA_CRL_PATH);
+        x509BrowserLogin(config, x509User.getId(), x509User.getUsername(), x509User.getUsername());
+        x509User.admin().logout();
+        Assertions.assertEquals(1, crlResponder.getCounter("cached-crl"));
 
-            // wait the min time and it should be refreshed now and fail
-            timeOffSet.set(10);
-            assertLoginFailedDueRevokedCertificate();
-            AccountHelper.logout(managedRealm.admin(), "test-user@localhost");
-            Assertions.assertEquals(2, crlRule.getCounter("cached-crl"));
+        // wait the min time and it should be refreshed now and fail
+        timeOffSet.set(10);
+        assertLoginFailedDueRevokedCertificate();
+        x509User.admin().logout();
+        Assertions.assertEquals(2, crlResponder.getCounter("cached-crl"));
 
-            // now it's cached until next update 50 years
-            timeOffSet.set(3600);
-            assertLoginFailedDueRevokedCertificate();
-            AccountHelper.logout(managedRealm.admin(), "test-user@localhost");
-            Assertions.assertEquals(2, crlRule.getCounter("cached-crl"));
+        // now it's cached until next update 50 years
+        timeOffSet.set(3600);
+        assertLoginFailedDueRevokedCertificate();
+        x509User.admin().logout();
+        Assertions.assertEquals(2, crlResponder.getCounter("cached-crl"));
 
-            // clear the cache
-            managedRealm.admin().clearCrlCache();
-            assertLoginFailedDueRevokedCertificate();
-            AccountHelper.logout(managedRealm.admin(), "test-user@localhost");
-            Assertions.assertEquals(3, crlRule.getCounter("cached-crl"));
-        } finally {
-            crlRule.removeHandler("cached-crl");
-        }
+        // clear the cache
+        managedRealm.admin().clearCrlCache();
+        assertLoginFailedDueRevokedCertificate();
+        x509User.admin().logout();
+        Assertions.assertEquals(3, crlResponder.getCounter("cached-crl"));
     }
 
     @Test
@@ -208,16 +246,18 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
                 new X509AuthenticatorConfigModel()
                         .setCRLEnabled(true)
                         .setCrlAbortIfNonUpdated(true)
-                        .setCRLRelativePath(CRLRule.CRL_RESPONDER_ORIGIN + "/" + INTERMEDIATE_CA_CRL_PATH)
+                        .setCRLRelativePath(crlResponder.getUrl(INTERMEDIATE_CA_CRL_PATH))
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
         assertLoginFailedDueRevokedCertificate();
+
+        Assertions.assertEquals(1, crlResponder.getCounter(INTERMEDIATE_CA_CRL_PATH));
     }
 
 
@@ -227,17 +267,19 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
                 new X509AuthenticatorConfigModel()
                         .setCRLEnabled(true)
                         .setCrlAbortIfNonUpdated(true)
-                        .setCRLRelativePath(CRLRule.CRL_RESPONDER_ORIGIN + "/" + INTERMEDIATE_CA_INVALID_SIGNATURE_CRL_PATH)
+                        .setCRLRelativePath(crlResponder.getUrl(INTERMEDIATE_CA_INVALID_SIGNATURE_CRL_PATH))
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
-        // Verify there is an error message because of invalid CRL signature
+        // Verify there is an error message. The server rejects the CRL as not refreshed before it checks the invalid signature
         assertLoginFailedWithExpectedX509Error("Certificate validation's failed. Certificate revoked or incorrect.");
+
+        Assertions.assertEquals(1, crlResponder.getCounter(INTERMEDIATE_CA_INVALID_SIGNATURE_CRL_PATH));
     }
 
 
@@ -247,17 +289,19 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
                 new X509AuthenticatorConfigModel()
                         .setCRLEnabled(true)
                         .setCrlAbortIfNonUpdated(false)
-                        .setCRLRelativePath(CRLRule.CRL_RESPONDER_ORIGIN + "/" + INTERMEDIATE_CA_3_CRL_PATH)
+                        .setCRLRelativePath(crlResponder.getUrl(INTERMEDIATE_CA_3_CRL_PATH))
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
-        // Verify there is an error message because of invalid CRL signature
-        x509BrowserLogin(config, userId, "test-user@localhost", "test-user@localhost");
+        // Verify the login succeeds with a CRL of an issuer that is not in the certificate chain but in the truststore
+        x509BrowserLogin(config, x509User.getId(), x509User.getUsername(), x509User.getUsername());
+
+        Assertions.assertEquals(1, crlResponder.getCounter(INTERMEDIATE_CA_3_CRL_PATH));
     }
 
 
@@ -267,41 +311,43 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
                 new X509AuthenticatorConfigModel()
                         .setCRLEnabled(true)
                         .setCrlAbortIfNonUpdated(true)
-                        .setCRLRelativePath(CRLRule.CRL_RESPONDER_ORIGIN + "/" + EMPTY_CRL_PATH + Constants.CFG_DELIMITER + CRLRule.CRL_RESPONDER_ORIGIN + "/" + INTERMEDIATE_CA_CRL_PATH)
+                        .setCRLRelativePath(crlResponder.getUrl(EMPTY_CRL_PATH) + Constants.CFG_DELIMITER + crlResponder.getUrl(INTERMEDIATE_CA_CRL_PATH))
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
         assertLoginFailedDueRevokedCertificate();
+
+        Assertions.assertEquals(1, crlResponder.getCounter(EMPTY_CRL_PATH));
+        Assertions.assertEquals(1, crlResponder.getCounter(INTERMEDIATE_CA_CRL_PATH));
     }
 
     @Test
     public void loginWithMultipleRevocationListsUsingInvalidCert() {
-        // not sure why it is failing on Undertow - works with Quarkus
-        ContainerAssume.assumeNotAuthServerUndertow();
-
         X509AuthenticatorConfigModel config =
                 new X509AuthenticatorConfigModel()
                         .setCRLEnabled(true)
                         .setCrlAbortIfNonUpdated(false)
-                        .setCRLRelativePath(CRLRule.CRL_RESPONDER_ORIGIN + "/" + INVALID_CRL_PATH)
+                        .setCRLRelativePath(crlResponder.getUrl(INVALID_CRL_PATH))
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
-        x509BrowserLogin(config, userId, "test-user@localhost", "test-user@localhost");
+        x509BrowserLogin(config, x509User.getId(), x509User.getUsername(), x509User.getUsername());
+
+        Assertions.assertEquals(1, crlResponder.getCounter(INVALID_CRL_PATH));
     }
 
     @Test
-    public void loginFailedWithRevocationListFromDistributionPoints() {
+    public void loginFailedWithRevocationListFromDistributionPoints() throws IOException {
         X509AuthenticatorConfigModel config =
                 new X509AuthenticatorConfigModel()
                         .setCRLEnabled(true)
@@ -310,15 +356,24 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
                         .setConfirmationPageAllowed(true)
                         .setMappingSourceType(SUBJECTDN_EMAIL)
                         .setUserIdentityMapperType(USERNAME_EMAIL)
-                        .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                        .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
+        distributionPoints = CrlResponder.startAtDistributionPoints();
+
         assertLoginFailedDueRevokedCertificate();
+
+        Assertions.assertEquals(1, distributionPoints.getCounter(EMPTY_CRL_PATH));
+        Assertions.assertEquals(1, distributionPoints.getCounter(INTERMEDIATE_CA_CRL_PATH));
     }
 
-
+    private void copyCrlToConfigDirectory(String crlFileName) throws Exception {
+        Path source = Paths.get(getClass().getResource(crlFileName).toURI());
+        crlInConfigDirectory = Paths.get(runOnServer.fetchString(CrlFileLoaderProbe.configDir()), crlFileName);
+        Files.copy(source, crlInConfigDirectory, StandardCopyOption.REPLACE_EXISTING);
+    }
 
     private void assertLoginFailedDueRevokedCertificate() {
         assertLoginFailedWithExpectedX509Error("Certificate validation's failed. Certificate revoked or incorrect.");
@@ -329,17 +384,18 @@ public class X509BrowserCRLTest extends AbstractX509AuthenticationTest {
         loginPage.assertCurrent();
 
         // Verify there is an error message
-        Assertions.assertNotNull(loginPage.getError());
+        Assertions.assertTrue(loginPage.getErrorMessage().isPresent());
 
-        assertThat(loginPage.getError(), containsString(expectedError));
+        assertThat(loginPage.getErrorMessage().get(), containsString(expectedError));
 
         // Continue with form based login
-        loginPage.login("test-user@localhost", "password");
+        loginPage.fillLogin(x509User.getUsername(), x509User.getPassword());
+        loginPage.submit();
 
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
 
         EventAssertion.expectLoginSuccess(events.poll())
-                .userId(userId)
-                .details(Details.USERNAME, "test-user@localhost");
+                .userId(x509User.getId())
+                .details(Details.USERNAME, x509User.getUsername());
     }
 }
