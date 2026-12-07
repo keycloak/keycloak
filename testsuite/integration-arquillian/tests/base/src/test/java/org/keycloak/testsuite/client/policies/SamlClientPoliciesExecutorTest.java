@@ -438,10 +438,10 @@ public class SamlClientPoliciesExecutorTest extends AbstractTestRealmKeycloakTes
     }
 
     private void removeClientProfileAndPolicyToTest() {
-        ClientProfilesRepresentation profiles = new ClientPoliciesUtil.ClientProfilesBuilder().toRepresentation();
-        managedRealm.admin().clientPoliciesProfilesResource().updateProfiles(profiles);
         ClientPoliciesRepresentation policies = new ClientPoliciesUtil.ClientPoliciesBuilder().toRepresentation();
         managedRealm.admin().clientPoliciesPoliciesResource().updatePolicies(policies);
+        ClientProfilesRepresentation profiles = new ClientPoliciesUtil.ClientProfilesBuilder().toRepresentation();
+        managedRealm.admin().clientPoliciesProfilesResource().updateProfiles(profiles);
     }
 
     private ClientRepresentation createSecureClient(String clientId) {
