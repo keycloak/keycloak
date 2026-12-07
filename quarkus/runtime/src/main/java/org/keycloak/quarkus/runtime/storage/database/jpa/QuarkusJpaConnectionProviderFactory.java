@@ -423,6 +423,7 @@ public class QuarkusJpaConnectionProviderFactory extends AbstractJpaConnectionPr
             }
         } catch (SQLException e) {
             logger.warnf(e, "Unable to validate %s transaction isolation level due to database exception", vendor);
+            throw new ServerStartupError(String.format("Unable to validate %s transaction isolation level", vendor), false);
         }
     }
 
