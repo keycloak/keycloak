@@ -16,9 +16,10 @@
  */
 package org.keycloak.themeverifier;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.Reader;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -53,6 +54,8 @@ import org.apache.maven.project.MavenProject;
  */
 @Mojo(name = "generate-locales", defaultPhase = LifecyclePhase.PROCESS_RESOURCES, threadSafe = true)
 public class GenerateLocalesMojo extends AbstractMojo {
+
+    private static final String LOCALES = "locales";
 
     private static final Pattern MESSAGES_FILE = Pattern.compile("messages_(.+)\\.properties");
 
@@ -138,6 +141,14 @@ public class GenerateLocalesMojo extends AbstractMojo {
         }
     }
 
+    private static Properties load(Path file) throws IOException {
+        Properties properties = new Properties();
+        try (InputStream in = Files.newInputStream(file)) {
+            properties.load(in);
+        }
+        return properties;
+    }
+
     private void write(String type, Set<String> found) throws MojoExecutionException {
         Set<String> locales = new TreeSet<>(found);
         locales.add("en");
@@ -150,25 +161,20 @@ public class GenerateLocalesMojo extends AbstractMojo {
             Files.createDirectories(properties.getParent());
             for (Resource resource : mavenProject.getResources()) {
                 Path source = Path.of(resource.getDirectory(), "theme", "base", type, "theme.properties");
-                if (Files.isRegularFile(source)) {
-                    Properties sourceProperties = new Properties();
-                    try (Reader reader = Files.newBufferedReader(source, StandardCharsets.ISO_8859_1)) {
-                        sourceProperties.load(reader);
-                    }
-                    if (sourceProperties.containsKey("locales")) {
-                        throw new MojoExecutionException("The theme.properties of base/" + type
-                                + " must not define 'locales', as it is generated from the message files");
-                    }
+                if (Files.isRegularFile(source) && load(source).containsKey(LOCALES)) {
+                    throw new MojoExecutionException("The theme.properties of base/" + type
+                            + " must not define '" + LOCALES + "', as it is generated from the message files");
                 }
             }
-            String existing = Files.exists(properties) ? Files.readString(properties, StandardCharsets.ISO_8859_1) : "";
-            // drop the value of a previous run, so that repeated and incremental builds replace it instead of failing
-            existing = existing.replaceAll("(?m)^locales\\s*[=:][^\\r\\n]*(?:\\r?\\n|$)", "");
-            if (!existing.isEmpty() && !existing.endsWith("\n")) {
-                existing += "\n";
-            }
-            Files.writeString(properties, existing + "locales=" + String.join(",", locales) + "\n",
-                    StandardCharsets.ISO_8859_1);
+            // start from the copy in the output directory, which replaces the value of a previous run
+            Properties themeProperties = Files.exists(properties) ? load(properties) : new Properties();
+            themeProperties.setProperty(LOCALES, String.join(",", locales));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            themeProperties.store(out, null);
+            // store() adds a timestamp comment, which would make the build output non-reproducible
+            Files.writeString(properties, out.toString(StandardCharsets.ISO_8859_1).lines()
+                    .filter(line -> !line.startsWith("#"))
+                    .collect(Collectors.joining("\n", "", "\n")), StandardCharsets.ISO_8859_1);
         } catch (IOException e) {
             throw new MojoExecutionException("Unable to write " + properties, e);
         }
