@@ -12,7 +12,9 @@ import org.keycloak.events.EventTypeProviderFactory;
 public enum MyEventType implements EventType {
 
     MY_EVENT(true),
-    MY_EVENT_ERROR(true);
+    MY_EVENT_ERROR(true),
+    // an event type without an _ERROR counterpart
+    MY_INFO(true);
 
     private final boolean saveByDefault;
 

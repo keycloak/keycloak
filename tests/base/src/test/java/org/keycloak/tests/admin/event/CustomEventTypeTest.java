@@ -104,6 +104,23 @@ public class CustomEventTypeTest {
 
         List<String> types = managedRealm.admin().getEvents().stream().map(EventRepresentation::getType).toList();
         assertThat(types, Matchers.containsInAnyOrder("REMOVED_EVENT", MyEventType.MY_EVENT.name()));
+        Assertions.assertEquals(1, managedRealm.admin().getEvents(List.of("REMOVED_EVENT"), null, null, null, null, null, null, null).size());
+    }
+
+    @Test
+    @DatabaseTest
+    public void failedCustomEventUsesErrorCounterpartIfThereIsOne() {
+        String realmName = managedRealm.getName();
+        runOnServer.run(session -> {
+            RealmModel realm = session.realms().getRealmByName(realmName);
+            new EventBuilder(realm, session).event(MyEventType.MY_EVENT).error("my_error");
+            new EventBuilder(realm, session).event(MyEventType.MY_INFO).error("my_error");
+        });
+
+        List<EventRepresentation> events = managedRealm.admin().getEvents();
+        assertThat(events.stream().map(EventRepresentation::getType).toList(),
+                Matchers.containsInAnyOrder(MyEventType.MY_EVENT_ERROR.name(), MyEventType.MY_INFO.name()));
+        assertThat(events.stream().map(EventRepresentation::getError).toList(), Matchers.everyItem(Matchers.is("my_error")));
     }
 
     private void fireCustomEvent() {

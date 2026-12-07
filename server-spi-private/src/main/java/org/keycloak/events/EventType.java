@@ -25,8 +25,9 @@ package org.keycloak.events;
  * implementing this interface, usually with an enum, and registering them through an {@link EventTypeProviderFactory}.
  * <p>
  * Event types are identified by their {@link #name()}, which must be unique across all registered event types.
- * The type that is emitted for a failed event is, by convention, the type whose name is the name of the success
- * type followed by {@code _ERROR}.
+ * The type that is emitted for a failed event is the type whose name is the name of the success type followed by
+ * {@code _ERROR}. A custom event type without such a counterpart is also emitted for failed events, which are then
+ * only recognizable by their {@link Event#getError() error}.
  * <p>
  * Implementation note: this interface must not declare default methods. Initializing {@link BuiltinEventType} would
  * then also initialize this interface, whose constants would observe the not yet initialized enum constants as
@@ -239,8 +240,8 @@ public interface EventType {
      * name instead of failing if there is no such event type. The placeholder is not registered and is not saved by
      * default.
      * <p>
-     * This is meant for reading stored events, whose type might have been provided by an extension that is no longer
-     * deployed. Use {@link #valueOf(String)} to validate input and configuration.
+     * This is meant for reading and querying stored events, whose type might have been provided by an extension that
+     * is no longer deployed. Use {@link #valueOf(String)} to validate configuration.
      */
     static EventType resolve(String name) {
         return EventTypeRegistry.resolve(name);

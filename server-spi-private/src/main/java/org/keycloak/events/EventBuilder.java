@@ -255,9 +255,8 @@ public class EventBuilder {
         // Clone the event to avoid further modifications by the builder,
         // and asynchronous processors are not confused.
         Event event = this.event.clone();
-        if (!event.getType().name().endsWith("_ERROR")) {
-            event.setType(EventType.valueOf(event.getType().name() + "_ERROR"));
-        }
+        // custom event types are not required to have an _ERROR counterpart, the event then keeps its type
+        event.setType(EventTypeRegistry.errorTypeOf(event.getType()));
         event.setError(error);
         send(event, this.storeImmediately == null ? true : this.storeImmediately);
     }
@@ -327,7 +326,7 @@ public class EventBuilder {
             if (details != null) {
                 details.forEach((k, v) -> ab.put(TracingAttributes.KC_PREFIX + "details." + k, v));
             }
-            if (event.getType().name().endsWith("_ERROR")) {
+            if (event.getError() != null || event.getType().name().endsWith("_ERROR")) {
                 span.setStatus(StatusCode.ERROR);
             }
             span.addEvent(event.getType().name(), ab.build(), event.getTime(), TimeUnit.MILLISECONDS);
