@@ -36,6 +36,27 @@ class RedirectUriValidationTest {
             }
 
             @Test
+            @DisplayName("rejects javascript pseudo-scheme - javascript:alert(1)")
+            void rejectsJavascriptPseudoScheme() {
+                assertFalse(ValidRedirectUrisValidator.isValidRedirectUri("javascript:alert(1)", hasRootUrl));
+                assertNotNull(ValidRedirectUrisValidator.validateRedirectUri("javascript:alert(1)", hasRootUrl));
+            }
+
+            @Test
+            @DisplayName("rejects data pseudo-scheme - data:text/html")
+            void rejectsDataPseudoScheme() {
+                assertFalse(ValidRedirectUrisValidator.isValidRedirectUri("data:text/html,<script>alert(1)</script>", hasRootUrl));
+                assertNotNull(ValidRedirectUrisValidator.validateRedirectUri("data:text/html,<script>alert(1)</script>", hasRootUrl));
+            }
+
+            @Test
+            @DisplayName("rejects vbscript pseudo-scheme - vbscript:msgbox(1)")
+            void rejectsVbscriptPseudoScheme() {
+                assertFalse(ValidRedirectUrisValidator.isValidRedirectUri("vbscript:msgbox(1)", hasRootUrl));
+                assertNotNull(ValidRedirectUrisValidator.validateRedirectUri("vbscript:msgbox(1)", hasRootUrl));
+            }
+
+            @Test
             @DisplayName("rejects relative path with wildcard - foo/*")
             void rejectsRelativePathWithWildcard() {
                 assertFalse(ValidRedirectUrisValidator.isValidRedirectUri("foo/*", hasRootUrl));
