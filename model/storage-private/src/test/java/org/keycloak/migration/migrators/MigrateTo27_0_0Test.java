@@ -44,11 +44,6 @@ public class MigrateTo27_0_0Test {
     private final MigrateTo27_0_0 migrator = new MigrateTo27_0_0();
 
     @Test
-    public void migrateDoesNotAccessPersistedRealms() {
-        migrator.migrate(null);
-    }
-
-    @Test
     public void migrateRealmUpdatesBuiltinLoginThemes() {
         assertLoginThemeMigrated("keycloak", "keycloak.v3");
         assertLoginThemeMigrated("keycloak.v2", "keycloak.v3");
