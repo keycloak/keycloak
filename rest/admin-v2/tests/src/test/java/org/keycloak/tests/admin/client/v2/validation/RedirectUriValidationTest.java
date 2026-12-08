@@ -189,6 +189,13 @@ class RedirectUriValidationTest {
             }
 
             @Test
+            @DisplayName("accepts undotted scheme with path-absolute part - myapp:/callback")
+            void acceptsUndottedSchemeWithPath() {
+                assertTrue(ValidRedirectUrisValidator.isValidRedirectUri("myapp:/callback", hasRootUrl));
+                assertNull(ValidRedirectUrisValidator.validateRedirectUri("myapp:/callback", hasRootUrl));
+            }
+
+            @Test
             @DisplayName("accepts full wildcard - *")
             void acceptsFullWildcard() {
                 assertTrue(ValidRedirectUrisValidator.isValidRedirectUri("*", hasRootUrl));

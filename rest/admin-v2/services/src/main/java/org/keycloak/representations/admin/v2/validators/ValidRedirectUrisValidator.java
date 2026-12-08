@@ -17,15 +17,12 @@ import org.keycloak.representations.admin.v2.validation.ValidRedirectUris;
  */
 public class ValidRedirectUrisValidator implements ConstraintValidator<ValidRedirectUris, BaseClientRepresentation> {
 
-    // A redirect URI is absolute when it begins with a scheme. Two forms are accepted:
-    //  - a scheme followed by an authority, "scheme://...", such as https://app.example.com/cb, and
-    //  - an RFC 8252 private-use scheme in reverse-domain-name form, "rev.dns.name:/path", such as
-    //    com.example.app:/oauth2redirect (section 7.1), which has no authority.
-    // Matching both forms lets native-app redirect URIs validate, while browser-executable
-    // pseudo-schemes such as javascript:, data: and vbscript: (no authority and no dotted scheme)
-    // are not treated as absolute URIs.
-    private static final Pattern SCHEME_WITH_AUTHORITY_PATTERN = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*://");
-    private static final Pattern PRIVATE_USE_SCHEME_PATTERN = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*\\.[a-zA-Z0-9+.-]*:");
+    // A redirect URI is absolute when it begins with a scheme followed by a slash: either a scheme
+    // with an authority, "scheme://...", such as https://app.example.com/cb, or a scheme with a
+    // path-absolute part, "scheme:/path", such as the RFC 8252 private-use form com.example.app:/cb
+    // or myapp:/callback. Requiring the slash after the scheme keeps out browser-executable
+    // pseudo-schemes such as javascript:, data: and vbscript:, whose opaque part has no leading slash.
+    private static final Pattern SCHEME_PATTERN = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:/");
 
     @Override
     public boolean isValid(BaseClientRepresentation representation, ConstraintValidatorContext context) {
@@ -70,8 +67,7 @@ public class ValidRedirectUrisValidator implements ConstraintValidator<ValidRedi
             return null;
         }
 
-        boolean hasScheme = SCHEME_WITH_AUTHORITY_PATTERN.matcher(trimmedUri).find()
-                || PRIVATE_USE_SCHEME_PATTERN.matcher(trimmedUri).find();
+        boolean hasScheme = SCHEME_PATTERN.matcher(trimmedUri).find();
 
         // Without root URL, only absolute URIs are allowed
         if (!hasRootUrl && !hasScheme) {
