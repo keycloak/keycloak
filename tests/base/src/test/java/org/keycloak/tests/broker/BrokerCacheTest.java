@@ -1,5 +1,7 @@
 package org.keycloak.tests.broker;
 
+import java.util.Locale;
+
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.models.FederatedIdentityModel;
@@ -14,6 +16,7 @@ import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.util.ApiUtil;
+import org.keycloak.tests.suites.DatabaseTest;
 
 import org.junit.jupiter.api.Test;
 
@@ -34,6 +37,7 @@ public class BrokerCacheTest {
     @InjectRunOnServer
     RunOnServerClient runOnServer;
 
+    @DatabaseTest
     @Test
     public void reLoginAfterIdpDeletedAndRecreatedWithSameAlias() {
         String realmName = managedRealm.getName();
@@ -61,6 +65,11 @@ public class BrokerCacheTest {
             session.getContext().setRealm(realm);
 
             FederatedIdentityModel socialLink = new FederatedIdentityModel(IDP_ALIAS, BROKER_USER_ID, USERNAME);
+            FederatedIdentityModel wrongCase = new FederatedIdentityModel(
+                    socialLink, BROKER_USER_ID.toUpperCase(Locale.ROOT));
+            assertNull(session.users().getUserByFederatedIdentity(realm, wrongCase),
+                    "A case-only difference must not match a local user's broker link");
+
             UserModel found = session.users().getUserByFederatedIdentity(realm, socialLink);
             assertNotNull(found, "user should be found by its federated identity");
             assertEquals(USERNAME, found.getUsername());
