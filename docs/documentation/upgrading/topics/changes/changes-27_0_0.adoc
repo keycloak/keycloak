@@ -696,10 +696,45 @@ To allow extensions to define custom user event types, `org.keycloak.events.Even
 The event types that ship with {project_name} moved to the new `org.keycloak.events.BuiltinEventType` enum, and are still available as constants of `EventType`, for example `EventType.LOGIN`.
 
 Extensions that reference `EventType`, such as custom event listeners, must be recompiled against {project_name} 27.
+An extension that is not recompiled can be deployed and {project_name} starts as usual, but the extension can then fail with an `IncompatibleClassChangeError` when it handles its first event.
+This affects, for example, a `switch` over the event type and calls to `name()`, `equals()`, `ordinal()`, `EventType.values()`, and `EventType.valueOf(String)`.
+
 Code that relies on `EventType` being an enum needs to be adapted:
 
 * A `switch` over `event.getType()` no longer compiles.
-Check that the type is a `BuiltinEventType` and switch over that instead, or compare with `==` or `equals`.
+Qualify the constants with `BuiltinEventType` and add a `default` branch if there is none, as the `switch` now also receives custom event types.
++
+Before:
++
+[source,java]
+----
+switch (event.getType()) {
+    case LOGIN:
+        ...
+        break;
+    case LOGOUT:
+        ...
+        break;
+}
+----
++
+After:
++
+[source,java]
+----
+switch (event.getType()) {
+    case BuiltinEventType.LOGIN:
+        ...
+        break;
+    case BuiltinEventType.LOGOUT:
+        ...
+        break;
+    default:
+        break;
+}
+----
++
+Alternatively, compare the event type with `==`, for example `event.getType() == EventType.LOGIN`.
 * `EnumSet<EventType>` and `EnumMap<EventType, ...>` no longer compile.
 Use a regular `Set` or `Map`, or `BuiltinEventType` as the element or key type.
 * `ordinal()`, `compareTo()`, and `getDeclaringClass()` are no longer available on `EventType`.
@@ -717,6 +752,10 @@ Names must be unique across all event types, and {project_name} does not start i
 Use a vendor prefix for custom event types, for example `ACME_RISK_SCORE`, to avoid clashes with other extensions and with event types added to {project_name} in future releases.
 A custom event type can have a counterpart with the suffix `_ERROR` for failed events; without it, a failed event keeps its type and is only recognizable by its error.
 The Admin Console shows the name of a custom event type as its label, unless the admin theme or the realm localization defines the `eventTypes.<name>.name` and `eventTypes.<name>.description` messages.
+
+An `Event` is still written to JSON with the name of its event type, for example `"type":"LOGIN"`.
+Define custom event types as an enum to keep this format, as other implementations of `EventType` are written as a JSON object.
+Reading an `Event` from JSON fails for a custom event type that is not registered, for example when the extension that provides it is not deployed or when the event is read outside of {project_name}.
 
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
