@@ -148,6 +148,12 @@ public class KeycloakIdentity implements Identity {
                 throw new RuntimeException("No active session associated with the token");
             }
 
+            // Non-browser grants can leave the state unset.
+            UserSessionModel.State state = userSession.getState();
+            if (state != null && state != UserSessionModel.State.LOGGED_IN) {
+                throw new RuntimeException("Session not active");
+            }
+
             if (!AuthenticationManager.isSessionValid(realm, userSession) || token.isIssuedBeforeSessionStart(userSession.getStarted())) {
                 throw new RuntimeException("Invalid token");
             }
@@ -163,7 +169,8 @@ public class KeycloakIdentity implements Identity {
             }
 
             AuthenticatedClientSessionModel clientSessionModel = userSession.getAuthenticatedClientSessionByClient(client.getId());
-            if (!AuthenticationManager.isClientSessionValid(realm, client, userSession, clientSessionModel)) {
+            if (!AuthenticationManager.isClientSessionValid(realm, client, userSession, clientSessionModel)
+                    || token.isIssuedBeforeSessionStart(clientSessionModel.getStarted())) {
                 throw new RuntimeException("Invalid client session");
             }
 

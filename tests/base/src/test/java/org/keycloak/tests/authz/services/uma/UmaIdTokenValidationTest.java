@@ -158,6 +158,35 @@ public class UmaIdTokenValidationTest {
         assertRptIssued(requestPermissions(claim));
     }
 
+    @ParameterizedTest(name = "state={0}, public client={1}, accepted={2}")
+    @CsvSource({
+            ", false, true",
+            ", true, true",
+            "LOGGED_IN, false, true",
+            "LOGGED_IN, true, true",
+            "LOGGING_OUT, false, false",
+            "LOGGING_OUT, true, false",
+            "LOGGED_OUT, false, false",
+            "LOGGED_OUT, true, false",
+            "LOGGED_OUT_UNCONFIRMED, false, false",
+            "LOGGED_OUT_UNCONFIRMED, true, false"
+    })
+    public void idTokenRespectsUserSessionState(UserSessionModel.State state, boolean publicRequest, boolean accepted) {
+        IdTokenClaim claim = obtainValidatedIdToken(publicRequest, false);
+        String sessionId = sessionId(claim);
+        runOnServer.run(session -> session.sessions().getUserSession(session.getContext().getRealm(), sessionId).setState(state));
+        runOnServer.run(session -> assertEquals(state,
+                session.sessions().getUserSession(session.getContext().getRealm(), sessionId).getState()));
+
+        assertOnlineSessionState(claim, true, true);
+        assertIdTokenActive(claim);
+        if (accepted) {
+            assertRptIssued(requestPermissions(claim));
+        } else {
+            assertRptRejected(requestPermissions(claim));
+        }
+    }
+
     @ParameterizedTest(name = "public client={0}")
     @ValueSource(booleans = {false, true})
     public void idTokenRejectedAfterUserDisabled(boolean publicRequest) {
@@ -195,6 +224,38 @@ public class UmaIdTokenValidationTest {
 
         boolean userSessionValid = timeout == SessionTimeout.CLIENT_IDLE || timeout == SessionTimeout.CLIENT_MAX;
         assertOnlineSessionState(claim, userSessionValid, false);
+        assertIdTokenActive(claim);
+        assertRptRejected(requestPermissions(claim));
+    }
+
+    @ParameterizedTest(name = "{0}, public client={1}")
+    @CsvSource({
+            "CLIENT_IDLE, false",
+            "CLIENT_IDLE, true",
+            "CLIENT_MAX, false",
+            "CLIENT_MAX, true"
+    })
+    public void idTokenRejectedAfterClientSessionRestarted(SessionTimeout timeout, boolean publicRequest) {
+        IdTokenClaim claim = obtainValidatedIdToken(publicRequest, false);
+        int sessionTimeout = 30;
+        if (timeout == SessionTimeout.CLIENT_IDLE) {
+            realm.updateWithCleanup(r -> r.clientSessionIdleTimeout(sessionTimeout));
+        } else {
+            realm.updateWithCleanup(r -> r.clientSessionMaxLifespan(sessionTimeout));
+        }
+        timeOffSet.set(Duration.ofSeconds(SessionTimeoutHelper.IDLE_TIMEOUT_WINDOW_SECONDS + sessionTimeout + 1));
+        assertOnlineSessionState(claim, true, false);
+
+        String sessionId = sessionId(claim);
+        String clientId = requestingClient(publicRequest).getId();
+        runOnServer.run(session -> session.sessions().getUserSession(session.getContext().getRealm(), sessionId)
+                .getAuthenticatedClientSessionByClient(clientId).restartClientSession());
+
+        assertOnlineSessionState(claim, true, true);
+        int clientSessionStarted = runOnServer.fetch(session -> session.sessions().getUserSession(session.getContext().getRealm(), sessionId)
+                .getAuthenticatedClientSessionByClient(clientId).getStarted(), Integer.class);
+        assertTrue(oauth.parseToken(claim.token(), IDToken.class).isIssuedBeforeSessionStart(clientSessionStarted),
+                "The original ID token must predate the restarted client session");
         assertIdTokenActive(claim);
         assertRptRejected(requestPermissions(claim));
     }
