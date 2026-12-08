@@ -31,6 +31,7 @@ import org.keycloak.operator.Utils;
 import org.keycloak.operator.crds.v2beta1.deployment.Keycloak;
 
 import io.fabric8.kubernetes.api.model.HasMetadata;
+import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.apps.StatefulSet;
 import io.javaoperatorsdk.operator.api.reconciler.Context;
 
@@ -99,8 +100,16 @@ public class WatchedResources {
             deployment.getMetadata().getAnnotations().put(WatchedResources.KEYCLOAK_MISSING_ANNOTATION_PREFIX + plural, String.join(", ", missing));
         }
         deployment.getMetadata().getAnnotations().put(WatchedResources.KEYCLOAK_WATCHING_ANNOTATION_PREFIX + plural, Boolean.TRUE.toString());
+        String value = Utils.hash(current);
+        if (Secret.class.equals(type)) {
+            // the hash of the secret data must not be published, so it is stored in a secret owned by the Keycloak CR
+            // and only an unrelated nonce, which changes along with the hash, is added to the pod template
+            Keycloak keycloak = context.getPrimaryResource();
+            value = SecretHashTracker.track(context.getClient(), keycloak,
+                    SecretHashTracker.keycloakTrackingSecretName(keycloak), value);
+        }
         deployment.getSpec().getTemplate().getMetadata().getAnnotations()
-                .put(WatchedResources.KEYCLOAK_WATCHED_HASH_ANNOTATION_PREFIX + HasMetadata.getKind(type).toLowerCase() + "-hash", Utils.hash(current));
+                .put(WatchedResources.KEYCLOAK_WATCHED_HASH_ANNOTATION_PREFIX + HasMetadata.getKind(type).toLowerCase() + "-hash", value);
     }
 
     public Optional<String> getMissing(StatefulSet deployment, Class<?> type) {

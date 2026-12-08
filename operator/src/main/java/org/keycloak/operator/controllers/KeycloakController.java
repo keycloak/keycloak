@@ -65,6 +65,7 @@ import io.quarkus.logging.Log;
 
 @RBACRule(apiGroups = "", resources = "configmaps", verbs = {"get", "list", "watch"})
 @RBACRule(apiGroups = "", resources = "pods", verbs = {"list"})
+@RBACRule(apiGroups = "", resources = "secrets", verbs = {"get", "create", "update"})
 @RBACRule(apiGroups = "", resources = "pods/log", verbs = {"get"})
 @Workflow(
     explicitInvocation = true,

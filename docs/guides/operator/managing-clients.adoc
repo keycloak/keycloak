@@ -151,6 +151,12 @@ spec:
 If the referenced Secret does not exist, the CR will report a `HasErrors` status condition.
 When the value in the Kubernetes Secret changes, the operator detects the change within its polling interval and updates the client on the {project_name} server.
 
+The operator stores a digest of the referenced Secret value in a Secret named `<client-cr-name>-oidc-hash`, which is owned by the KeycloakOIDCClient CR and removed with it.
+Treat this Secret as sensitive, it should be readable only by those that can already read the referenced Secret.
+A Secret with this name must not exist before the KeycloakOIDCClient CR is created, and it must not be created or modified manually.
+If a Secret with that name exists and is not owned by the KeycloakOIDCClient CR, the reconciliation fails.
+Because of the additional `-oidc-hash` suffix, the name of a KeycloakOIDCClient CR that uses a `secretRef` can be at most 243 characters long.
+
 === Checking Client Status
 
 To check the status of a client CR:

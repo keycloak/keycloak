@@ -32,10 +32,10 @@ public class KeycloakSAMLClientController extends KeycloakClientBaseController<K
     }
 
     @Override
-    boolean prepareRepresentation(KeycloakSAMLClientRepresentation crRepresentation,
+    PreparedClient prepareRepresentation(KeycloakSAMLClientRepresentation crRepresentation,
             SAMLClientRepresentation targetRepresentation, Context<?> context) {
         // Nothing to do, and no polling
-        return false;
+        return new PreparedClient(false, null);
     }
 
 }

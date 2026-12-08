@@ -17,6 +17,7 @@
 
 package org.keycloak.operator.testsuite.unit;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -24,15 +25,24 @@ import java.util.UUID;
 import jakarta.inject.Inject;
 
 import org.keycloak.operator.Utils;
+import org.keycloak.operator.controllers.FakeSecretClient;
 import org.keycloak.operator.controllers.WatchedResources;
+import org.keycloak.operator.crds.v2beta1.deployment.Keycloak;
+import org.keycloak.operator.crds.v2beta1.deployment.KeycloakBuilder;
 
 import io.fabric8.kubernetes.api.model.ConfigMapBuilder;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.SecretBuilder;
+import io.fabric8.kubernetes.api.model.apps.StatefulSet;
+import io.fabric8.kubernetes.api.model.apps.StatefulSetBuilder;
+import io.javaoperatorsdk.operator.api.reconciler.Context;
 import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 @QuarkusTest
 public class WatchedResourcesTest {
@@ -54,6 +64,38 @@ public class WatchedResourcesTest {
                 Utils.hash(List.of(new ConfigMapBuilder().withNewMetadata().withName("x")
                         .withAnnotations(Map.of(UUID.randomUUID().toString(), UUID.randomUUID().toString()))
                         .endMetadata().withData(Map.of("a", "b")).build())));
+    }
+
+    @Test
+    public void testSecretAnnotationIsNotDerivedFromSecretData() {
+        var fake = new FakeSecretClient("ns");
+        fake.secrets.put("s", new SecretBuilder().withNewMetadata().withNamespace("ns").withName("s").endMetadata()
+                .withData(Map.of("a", "b")).build());
+        Keycloak keycloak = new KeycloakBuilder().withNewMetadata().withNamespace("ns").withName("kc").withUid("uid")
+                .endMetadata().build();
+
+        String first = annotate(fake, keycloak);
+        // the same data keeps the annotation
+        assertEquals(first, annotate(fake, keycloak));
+        assertFalse(first.equals(Utils.hash(List.of(fake.secrets.get("s")))));
+
+        // changed data rotates it
+        fake.secrets.put("s", new SecretBuilder().withNewMetadata().withNamespace("ns").withName("s").endMetadata()
+                .withData(Map.of("a", "c")).build());
+        assertNotEquals(first, annotate(fake, keycloak));
+    }
+
+    @SuppressWarnings("unchecked")
+    private String annotate(FakeSecretClient fake, Keycloak keycloak) {
+        Context<Keycloak> context = Mockito.mock(Context.class);
+        Mockito.when(context.getClient()).thenReturn(fake.client);
+        Mockito.when(context.getPrimaryResource()).thenReturn(keycloak);
+        StatefulSet deployment = new StatefulSetBuilder().withNewMetadata().withNamespace("ns").withName("kc")
+                .withAnnotations(new HashMap<>()).endMetadata().withNewSpec().withNewTemplate().withNewMetadata()
+                .withAnnotations(new HashMap<>()).endMetadata().endTemplate().endSpec().build();
+        watchedResources.annotateDeployment(WatchedResources.Watched.of("s"), Secret.class, deployment, context);
+        return deployment.getSpec().getTemplate().getMetadata().getAnnotations()
+                .get(WatchedResources.KEYCLOAK_WATCHED_HASH_ANNOTATION_PREFIX + "secret-hash");
     }
 
     private Secret newSecret(Map<String, String> data) {
