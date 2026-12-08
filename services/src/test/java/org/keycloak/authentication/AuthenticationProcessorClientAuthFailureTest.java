@@ -1,0 +1,162 @@
+package org.keycloak.authentication;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
+import java.sql.SQLException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
+
+import jakarta.ws.rs.core.Response;
+
+import org.keycloak.OAuthErrorException;
+import org.keycloak.events.Errors;
+import org.keycloak.events.EventBuilder;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.KeycloakSessionFactory;
+import org.keycloak.models.KeycloakTransactionManager;
+import org.keycloak.models.ModelException;
+import org.keycloak.models.RealmModel;
+import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * A failure of the database while a client is authenticated is a server error, not a problem with the client
+ * credentials.
+ */
+class AuthenticationProcessorClientAuthFailureTest {
+
+    @Test
+    void sqlExceptionIsDatabaseFailure() {
+        assertTrue(AuthenticationProcessor.isDatabaseFailure(new SQLException("terminating connection", "57P01")));
+    }
+
+    @Test
+    void sqlExceptionBehindModelExceptionIsDatabaseFailure() {
+        // What EntityManagerProxy.convert produces for a dropped JDBC connection
+        Exception failure = new ModelException("Database operation failed",
+                new RuntimeException("could not execute query", new SQLException("connection closed", "08006")));
+
+        assertTrue(AuthenticationProcessor.isDatabaseFailure(failure));
+    }
+
+    @Test
+    void otherFailuresAreNotDatabaseFailures() {
+        assertFalse(AuthenticationProcessor.isDatabaseFailure(new AuthenticationFlowException(AuthenticationFlowError.INVALID_CREDENTIALS)));
+        assertFalse(AuthenticationProcessor.isDatabaseFailure(new IllegalStateException("boom", new RuntimeException())));
+        assertFalse(AuthenticationProcessor.isDatabaseFailure(new ModelException("not from the database")));
+    }
+
+    @Test
+    void cyclicCauseChainTerminates() {
+        RuntimeException a = new RuntimeException("a");
+        RuntimeException b = new RuntimeException("b", a);
+        a.initCause(b);
+
+        assertFalse(AuthenticationProcessor.isDatabaseFailure(a));
+    }
+
+    @Test
+    void databaseFailureIsServerErrorAndRollsBackTheTransaction() {
+        AtomicBoolean rollbackOnly = new AtomicBoolean();
+        RecordingEventBuilder[] event = new RecordingEventBuilder[1];
+        AuthenticationProcessor processor = processor(rollbackOnly, event);
+
+        Response response = processor.handleClientAuthException(new ModelException("Database operation failed",
+                new SQLException("terminating connection due to administrator command", "57P01")));
+
+        assertEquals(500, response.getStatus());
+        OAuth2ErrorRepresentation error = (OAuth2ErrorRepresentation) response.getEntity();
+        assertEquals(OAuthErrorException.SERVER_ERROR, error.getError());
+        assertTrue(rollbackOnly.get());
+        assertEquals(Errors.SERVER_ERROR, event[0].error);
+    }
+
+    @Test
+    void wrongClientCredentialsStayInvalidClient() {
+        AtomicBoolean rollbackOnly = new AtomicBoolean();
+        RecordingEventBuilder[] event = new RecordingEventBuilder[1];
+        AuthenticationProcessor processor = processor(rollbackOnly, event);
+
+        Response response = processor.handleClientAuthException(
+                new AuthenticationFlowException(AuthenticationFlowError.INVALID_CREDENTIALS));
+
+        assertEquals(401, response.getStatus());
+        assertEquals("invalid_client", ((OAuth2ErrorRepresentation) response.getEntity()).getError());
+        assertFalse(rollbackOnly.get());
+        assertEquals(Errors.INVALID_CLIENT_CREDENTIALS, event[0].error);
+    }
+
+    @Test
+    void otherUnexpectedFailuresAreUnchanged() {
+        AtomicBoolean rollbackOnly = new AtomicBoolean();
+        RecordingEventBuilder[] event = new RecordingEventBuilder[1];
+        AuthenticationProcessor processor = processor(rollbackOnly, event);
+
+        Response response = processor.handleClientAuthException(new IllegalStateException("unexpected"));
+
+        assertEquals(400, response.getStatus());
+        assertEquals("unauthorized_client", ((OAuth2ErrorRepresentation) response.getEntity()).getError());
+        assertFalse(rollbackOnly.get());
+        assertEquals(Errors.INVALID_CLIENT_CREDENTIALS, event[0].error);
+    }
+
+    /** Records the error instead of sending the event, which needs a real session factory. */
+    private static class RecordingEventBuilder extends EventBuilder {
+
+        private String error;
+
+        RecordingEventBuilder(RealmModel realm, KeycloakSession session) {
+            super(realm, session);
+        }
+
+        @Override
+        public void error(String error) {
+            this.error = error;
+        }
+    }
+
+    private static AuthenticationProcessor processor(AtomicBoolean rollbackOnly, RecordingEventBuilder[] eventHolder) {
+        KeycloakTransactionManager tx = proxy(KeycloakTransactionManager.class, (p, m, a) -> {
+            if (m.getName().equals("setRollbackOnly")) {
+                rollbackOnly.set(true);
+            }
+            return defaultValue(m.getReturnType());
+        });
+        KeycloakSessionFactory factory = proxy(KeycloakSessionFactory.class, (p, m, a) ->
+                m.getReturnType() == Stream.class ? Stream.empty() : defaultValue(m.getReturnType()));
+        KeycloakSession session = proxy(KeycloakSession.class, (p, m, a) -> switch (m.getName()) {
+            case "getTransactionManager" -> tx;
+            case "getKeycloakSessionFactory" -> factory;
+            default -> defaultValue(m.getReturnType());
+        });
+        RealmModel realm = proxy(RealmModel.class, (p, m, a) ->
+                m.getReturnType() == Stream.class ? Stream.empty() : defaultValue(m.getReturnType()));
+
+        RecordingEventBuilder event = new RecordingEventBuilder(realm, session);
+        eventHolder[0] = event;
+        return new AuthenticationProcessor()
+                .setSession(session)
+                .setRealm(realm)
+                .setEventBuilder(event);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T proxy(Class<T> type, InvocationHandler handler) {
+        return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, handler);
+    }
+
+    private static Object defaultValue(Class<?> type) {
+        if (type == boolean.class) {
+            return false;
+        }
+        if (type == int.class || type == long.class || type == short.class || type == byte.class) {
+            return 0;
+        }
+        return null;
+    }
+}

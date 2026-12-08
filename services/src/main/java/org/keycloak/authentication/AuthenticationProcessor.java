@@ -19,6 +19,7 @@ package org.keycloak.authentication;
 
 import java.io.IOException;
 import java.net.URI;
+import java.sql.SQLException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +34,7 @@ import jakarta.ws.rs.core.UriBuilder;
 import jakarta.ws.rs.core.UriInfo;
 
 import org.keycloak.OAuth2Constants;
+import org.keycloak.OAuthErrorException;
 import org.keycloak.authentication.authenticators.browser.AbstractUsernameFormAuthenticator;
 import org.keycloak.authentication.authenticators.client.ClientAuthUtil;
 import org.keycloak.common.ClientConnection;
@@ -916,7 +918,15 @@ public class AuthenticationProcessor {
     }
 
     public Response handleClientAuthException(Exception failure) {
-        if (failure instanceof AuthenticationFlowException) {
+        if (isDatabaseFailure(failure)) {
+            // The database failed (for example, the connection was dropped during a failover), which says nothing about
+            // the client credentials. Report a server error, so that clients know the request can be retried,
+            // instead of an authentication failure.
+            ServicesLogger.LOGGER.errorAuthenticatingClient(failure);
+            session.getTransactionManager().setRollbackOnly();
+            event.error(Errors.SERVER_ERROR);
+            return ClientAuthUtil.errorResponse(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode(), OAuthErrorException.SERVER_ERROR, "Unexpected error when authenticating client");
+        } else if (failure instanceof AuthenticationFlowException) {
             AuthenticationFlowException e = (AuthenticationFlowException) failure;
             ServicesLogger.LOGGER.failedClientAuthentication(e);
             event.detail(Details.AUTHENTICATION_ERROR_DETAIL, e.getEventDetails());
@@ -938,6 +948,20 @@ public class AuthenticationProcessor {
             event.error(Errors.INVALID_CLIENT_CREDENTIALS);
             return ClientAuthUtil.errorResponse(Response.Status.BAD_REQUEST.getStatusCode(), "unauthorized_client", "Unexpected error when authenticating client");
         }
+    }
+
+    /**
+     * Whether the failure was caused by the database, as opposed to a problem with the request or the credentials.
+     */
+    static boolean isDatabaseFailure(Throwable failure) {
+        int depth = 0;
+        // The depth limit guards against a cyclic cause chain
+        for (Throwable t = failure; t != null && depth < 20; t = t.getCause(), depth++) {
+            if (t instanceof SQLException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public AuthenticationFlow createFlowExecution(String flowId, AuthenticationExecutionModel execution) {
