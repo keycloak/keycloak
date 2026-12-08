@@ -66,6 +66,13 @@ See the upgrading guide for details.
 
 The `UPDATE_CREDENTIAL` events emitted by built-in required actions now carry the `credential_id` detail when a credential was created or updated in the {project_name} credential store, as the `REMOVE_CREDENTIAL` event already did. The detail is omitted when an external user-storage provider handles the update because there is no {project_name} credential ID to report.
 
+== Authorization requests using `response_mode=decision` cover the whole request
+
+A request to the token endpoint with `response_mode=decision` is answered with a single boolean, so the decision now covers every resource and scope the request asks about.
+The request fails if any of them can not be resolved, the decision is only positive if all of them were granted, and requests that do not name any resource are denied.
+Requests using the other response modes are unchanged and still return the permissions that could be granted.
+See the upgrading guide for details.
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6

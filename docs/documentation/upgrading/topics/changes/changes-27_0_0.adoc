@@ -14,6 +14,19 @@ This change affects realms with client policies that use the `auth-flow-enforcer
 Existing SSO sessions must now meet its configured authentication level, even when the client does not request an ACR.
 If the selected flow does not record an authentication level that can be reused for SSO, users may need to authenticate again on a later sign-in, even if they previously completed the flow.
 
+=== Authorization requests using `response_mode=decision` cover the whole request
+// https://github.com/keycloak/keycloak/issues/55472
+
+A request to the token endpoint with `response_mode=decision` is answered with a single boolean rather than with the list of granted permissions, so a client can not tell which part of its request the decision refers to.
+{project_name} now makes the decision cover the whole request:
+
+* The request fails with `invalid_resource` or `invalid_scope` if any requested resource or scope can not be resolved, instead of continuing with the ones that could.
+* The decision is only positive if every resource the request resolved to was granted, with all the scopes requested for it. A request that is granted only in part is now denied with HTTP `403 Forbidden`.
+* A request that does not name any resource, for example one that only asks about scopes, is denied with HTTP `403 Forbidden`. Such a request asks about every resource the scopes resolve to, which a single boolean can not answer for.
+
+Requests using `response_mode=permissions` or no `response_mode` are unchanged and still return the permissions that could be granted.
+Clients that relied on a positive decision for a partially granted request should request each resource separately, or use `response_mode=permissions` and inspect the returned permissions.
+
 === Authorization policies with deleted references
 
 Role policies with a missing required role and negative role, group, user, client, or client scope policies with unresolved references now evaluate as invalid.

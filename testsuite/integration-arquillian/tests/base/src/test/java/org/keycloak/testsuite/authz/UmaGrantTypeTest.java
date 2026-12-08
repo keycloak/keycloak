@@ -386,9 +386,12 @@ public class UmaGrantTypeTest extends AbstractResourceServerTest {
         } catch (Exception ignore) {
         }
 
-        // uri is empty but scopes exist
-        response = authorizeDecision(accessTokenResponse.getToken(), null, new PermissionRequest(null, "ScopeA", "ScopeB"));
-        assertTrue((Boolean) response.getOtherClaims().getOrDefault("result", "false"));
+        // uri is empty but scopes exist, a decision can not answer for every resource having those scopes
+        try {
+            authorizeDecision(accessTokenResponse.getToken(), null, new PermissionRequest(null, "ScopeA", "ScopeB"));
+            fail();
+        } catch (AuthorizationDeniedException ignore) {
+        }
 
         // test wild card
         ResourcePermissionRepresentation permission = new ResourcePermissionRepresentation();

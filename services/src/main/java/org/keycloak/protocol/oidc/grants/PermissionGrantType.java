@@ -163,17 +163,8 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
 
         authorizationRequest.setSubmitRequest(submitRequest == null ? true : Boolean.valueOf(submitRequest));
 
-        // permissions have a format like RESOURCE#SCOPE1,SCOPE2
-        List<String> permissions = formParams.get("permission");
         String responsePermissionsLimit = formParams.getFirst("response_permissions_limit");
         Integer maxResults = responsePermissionsLimit != null ? Integer.parseInt(responsePermissionsLimit) : null;
-
-        if (permissions != null) {
-            event.detail(Details.PERMISSION, String.join("|", permissions));
-            String permissionResourceFormat = formParams.getFirst("permission_resource_format");
-            boolean permissionResourceMatchingUri = Boolean.parseBoolean(formParams.getFirst("permission_resource_matching_uri"));
-            authorizationRequest.addPermissions(permissions, permissionResourceFormat, permissionResourceMatchingUri, maxResults);
-        }
 
         AuthorizationRequest.Metadata metadata = new AuthorizationRequest.Metadata();
 
@@ -190,6 +181,17 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
         metadata.setResponseMode(formParams.getFirst("response_mode"));
 
         authorizationRequest.setMetadata(metadata);
+
+        // permissions have a format like RESOURCE#SCOPE1,SCOPE2. They are added once the metadata is known, as
+        // resolving a permission by uri has to know whether the response carries a limited list of permissions
+        List<String> permissions = formParams.get("permission");
+
+        if (permissions != null) {
+            event.detail(Details.PERMISSION, String.join("|", permissions));
+            String permissionResourceFormat = formParams.getFirst("permission_resource_format");
+            boolean permissionResourceMatchingUri = Boolean.parseBoolean(formParams.getFirst("permission_resource_matching_uri"));
+            authorizationRequest.addPermissions(permissions, permissionResourceFormat, permissionResourceMatchingUri, maxResults);
+        }
 
         Response authorizationResponse = AuthorizationTokenService.instance().authorize(authorizationRequest);
 
