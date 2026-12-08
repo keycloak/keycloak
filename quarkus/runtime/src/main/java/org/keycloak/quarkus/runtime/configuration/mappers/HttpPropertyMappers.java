@@ -570,20 +570,13 @@ public final class HttpPropertyMappers implements PropertyMapperGrouping {
                 .filter(protocols -> Stream.of(protocols.split(",")).map(String::trim).noneMatch("TLSv1.3"::equals)).isPresent()) {
             option = protocolsOption.getKey();
         } else if (Configuration.isSet(cipherSuitesOption) && getOptionalKcValue(cipherSuitesOption.getKey())
-                .filter(suites -> Stream.of(suites.split(",")).map(String::trim).noneMatch(HttpPropertyMappers::isTls13CipherSuite)).isPresent()) {
+                .filter(suites -> Stream.of(suites.split(",")).map(String::trim).noneMatch(HybridKeyExchange::isTls13CipherSuite)).isPresent()) {
             option = cipherSuitesOption.getKey();
         }
         if (option != null) {
             warn.accept("The '%s' option does not allow TLS 1.3, so the hybrid key exchange of the '%s' feature is not available for the incoming connections it applies to."
                     .formatted(option, Profile.Feature.TLS_HYBRID_KEY_EXCHANGE.getKey()));
         }
-    }
-
-    /**
-     * The names of the cipher suites of the older TLS versions include the key exchange and authentication algorithms.
-     */
-    private static boolean isTls13CipherSuite(String cipherSuite) {
-        return !cipherSuite.contains("_WITH_") && !cipherSuite.endsWith("_SCSV");
     }
 
     public static boolean isHttpsEnabled() {

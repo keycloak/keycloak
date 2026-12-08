@@ -22,6 +22,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
 import javax.net.ssl.SSLException;
@@ -154,7 +155,7 @@ public final class HybridKeyExchange {
      * reports them in {@code SSLParameters.getNamedGroups()}. The groups are therefore read from the message a client
      * sends to start a handshake.
      *
-     * @param tls13 if {@code true}, the protocols enabled for clients by default are not applied and TLS 1.3 is offered.
+     * @param tls13 if {@code true}, the protocols and cipher suites enabled for clients by default are not applied and TLS 1.3 is offered.
      * That shows what the provider is able to do, which is what matters for incoming connections as well.
      * @return the offered groups, in the order of preference
      */
@@ -166,17 +167,30 @@ public final class HybridKeyExchange {
             context.init(null, new TrustManager[0], null);
             SSLEngine engine = context.createSSLEngine();
             engine.setUseClientMode(true);
+            if (tls13) {
+                // the cipher suites configured for clients are not to be applied either
+                engine.setEnabledProtocols(new String[] {TLS13});
+                engine.setEnabledCipherSuites(Stream.of(engine.getSupportedCipherSuites())
+                        .filter(HybridKeyExchange::isTls13CipherSuite).toArray(String[]::new));
+            }
             ByteBuffer clientHello = ByteBuffer.allocate(engine.getSession().getPacketBufferSize());
             engine.beginHandshake();
             engine.wrap(ByteBuffer.allocate(0), clientHello);
             clientHello.flip();
             return readSupportedGroups(clientHello);
-        } catch (NoSuchAlgorithmException | SSLException e) {
+        } catch (NoSuchAlgorithmException | SSLException | IllegalArgumentException e) {
             // no handshake can be started, for example as the protocol is not supported or it is disabled
             return List.of();
         } catch (Exception e) {
             throw new IllegalStateException("Unable to determine the available TLS key exchange groups", e);
         }
+    }
+
+    /**
+     * The names of the cipher suites of the older TLS versions include the key exchange and authentication algorithms.
+     */
+    public static boolean isTls13CipherSuite(String cipherSuite) {
+        return !cipherSuite.contains("_WITH_") && !cipherSuite.endsWith("_SCSV");
     }
 
     /**

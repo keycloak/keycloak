@@ -89,8 +89,8 @@ To accept only TLS 1.3 for incoming connections, set `--https-protocols=TLSv1.3`
 If these options, or their `https-management-*` counterparts, do not allow TLS 1.3, hybrid key exchange is not available for the incoming connections and {project_name} logs a warning when it starts.
 The outgoing connections are not affected by these options.
 * For outgoing connections, TLS 1.3 has to be enabled for the clients of the Java runtime, which it is by default.
-If it is not, for example because the `jdk.tls.client.protocols` Java system property does not include `TLSv1.3`, hybrid key exchange is not available for the outgoing connections and {project_name} logs a warning when it starts.
-The incoming connections are not affected by this property.
+If it is not, for example because the `jdk.tls.client.protocols` Java system property does not include `TLSv1.3` or the `jdk.tls.client.cipherSuites` Java system property does not include any TLS 1.3 cipher suite, hybrid key exchange is not available for the outgoing connections and {project_name} logs a warning when it starts.
+The incoming connections are not affected by these properties.
 * A Java runtime supporting hybrid key exchange is required, for example OpenJDK 25.0.5 or later.
 {project_name} fails to start when the feature is enabled and the Java runtime cannot provide any of the hybrid groups, for example because it does not support them or they are disabled by the `jdk.tls.disabledAlgorithms` security property.
 * The feature cannot be used in FIPS mode, as the supported versions of the BouncyCastle FIPS library do not provide the hybrid groups.
