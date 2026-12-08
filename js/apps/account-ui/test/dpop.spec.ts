@@ -7,8 +7,10 @@ test.describe("DPoP-bound console tokens", () => {
   test("Account REST requests send a DPoP proof", async ({ page }) => {
     await using testBed = await createTestBed();
 
-    const accountRequest = page.waitForRequest((request) =>
-      request.url().includes(`/realms/${testBed.realm}/account`),
+    const accountRequest = page.waitForRequest(
+      (request) =>
+        request.resourceType() === "fetch" &&
+        request.url().includes(`/realms/${testBed.realm}/account`),
     );
 
     await login(page, testBed.realm);
