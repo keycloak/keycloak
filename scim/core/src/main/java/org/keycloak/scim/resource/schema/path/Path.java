@@ -1,8 +1,6 @@
 package org.keycloak.scim.resource.schema.path;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -30,12 +28,12 @@ public final class Path {
     private static final Set<String> BOOLEAN_OPERATORS = Set.of("eq", "ne");
 
     private final String path;
-    private final String filter;
+    private final ScimFilterParser.FilterContext parsedFilter;
 
     public <R extends ResourceTypeRepresentation> Path(ModelSchema<?, ?> schema, String rawPath) {
         if (rawPath == null) {
             this.path = schema.getId();
-            this.filter = null;
+            this.parsedFilter = null;
         } else {
             int filterStartIdx = rawPath.indexOf("[");
 
@@ -55,10 +53,10 @@ public final class Path {
                 }
 
                 this.path = path;
-                this.filter = rawPath.substring(filterStartIdx + 1, filterEndIdx);
+                this.parsedFilter = FilterUtils.parseFilter(rawPath.substring(filterStartIdx + 1, filterEndIdx));
             } else {
                 this.path = rawPath;
-                this.filter = null;
+                this.parsedFilter = null;
             }
         }
     }
@@ -68,16 +66,15 @@ public final class Path {
     }
 
     public boolean hasFilter() {
-        return filter != null;
+        return parsedFilter != null;
     }
 
     public JsonNode getValue(Attribute<?, ?> attribute) {
-        if (filter == null) {
+        if (parsedFilter == null) {
             return NullNode.getInstance();
         }
 
-        ScimFilterParser.FilterContext filterContext = FilterUtils.parseFilter(filter);
-        return new ScimFilterToJsonNodeConverter(attribute).visit(filterContext);
+        return new ScimFilterToJsonNodeConverter(attribute).visit(parsedFilter);
     }
 
     /**
@@ -88,23 +85,34 @@ public final class Path {
      * {@code select} refuses it.
      */
     public boolean filtersOnlyOnValue() {
-        if (filter == null) {
+        if (parsedFilter == null) {
             return true;
         }
-        ScimFilterParser.FilterContext parsed = FilterUtils.parseFilter(filter);
-        return !hasValuePath(parsed) && attributeNames(parsed).stream().allMatch("value"::equalsIgnoreCase);
-    }
+        class ValueOnlyVisitor extends ScimFilterParserBaseVisitor<Void> {
+            private boolean valueOnly = true;
 
-    private static boolean hasValuePath(ScimFilterParser.FilterContext parsed) {
-        boolean[] found = {false};
-        new ScimFilterParserBaseVisitor<Void>() {
             @Override
-            public Void visitValuePath(ScimFilterParser.ValuePathContext ctx) {
-                found[0] = true;
+            public Void visitPresentExpression(ScimFilterParser.PresentExpressionContext ctx) {
+                valueOnly &= "value".equalsIgnoreCase(ctx.ATTRPATH().getText());
                 return null;
             }
-        }.visit(parsed);
-        return found[0];
+
+            @Override
+            public Void visitComparisonExpression(ScimFilterParser.ComparisonExpressionContext ctx) {
+                valueOnly &= "value".equalsIgnoreCase(ctx.ATTRPATH().getText());
+                return null;
+            }
+
+            @Override
+            public Void visitValuePath(ScimFilterParser.ValuePathContext ctx) {
+                valueOnly = false;
+                return null;
+            }
+        }
+
+        ValueOnlyVisitor visitor = new ValueOnlyVisitor();
+        visitor.visit(parsedFilter);
+        return visitor.valueOnly;
     }
 
     /**
@@ -117,12 +125,11 @@ public final class Path {
      * @return the matching entries, possibly none
      */
     public ArrayNode select(Attribute<?, ?> attribute, JsonNode current) {
-        if (filter == null || attribute.getComplexType() == null || !attribute.isMultivalued()) {
+        if (parsedFilter == null || attribute.getComplexType() == null || !attribute.isMultivalued()) {
             throw new IllegalStateException("select needs a filter on a complex multi-valued attribute");
         }
 
-        ScimFilterParser.FilterContext parsed = FilterUtils.parseFilter(filter);
-        Map<String, String> names = validate(parsed, attribute);
+        Map<String, String> names = validate(parsedFilter, attribute);
         ArrayNode matched = JsonNodeFactory.instance.arrayNode();
 
         if (current == null || !current.isArray()) {
@@ -130,7 +137,7 @@ public final class Path {
         }
 
         for (JsonNode entry : current) {
-            if (entry.isObject() && Boolean.TRUE.equals(new ScimFilterEntryMatcher(entry, names).visit(parsed))) {
+            if (entry.isObject() && Boolean.TRUE.equals(new ScimFilterEntryMatcher(entry, names).visit(parsedFilter))) {
                 matched.add(entry);
             }
         }
@@ -203,30 +210,6 @@ public final class Path {
             }
         }.visit(parsed);
 
-        return names;
-    }
-
-    private static List<String> attributeNames(ScimFilterParser.FilterContext parsed) {
-        List<String> names = new ArrayList<>();
-        new ScimFilterParserBaseVisitor<Void>() {
-            @Override
-            public Void visitPresentExpression(ScimFilterParser.PresentExpressionContext ctx) {
-                names.add(ctx.ATTRPATH().getText());
-                return null;
-            }
-
-            @Override
-            public Void visitComparisonExpression(ScimFilterParser.ComparisonExpressionContext ctx) {
-                names.add(ctx.ATTRPATH().getText());
-                return null;
-            }
-
-            @Override
-            public Void visitValuePath(ScimFilterParser.ValuePathContext ctx) {
-                names.add(ctx.ATTRPATH().getText());
-                return super.visitValuePath(ctx);
-            }
-        }.visit(parsed);
         return names;
     }
 

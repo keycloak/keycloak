@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.UserModel;
+import org.keycloak.scim.filter.ScimFilterException;
 import org.keycloak.scim.resource.schema.attribute.Attribute;
 import org.keycloak.scim.resource.user.Email;
 import org.keycloak.scim.resource.user.User;
@@ -38,6 +39,11 @@ public class PathTest {
 
     private static JsonNode current(Email... emails) {
         return JsonSerialization.mapper.valueToTree(List.of(emails));
+    }
+
+    @Test
+    public void rejectsMalformedFilterDuringPathConstruction() {
+        assertThrows(ScimFilterException.class, () -> path("emails[type eq].value"));
     }
 
     @Test
@@ -155,7 +161,11 @@ public class PathTest {
     public void aValueOnlyFilterKeepsTheValueRule() {
         assertTrue(path("members[value eq \"123\"]").filtersOnlyOnValue());
         assertTrue(path("members[value eq \"1\" or value eq \"2\"]").filtersOnlyOnValue());
+        assertTrue(path("emails[Value pr and not (value eq \"1\")]").filtersOnlyOnValue());
         assertFalse(path("members[display eq \"jane\"]").filtersOnlyOnValue());
+        assertFalse(path("emails[value eq \"1\" or type eq \"work\"]").filtersOnlyOnValue());
+        assertFalse(path("emails[type eq \"work\" or value eq \"1\"]").filtersOnlyOnValue());
+        assertFalse(path("emails[value eq \"1\" or value[value eq \"2\"]]").filtersOnlyOnValue());
         assertTrue(path("emails").filtersOnlyOnValue());
     }
 }

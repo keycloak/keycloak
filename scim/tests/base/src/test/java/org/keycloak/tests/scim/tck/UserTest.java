@@ -911,6 +911,14 @@ public class UserTest extends AbstractScimTest {
         actual = client.users().get(expected.getId());
         assertRootAttributes(actual, expected);
 
+        ScimClientException malformedFilter = assertThrows(ScimClientException.class, () ->
+                client.users().patch(expected.getId(), PatchRequest.create()
+                        .add("emails[type eq].value", "invalid@example.org")
+                        .build()));
+        assertEquals(400, malformedFilter.getError().getStatusInt());
+        assertEquals("invalidFilter", malformedFilter.getError().getScimType());
+        assertRootAttributes(client.users().get(expected.getId()), expected);
+
         // patch a multivalued attribute using a filter in the path and the primary subattribute, which is not supported yet
         client.users().patch(expected.getId(), PatchRequest.create()
                 .add("emails[type eq \"work\"].primary", "false")
