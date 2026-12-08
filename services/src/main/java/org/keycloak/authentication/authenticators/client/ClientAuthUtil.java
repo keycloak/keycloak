@@ -40,13 +40,18 @@ public class ClientAuthUtil {
 
     /**
      * Whether the failure was caused by the database, as opposed to a problem with the request or the credentials.
+     * <p>
+     * A failure of the data itself is not one: SQLSTATE class 22 (data exception, for example a value that is too long
+     * for its column) and class 23 (integrity constraint violation) are caused by what was sent to the database, which
+     * may come from the request.
      */
     public static boolean isDatabaseFailure(Throwable failure) {
         // Stops when the cause chain ends or repeats
         Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable t = failure; t != null && visited.add(t); t = t.getCause()) {
-            if (t instanceof SQLException) {
-                return true;
+            if (t instanceof SQLException sqlException) {
+                String sqlState = sqlException.getSQLState();
+                return sqlState == null || !(sqlState.startsWith("22") || sqlState.startsWith("23"));
             }
         }
         return false;

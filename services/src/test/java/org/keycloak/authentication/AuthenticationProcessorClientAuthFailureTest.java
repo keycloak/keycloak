@@ -53,6 +53,22 @@ class AuthenticationProcessorClientAuthFailureTest {
     }
 
     @Test
+    void failuresOfTheDataItselfAreNotDatabaseFailures() {
+        // For example an oversized jti, which does not fit in the column of the single-use table
+        assertFalse(ClientAuthUtil.isDatabaseFailure(new ModelException("Database operation failed",
+                new SQLException("value too long for type character varying(255)", "22001"))));
+        assertFalse(ClientAuthUtil.isDatabaseFailure(new ModelException("Database operation failed",
+                new SQLException("duplicate key value violates unique constraint", "23505"))));
+    }
+
+    @Test
+    void connectionAndAdministrativeFailuresAreDatabaseFailures() {
+        assertTrue(ClientAuthUtil.isDatabaseFailure(new SQLException("connection closed", "08006")));
+        assertTrue(ClientAuthUtil.isDatabaseFailure(new SQLException("terminating connection", "57P01")));
+        assertTrue(ClientAuthUtil.isDatabaseFailure(new SQLException("no SQLSTATE")));
+    }
+
+    @Test
     void longCauseChainIsNotCutOff() {
         Throwable failure = new SQLException("connection closed", "08006");
         for (int i = 0; i < 50; i++) {
