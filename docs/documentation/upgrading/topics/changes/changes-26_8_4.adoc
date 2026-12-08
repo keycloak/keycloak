@@ -15,3 +15,9 @@ The executor also validates the effective redirect URI during authorization, so 
 When a redirect URI is rejected, {project_name} displays an error page instead of redirecting to that URI.
 Review affected client configurations and use literal loopback addresses where appropriate, or ensure that legitimate hostnames satisfy the configured scheme and permitted-domain rules.
 Existing registrations are not automatically rewritten or removed.
+
+=== Policy-selected authentication flows enforce assurance for SSO
+
+This change affects realms with client policies that use the `auth-flow-enforcer` executor.
+Existing SSO sessions must now meet its configured authentication level, even when the client does not request an ACR.
+If the selected flow does not record an authentication level that can be reused for SSO, users may need to authenticate again on a later sign-in, even if they previously completed the flow.
