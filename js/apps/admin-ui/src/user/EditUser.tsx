@@ -289,7 +289,7 @@ export default function EditUser() {
           { user: user!.id!, realm: realmName },
         );
         if (data.sameRealm) {
-          window.location = data.redirect;
+          window.location.assign(data.redirect);
         } else {
           window.open(data.redirect, "_blank");
         }
