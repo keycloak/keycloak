@@ -108,7 +108,7 @@ async function readStreamToArrayBuffer(
   signal?: AbortSignal | null,
 ): Promise<ArrayBuffer> {
   if (signal?.aborted) {
-    await stream.cancel(signal.reason);
+    void stream.cancel(signal.reason).catch(() => undefined);
     throw new DOMException("The operation was aborted.", "AbortError");
   }
 
