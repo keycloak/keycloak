@@ -162,7 +162,7 @@ public class ClientManager {
         // Add dedicated user for this service account
         if (realmManager.getSession().users().getServiceAccount(client) == null) {
             String username = ServiceAccountConstants.SERVICE_ACCOUNT_USER_PREFIX + client.getClientId();
-            logger.debugf("Creating service account user '%s'", username);
+            logger.debugf("Creating service account user %s", LogValues.quote(username));
 
             UserModel user = realmManager.getSession().users().addUser(client.getRealm(), username);
             user.setEnabled(true);
@@ -200,7 +200,7 @@ public class ClientManager {
             }
             client.addClientScope(serviceAccountScope, true);
         } else {
-            logger.tracef("Service account scope not added to client %s because it does not exist", client.getClientId());
+            logger.tracef("Service account scope not added to client %s because it does not exist", LogValues.quote(client.getClientId()));
         }
     }
 
@@ -210,7 +210,7 @@ public class ClientManager {
         if (serviceAccountScope != null) {
             client.removeClientScope(serviceAccountScope);
         } else {
-            logger.tracef("Service account scope not removed from client %s because it does not exist", client.getClientId());
+            logger.tracef("Service account scope not removed from client %s because it does not exist", LogValues.quote(client.getClientId()));
         }
     }
 

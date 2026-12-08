@@ -33,7 +33,7 @@
     <properties>
         <version.swagger.doclet>1.1.2</version.swagger.doclet>
         <!-- Keep the JBoss Logging processor active next to the Checker Framework one in the checkerframework profile. -->
-        <checkerframework.processors>org.checkerframework.checker.resourceleak.ResourceLeakChecker,org.jboss.logging.processor.apt.LoggingToolsProcessor</checkerframework.processors>
+        <checkerframework.processors>org.checkerframework.checker.resourceleak.ResourceLeakChecker,org.jboss.logging.processor.apt.LoggingToolsProcessor,org.keycloak.checker.LogValuesChecker</checkerframework.processors>
     </properties>
 
     <dependencies>
@@ -341,6 +341,12 @@
         <profile>
             <id>checkerframework</id>
             <dependencies>
+                <dependency>
+                    <groupId>org.keycloak</groupId>
+                    <artifactId>keycloak-checkerframework-extensions</artifactId>
+                    <version>${project.version}</version>
+                    <scope>provided</scope>
+                </dependency>
                 <!-- The Checker Framework writes type annotations into the bytecode that reference jakarta.persistence types of upstream modules (provided scope, not transitive).
                      JDK 22+ javac fails with "Cannot attach type annotations" if they are missing here, see https://github.com/typetools/checker-framework/issues/8346 -->
                 <dependency>
@@ -349,6 +355,25 @@
                     <scope>provided</scope>
                 </dependency>
             </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <annotationProcessorPaths combine.children="append">
+                                <path>
+                                    <groupId>org.keycloak</groupId>
+                                    <artifactId>keycloak-checkerframework-extensions</artifactId>
+                                    <version>${project.version}</version>
+                                </path>
+                            </annotationProcessorPaths>
+                            <compilerArgs combine.children="append">
+                                <arg>-AlogValuesClasses=org.keycloak.services.managers.ClientManager</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
         <profile>
             <id>jboss-release</id>
