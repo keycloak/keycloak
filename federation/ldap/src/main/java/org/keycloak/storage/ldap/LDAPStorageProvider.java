@@ -305,10 +305,20 @@ public class LDAPStorageProvider implements UserStorageProvider,
         }
 
         return ldapObjects.stream().map(ldapUser -> {
-            String ldapUsername = LDAPUtils.getUsername(ldapUser, this.ldapIdentityStore.getConfig());
+            String ldapUsername;
+            try {
+                ldapUsername = LDAPUtils.getUsername(ldapUser, this.ldapIdentityStore.getConfig());
+            } catch (ModelException e) {
+                if (!session.getTransactionManager().getRollbackOnly()) {
+                    logger.warnf(e, "Failed to import user from LDAP. LDAP Entry DN: [%s], LDAP_ID: [%s]", ldapUser.getDn(), ldapUser.getUuid());
+                    return null;
+                }
+                throw e;
+            }
             UserModel localUser = UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, ldapUsername);
             if (localUser == null) {
-                return importUserFromLDAP(session, realm, ldapUser);
+                // do not force the import so users that fail to import are skipped instead of aborting the listing
+                return importUserFromLDAP(session, realm, ldapUser, ImportType.NOT_FORCED_RETURN_EXISTING);
             } else if (model.getId().equals(localUser.getFederationLink())) {
                 return proxy(realm, localUser, ldapUser, false);
             } else {
@@ -317,6 +327,7 @@ public class LDAPStorageProvider implements UserStorageProvider,
                         ldapUsername, model.getName(), ldapUser.getDn());
                 return null;
             }
+            // skip the entries that failed to import before callers paginate
         }).filter(Objects::nonNull);
     }
 
@@ -474,22 +485,28 @@ public class LDAPStorageProvider implements UserStorageProvider,
         }
     }
 
-    public Stream<UserModel> loadUsersByDNs(RealmModel realm, Collection<LDAPDn> dns, int firstResult, int maxResults) {
-        final String rdnAttr = ldapIdentityStore.getConfig().getRdnLdapAttribute();
-        final LDAPDn usersDn = LDAPDn.fromString(ldapIdentityStore.getConfig().getUsersDn());
-        final int chunkSize = ldapIdentityStore.getConfig().getMaxConditions();
-        return StreamsUtil.chunkedStream(
-                        dns.stream().filter(dn -> dn.getFirstRdn().getAttrValue(rdnAttr) != null && dn.isDescendantOf(usersDn)),
-                        chunkSize)
-                .map(chunk -> loadUsersByDNsChunk(realm, rdnAttr, chunk))
+    /**
+     * Loads the LDAP users for the keys in chunks, and imports them without forcing it, returning the current
+     * existing user if available. The entries that fail to import are skipped before paginating, so they do not
+     * consume result slots.
+     */
+    private <T> Stream<UserModel> importUsersNotForced(RealmModel realm, Stream<T> keys, Function<Collection<T>, Stream<LDAPObject>> chunkLoader, int firstResult, int maxResults) {
+        return StreamsUtil.chunkedStream(keys, ldapIdentityStore.getConfig().getMaxConditions())
+                .map(chunkLoader)
                 .flatMap(Function.identity())
-                // do no force the import and return the current existing user if available
                 .map(ldapUser -> importUserFromLDAP(session, realm, ldapUser, ImportType.NOT_FORCED_RETURN_EXISTING))
-                // the import is refused when the user already exists linked to a different provider; filter before
-                // paginating so a refused entry does not shrink the page or shift pagination of valid members
                 .filter(Objects::nonNull)
                 .skip(firstResult)
                 .limit(maxResults);
+    }
+
+    public Stream<UserModel> loadUsersByDNs(RealmModel realm, Collection<LDAPDn> dns, int firstResult, int maxResults) {
+        final String rdnAttr = ldapIdentityStore.getConfig().getRdnLdapAttribute();
+        final LDAPDn usersDn = LDAPDn.fromString(ldapIdentityStore.getConfig().getUsersDn());
+        return importUsersNotForced(realm,
+                dns.stream().filter(dn -> dn.getFirstRdn().getAttrValue(rdnAttr) != null && dn.isDescendantOf(usersDn)),
+                chunk -> loadUsersByDNsChunk(realm, rdnAttr, chunk),
+                firstResult, maxResults);
     }
 
     private Stream<LDAPObject> loadUsersByUniqueAttributeChunk(RealmModel realm, String uidName, Collection<String> uids) {
@@ -504,17 +521,7 @@ public class LDAPStorageProvider implements UserStorageProvider,
     }
 
     public Stream<UserModel> loadUsersByUniqueAttribute(RealmModel realm, String uidName, Collection<String> uids, int firstResult, int maxResults) {
-        final int chunkSize = ldapIdentityStore.getConfig().getMaxConditions();
-        return StreamsUtil.chunkedStream(uids.stream(), chunkSize)
-                .map(chunk -> loadUsersByUniqueAttributeChunk(realm, uidName, chunk))
-                .flatMap(Function.identity())
-                // do no force the import and return the current existing user if available
-                .map(ldapUser -> importUserFromLDAP(session, realm, ldapUser, ImportType.NOT_FORCED_RETURN_EXISTING))
-                // the import is refused when the user already exists linked to a different provider; filter before
-                // paginating so a refused entry does not shrink the page or shift pagination of valid members
-                .filter(Objects::nonNull)
-                .skip(firstResult)
-                .limit(maxResults);
+        return importUsersNotForced(realm, uids.stream(), chunk -> loadUsersByUniqueAttributeChunk(realm, uidName, chunk), firstResult, maxResults);
     }
 
     private Condition createSearchCondition(LDAPQueryConditionsBuilder conditionsBuilder, String name, boolean equals, String value) {
@@ -728,8 +735,6 @@ public class LDAPStorageProvider implements UserStorageProvider,
     };
 
     protected UserModel importUserFromLDAP(KeycloakSession session, RealmModel realm, LDAPObject ldapUser, ImportType importType) {
-        String ldapUsername = LDAPUtils.getUsername(ldapUser, ldapIdentityStore.getConfig());
-        LDAPUtils.checkUuid(ldapUser, ldapIdentityStore.getConfig());
         if (importType == null) {
             importType = ImportType.FORCED;
         }
@@ -738,6 +743,9 @@ public class LDAPStorageProvider implements UserStorageProvider,
         UserModel existingLocalUser = null;
         final UserProvider userProvider = UserStoragePrivateUtil.userLocalStorage(session);
         try {
+            String ldapUsername = LDAPUtils.getUsername(ldapUser, ldapIdentityStore.getConfig());
+            LDAPUtils.checkUuid(ldapUser, ldapIdentityStore.getConfig());
+
             if (model.isImportEnabled()) {
                 // Search if there is already an existing user, which means the username might have changed in LDAP without Keycloak knowing about it
                 List<UserModel> usersWithSameLdapId = userProvider.searchForUserByUserAttributeStream(realm, LDAPConstants.LDAP_ID, ldapUser.getUuid())
@@ -773,15 +781,30 @@ public class LDAPStorageProvider implements UserStorageProvider,
                 imported = adapter;
             }
             doImportUser(realm, imported, ldapUser);
-        } catch (ModelDuplicateException e) {
-            logger.warnf(e, "Duplicated user importing from LDAP. LDAP Entry DN: [%s], LDAP_ID: [%s]", ldapUser.getDn(), ldapUser.getUuid());
-            if (importType != ImportType.FORCED && existingLocalUser == null) {
-                // try to continue if import was not forced, delete created db user if necessary
-                if (model.isImportEnabled() && imported != null) {
-                    userProvider.removeUser(realm, imported);
+        } catch (ModelException e) {
+            // a rollback-only transaction (for example after a failed flush) cannot commit, so there is nothing
+            // to clean up and continuing would return users that are never persisted
+            if (!session.getTransactionManager().getRollbackOnly()) {
+                // undo the partially imported user created by this call, so callers that handle the exception
+                // and continue do not leave it behind
+                if (model.isImportEnabled() && imported != null && existingLocalUser == null) {
+                    try {
+                        userProvider.removeUser(realm, imported);
+                    } catch (ModelException removeFailure) {
+                        logger.warnf(removeFailure, "Failed to remove user after a failed import from LDAP. LDAP Entry DN: [%s], LDAP_ID: [%s]", ldapUser.getDn(), ldapUser.getUuid());
+                    }
                 }
-                return null;
+                // try to continue if the import was not forced
+                if (importType != ImportType.FORCED && existingLocalUser == null && !session.getTransactionManager().getRollbackOnly()) {
+                    if (e instanceof ModelDuplicateException) {
+                        logger.warnf(e, "Duplicated user importing from LDAP. LDAP Entry DN: [%s], LDAP_ID: [%s]", ldapUser.getDn(), ldapUser.getUuid());
+                    } else {
+                        logger.warnf(e, "Failed to import user from LDAP. LDAP Entry DN: [%s], LDAP_ID: [%s]", ldapUser.getDn(), ldapUser.getUuid());
+                    }
+                    return null;
+                }
             }
+            session.getTransactionManager().setRollbackOnly();
             throw e;
         }
 
@@ -819,9 +842,15 @@ public class LDAPStorageProvider implements UserStorageProvider,
             // Only a user linked to this provider can be adopted, users of other providers (or unlinked users) must never be touched
             if (model.getId().equals(user.getFederationLink())
                     && ldapUser.getUuid().equals(user.getFirstAttribute(LDAPConstants.LDAP_ID))) {
-                importUserAttributes(realm, user, ldapUser);
+                try {
+                    importUserAttributes(realm, user, ldapUser);
+                } catch (ModelException e) {
+                    session.getTransactionManager().setRollbackOnly();
+                    throw e;
+                }
                 return proxy(realm, user, ldapUser, false);
             }
+            session.getTransactionManager().setRollbackOnly();
             throw new ModelDuplicateException("User with username '" + ldapUsername + "' already exists in Keycloak. It conflicts with LDAP user with email '" + email + "'");
         }
 
@@ -1175,6 +1204,11 @@ public class LDAPStorageProvider implements UserStorageProvider,
         if (!model.isImportEnabled()) {
             return null;
         }
+        if (ldapObject.getUuid() == null
+                || ldapObject.getAttributeAsString(ldapIdentityStore.getConfig().getUsernameLdapAttribute()) == null) {
+            // an invalid LDAP entry, the failed import was already logged
+            return null;
+        }
         String username = LDAPUtils.getUsername(ldapObject, ldapIdentityStore.getConfig());
         UserModel local = getLocalUserByUsername(realm, username);
         if (local == null || !ldapObject.getUuid().equals(local.getFirstAttribute(LDAPConstants.LDAP_ID))
@@ -1186,7 +1220,16 @@ public class LDAPStorageProvider implements UserStorageProvider,
     }
 
     private Predicate<LDAPObject> filterLocalUsers(RealmModel realm) {
-        return ldapObject -> getLocalUserByUsername(realm, LDAPUtils.getUsername(ldapObject, LDAPStorageProvider.this.ldapIdentityStore.getConfig())) == null;
+        return ldapObject -> {
+            String username;
+            try {
+                username = LDAPUtils.getUsername(ldapObject, LDAPStorageProvider.this.ldapIdentityStore.getConfig());
+            } catch (ModelException e) {
+                // an invalid LDAP entry, keep it so the failed import is logged and the entry is skipped
+                return true;
+            }
+            return getLocalUserByUsername(realm, username) == null;
+        };
     }
 
     /**

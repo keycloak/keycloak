@@ -27,6 +27,7 @@ import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.LDAPConstants;
+import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.utils.UserModelDelegate;
@@ -48,6 +49,7 @@ public class LDAPStorageProviderSearchTest {
     private UserModel localUser;
     private UserModel importResult;
     private Iterator<UserModel> localLookups;
+    private ModelException localLookupFailure;
     private final UserModel proxied = new UserModelDelegate(null);
     private LDAPStorageProvider provider;
     private LDAPObject ldapUser;
@@ -72,6 +74,9 @@ public class LDAPStorageProviderSearchTest {
             @Override
             protected UserModel getLocalUserByUsername(RealmModel realm, String username) {
                 Assert.assertEquals("jdoe", username);
+                if (localLookupFailure != null) {
+                    throw localLookupFailure;
+                }
                 return localLookups != null ? localLookups.next() : localUser;
             }
 
@@ -157,6 +162,14 @@ public class LDAPStorageProviderSearchTest {
         importResult = null;
         localUser = userWithLdapId(LDAP_UUID, "another-provider");
         Assert.assertTrue("a user of another provider must not be returned", provider.importUserForSearch(null, ldapUser) == null);
+    }
+
+    @Test
+    public void testLocalLookupFailureIsPropagated() {
+        // a failed local lookup may leave the transaction rollback-only, the search must fail instead of listing incompletely
+        importResult = null;
+        localLookupFailure = new ModelException("lookup failed");
+        Assert.assertThrows(ModelException.class, () -> provider.importUserForSearch(null, ldapUser));
     }
 
     @Test
