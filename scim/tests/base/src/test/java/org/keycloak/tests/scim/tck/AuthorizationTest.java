@@ -612,13 +612,23 @@ public class AuthorizationTest extends AbstractScimTest {
         assertAccessDenied(() -> noAccessClient.users().patch(managedUser.getId(), PatchRequest.create()
                 .replace("password", KeycloakModelUtils.generateId())
                 .build()));
+        // the permission is checked before the value: a blank password or a remove is denied, not rejected as invalid
+        assertAccessDenied(() -> noAccessClient.users().patch(managedUser.getId(), PatchRequest.create()
+                .replace("password", " ")
+                .build()));
+        assertAccessDenied(() -> noAccessClient.users().patch(managedUser.getId(), PatchRequest.create()
+                .remove("password")
+                .build()));
+        User blank = noAccessClient.users().get(managedUser.getId());
+        blank.setPassword(" ");
+        assertAccessDenied(() -> noAccessClient.users().update(blank));
         User user = noAccessClient.users().get(managedUser.getId());
         user.setPassword(KeycloakModelUtils.generateId());
         user.setTitle("Denied");
         user.getName().setGivenName("Denied");
         assertAccessDenied(() -> noAccessClient.users().update(user));
         assertTrue(realm.admin().users().get(managedUser.getId()).credentials().isEmpty());
-        // the permission is checked after the profile was updated: the denied request leaves nothing behind
+        // the denied request leaves nothing behind
         assertEquals("Changed", realm.admin().users().get(managedUser.getId()).toRepresentation().getFirstName());
         assertNull(noAccessClient.users().get(managedUser.getId()).getTitle());
     }

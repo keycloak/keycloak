@@ -23,7 +23,6 @@ import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.scim.resource.Scim;
 import org.keycloak.scim.resource.schema.attribute.Attribute;
 import org.keycloak.scim.resource.spi.MembershipChange;
-import org.keycloak.scim.resource.spi.ScimInvalidValueException;
 import org.keycloak.scim.resource.user.Email;
 import org.keycloak.scim.resource.user.GroupMembership;
 import org.keycloak.scim.resource.user.Name;
@@ -172,9 +171,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                     if (!(model instanceof UserModelAttributeRecorder recorder)) {
                         throw new IllegalStateException("password can only be set while the user is persisted");
                     }
-                    if (value.isBlank()) {
-                        throw new ScimInvalidValueException(PASSWORD_BLANK_MESSAGE);
-                    }
+                    // staged as sent, also when blank: it is rejected once the permission to set it was checked
                     recorder.setPassword(value);
                 }, (BiConsumer<User, Object>) (user, value) -> {
                     // never returned

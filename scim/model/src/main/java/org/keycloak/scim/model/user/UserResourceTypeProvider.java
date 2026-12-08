@@ -180,20 +180,28 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
     }
 
     private void checkPassword(UserModelAttributeRecorder recorder) {
+        String password = recorder.getPassword();
+
+        if (password == null && !recorder.isPasswordRemoved()) {
+            return;
+        }
+
+        // managing a user does not imply resetting its password, as with the reset password endpoint of the admin
+        // API. Creating a user is stricter than the admin API, which only requires manage for a user with credentials.
+        // Checked first, so that a caller without the permission learns nothing about the value it sent
+        if (!hasPermission(recorder.getDelegate(), getRealmResourceType(), AdminPermissionsSchema.RESET_PASSWORD)) {
+            recorder.setPassword(null);
+            throw new ForbiddenException();
+        }
+
         if (recorder.isPasswordRemoved()) {
             // SCIM sets or replaces the password, it does not delete the credential
             throw new ScimInvalidValueException(UserCoreModelSchema.PASSWORD_REMOVED_MESSAGE);
         }
 
-        if (recorder.getPassword() == null) {
-            return;
-        }
-
-        // managing a user does not imply resetting its password, as with the reset password endpoint of the admin
-        // API. Creating a user is stricter than the admin API, which only requires manage for a user with credentials
-        if (!hasPermission(recorder.getDelegate(), getRealmResourceType(), AdminPermissionsSchema.RESET_PASSWORD)) {
+        if (password.isBlank()) {
             recorder.setPassword(null);
-            throw new ForbiddenException();
+            throw new ScimInvalidValueException(UserCoreModelSchema.PASSWORD_BLANK_MESSAGE);
         }
     }
 
