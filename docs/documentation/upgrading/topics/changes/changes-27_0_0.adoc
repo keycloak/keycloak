@@ -4,6 +4,31 @@
 Breaking changes are identified as those that might require changes for existing users to their configurations or applications.
 In minor or patch releases, {project_name} will only introduce breaking changes to fix bugs.
 
+=== Client private key endpoints removed
+
+The following Admin REST API endpoints have been removed.
+They were deprecated in Keycloak 26.x:
+
+* `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/generate`
+* `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/download`
+* `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/generate-and-download`
+
+To replace the certificate-only keystore download, retrieve the client certificate with `GET /admin/realms/{realm}/clients/{id}/certificates/{attr}` and build the keystore locally.
+If the old download included the realm certificate (the default), a user with realm view permission can retrieve it with `GET /admin/realms/{realm}/keys`: find the entry in `keys` whose `kid` matches `active.RS256` and add its `certificate` to the keystore under the previous realm alias (the realm name by default).
+
+Clients should generate their own key pairs and use `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/upload-certificate` to upload the public key or certificate.
+For SAML clients, upload the X.509 certificate that matches the private key held by the service provider; a bare public key is not sufficient for SAML request signature verification or assertion encryption.
+OIDC clients can upload a public key or certificate, according to their configured key use.
+
+The `privateKey` field has been removed from the `CertificateRepresentation` API response.
+
+A database migration automatically removes previously stored client private key attributes from the `CLIENT_ATTRIBUTES` table.
+
+Before upgrading, ensure that you have copies of the private keys used by SAML clients to sign requests or decrypt assertions.
+The Mod Auth Mellon installation archive no longer includes the service provider's private key, so keep the matching key in your own key store or generate a new key pair locally and upload its certificate to the client.
+The removed database attributes and the removed key-generation and download endpoints cannot be used to recover these keys after the upgrade.
+If a key is missing, recover it from your own backup or key store, and upload the matching public certificate to the client after upgrading.
+
 === OpenJDK 17 support removed
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.

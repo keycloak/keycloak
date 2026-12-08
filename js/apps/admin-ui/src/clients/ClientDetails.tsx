@@ -13,8 +13,8 @@ import {
   Tooltip,
 } from "@patternfly/react-core";
 import { InfoCircleIcon } from "@patternfly/react-icons";
-import { cloneDeep, sortBy } from "lodash-es";
-import { useMemo, useState } from "react";
+import { cloneDeep, isEqual, set, sortBy } from "lodash-es";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -181,9 +181,65 @@ const ClientDetailHeader = ({
   );
 };
 
+const reconcileCertificateAttributes = (
+  submittedClient: ClientRepresentation,
+  clientAtSubmission: ClientRepresentation | undefined,
+  latestClient: ClientRepresentation | undefined,
+) => {
+  const submittedAttributes = (submittedClient.attributes ??= {});
+  const submittedAtClick = clientAtSubmission?.attributes ?? {};
+  const latestAttributes = latestClient?.attributes ?? {};
+  const suffixes = [".certificate", ".public.key", ".kid"];
+  const attributePrefixes = new Set<string>();
+  [...Object.keys(submittedAtClick), ...Object.keys(latestAttributes)].forEach(
+    (name) => {
+      const suffix = suffixes.find((candidate) => name.endsWith(candidate));
+      if (suffix) {
+        attributePrefixes.add(name.slice(0, -suffix.length));
+      }
+    },
+  );
+
+  for (const attributePrefix of attributePrefixes) {
+    const relatedAttributes = [
+      `${attributePrefix}.certificate`,
+      `${attributePrefix}.public.key`,
+      `${attributePrefix}.kid`,
+    ];
+    if (
+      relatedAttributes.every((attribute) =>
+        isEqual(submittedAtClick[attribute], latestAttributes[attribute]),
+      )
+    ) {
+      continue;
+    }
+
+    for (const attribute of relatedAttributes) {
+      if (latestAttributes[attribute] === undefined) {
+        delete submittedAttributes[attribute];
+      } else {
+        submittedAttributes[attribute] = latestAttributes[attribute];
+      }
+    }
+  }
+
+  for (const attribute of ["jwks.string", "use.jwks.string"]) {
+    if (isEqual(submittedAtClick[attribute], latestAttributes[attribute])) {
+      continue;
+    }
+    if (latestAttributes[attribute] === undefined) {
+      delete submittedAttributes[attribute];
+    } else {
+      submittedAttributes[attribute] = latestAttributes[attribute];
+    }
+  }
+};
+
 export type SaveOptions = {
   confirmed?: boolean;
   messageKey?: string;
+  formValues?: Record<string, string>;
+  submission?: SaveSubmission;
 };
 
 export type FormFields = Omit<
@@ -191,7 +247,47 @@ export type FormFields = Omit<
   "authorizationSettings" | "resources"
 >;
 
+type SaveSubmission = {
+  formValuesAtSubmission: FormFields;
+  submittedFormValues: FormFields;
+  clientAtSubmission: ClientRepresentation | undefined;
+};
+
+const clientMutationQueues = new Map<string, Promise<void>>();
+
+const runQueuedClientOperation = async <T,>(
+  realm: string,
+  clientId: string,
+  mutation: () => Promise<T>,
+) => {
+  const queueKey = JSON.stringify([realm, clientId]);
+  const previousMutation =
+    clientMutationQueues.get(queueKey) ?? Promise.resolve();
+  let releaseMutation!: () => void;
+  const currentMutation = new Promise<void>((resolve) => {
+    releaseMutation = resolve;
+  });
+  clientMutationQueues.set(queueKey, currentMutation);
+
+  await previousMutation;
+  try {
+    return await mutation();
+  } finally {
+    releaseMutation();
+    if (clientMutationQueues.get(queueKey) === currentMutation) {
+      clientMutationQueues.delete(queueKey);
+    }
+  }
+};
+
 export default function ClientDetails() {
+  const { realm } = useRealm();
+  const { clientId } = useParams<ClientParams>();
+
+  return <ClientDetailsForm key={`${realm}:${clientId}`} />;
+}
+
+function ClientDetailsForm() {
   const { adminClient } = useAdminClient();
 
   const { t } = useTranslation();
@@ -213,6 +309,11 @@ export default function ClientDetails() {
 
   const [downloadDialogOpen, toggleDownloadDialogOpen] = useToggle();
   const [changeAuthenticatorOpen, toggleChangeAuthenticatorOpen] = useToggle();
+  const [pendingSave, setPendingSave] = useState<SaveSubmission>();
+  const closeAuthenticatorDialog = () => {
+    setPendingSave(undefined);
+    toggleChangeAuthenticatorOpen();
+  };
 
   const form = useForm<FormFields>();
   const { clientId } = useParams<ClientParams>();
@@ -253,6 +354,34 @@ export default function ClientDetails() {
     ssfEnabled?.toString() === "true";
 
   const [client, setClient] = useState<ClientRepresentation>();
+  const clientRef = useRef(client);
+  const isMounted = useRef(true);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
+  const updateClient = (
+    update:
+      | ClientRepresentation
+      | ((
+          current: ClientRepresentation | undefined,
+        ) => ClientRepresentation | undefined),
+  ) => {
+    if (!isMounted.current) {
+      return;
+    }
+    const updatedClient =
+      typeof update === "function" ? update(clientRef.current) : update;
+    clientRef.current = updatedClient;
+    setClient(updatedClient);
+  };
+
+  const runClientMutation = <T,>(mutation: () => Promise<T>) =>
+    runQueuedClientOperation(realm, clientId, mutation);
 
   const loader = async () => {
     const roles = await adminClient.clients.listRoles({ id: clientId });
@@ -365,67 +494,162 @@ export default function ClientDetails() {
     form.reset(form.getValues(), { keepDirty: false });
   };
 
+  const reapplyFormEdits = (
+    formValuesAtSubmission: FormFields,
+    currentFormValues: FormFields,
+  ) => {
+    Object.entries(currentFormValues).forEach(([name, value]) => {
+      if (name === "attributes") {
+        if (
+          Array.isArray(value) ||
+          Array.isArray(formValuesAtSubmission.attributes)
+        ) {
+          if (!isEqual(formValuesAtSubmission.attributes, value)) {
+            form.setValue("attributes" as never, value as never, {
+              shouldDirty: true,
+            });
+          }
+          return;
+        }
+        const submittedAttributes = formValuesAtSubmission.attributes ?? {};
+        const currentAttributes = value as Record<string, unknown> | undefined;
+        if (!currentAttributes) {
+          return;
+        }
+        Object.entries(currentAttributes).forEach(
+          ([attributeName, attributeValue]) => {
+            if (!isEqual(submittedAttributes[attributeName], attributeValue)) {
+              form.setValue(
+                `attributes.${attributeName}` as never,
+                attributeValue as never,
+                { shouldDirty: true },
+              );
+            }
+          },
+        );
+      } else if (
+        !isEqual(
+          (formValuesAtSubmission as Record<string, unknown>)[name],
+          value,
+        )
+      ) {
+        form.setValue(name as never, value as never, { shouldDirty: true });
+      }
+    });
+  };
+
   useFetch(
-    () => adminClient.clients.findOne({ id: clientId }),
+    () =>
+      runQueuedClientOperation(realm, clientId, () =>
+        adminClient.clients.findOne({ id: clientId, realm }),
+      ),
     (fetchedClient) => {
       if (!fetchedClient) {
         throw new Error(t("notFound"));
       }
-      setClient(cloneDeep(fetchedClient));
+      updateClient(cloneDeep(fetchedClient));
       setupForm(fetchedClient);
     },
     [clientId, key],
   );
 
   const save = async (
-    { confirmed = false, messageKey = "clientSaveSuccess" }: SaveOptions = {
+    {
+      confirmed = false,
+      messageKey = "clientSaveSuccess",
+      formValues,
+      submission,
+    }: SaveOptions = {
       confirmed: false,
       messageKey: "clientSaveSuccess",
     },
-  ) => {
-    if (!(await form.trigger())) {
-      return;
-    }
-
-    if (
-      !client?.publicClient &&
-      client?.clientAuthenticatorType !== clientAuthenticatorType &&
-      !confirmed
-    ) {
-      toggleChangeAuthenticatorOpen();
-      return;
-    }
-
-    const values = convertFormValuesToObject(form.getValues());
-
-    const submittedClient =
-      convertFormValuesToObject<ClientRepresentation>(values);
-
-    if (submittedClient.attributes?.["acr.loa.map"]) {
-      submittedClient.attributes["acr.loa.map"] = JSON.stringify(
-        Object.fromEntries(
-          (submittedClient.attributes["acr.loa.map"] as KeyValueType[])
-            .filter(({ key }) => key !== "")
-            .map(({ key, value }) => [key, value]),
-        ),
+  ): Promise<boolean> => {
+    const formValuesAtSubmission = cloneDeep(
+      submission?.formValuesAtSubmission ?? form.getValues(),
+    );
+    const submittedFormValues = cloneDeep(formValuesAtSubmission);
+    if (submission) {
+      Object.assign(
+        submittedFormValues,
+        cloneDeep(submission.submittedFormValues),
       );
     }
+    Object.entries(formValues ?? {}).forEach(([name, value]) => {
+      set(submittedFormValues, name, value);
+    });
+    const clientAtSubmission = cloneDeep(
+      submission?.clientAtSubmission ?? clientRef.current,
+    );
+    const formValidation = submission ? Promise.resolve(true) : form.trigger();
 
-    try {
-      const newClient: ClientRepresentation = {
-        ...client,
-        ...submittedClient,
-      };
+    return runClientMutation(async () => {
+      if (!(await formValidation)) {
+        return false;
+      }
 
-      newClient.clientId = newClient.clientId?.trim();
+      if (
+        !clientRef.current?.publicClient &&
+        clientRef.current?.clientAuthenticatorType !==
+          submittedFormValues.clientAuthenticatorType &&
+        !confirmed
+      ) {
+        setPendingSave({
+          formValuesAtSubmission,
+          submittedFormValues,
+          clientAtSubmission,
+        });
+        toggleChangeAuthenticatorOpen();
+        return false;
+      }
 
-      await adminClient.clients.update({ id: clientId }, newClient);
-      setupForm(newClient);
-      setClient(newClient);
-      addAlert(t(messageKey), AlertVariant.success);
-    } catch (error) {
-      addError("clientSaveError", error);
-    }
+      const values = convertFormValuesToObject(submittedFormValues);
+
+      const submittedClient =
+        convertFormValuesToObject<ClientRepresentation>(values);
+
+      if (submittedClient.attributes?.["acr.loa.map"]) {
+        submittedClient.attributes["acr.loa.map"] = JSON.stringify(
+          Object.fromEntries(
+            (submittedClient.attributes["acr.loa.map"] as KeyValueType[])
+              .filter(({ key }) => key !== "")
+              .map(({ key, value }) => [key, value]),
+          ),
+        );
+      }
+
+      try {
+        const newClient: ClientRepresentation = {
+          ...clientRef.current,
+          ...submittedClient,
+        };
+        reconcileCertificateAttributes(
+          newClient,
+          clientAtSubmission,
+          clientRef.current,
+        );
+
+        newClient.clientId = newClient.clientId?.trim();
+
+        await adminClient.clients.update({ id: clientId, realm }, newClient);
+        if (!isMounted.current) {
+          return false;
+        }
+        const currentFormValues = cloneDeep(form.getValues());
+        setupForm(newClient);
+        reapplyFormEdits(formValuesAtSubmission, currentFormValues);
+        setPendingSave(undefined);
+        updateClient(newClient);
+        addAlert(t(messageKey), AlertVariant.success);
+        return true;
+      } catch (error) {
+        setPendingSave(undefined);
+        if (!isMounted.current) {
+          return false;
+        }
+        addError("clientSaveError", error);
+        return false;
+      }
+    });
   };
 
   if (!client) {
@@ -438,15 +662,24 @@ export default function ClientDetails() {
         continueButtonLabel="yes"
         cancelButtonLabel="no"
         titleKey={t("changeAuthenticatorConfirmTitle", {
-          clientAuthenticatorType: clientAuthenticatorType,
+          clientAuthenticatorType:
+            pendingSave?.submittedFormValues.clientAuthenticatorType ??
+            clientAuthenticatorType,
         })}
         open={changeAuthenticatorOpen}
-        toggleDialog={toggleChangeAuthenticatorOpen}
-        onConfirm={() => save({ confirmed: true })}
+        toggleDialog={closeAuthenticatorDialog}
+        onConfirm={() => {
+          const submission = pendingSave;
+          setPendingSave(undefined);
+          return save({ confirmed: true, submission });
+        }}
+        onCancel={() => setPendingSave(undefined)}
       >
         <>
           {t("changeAuthenticatorConfirm", {
-            clientAuthenticatorType: clientAuthenticatorType,
+            clientAuthenticatorType:
+              pendingSave?.submittedFormValues.clientAuthenticatorType ??
+              clientAuthenticatorType,
           })}
         </>
       </ConfirmDialogModal>
@@ -505,13 +738,66 @@ export default function ClientDetails() {
                 {client.protocol === "openid-connect" && (
                   <Keys
                     clientId={clientId}
+                    realm={realm}
                     save={save}
                     refresh={refresh}
+                    runClientMutation={runClientMutation}
+                    updateClientCredentialInfo={(attributePrefix, info) => {
+                      updateClient((current) => {
+                        if (!current) {
+                          return current;
+                        }
+                        const attributes = { ...current.attributes };
+                        for (const [suffix, value] of [
+                          ["certificate", info.certificate],
+                          ["public.key", info.publicKey],
+                          ["kid", info.kid],
+                        ] as const) {
+                          const name = `${attributePrefix}.${suffix}`;
+                          if (value === undefined) {
+                            delete attributes[name];
+                          } else {
+                            attributes[name] = value;
+                          }
+                        }
+                        if (info.jwks === undefined) {
+                          delete attributes["jwks.string"];
+                          delete attributes["use.jwks.string"];
+                        } else {
+                          attributes["jwks.string"] = info.jwks;
+                          attributes["use.jwks.string"] = "true";
+                        }
+                        return { ...current, attributes };
+                      });
+                    }}
                     hasConfigureAccess={client.access?.configure}
                   />
                 )}
                 {client.protocol === "saml" && (
-                  <SamlKeys clientId={clientId} save={save} />
+                  <SamlKeys
+                    clientId={clientId}
+                    realm={realm}
+                    save={() => save()}
+                    saveWithValues={save}
+                    runClientMutation={runClientMutation}
+                    hasConfigureAccess={client.access?.configure}
+                    updateClientCertificateAttribute={(
+                      attributePrefix,
+                      certificate,
+                    ) => {
+                      updateClient((current) => {
+                        if (!current) {
+                          return current;
+                        }
+                        const attributes = { ...current.attributes };
+                        attributes[`${attributePrefix}.certificate`] =
+                          certificate;
+                        delete attributes[`${attributePrefix}.public.key`];
+                        delete attributes[`${attributePrefix}.kid`];
+                        return { ...current, attributes };
+                      });
+                    }}
+                  />
                 )}
               </Tab>
             )}

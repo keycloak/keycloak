@@ -305,7 +305,6 @@ public class StripSecretsUtilsTest {
     @Test
     public void stripCertificate() {
         CertificateRepresentation rep = new CertificateRepresentation();
-        rep.setPrivateKey("MIIJQgIBADANBgkq...");
         rep.setPublicKey("MIIBIjANBgkq...");
         rep.setCertificate("MIIEnDCCAoSgAwIB...");
         rep.setKid("7Nv-DdLhRJ2mF4qK");
@@ -313,7 +312,6 @@ public class StripSecretsUtilsTest {
 
         StripSecretsUtils.stripSecrets(null, rep);
 
-        assertEquals(ComponentRepresentation.SECRET_VALUE, rep.getPrivateKey());
         assertEquals(ComponentRepresentation.SECRET_VALUE, rep.getJwks());
         assertEquals("MIIBIjANBgkq...", rep.getPublicKey());
         assertEquals("MIIEnDCCAoSgAwIB...", rep.getCertificate());
@@ -328,7 +326,6 @@ public class StripSecretsUtilsTest {
 
         StripSecretsUtils.stripSecrets(null, rep);
 
-        assertNull(rep.getPrivateKey());
         assertNull(rep.getJwks());
         assertEquals("MIIBIjANBgkq...", rep.getPublicKey());
         assertEquals("MIIEnDCCAoSgAwIB...", rep.getCertificate());
@@ -337,13 +334,11 @@ public class StripSecretsUtilsTest {
     @Test
     public void stripCertificateVaultValues() {
         CertificateRepresentation rep = new CertificateRepresentation();
-        rep.setPrivateKey("${vault.client-private-key}");
         rep.setJwks("${vault.client-jwks}");
         rep.setPublicKey("MIIBIjANBgkq...");
 
         StripSecretsUtils.stripSecrets(null, rep);
 
-        assertEquals("${vault.client-private-key}", rep.getPrivateKey());
         assertEquals("${vault.client-jwks}", rep.getJwks());
         assertEquals("MIIBIjANBgkq...", rep.getPublicKey());
     }

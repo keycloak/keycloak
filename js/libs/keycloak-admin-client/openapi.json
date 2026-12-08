@@ -20,7 +20,7 @@
           "certificate" : {
             "type" : "string",
             "maxLength" : 65536,
-            "description" : "Public key used to authenticate this client with Signed JWT authentication. Validation: size must be between 0 and 65536"
+            "description" : "Public key used to authenticate this client with Signed JWT authentication. Validation: size must be between {min} and 65536"
           }
         }
       },
@@ -43,12 +43,12 @@
           "displayName" : {
             "type" : "string",
             "maxLength" : 255,
-            "description" : "Human readable name of the client. Validation: size must be between 0 and 255"
+            "description" : "Human readable name of the client. Validation: size must be between {min} and 255"
           },
           "description" : {
             "type" : "string",
             "maxLength" : 255,
-            "description" : "Human readable description of the client. Validation: size must be between 0 and 255"
+            "description" : "Human readable description of the client. Validation: size must be between {min} and 255"
           },
           "enabled" : {
             "type" : "boolean",
@@ -57,7 +57,7 @@
           "appUrl" : {
             "type" : "string",
             "maxLength" : 255,
-            "description" : "URL to the application's homepage that is represented by this client. Validation: size must be between 0 and 255; must be a valid URL",
+            "description" : "URL to the application's homepage that is represented by this client. Validation: size must be between {min} and 255; must be a valid URL",
             "format" : "uri"
           },
           "redirectUris" : {
@@ -69,7 +69,7 @@
               "maxLength" : 255
             },
             "maxItems" : 100,
-            "description" : "URIs that the browser can redirect to after login. Validation: size must be between 0 and 100; each element must not be blank, size must be between 0 and 255; Invalid redirect URI"
+            "description" : "URIs that the browser can redirect to after login. Validation: size must be between {min} and 100; each element must not be blank, size must be between {min} and 255; Invalid redirect URI"
           },
           "roles" : {
             "type" : "array",
@@ -80,7 +80,7 @@
               "maxLength" : 255
             },
             "maxItems" : 300,
-            "description" : "Roles associated with this client. Validation: size must be between 0 and 300; each element must not be blank, size must be between 0 and 255"
+            "description" : "Roles associated with this client. Validation: size must be between {min} and 300; each element must not be blank, size must be between {min} and 255"
           },
           "protocol" : {
             "type" : "string",
@@ -140,7 +140,7 @@
               "maxLength" : 255
             },
             "maxItems" : 100,
-            "description" : "Web origins that are allowed to make requests to this client. Validation: size must be between 0 and 100; each element must not be blank, size must be between 0 and 255, must be a valid web origin (scheme://host[:port]), or '+' to derive from redirect URIs, or '*' to allow all"
+            "description" : "Web origins that are allowed to make requests to this client. Validation: size must be between {min} and 100; each element must not be blank, size must be between {min} and 255, must be a valid web origin (scheme://host[:port]), or '+' to derive from redirect URIs, or '*' to allow all"
           },
           "serviceAccountRoles" : {
             "type" : "array",
@@ -151,7 +151,7 @@
               "maxLength" : 255
             },
             "maxItems" : 300,
-            "description" : "Roles assigned to the service account. Validation: size must be between 0 and 300; each element must not be blank, size must be between 0 and 255; serviceAccountRoles can only be set when SERVICE_ACCOUNT flow is enabled"
+            "description" : "Roles assigned to the service account. Validation: size must be between {min} and 300; each element must not be blank, size must be between {min} and 255; serviceAccountRoles can only be set when SERVICE_ACCOUNT flow is enabled"
           },
           "protocol" : {
             "type" : "string"
@@ -208,7 +208,7 @@
           "signingCertificate" : {
             "type" : "string",
             "maxLength" : 65536,
-            "description" : "X.509 certificate for signing (PEM format, without headers). Validation: size must be between 0 and 65536"
+            "description" : "X.509 certificate for signing (PEM format, without headers). Validation: size must be between {min} and 65536"
           },
           "allowEcpFlow" : {
             "type" : "boolean",

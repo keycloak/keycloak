@@ -17,29 +17,27 @@
 
 package org.keycloak.tests.admin.client;
 
-import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.Key;
-import java.security.KeyStore;
-import java.security.cert.Certificate;
-import java.security.cert.X509Certificate;
+import java.nio.file.Files;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.ClientAttributeCertificateResource;
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.common.crypto.CryptoIntegration;
+import org.keycloak.common.util.CertificateUtils;
+import org.keycloak.common.util.KeyUtils;
 import org.keycloak.common.util.KeystoreUtil;
 import org.keycloak.common.util.PemUtils;
 import org.keycloak.crypto.def.DefaultCryptoProvider;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
-import org.keycloak.models.utils.KeycloakModelUtils;
-import org.keycloak.representations.KeyStoreConfig;
-import org.keycloak.representations.idm.AdminEventRepresentation;
+import org.keycloak.protocol.saml.SamlProtocol;
 import org.keycloak.representations.idm.CertificateRepresentation;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.CredentialRepresentation;
@@ -53,6 +51,7 @@ import org.keycloak.testframework.crypto.KeystoreInfo;
 import org.keycloak.testframework.events.AdminEventAssertion;
 import org.keycloak.testframework.events.AdminEvents;
 import org.keycloak.testframework.realm.ManagedRealm;
+import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.tests.utils.admin.AdminApiUtil;
 import org.keycloak.tests.utils.admin.AdminEventPaths;
@@ -65,11 +64,10 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.keycloak.representations.idm.ComponentRepresentation.SECRET_VALUE;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  *
@@ -139,24 +137,27 @@ public class CredentialsTest {
 
     @Test
     @DatabaseTest
-    public void testGetCertificateResource() {
+    public void testGetCertificateResource() throws Exception {
         ClientAttributeCertificateResource certRsc = accountClient.getCertficateResource("jwt.credential");
-        CertificateRepresentation cert = certRsc.generate();
 
-        // Response should contain the private key
-        assertNotNull(cert.getPrivateKey(), "generate should return private key");
-        assertNotNull(cert.getCertificate(), "generate should return certificate");
+        KeystoreUtil.KeystoreFormat preferredKeystoreType = KeystoreUtil.KeystoreFormat.valueOf(adminClient.serverInfo().getInfo().getCryptoInfo().getSupportedKeystoreTypes().get(0));
+        KeystoreInfo generatedKeystore = cryptoHelper.keystore().generateKeystore(folder, preferredKeystoreType, "clientkey", "storepass", "keypass");
 
-        // But server should not have stored it
-        CertificateRepresentation certFromGet = certRsc.getKeyInfo();
-        assertNull(certFromGet.getPrivateKey(), "private key should not be stored on server");
-        assertEquals(cert.getCertificate(), certFromGet.getCertificate(), "certificate should match");
-        // Admin event should not contain the private key
-        AdminEventRepresentation event = adminEvents.poll();
-        assertFalse(event.getRepresentation().contains(cert.getPrivateKey()), "admin event should not contain private key");
-        CertificateRepresentation expectedEventRep = new CertificateRepresentation();
-        expectedEventRep.setCertificate(cert.getCertificate());
-        AdminEventAssertion.assertEvent(event, OperationType.ACTION, AdminEventPaths.clientCertificateGenerateSecretPath(accountClient.toRepresentation().getId(), "jwt.credential"), expectedEventRep, ResourceType.CLIENT);
+        MultipartFormDataOutput form = new MultipartFormDataOutput();
+        form.addFormData("keystoreFormat", preferredKeystoreType.toString(), MediaType.TEXT_PLAIN_TYPE);
+        form.addFormData("keyAlias", "clientkey", MediaType.TEXT_PLAIN_TYPE);
+        form.addFormData("keyPassword", "keypass", MediaType.TEXT_PLAIN_TYPE);
+        form.addFormData("storePassword", "storepass", MediaType.TEXT_PLAIN_TYPE);
+        FileInputStream fs = new FileInputStream(generatedKeystore.getKeystoreFile());
+        form.addFormData("file", fs.readAllBytes(), MediaType.APPLICATION_OCTET_STREAM_TYPE);
+        fs.close();
+
+        CertificateRepresentation uploaded = certRsc.uploadJks(form);
+        assertNotNull(uploaded.getCertificate(), "uploaded cert not null");
+
+        assertNull(accountClient.toRepresentation().getAttributes().get("jwt.credential.private.key"), "uploaded keystore must not persist its private key");
+        CertificateRepresentation fromServer = certRsc.getKeyInfo();
+        assertEquals(uploaded.getCertificate(), fromServer.getCertificate(), "getKeyInfo returns uploaded certificate");
     }
 
     @Test
@@ -190,7 +191,6 @@ public class CredentialsTest {
         // Get the certificate - to make sure cert was properly updated
         cert = certRsc.getKeyInfo();
         assertEquals(generatedKeystore.getCertificateInfo().getCertificate(), cert.getCertificate(), "cert properly set");
-        assertNull(cert.getPrivateKey(), "private key should not be stored on server");
 
         // Upload a different certificate via /upload-certificate, privateKey should be nullified
         MultipartFormDataOutput form = new MultipartFormDataOutput();
@@ -199,29 +199,25 @@ public class CredentialsTest {
         cert = certRsc.uploadJksCertificate(form);
         assertNotNull(cert, "cert not null");
         assertEquals(certificate2, cert.getCertificate(), "cert properly extracted");
-        assertNull(cert.getPrivateKey(), "privateKey not included");
 
-        // Get the certificate - to make sure cert was properly updated, and privateKey is null
+        // Get the certificate - to make sure cert was properly updated
         cert = certRsc.getKeyInfo();
         assertEquals(certificate2, cert.getCertificate(), "cert properly set");
-        assertNull(cert.getPrivateKey(), "privateKey nullified");
 
         // Re-upload the private key
         certRsc.uploadJks(keyCertForm);
 
-        // Upload certificate as PEM via /upload - nullifies the private key
+        // Upload certificate as PEM via /upload
         form = new MultipartFormDataOutput();
         form.addFormData("keystoreFormat", "Certificate PEM", MediaType.TEXT_PLAIN_TYPE);
         form.addFormData("file", certificate2.getBytes(StandardCharsets.US_ASCII), MediaType.APPLICATION_OCTET_STREAM_TYPE);
         cert = certRsc.uploadJks(form);
         assertNotNull(cert, "cert not null");
         assertEquals(certificate2, cert.getCertificate(), "cert properly extracted");
-        assertNull(cert.getPrivateKey(), "privateKey not included");
 
-        // Get the certificate again - to make sure cert is set, and privateKey is null
+        // Get the certificate again - to make sure cert is set
         cert = certRsc.getKeyInfo();
         assertEquals(certificate2, cert.getCertificate(), "cert properly set");
-        assertNull(cert.getPrivateKey(), "privateKey nullified");
 
         // Upload certificate with header - should be stored without header
         form = new MultipartFormDataOutput();
@@ -233,68 +229,110 @@ public class CredentialsTest {
         cert = certRsc.uploadJks(form);
         assertNotNull(cert, "cert not null");
         assertEquals(certificate2, cert.getCertificate(),"cert properly extracted");
-        assertNull(cert.getPrivateKey(), "privateKey not included");
 
-        // Get the certificate again - to make sure cert is set, and privateKey is null
+        // Get the certificate again - to make sure cert is set
         cert = certRsc.getKeyInfo();
         assertEquals(certificate2, cert.getCertificate(), "cert properly set");
-        assertNull(cert.getPrivateKey(), "privateKey nullified");
     }
 
     @Test
-    public void testDownloadKeystore() throws Exception {
-        ClientAttributeCertificateResource certRsc = accountClient.getCertficateResource("jwt.credential");
+    @DatabaseTest
+    public void testSamlUploadWithoutCertificatePreservesExistingCertificate() throws Exception {
+        ClientRepresentation representation = new ClientRepresentation();
+        representation.setClientId("test-saml-certificate-upload");
+        representation.setProtocol(SamlProtocol.LOGIN_PROTOCOL);
 
-        // generate a key pair first
-        CertificateRepresentation certrep = certRsc.generate();
+        String clientId;
+        try (Response response = managedRealm.admin().clients().create(representation)) {
+            clientId = ApiUtil.getCreatedId(response);
+        }
 
-        KeystoreUtil.KeystoreFormat preferredKeystoreType = KeystoreUtil.KeystoreFormat.valueOf(adminClient.serverInfo().getInfo().getCryptoInfo().getSupportedKeystoreTypes().get(0));
+        ClientResource samlClient = managedRealm.admin().clients().get(clientId);
+        ClientAttributeCertificateResource certResource = samlClient.getCertficateResource("saml.signing");
+        KeystoreUtil.KeystoreFormat keystoreType = KeystoreUtil.KeystoreFormat.valueOf(
+                adminClient.serverInfo().getInfo().getCryptoInfo().getSupportedKeystoreTypes().get(0));
+        KeystoreInfo keystore = cryptoHelper.keystore().generateKeystore(folder, keystoreType, "clientkey", "storepass", "keypass");
+        try {
+            MultipartFormDataOutput certificateForm = new MultipartFormDataOutput();
+            certificateForm.addFormData("keystoreFormat", "Certificate PEM", MediaType.TEXT_PLAIN_TYPE);
+            certificateForm.addFormData("file", keystore.getCertificateInfo().getCertificate().getBytes(StandardCharsets.US_ASCII),
+                    MediaType.APPLICATION_OCTET_STREAM_TYPE);
+            certResource.uploadJksCertificate(certificateForm);
+            String savedCertificate = certResource.getKeyInfo().getCertificate();
+            assertNotNull(savedCertificate);
 
-        // download the key and certificate
-        KeyStoreConfig config = new KeyStoreConfig();
-        config.setFormat(preferredKeystoreType.toString());
-        config.setKeyAlias("alias");
-        config.setStorePassword("storePass");
-        byte[] result = certRsc.getKeystore(config);
+            MultipartFormDataOutput missingCertificateForm = new MultipartFormDataOutput();
+            missingCertificateForm.addFormData("keystoreFormat", keystoreType.toString(), MediaType.TEXT_PLAIN_TYPE);
+            missingCertificateForm.addFormData("keyAlias", "missing-alias", MediaType.TEXT_PLAIN_TYPE);
+            missingCertificateForm.addFormData("storePassword", "storepass", MediaType.TEXT_PLAIN_TYPE);
+            missingCertificateForm.addFormData("file", Files.readAllBytes(keystore.getKeystoreFile().toPath()),
+                    MediaType.APPLICATION_OCTET_STREAM_TYPE);
 
-        KeyStore keyStore = CryptoIntegration.getProvider().getKeyStore(preferredKeystoreType);
-        keyStore.load(new ByteArrayInputStream(result), "storePass".toCharArray());
-        assertFalse(keyStore.isKeyEntry("alias"), "private key should not be in keystore");
-        Certificate cert = keyStore.getCertificate("alias");
+            assertThrows(BadRequestException.class, () -> certResource.uploadJksCertificate(missingCertificateForm));
+            assertEquals(savedCertificate, certResource.getKeyInfo().getCertificate());
+            assertThrows(BadRequestException.class, () -> certResource.uploadJks(missingCertificateForm));
+            assertEquals(savedCertificate, certResource.getKeyInfo().getCertificate());
 
-        assertInstanceOf(X509Certificate.class, cert, "Certificat is X509");
+            String publicKey = keystore.getCertificateInfo().getPublicKey();
+            assertThrows(BadRequestException.class, () -> certResource.uploadJksCertificate(publicKeyForm(publicKey)));
+            assertEquals(savedCertificate, certResource.getKeyInfo().getCertificate());
+            assertThrows(BadRequestException.class, () -> certResource.uploadJks(publicKeyForm(publicKey)));
+            assertEquals(savedCertificate, certResource.getKeyInfo().getCertificate());
 
-        String certPem = KeycloakModelUtils.getPemFromCertificate((X509Certificate) cert);
-        assertEquals(certrep.getCertificate(), certPem, "cert match");
+            ClientAttributeCertificateResource customCertResource = samlClient.getCertficateResource("custom");
+            CertificateRepresentation uploadedPublicKey = customCertResource.uploadJksCertificate(publicKeyForm(publicKey));
+            assertEquals(publicKey, uploadedPublicKey.getPublicKey());
+            assertEquals(publicKey, customCertResource.getKeyInfo().getPublicKey());
+        } finally {
+            samlClient.remove();
+            keystore.getKeystoreFile().delete();
+        }
     }
 
     @Test
-    public void testGenerateAndDownloadKeystore() throws Exception {
-        ClientAttributeCertificateResource certRsc = accountClient.getCertficateResource("jwt.credential");
+    @DatabaseTest
+    public void testSamlEncryptionRejectsEcCertificateAndPreservesExistingCertificate() throws Exception {
+        ClientRepresentation representation = new ClientRepresentation();
+        representation.setClientId("test-saml-encryption-ec-certificate");
+        representation.setProtocol(SamlProtocol.LOGIN_PROTOCOL);
 
-        // generate a key pair first
-        CertificateRepresentation firstcert = certRsc.generate();
+        String clientId;
+        try (Response response = managedRealm.admin().clients().create(representation)) {
+            clientId = ApiUtil.getCreatedId(response);
+        }
 
-        KeystoreUtil.KeystoreFormat preferredKeystoreType = KeystoreUtil.KeystoreFormat.valueOf(adminClient.serverInfo().getInfo().getCryptoInfo().getSupportedKeystoreTypes().get(0));
+        ClientResource samlClient = managedRealm.admin().clients().get(clientId);
+        ClientAttributeCertificateResource certResource = samlClient.getCertficateResource("saml.encryption");
+        KeystoreUtil.KeystoreFormat keystoreType = KeystoreUtil.KeystoreFormat.valueOf(
+                adminClient.serverInfo().getInfo().getCryptoInfo().getSupportedKeystoreTypes().get(0));
+        KeystoreInfo keystore = cryptoHelper.keystore().generateKeystore(folder, keystoreType, "clientkey", "storepass", "keypass");
+        try {
+            String savedRsaCertificate = keystore.getCertificateInfo().getCertificate();
+            MultipartFormDataOutput rsaCertificateForm = new MultipartFormDataOutput();
+            rsaCertificateForm.addFormData("keystoreFormat", "Certificate PEM", MediaType.TEXT_PLAIN_TYPE);
+            rsaCertificateForm.addFormData("file", savedRsaCertificate.getBytes(StandardCharsets.US_ASCII),
+                    MediaType.APPLICATION_OCTET_STREAM_TYPE);
+            certResource.uploadJksCertificate(rsaCertificateForm);
 
-        KeyStoreConfig config = new KeyStoreConfig();
-        config.setFormat(preferredKeystoreType.toString());
-        config.setKeyAlias("alias");
-        config.setKeyPassword("keyPass");
-        config.setStorePassword("storePass");
-        config.setKeySize(4096);
-        config.setValidity(3);
-        byte[] result = certRsc.generateAndGetKeystore(config);
-        KeyStore keyStore = CryptoIntegration.getProvider().getKeyStore(preferredKeystoreType);
-        keyStore.load(new ByteArrayInputStream(result), "storePass".toCharArray());
-        Key key = keyStore.getKey("alias", "keyPass".toCharArray());
-        Certificate cert = keyStore.getCertificate("alias");
+            String ecCertificate = PemUtils.encodeCertificate(CertificateUtils.generateV1SelfSignedCertificate(
+                    KeyUtils.generateEcKeyPair("secp256r1"), "test-saml-encryption-ec-certificate"));
+            MultipartFormDataOutput ecCertificateForm = new MultipartFormDataOutput();
+            ecCertificateForm.addFormData("keystoreFormat", "Certificate PEM", MediaType.TEXT_PLAIN_TYPE);
+            ecCertificateForm.addFormData("file", ecCertificate.getBytes(StandardCharsets.US_ASCII),
+                    MediaType.APPLICATION_OCTET_STREAM_TYPE);
 
-        assertInstanceOf(X509Certificate.class, cert, "Certificat is X509");
-        String keyPem = KeycloakModelUtils.getPemFromKey(key);
-        String certPem = KeycloakModelUtils.getPemFromCertificate((X509Certificate) cert);
+            assertThrows(BadRequestException.class, () -> certResource.uploadJksCertificate(ecCertificateForm));
+            assertEquals(savedRsaCertificate, certResource.getKeyInfo().getCertificate());
+        } finally {
+            samlClient.remove();
+            keystore.getKeystoreFile().delete();
+        }
+    }
 
-        assertNotEquals(firstcert.getPrivateKey(), keyPem, "new key generated");
-        assertNotEquals(firstcert.getCertificate(), certPem, "new cert generated");
+    private MultipartFormDataOutput publicKeyForm(String publicKey) {
+        MultipartFormDataOutput form = new MultipartFormDataOutput();
+        form.addFormData("keystoreFormat", "Public Key PEM", MediaType.TEXT_PLAIN_TYPE);
+        form.addFormData("file", publicKey.getBytes(StandardCharsets.US_ASCII), MediaType.APPLICATION_OCTET_STREAM_TYPE);
+        return form;
     }
 }

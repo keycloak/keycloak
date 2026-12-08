@@ -143,13 +143,14 @@ There will be also one item on the consent screen about this client itself.
 
 *Client Signature Required*:: If *Client Signature Required* is enabled, documents coming from a client are expected to be signed. {project_name} will validate this signature.
 +
-If the option *Use metadata descriptor URL* is enabled in the *Signature and Encryption* section of the *Settings* tab, the public keys used to validate signature are automatically downloaded and cached by {project_name}. If that option is disabled, you need to import or generate the key when *Client Signature Required* is activated.
+If the option *Use metadata descriptor URL* is enabled in the *Signature and Encryption* section of the *Settings* tab, the public keys used to validate signatures are automatically downloaded and cached by {project_name}. If it is disabled, import the service provider's X.509 certificate in the *Keys* tab. The service provider must keep the matching private key and use it to sign SAML requests and responses.
 
 *Encrypt Assertions*:: Encrypts the assertions in SAML documents with the specified client public key. Default algorithms used for encryption are configured with security in mind. If you need a different configuration, the encryption details can be modified in the *Settings* tab, section *Signature and Encryption*. The encryption options are only visible when this *Encrypt Assertions* option is enabled.
 +
-The key used to encrypt the assertions is controlled in the same way as in the case of *Client Signature Required*. If *Use metadata descriptor URL* is enabled, the key is downloaded and cached by {project_name}. If that option is disabled, you need to import or generate the key when activating the *Encrypt Assertions* option.
+The key used to encrypt assertions is controlled in the same way as for *Client Signature Required*. If *Use metadata descriptor URL* is enabled, the key is downloaded and cached by {project_name}. If it is disabled, import the service provider's X.509 certificate in the *Keys* tab. The service provider must keep the matching private key and use it to decrypt assertions.
+For assertion encryption, the certificate must contain an RSA public key.
 
-NOTE: Generating of keys is deprecated. The recommended approach is to generate key pairs externally and upload only the certificate to {project_name}. When keys are generated in {project_name}, only the certificate is stored on the server. The private key is included in the downloaded file and is not retained by {project_name}. Clients should save the private key securely.
+Generate SAML key pairs outside {project_name}. Key generation in the admin console was removed in {project_name} 27.0. Import only the matching X.509 certificate into {project_name}, and keep the private key securely at the service provider.
 
 == Advanced tab
 

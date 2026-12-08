@@ -505,6 +505,16 @@ public abstract class AbstractMigrationTest extends AbstractKeycloakTest {
         assertTrue(policies.stream().anyMatch(p -> "trusted-hosts".equals(p.getProviderId()) && "anonymous".equals(p.getSubType())),
                 "Anonymous Trusted Hosts policy must be retained");
 
+        ClientRepresentation samlClient = migrationRealm.clients().findByClientId("migration-saml-client").stream()
+                .findFirst().orElseThrow(() -> new AssertionError("migration-saml-client is missing"));
+        Map<String, String> samlClientAttributes = samlClient.getAttributes();
+        assertNull(samlClientAttributes.get("saml.signing.private.key"),
+                "Legacy SAML signing private key must be removed");
+        assertNotNull(samlClientAttributes.get("saml.signing.certificate"),
+                "SAML signing certificate must be preserved");
+        assertEquals("preserve-mixed-case-lookalike", samlClientAttributes.get("custom.PRIVATE.KEY"),
+                "Mixed-case lookalike attribute must be preserved");
+
         Assertions.assertEquals("keycloak.v4", migrationRealm.toRepresentation().getAccountTheme(),
                 "Legacy account theme was not migrated to keycloak.v4");
         Assertions.assertNull(migrationRealm2.toRepresentation().getAccountTheme(),

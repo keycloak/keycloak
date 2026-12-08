@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { v4 as uuid } from "uuid";
 import adminClient from "../utils/AdminClient.ts";
 import { switchOff, switchOn } from "../utils/form.ts";
@@ -24,7 +24,7 @@ import {
   clickClientSignature,
   clickEncryptionAssertions,
   clickOffEncryptionAssertions,
-  clickGenerate,
+  importCertificate,
   clickPostBinding,
   goToClientSettingsTab,
   goToKeysTab,
@@ -142,7 +142,7 @@ test.describe.serial("Clients SAML tests", () => {
     await clickClientSignature(page);
     await assertModalTitle(page, 'Disable "Client signature required"');
     await cancelModal(page);
-    await assertCertificates(page);
+    await expect(page.getByTestId("clientSignature")).toBeChecked();
   });
 
   test("should disable client signature", async ({ page }) => {
@@ -151,20 +151,136 @@ test.describe.serial("Clients SAML tests", () => {
     await assertModalTitle(page, 'Disable "Client signature required"');
     await confirmModal(page);
     await assertNotificationMessage(page, "Client successfully updated");
-    await assertCertificates(page);
+    await page.reload();
+    await goToKeysTab(page);
+    await expect(page.getByTestId("clientSignature")).not.toBeChecked();
+  });
+
+  test("should import the first signing certificate", async ({ page }) => {
+    await goToKeysTab(page);
+    await expect(page.getByTestId("clientSignature")).toBeChecked();
+    await page.getByRole("button", { name: "Import key" }).click();
+    await importCertificate(page);
+    const certificateUpload = page.waitForResponse(
+      (response) =>
+        response.url().includes("/upload-certificate") && response.ok(),
+    );
+    await confirmModal(page);
+    await certificateUpload;
+    await assertCertificates(page, 1);
+  });
+
+  test("should retry enabling after the certificate was imported", async ({
+    page,
+  }) => {
+    await goToKeysTab(page);
+    await clickEncryptionAssertions(page);
+    await importCertificate(page);
+
+    const client = await adminClient.getClient(getClientId(), realmName);
+    let updateAttempts = 0;
+    let certificateUploads = 0;
+    page.on("request", (request) => {
+      if (request.url().includes("/upload-certificate")) {
+        certificateUploads++;
+      }
+    });
+    await page.route(`**/clients/${client!.id}`, async (route) => {
+      if (route.request().method() === "PUT" && updateAttempts++ === 0) {
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Simulated client update failure" }),
+        });
+      } else {
+        await route.continue();
+      }
+    });
+
+    const certificateUpload = page.waitForResponse(
+      (response) =>
+        response.url().includes("/upload-certificate") && response.ok(),
+    );
+    const failedClientUpdate = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/clients/${client!.id}`) &&
+        response.request().method() === "PUT" &&
+        response.status() === 500,
+    );
+    await confirmModal(page);
+    await Promise.all([certificateUpload, failedClientUpdate]);
+
+    await expect(
+      page.getByText(
+        "The certificate is stored. If saving the setting fails, select Confirm again to retry without uploading the certificate again.",
+      ),
+    ).toBeVisible();
+
+    const successfulClientUpdate = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/clients/${client!.id}`) &&
+        response.request().method() === "PUT" &&
+        response.ok(),
+    );
+    await confirmModal(page);
+    await successfulClientUpdate;
+    await expect(page.getByTestId("confirm")).toHaveCount(0);
+    expect(certificateUploads).toBe(1);
+    await page.unroute(`**/clients/${client!.id}`);
+  });
+
+  test("should keep the import dialog open while the upload is pending", async ({
+    page,
+  }) => {
+    await goToKeysTab(page);
+    await page.getByRole("button", { name: "Import key" }).click();
+    await importCertificate(page);
+
+    let uploadStartedResolve!: () => void;
+    const uploadStarted = new Promise<void>((resolve) => {
+      uploadStartedResolve = resolve;
+    });
+    let continueUploadResolve!: () => void;
+    const continueUpload = new Promise<void>((resolve) => {
+      continueUploadResolve = resolve;
+    });
+    await page.route("**/upload-certificate", async (route) => {
+      uploadStartedResolve();
+      await continueUpload;
+      await route.continue();
+    });
+
+    const submit = page.getByTestId("confirm").click();
+    await uploadStarted;
+    await expect(page.getByTestId("confirm")).toBeDisabled();
+    await expect(page.getByTestId("cancel")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("cancel")).toBeVisible();
+
+    continueUploadResolve();
+    await submit;
+    await expect(page.getByTestId("confirm")).toHaveCount(0);
+    await page.unroute("**/upload-certificate");
   });
 
   test("should enable Encryption keys config", async ({ page }) => {
     // enable encryption on keys tab
     await goToKeysTab(page);
     await clickEncryptionAssertions(page);
-    await clickGenerate(page);
-    await assertNotificationMessage(
-      page,
-      "New key pair and certificate generated successfully",
+    await importCertificate(page);
+    const certificateUpload = page.waitForResponse(
+      (response) =>
+        response.url().includes("/upload-certificate") && response.ok(),
     );
     await confirmModal(page);
-    await assertCertificates(page);
+    await certificateUpload;
+    // Completing the dialog also saves the updated client configuration.
+    await assertNotificationMessage(page, "Client successfully updated");
+    // The test imports an encryption certificate; the default signing setting has none.
+    await assertCertificates(page, 1);
+    const previousCertificate = await page
+      .getByTestId("certificate")
+      .inputValue();
 
     // assert encryption algorithms can be modified
     await goToClientSettingsTab(page);
@@ -200,12 +316,120 @@ test.describe.serial("Clients SAML tests", () => {
     // enable encryption again and check algorithms are empty/default
     await goToKeysTab(page);
     await clickEncryptionAssertions(page);
+    await importCertificate(
+      page,
+      "../../../../../testsuite/integration-arquillian/tests/base/src/test/resources/client-auth-test/intermediate-ca.crt",
+    );
+    const replacementUpload = page.waitForResponse(
+      (response) =>
+        response.url().includes("/upload-certificate") && response.ok(),
+    );
+    const clientUpdate = page.waitForResponse((response) => {
+      const request = response.request();
+      if (
+        request.method() !== "PUT" ||
+        !response.url().includes("/clients/") ||
+        response.url().includes("/certificates/") ||
+        !response.ok()
+      ) {
+        return false;
+      }
+      const payload = request.postDataJSON() as {
+        attributes?: Record<string, string>;
+      } | null;
+      return payload?.attributes?.["saml.encrypt"] === "true";
+    });
     await confirmModal(page);
+    await Promise.all([replacementUpload, clientUpdate]);
+    await page.reload();
+    await goToKeysTab(page);
+    await expect(page.getByTestId("certificate")).not.toHaveValue(
+      previousCertificate,
+    );
     await goToClientSettingsTab(page);
     await assertEncryptionAlgorithm(page, "Choose...");
     await assertEncryptionKeyAlgorithm(page, "Choose...");
     await assertEncryptionDigestMethodInputVisible(page, false);
     await assertEncryptionMaskGenerationFunctionInputVisible(page, false);
+  });
+
+  test("should preserve a certificate imported from the keys section", async ({
+    page,
+  }) => {
+    const client = await adminClient.getClient(getClientId(), realmName);
+    await adminClient.updateClient(
+      getClientId(),
+      {
+        attributes: {
+          ...client?.attributes,
+          "saml.encryption.public.key": "stale-public-key",
+          "saml.encryption.kid": "stale-kid",
+        },
+      },
+      realmName,
+    );
+    await page.reload();
+    await goToKeysTab(page);
+    await clickEncryptionAssertions(page);
+    await importCertificate(page);
+    const initialUpload = page.waitForResponse(
+      (response) =>
+        response.url().includes("/upload-certificate") && response.ok(),
+    );
+    const initialUpdate = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        response.url().includes("/clients/") &&
+        !response.url().includes("/certificates/") &&
+        response.ok(),
+    );
+    await confirmModal(page);
+    await Promise.all([initialUpload, initialUpdate]);
+    const importedClient = await adminClient.getClient(
+      getClientId(),
+      realmName,
+    );
+    expect(
+      importedClient?.attributes?.["saml.encryption.public.key"],
+    ).toBeUndefined();
+    expect(importedClient?.attributes?.["saml.encryption.kid"]).toBeUndefined();
+    const previousCertificate = await page
+      .getByTestId("certificate")
+      .inputValue();
+
+    await page.getByRole("button", { name: "Import key" }).nth(1).click();
+    await importCertificate(
+      page,
+      "../../../../../testsuite/integration-arquillian/tests/base/src/test/resources/client-auth-test/intermediate-ca.crt",
+    );
+    const replacementUpload = page.waitForResponse(
+      (response) =>
+        response.url().includes("/upload-certificate") && response.ok(),
+    );
+    await confirmModal(page);
+    await replacementUpload;
+    await expect(page.getByTestId("confirm")).toHaveCount(0);
+    await expect(page.getByTestId("certificate")).not.toHaveValue(
+      previousCertificate,
+    );
+
+    await goToClientSettingsTab(page);
+    await page.getByTestId("settings-revert").click();
+    await selectEncryptionAlgorithmInput(page, "AES_256_GCM");
+    const clientUpdate = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        response.url().includes("/clients/") &&
+        !response.url().includes("/certificates/") &&
+        response.ok(),
+    );
+    await saveSamlSettings(page);
+    await clientUpdate;
+    await page.reload();
+    await goToKeysTab(page);
+    await expect(page.getByTestId("certificate")).not.toHaveValue(
+      previousCertificate,
+    );
   });
 
   test("should check SAML capabilities", async ({ page }) => {

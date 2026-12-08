@@ -20,7 +20,7 @@ To configure `mod_auth_mellon` you need the following files:
 * A certificate PEM file, which is a text file that defines the certificate for your application.
 * mod_auth_mellon-specific Apache HTTPD module configuration.
 
-If you have already defined and registered the client application within a realm on the {project_name} application server, {project_name} can generate all the files you need except the Apache HTTPD module configuration.
+If you have already defined and registered the client application within a realm on the {project_name} application server, {project_name} can generate the SP descriptor and, when configured, the certificate PEM file. It does not generate or provide the SP private key. Keep the private key that matches the certificate on the service provider. If you generate a new key pair with `mellon_create_metadata.sh`, upload its certificate to the client before downloading the archive.
 
 Perform the following procedure to generate the Apache HTTPD module configuration.
 
@@ -32,7 +32,7 @@ Perform the following procedure to generate the Apache HTTPD module configuratio
 .mod_auth_mellon config download
 image::mod-auth-mellon-config-download.png[Download auth-melon configuration]
 
-. Click *Download* to download a ZIP file that contains the XML descriptor and PEM files you need.
+. Click *Download* to download a ZIP file that contains the XML descriptor and certificate PEM file. The ZIP does not contain the SP private key.
 
 == Configuring mod_auth_mellon with {project_name}
 

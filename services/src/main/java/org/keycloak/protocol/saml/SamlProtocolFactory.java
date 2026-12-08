@@ -43,7 +43,6 @@ import org.keycloak.protocol.saml.mappers.RoleListMapper;
 import org.keycloak.protocol.saml.mappers.UserPropertyAttributeStatementMapper;
 import org.keycloak.provider.ProviderConfigProperty;
 import org.keycloak.provider.ProviderConfigurationBuilder;
-import org.keycloak.representations.idm.CertificateRepresentation;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.saml.SignatureAlgorithm;
 import org.keycloak.saml.common.constants.JBossSAMLURIConstants;
@@ -200,29 +199,11 @@ public class SamlProtocolFactory extends AbstractLoginProtocolFactory {
             client.setRequiresClientSignature(true);
         }
 
-        if (client.requiresClientSignature() && client.getClientSigningCertificate() == null
-                && (!client.isUseMetadataDescriptorUrl() || client.getMetadataDescriptorUrl() != null)) {
-            CertificateRepresentation info = KeycloakModelUtils.generateKeyPairCertificate(newClient.getClientId());
-            client.setClientSigningCertificate(info.getCertificate());
-        }
-
-        stripPrivateKeys(newClient, clientRep);
-
         if (clientRep.isFrontchannelLogout() == null) {
             newClient.setFrontchannelLogout(true);
         }
 
         client.setArtifactBindingIdentifierFrom(clientRep.getClientId());
-    }
-
-    private static void stripPrivateKeys(ClientModel model, ClientRepresentation rep) {
-        model.removeAttribute(SamlConfigAttributes.SAML_SIGNING_PRIVATE_KEY);
-        model.removeAttribute(SamlConfigAttributes.SAML_ENCRYPTION_PRIVATE_KEY_ATTRIBUTE);
-
-        if (rep.getAttributes() != null) {
-            rep.getAttributes().remove(SamlConfigAttributes.SAML_SIGNING_PRIVATE_KEY);
-            rep.getAttributes().remove(SamlConfigAttributes.SAML_ENCRYPTION_PRIVATE_KEY_ATTRIBUTE);
-        }
     }
 
     /**

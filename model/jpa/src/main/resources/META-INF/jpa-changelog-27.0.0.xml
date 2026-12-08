@@ -66,4 +66,8 @@
         <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_WorkflowStateResourceTypeBackfill"/>
     </changeSet>
 
+    <changeSet author="keycloak" id="27.0.0-remove-client-attributes">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_RemoveLegacyClientAttributes"/>
+    </changeSet>
+
 </databaseChangeLog>
