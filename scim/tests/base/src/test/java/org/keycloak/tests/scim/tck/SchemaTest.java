@@ -121,6 +121,9 @@ public class SchemaTest extends AbstractScimTest {
         assertAttribute(findAttribute(schema, "profileUrl"), "string", false, false, false, "readWrite", "none");
         assertAttribute(findAttribute(schema, "active"), "boolean", false, false, false, "readWrite", "none");
         assertAttribute(findAttribute(schema, "groups"), "complex", true, false, false, "readWrite", "none");
+        assertEquals("default", findAttribute(schema, "emails").getReturned());
+        assertEquals("request", findAttribute(schema, "groups").getReturned());
+        assertNull(findAttribute(schema, "userName").getSubAttributes());
 
         // Verify name sub-attributes
         Schema.Attribute name = findAttribute(schema, "name");
@@ -161,6 +164,7 @@ public class SchemaTest extends AbstractScimTest {
         assertAttribute(findAttribute(schema, "displayName"), "string", false, false, false, "readWrite", "none");
         assertAttribute(findAttribute(schema, "externalId"), "string", false, false, true, "immutable", "none");
         assertAttribute(findAttribute(schema, "members"), "complex", true, false, false, "readWrite", "none");
+        assertEquals("request", findAttribute(schema, "members").getReturned());
 
         assertMultiValuedComplexSubAttributes(findAttribute(schema, "members"), "immutable", true, List.of("User"));
     }
