@@ -607,6 +607,10 @@ public class RepresentationToModel {
                 if (Constants.REALM_CLIENT.equals(entry.getKey())) {
                     continue;
                 }
+                // Client private keys must not be persisted.
+                if (entry.getKey().endsWith("." + Constants.PRIVATE_KEY_ATTR_SUFFIX)) {
+                    continue;
+                }
                 clientPropertyUpdates.add(
                     updatePropertyAction(val -> client.setAttribute(entry.getKey(), val), entry::getValue));
             }

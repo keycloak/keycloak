@@ -203,29 +203,12 @@ public class SamlClient extends ClientConfigResolver {
 
     }
 
-    public String getClientSigningPrivateKey() {
-        return client.getAttribute(SamlConfigAttributes.SAML_SIGNING_PRIVATE_KEY);
-    }
-
-    public void setClientSigningPrivateKey(String val) {
-        client.setAttribute(SamlConfigAttributes.SAML_SIGNING_PRIVATE_KEY, val);
-
-    }
-
     public String getClientEncryptingCertificate() {
         return client.getAttribute(SamlConfigAttributes.SAML_ENCRYPTION_CERTIFICATE_ATTRIBUTE);
     }
 
     public void setClientEncryptingCertificate(String val) {
         client.setAttribute(SamlConfigAttributes.SAML_ENCRYPTION_CERTIFICATE_ATTRIBUTE, val);
-    }
-
-    public String getClientEncryptingPrivateKey() {
-        return client.getAttribute(SamlConfigAttributes.SAML_ENCRYPTION_PRIVATE_KEY_ATTRIBUTE);
-    }
-
-    public void setClientEncryptingPrivateKey(String val) {
-        client.setAttribute(SamlConfigAttributes.SAML_ENCRYPTION_PRIVATE_KEY_ATTRIBUTE, val);
     }
 
     public String getClientEncryptingAlgorithm() {
@@ -303,20 +286,20 @@ public class SamlClient extends ClientConfigResolver {
         }
     }
 
-    public void setArtifactBindingIdentifierFrom(String identifierFrom) {
-        client.setAttribute(SamlConfigAttributes.SAML_ARTIFACT_BINDING_IDENTIFIER, ArtifactBindingUtils.computeArtifactBindingIdentifierString(identifierFrom));
-    }
-
-    public String getArtifactBindingIdentifier() {
-        return client.getAttribute(SamlConfigAttributes.SAML_ARTIFACT_BINDING_IDENTIFIER);
-    }
-
     public void setUseMetadataDescriptorUrl(Boolean useDescriptorUrl) {
         if (useDescriptorUrl == null || !useDescriptorUrl) {
             client.removeAttribute(SamlConfigAttributes.SAML_USE_METADATA_DESCRIPTOR_URL);
         } else {
             client.setAttribute(SamlConfigAttributes.SAML_USE_METADATA_DESCRIPTOR_URL, Boolean.toString(useDescriptorUrl));
         }
+    }
+
+    public void setArtifactBindingIdentifierFrom(String identifierFrom) {
+        client.setAttribute(SamlConfigAttributes.SAML_ARTIFACT_BINDING_IDENTIFIER, ArtifactBindingUtils.computeArtifactBindingIdentifierString(identifierFrom));
+    }
+
+    public String getArtifactBindingIdentifier() {
+        return client.getAttribute(SamlConfigAttributes.SAML_ARTIFACT_BINDING_IDENTIFIER);
     }
 
     public boolean isUseMetadataDescriptorUrl() {
