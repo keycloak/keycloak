@@ -196,6 +196,18 @@ public class AdminConsole {
      * @param currentRealm
      * @return
      */
+    /**
+     * Browser navigations (Accept: text/html) for a realm named {@code whoami} must receive the
+     * admin console SPA. JSON clients keep using {@link #whoAmI(String)}.
+     */
+    @Path("whoami")
+    @GET
+    @Produces(MediaType.TEXT_HTML)
+    @NoCache
+    public Response whoAmIConsole() throws IOException, FreeMarkerException {
+        return getMainPageForPath("whoami");
+    }
+
     @Path("whoami")
     @GET
     @Produces(MediaType.APPLICATION_JSON)
@@ -408,6 +420,18 @@ public class AdminConsole {
     @Path("{indexhtml: index.html}") // this expression is a hack to get around jaxdoclet generation bug.  Doesn't like index.html
     public Response getIndexHtmlRedirect() {
         return Response.status(302).location(session.getContext().getUri(UrlType.ADMIN).getRequestUriBuilder().path("../").build()).build();
+    }
+
+    /**
+     * Browser navigations for a realm named {@code messages.json} receive the admin console SPA.
+     * Message-bundle clients keep using {@link #getMessages(String)}.
+     */
+    @GET
+    @Path("messages.json")
+    @Produces(MediaType.TEXT_HTML)
+    @NoCache
+    public Response messagesJsonConsole() throws IOException, FreeMarkerException {
+        return getMainPageForPath("messages.json");
     }
 
     @GET

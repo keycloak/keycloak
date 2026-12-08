@@ -38,7 +38,6 @@ type RoutableTabsProps = {
 export const RoutableTabs = ({
   children,
   defaultLocation,
-  onSelect,
   ...otherProps
 }: RoutableTabsProps) => {
   const { pathname } = useLocation();
@@ -79,13 +78,21 @@ export const RoutableTabs = ({
     .sort((a, b) => a.length - b.length)
     .pop();
 
+  const { onSelect, ...tabsProps } = otherProps;
+
   return (
     <AdminTabs
       activeKey={
         exactMatch ?? nearestMatch ?? defaultLocation?.pathname ?? pathname
       }
+      component={TabsComponent.nav}
+      unmountOnExit
+      mountOnEnter
+      {...tabsProps}
+      // PF6 nav tabs call preventDefault + history.pushState on href clicks, which
+      // bypasses React Router. Navigate here so the route/active tab stay in sync.
       onSelect={(event, eventKey) => {
-        otherProps.onSelect?.(event, eventKey);
+        onSelect?.(event, eventKey);
 
         if (typeof eventKey !== "string" || eventKey === decodeURI(pathname)) {
           return;
@@ -93,16 +100,6 @@ export const RoutableTabs = ({
 
         event.preventDefault();
         void navigate(eventKey);
-      }}
-      component={TabsComponent.nav}
-      unmountOnExit
-      mountOnEnter
-      {...otherProps}
-      // PF6 nav tabs call preventDefault + history.pushState on href clicks, which
-      // bypasses React Router. Navigate here so the route/active tab stay in sync.
-      onSelect={(event, eventKey) => {
-        void navigate(eventKey.toString(), { replace: true });
-        onSelect?.(event, eventKey);
       }}
     >
       {children as any}
@@ -128,17 +125,13 @@ const DynamicTab = ({
   const href = useHref(props.eventKey);
 
   return (
-    <Tab {...props} href={href}>
+    <Tab href={href} {...props}>
       {children}
     </Tab>
   );
 };
 
-export const useRoutableTab = (to: Partial<Path>) => {
-  const href = useHref(to);
-
-  return {
-    eventKey: to.pathname ?? "",
-    href,
-  };
-};
+export const useRoutableTab = (to: Partial<Path>) => ({
+  eventKey: to.pathname ?? "",
+  href: useHref(to),
+});
