@@ -1173,3 +1173,10 @@ The *Passkeys Conditional UI Authenticator* and its associated feature `passkeys
 This authenticator was an early implementation of passkeys support. It was deprecated in previous versions once passkeys were integrated directly into the default login pages, and it was maintained only for backward compatibility.
 
 If you are still using this authenticator, migrate to the default link:{adminguide_link}#passkeys_server_administration_guide[Passkeys] integration in {project_name}.
+
+=== `RSATokenVerifier` class removed
+// https://github.com/keycloak/keycloak/issues/52953
+
+The `RSATokenVerifier` class in the `keycloak-core` module has been removed.
+It was deprecated since Keycloak 4.5.0 and was a thin wrapper around `TokenVerifier`.
+Use `TokenVerifier` directly instead.
