@@ -41,7 +41,7 @@ public class OAuthGrantBean {
 
         for (AuthorizationDetails authDetails : clientScopesRequested) {
             ClientScopeModel clientScope = authDetails.getClientScope();
-            this.clientScopesRequested.add(new ClientScopeEntry(clientScope.getConsentScreenText(), clientScope.getGuiOrder(), authDetails));
+            this.clientScopesRequested.add(new ClientScopeEntry(clientScope, authDetails));
         }
         this.clientScopesRequested.sort(COMPARATOR_INSTANCE);
     }
@@ -68,10 +68,13 @@ public class OAuthGrantBean {
         private final String guiOrder;
         private final String parameterizedScopeParameter;
 
-        public ClientScopeEntry(String consentScreenText, String guiOrder, AuthorizationDetails authorizationDetails) {
-            this.consentScreenText = consentScreenText;
-            this.guiOrder = guiOrder;
-            this.parameterizedScopeParameter = authorizationDetails.getParameterizedScopeParam();
+        public ClientScopeEntry(ClientScopeModel clientScope, AuthorizationDetails authorizationDetails) {
+            this.consentScreenText = clientScope.getConsentScreenText();
+            this.guiOrder = clientScope.getGuiOrder();
+            String parameter = authorizationDetails.getParameterizedScopeParam();
+            this.parameterizedScopeParameter = parameter != null
+                    ? parameter
+                    : clientScope.getAttribute(ClientScopeModel.CONSENT_SCREEN_TEXT_PARAMETER);
         }
 
         public String getConsentScreenText() {
