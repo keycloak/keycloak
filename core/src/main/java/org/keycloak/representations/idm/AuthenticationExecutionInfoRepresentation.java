@@ -39,7 +39,7 @@ public class AuthenticationExecutionInfoRepresentation implements Serializable {
     protected String flowId;
     protected int level;
     protected int index;
-    protected int priority;
+    protected Integer priority;
 
     public String getId() {
         return id;
@@ -145,11 +145,11 @@ public class AuthenticationExecutionInfoRepresentation implements Serializable {
         this.flowId = flowId;
     }
 
-    public int getPriority() {
+    public Integer getPriority() {
         return priority;
     }
 
-    public void setPriority(int priority) {
+    public void setPriority(Integer priority) {
         this.priority = priority;
     }
 }
