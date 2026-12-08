@@ -20,7 +20,12 @@ package org.keycloak.quarkus.runtime.services;
 import java.io.IOException;
 import java.util.Objects;
 
+import org.keycloak.config.HttpOptions;
+import org.keycloak.quarkus.runtime.configuration.Configuration;
 import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
+import org.keycloak.services.error.KeycloakErrorHandler;
+import org.keycloak.services.error.ProblemDetail;
+import org.keycloak.services.error.ProblemType;
 import org.keycloak.util.JsonSerialization;
 
 import io.vertx.core.Handler;
@@ -40,33 +45,53 @@ public class RejectNonNormalizedPathFilter implements Handler<RoutingContext> {
     public void handle(RoutingContext routingContext) {
         if (!Objects.equals(routingContext.request().path(), routingContext.normalizedPath())) {
             LOGGER.debugf("Request with a non-normalized path blocked: %s vs. %s", routingContext.request().path(), routingContext.normalizedPath());
-            OAuth2ErrorRepresentation error = new OAuth2ErrorRepresentation("missingNormalization", "Request path not normalized");
-            routingContext.response().headers().add("Content-Type", "application/json; charset=UTF-8");
-            String jsonString;
-            try {
-                jsonString = JsonSerialization.writeValueAsString(error);
-            } catch (IOException e) {
-                jsonString = "";
-            }
-            routingContext.response().setStatusCode(400).end(jsonString);
+            reject(routingContext, "missingNormalization", "Request path not normalized");
         } else if (routingContext.request().path().contains(";")) {
             // RFC 6570 defines matrix parameters that are separated with a semicolon in each path segment.
             // Keycloak does not use @MatrixParam, therefore any URL containing a semicolon is treated as invalid.
             // Once Keycloak starts using them in any of its APIs, consider enabling them only for specific paths,
             // as URL filtering would otherwise be quite hard for reverse proxies.
             LOGGER.debugf("Invalid character ';' found in the request path: %s", routingContext.request().path());
-            OAuth2ErrorRepresentation error = new OAuth2ErrorRepresentation("invalidCharacter", "Request path contains invalid character ';'");
-            routingContext.response().headers().add("Content-Type", "application/json; charset=UTF-8");
-            String jsonString;
-            try {
-                jsonString = JsonSerialization.writeValueAsString(error);
-            } catch (IOException e) {
-                jsonString = "";
-            }
-            routingContext.response().setStatusCode(400).end(jsonString);
+            reject(routingContext, "invalidCharacter", "Request path contains invalid character ';'");
         } else {
             routingContext.next();
         }
+    }
+
+    private static void reject(RoutingContext routingContext, String error, String description) {
+        String contentType = "application/json; charset=UTF-8";
+        Object body = new OAuth2ErrorRepresentation(error, description);
+        if (isAdminApiV2Path(routingContext.request().path())) {
+            // the Admin API v2 reports every error as an RFC 9457 problem
+            contentType = ProblemDetail.MEDIA_TYPE;
+            body = new ProblemDetail(ProblemType.VALIDATION_FAILED.getType(), ProblemType.VALIDATION_FAILED.getTitle(),
+                    ProblemType.VALIDATION_FAILED.getStatus().getStatusCode(), description, null);
+        }
+        routingContext.response().headers().add("Content-Type", contentType);
+        String jsonString;
+        try {
+            jsonString = JsonSerialization.writeValueAsString(body);
+        } catch (IOException e) {
+            jsonString = "";
+        }
+        routingContext.response().setStatusCode(400).end(jsonString);
+    }
+
+    /**
+     * The path of the request still includes the configured relative path of the server.
+     */
+    private static boolean isAdminApiV2Path(String path) {
+        String relativePath = Configuration.getConfigValue(HttpOptions.HTTP_RELATIVE_PATH).getValue();
+        if (relativePath != null && !relativePath.equals("/")) {
+            if (relativePath.endsWith("/")) {
+                relativePath = relativePath.substring(0, relativePath.length() - 1);
+            }
+            if (!path.startsWith(relativePath + "/")) {
+                return false;
+            }
+            path = path.substring(relativePath.length());
+        }
+        return KeycloakErrorHandler.isAdminApiV2Path(path);
     }
 
 }

@@ -41,6 +41,8 @@ The error format no longer depends on the `Accept` header of the request; error 
 An HTTP `405 Method Not Allowed` response now includes the `Allow` header listing the supported methods.
 
 Clients that parse the previous error shapes, in particular `error` and `error_description`, must be updated to read `type`, `title`, `status`, `detail` and `violations` instead.
+The `kcadm` command-line tool now prints the `detail` of the problem for Admin API v2 errors, followed by one line per violation in the form `<field>: <message>`.
+Scripts that parse the previous `kcadm` error output for these endpoints must be updated.
 
 === Client scope policy checks legacy client templates
 // https://github.com/keycloak/keycloak/issues/54456

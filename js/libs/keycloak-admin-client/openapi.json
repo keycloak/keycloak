@@ -301,20 +301,20 @@
           "in" : "query"
         }, {
           "description" : "Maximum number of results to return. Defaults to 100.",
-          "name" : "limit",
-          "in" : "query",
           "schema" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : "limit",
+          "in" : "query"
         }, {
           "description" : "Index of the first result to return, counted from 0. Defaults to 0.",
-          "name" : "offset",
-          "in" : "query",
           "schema" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "name" : "offset",
+          "in" : "query"
         }, {
           "description" : "Filter expression using SCIM-like syntax, e.g. clientId eq \"my-app\" and enabled eq true",
           "name" : "q",

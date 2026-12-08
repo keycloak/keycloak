@@ -154,7 +154,7 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
         assertNotNull(res.problem());
         assertEquals(ProblemType.MALFORMED_BODY.getType(), res.problem().type());
         assertEquals("Malformed request body", res.problem().title());
-        assertEquals("Cannot parse the JSON", res.problem().detail());
+        assertEquals("Cannot parse the request body", res.problem().detail());
     }
 
     @Test
@@ -205,10 +205,10 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
 
     @Test
     public void invalidPaginationReturns400() throws Exception {
-        ResponseData resNotNum = execute("GET", CLIENTS_URL + "?offset=abc", true, null, null, null);
-        assertEquals(400, resNotNum.status());
-        assertEquals(ProblemType.VALIDATION_FAILED.getType(), resNotNum.problem().type());
-        assertEquals("offset and limit must be integers", resNotNum.problem().detail());
+        assertViolation(execute("GET", CLIENTS_URL + "?offset=abc", true, null, null, null),
+                "offset", "offset must be an integer");
+        assertViolation(execute("GET", CLIENTS_URL + "?limit=abc", true, null, null, null),
+                "limit", "limit must be an integer");
 
         assertViolation(execute("GET", CLIENTS_URL + "?offset=-1", true, null, null, null),
                 "offset", "offset must be greater than or equal to 0");
@@ -255,6 +255,11 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
         assertEquals(400, resBadType.status());
         assertEquals(ProblemType.INVALID_PATCH.getType(), resBadType.problem().type());
         assertEquals("Invalid value for redirectUris", resBadType.problem().detail());
+
+        ResponseData resBadElement = execute("PATCH", seedUrl, true, null, "application/merge-patch+json", "{\"redirectUris\":[{\"a\":1}]}");
+        assertEquals(400, resBadElement.status());
+        assertEquals(ProblemType.INVALID_PATCH.getType(), resBadElement.problem().type());
+        assertEquals("Invalid value for redirectUris[0]", resBadElement.problem().detail());
     }
 
     @Test
@@ -320,6 +325,24 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
         assertNotNull(resPutCollection.allow(), "Allow header must be present on 405");
         assertTrue(resPutCollection.allow().contains("GET"), "Allow header must list GET");
         assertTrue(resPutCollection.allow().contains("POST"), "Allow header must list POST");
+
+        // a client id with an encoded slash is a single path segment
+        ResponseData resEncodedSlash = execute("POST", CLIENTS_URL + "/https%3A%2F%2Fsp.example.com%2Fsaml", true, null, "application/json", "{}");
+        assertEquals(405, resEncodedSlash.status());
+        assertNotNull(resEncodedSlash.allow(), "Allow header must be present on 405");
+        assertTrue(resEncodedSlash.allow().contains("GET"), "Allow header must list GET");
+        assertTrue(resEncodedSlash.allow().contains("PUT"), "Allow header must list PUT");
+        assertTrue(resEncodedSlash.allow().contains("DELETE"), "Allow header must list DELETE");
+    }
+
+    @Test
+    public void nonNormalizedPathReturnsProblemDetail() throws Exception {
+        // the HTTP client normalizes dot segments itself, so a matrix parameter is used to reach the path filter
+        ResponseData res = execute("GET", CLIENTS_URL + ";x=1", true, null, null, null);
+        assertEquals(400, res.status());
+        assertEquals(ProblemDetail.MEDIA_TYPE, res.contentType());
+        assertNotNull(res.problem());
+        assertEquals(ProblemType.VALIDATION_FAILED.getType(), res.problem().type());
     }
 
     @Test
@@ -333,6 +356,20 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
         assertEquals(ProblemType.CONFLICT.getType(), res.problem().type());
         assertEquals("Conflict", res.problem().title());
         assertEquals("A resource with the same identifying value already exists", res.problem().detail());
+    }
+
+    @Test
+    public void deletingBuiltInClientReturns400() throws Exception {
+        ResponseData res = execute("DELETE", CLIENTS_URL + "/account", true, null, null, null);
+
+        assertEquals(400, res.status());
+        assertEquals(ProblemDetail.MEDIA_TYPE, res.contentType());
+        assertNotNull(res.problem());
+        assertEquals(ProblemType.VALIDATION_FAILED.getType(), res.problem().type());
+        assertEquals("Built-in clients cannot be deleted", res.problem().detail());
+
+        ResponseData stillThere = execute("GET", CLIENTS_URL + "/account", true, null, null, null);
+        assertEquals(200, stillThere.status());
     }
 
     @Test
