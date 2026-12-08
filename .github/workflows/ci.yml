@@ -78,7 +78,7 @@ jobs:
       - name: Azure conditional check
         id: azure-tests
         env:
-          RUN_AZURE_TESTS: ${{ github.event_name != 'pull_request' && vars.AZURE_CLIENT_ID != '' && vars.AZURE_TENANT_ID != '' && vars.AZURE_SUBSCRIPTION_ID != '' }}
+          RUN_AZURE_TESTS: ${{ github.event_name != 'pull_request' && secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != '' }}
         run: echo "run-azure-tests=$RUN_AZURE_TESTS" >> "$GITHUB_OUTPUT"
       - name: Additional DBs conditional check
         id: additional-dbs-tests
@@ -706,9 +706,9 @@ jobs:
         name: Login to Azure
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - id: azure-create
         name: Create Azure DB
@@ -716,7 +716,7 @@ jobs:
         with:
           name: ${{ steps.azure-init.outputs.azure-cluster-name }}
           region: ${{ steps.azure-init.outputs.region }}
-          subscription: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          subscription: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           admin-user: ${{ vars.AZURE_ADMIN_USER }}
           db-user: ${{ vars.AZURE_DB_USER }}
           admin-password: ${{ secrets.AZURE_ADMIN_PASSWORD }}
@@ -835,9 +835,9 @@ jobs:
         if: always() && steps.azure-login.outcome == 'success'
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Delete all Azure resources (resource group)
         if: always() && steps.azure-login.outcome == 'success'
