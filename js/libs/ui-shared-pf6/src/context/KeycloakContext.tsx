@@ -23,6 +23,7 @@ const ACTION_UPDATE = "action-update";
  * OAuth callback. That does not fire `popstate`, and React Router's hash history
  * listens only to `popstate`, so hash-based routers keep the pre-callback
  * location. Notify the router without rewriting the URL or pushing history.
+ * Remove once https://github.com/keycloak/keycloak-js/issues/388 is fixed.
  */
 function syncHashAfterReplaceState() {
   const { hash } = window.location;

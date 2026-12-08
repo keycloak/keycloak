@@ -20,7 +20,7 @@ import { WhoAmI } from "./resources/whoAmI.js";
 import { Credentials, getToken, Settings } from "./utils/auth.js";
 import { defaultBaseUrl, defaultRealm } from "./utils/constants.js";
 import { DecodedToken, decodeToken } from "./utils/decode.js";
-import type { FetchLike } from "./utils/fetchWithError.js";
+import type { DpopAwareFetch, FetchLike } from "./utils/fetchWithError.js";
 
 export type RequestOptions = Omit<RequestInit, "signal">;
 
@@ -28,17 +28,13 @@ export interface TokenProvider {
   getAccessToken: () => Promise<string | undefined>;
 }
 
-export interface ConnectionConfig<F extends FetchLike = FetchLike> {
+/** Connection fields shared by construct and {@link KeycloakAdminClient.setConfig}. */
+export interface ConnectionConfigBase {
   baseUrl?: string;
   realmName?: string;
   requestOptions?: RequestOptions;
   requestArgOptions?: Pick<RequestArgs, "catchNotFound">;
   timeout?: number;
-  /**
-   * Custom fetch implementation used for Admin REST calls.
-   * Pass `createKeycloakFetch(keycloak)` (or `keycloak.fetch`) to attach DPoP proofs.
-   */
-  fetch?: F;
   /**
    * Enable experimental APIs (e.g., v2 API).
    * These APIs are not yet stable and may change without notice.
@@ -46,6 +42,33 @@ export interface ConnectionConfig<F extends FetchLike = FetchLike> {
    */
   enableExperimentalApis?: boolean;
 }
+
+/**
+ * When `F` is {@link DpopAwareFetch}, `fetch` is required so console clients cannot
+ * compile with a bare `new KeycloakAdminClient<DpopAwareFetch>()` that falls back
+ * to global `fetch` and skips DPoP. Plain {@link FetchLike} clients keep `fetch` optional.
+ */
+export type ConnectionConfig<F extends FetchLike = FetchLike> =
+  ConnectionConfigBase &
+    (F extends DpopAwareFetch
+      ? {
+          /**
+           * DPoP-aware fetch used for Admin REST calls.
+           * Pass `createKeycloakFetch(keycloak)` (or `asDpopAwareFetch(keycloak.fetch)`).
+           */
+          fetch: F;
+        }
+      : {
+          /**
+           * Custom fetch implementation used for Admin REST calls.
+           * Pass `createKeycloakFetch(keycloak)` (or `keycloak.fetch`) to attach DPoP proofs.
+           */
+          fetch?: F;
+        });
+
+/** Partial connection update; `fetch` stays optional even for DPoP-aware clients. */
+export type ConnectionConfigUpdate<F extends FetchLike = FetchLike> =
+  ConnectionConfigBase & { fetch?: F };
 
 const MIN_VALIDITY = 5; // in seconds
 
@@ -87,7 +110,14 @@ export class KeycloakAdminClient<F extends FetchLike = FetchLike> {
   #credentials?: Credentials;
   #fetch?: F;
 
-  constructor(connectionConfig?: ConnectionConfig<F>) {
+  // Tuple args make `fetch` required at the call site when F is DpopAwareFetch
+  // (`new KeycloakAdminClient<DpopAwareFetch>()` without fetch is a type error).
+  constructor(
+    ...args: F extends DpopAwareFetch
+      ? [connectionConfig: ConnectionConfig<F>]
+      : [connectionConfig?: ConnectionConfig<F>]
+  ) {
+    const connectionConfig = args[0];
     this.baseUrl = connectionConfig?.baseUrl || defaultBaseUrl;
     this.realmName = connectionConfig?.realmName || defaultRealm;
     this.timeout = connectionConfig?.timeout;
@@ -240,7 +270,7 @@ export class KeycloakAdminClient<F extends FetchLike = FetchLike> {
    * previous values; pass a new value to replace them. Neither can be cleared
    * through this method once set.
    */
-  public setConfig(connectionConfig: ConnectionConfig<F>) {
+  public setConfig(connectionConfig: ConnectionConfigUpdate<F>) {
     if (
       typeof connectionConfig.baseUrl === "string" &&
       connectionConfig.baseUrl

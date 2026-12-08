@@ -104,15 +104,18 @@ describe("createKeycloakFetch", () => {
     );
   });
 
-  it("retries once on 401 with a fresh Bearer token", async () => {
+  it("retries once on 401 when the token changed during the first attempt", async () => {
     const unauthorized = new Response("unauthorized", { status: 401 });
     const ok = new Response("{}");
-    const keycloakFetch = vi
-      .fn()
-      .mockResolvedValueOnce(unauthorized)
-      .mockResolvedValueOnce(ok);
+    let token = "stale-token";
+    const keycloakFetch = vi.fn().mockImplementation(async () => {
+      token = "refreshed-token";
+      return keycloakFetch.mock.calls.length === 1 ? unauthorized : ok;
+    });
     const keycloak = {
-      token: "refreshed-token",
+      get token() {
+        return token;
+      },
       fetch: keycloakFetch,
     } as unknown as Keycloak;
 
@@ -132,7 +135,7 @@ describe("createKeycloakFetch", () => {
     expect(retryInit.method).toBe("POST");
   });
 
-  it("does not rewrite a non-Bearer Authorization header on 401 retry", async () => {
+  it("does not retry a 401 when the token is unchanged", async () => {
     const unauthorized = new Response("unauthorized", { status: 401 });
     const keycloakFetch = vi.fn().mockResolvedValue(unauthorized);
     const keycloak = {
@@ -142,10 +145,34 @@ describe("createKeycloakFetch", () => {
 
     const fetchImpl = createKeycloakFetch(keycloak);
     const response = await fetchImpl("http://example.test/admin", {
-      headers: { Authorization: "DPoP other-token" },
+      headers: { Authorization: "Bearer console-token" },
     });
 
     expect(response.status).toBe(401);
+    expect(keycloakFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not rewrite a non-Bearer Authorization header on 401 retry", async () => {
+    const unauthorized = new Response("unauthorized", { status: 401 });
+    const ok = new Response("{}");
+    let token = "console-token";
+    const keycloakFetch = vi.fn().mockImplementation(async () => {
+      token = "refreshed-token";
+      return keycloakFetch.mock.calls.length === 1 ? unauthorized : ok;
+    });
+    const keycloak = {
+      get token() {
+        return token;
+      },
+      fetch: keycloakFetch,
+    } as unknown as Keycloak;
+
+    const fetchImpl = createKeycloakFetch(keycloak);
+    const response = await fetchImpl("http://example.test/admin", {
+      headers: { Authorization: "DPoP other-token" },
+    });
+
+    expect(response.status).toBe(200);
     expect(keycloakFetch).toHaveBeenCalledTimes(2);
     const [, firstInit] = keycloakFetch.mock.calls[0];
     const [, retryInit] = keycloakFetch.mock.calls[1];
@@ -293,14 +320,18 @@ describe("createKeycloakFetch", () => {
     const unauthorized = new Response("unauthorized", { status: 401 });
     const ok = new Response("{}");
     const seenBodies: ArrayBuffer[] = [];
+    let token = "stale-token";
     const keycloakFetch = vi.fn().mockImplementation(async (_url, init) => {
       // Mimic fetch consuming a one-shot body stream on every attempt.
       expect(init.body).toBeTruthy();
       seenBodies.push(await new Response(init.body).arrayBuffer());
+      token = "refreshed-token";
       return keycloakFetch.mock.calls.length === 1 ? unauthorized : ok;
     });
     const keycloak = {
-      token: "refreshed-token",
+      get token() {
+        return token;
+      },
       fetch: keycloakFetch,
     } as unknown as Keycloak;
 

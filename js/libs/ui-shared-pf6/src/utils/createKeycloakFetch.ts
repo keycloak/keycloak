@@ -38,6 +38,7 @@ function resolveSignal(
 /**
  * keycloak-js 26.2.5 builds DPoP proofs from `String(input)` and `init.method`,
  * so a `Request` becomes `"[object Request]"` / GET. Flatten Request inputs first.
+ * Remove once https://github.com/keycloak/keycloak-js/issues/386 is fixed.
  */
 function normalizeFetchArgs(
   input: RequestInfo | URL,
@@ -108,7 +109,7 @@ async function readStreamToArrayBuffer(
   signal?: AbortSignal | null,
 ): Promise<ArrayBuffer> {
   if (signal?.aborted) {
-    await stream.cancel(signal.reason);
+    void stream.cancel(signal.reason).catch(() => undefined);
     throw new DOMException("The operation was aborted.", "AbortError");
   }
 
@@ -166,23 +167,34 @@ async function withReplayableBody(init: RequestInit): Promise<RequestInit> {
 
 /**
  * Wraps {@link Keycloak.fetch} so console requests stay DPoP-safe around known
- * keycloak-js 26.2.5 limitations:
+ * keycloak-js 26.2.5 limitations. Drop the workarounds once the upstream fixes
+ * ship:
  *
  * 1. Concurrent token refresh can leave `Authorization: Bearer …` stale before
- *    `keycloak.fetch` decides whether to attach a proof.
+ *    `keycloak.fetch` decides whether to attach a proof
+ *    (https://github.com/keycloak/keycloak-js/issues/387).
  * 2. `#fetchWithDPoPProof` can bind the proof to one token value and then read a
- *    refreshed `this.token` for Authorization; retry once with a fresh Bearer.
- * 3. `Request` inputs are flattened so proof URL/method match the real request.
+ *    refreshed `this.token` for Authorization; retry once when the token changed
+ *    during the first attempt (https://github.com/keycloak/keycloak-js/issues/387).
+ * 3. `Request` inputs are flattened so proof URL/method match the real request
+ *    (https://github.com/keycloak/keycloak-js/issues/386).
  * 4. Stream bodies from Request inputs are buffered so a 401 retry can replay them.
  */
 export function createKeycloakFetch(keycloak: Keycloak): DpopAwareFetch {
   return asDpopAwareFetch(async (input, init) => {
     const { url, init: normalizedInit } = normalizeFetchArgs(input, init);
     const replayableInit = await withReplayableBody(normalizedInit);
+    const tokenBefore = keycloak.token;
     const firstInit = withResyncedBearer(replayableInit, keycloak);
     const response = await keycloak.fetch(url, firstInit);
 
-    if (response.status !== 401 || !keycloak.token) {
+    // Only retry the token-race case: a genuine 401 with an unchanged token
+    // should not be sent twice (https://github.com/keycloak/keycloak-js/issues/387).
+    if (
+      response.status !== 401 ||
+      !keycloak.token ||
+      keycloak.token === tokenBefore
+    ) {
       return response;
     }
 
