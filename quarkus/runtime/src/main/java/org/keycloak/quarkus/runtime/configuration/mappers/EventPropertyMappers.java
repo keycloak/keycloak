@@ -39,7 +39,8 @@ final class EventPropertyMappers implements PropertyMapperGrouping {
     }
 
     private static List<String> expectedUserMetricEvents() {
-        // only the built-in event types are known here, custom event types are accepted as the expected values are not strict
+        // only the built-in event types are known here, so the expected values are not strict and the event listener
+        // factory validates the values once the custom event types are known
         List<String> values = new ArrayList<>();
         for (EventType event : EventType.values()) {
             if (event.name().endsWith("_ERROR")) {

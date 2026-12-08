@@ -19,11 +19,14 @@ package org.keycloak.quarkus.runtime.services.metrics.events;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.keycloak.Config;
 import org.keycloak.events.EventListenerProvider;
 import org.keycloak.events.EventListenerProviderFactory;
+import org.keycloak.events.EventType;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.provider.EnvironmentDependentProviderFactory;
@@ -101,6 +104,27 @@ public class MicrometerUserEventMetricsEventListenerProviderFactory implements E
 
     @Override
     public void postInit(KeycloakSessionFactory factory) {
+        // validated here and not in init or by the configuration option, as custom event types are only known once
+        // all provider factories are loaded
+        if (events != null) {
+            validateEvents(events);
+        }
+    }
+
+    static void validateEvents(Set<String> events) {
+        Set<String> known = new HashSet<>();
+        for (EventType type : EventType.values()) {
+            // event is deprecated and no longer used in the code base
+            if (type != EventType.VALIDATE_ACCESS_TOKEN && type != EventType.VALIDATE_ACCESS_TOKEN_ERROR) {
+                known.add(MicrometerUserEventMetricsEventListenerProvider.format(type));
+            }
+        }
+        Set<String> unknown = new TreeSet<>(events);
+        unknown.removeAll(known);
+        if (!unknown.isEmpty()) {
+            throw new IllegalArgumentException("Unknown events for collecting user event metrics: " + unknown
+                    + ". Expected values are: " + new TreeSet<>(known));
+        }
     }
 
     @Override
