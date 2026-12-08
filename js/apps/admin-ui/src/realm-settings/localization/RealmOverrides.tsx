@@ -83,26 +83,26 @@ async function reloadLocaleResourcesWithoutKeys(
   realm: string,
   deletedKeys: Iterable<string>,
 ) {
-  // reloadResources merges into the existing bundle, so removed overrides would
-  // otherwise stay available to t() until a full page reload.
-  await i18n.reloadResources();
-  const existing = i18n.getResourceBundle(locale, realm) as
+  // RealmContext loads translations under encodeURIComponent(realm).
+  const namespace = encodeURIComponent(realm);
+  const existing = i18n.getResourceBundle(locale, namespace) as
     | Record<string, string>
     | undefined;
-  if (!existing) {
-    return;
-  }
-  const next = { ...existing };
-  let changed = false;
-  for (const key of deletedKeys) {
-    if (key in next) {
+
+  // reloadResources / addResourceBundle shallow-merge into the current bundle,
+  // so deleted overrides with no theme fallback would otherwise stay visible.
+  // Replace the bundle without those keys first, then reload so theme defaults
+  // for the removed keys can come back from the backend.
+  if (existing) {
+    const next = { ...existing };
+    for (const key of deletedKeys) {
       delete next[key];
-      changed = true;
     }
+    i18n.removeResourceBundle(locale, namespace);
+    i18n.addResourceBundle(locale, namespace, next, true, true);
   }
-  if (changed) {
-    i18n.addResourceBundle(locale, realm, next, false, true);
-  }
+
+  await i18n.reloadResources([locale], [namespace]);
 }
 
 export type TranslationForm = {
