@@ -103,6 +103,15 @@ public abstract class KeycloakClientBaseController<R extends CustomResource<? ex
     public static final String CLIENT_ADMIN_API_V2 = "client-admin-api:v2";
     private static final String HTTPS = "https";
 
+    /**
+     * @param poll if the resource should be polled for changes
+     * @param hash the hash of the client, or null to use the hash of the target representation. It is published
+     *             in the status, so it must not be derived from any secret data that was inlined in the representation.
+     *             Use for example a nonce from {@link SecretHashTracker} instead.
+     */
+    record PreparedClient(boolean poll, String hash) {
+    }
+
     static class KeycloakClientStatusAggregator {
         Long generation;
         KeycloakClientStatus existingStatus;
@@ -175,11 +184,11 @@ public abstract class KeycloakClientBaseController<R extends CustomResource<? ex
         var map = context.getClient().getKubernetesSerialization().convertValue(client, Map.class);
         map.put(BaseClientRepresentation.DISCRIMINATOR_FIELD, client.getProtocol());
         T rep = context.getClient().getKubernetesSerialization().convertValue(map, getTargetRepresentation());
-        // then let the controller subclass apply specific handling
-        boolean poll = prepareRepresentation(client, rep, context);
         rep.setClientId(resource.getMetadata().getName());
-
-        String hash = Utils.hash(List.of(rep));
+        // then let the controller subclass apply specific handling
+        PreparedClient prepared = prepareRepresentation(client, rep, context);
+        boolean poll = prepared.poll();
+        String hash = prepared.hash() != null ? prepared.hash() : Utils.hash(List.of(rep));
 
         if (!hash.equals(statusAggregator.getExistingStatus().getHash())) {
             var response = invoke(resource, context, keycloak, clientApi -> {
@@ -234,7 +243,7 @@ public abstract class KeycloakClientBaseController<R extends CustomResource<? ex
                 .filter(ef -> ef.contains(CLIENT_ADMIN_API_V2) || (ef.size() == 1 && ef.contains("preview"))).isPresent();
     }
 
-    abstract boolean prepareRepresentation(S crRepresentation, T targetRepresentation, Context<?> context);
+    abstract PreparedClient prepareRepresentation(S crRepresentation, T targetRepresentation, Context<?> context);
 
     abstract Class<T> getTargetRepresentation();
 

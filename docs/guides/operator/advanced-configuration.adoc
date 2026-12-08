@@ -140,6 +140,11 @@ When specifying a Secret or ConfigMap Reference, make sure that a Secret or Conf
 
 The operator will poll approximately every minute for changes to referenced Secrets or ConfigMaps. When a meaningful change is detected, the Operator performs a rolling restart of the {project_name} Deployment to pick up the changes.
 
+To detect changes without publishing anything derived from the content of the Secrets, the operator stores digests of the referenced Secrets in a Secret named `<keycloak-cr-name>-kc-hash`, which is owned by the Keycloak CR and removed with it.
+Treat this Secret as sensitive, it should be readable only by those that can already read the referenced Secrets.
+A Secret with this name must not exist before the Keycloak CR is created, and it must not be created or modified manually.
+If a Secret with that name exists and is not owned by the Keycloak CR, the reconciliation fails.
+
 === Unsupported features
 
 The `unsupported` field of the CR contains highly experimental configuration options that are not completely tested and are Tech Preview.
