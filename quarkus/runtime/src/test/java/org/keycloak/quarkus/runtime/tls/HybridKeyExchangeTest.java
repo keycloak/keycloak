@@ -53,6 +53,7 @@ public class HybridKeyExchangeTest {
         // The groups are defined by Vert.x and listed in docs/guides/server/post-quantum-cryptography.adoc.
         // If this assertion fails because the groups changed, update the guide as well. Bear in mind that
         // might be considered a breaking change.
+        assertEquals(List.of("X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"), HybridKeyExchange.getHybridGroups());
         assertEquals("X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024,X25519,secp256r1,x448,secp384r1,secp521r1",
                 System.getProperty(HybridKeyExchange.NAMED_GROUPS_PROPERTY));
     }
@@ -68,10 +69,12 @@ public class HybridKeyExchangeTest {
 
     @Test
     public void offeredGroupsAreDetermined() {
-        List<String> groups = HybridKeyExchange.getOfferedGroups();
+        for (boolean tls13 : new boolean[] {true, false}) {
+            List<String> groups = HybridKeyExchange.getOfferedGroups(tls13);
 
-        // offered by every supported Java runtime
-        assertTrue("Unexpected groups: " + groups, groups.contains("secp256r1"));
-        assertTrue("Unexpected groups: " + groups, groups.stream().noneMatch(group -> group.startsWith("0x")));
+            // offered by every supported Java runtime
+            assertTrue("Unexpected groups: " + groups, groups.contains("secp256r1"));
+            assertTrue("Unexpected groups: " + groups, groups.stream().noneMatch(group -> group.startsWith("0x")));
+        }
     }
 }

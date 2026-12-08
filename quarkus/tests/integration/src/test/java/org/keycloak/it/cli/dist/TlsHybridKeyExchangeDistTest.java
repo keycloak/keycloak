@@ -126,6 +126,24 @@ public class TlsHybridKeyExchangeDistTest {
     }
 
     /**
+     * Disabling TLS 1.3 for the clients does not affect the incoming connections, so the server has to start.
+     */
+    @Test
+    @EnabledIf("isHybridKeyExchangeSupported")
+    @WithEnvVars({"JAVA_OPTS_APPEND", "-Djdk.tls.client.protocols=TLSv1.2"})
+    @Launch({"start-dev", FEATURE})
+    void warnsWhenTls13DisabledForOutgoingConnections(LaunchResult result) {
+        CLIResult cliResult = (CLIResult) result;
+        cliResult.assertMessage("Hybrid key exchange is preferred for TLS connections. Enabled groups: " + String.join(", ", FEATURE_GROUPS));
+        cliResult.assertMessage("Hybrid key exchange of the 'tls-hybrid-key-exchange' feature is not available for outgoing TLS connections");
+        cliResult.assertStartedDevMode();
+
+        for (int port : PORTS) {
+            assertAccepted(port, FEATURE_GROUPS);
+        }
+    }
+
+    /**
      * The Java runtime keeps reporting the groups disabled by its algorithm constraints as enabled.
      */
     @Test

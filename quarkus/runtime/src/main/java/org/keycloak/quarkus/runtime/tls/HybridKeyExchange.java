@@ -18,11 +18,13 @@
 package org.keycloak.quarkus.runtime.tls;
 
 import java.nio.ByteBuffer;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLEngine;
+import javax.net.ssl.SSLException;
 import javax.net.ssl.TrustManager;
 
 import org.keycloak.common.Profile;
@@ -49,6 +51,8 @@ public final class HybridKeyExchange {
     public static final String NAMED_GROUPS_PROPERTY = "jdk.tls.namedGroups";
 
     private static final String DISABLED_ALGORITHMS_PROPERTY = "jdk.tls.disabledAlgorithms";
+    private static final String CLIENT_PROTOCOLS_PROPERTY = "jdk.tls.client.protocols";
+    private static final String TLS13 = "TLSv1.3";
 
     private static final int EXTENSION_SUPPORTED_GROUPS = 10;
 
@@ -103,20 +107,28 @@ public final class HybridKeyExchange {
     }
 
     /**
-     * Verifies the TLS provider in use offers at least one hybrid group. Has to be called after {@link #configure()}
+     * Verifies the TLS provider in use can offer at least one hybrid group. Has to be called after {@link #configure()}
      * and after the crypto provider is set, as it initializes JSSE.
      *
      * @throws IllegalStateException if no hybrid group is available
      */
     public static void verify() {
-        List<String> groups = getOfferedGroups();
+        // what the TLS provider is able to do, regardless of the protocols the clients use by default
+        List<String> groups = getOfferedGroups(true);
         if (groups.stream().noneMatch(HybridKeyExchange::isHybridGroup)) {
             throw new IllegalStateException(
-                    "The '%s' feature is enabled, but none of the hybrid TLS key exchange groups %s is available. Available groups: %s. Use a Java runtime supporting them, for example OpenJDK 25.0.5 or newer, and make sure they are not excluded by the '%s' system property or disabled by the '%s' security property. In FIPS mode, the BouncyCastle FIPS library has to support them as well."
+                    "The '%s' feature is enabled, but none of the hybrid TLS key exchange groups %s is available. Available groups: %s. Use a Java runtime supporting them, for example OpenJDK 25.0.5 or newer, and make sure they are not excluded by the '%s' system property or disabled by the '%s' security property."
                             .formatted(Profile.Feature.TLS_HYBRID_KEY_EXCHANGE.getKey(), getHybridGroups(), groups,
                                     NAMED_GROUPS_PROPERTY, DISABLED_ALGORITHMS_PROPERTY));
         }
         logger.infof("Hybrid key exchange is preferred for TLS connections. Enabled groups: %s", String.join(", ", groups));
+
+        // what the clients offer by default, which differs if TLS 1.3 is disabled just for them
+        List<String> clientGroups = getOfferedGroups(false);
+        if (clientGroups.stream().noneMatch(HybridKeyExchange::isHybridGroup)) {
+            logger.warnf("Hybrid key exchange of the '%s' feature is not available for outgoing TLS connections, as they do not offer the hybrid groups by default. Make sure TLS 1.3 is not disabled for them, for example by the '%s' system property. Groups offered: %s",
+                    Profile.Feature.TLS_HYBRID_KEY_EXCHANGE.getKey(), CLIENT_PROTOCOLS_PROPERTY, clientGroups);
+        }
     }
 
     /**
@@ -142,12 +154,15 @@ public final class HybridKeyExchange {
      * reports them in {@code SSLParameters.getNamedGroups()}. The groups are therefore read from the message a client
      * sends to start a handshake.
      *
+     * @param tls13 if {@code true}, the protocols enabled for clients by default are not applied and TLS 1.3 is offered.
+     * That shows what the provider is able to do, which is what matters for incoming connections as well.
      * @return the offered groups, in the order of preference
      */
-    static List<String> getOfferedGroups() {
+    static List<String> getOfferedGroups(boolean tls13) {
         try {
-            // Not using the default SSLContext to not initialize it before the system truststore is configured
-            SSLContext context = SSLContext.getInstance("TLS");
+            // Not using the default SSLContext to not initialize it before the system truststore is configured.
+            // Unlike the generic context, the TLS 1.3 one does not apply the protocols configured for clients.
+            SSLContext context = SSLContext.getInstance(tls13 ? TLS13 : "TLS");
             context.init(null, new TrustManager[0], null);
             SSLEngine engine = context.createSSLEngine();
             engine.setUseClientMode(true);
@@ -156,6 +171,9 @@ public final class HybridKeyExchange {
             engine.wrap(ByteBuffer.allocate(0), clientHello);
             clientHello.flip();
             return readSupportedGroups(clientHello);
+        } catch (NoSuchAlgorithmException | SSLException e) {
+            // no handshake can be started, for example as the protocol is not supported or it is disabled
+            return List.of();
         } catch (Exception e) {
             throw new IllegalStateException("Unable to determine the available TLS key exchange groups", e);
         }
