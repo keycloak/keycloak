@@ -16,6 +16,8 @@
  */
 package org.keycloak.tests.model;
 
+import java.util.Locale;
+
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.models.FederatedIdentityModel;
 import org.keycloak.models.KeycloakSession;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.keycloak.storage.UserStorageProviderModel.IMPORT_ENABLED;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -89,9 +92,16 @@ public class UserFederatedStorageUpdateFederatedIdentityTest {
             RealmModel realm = session.realms().getRealmByName(realmName);
             session.getContext().setRealm(realm);
 
-            UserModel byOldId = session.users().getUserByFederatedIdentity(realm,
-                    new FederatedIdentityModel(IDP_ALIAS_COMMIT, OLD_BROKER_USER_ID_COMMIT, USERNAME_COMMIT));
+            FederatedIdentityModel originalLink =
+                    new FederatedIdentityModel(IDP_ALIAS_COMMIT, OLD_BROKER_USER_ID_COMMIT, USERNAME_COMMIT);
+            FederatedIdentityModel wrongCase = new FederatedIdentityModel(
+                    originalLink, OLD_BROKER_USER_ID_COMMIT.toUpperCase(Locale.ROOT));
+            assertNull(session.users().getUserByFederatedIdentity(realm, wrongCase),
+                    "A case-only difference must not match an externally stored user's broker link");
+
+            UserModel byOldId = session.users().getUserByFederatedIdentity(realm, originalLink);
             assertNotNull(byOldId, "user should be found by its original broker id");
+            assertEquals(USERNAME_COMMIT, byOldId.getUsername());
 
             assertTrue(userCache(session).containsKey(realm.getId() + ".idp." + IDP_ALIAS_COMMIT + "." + OLD_BROKER_USER_ID_COMMIT),
                     "reverse lookup query for the original broker id should be cached");
