@@ -23,6 +23,7 @@ import java.util.Map;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
+import jakarta.ws.rs.Encoded;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
@@ -330,7 +331,7 @@ public interface UserResource {
 
     @DELETE
     @Path("consents/{client}")
-    void revokeConsent(@PathParam("client") String clientId);
+    void revokeConsent(@Encoded @PathParam("client") String clientId);
 
     /**
      * @since Keycloak server 26.7.0
