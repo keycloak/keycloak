@@ -219,7 +219,8 @@ public class EventAssertion {
      * @return
      */
     public EventAssertion type(EventType type) {
-        Assertions.assertEquals(type, EventType.valueOf(event.getType()));
+        // compares the names, as custom event types are only registered in the server
+        Assertions.assertEquals(type.name(), event.getType());
         return this;
     }
 

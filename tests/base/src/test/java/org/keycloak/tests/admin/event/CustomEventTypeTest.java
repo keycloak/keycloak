@@ -10,8 +10,11 @@ import org.keycloak.events.EventType;
 import org.keycloak.models.RealmModel;
 import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.testframework.annotations.InjectAdminClient;
+import org.keycloak.testframework.annotations.InjectEvents;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.events.EventAssertion;
+import org.keycloak.testframework.events.Events;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
@@ -42,6 +45,9 @@ public class CustomEventTypeTest {
 
     @InjectRunOnServer
     RunOnServerClient runOnServer;
+
+    @InjectEvents
+    Events events;
 
     @BeforeEach
     public void init() {
@@ -121,6 +127,16 @@ public class CustomEventTypeTest {
         assertThat(events.stream().map(EventRepresentation::getType).toList(),
                 Matchers.containsInAnyOrder(MyEventType.MY_EVENT_ERROR.name(), MyEventType.MY_INFO.name()));
         assertThat(events.stream().map(EventRepresentation::getError).toList(), Matchers.everyItem(Matchers.is("my_error")));
+    }
+
+    @Test
+    public void customEventCanBeAssertedWithTestFramework() {
+        // custom event types are not registered in the JVM of the test
+        Assertions.assertThrows(IllegalArgumentException.class, () -> EventType.valueOf(MyEventType.MY_EVENT.name()));
+
+        fireCustomEvent();
+
+        EventAssertion.assertSuccess(events.poll()).type(MyEventType.MY_EVENT);
     }
 
     private void fireCustomEvent() {
