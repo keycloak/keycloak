@@ -17,11 +17,9 @@
 
 package org.keycloak.models.sessions.infinispan.stream;
 
-import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Stream;
 
 import org.keycloak.models.sessions.infinispan.changes.SessionEntityWrapper;
 import org.keycloak.models.sessions.infinispan.entities.LoginFailureEntity;
@@ -39,11 +37,6 @@ public class Mappers {
 
     public static Function<Map.Entry<LoginFailureKey, SessionEntityWrapper<LoginFailureEntity>>, LoginFailureKey> loginFailureId() {
         return MapEntryToKeyMapper.getInstance();
-    }
-
-    @Deprecated(since = "26.0", forRemoval = true)
-    public static <T> Stream<T> toStream(Collection<T> collection) {
-        return collection.stream();
     }
 
     public static Function<Map.Entry<String, SessionEntityWrapper<UserSessionEntity>>, Set<String>> authClientSessionSetMapper() {
