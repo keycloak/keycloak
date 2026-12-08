@@ -31,12 +31,9 @@ public enum ProblemType {
     METHOD_NOT_ALLOWED("method-not-allowed", Response.Status.METHOD_NOT_ALLOWED, "Method not allowed"),
 
     /**
-     * The request conflicts with the state of a resource: an identifying value is already in use, or the resource
-     * cannot be deleted. The {@code detail} says which.
+     * The request conflicts with the state of a resource: an identifying value is already in use.
      */
     CONFLICT("conflict", Response.Status.CONFLICT, "Conflict"),
-
-    NOT_ACCEPTABLE("not-acceptable", Response.Status.NOT_ACCEPTABLE, "Not acceptable"),
 
     UNSUPPORTED_MEDIA_TYPE("unsupported-media-type", Response.Status.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type"),
 

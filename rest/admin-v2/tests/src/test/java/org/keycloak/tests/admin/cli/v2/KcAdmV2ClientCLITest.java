@@ -87,7 +87,7 @@ public class KcAdmV2ClientCLITest extends AbstractKcAdmV2CLITest {
         assertThat("should not produce a stack trace",
                 result.err(), not(containsString("Exception")));
         assertThat("should tell user about JSON parsing problem",
-                result.err(), containsString("Cannot parse the JSON"));
+                result.err(), containsString("Cannot parse the request body"));
     }
 
     @Test
@@ -634,7 +634,7 @@ public class KcAdmV2ClientCLITest extends AbstractKcAdmV2CLITest {
 
         CommandResult result = kcAdmV2Cmd("client", "apply", "oidc", "any-id", "-f", jsonFile.toString());
         assertThat("PUT with malformed JSON should fail", result.exitCode(), is(not(0)));
-        assertThat(result.err(), containsString("Cannot parse the JSON"));
+        assertThat(result.err(), containsString("Cannot parse the request body"));
     }
 
     @Test

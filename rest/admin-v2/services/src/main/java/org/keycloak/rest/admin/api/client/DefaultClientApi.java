@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 import jakarta.annotation.Nonnull;
 import jakarta.ws.rs.core.HttpHeaders;
@@ -124,8 +123,7 @@ public class DefaultClientApi implements ClientApi {
             if (e.getPath().isEmpty()) {
                 throw new ProblemException(ProblemType.INVALID_PATCH, "Invalid patch");
             }
-            var invalidField = e.getPath().stream().map(JsonMappingException.Reference::getFieldName).collect(Collectors.joining("."));
-            throw new ProblemException(ProblemType.INVALID_PATCH, "Invalid value for %s".formatted(invalidField));
+            throw new ProblemException(ProblemType.INVALID_PATCH, "Invalid value for %s".formatted(toFieldPath(e)));
         } catch (JsonProcessingException e) {
             throw new ProblemException(ProblemType.MALFORMED_BODY, "Cannot parse the patch document");
         } catch (IOException e) {
@@ -137,6 +135,25 @@ public class DefaultClientApi implements ClientApi {
         return typeProvider.update(updated);
     }
     
+    /**
+     * Builds the path of the invalid property, for example {@code loginFlows[0]}.
+     * The reference of an array element has an index instead of a field name.
+     */
+    private static String toFieldPath(JsonMappingException e) {
+        StringBuilder path = new StringBuilder();
+        for (JsonMappingException.Reference reference : e.getPath()) {
+            if (reference.getFieldName() != null) {
+                if (!path.isEmpty()) {
+                    path.append('.');
+                }
+                path.append(reference.getFieldName());
+            } else if (reference.getIndex() >= 0) {
+                path.append('[').append(reference.getIndex()).append(']');
+            }
+        }
+        return path.toString();
+    }
+
     protected void assertSameClientIds(String pathId, String payloadId) {
         if (payloadId == null) {
             // When the payload clientId is null, it is not part of the payload at all - validated via @NotBlank validator annotation

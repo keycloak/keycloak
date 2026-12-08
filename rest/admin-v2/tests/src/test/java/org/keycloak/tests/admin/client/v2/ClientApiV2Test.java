@@ -96,6 +96,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -126,6 +127,14 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
     public void getClient() {
         var client = getClientApi("account").getClient();
         assertEquals("account", client.getClientId());
+    }
+
+    @Test
+    public void getClientWithoutProtocol() {
+        // master-realm is a built-in client that does not have a protocol
+        var client = getClientApi("master", "master-realm").getClient();
+        assertEquals("master-realm", client.getClientId());
+        assertNull(client.getProtocol());
     }
 
     @Test
@@ -820,7 +829,7 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
 
         try (var response = getClientsApi().createClient(rep);) {
             assertEquals(400, response.getStatus());
-            assertThat(response.readEntity(String.class), containsString("Cannot assign role to the service account (field 'serviceAccount.roles') as it does not exist"));
+            assertThat(response.readEntity(String.class), containsString("Cannot assign role to the service account (field 'serviceAccountRoles') as it does not exist"));
         }
     }
 

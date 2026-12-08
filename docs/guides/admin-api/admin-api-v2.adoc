@@ -101,15 +101,15 @@ Error responses follow a structured JSON schema:
 
 | 400
 | `urn:keycloak:admin-api:v2:problem:validation-failed`
-| The request contains input that is not acceptable: bean validation constraints, unknown fields, an unsupported protocol, a protocol change, a path identifier that does not match the payload, a role that does not exist, a client configuration rejected by the model validation, or an invalid `offset`, `limit`, `sort`, `fields` or `q` query parameter. Contains `violations`.
+| The request contains input that is not acceptable: bean validation constraints, unknown fields, an unsupported protocol, a protocol change, a path identifier that does not match the payload, a role that does not exist, a client configuration rejected by the model validation, or an invalid `offset`, `limit`, `sort`, `fields` or `q` query parameter. Contains `violations`, except when a client cannot be deleted, for example because it is a built-in client.
 
 | 400
 | `urn:keycloak:admin-api:v2:problem:malformed-body`
-| Request body is empty, not valid JSON, or contains mismatched data types.
+| Request body is empty, is not valid JSON or YAML, or does not match the schema of the resource, for example a value of the wrong type. A mismatch in a merge patch is reported as `invalid-patch` instead.
 
 | 400
 | `urn:keycloak:admin-api:v2:problem:invalid-patch`
-| JSON Merge Patch document is invalid, not an object, or contains invalid patch values.
+| Merge patch document is empty, not an object, or contains values that do not match the schema of the resource.
 
 | 400
 | `urn:keycloak:admin-api:v2:problem:policy-violation`
@@ -135,13 +135,9 @@ Error responses follow a structured JSON schema:
 | `urn:keycloak:admin-api:v2:problem:method-not-allowed`
 | HTTP method is not supported on the target resource.
 
-| 406
-| `urn:keycloak:admin-api:v2:problem:not-acceptable`
-| The request `Accept` header does not match any media type the endpoint can produce.
-
 | 409
 | `urn:keycloak:admin-api:v2:problem:conflict`
-| The request conflicts with the state of a resource: the client ID or UUID is already in use, or a built-in client cannot be deleted. The `detail` says which.
+| The request conflicts with the state of a resource: the client ID or UUID is already in use. The `detail` says which.
 
 | 415
 | `urn:keycloak:admin-api:v2:problem:unsupported-media-type`

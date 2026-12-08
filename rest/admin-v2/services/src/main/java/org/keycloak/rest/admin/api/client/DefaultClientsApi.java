@@ -86,8 +86,18 @@ public class DefaultClientsApi implements ClientsApi {
     
     @Override
     public Stream<BaseClientRepresentation> getClients(ListOptions listOptions) {
-        Integer offset = listOptions.getOffset();
-        Integer limit = listOptions.getLimit();
+        Integer offset;
+        try {
+            offset = listOptions.getOffset();
+        } catch (NumberFormatException e) {
+            throw ProblemException.invalid("offset", "offset must be an integer");
+        }
+        Integer limit;
+        try {
+            limit = listOptions.getLimit();
+        } catch (NumberFormatException e) {
+            throw ProblemException.invalid("limit", "limit must be an integer");
+        }
         if (offset != null && offset < 0) {
             throw ProblemException.invalid("offset", "offset must be greater than or equal to 0");
         }
@@ -106,6 +116,11 @@ public class DefaultClientsApi implements ClientsApi {
             builder.withSort(getSortFields(sort));
         }
 
+        // The returned stream is lazy and is consumed while the response is serialized. Everything that can be
+        // rejected up front (parameters, the query, permissions) is done by getAll before it returns, so it is
+        // reported as a problem. A failure while a later element is read or converted happens after the opening
+        // bracket of the array was written, so it can no longer be reported: the array is left unclosed.
+        // TODO: the page is not materialized here to report those failures, until the maximum number of results is capped
         return typeProvider.getAll(builder.build());
     }
 

@@ -973,7 +973,7 @@ public abstract class AbstractClientValidationTest extends AbstractClientApiV2Te
             String responseBody = EntityUtils.toString(response.getEntity());
             switch (getHttpMethod()) {
                 case HttpPatch.METHOD_NAME -> assertThat(responseBody, containsString("Invalid value for nameIdFormat"));
-                default -> assertThat(responseBody, containsString("Cannot parse the JSON"));
+                default -> assertThat(responseBody, containsString("Cannot parse the request body"));
             }
         }
     }
@@ -998,7 +998,7 @@ public abstract class AbstractClientValidationTest extends AbstractClientApiV2Te
             if (getHttpMethod().equals(HttpPatch.METHOD_NAME)) {
                 assertThat(responseBody, containsString("Invalid value for signatureAlgorithm"));
             } else {
-                assertThat(responseBody, containsString("Cannot parse the JSON"));
+                assertThat(responseBody, containsString("Cannot parse the request body"));
             }
         }
     }
@@ -1305,7 +1305,7 @@ public abstract class AbstractClientValidationTest extends AbstractClientApiV2Te
             // Prefer the first structural error the stack records (varies with JSON vs. merge semantics).
             switch (getHttpMethod()){
                 case HttpPut.METHOD_NAME -> assertThat(body, anyOf(
-                        CoreMatchers.containsString("Cannot parse the JSON"),
+                        CoreMatchers.containsString("Cannot parse the request body"),
                         CoreMatchers.containsString("Invalid value for enabled"),
                         CoreMatchers.containsString("unsupported client protocol"),
                         CoreMatchers.containsString("Mapper not found")));

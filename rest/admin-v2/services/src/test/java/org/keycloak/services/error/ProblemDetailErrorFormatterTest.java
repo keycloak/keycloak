@@ -1,9 +1,12 @@
 package org.keycloak.services.error;
 
+import java.lang.reflect.Proxy;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
@@ -12,7 +15,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.InternalServerErrorException;
-import jakarta.ws.rs.NotAcceptableException;
 import jakarta.ws.rs.NotAllowedException;
 import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.NotFoundException;
@@ -20,13 +22,20 @@ import jakarta.ws.rs.NotSupportedException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
 
+import org.keycloak.http.HttpRequest;
+import org.keycloak.models.KeycloakContext;
+import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelDuplicateException;
+import org.keycloak.models.ModelException;
 import org.keycloak.models.ModelValidationException;
 import org.keycloak.util.JsonSerialization;
 
 import com.fasterxml.jackson.core.JsonParseException;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import org.hibernate.validator.HibernateValidator;
 import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator;
 import org.junit.jupiter.api.Test;
@@ -127,7 +136,6 @@ public class ProblemDetailErrorFormatterTest {
         assertFramework(new ForbiddenException("secret internals"), ProblemType.FORBIDDEN);
         assertFramework(new NotAllowedException("GET", new String[0]), ProblemType.METHOD_NOT_ALLOWED);
         assertFramework(new NotSupportedException("No supported MessageBodyReader found"), ProblemType.UNSUPPORTED_MEDIA_TYPE);
-        assertFramework(new NotAcceptableException("secret internals"), ProblemType.NOT_ACCEPTABLE);
         assertFramework(new WebApplicationException("secret internals", Response.Status.CONFLICT), ProblemType.CONFLICT);
     }
 
@@ -149,15 +157,6 @@ public class ProblemDetailErrorFormatterTest {
     }
 
     @Test
-    void nonNumericQueryParameterIsAValidationFailureNotA404() {
-        ProblemDetail problem = ProblemDetailErrorFormatter
-                .toProblem(new NotFoundException(new NumberFormatException("For input string: \"abc\"")));
-
-        assertEquals(ProblemType.VALIDATION_FAILED.getType(), problem.type());
-        assertEquals(400, problem.status());
-    }
-
-    @Test
     void modelExceptions() {
         ProblemDetail duplicate = ProblemDetailErrorFormatter.toProblem(new ModelDuplicateException("Duplicate resource error"));
         assertEquals(ProblemType.CONFLICT.getType(), duplicate.type());
@@ -167,6 +166,20 @@ public class ProblemDetailErrorFormatterTest {
         ProblemDetail invalid = ProblemDetailErrorFormatter.toProblem(new ModelValidationException("bad value"));
         assertEquals(ProblemType.VALIDATION_FAILED.getType(), invalid.type());
         assertEquals(400, invalid.status());
+    }
+
+    @Test
+    void otherModelExceptionsAreInternalErrorsEvenWhenWrapped() {
+        // Jackson wraps an exception raised by a serializer in a JsonMappingException, which must not hide the cause
+        ModelException databaseFailure = new ModelException("Database operation failed");
+        JsonProcessingException wrapped = JsonMappingException.from((JsonParser) null, "wrapper", databaseFailure);
+
+        for (Throwable throwable : Arrays.asList(databaseFailure, wrapped)) {
+            ProblemDetail problem = ProblemDetailErrorFormatter.toProblem(throwable);
+            assertEquals(ProblemType.INTERNAL_ERROR.getType(), problem.type());
+            assertEquals(500, problem.status());
+            assertEquals(ProblemDetailErrorFormatter.INTERNAL_ERROR_DETAIL, problem.detail());
+        }
     }
 
     @Test
@@ -238,6 +251,47 @@ public class ProblemDetailErrorFormatterTest {
         Set<String> allowed = response.getAllowedMethods();
         assertTrue(allowed.contains("GET"), "Allow header must contain GET");
         assertTrue(allowed.contains("POST"), "Allow header must contain POST");
+        assertEquals(1, response.getStringHeaders().get(HttpHeaders.ALLOW).size(), "the Allow header must not be repeated");
+    }
+
+    @Test
+    void methodNotAllowedAllowHeaderIgnoresServerPrefixContainingApiPath() {
+        // the http-relative-path itself contains /admin/api
+        Response response = formatter.toResponse(
+                session("http://localhost/admin/api-proxy/", "http://localhost/admin/api-proxy/admin/api/master/clients/v2/my-client"),
+                new WebApplicationException(405));
+
+        assertEquals(405, response.getStatus());
+        assertEquals(Set.of("GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"), response.getAllowedMethods());
+    }
+
+    @Test
+    void methodNotAllowedAllowHeaderKeepsEncodedSlashInClientId() {
+        Response response = formatter.toResponse(
+                session("http://localhost/", "http://localhost/admin/api/master/clients/v2/a%2Fb"),
+                new WebApplicationException(405));
+
+        assertTrue(response.getAllowedMethods().containsAll(Set.of("GET", "PUT", "PATCH", "DELETE")), response.getAllowedMethods().toString());
+    }
+
+    private static KeycloakSession session(String baseUri, String requestUri) {
+        UriInfo uriInfo = stub(UriInfo.class, (name, args) -> switch (name) {
+            case "getBaseUri" -> URI.create(baseUri);
+            case "getRequestUri" -> URI.create(requestUri);
+            default -> null;
+        });
+        HttpRequest request = stub(HttpRequest.class, (name, args) -> "getUri".equals(name) ? uriInfo : null);
+        KeycloakContext context = stub(KeycloakContext.class, (name, args) -> "getHttpRequest".equals(name) ? request : null);
+        return stub(KeycloakSession.class, (name, args) -> "getContext".equals(name) ? context : null);
+    }
+
+    private static <T> T stub(Class<T> type, BiFunction<String, Object[], Object> answer) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, (proxy, method, args) -> switch (method.getName()) {
+            case "equals" -> proxy == args[0];
+            case "hashCode" -> System.identityHashCode(proxy);
+            case "toString" -> type.getSimpleName();
+            default -> answer.apply(method.getName(), args);
+        }));
     }
 
     @Test

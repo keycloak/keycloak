@@ -28,7 +28,6 @@ import org.keycloak.events.admin.v2.AdminEventV2Builder;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientSecretConstants;
 import org.keycloak.models.KeycloakSession;
-import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
@@ -95,6 +94,17 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     public final static Map<String, BaseClientModelSchema<? extends BaseClientRepresentation>> SCHEMAS = Map.of(
             OIDCClientRepresentation.PROTOCOL, OIDCClientModelSchema.INSTANCE,
             SAMLClientRepresentation.PROTOCOL, SAMLClientModelSchema.INSTANCE);
+
+    /**
+     * Used to read clients that have no supported protocol, such as the built-in realm clients.
+     * Only the common fields are available, and clients cannot be created or updated with it.
+     */
+    private static final BaseClientModelSchema<BaseClientRepresentation> BASE_SCHEMA = new BaseClientModelSchema<>() {
+        @Override
+        public BaseClientRepresentation createRepresentation() {
+            return new BaseClientRepresentation();
+        }
+    };
     
     private final AdminPermissionEvaluator permissions;
     private final AdminEventBuilder adminEventBuilder;
@@ -268,19 +278,25 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
         
     @Override
     protected boolean onDelete(ClientModel client) {
+        ClientManager clientManager = new ClientManager(new RealmManager(session));
+        // checked before the client policies, as the delete cannot succeed whatever they decide
+        if (clientManager.isInternalClient(realm.getName(), client.getClientId())) {
+            throw new ProblemException(ProblemType.VALIDATION_FAILED, "Built-in clients cannot be deleted");
+        }
+
         try {
             session.clientPolicy().triggerOnEvent(new AdminClientUnregisterContext(client, permissions.adminAuth()));
         } catch (ClientPolicyException e) {
             throw new ProblemException(ProblemType.POLICY_VIOLATION, e.getErrorDetail());
         }
 
-        var clientRepresentation = Optional.ofNullable(fromModel(client))
-                .orElseThrow(() -> ProblemException.invalid("protocol", "Cannot map client model"));
+        var clientRepresentation = fromModel(client);
 
-        if (new ClientManager(new RealmManager(session)).removeClient(realm, client)) {
+        if (clientManager.removeClient(realm, client)) {
             fireAdminEvent(OperationType.DELETE, clientRepresentation);
         } else {
-            throw new ProblemException(ProblemType.CONFLICT, "Could not delete client");
+            // likely already deleted, but that's not guaranteed so a 400 will be reported - which is consistent with scim
+            throw new ProblemException(ProblemType.VALIDATION_FAILED, "Could not delete client");
         }
         
         return true; // TODO: v2 throws a ProblemException rather than returning false - that provides a proper message
@@ -360,11 +376,14 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
 
             q.orderBy(orders);
 
+            // Only the validation and building of the query are covered by the catch below. The stream is lazy: the
+            // rows are fetched and the clients are loaded while the response is serialized, so a failure there is
+            // neither caused by q nor reported as a problem.
             return closing(paginateQuery(em.createQuery(q), searchOptions.getStartIndex(), searchOptions.getCount()).getResultStream()
                     // Resolve through the provider to preserve adapter augmentation behavior.
                     .map(clientEntity -> session.clients().getClientById(realm, clientEntity.getId()))
                     .filter(Objects::nonNull)); // TODO: none of the clients should be null, this is more indicative of a potential problem
-        } catch (ClientQueryException | ScimFilterException | ModelException e) {
+        } catch (ClientQueryException | ScimFilterException e) {
             throw ProblemException.invalid("q", e.getMessage());
         }
     }
@@ -397,7 +416,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     @Override
     protected BaseClientRepresentation createResourceTypeInstance(ClientModel model, List<String> attributes,
             List<String> excludedAttributes) {
-        BaseClientRepresentation result = populateFromSchema(getSchema(model.getProtocol()), model, attributes, excludedAttributes);
+        BaseClientRepresentation result = populateFromSchema(getReadSchema(model.getProtocol()), model, attributes, excludedAttributes);
         if (!permissions.clients().canManage(model)) {
             result = StripSecretsUtilsV2.stripSecrets(session, result);
         }
@@ -426,12 +445,12 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     }
 
     public static BaseClientRepresentation fromModel(ClientModel client) {
-        String protocol = client.getProtocol();
-        BaseClientModelSchema<?> schema = protocol != null ? SCHEMAS.get(protocol) : null;
-        if (schema != null) {
-            return schema.fromModel(client);
-        }
-        return null;
+        return getReadSchema(client.getProtocol()).fromModel(client);
+    }
+
+    private static BaseClientModelSchema<? extends BaseClientRepresentation> getReadSchema(String protocol) {
+        BaseClientModelSchema<? extends BaseClientRepresentation> schema = protocol != null ? SCHEMAS.get(protocol) : null;
+        return schema != null ? schema : BASE_SCHEMA;
     }
     
     /**
@@ -529,7 +548,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             RoleModel clientRole = model.getRole(roleName);
             RoleModel resolved = clientRole != null ? clientRole : realm.getRole(roleName);
             if (resolved == null) {
-                throw ProblemException.invalid("serviceAccountRoles", "Cannot assign role to the service account (field 'serviceAccount.roles') as it does not exist");
+                throw ProblemException.invalid("serviceAccountRoles", "Cannot assign role to the service account (field 'serviceAccountRoles') as it does not exist");
             }
             rolesToAdd.add(resolved);
         }
