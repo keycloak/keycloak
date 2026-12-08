@@ -145,32 +145,39 @@ public class KeycloakIdentity implements Identity {
             UserSessionModel userSession = sessions.getUserSession(realm, token.getSessionState());
 
             if (userSession == null) {
-                userSession = sessions.getOfflineUserSession(realm, token.getSessionState());
-            }
-
-            if (userSession == null) {
                 throw new RuntimeException("No active session associated with the token");
             }
 
-            if (AuthenticationManager.isSessionValid(realm, userSession) && token.isIssuedBeforeSessionStart(userSession.getStarted())) {
+            if (!AuthenticationManager.isSessionValid(realm, userSession) || token.isIssuedBeforeSessionStart(userSession.getStarted())) {
                 throw new RuntimeException("Invalid token");
             }
 
+            UserModel tokenUser = userSession.getUser();
+            if (tokenUser == null || !tokenUser.isEnabled()) {
+                throw new RuntimeException("Invalid user");
+            }
+
             ClientModel client = realm.getClientByClientId(token.getIssuedFor());
+            if (client == null) {
+                throw new RuntimeException("Invalid client");
+            }
+
+            AuthenticatedClientSessionModel clientSessionModel = userSession.getAuthenticatedClientSessionByClient(client.getId());
+            if (!AuthenticationManager.isClientSessionValid(realm, client, userSession, clientSessionModel)) {
+                throw new RuntimeException("Invalid client session");
+            }
+
             try {
                 TokenVerifier.createWithoutSignature(token)
                         .withChecks(TokenManager.NotBeforeCheck.forModel(client),
-                                TokenManager.NotBeforeCheck.forModel(keycloakSession, realm, userSession.getUser()))
+                                TokenManager.NotBeforeCheck.forModel(keycloakSession, realm, tokenUser))
                         .verify();
             } catch (VerificationException cause) {
                 throw new RuntimeException("Invalid token", cause);
             }
 
-            AuthenticatedClientSessionModel clientSessionModel = userSession.getAuthenticatedClientSessionByClient(client.getId());
-
             ClientSessionContext clientSessionCtx = DefaultClientSessionContext.fromClientSessionScopeParameter(clientSessionModel, keycloakSession);
-            this.accessToken = new TokenManager().createClientAccessToken(keycloakSession, realm, client, userSession.getUser(), userSession, clientSessionCtx, clientSessionCtx.isOfflineTokenRequested());
-            UserModel tokenUser = userSession.getUser();
+            this.accessToken = new TokenManager().createClientAccessToken(keycloakSession, realm, client, tokenUser, userSession, clientSessionCtx, clientSessionCtx.isOfflineTokenRequested());
             removeTransientAdminRoles(realm, null, tokenUser, this.accessToken.getRealmAccess());
             Map<String, Access> resourceAccess = this.accessToken.getResourceAccess();
             if (resourceAccess != null) {
