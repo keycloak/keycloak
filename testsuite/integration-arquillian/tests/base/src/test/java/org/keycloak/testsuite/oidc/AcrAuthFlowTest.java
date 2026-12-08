@@ -25,7 +25,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.keycloak.OAuthErrorException;
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.authentication.authenticators.browser.CookieAuthenticatorFactory;
 import org.keycloak.authentication.authenticators.browser.OTPFormAuthenticatorFactory;
 import org.keycloak.authentication.authenticators.browser.UsernamePasswordFormFactory;
 import org.keycloak.authentication.authenticators.conditional.ConditionalLoaAuthenticator;
@@ -51,6 +53,7 @@ import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.services.clientpolicy.condition.AcrCondition;
 import org.keycloak.services.clientpolicy.condition.AcrConditionFactory;
+import org.keycloak.services.clientpolicy.condition.AnyClientConditionFactory;
 import org.keycloak.services.clientpolicy.executor.AuthenticationFlowSelectorExecutor;
 import org.keycloak.services.clientpolicy.executor.AuthenticationFlowSelectorExecutorFactory;
 import org.keycloak.testsuite.pages.ErrorPage;
@@ -63,6 +66,7 @@ import org.keycloak.testsuite.util.ClientPoliciesUtil;
 import org.keycloak.testsuite.util.FlowUtil;
 import org.keycloak.testsuite.util.UserBuilder;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+import org.keycloak.testsuite.util.oauth.AuthorizationEndpointResponse;
 import org.keycloak.util.JsonSerialization;
 
 import org.jboss.arquillian.graphene.page.Page;
@@ -381,6 +385,71 @@ public class AcrAuthFlowTest extends AbstractOIDCScopeTest{
     }
 
     @Test
+    public void policyRequiresOtpWithPasswordSso() throws IOException {
+        preparePasswordSsoWithOtpPolicy();
+
+        oauth.loginForm().open();
+
+        Assert.assertTrue(loginPage.isCurrent());
+        loginPage.login(PASSWORD);
+        authenticateTOTP(TOTP_SECRET);
+        assertLoginWithAcr(userId, "acr-otp");
+    }
+
+    @Test
+    public void policyRejectsSilentLoginWithPasswordSso() throws IOException {
+        preparePasswordSsoWithOtpPolicy();
+
+        oauth.loginForm().prompt("none").open();
+
+        AuthorizationEndpointResponse response = oauth.parseLoginResponse();
+        Assert.assertEquals(OAuthErrorException.LOGIN_REQUIRED, response.getError());
+        Assert.assertNull(response.getCode());
+    }
+
+    @Test
+    public void policyReusesSsoWithSufficientAssurance() {
+        testingClient.server(TEST_REALM_NAME).run(session -> FlowUtil.inCurrentRealm(session)
+                .selectFlow(PASSWORD_OTP_FLOW_ALIAS)
+                .addAuthenticatorExecution(AuthenticationExecutionModel.Requirement.ALTERNATIVE, CookieAuthenticatorFactory.PROVIDER_ID, 10)
+                .inForms(forms -> forms.clear()
+                        .addSubFlowExecution(AuthenticationExecutionModel.Requirement.CONDITIONAL, subflow -> subflow
+                                .addAuthenticatorExecution(AuthenticationExecutionModel.Requirement.REQUIRED, ConditionalLoaAuthenticatorFactory.PROVIDER_ID,
+                                        config -> {
+                                            config.getConfig().put(ConditionalLoaAuthenticator.LEVEL, "3");
+                                            config.getConfig().put(ConditionalLoaAuthenticator.MAX_AGE, "300");
+                                        })
+                                .addAuthenticatorExecution(AuthenticationExecutionModel.Requirement.REQUIRED, UsernamePasswordFormFactory.PROVIDER_ID)
+                                .addAuthenticatorExecution(AuthenticationExecutionModel.Requirement.REQUIRED, OTPFormAuthenticatorFactory.PROVIDER_ID))));
+        setAcrClientPolicy(adminClient, TEST_REALM_NAME, null, PASSWORD_OTP_FLOW_ALIAS, 3);
+        getCleanup().addCleanup(() -> testRealm().logoutAll());
+
+        oauth.loginForm().open();
+        authenticatePassword("test-user", PASSWORD);
+        authenticateTOTP(TOTP_SECRET);
+        assertLoginWithAcr(userId, "acr-otp");
+
+        oauth.loginForm().prompt("none").open();
+
+        Assert.assertNull(oauth.parseLoginResponse().getError());
+        assertLoginWithAcr(userId, "acr-otp");
+    }
+
+    private void preparePasswordSsoWithOtpPolicy() throws IOException {
+        getCleanup().addCleanup(() -> testRealm().logoutAll());
+        try (RealmAttributeUpdater ignored = new RealmAttributeUpdater(testRealm()).setBrowserFlow(PASSWORD_FLOW_ALIAS).update()) {
+            oauth.loginForm().open();
+            authenticatePassword("test-user", PASSWORD);
+            assertLoginWithAcr(userId, "default");
+        }
+
+        testingClient.server(TEST_REALM_NAME).run(session -> FlowUtil.inCurrentRealm(session)
+                .selectFlow(PASSWORD_OTP_FLOW_ALIAS)
+                .addAuthenticatorExecution(AuthenticationExecutionModel.Requirement.ALTERNATIVE, CookieAuthenticatorFactory.PROVIDER_ID, 10));
+        setAcrClientPolicy(adminClient, TEST_REALM_NAME, null, PASSWORD_OTP_FLOW_ALIAS, 3);
+    }
+
+    @Test
     public void test2FASetupBypassViaSessionRestart() {
         startForcedOtpSetup();
 
@@ -577,8 +646,8 @@ public class AcrAuthFlowTest extends AbstractOIDCScopeTest{
             ClientPoliciesUtil.ClientPoliciesBuilder clientPoliciesBuilder = new ClientPoliciesUtil.ClientPoliciesBuilder()
                     .addPolicy(
                             (new ClientPoliciesUtil.ClientPolicyBuilder()).createPolicy(alias, "", Boolean.TRUE)
-                                    .addCondition(AcrConditionFactory.PROVIDER_ID,
-                                            acrConfiguration)
+                                    .addCondition(acr == null ? AnyClientConditionFactory.PROVIDER_ID : AcrConditionFactory.PROVIDER_ID,
+                                            acr == null ? null : acrConfiguration)
                                     .addProfile(alias)
                                     .toRepresentation()
                     );

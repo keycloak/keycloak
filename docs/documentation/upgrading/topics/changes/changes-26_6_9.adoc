@@ -4,6 +4,12 @@
 Breaking changes are identified as those that might require changes for existing users to their configurations or applications.
 In minor or patch releases, {project_name} will only introduce breaking changes to fix bugs.
 
+=== Policy-selected authentication flows enforce assurance for SSO
+
+This change affects realms with client policies that use the `auth-flow-enforcer` executor.
+Existing SSO sessions must now meet its configured authentication level, even when the client does not request an ACR.
+If the selected flow does not record an authentication level that can be reused for SSO, users may need to authenticate again on a later sign-in, even if they previously completed the flow.
+
 === CIBA requires client authentication (CVE-2026-109082)
 // https://github.com/keycloak/keycloak/issues/53937
 
