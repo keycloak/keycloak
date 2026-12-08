@@ -45,7 +45,9 @@ public class LDAPUtilsFilterValidationTest {
             "(2.5.4.3=x)",
             "(cn = x)",
             "  (uid=a)  ",
-            "(cn=)"
+            "(cn=)",
+            "(&)",
+            "(|)"
         };
         for (String filter : filters) {
             LDAPUtils.validateCustomLdapFilter(filter);
@@ -70,8 +72,6 @@ public class LDAPUtilsFilterValidationTest {
     public void testMalformedFiltersAreRejected() {
         String[] filters = {
             "(invalidFilter)",
-            "(&)",
-            "(|)",
             "(!)",
             "(!(a=b)(c=d))",
             "(&(a=b)",
@@ -88,6 +88,20 @@ public class LDAPUtilsFilterValidationTest {
         for (String filter : filters) {
             assertInvalid(filter, "ldapErrorInvalidCustomFilterSyntax");
         }
+    }
+
+    @Test
+    public void testDeeplyNestedFilterIsRejectedWithoutStackOverflow() {
+        String filter = "(&".repeat(10_000) + "(uid=a)" + ")".repeat(10_000);
+        assertInvalid(filter, "ldapErrorInvalidCustomFilterSyntax");
+    }
+
+    @Test
+    public void testVeryLongFilterPartsDoNotOverflowTheStack() {
+        LDAPUtils.validateCustomLdapFilter("(" + "a".repeat(100_000) + "=x)");
+        LDAPUtils.validateCustomLdapFilter("(" + "1.".repeat(50_000) + "1=x)");
+        LDAPUtils.validateCustomLdapFilter("(uid=" + "x".repeat(100_000) + ")");
+        LDAPUtils.validateCustomLdapFilter("(&" + "(uid=a)".repeat(10_000) + ")");
     }
 
     private static void assertInvalid(String filter, String expectedMessage) {

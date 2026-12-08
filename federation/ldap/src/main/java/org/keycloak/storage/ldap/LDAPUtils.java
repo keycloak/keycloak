@@ -345,16 +345,20 @@ public class LDAPUtils {
     }
 
 
-    // Attribute description (RFC 4512): a name or numeric OID, optionally followed by ";option" parts.
-    private static final String LDAP_ATTRIBUTE_DESCRIPTION = "(?:[A-Za-z][A-Za-z0-9-]*|[0-9]+(?:\\.[0-9]+)*)(?:;[A-Za-z0-9-]+)*";
-    private static final String LDAP_MATCHING_RULE = "[A-Za-z0-9.-]+";
+    // Attribute description (RFC 4512): a name or numeric OID with optional ";option" parts. Only single character
+    // classes are repeated, and possessively, so that matching never recurses or backtracks on long input.
+    private static final String LDAP_ATTRIBUTE_DESCRIPTION = "[A-Za-z0-9][A-Za-z0-9.;-]*+";
+    private static final String LDAP_MATCHING_RULE = "[A-Za-z0-9.-]++";
+
+    // Filters are parsed recursively, so the nesting is limited to keep the stack bounded.
+    private static final int LDAP_FILTER_MAX_DEPTH = 64;
 
     // A single filter item (RFC 4515): simple, presence, substring or extensible match. Surrounding whitespace
     // around the attribute is tolerated because the JNDI LDAP provider accepts it as well.
     private static final Pattern LDAP_FILTER_ITEM = Pattern.compile(
-            "\\s*(?:"
-                    + LDAP_ATTRIBUTE_DESCRIPTION + "\\s*[~<>]?="
-                    + "|" + LDAP_ATTRIBUTE_DESCRIPTION + "\\s*(?::[dD][nN])?(?::" + LDAP_MATCHING_RULE + ")?:="
+            "\\s*+(?:"
+                    + LDAP_ATTRIBUTE_DESCRIPTION + "\\s*+[~<>]?="
+                    + "|" + LDAP_ATTRIBUTE_DESCRIPTION + "\\s*+(?::[dD][nN])?(?::" + LDAP_MATCHING_RULE + ")?:="
                     + "|(?::[dD][nN])?:" + LDAP_MATCHING_RULE + ":="
                     + ").*",
             Pattern.DOTALL);
@@ -379,7 +383,7 @@ public class LDAPUtils {
                 throw new ComponentValidationException("ldapErrorInvalidCustomFilter");
             }
 
-            if (parseLdapFilter(customFilter, 0) != customFilter.length()) {
+            if (parseLdapFilter(customFilter, 0, 0) != customFilter.length()) {
                 throw new ComponentValidationException("ldapErrorInvalidCustomFilterSyntax");
             }
         }
@@ -388,10 +392,10 @@ public class LDAPUtils {
     /**
      * Checks the structure of the LDAP filter starting at the given index.
      *
-     * @return the index just after the filter, or -1 if the filter is malformed
+     * @return the index just after the filter, or -1 if the filter is malformed or nested too deeply
      */
-    private static int parseLdapFilter(String filter, int start) {
-        if (start >= filter.length() || filter.charAt(start) != '(') {
+    private static int parseLdapFilter(String filter, int start, int depth) {
+        if (depth > LDAP_FILTER_MAX_DEPTH || start >= filter.length() || filter.charAt(start) != '(') {
             return -1;
         }
         int i = start + 1;
@@ -404,14 +408,14 @@ public class LDAPUtils {
             i = skipWhitespace(filter, i + 1);
             int count = 0;
             while (i < filter.length() && filter.charAt(i) == '(') {
-                i = parseLdapFilter(filter, i);
+                i = parseLdapFilter(filter, i, depth + 1);
                 if (i < 0) {
                     return -1;
                 }
                 count++;
                 i = skipWhitespace(filter, i);
             }
-            if (count == 0 || (first == '!' && count != 1)) {
+            if (first == '!' && count != 1) {
                 return -1;
             }
             return i < filter.length() && filter.charAt(i) == ')' ? i + 1 : -1;
