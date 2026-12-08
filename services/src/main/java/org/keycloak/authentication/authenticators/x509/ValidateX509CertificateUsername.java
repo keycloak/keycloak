@@ -45,6 +45,10 @@ public class ValidateX509CertificateUsername extends AbstractX509ClientCertifica
 
     private final static Logger logger = Logger.getLogger(ValidateX509CertificateUsername.class);
 
+    public ValidateX509CertificateUsername(CertificateValidator.LdapContext crlLdapContext) {
+        super(crlLdapContext);
+    }
+
     @Override
     public void authenticate(AuthenticationFlowContext context) {
 

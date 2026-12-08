@@ -51,6 +51,10 @@ public class X509ClientCertificateAuthenticator extends AbstractX509ClientCertif
 
     private final static Logger logger = Logger.getLogger(X509ClientCertificateAuthenticator.class);
 
+    public X509ClientCertificateAuthenticator(CertificateValidator.LdapContext crlLdapContext) {
+        super(crlLdapContext);
+    }
+
     @Override
     public void close() {
 
