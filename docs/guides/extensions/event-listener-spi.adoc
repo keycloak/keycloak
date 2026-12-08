@@ -1,0 +1,17 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Event Listener SPI"
+summary="Implement custom event listeners to handle {project_name} events.">
+
+== Event Listener SPI
+
+NOTE: This is an internal SPI. While it was stable in the previous releases, any new release of {project_name} can change it without prior notice.
+
+Writing an Event Listener Provider starts by implementing the `EventListenerProvider` and `EventListenerProviderFactory` interfaces. Please see the Javadoc
+and examples for complete details on how to do this.
+
+For details on how to package and deploy a custom provider refer to the <@links.extensions id="providers"/> chapter.
+
+</@tmpl.guide>

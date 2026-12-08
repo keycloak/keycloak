@@ -1,7 +1,13 @@
-[[_action_token_handler_spi]]
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Action Token Handler SPI"
+summary="Implement custom action token handlers for password reset, email validation, and custom workflows.">
+
 == Action Token Handler SPI
 
-include::partial-private-spi.adoc[]
+NOTE: This is an internal SPI. While it was stable in the previous releases, any new release of {project_name} can change it without prior notice.
 
 An action token is a special instance of JSON Web Token (JWT) that permits its bearer to perform some actions, e.g. to
 reset a password or validate e-mail address. They are usually sent to users in form of a link that points to an endpoint
@@ -17,7 +23,7 @@ processing action tokens for a particular realm.
 In addition to that, it is possible to implement any functionality that initiates or modifies authentication session
 using action token handler SPI, details of which are described in the text below.
 
-[[_action_token_anatomy]]
+[[action-token-anatomy]]
 === Anatomy of action token
 
 Action token is a standard Json Web Token signed with active realm key where the payload contains several fields:
@@ -66,7 +72,7 @@ action token is invalidated.
 
 ==== How to create an action token
 
-As action token is just a signed JWT with few mandatory fields (see <<_action_token_anatomy,Anatomy of action token>>
+As action token is just a signed JWT with few mandatory fields (see <<action-token-anatomy,Anatomy of action token>>
 above), it can be serialized and signed as such using Keycloak's `JWSBuilder` class. This way has been already
 implemented in `serialize(session, realm, uriInfo)` method of `org.keycloak.authentication.actiontoken.DefaultActionToken`
 and can be leveraged by implementers by using that class for tokens instead of plain `JsonWebToken`.
@@ -170,6 +176,6 @@ only method that needs to be implemented is `handleToken(token, context)` that p
     field in the action token.
 +
 Note that you have to register the custom `ActionTokenHandlerFactory` implementation as explained in the
-<<_providers,Service Provider Interfaces>> section of this guide.
+<@links.extensions id="providers"/> section of this guide.
 
-
+</@tmpl.guide>

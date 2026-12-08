@@ -1,16 +1,25 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Admin REST API"
+summary="Use the Admin REST API to programmatically manage {project_name}.">
+
 == Admin REST API
 
 {project_name} comes with a fully functional Admin REST API with all features provided by the Admin Console.
 
 To invoke the API you need to obtain an access token with the appropriate permissions. The required permissions are described in the link:{adminguide_link}[{adminguide_name}].
 
-You can obtain a token by enabling authentication for your application using {project_name}; see the Securing Applications and Services Guide. You can also use direct access grant to obtain an access token.
+You can obtain a token by enabling authentication for your application using {project_name}; see the <@links.securingapps/>. You can also use direct access grant to obtain an access token.
+
+Full API documentation is available in {apidocs_adminrest_link}[Admin REST API reference documentation].
 
 === Examples of using CURL
 
 ==== Authenticating with a username and password
 
-NOTE: The following example assumes that you created the user `admin` with the password `password` in the `master` realm as shown in the link:{gettingstarted_link}[{gettingstarted_name}] tutorial.
+NOTE: The following example assumes that you created the user `admin` with the password `password` in the `master` realm as shown in the <@links.gettingstarted/> tutorial.
 
 .Procedure
 
@@ -66,8 +75,4 @@ curl \
   -d "grant_type=client_credentials" \
   "http://localhost:8080{kc_realms_path}/master/protocol/openid-connect/token"
 ----
-
-=== Additional resources
-[role="_additional-resources"]
-* {adminguide_link}[{adminguide_name}]
-* {apidocs_link}[{apidocs_name}]
+</@tmpl.guide>

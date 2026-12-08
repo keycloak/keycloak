@@ -544,7 +544,7 @@ To create a custom theme selector you need to implement `ThemeSelectorProviderFa
 When implementing custom providers there may often be a need to add additional templates, resources and messages bundles.
 
 ifeval::[{project_product}!=true]
-An example use-case would be a https://www.keycloak.org/docs/latest/server_development/index.html#auth_spi[custom authenticator] that requires additional templates and resources.
+An example use-case would be a <@links.extensions id="authentication-spi" title="custom authenticator"/> that requires additional templates and resources.
 endif::[]
 
 The easiest way to load additional theme resources is to create a JAR with templates in `theme-resources/templates`
@@ -554,6 +554,7 @@ If you want a more flexible way to load templates and resources that can be achi
 By implementing `ThemeResourceProviderFactory` and `ThemeResourceProvider` you can decide exactly how to load templates
 and resources.
 
+[[locale-selector]]
 === Locale selector
 
 By default, the locale is selected using the `DefaultLocaleSelectorProvider` which implements the `LocaleSelectorProvider` interface. English is the default language when internationalization is disabled.
@@ -567,4 +568,4 @@ The `LocaleSelectorProvider` interface has a single method, `resolveLocale`, whi
 Custom implementations can extend the `DefaultLocaleSelectorProvider` in order to reuse parts of the default behavior. For example to ignore the `Accept-Language` request header, a custom implementation could extend the default provider, override it's `getAcceptLanguageHeaderLocale`, and return a null value. As a result the locale selection will fall back on the realm's default language.
 
 === Additional resources for Locale selector
-* For more details on creating and deploying a custom provider, see {server_providers}[Service Provider Interfaces].
+* For more details on creating and deploying a custom provider, see <@links.extensions id="providers"/>.
