@@ -251,14 +251,17 @@ public class JpaUserSessionPersisterProvider implements UserSessionPersisterProv
         final int currentTime = Time.currentTime();
         final KeycloakSessionFactory sessionFactory = session.getKeycloakSessionFactory();
 
-        UserSessionExpirationLogic.expireOfflineSessions(sessionFactory, realm, currentTime, expiration, expirationBatch);
-
-        if (!MultiSiteUtils.isPersistentSessionsEnabled()) {
-            return;
+        final boolean persistentSessions = MultiSiteUtils.isPersistentSessionsEnabled();
+        if (persistentSessions) {
+            UserSessionExpirationLogic.migrateRememberMe(sessionFactory, realm, false, expirationBatch);
         }
 
-        // The offline sessions do not have remember_me flag. We do not waste time migrating them.
-        UserSessionExpirationLogic.migrateRememberMe(sessionFactory, realm, expiration, currentTime, expirationBatch);
+        UserSessionExpirationLogic.migrateRememberMe(sessionFactory, realm, true, expirationBatch);
+        UserSessionExpirationLogic.expireOfflineSessions(sessionFactory, realm, currentTime, expiration, expirationBatch);
+
+        if (!persistentSessions) {
+            return;
+        }
 
         UserSessionExpirationLogic.expireRegularSessions(sessionFactory, realm, currentTime, expiration, false, expirationBatch);
         if (realm.isRememberMe()) {
