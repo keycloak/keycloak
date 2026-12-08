@@ -61,6 +61,10 @@ public final class PartialEvaluator {
 
     private final ExtendChildrenPartialEvaluator extendChildrenEvaluator = new ExtendChildrenPartialEvaluator();
 
+    private enum QueryAccess {
+        UNFILTERED, DENIED, EVALUATE_POLICIES
+    }
+
     /**
      * @param adminUser the admin bound to the current management request, or {@code null} if none, in which case no filtering is applied
      */
@@ -76,13 +80,10 @@ public final class PartialEvaluator {
 
         // Resolving the admin's roles and policies can itself query groups, for example through LDAP.
         // Those internal lookups must not be filtered by the permissions being evaluated.
-        return runWithoutAuthorization(session, () -> {
-            if (shouldSkipPartialEvaluation(session, adminUser, resourceType)) {
-                return List.of();
-            }
-
-            PartialEvaluationContext context = runEvaluation(session, adminUser, resourceType, null, storage, builder, queryBuilder, path);
-            return buildPredicates(context);
+        return runWithoutAuthorization(session, () -> switch (getQueryAccess(session, adminUser, resourceType)) {
+            case UNFILTERED -> List.of();
+            case DENIED -> List.of(builder.disjunction());
+            case EVALUATE_POLICIES -> buildPredicates(runEvaluation(session, adminUser, resourceType, null, storage, builder, queryBuilder, path));
         });
     }
 
@@ -91,7 +92,7 @@ public final class PartialEvaluator {
             return false;
         }
 
-        return runWithoutAuthorization(session, () -> !shouldSkipPartialEvaluation(session, adminUser, resourceType));
+        return runWithoutAuthorization(session, () -> getQueryAccess(session, adminUser, resourceType) != QueryAccess.UNFILTERED);
     }
 
     private PartialEvaluationContext runEvaluation(KeycloakSession session, UserModel adminUser, ResourceType resourceType, ResourceType groupResourceType, PartialEvaluationStorageProvider storage, CriteriaBuilder builder, CriteriaQuery<?> queryBuilder, Path<?> path) {
@@ -426,47 +427,37 @@ public final class PartialEvaluator {
                 .orElse(null);
     }
 
-    private boolean shouldSkipPartialEvaluation(KeycloakSession session, UserModel user, ResourceType resourceType) {
-        ClientModel client = getRealmManagementClient(session);
-
-        if (client == null) {
-            return true;
-        }
-
-        if (resourceType.equals(AdminPermissionsSchema.USERS) || resourceType.equals(AdminPermissionsSchema.GROUPS)) {
-            return user.hasRole(client.getRole(AdminRoles.VIEW_USERS)) || user.hasRole(client.getRole(AdminRoles.MANAGE_USERS)) || !hasAnyQueryAdminRole(client, user);
-        } else if (resourceType.equals(AdminPermissionsSchema.CLIENTS)) {
-            return user.hasRole(client.getRole(AdminRoles.VIEW_CLIENTS)) || user.hasRole(client.getRole(AdminRoles.MANAGE_CLIENTS)) || !hasAnyQueryAdminRole(client, user);
-        } else if (resourceType.equals(AdminPermissionsSchema.ORGANIZATIONS)) {
-            return user.hasRole(client.getRole(AdminRoles.VIEW_ORGANIZATIONS)) || user.hasRole(client.getRole(AdminRoles.MANAGE_ORGANIZATIONS)) || !hasAnyQueryAdminRole(client, user);
-        }
-
-        return false;
-    }
-
-    private ClientModel getRealmManagementClient(KeycloakSession session) {
+    private QueryAccess getQueryAccess(KeycloakSession session, UserModel user, ResourceType resourceType) {
         RealmModel realm = session.getContext().getRealm();
-
-        if (realm == null) {
-            return null;
+        boolean sameRealm = AdminPermissionsSchema.isAdminSameRealm(session, realm);
+        ClientModel client = !sameRealm || realm.getName().equals(Config.getAdminRealm())
+                ? realm.getMasterAdminClient() : realm.getClientByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID);
+        if (client == null) {
+            return sameRealm ? QueryAccess.UNFILTERED : QueryAccess.DENIED;
         }
 
-        if (realm.getName().equals(Config.getAdminRealm())) {
-            return session.clients().getClientByClientId(realm, realm.getMasterAdminClient().getClientId());
+        String[] viewRoles = switch (resourceType.getType()) {
+            case AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.GROUPS_RESOURCE_TYPE -> new String[] { AdminRoles.VIEW_USERS, AdminRoles.MANAGE_USERS };
+            case AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE -> new String[] { AdminRoles.VIEW_CLIENTS, AdminRoles.MANAGE_CLIENTS };
+            case AdminPermissionsSchema.ORGANIZATIONS_RESOURCE_TYPE -> sameRealm
+                    ? new String[] { AdminRoles.VIEW_ORGANIZATIONS, AdminRoles.MANAGE_ORGANIZATIONS }
+                    : new String[] { AdminRoles.VIEW_ORGANIZATIONS, AdminRoles.MANAGE_ORGANIZATIONS, AdminRoles.MANAGE_REALM };
+            default -> null;
+        };
+        if (viewRoles != null) {
+            boolean canView = sameRealm ? hasOneRole(user, client, viewRoles) : session.getContext().getPermissions().hasOneAdminRole(realm, viewRoles);
+            if (canView || (sameRealm && !hasOneRole(user, client, AdminRoles.QUERY_CLIENTS, AdminRoles.QUERY_GROUPS, AdminRoles.QUERY_USERS, AdminRoles.QUERY_ORGANIZATIONS))) {
+                return QueryAccess.UNFILTERED;
+            }
         }
-
-        return realm.getClientByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID);
+        // Fine-grained permissions only apply to admins authenticated in the managed realm.
+        return sameRealm ? QueryAccess.EVALUATE_POLICIES : QueryAccess.DENIED;
     }
 
-    private boolean hasAnyQueryAdminRole(ClientModel client, UserModel user) {
-        for (String adminRole : List.of(AdminRoles.QUERY_CLIENTS, AdminRoles.QUERY_GROUPS, AdminRoles.QUERY_USERS, AdminRoles.QUERY_ORGANIZATIONS)) {
-            RoleModel role = client.getRole(adminRole);
-
-            if (role == null) {
-                continue;
-            }
-
-            if (user.hasRole(role)) {
+    private boolean hasOneRole(UserModel user, ClientModel client, String... roleNames) {
+        for (String roleName : roleNames) {
+            RoleModel role = client.getRole(roleName);
+            if (role != null && user.hasRole(role)) {
                 return true;
             }
         }
