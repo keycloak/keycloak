@@ -84,21 +84,13 @@ export const RoutableTabs = ({
     .sort((a, b) => a.length - b.length)
     .pop();
 
+  const { onSelect, ...tabsProps } = otherProps;
+
   return (
     <Tabs
       activeKey={
         exactMatch ?? nearestMatch ?? defaultLocation?.pathname ?? pathname
       }
-      onSelect={(event, eventKey) => {
-        otherProps.onSelect?.(event, eventKey);
-
-        if (typeof eventKey !== "string" || eventKey === decodeURI(pathname)) {
-          return;
-        }
-
-        event.preventDefault();
-        void navigate(eventKey);
-      }}
       component={TabsComponent.nav}
       inset={{
         default: "insetNone",
@@ -107,7 +99,17 @@ export const RoutableTabs = ({
       }}
       unmountOnExit
       mountOnEnter
-      {...otherProps}
+      {...tabsProps}
+      onSelect={(event, eventKey) => {
+        onSelect?.(event, eventKey);
+
+        if (typeof eventKey !== "string" || eventKey === decodeURI(pathname)) {
+          return;
+        }
+
+        event.preventDefault();
+        void navigate(eventKey);
+      }}
     >
       {children as any}
       {isFeatureEnabled(Feature.DeclarativeUI) &&

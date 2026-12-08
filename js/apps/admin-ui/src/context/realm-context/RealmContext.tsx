@@ -32,8 +32,9 @@ export const RealmContextProvider = ({ children }: PropsWithChildren) => {
   const [realmRepresentation, setRealmRepresentation] =
     useState<RealmRepresentation>();
 
-  const locationRealm = decodeURIComponent(pathname);
-  const realm = locationRealm.split("/")[1] || environment.realm;
+  // BrowserRouter already decodes pathname once; do not decode again or
+  // realm names that contain percent-encoding (e.g. `%22-…`) are corrupted.
+  const realm = pathname.split("/")[1] || environment.realm;
 
   // Configure admin client to use selected realm when it changes.
   useEffect(() => {
