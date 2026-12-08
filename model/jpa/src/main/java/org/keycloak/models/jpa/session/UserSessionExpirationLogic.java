@@ -83,18 +83,26 @@ final class UserSessionExpirationLogic {
 
         final List<String> nearMissSessions = new ArrayList<>(batchSize);
 
-        for (int bucket = 0; bucket < PersistentUserSessionEntity.SESSION_BUCKET_COUNT; bucket++) {
-            Consumer<TypedQuery<Object[]>> lsrParams = UserSessionExpirationLogic.<Object[]>setLastSessionRefreshCoarse(oldestLastSessionRefresh)
-                    .andThen(setSessionBucket(bucket));
-            runInBatches(sessionFactory,
-                    s -> findAndExpireSessionsByCoarseRefresh(s, realmId, batchSize, true, oldestLastSessionRefresh, "findExpiredOfflineUserSessionsLastRefresh", lsrParams, expiredSessions, nearMissSessions),
-                    () -> { expiredSessions.clear(); nearMissSessions.clear(); });
+        // The queries filter on REMEMBER_ME as it precedes the range column in the expiration indexes.
+        // Without it, the database cannot bound the index scan and reads all offline sessions of the realm.
+        for (boolean rememberMe : new boolean[]{false, true}) {
+            Consumer<TypedQuery<Object[]>> setRememberMe = setRememberMe(rememberMe);
+            for (int bucket = 0; bucket < PersistentUserSessionEntity.SESSION_BUCKET_COUNT; bucket++) {
+                Consumer<TypedQuery<Object[]>> lsrParams = UserSessionExpirationLogic.<Object[]>setLastSessionRefreshCoarse(oldestLastSessionRefresh)
+                        .andThen(setRememberMe).andThen(setSessionBucket(bucket));
+                runInBatches(sessionFactory,
+                        s -> findAndExpireSessionsByCoarseRefresh(s, realmId, batchSize, true, oldestLastSessionRefresh, "findExpiredOfflineUserSessionsLastRefresh", lsrParams, expiredSessions, nearMissSessions),
+                        () -> { expiredSessions.clear(); nearMissSessions.clear(); });
 
-            Consumer<TypedQuery<Object[]>> coParams = UserSessionExpirationLogic.<Object[]>setCreatedOn(oldestCreatedOn)
-                    .andThen(setSessionBucket(bucket));
-            runInBatches(sessionFactory,
-                    s -> findAndRemoveSessions(s, realmId, batchSize, true, Details.USER_SESSION_EXPIRED_REASON, "(by created on)", "findExpiredOfflineUserSessionsCreatedOn", coParams, expiredSessions),
-                    expiredSessions::clear);
+                if (!realm.isOfflineSessionMaxLifespanEnabled()) {
+                    continue;
+                }
+                Consumer<TypedQuery<Object[]>> coParams = UserSessionExpirationLogic.<Object[]>setCreatedOn(oldestCreatedOn)
+                        .andThen(setRememberMe).andThen(setSessionBucket(bucket));
+                runInBatches(sessionFactory,
+                        s -> findAndRemoveSessions(s, realmId, batchSize, true, Details.USER_SESSION_EXPIRED_REASON, "(by created on)", "findExpiredOfflineUserSessionsCreatedOn", coParams, expiredSessions),
+                        expiredSessions::clear);
+            }
         }
 
         long duration = System.nanoTime() - start;
@@ -143,30 +151,24 @@ final class UserSessionExpirationLogic {
     }
 
     /**
-     * Migrates the remember me flag into to its own column, for an efficient query.
+     * Migrates the remember me flag into its own column, for an efficient query.
      * <p>
-     * It only affects regular user sessions since offline sessions do not have remember me, and only migrates sessions
-     * close to the expiration time to avoid concurrency issues on existing sessions.
+     * Sessions created before the column existed have no value in it, and the expiration queries filter on it to use
+     * the expiration indexes. All sessions without a value are migrated in batches. The query is a range scan on the
+     * leading columns of the index, and migrated sessions leave the result set, so the task ends when no session
+     * without a value is left.
      *
      * @param sessionFactory The {@link KeycloakSessionFactory}, used to start transactions.
-     * @param realm          The {@link RealmModel} with the user session to be migrated.
-     * @param currentTime    The current timestamp, in seconds.
-     * @param expiration     The realm's {@link RealmExpiration}. It contains the user session lifespan and max-idle
-     *                       settings.
+     * @param realm          The {@link RealmModel} with the user sessions to be migrated.
+     * @param offline        {@code true} to migrate offline sessions, {@code false} for regular sessions.
      * @param batchSize      Sets the maximum number of user sessions to update in a single transaction.
      */
-    public static void migrateRememberMe(KeycloakSessionFactory sessionFactory, RealmModel realm, RealmExpiration expiration, int currentTime, int batchSize) {
+    public static void migrateRememberMe(KeycloakSessionFactory sessionFactory, RealmModel realm, boolean offline, int batchSize) {
         long start = System.nanoTime();
         final boolean rememberMeEnabledInRealm = realm.isRememberMe();
         final String realmId = realm.getId();
         final String realmName = realm.getName();
-        logger.tracef("Migrating remember me value for regular user sessions, for realm '%s'", realmName);
-
-        // migrating session, they don't need to be accurate.
-        final int expireMaxIdle = currentTime - Math.min(expiration.maxIdle(), expiration.rememberMeMaxIdle());
-        Consumer<TypedQuery<Object[]>> setLastSessionRefresh = setLastSessionRefresh(expireMaxIdle);
-        final int expireLifespan = currentTime - Math.min(expiration.lifespan(), expiration.rememberMeLifespan());
-        Consumer<TypedQuery<Object[]>> setCreatedOn = setCreatedOn(expireLifespan);
+        logger.tracef("Migrating remember me value for %s user sessions, for realm '%s'", offline ? "offline" : "regular", realmName);
 
         final List<UserSessionAndUser> sessionsWithRememberMe = new ArrayList<>(batchSize);
         final List<String> sessionsWithoutRememberMe = new ArrayList<>(batchSize);
@@ -174,15 +176,14 @@ final class UserSessionExpirationLogic {
             sessionsWithRememberMe.clear();
             sessionsWithoutRememberMe.clear();
         };
+
+        Consumer<TypedQuery<Object[]>> params = setOffline(offline);
         runInBatches(sessionFactory,
-                s -> handleRememberMeColumnValue(s, realmId, realmName, batchSize, rememberMeEnabledInRealm, "findUserSessionAndDataWithNullRememberMeLastRefresh", setLastSessionRefresh, sessionsWithRememberMe, sessionsWithoutRememberMe),
-                cleanup);
-        runInBatches(sessionFactory,
-                s -> handleRememberMeColumnValue(s, realmId, realmName, batchSize, rememberMeEnabledInRealm, "findUserSessionAndDataWithNullRememberMeCreatedOn", setCreatedOn, sessionsWithRememberMe, sessionsWithoutRememberMe),
+                s -> handleRememberMeColumnValue(s, realmId, realmName, batchSize, offline, rememberMeEnabledInRealm, params, sessionsWithRememberMe, sessionsWithoutRememberMe),
                 cleanup);
 
         long duration = System.nanoTime() - start;
-        logger.debugf("Migration task completed for realm '%s'. Took %dms", realmName, TimeUnit.NANOSECONDS.toMillis(duration));
+        logger.debugf("Migration task completed for %s sessions in realm '%s'. Took %dms", offline ? "offline" : "regular", realmName, TimeUnit.NANOSECONDS.toMillis(duration));
     }
 
     /**
@@ -211,10 +212,10 @@ final class UserSessionExpirationLogic {
         logger.debugf("Invalid session removed for realm '%s'. Took %dms", realmName, TimeUnit.NANOSECONDS.toMillis(duration));
     }
 
-    private static boolean handleRememberMeColumnValue(KeycloakSession session, String realmId, String realmName, int batchSize, boolean rememberMeEnabled, String queryName, Consumer<TypedQuery<Object[]>> setParameters, List<UserSessionAndUser> sessionsWithRememberMeCollector, List<String> sessionsWithoutRememberMeCollector) {
+    private static boolean handleRememberMeColumnValue(KeycloakSession session, String realmId, String realmName, int batchSize, boolean offline, boolean rememberMeEnabled, Consumer<TypedQuery<Object[]>> setParameters, List<UserSessionAndUser> sessionsWithRememberMeCollector, List<String> sessionsWithoutRememberMeCollector) {
         final EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
 
-        TypedQuery<Object[]> query = em.createNamedQuery(queryName, Object[].class);
+        TypedQuery<Object[]> query = em.createNamedQuery("findUserSessionAndDataWithNullRememberMe", Object[].class);
         setParameters.accept(query);
         query.setParameter("realmId", realmId)
                 .setHint(AvailableHints.HINT_READ_ONLY, true)
@@ -229,9 +230,10 @@ final class UserSessionExpirationLogic {
                     }
                 });
 
-        int updateCount = updateRememberMeColumn(em, false, sessionsWithoutRememberMeCollector);
-        if (rememberMeEnabled) {
-            int rememberMeUpdateCount = updateRememberMeColumn(em, true, sessionsWithRememberMeCollector.stream().map(UserSessionAndUser::userSessionId).toList());
+        int updateCount = updateRememberMeColumn(em, offline, false, sessionsWithoutRememberMeCollector);
+        // Offline sessions are kept when remember me is disabled in the realm.
+        if (rememberMeEnabled || offline) {
+            int rememberMeUpdateCount = updateRememberMeColumn(em, offline, true, sessionsWithRememberMeCollector.stream().map(UserSessionAndUser::userSessionId).toList());
             logger.debugf("%d sessions with remember me, and %d sessions without remember updated, for realm '%s'", rememberMeUpdateCount, updateCount, realmName);
         } else {
             int deletedCount = handleResultsToRemove(session, em, realmId, false, Details.INVALID_USER_SESSION_REMEMBER_ME_REASON, "(rememberMe disabled in realm settings)", sessionsWithRememberMeCollector);
@@ -334,12 +336,13 @@ final class UserSessionExpirationLogic {
         return us;
     }
 
-    private static int updateRememberMeColumn(EntityManager em, boolean rememberMe, Collection<String> sessionIds) {
+    private static int updateRememberMeColumn(EntityManager em, boolean offline, boolean rememberMe, Collection<String> sessionIds) {
         if (sessionIds.isEmpty()) {
             return 0;
         }
         return em.createNamedQuery("updateUserSessionRememberMeColumn")
                 .setParameter("rememberMe", rememberMe)
+                .setParameter("offline", offlineToString(offline))
                 .setParameter("userSessionIds", sessionIds)
                 .executeUpdate();
     }
@@ -362,6 +365,10 @@ final class UserSessionExpirationLogic {
 
     private static <T> Consumer<TypedQuery<T>> setCreatedOn(int value) {
         return query -> query.setParameter("createdOn", value);
+    }
+
+    private static <T> Consumer<TypedQuery<T>> setOffline(boolean value) {
+        return query -> query.setParameter("offline", offlineToString(value));
     }
 
     private static <T> Consumer<TypedQuery<T>> setRememberMe(boolean value) {

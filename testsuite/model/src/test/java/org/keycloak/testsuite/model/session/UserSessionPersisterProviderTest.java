@@ -1127,6 +1127,66 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
         assertEquals(initialCount, getPersistedUserSessionsCount());
     }
 
+    @Deprecated(since = "26.5", forRemoval = true) // to be removed when remember_me is removed from the data column
+    @Test
+    public void testOfflineUserSessionRememberMeMigrationWithExpiration() {
+        Assume.assumeTrue(MultiSiteUtils.isPersistentSessionsEnabled());
+
+        RealmExpiration realmExpiration = withRealm(realmId, (session, realm) -> RealmExpiration.fromRealm(realm));
+        final int sessionCount = 20;
+
+        // create sessions with and without remember me, and persist them as offline sessions.
+        List<String> userSessionIds = withRealm(realmId, (session, realm) -> {
+            UserModel user = session.users().getUserByUsername(realm, "user1");
+            ClientModel client = realm.getClientByClientId("test-app");
+            return IntStream.range(0, sessionCount)
+                    .mapToObj(value -> {
+                        var us = session.sessions().createUserSession(null, realm, user, "user1", "127.0.0." + value, "form", value % 2 == 0, null, null, UserSessionModel.SessionPersistenceState.PERSISTENT);
+                        createClientSession(session, realmId, client, us, "http://redirect", "state");
+                        return us.getId();
+                    })
+                    .toList();
+        });
+        withRealmConsumer(realmId, (session, realm) -> userSessionIds.forEach(id -> persistUserSession(session, session.sessions().getUserSession(realm, id), true)));
+
+        final long initialCount = countOfflineSessions(null);
+        assertEquals(sessionCount, initialCount);
+
+        // set the column to null, as it is for sessions created before 26.5.
+        withRealmConsumer(realmId, (session, realm) -> {
+            EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
+            int count = em.createQuery("UPDATE PersistentUserSessionEntity sess SET sess.rememberMe = NULL WHERE sess.realmId = :realmId AND sess.offline = '1'")
+                    .setParameter("realmId", realmId)
+                    .executeUpdate();
+            assertEquals(sessionCount, count);
+        });
+
+        // the sessions are within the safety window of the expiration: nothing is removed, but all are migrated.
+        triggerExpiration(realmExpiration.offlineMaxIdle() + 10);
+        assertEquals(sessionCount, countOfflineSessions(null));
+        assertEquals(sessionCount, countOfflineSessions(true) + countOfflineSessions(false));
+        assertEquals(sessionCount / 2, countOfflineSessions(true));
+        assertEquals(sessionCount / 2, countOfflineSessions(false));
+
+        // sessions with and without remember me are expired.
+        triggerExpiration(realmExpiration.offlineMaxIdle() + PERIODIC_CLEANER_IDLE_TIMEOUT_WINDOW_SECONDS + 10);
+        assertEquals(0, countOfflineSessions(null));
+    }
+
+    // rememberMe == null counts all offline sessions of the realm
+    private long countOfflineSessions(Boolean rememberMe) {
+        return withRealm(realmId, (session, realm) -> {
+            EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
+            String query = "SELECT count(*) FROM PersistentUserSessionEntity sess WHERE sess.realmId = :realmId AND sess.offline = '1'" +
+                    (rememberMe == null ? "" : " AND sess.rememberMe = :rememberMe");
+            var q = em.createQuery(query, Number.class).setParameter("realmId", realmId);
+            if (rememberMe != null) {
+                q.setParameter("rememberMe", rememberMe);
+            }
+            return q.getSingleResult().longValue();
+        });
+    }
+
     @Test
     public void testUserSessionWithRememberMeRemovedAfterRememberMeDisabled() {
         Assume.assumeTrue(MultiSiteUtils.isPersistentSessionsEnabled());
