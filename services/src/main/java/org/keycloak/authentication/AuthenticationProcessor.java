@@ -19,7 +19,6 @@ package org.keycloak.authentication;
 
 import java.io.IOException;
 import java.net.URI;
-import java.sql.SQLException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -918,13 +917,18 @@ public class AuthenticationProcessor {
     }
 
     public Response handleClientAuthException(Exception failure) {
-        if (isDatabaseFailure(failure)) {
+        if (ClientAuthUtil.isDatabaseFailure(failure)) {
             // The database failed (for example, the connection was dropped during a failover), which says nothing about
             // the client credentials. Report a server error, so that clients know the request can be retried,
             // instead of an authentication failure.
             ServicesLogger.LOGGER.errorAuthenticatingClient(failure);
             session.getTransactionManager().setRollbackOnly();
-            event.error(Errors.SERVER_ERROR);
+            try {
+                event.error(Errors.SERVER_ERROR);
+            } catch (RuntimeException e) {
+                // Recording the event needs the database as well, which may still be unavailable. It must not replace the response.
+                logger.warn("Failed to record the server error event", e);
+            }
             return ClientAuthUtil.errorResponse(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode(), OAuthErrorException.SERVER_ERROR, "Unexpected error when authenticating client");
         } else if (failure instanceof AuthenticationFlowException) {
             AuthenticationFlowException e = (AuthenticationFlowException) failure;
@@ -948,20 +952,6 @@ public class AuthenticationProcessor {
             event.error(Errors.INVALID_CLIENT_CREDENTIALS);
             return ClientAuthUtil.errorResponse(Response.Status.BAD_REQUEST.getStatusCode(), "unauthorized_client", "Unexpected error when authenticating client");
         }
-    }
-
-    /**
-     * Whether the failure was caused by the database, as opposed to a problem with the request or the credentials.
-     */
-    static boolean isDatabaseFailure(Throwable failure) {
-        int depth = 0;
-        // The depth limit guards against a cyclic cause chain
-        for (Throwable t = failure; t != null && depth < 20; t = t.getCause(), depth++) {
-            if (t instanceof SQLException) {
-                return true;
-            }
-        }
-        return false;
     }
 
     public AuthenticationFlow createFlowExecution(String flowId, AuthenticationExecutionModel execution) {

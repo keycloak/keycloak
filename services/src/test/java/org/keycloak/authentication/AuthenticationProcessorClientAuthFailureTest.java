@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuthErrorException;
+import org.keycloak.authentication.authenticators.client.ClientAuthUtil;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.models.KeycloakSession;
@@ -32,7 +33,7 @@ class AuthenticationProcessorClientAuthFailureTest {
 
     @Test
     void sqlExceptionIsDatabaseFailure() {
-        assertTrue(AuthenticationProcessor.isDatabaseFailure(new SQLException("terminating connection", "57P01")));
+        assertTrue(ClientAuthUtil.isDatabaseFailure(new SQLException("terminating connection", "57P01")));
     }
 
     @Test
@@ -41,14 +42,24 @@ class AuthenticationProcessorClientAuthFailureTest {
         Exception failure = new ModelException("Database operation failed",
                 new RuntimeException("could not execute query", new SQLException("connection closed", "08006")));
 
-        assertTrue(AuthenticationProcessor.isDatabaseFailure(failure));
+        assertTrue(ClientAuthUtil.isDatabaseFailure(failure));
     }
 
     @Test
     void otherFailuresAreNotDatabaseFailures() {
-        assertFalse(AuthenticationProcessor.isDatabaseFailure(new AuthenticationFlowException(AuthenticationFlowError.INVALID_CREDENTIALS)));
-        assertFalse(AuthenticationProcessor.isDatabaseFailure(new IllegalStateException("boom", new RuntimeException())));
-        assertFalse(AuthenticationProcessor.isDatabaseFailure(new ModelException("not from the database")));
+        assertFalse(ClientAuthUtil.isDatabaseFailure(new AuthenticationFlowException(AuthenticationFlowError.INVALID_CREDENTIALS)));
+        assertFalse(ClientAuthUtil.isDatabaseFailure(new IllegalStateException("boom", new RuntimeException())));
+        assertFalse(ClientAuthUtil.isDatabaseFailure(new ModelException("not from the database")));
+    }
+
+    @Test
+    void longCauseChainIsNotCutOff() {
+        Throwable failure = new SQLException("connection closed", "08006");
+        for (int i = 0; i < 50; i++) {
+            failure = new RuntimeException("wrapper " + i, failure);
+        }
+
+        assertTrue(ClientAuthUtil.isDatabaseFailure(failure));
     }
 
     @Test
@@ -57,7 +68,7 @@ class AuthenticationProcessorClientAuthFailureTest {
         RuntimeException b = new RuntimeException("b", a);
         a.initCause(b);
 
-        assertFalse(AuthenticationProcessor.isDatabaseFailure(a));
+        assertFalse(ClientAuthUtil.isDatabaseFailure(a));
     }
 
     @Test
@@ -77,7 +88,21 @@ class AuthenticationProcessorClientAuthFailureTest {
     }
 
     @Test
-    void wrongClientCredentialsStayInvalidClient() {
+    void failureToRecordTheEventDoesNotReplaceTheServerError() {
+        AtomicBoolean rollbackOnly = new AtomicBoolean();
+        RecordingEventBuilder[] event = new RecordingEventBuilder[1];
+        AuthenticationProcessor processor = processor(rollbackOnly, event);
+        event[0].failToRecord = true;
+
+        Response response = processor.handleClientAuthException(new ModelException("Database operation failed",
+                new SQLException("connection closed", "08006")));
+
+        assertEquals(500, response.getStatus());
+        assertEquals(OAuthErrorException.SERVER_ERROR, ((OAuth2ErrorRepresentation) response.getEntity()).getError());
+    }
+
+    @Test
+    void authenticationFlowExceptionFallbackIsUnchanged() {
         AtomicBoolean rollbackOnly = new AtomicBoolean();
         RecordingEventBuilder[] event = new RecordingEventBuilder[1];
         AuthenticationProcessor processor = processor(rollbackOnly, event);
@@ -109,6 +134,7 @@ class AuthenticationProcessorClientAuthFailureTest {
     private static class RecordingEventBuilder extends EventBuilder {
 
         private String error;
+        private boolean failToRecord;
 
         RecordingEventBuilder(RealmModel realm, KeycloakSession session) {
             super(realm, session);
@@ -116,6 +142,9 @@ class AuthenticationProcessorClientAuthFailureTest {
 
         @Override
         public void error(String error) {
+            if (failToRecord) {
+                throw new ModelException("Database operation failed");
+            }
             this.error = error;
         }
     }
