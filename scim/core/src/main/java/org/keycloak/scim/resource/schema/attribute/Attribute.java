@@ -180,6 +180,19 @@ public class Attribute<M extends Model, R> {
         return Objects.equals(mutability, "immutable");
     }
 
+    public boolean isWriteOnly() {
+        return Objects.equals(mutability, "writeOnly");
+    }
+
+    /**
+     * The mutability characteristic of the attribute as published in the schema (RFC 7643, Section 2.2).
+     *
+     * @return {@code immutable}, {@code writeOnly} or {@code readWrite}
+     */
+    public String getMutability() {
+        return mutability == null ? "readWrite" : mutability;
+    }
+
     public String getReturned() {
         return returned;
     }
@@ -470,6 +483,11 @@ public class Attribute<M extends Model, R> {
 
         public Builder<M, R> immutable() {
             this.mutability = "immutable";
+            return this;
+        }
+
+        public Builder<M, R> writeOnly() {
+            this.mutability = "writeOnly";
             return this;
         }
 

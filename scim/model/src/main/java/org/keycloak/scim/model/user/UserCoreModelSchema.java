@@ -34,6 +34,11 @@ import static org.keycloak.utils.StringUtil.isBlank;
 
 public final class UserCoreModelSchema extends AbstractUserModelSchema {
 
+    // keys of the message bundle
+    static final String PASSWORD_BLANK_MESSAGE = "scimPasswordBlankMessage";
+    static final String PASSWORD_REMOVED_MESSAGE = "scimPasswordRemovedMessage";
+    static final String PASSWORD_READ_ONLY_MESSAGE = "scimPasswordReadOnlyMessage";
+
     private final List<MembershipChange> membershipChanges = new ArrayList<>();
 
     public UserCoreModelSchema(KeycloakSession session) {
@@ -152,6 +157,32 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                             user.setActive(Boolean.parseBoolean(value.toString()));
                         }
                 )
+                .build());
+        // RFC 7643, Section 4.1.1: write-only and never returned. The value is staged and set as a
+        // credential when the user is persisted, so it passes the password policy of the realm.
+        attributes.addAll(Attribute.<UserModel, User>simple("password")
+                .writeOnly()
+                .returned(Attribute.RETURNED_NEVER)
+                .modelAttributeResolver(Attribute::getName)
+                .withModelSetter((TriConsumer<UserModel, String, String>) (model, name, value) -> {
+                    if (value == null) {
+                        return;
+                    }
+                    if (!(model instanceof UserModelAttributeRecorder recorder)) {
+                        throw new IllegalStateException("password can only be set while the user is persisted");
+                    }
+                    // staged as sent, also when blank: it is rejected once the permission to set it was checked
+                    recorder.setPassword(value);
+                }, (BiConsumer<User, Object>) (user, value) -> {
+                    // never returned
+                })
+                // PATCH remove, also as the first half of a PATCH replace; rejected when the user is persisted
+                // unless a new password follows
+                .withModelRemover((model, name, values) -> {
+                    if (model instanceof UserModelAttributeRecorder recorder) {
+                        recorder.removePassword();
+                    }
+                })
                 .build());
         attributes.addAll(Attribute.<UserModel, User>simple("meta.created")
                 .timestamp()

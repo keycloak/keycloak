@@ -16,6 +16,7 @@ import org.keycloak.models.ModelValidationException;
 import org.keycloak.scim.filter.ScimFilterException;
 import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.scim.protocol.response.ErrorResponse;
+import org.keycloak.scim.resource.spi.ScimInvalidValueException;
 import org.keycloak.scim.resource.spi.ScimMutabilityException;
 import org.keycloak.scim.resource.spi.ScimPatchException;
 import org.keycloak.theme.Theme;
@@ -29,20 +30,16 @@ class Error {
     static Response toResponse(KeycloakSession session, Exception e) {
         session.getTransactionManager().setRollbackOnly();
 
-        if (e instanceof ModelValidationException mve) {
-            String language = session.getContext().getRequestHeaders().getHeaderString(HttpHeaders.ACCEPT_LANGUAGE);
-            Properties messages = getMessageBundle(session, language);
-            String format = messages.getProperty(mve.getMessage(), mve.getMessage())
-                    .replace("{{", "{").replace("}}", "}")
-                    .replace("'", "");
-            String message = MessageFormat.format(format, mve.getParameters());
-            return invalidSyntax(message);
+        if (e instanceof ScimInvalidValueException ive) {
+            return badRequest("invalidValue", localize(session, ive.getMessage(), ive.getParameters()));
+        } else if (e instanceof ModelValidationException mve) {
+            return invalidSyntax(localize(session, mve.getMessage(), mve.getParameters()));
         } else if (e instanceof ModelDuplicateException) {
             return errorResponse(Status.CONFLICT, "uniqueness", "A resource with the same unique attribute already exists");
         } else if (e instanceof ScimFilterException) {
             return badRequest("invalidFilter", e.getMessage());
         } else if (e instanceof ScimMutabilityException) {
-            return badRequest("mutability", e.getMessage());
+            return badRequest("mutability", localizeIfKey(session, e.getMessage()));
         } else if (e instanceof ScimPatchException) {
             return badRequest("tooMany", e.getMessage());
         } else if (e instanceof ForbiddenException) {
@@ -84,6 +81,23 @@ class Error {
 
     private static Response errorResponse(Status status, String detail) {
         return errorResponse(status, null, detail);
+    }
+
+    private static String localize(KeycloakSession session, String key, Object[] parameters) {
+        String language = session.getContext().getRequestHeaders().getHeaderString(HttpHeaders.ACCEPT_LANGUAGE);
+        Properties messages = getMessageBundle(session, language);
+        String format = messages.getProperty(key, key)
+                .replace("{{", "{").replace("}}", "}")
+                .replace("'", "");
+        return MessageFormat.format(format, parameters);
+    }
+
+    /**
+     * Resolves the message if it is a key of the message bundle, and returns it as it is otherwise.
+     */
+    private static String localizeIfKey(KeycloakSession session, String message) {
+        String language = session.getContext().getRequestHeaders().getHeaderString(HttpHeaders.ACCEPT_LANGUAGE);
+        return getMessageBundle(session, language).getProperty(message, message);
     }
 
     private static Properties getMessageBundle(KeycloakSession session, String lang) {

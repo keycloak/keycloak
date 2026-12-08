@@ -437,6 +437,28 @@ public class FilterTest extends AbstractScimTest {
     }
 
     @Test
+    public void testWriteOnlyAttributeFilters() {
+        User user = new User();
+        user.setUserName("alice");
+        user.setPassword(KeycloakModelUtils.generateId());
+        userIdsToRemove.add(client.users().create(user).getId());
+
+        // a write-only attribute cannot be compared or tested for presence, alone or as part of an expression
+        for (String filter : List.of(
+                "password eq \"" + user.getPassword() + "\"",
+                "password pr",
+                "password sw \"a\"",
+                "not (password pr)",
+                "userName eq \"alice\" and password pr",
+                "userName eq \"alice\" or password pr")) {
+            ScimClientException ce = assertThrows(ScimClientException.class, () -> client.users().getAll(filter), filter);
+            assertThat(ce.getError(), is(not(nullValue())));
+            assertThat(ce.getError().getStatusInt(), is(400));
+            assertThat(ce.getError().getScimType(), is("invalidFilter"));
+        }
+    }
+
+    @Test
     public void testFilterExceedingMaxLength() {
         String longFilter = "userName eq \"" + "a".repeat(MAX_FILTER_LENGTH) + "\"";
         ScimClientException ce = assertThrows(ScimClientException.class,

@@ -12,6 +12,8 @@ import org.keycloak.models.utils.UserModelDelegate;
 public class UserModelAttributeRecorder extends UserModelDelegate {
 
     private final Map<String, List<String>> attributes;
+    private String password;
+    private boolean passwordRemoved;
 
     public UserModelAttributeRecorder(UserModel delegate, Map<String, List<String>> attributes) {
         super(delegate);
@@ -31,6 +33,38 @@ public class UserModelAttributeRecorder extends UserModelDelegate {
     @Override
     public void removeAttribute(String name) {
         attributes.put(name, List.of());
+    }
+
+    /**
+     * Stages a new password. It is set as a credential once the user profile is persisted.
+     */
+    public void setPassword(String password) {
+        this.password = password;
+        this.passwordRemoved = false;
+    }
+
+    /**
+     * Records a PATCH remove of the password and drops a password staged before it. A PATCH replace is a remove
+     * followed by an add, which stages the new password again.
+     * <p>
+     * All operations of a request share one recorder, so only the last password operation of the request counts: a
+     * remove is rejected if it is the last one, and a remove followed by an add sets the new password, whether the two
+     * come from one replace or from separate operations.
+     */
+    public void removePassword() {
+        this.password = null;
+        this.passwordRemoved = true;
+    }
+
+    /**
+     * Returns {@code true} if the password was removed and no new one was staged after that.
+     */
+    public boolean isPasswordRemoved() {
+        return passwordRemoved;
+    }
+
+    public String getPassword() {
+        return password;
     }
 
     @Override
