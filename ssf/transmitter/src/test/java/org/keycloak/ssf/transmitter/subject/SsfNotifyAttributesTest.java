@@ -44,11 +44,6 @@ class SsfNotifyAttributesTest {
     }
 
     @Test
-    void attributePrefix_isConsistent() {
-        assertEquals("ssf.notify.", SsfNotifyAttributes.ATTRIBUTE_PREFIX);
-    }
-
-    @Test
     void attributeKey_handlesUrlClientId() {
         // Receiver OAuth client_ids may be URLs.
         String clientId = "https://rp.example.com";

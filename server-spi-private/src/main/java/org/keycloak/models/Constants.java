@@ -30,6 +30,21 @@ import org.keycloak.models.utils.SystemClientUtil;
  * @version $Revision: 1 $
  */
 public final class Constants {
+
+    /**
+     * Prefix for receiver-specific subject notification attributes on users and organizations.
+     * The suffix is the receiver client ID.
+     * A value of {@code true} includes the subject for that receiver, and {@code false} excludes it.
+     */
+    public static final String SSF_NOTIFY_ATTRIBUTE_PREFIX = "ssf.notify.";
+
+    /**
+     * Prefix for receiver-driven removal timestamps on users and organizations.
+     * The suffix is the receiver client ID.
+     * The value is the removal time in epoch seconds, used to continue delivery during the configured grace window.
+     */
+    public static final String SSF_NOTIFY_REMOVED_AT_ATTRIBUTE_PREFIX = "ssf.notifyRemovedAt.";
+
     /** Client policy exception detail controlling whether an authorization error may redirect to the client. */
     public static final String ERROR_REDIRECT_ALLOWED = "error_redirect_allowed";
 

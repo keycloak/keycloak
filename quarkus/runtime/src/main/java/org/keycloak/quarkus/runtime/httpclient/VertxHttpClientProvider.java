@@ -18,6 +18,7 @@ import java.util.function.BiConsumer;
 
 import org.keycloak.connections.httpclient.HttpClientProvider;
 import org.keycloak.connections.httpclient.ProxyMappings;
+import org.keycloak.utils.StringUtil;
 
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClient;
@@ -204,7 +205,7 @@ public class VertxHttpClientProvider implements HttpClientProvider {
         if (contentType == null) return null;
         for (String param : contentType.split(";")) {
             param = param.trim();
-            if (param.regionMatches(true, 0, "charset=", 0, "charset=".length())) {
+            if (StringUtil.startsWithIgnoreCase(param, "charset=")) {
                 String value = param.substring("charset=".length()).trim();
                 if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
                     value = value.substring(1, value.length() - 1);

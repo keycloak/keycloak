@@ -21,6 +21,14 @@ import java.util.Collection;
 public class StringUtil {
 
     /**
+     * Checks whether {@code value} starts with {@code prefix}, ignoring case.
+     * Both arguments must be non-null.
+     */
+    public static boolean startsWithIgnoreCase(String value, String prefix) {
+        return value.regionMatches(true, 0, prefix, 0, prefix.length());
+    }
+
+    /**
      * Returns true if string is null or blank
      */
     public static boolean isBlank(String str) {
