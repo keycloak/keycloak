@@ -5,6 +5,14 @@ set -o pipefail
 echo "Executing federation-sssd-setup.sh to prepare SSSD and PAM"
 quarkus/dist/src/main/content/bin/federation-sssd-setup.sh
 
+# Work around https://github.com/SSSD/sssd/issues/9533 — SSSD kills the krb5_child
+# process after a keep-alive timeout but does not clear the stale PID, so the next
+# PAM authentication fails with "System error". Disabling the timeout avoids this.
+if ! grep -q '^krb5_child_timeout' /etc/sssd/sssd.conf; then
+  sed -i '/^\[domain\//a krb5_child_timeout = 0' /etc/sssd/sssd.conf
+  systemctl restart sssd
+fi
+
 if [[ "true" == "$1" ]]; then
   echo "Adding users and groups for the test"
 
