@@ -24,6 +24,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -33,6 +34,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import jakarta.ws.rs.HttpMethod;
@@ -204,6 +206,132 @@ public class AuthorizationTokenService {
         logger.debug(event.getEvent().getType(), cause);
     }
 
+    /**
+     * Requests using the {@code decision} response mode are answered with a single boolean, so the decision must cover
+     * the whole request. Resolving only part of the requested permissions is not enough, as clients would read a
+     * positive decision as if everything they asked for had been granted.
+     */
+    private static boolean isDecisionResponseMode(AuthorizationRequest request) {
+        Metadata metadata = request.getMetadata();
+        return metadata != null && RESPONSE_MODE_DECISION.equals(metadata.getResponseMode());
+    }
+
+    private static CorsErrorResponseException invalidResource(KeycloakAuthorizationRequest request, String resourceId) {
+        CorsErrorResponseException invalidResourceException = new CorsErrorResponseException(request.getCors(), "invalid_resource", "Resource with id [" + resourceId + "] does not exist.", Status.BAD_REQUEST);
+        fireErrorEvent(request.getEvent(), Errors.INVALID_REQUEST, invalidResourceException);
+        return invalidResourceException;
+    }
+
+    /**
+     * What a {@code decision} response has to cover: for every resource the request resolved to, the scopes the client
+     * requested for it. A resource mapped to an empty set was requested without naming scopes, so only the resource
+     * itself has to be granted.
+     *
+     * <p>Requirements are keyed by the id of the resource that was actually resolved, not by the identifier the client
+     * used. A {@code resource-type:} selector, a matching uri and a resource name all resolve to resources whose ids
+     * they do not match, and a request may also name one resource twice, by name and by id.
+     */
+    private static final class DecisionCoverage {
+
+        private final Map<String, Set<String>> requiredScopesByResource = new HashMap<>();
+        private final Map<String, Set<String>> sharedScopesByResource = new HashMap<>();
+        private Set<String> requestedScopes;
+
+        /**
+         * Sets the scopes requested by the permission being resolved. Every resource that permission resolves to
+         * requires them.
+         */
+        private void requesting(Permission permission) {
+            requestedScopes = permission.getScopes();
+        }
+
+        private void require(Resource resource) {
+            Set<String> required = requiredScopesByResource.computeIfAbsent(resource.getId(), key -> new HashSet<>());
+
+            if (requestedScopes != null) {
+                required.addAll(requestedScopes);
+            }
+        }
+
+        /**
+         * Records the scopes the resource owner shared for a resource, so that merging the scopes of a second
+         * permission naming the same resource can tell whether the share still covers all of them.
+         */
+        private void shared(Resource resource, Collection<Scope> scopes) {
+            sharedScopesByResource.computeIfAbsent(resource.getId(), key -> new HashSet<>())
+                    .addAll(scopes.stream().map(Scope::getName).collect(Collectors.toSet()));
+        }
+
+        private boolean isSharedFor(Resource resource, Collection<Scope> scopes) {
+            Set<String> shared = sharedScopesByResource.get(resource.getId());
+
+            return shared != null && shared.containsAll(scopes.stream().map(Scope::getName).collect(Collectors.toSet()));
+        }
+
+        /**
+         * Checks that every resource the request resolved to was granted, and with all the scopes requested for it.
+         */
+        private boolean isFullyGranted(Collection<ResourcePermission> evaluatedPermissions, Collection<Permission> grantedPermissions) {
+            Map<String, Set<String>> grantedScopesByResource = new HashMap<>();
+
+            for (Permission grantedPermission : grantedPermissions) {
+                String resourceId = grantedPermission.getResourceId();
+
+                if (resourceId != null) {
+                    Set<String> grantedScopes = grantedScopesByResource.computeIfAbsent(resourceId, key -> new HashSet<>());
+
+                    if (grantedPermission.getScopes() != null) {
+                        grantedScopes.addAll(grantedPermission.getScopes());
+                    }
+                }
+            }
+
+            for (ResourcePermission evaluatedPermission : evaluatedPermissions) {
+                Resource resource = evaluatedPermission.getResource();
+
+                if (resource == null) {
+                    return false;
+                }
+
+                Set<String> grantedScopes = grantedScopesByResource.get(resource.getId());
+
+                if (grantedScopes == null) {
+                    return false;
+                }
+
+                Set<String> requiredScopes = requiredScopesByResource.get(resource.getId());
+
+                if (requiredScopes != null && !grantedScopes.containsAll(requiredScopes)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    /**
+     * In the {@code decision} response mode every scope the client requested has to be associated with each resource
+     * the request matched. A resource that does not carry one of them could never have it granted, so the request is
+     * rejected rather than leaving that resource out of a decision that reads as covering all of it.
+     */
+    private static void requireRequestedScopes(KeycloakAuthorizationRequest request, ResourceServer resourceServer,
+            AuthorizationProvider authorization, Set<Scope> requestedScopesModel, Resource resource, Permission permission) {
+        if (requestedScopesModel.isEmpty()) {
+            return;
+        }
+
+        if (!Permissions.resolveScopes(resource, resourceServer, requestedScopesModel, authorization).containsAll(requestedScopesModel)) {
+            throw invalidScope(request, permission);
+        }
+    }
+
+    private static CorsErrorResponseException invalidScope(KeycloakAuthorizationRequest request, Permission permission) {
+        CorsErrorResponseException invalidScopeException = new CorsErrorResponseException(request.getCors(), "invalid_scope", "One of the given scopes " + permission.getScopes() + " is invalid", Status.BAD_REQUEST);
+        fireErrorEvent(request.getEvent(), Errors.INVALID_REQUEST, invalidScopeException);
+        return invalidScopeException;
+    }
+
     public Response authorize(KeycloakAuthorizationRequest request) {
         EventBuilder event = request.getEvent();
 
@@ -229,17 +357,30 @@ public class AuthorizationTokenService {
 
             ResourceServer resourceServer = getResourceServer(ticket, request);
 
+            if (isDecisionResponseMode(request) && (ticket.getPermissions().isEmpty()
+                    || ticket.getPermissions().stream().anyMatch(permission -> permission.getResourceId() == null))) {
+                // a decision can only answer for the resources the client named. Requests that do not name them all
+                // query every permission the identity has, and the boolean would say nothing about those resources.
+                CorsErrorResponseException notAuthorizedException = new CorsErrorResponseException(request.getCors(), OAuthErrorException.ACCESS_DENIED, "not_authorized", Status.FORBIDDEN);
+                fireErrorEvent(event, Errors.ACCESS_DENIED, notAuthorizedException);
+                throw notAuthorizedException;
+            }
+
+            DecisionCoverage coverage = isDecisionResponseMode(request) ? new DecisionCoverage() : null;
+            Collection<ResourcePermission> evaluatedPermissions = null;
             Collection<Permission> permissions;
 
             if (request.getTicket() != null) {
-                permissions = evaluateUserManagedPermissions(request, ticket, resourceServer, evaluationContext);
+                evaluatedPermissions = createPermissions(ticket, request, resourceServer, request.getAuthorization(), evaluationContext, coverage);
+                permissions = evaluateUserManagedPermissions(request, ticket, resourceServer, evaluationContext, evaluatedPermissions);
             } else if (ticket.getPermissions().isEmpty() && request.getRpt() == null) {
                 permissions = evaluateAllPermissions(request, resourceServer, evaluationContext);
             } else {
-                permissions = evaluatePermissions(request, ticket, resourceServer, evaluationContext, identity);
+                evaluatedPermissions = createPermissions(ticket, request, resourceServer, request.getAuthorization(), evaluationContext, coverage);
+                permissions = evaluatePermissions(request, resourceServer, evaluationContext, evaluatedPermissions);
             }
 
-            if (isGranted(ticket, request, permissions)) {
+            if (isGranted(ticket, request, coverage, evaluatedPermissions, permissions)) {
                 AuthorizationProvider authorization = request.getAuthorization();
                 ClientModel targetClient = authorization.getRealm().getClientById(resourceServer.getClientId());
                 Metadata metadata = request.getMetadata();
@@ -302,17 +443,16 @@ public class AuthorizationTokenService {
         return request.getClaimToken() != null && request.getKeycloakSession().getContext().getClient().isPublicClient() && request.getTicket() == null;
     }
 
-    private Collection<Permission> evaluatePermissions(KeycloakAuthorizationRequest request, PermissionTicketToken ticket, ResourceServer resourceServer, EvaluationContext evaluationContext, KeycloakIdentity identity) {
-        AuthorizationProvider authorization = request.getAuthorization();
-        return authorization.evaluators()
-                .from(createPermissions(ticket, request, resourceServer, authorization, evaluationContext), evaluationContext)
+    private Collection<Permission> evaluatePermissions(KeycloakAuthorizationRequest request, ResourceServer resourceServer, EvaluationContext evaluationContext, Collection<ResourcePermission> permissionsToEvaluate) {
+        return request.getAuthorization().evaluators()
+                .from(permissionsToEvaluate, evaluationContext)
                 .evaluate(resourceServer, request);
     }
 
-    private Collection<Permission> evaluateUserManagedPermissions(KeycloakAuthorizationRequest request, PermissionTicketToken ticket, ResourceServer resourceServer, EvaluationContext evaluationContext) {
+    private Collection<Permission> evaluateUserManagedPermissions(KeycloakAuthorizationRequest request, PermissionTicketToken ticket, ResourceServer resourceServer, EvaluationContext evaluationContext, Collection<ResourcePermission> permissionsToEvaluate) {
         AuthorizationProvider authorization = request.getAuthorization();
         return authorization.evaluators()
-                .from(createPermissions(ticket, request, resourceServer, authorization, evaluationContext), evaluationContext)
+                .from(permissionsToEvaluate, evaluationContext)
                 .evaluate(new PermissionTicketAwareDecisionResultCollector(request, ticket, evaluationContext.getIdentity(), resourceServer, authorization)).results();
     }
 
@@ -516,14 +656,18 @@ public class AuthorizationTokenService {
         return new DefaultEvaluationContext(identity, claims, request.getKeycloakSession());
     }
 
-    private Collection<ResourcePermission> createPermissions(PermissionTicketToken ticket, KeycloakAuthorizationRequest request, ResourceServer resourceServer, AuthorizationProvider authorization, EvaluationContext context) {
+    private Collection<ResourcePermission> createPermissions(PermissionTicketToken ticket, KeycloakAuthorizationRequest request, ResourceServer resourceServer, AuthorizationProvider authorization, EvaluationContext context, DecisionCoverage coverage) {
         KeycloakIdentity identity = (KeycloakIdentity) context.getIdentity();
         StoreFactory storeFactory = authorization.getStoreFactory();
         Map<String, ResourcePermission> permissionsToEvaluate = new LinkedHashMap<>();
         ResourceStore resourceStore = storeFactory.getResourceStore();
         ScopeStore scopeStore = storeFactory.getScopeStore();
         Metadata metadata = request.getMetadata();
-        final AtomicInteger limit = metadata != null && metadata.getLimit() != null ? new AtomicInteger(metadata.getLimit()) : null;
+        boolean decisionResponseMode = isDecisionResponseMode(request);
+        // a limit caps the permissions in the response, and a decision response carries none. Honoring it would stop
+        // the loop below before every requested permission was resolved
+        final AtomicInteger limit = metadata != null && metadata.getLimit() != null && !decisionResponseMode ? new AtomicInteger(metadata.getLimit()) : null;
+        String unresolvedResourceId = null;
 
         for (Permission permission : ticket.getPermissions()) {
             if (limit != null && limit.get() <= 0) {
@@ -533,16 +677,37 @@ public class AuthorizationTokenService {
             Set<Scope> requestedScopesModel = resolveRequestedScopes(request, resourceServer, scopeStore, permission);
             String resourceId = permission.getResourceId();
 
+            if (coverage != null) {
+                coverage.requesting(permission);
+            }
+
             if (resourceId != null) {
-                resolveResourcePermission(request, resourceServer, identity, authorization, storeFactory, permissionsToEvaluate,
+                boolean resolved = resolveResourcePermission(request, resourceServer, identity, authorization, storeFactory, permissionsToEvaluate,
                         resourceStore,
-                        limit, permission, requestedScopesModel, resourceId);
+                        limit, permission, requestedScopesModel, resourceId, coverage);
+
+                if (!resolved) {
+                    if (decisionResponseMode) {
+                        throw invalidResource(request, resourceId);
+                    }
+
+                    if (unresolvedResourceId == null) {
+                        unresolvedResourceId = resourceId;
+                    }
+                }
             } else {
                 resolveScopePermissions(request, resourceServer, authorization, permissionsToEvaluate, resourceStore, limit,
                         requestedScopesModel);
             }
         }
 
+        // unresolved resources are skipped as long as any other permission was resolved, regardless of their order in the request
+        if (unresolvedResourceId != null && permissionsToEvaluate.isEmpty()) {
+            throw invalidResource(request, unresolvedResourceId);
+        }
+
+        // permissions carried over from an rpt were not requested, so they only have to be granted, and the
+        // coverage records no scope requirement for them
         resolvePreviousGrantedPermissions(request, resourceServer, permissionsToEvaluate, resourceStore, scopeStore, limit);
 
         return permissionsToEvaluate.values();
@@ -642,10 +807,22 @@ public class AuthorizationTokenService {
         }
     }
 
-    private void resolveResourcePermission(KeycloakAuthorizationRequest request,
+    /**
+     * Resolves the permissions for the given resource.
+     *
+     * @return {@code false} if no permission could be resolved for the requested resource. In the default response mode
+     *         a resource looked up by id or through a resource type always resolves, as the request is still answered
+     *         with the permissions of the resources that could be resolved
+     * @throws CorsErrorResponseException in the {@code decision} response mode, if the requested resource was found but
+     *         none of the requested scopes is associated with it
+     */
+    private boolean resolveResourcePermission(KeycloakAuthorizationRequest request,
             ResourceServer resourceServer, KeycloakIdentity identity, AuthorizationProvider authorization,
             StoreFactory storeFactory, Map<String, ResourcePermission> permissionsToEvaluate, ResourceStore resourceStore,
-            AtomicInteger limit, Permission permission, Set<Scope> requestedScopesModel, String resourceId) {
+            AtomicInteger limit, Permission permission, Set<Scope> requestedScopesModel, String resourceId,
+            DecisionCoverage coverage) {
+        boolean decisionResponseMode = isDecisionResponseMode(request);
+        Boolean resourceTypeResolved = null;
         Resource resource;
 
         if (resourceId.indexOf('-') != -1) {
@@ -655,42 +832,57 @@ public class AuthorizationTokenService {
         }
 
         if (resource != null) {
-            addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource);
+            boolean resolved = addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource, coverage, permission) != null;
+
+            if (decisionResponseMode && !resolved) {
+                throw invalidScope(request, permission);
+            }
         } else if (resourceId.startsWith("resource-type:")) {
             // only resource types, no resource instances. resource types are owned by the resource server
             String resourceType = resourceId.substring("resource-type:".length());
-            resourceStore.findByType(resourceServer, resourceType, resourceServer.getClientId(),
-                    resource1 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource1));
+            resourceTypeResolved = resolveResourceTypePermission(request, resourceServer, authorization, permissionsToEvaluate, limit, permission, requestedScopesModel, coverage,
+                    consumer -> resourceStore.findByType(resourceServer, resourceType, resourceServer.getClientId(), consumer));
         } else if (resourceId.startsWith("resource-type-any:")) {
             // any resource with a given type
             String resourceType = resourceId.substring("resource-type-any:".length());
-            resourceStore.findByType(resourceServer, resourceType, null,
-                    resource12 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource12));
+            resourceTypeResolved = resolveResourceTypePermission(request, resourceServer, authorization, permissionsToEvaluate, limit, permission, requestedScopesModel, coverage,
+                    consumer -> resourceStore.findByType(resourceServer, resourceType, null, consumer));
         } else if (resourceId.startsWith("resource-type-instance:")) {
             // only resource instances with a given type
             String resourceType = resourceId.substring("resource-type-instance:".length());
-            resourceStore.findByTypeInstance(resourceServer, resourceType,
-                    resource13 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource13));
+            resourceTypeResolved = resolveResourceTypePermission(request, resourceServer, authorization, permissionsToEvaluate, limit, permission, requestedScopesModel, coverage,
+                    consumer -> resourceStore.findByTypeInstance(resourceServer, resourceType, consumer));
         } else if (resourceId.startsWith("resource-type-owner:")) {
             // only resources where the current identity is the owner
             String resourceType = resourceId.substring("resource-type-owner:".length());
-            resourceStore.findByType(resourceServer, resourceType, identity.getId(),
-                    resource14 -> addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource14));
+            resourceTypeResolved = resolveResourceTypePermission(request, resourceServer, authorization, permissionsToEvaluate, limit, permission, requestedScopesModel, coverage,
+                    consumer -> resourceStore.findByType(resourceServer, resourceType, identity.getId(), consumer));
         } else {
+            boolean found = false;
+            boolean resolved = false;
             Resource ownerResource = resourceStore.findByName(resourceServer, resourceId, identity.getId());
 
             if (ownerResource != null) {
+                found = true;
                 permission.setResourceId(ownerResource.getId());
-                addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, ownerResource);
+                if (addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, ownerResource, coverage, permission) != null) {
+                    resolved = true;
+                }
             }
 
-            if (!identity.isResourceServer() || !identity.getId().equals(resourceServer.getClientId())) {
+            // a resource server only ever owns the resources it asks about, so the lookup above is the only one
+            // that applies to it
+            boolean ownResourcesOnly = identity.isResourceServer() && identity.getId().equals(resourceServer.getClientId());
+
+            if (!ownResourcesOnly) {
                 // resources are only unique per owner, so different owners can have different resources sharing the
                 // same name. Group the granted tickets by their actual resource so that scopes granted by one owner
                 // are never merged into a resource owned by someone else.
                 List<PermissionTicket> tickets = storeFactory.getPermissionTicketStore().findGranted(resourceServer, resourceId, identity.getId());
 
                 if (!tickets.isEmpty()) {
+                    found = true;
+
                     Map<Resource, List<Scope>> scopesByResource = new LinkedHashMap<>();
 
                     for (PermissionTicket permissionTicket : tickets) {
@@ -710,6 +902,36 @@ public class AuthorizationTokenService {
 
                         grantedScopesModel.retainAll(scopes);
 
+                        if (coverage != null) {
+                            // a decision covers every resource the name resolved to, so a resource the owner shared
+                            // only in part is still evaluated with everything that was requested for it, rather than
+                            // being skipped and silently left out of the decision
+                            found = true;
+                            coverage.shared(grantedResource, scopes);
+
+                            ResourcePermission sharedPermission = addPermission(request, resourceServer, authorization,
+                                    permissionsToEvaluate, limit,
+                                    requestedScopesModel, grantedResource, coverage, permission);
+
+                            if (sharedPermission != null) {
+                                resolved = true;
+
+                                if (grantedScopesModel.containsAll(requestedScopesModel)) {
+                                    // the owner shared everything that was requested, so the evaluation engine does
+                                    // not have to run for it
+                                    Collection<Scope> sharedScopes = sharedPermission.getScopes();
+
+                                    if (sharedScopes != null && requestedScopesModel.isEmpty()) {
+                                        sharedScopes.retainAll(scopes);
+                                    }
+
+                                    sharedPermission.setGranted(true);
+                                }
+                            }
+
+                            continue;
+                        }
+
                         if (!requestedScopesModel.isEmpty() && grantedScopesModel.isEmpty()) {
                             // none of the requested scopes were granted for this resource, skip it so that scopes
                             // granted for a different resource sharing the same name are not returned instead
@@ -718,8 +940,9 @@ public class AuthorizationTokenService {
 
                         ResourcePermission resourcePermission = addPermission(request, resourceServer, authorization,
                                 permissionsToEvaluate, limit,
-                                grantedScopesModel, grantedResource);
+                                grantedScopesModel, grantedResource, coverage, permission);
                         if (resourcePermission != null) {
+                            resolved = true;
                             Collection<Scope> permissionScopes = resourcePermission.getScopes();
                             if (permissionScopes != null) {
                                 permissionScopes.retainAll(scopes);
@@ -733,17 +956,56 @@ public class AuthorizationTokenService {
                 Resource serverResource = resourceStore.findByName(resourceServer, resourceId);
 
                 if (serverResource != null) {
+                    found = true;
                     permission.setResourceId(serverResource.getId());
-                    addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, serverResource);
-                }
-
-                if (permissionsToEvaluate.isEmpty()) {
-                    CorsErrorResponseException invalidResourceException = new CorsErrorResponseException(request.getCors(), "invalid_resource", "Resource with id [" + resourceId + "] does not exist.", Status.BAD_REQUEST);
-                    fireErrorEvent(request.getEvent(), Errors.INVALID_REQUEST, invalidResourceException);
-                    throw invalidResourceException;
+                    if (addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, serverResource, coverage, permission) != null) {
+                        resolved = true;
+                    }
                 }
             }
+
+            if (decisionResponseMode) {
+                // a scope that is not associated with a matched resource already failed the request while that
+                // resource was being added, so a matched resource is always resolved here. A scope the owner did not
+                // share is not an error: it goes through the evaluation and the decision denies it
+                return resolved;
+            }
+
+            if (!ownResourcesOnly) {
+                return resolved;
+            }
         }
+
+        // a resource type that resolved to no resource at all can only be left out when the request is answered with
+        // the permissions that did resolve
+        if (decisionResponseMode && Boolean.FALSE.equals(resourceTypeResolved)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Adds a permission to evaluate for every resource resolved by the given {@code finder}.
+     *
+     * @return {@code false} if the finder resolved to no resource at all
+     * @throws CorsErrorResponseException in the {@code decision} response mode, if resources were resolved but none of
+     *         the requested scopes is associated with any of them
+     */
+    private boolean resolveResourceTypePermission(KeycloakAuthorizationRequest request, ResourceServer resourceServer,
+            AuthorizationProvider authorization, Map<String, ResourcePermission> permissionsToEvaluate, AtomicInteger limit,
+            Permission permission, Set<Scope> requestedScopesModel, DecisionCoverage coverage, Consumer<Consumer<Resource>> finder) {
+        AtomicBoolean resolved = new AtomicBoolean();
+
+        finder.accept(resource -> {
+            // in the decision response mode this fails the request if the resource does not carry one of the
+            // requested scopes, so no resource a type resolved to is left out of the decision
+            if (addPermission(request, resourceServer, authorization, permissionsToEvaluate, limit, requestedScopesModel, resource, coverage, permission) != null) {
+                resolved.set(true);
+            }
+        });
+
+        return resolved.get();
     }
 
     private Set<Scope> resolveRequestedScopes(KeycloakAuthorizationRequest request,
@@ -763,16 +1025,30 @@ public class AuthorizationTokenService {
                 Objects::nonNull).collect(Collectors.toSet());
 
         if (!requestedScopes.isEmpty() && requestedScopesModel.isEmpty()) {
-            CorsErrorResponseException invalidScopeException = new CorsErrorResponseException(request.getCors(), "invalid_scope", "One of the given scopes " + permission.getScopes() + " is invalid", Status.BAD_REQUEST);
-            fireErrorEvent(request.getEvent(), Errors.INVALID_REQUEST, invalidScopeException);
-            throw invalidScopeException;
+            throw invalidScope(request, permission);
         }
+
+        if (isDecisionResponseMode(request)) {
+            // a decision covers the whole request, so every requested scope must be known and not only one of them
+            Set<String> resolvedScopes = requestedScopesModel.stream().map(Scope::getName).collect(Collectors.toSet());
+
+            if (requestedScopes.stream().anyMatch(scope -> !scope.isBlank() && !resolvedScopes.contains(scope))) {
+                throw invalidScope(request, permission);
+            }
+        }
+
         return requestedScopesModel;
     }
 
     private ResourcePermission addPermission(KeycloakAuthorizationRequest request, ResourceServer resourceServer,
             AuthorizationProvider authorization, Map<String, ResourcePermission> permissionsToEvaluate, AtomicInteger limit,
-            Set<Scope> requestedScopesModel, Resource resource) {
+            Set<Scope> requestedScopesModel, Resource resource, DecisionCoverage coverage, Permission permissionRequest) {
+        if (coverage != null) {
+            // checked before anything is created or reused, so that a resource missing one of the requested scopes
+            // fails the request instead of being dropped from the decision
+            requireRequestedScopes(request, resourceServer, authorization, requestedScopesModel, resource, permissionRequest);
+        }
+
         ResourcePermission permission = permissionsToEvaluate.get(resource.getId());
 
         if (permission == null) {
@@ -788,6 +1064,24 @@ public class AuthorizationTokenService {
             if (limit != null) {
                 limit.decrementAndGet();
             }
+        } else if (coverage != null && !requestedScopesModel.isEmpty()) {
+            // the same resource can be named more than once in one request, by id and by name for instance. A decision
+            // covers all of it, so the scopes requested the second time have to be evaluated as well
+            Set<Scope> mergedScopes = new LinkedHashSet<>(permission.getScopes());
+
+            if (mergedScopes.addAll(Permissions.resolveScopes(resource, resourceServer, requestedScopesModel, authorization))) {
+                ResourcePermission merged = new ResourcePermission(resource, mergedScopes, resourceServer, request.getClaims());
+
+                // a permission the owner shared is only granted up front while the share still covers every scope
+                // merged into it. Anything beyond that has to go through the evaluation engine
+                merged.setGranted(permission.isGranted() && coverage.isSharedFor(resource, mergedScopes));
+                permissionsToEvaluate.put(resource.getId(), merged);
+                permission = merged;
+            }
+        }
+
+        if (coverage != null) {
+            coverage.require(resource);
         }
 
         return permission;
@@ -812,7 +1106,8 @@ public class AuthorizationTokenService {
         return ticket;
     }
 
-    private boolean isGranted(PermissionTicketToken ticket, AuthorizationRequest request, Collection<Permission> permissions) {
+    private boolean isGranted(PermissionTicketToken ticket, AuthorizationRequest request, DecisionCoverage coverage,
+            Collection<ResourcePermission> evaluatedPermissions, Collection<Permission> permissions) {
         List<Permission> requestedPermissions = ticket.getPermissions();
 
         // denies in case a rpt was provided along with the authorization request but any requested permission was not granted
@@ -820,8 +1115,17 @@ public class AuthorizationTokenService {
             return false;
         }
 
-        return !permissions.isEmpty();
+        if (permissions.isEmpty()) {
+            return false;
+        }
+
+        if (coverage == null) {
+            return true;
+        }
+
+        return evaluatedPermissions != null && coverage.isFullyGranted(evaluatedPermissions, permissions);
     }
+
 
     public static class KeycloakAuthorizationRequest extends AuthorizationRequest {
 
@@ -876,6 +1180,13 @@ public class AuthorizationTokenService {
         public void addPermissions(List<String> permissionList, String permissionResourceFormat, boolean matchingUri, Integer maxResults) {
             if (permissionResourceFormat == null) {
                 permissionResourceFormat = "id";
+            }
+
+            if (isDecisionResponseMode(this)) {
+                // the limit caps the permissions in the response, and a decision response carries none. Honoring it
+                // here would resolve a uri to only some of the resources it matches, and the decision would then say
+                // nothing about the ones left out
+                maxResults = null;
             }
 
             switch (permissionResourceFormat) {

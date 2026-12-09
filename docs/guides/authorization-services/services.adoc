@@ -158,7 +158,9 @@ Indicates that responses from the server should only represent the overall decis
 }
 ----
 +
-If the authorization request does not map to any permission, a `403` HTTP status code is returned instead.
+The decision covers the whole request, so the request must name the resources it asks about, every requested resource and scope must be resolvable, and all of them must be granted.
+A request that does not name any resource, that is granted only in part, or that does not map to any permission gets a `403` HTTP status code instead.
+A request naming a resource or a scope that can not be resolved is rejected with a `400` HTTP status code and an `invalid_resource` or `invalid_scope` error.
 +
 *** `permissions`
 +
