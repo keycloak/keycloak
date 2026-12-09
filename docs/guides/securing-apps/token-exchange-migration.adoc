@@ -483,7 +483,7 @@ Use Identity Brokering API V2 directly for this migration.
 [[_internal-external-migration-configuration]]
 === Configure external token retrieval
 
-Follow link:{developerguide_link}#identity-brokering-api-v2[Identity brokering API V2] in the {developerguide_name} to enable the feature, choose token storage settings, and configure the requester client.
+Follow <@links.securingapps id="identity-brokering"/> to enable the feature, choose token storage settings, and configure the requester client.
 
 NOTE: Identity Brokering API V2 does not require fine-grained admin permissions (FGAP). Configure *Allow retrieve external tokens* and *Allowed Identity Providers for External Tokens* on the requester client instead of recreating the FGAP V1 `token-exchange` permission used before the upgrade.
 
@@ -494,24 +494,24 @@ The internal access token must be a valid user access token from the same realm.
 The authenticated requester client must either be the client for which the token was issued or be included in the token's audience.
 If a backend retrieves external tokens on behalf of a different client, configure the internal token's audience accordingly.
 For audience configuration, see link:{adminguide_link}#audience-support[Audience support] in the {adminguide_name}.
-Client policies can apply additional restrictions; see link:{developerguide_link}#_identity-brokering-apis-client-policies[Integration with client policies].
+Client policies can apply additional restrictions; see <@links.securingapps id="identity-brokering" anchor="identity-brokering-apis-client-policies" title="Integration with client policies"/>.
 
 [[_internal-external-migration-requests]]
 === Update the request
 
-Replace the legacy token endpoint request with the `POST` request shown in link:{developerguide_link}#identity-brokering-api-v2[Identity brokering API V2].
+Replace the legacy token endpoint request with the `POST` request shown in <@links.securingapps id="identity-brokering"/>.
 Move the provider alias from `requested_issuer` to the URL and rename `subject_token` to `token`.
 Remove the token exchange grant and token type parameters.
 
 [[_internal-external-migration-responses]]
 === Update response and account linking handling
 
-For the response format, see link:{developerguide_link}#identity-brokering-api-v2[Identity brokering API V2].
+For the response format, see <@links.securingapps id="identity-brokering"/>.
 For OAuth and OIDC providers, the response does not expose the provider's refresh token or ID token.
 
 Retrieving a token does not create an external account link or obtain a token for an unlinked user.
 Do not depend on the legacy `account-link-url` response field.
-For establishing the link and obtaining an external token before retrying, see link:{developerguide_link}#_client-initiated-account-linking[Client initiated account linking].
+For establishing the link and obtaining an external token before retrying, see <@links.securingapps id="identity-brokering" anchor="client-initiated-account-linking" title="Client Initiated Account Linking"/>.
 
 === Validate the migration
 

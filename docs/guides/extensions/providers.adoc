@@ -1,11 +1,16 @@
-[[_providers]]
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Service Provider Interfaces (SPI)"
+summary="Implement custom providers for {project_name} SPIs to extend functionality.">
 
 == Service Provider Interfaces (SPI)
 
 {project_name} is designed to cover most use-cases without requiring custom code, but we also want it to be customizable.
 To achieve this {project_name} has a number of Service Provider Interfaces (SPI) for which you can implement your own providers.
 
-[[_implementing_spi]]
+[[implementing-spi]]
 === Implementing an SPI
 
 To implement an SPI you need to implement its ProviderFactory and Provider interfaces. You also need to create a service configuration file.
@@ -48,7 +53,7 @@ public class MyThemeSelectorProviderFactory implements ThemeSelectorProviderFact
 ----
 
 It is recommended that your provider factory implementation returns unique id by method `getId()`. However
-there can be some exceptions to this rule as mentioned below in the <<_override_builtin_providers,Overriding providers>> section.
+there can be some exceptions to this rule as mentioned below in the <<override-builtin-providers,Overriding providers>> section.
 
 NOTE: {project_name} creates a single instance of provider factories which makes it possible to store state for multiple requests.
 Provider instances are created by calling create on the factory for each request so these should be light-weight object.
@@ -85,7 +90,7 @@ Example service configuration file (`META-INF/services/org.keycloak.theme.ThemeS
 org.acme.provider.MyThemeSelectorProviderFactory
 ----
 
-To configure your provider, see the link:https://www.keycloak.org/server/configuration-provider[Configuring Providers] {section}.
+To configure your provider, see <@links.server id="configuration-provider"/>.
 
 For example, to configure a provider you can set options as follows:
 
@@ -160,7 +165,7 @@ The pom.xml file for your SPI requires a `dependencyManagement` section with an 
 ----
 <1> Replace `VERSION` with the current version of {project_name}
 
-[[_provider_factory_lifecycle]]
+[[provider-factory-lifecycle]]
 ==== Provider factory lifecycle
 
 When {project_name} starts, it calls `init()` on every provider factory.
@@ -190,12 +195,12 @@ public Set<Class<? extends Provider>> dependsOn() {
 
 Without this dependency, your `postInit()` might run before the JPA connection provider is initialized, and the database access fails.
 
-[[_override_builtin_providers]]
+[[override-builtin-providers]]
 ==== Override built-in providers
 
 As mentioned above, it is recommended that your `ProviderFactory` implementations use unique ID. However at the same time, it can be useful to override one of the {project_name} built-in providers.
 The recommended way for this is still ProviderFactory implementation with unique ID and then for instance set the default provider as
-specified in the link:https://www.keycloak.org/server/configuration-provider[Configuring Providers] {section}. On the other hand, this may not be always possible.
+specified in the <@links.server id="configuration-provider"/> {section}. On the other hand, this may not be always possible.
 
 For instance when you need some customizations to default OpenID Connect protocol behaviour and you want to override
 default {project_name} implementation of `OIDCLoginProtocolFactory` you need to preserve same providerId. As for example admin console, OIDC protocol well-known endpoint and various other things rely on
@@ -218,7 +223,7 @@ public class CustomOIDCLoginProtocolFactory extends OIDCLoginProtocolFactory {
 
 In case of multiple implementations with same provider ID, only the one with highest order will be used by {project_name} runtime.
 
-[[_providers_admin_console]]
+[[providers-admin-console]]
 ==== Show info from your SPI implementation in the Admin Console
 
 Sometimes it is useful to show additional info about your Provider to a {project_name} administrator. You can show provider build time information (for example, version of
@@ -247,11 +252,11 @@ public class MyThemeSelectorProviderFactory implements ThemeSelectorProviderFact
 }
 ----
 
-[[_use_available_providers]]
+[[use-available-providers]]
 === Use available providers
 
 In your provider implementation, you can use other providers available in {project_name}. The existing providers can be typically retrieved with the
-usage of the `KeycloakSession`, which is available to your provider as described in the section <<_implementing_spi,Implementing an SPI>>.
+usage of the `KeycloakSession`, which is available to your provider as described in the section <<implementing-spi,Implementing an SPI>>.
 
 {project_name} has two provider types:
 
@@ -326,12 +331,13 @@ For example to disable the Infinispan user cache provider use:
 bin/kc.[sh|bat] build --spi-user-cache--infinispan--enabled=false
 ----
 
-[[_script_providers]]
+[[script-providers]]
 === JavaScript providers
 
 :tech_feature_name: Scripts
 :tech_feature_id: scripts
-include::./templates/techpreview.adoc[]
+
+NOTE: This feature is in preview and is not fully supported. It is disabled by default and can be enabled with `--features=scripts`. Alternatively, users who explicitly want to enable the full preview feature set can use `--features=preview`. Backward compatibility is not guaranteed, and future updates may introduce breaking changes.
 
 {project_name} has the ability to execute scripts during runtime in order to allow administrators to customize specific functionalities:
 
@@ -530,4 +536,6 @@ Once you have a JAR file with a descriptor and the scripts you want to deploy, y
 
 === Available SPIs
 
-If you want to see list of all available SPIs at runtime, you can check `Provider Info` page in Admin Console as described in <<_providers_admin_console,Admin Console>> section.
+If you want to see list of all available SPIs at runtime, you can check `Provider Info` page in Admin Console as described in <<providers-admin-console,Admin Console>> section.
+
+</@tmpl.guide>

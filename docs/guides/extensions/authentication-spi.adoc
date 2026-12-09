@@ -1,7 +1,13 @@
-[[auth_spi]]
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Authentication SPI"
+summary="Implement custom authenticators and authentication flows using the Authentication SPI.">
+
 == Authentication SPI
 
-include::partial-private-spi.adoc[]
+NOTE: This is an internal SPI. While it was stable in the previous releases, any new release of {project_name} can change it without prior notice.
 
 {project_name} includes a range of different authentication mechanisms: kerberos, password, otp and others.
 These mechanisms may not meet all of your requirements and you may want to plug in your own custom ones.
@@ -20,7 +26,7 @@ After the action is performed successfully, the user doesn't have to perform the
 You can write and plug in your own required actions.
 
 WARNING: If your authenticator or required action implementation is using some user attributes as the metadata attributes for linking/establishing the user identity,
-then please make sure that users are not able to edit the attributes and the corresponding attributes are read-only. See the details in the link:{adminguide_link}#read_only_user_attributes[Threat model mitigation chapter].
+then please make sure that users are not able to edit the attributes and the corresponding attributes are read-only. See the details in the link:{adminguide_readonlyuserattributes_link}[Threat model mitigation chapter].
 
 === Terms
 
@@ -147,7 +153,7 @@ Let's walk through the steps from when a client first redirects to keycloak to a
 . If the required action is ultimately successful, then the required action is removed from the user's required actions list.
 . After all required actions have been resolved, the user is finally logged in.
 
-[[_auth_spi_walkthrough]]
+[[auth-spi-walkthrough]]
 === Authenticator SPI walk through
 
 In this section, we'll take a look at the Authenticator interface.
@@ -723,11 +729,10 @@ If it returns true, then the flow manager will invoke Authenticator.setRequiredA
 
 [source,java]
 ----
-
-    @Override
-    public boolean isUserSetupAllowed() {
-        return true;
-    }
+@Override
+public boolean isUserSetupAllowed() {
+    return true;
+}
 ----
 
 The next few methods define how the Authenticator can be configured.
@@ -737,23 +742,22 @@ These objects define a specific configuration attribute.
 
 [source,java]
 ----
+@Override
+public List<ProviderConfigProperty> getConfigProperties() {
+    return configProperties;
+}
 
-    @Override
-    public List<ProviderConfigProperty> getConfigProperties() {
-        return configProperties;
-    }
+private static final List<ProviderConfigProperty> configProperties = new ArrayList<ProviderConfigProperty>();
 
-    private static final List<ProviderConfigProperty> configProperties = new ArrayList<ProviderConfigProperty>();
-
-    static {
-        ProviderConfigProperty property;
-        property = new ProviderConfigProperty();
-        property.setName("cookie.max.age");
-        property.setLabel("Cookie Max Age");
-        property.setType(ProviderConfigProperty.STRING_TYPE);
-        property.setHelpText("Max age in seconds of the SECRET_QUESTION_COOKIE.");
-        configProperties.add(property);
-    }
+static {
+    ProviderConfigProperty property;
+    property = new ProviderConfigProperty();
+    property.setName("cookie.max.age");
+    property.setLabel("Cookie Max Age");
+    property.setType(ProviderConfigProperty.STRING_TYPE);
+    property.setHelpText("Max age in seconds of the SECRET_QUESTION_COOKIE.");
+    configProperties.add(property);
+}
 ----
 
 Each ProviderConfigProperty defines the name of the config property.
@@ -771,51 +775,52 @@ getReferenceCategory() is just a category the Authenticator belongs to.
 
 ==== Adding an authenticator form
 
-{project_name} comes with a Freemarker https://www.keycloak.org/ui-customization/themes[theme and template engine].
+{project_name} comes with a Freemarker <@links.uicustomization id="themes" title="theme and template engine"/>.
 The createForm() method you called within authenticate() of your Authenticator class, builds an HTML page from a file within your login theme: `secret-question.ftl`.
-This file should be added to the `theme-resources/templates` in your JAR, see https://www.keycloak.org/ui-customization/themes[Working with themes: Theme resource provider] for more details.
+This file should be added to the `theme-resources/templates` in your JAR, see <@links.uicustomization id="themes" anchor="theme-resources" title="Working with themes: Theme resource provider"/> for more details.
 
 Let's take a bigger look at secret-question.ftl  Here's a small code snippet:
 
+<#noparse>
 [source,xml]
 ----
+<form id="kc-totp-login-form" class="${properties.kcFormClass!}" action="${url.loginAction}" method="post">
+    <div class="${properties.kcFormGroupClass!}">
+        <div class="${properties.kcLabelWrapperClass!}">
+            <label for="totp" class="${properties.kcLabelClass!}">${msg("loginSecretQuestion")}</label>
+        </div>
 
-        <form id="kc-totp-login-form" class="${properties.kcFormClass!}" action="${url.loginAction}" method="post">
-            <div class="${properties.kcFormGroupClass!}">
-                <div class="${properties.kcLabelWrapperClass!}">
-                    <label for="totp" class="${properties.kcLabelClass!}">${msg("loginSecretQuestion")}</label>
-                </div>
-
-                <div class="${properties.kcInputWrapperClass!}">
-                    <input id="totp" name="secret_answer" type="text" class="${properties.kcInputClass!}" />
-                </div>
-            </div>
-        </form>
+        <div class="${properties.kcInputWrapperClass!}">
+            <input id="totp" name="secret_answer" type="text" class="${properties.kcInputClass!}" />
+        </div>
+    </div>
+</form>
 ----
+</#noparse>
 
-Any piece of text enclosed in `${}` corresponds to an attribute or template function.
-If you see the form's action, you see it points to `${url.loginAction}`.
+Any piece of text enclosed in <#noparse>`${}`</#noparse> corresponds to an attribute or template function.
+If you see the form's action, you see it points to <#noparse>`${url.loginAction}`</#noparse>.
 This value is automatically generated when you invoke the AuthenticationFlowContext.form() method.
 You can also obtain this value by calling the AuthenticationFlowContext.getActionURL() method in Java code.
 
-You'll also see `${properties.someValue}`.
+You'll also see <#noparse>`${properties.someValue}`</#noparse>.
 These correspond to properties defined in your theme.properties file of our theme.
- `${msg("someValue")}` corresponds to the internationalized message bundles (.properties files) included with the login theme messages/ directory.
+<#noparse>`${msg("someValue")}`</#noparse> corresponds to the internationalized message bundles (.properties files) included with the login theme messages/ directory.
 If you're just using english, you can just add the value of the `loginSecretQuestion`.
 This should be the question you want to ask the user.
 
 When you call AuthenticationFlowContext.form() this gives you a LoginFormsProvider  instance.
-If you called, `LoginFormsProvider.setAttribute("foo", "bar")`, the value of "foo" would be available for reference in your form as `${foo}`.
+If you called, `LoginFormsProvider.setAttribute("foo", "bar")`, the value of "foo" would be available for reference in your form as <#noparse>`$\{foo}`</#noparse>.
 The value of an attribute can be any Java bean as well.
 
-[[_adding_authenticator]]
+[[adding-authenticator]]
 ==== Adding an authenticator to a flow
 
 Adding an Authenticator to a flow must be done in the Admin Console.
 If you go to the Authentication menu item and go to the Flow tab, you will be able to view the currently defined flows.
 You cannot modify built in flows, so, to add the Authenticator we've created you have to copy an existing flow or create your own.
 Our hope is that the user interface is sufficiently clear so that you can determine how to create a flow and add the Authenticator. For
-more details, see the `Authentication Flows` chapter in link:{adminguide_link}[{adminguide_name}] .
+more details, see the `Authentication Flows` chapter in link:{adminguide_authenticationflows_link}[Server Administration Guide"].
 
 After you've created your flow, you have to bind it to the login action you want to bind it to.
 If you go to the Authentication menu and go  to the Bindings tab you will see options to bind a flow to the browser, registration, or direct grant flow.
@@ -850,13 +855,12 @@ This method is responsible for rendering the HTML form that will drive the requi
 
 [source,java]
 ----
+@Override
+public void requiredActionChallenge(RequiredActionContext context) {
+    Response challenge = context.form().createForm("secret-question-config.ftl");
+    context.challenge(challenge);
 
-    @Override
-    public void requiredActionChallenge(RequiredActionContext context) {
-        Response challenge = context.form().createForm("secret-question-config.ftl");
-        context.challenge(challenge);
-
-    }
+}
 ----
 
 You see that RequiredActionContext has similar methods to AuthenticationFlowContext.
@@ -872,14 +876,13 @@ The action URL of the form will be routed to the RequiredActionProvider.processA
 
 [source,java]
 ----
-
-    @Override
-    public void processAction(RequiredActionContext context) {
-        String answer = (context.getHttpRequest().getDecodedFormParameters().getFirst("secret_answer"));
-        SecretQuestionCredentialProvider sqcp = (SecretQuestionCredentialProvider) context.getSession().getProvider(CredentialProvider.class, "secret-question");
-        sqcp.createCredential(context.getRealm(), context.getUser(), SecretQuestionCredentialModel.createSecretQuestion("What is your mom's first name?", answer));
-        context.success();
-    }
+@Override
+public void processAction(RequiredActionContext context) {
+    String answer = (context.getHttpRequest().getDecodedFormParameters().getFirst("secret_answer"));
+    SecretQuestionCredentialProvider sqcp = (SecretQuestionCredentialProvider) context.getSession().getProvider(CredentialProvider.class, "secret-question");
+    sqcp.createCredential(context.getRealm(), context.getUser(), SecretQuestionCredentialModel.createSecretQuestion("What is your mom's first name?", answer));
+    context.success();
+}
 ----
 
 The answer is pulled out of the form post.
@@ -894,26 +897,25 @@ It is just responsible for creating the required action provider instance.
 
 [source,java]
 ----
-
 public class SecretQuestionRequiredActionFactory implements RequiredActionFactory {
 
-    private static final SecretQuestionRequiredAction SINGLETON = new SecretQuestionRequiredAction();
+private static final SecretQuestionRequiredAction SINGLETON = new SecretQuestionRequiredAction();
 
-    @Override
-    public RequiredActionProvider create(KeycloakSession session) {
-        return SINGLETON;
-    }
+@Override
+public RequiredActionProvider create(KeycloakSession session) {
+    return SINGLETON;
+}
 
 
-    @Override
-    public String getId() {
-        return SecretQuestionRequiredAction.PROVIDER_ID;
-    }
+@Override
+public String getId() {
+    return SecretQuestionRequiredAction.PROVIDER_ID;
+}
 
-    @Override
-    public String getDisplayText() {
-        return "Secret Question";
-    }
+@Override
+public String getDisplayText() {
+    return "Secret Question";
+}
 ----
 
 The getDisplayText() method is just for the Admin Console when it wants to display a friendly name for the required action.
@@ -942,28 +944,27 @@ Rendering is done in the buildPage() method, validation is done in the validate(
 
 [source,java]
 ----
-
-    @Override
-    public void buildPage(FormContext context, LoginFormsProvider form) {
-        Map<String, String> config = context.getAuthenticatorConfig().getConfig();
-        if (config == null
-                || Stream.of(PROJECT_ID, SITE_KEY, API_KEY, ACTION)
-                        .anyMatch(key -> Strings.isNullOrEmpty(config.get(key)))
-                || parseDoubleFromConfig(config, SCORE_THRESHOLD) == null) {
-            form.addError(new FormMessage(null, Messages.RECAPTCHA_NOT_CONFIGURED));
-            return;
-        }
-
-        String userLanguageTag = context.getSession().getContext().resolveLocale(context.getUser())
-                .toLanguageTag();
-        boolean invisible = Boolean.parseBoolean(config.getOrDefault(INVISIBLE, "true"));
-
-        form.setAttribute("recaptchaRequired", true);
-        form.setAttribute("recaptchaSiteKey", config.get(SITE_KEY));
-        form.setAttribute("recaptchaAction", config.get(ACTION));
-        form.setAttribute("recaptchaVisible", !invisible);
-        form.addScript("https://www.google.com/recaptcha/enterprise.js?hl=" + userLanguageTag);
+@Override
+public void buildPage(FormContext context, LoginFormsProvider form) {
+    Map<String, String> config = context.getAuthenticatorConfig().getConfig();
+    if (config == null
+            || Stream.of(PROJECT_ID, SITE_KEY, API_KEY, ACTION)
+                    .anyMatch(key -> Strings.isNullOrEmpty(config.get(key)))
+            || parseDoubleFromConfig(config, SCORE_THRESHOLD) == null) {
+        form.addError(new FormMessage(null, Messages.RECAPTCHA_NOT_CONFIGURED));
+        return;
     }
+
+    String userLanguageTag = context.getSession().getContext().resolveLocale(context.getUser())
+            .toLanguageTag();
+    boolean invisible = Boolean.parseBoolean(config.getOrDefault(INVISIBLE, "true"));
+
+    form.setAttribute("recaptchaRequired", true);
+    form.setAttribute("recaptchaSiteKey", config.get(SITE_KEY));
+    form.setAttribute("recaptchaAction", config.get(ACTION));
+    form.setAttribute("recaptchaVisible", !invisible);
+    form.addScript("https://www.google.com/recaptcha/enterprise.js?hl=" + userLanguageTag);
+}
 ----
 
 The Recaptcha buildPage() method is a callback by the form flow to help render the page.
@@ -987,22 +988,20 @@ Let's look at the Recaptcha's plugin first.
 
 [source,java]
 ----
+@Override
+public void validate(ValidationContext context) {
+    MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();
+    String captcha = formData.getFirst(G_RECAPTCHA_RESPONSE);
 
-    @Override
-    public void validate(ValidationContext context) {
-        MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();
-        String captcha = formData.getFirst(G_RECAPTCHA_RESPONSE);
-
-        if (!Validation.isBlank(captcha) && validateRecaptcha(context, captcha)) {
-            context.success();
-        } else {
-            List<FormMessage> errors = new ArrayList<>();
-            errors.add(new FormMessage(null, Messages.RECAPTCHA_FAILED));
-            formData.remove(G_RECAPTCHA_RESPONSE);
-            context.validationError(formData, errors);
-        }
+    if (!Validation.isBlank(captcha) && validateRecaptcha(context, captcha)) {
+        context.success();
+    } else {
+        List<FormMessage> errors = new ArrayList<>();
+        errors.add(new FormMessage(null, Messages.RECAPTCHA_FAILED));
+        formData.remove(G_RECAPTCHA_RESPONSE);
+        context.validationError(formData, errors);
     }
-
+}
 ----
 
 Here we obtain the form data that the Recaptcha widget adds to the form.
@@ -1018,36 +1017,35 @@ Let's also look at the user profile plugin that is used to validate email addres
 
 [source,java]
 ----
+@Override
+public void validate(ValidationContext context) {
+    MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();
+    context.getEvent().detail(Details.REGISTER_METHOD, "form");
 
-    @Override
-    public void validate(ValidationContext context) {
-        MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();
-        context.getEvent().detail(Details.REGISTER_METHOD, "form");
+    UserProfile profile = getOrCreateUserProfile(context, formData);
 
-        UserProfile profile = getOrCreateUserProfile(context, formData);
+    try {
+        profile.validate();
+    } catch (ValidationException pve) {
+        List<FormMessage> errors = Validation.getFormErrorsFromValidation(pve.getErrors());
 
-        try {
-            profile.validate();
-        } catch (ValidationException pve) {
-            List<FormMessage> errors = Validation.getFormErrorsFromValidation(pve.getErrors());
-
-            if (pve.hasError(Messages.EMAIL_EXISTS, Messages.INVALID_EMAIL)) {
-                context.getEvent().detail(Details.EMAIL, profile.getAttributes().getFirstValue(UserModel.EMAIL));
-            }
-
-            if (pve.hasError(Messages.EMAIL_EXISTS)) {
-                context.error(Errors.EMAIL_IN_USE);
-            } else if (pve.hasError(Messages.USERNAME_EXISTS)) {
-                context.error(Errors.USERNAME_IN_USE);
-            } else {
-                context.error(Errors.INVALID_REGISTRATION);
-            }
-
-            context.validationError(formData, errors);
-            return;
+        if (pve.hasError(Messages.EMAIL_EXISTS, Messages.INVALID_EMAIL)) {
+            context.getEvent().detail(Details.EMAIL, profile.getAttributes().getFirstValue(UserModel.EMAIL));
         }
-        context.success();
+
+        if (pve.hasError(Messages.EMAIL_EXISTS)) {
+            context.error(Errors.EMAIL_IN_USE);
+        } else if (pve.hasError(Messages.USERNAME_EXISTS)) {
+            context.error(Errors.USERNAME_IN_USE);
+        } else {
+            context.error(Errors.INVALID_REGISTRATION);
+        }
+
+        context.validationError(formData, errors);
+        return;
     }
+    context.success();
+}
 ----
 
 As you can see, this validate() method of user profile processing makes sure that the email and all other attributes are filled in the form.
@@ -1057,7 +1055,7 @@ If any of these validations fail, an error message is queued up for rendering. I
 NOTE: As you can see, the user profile makes sure that registration form contains all the needed user profile fields. User profile also makes sure that correct validations
 are used, attributes are correctly grouped on the page.  There is a correct type used for each field (such as if a user needs to choose from predefined values), fields
 are "conditionally" rendered just for some scopes (Progressive profiling) and others. So usually you will not need to implement new `FormAction` or registration fields, but
-you can just properly configure user-profile to reflect this. For more details, see link:{adminguide_link}#user-profile[User Profile documentation].
+you can just properly configure user-profile to reflect this. For more details, see link:{adminguide_userprofile_link}[User Profile documentation].
 In general, new FormAction might be useful for instance if you want to add new credentials to the registration form (such as ReCaptcha support as mentioned here) rather than new user profile fields.
 
 After all validations have been processed then, the form flow then invokes the FormAction.success() method.
@@ -1066,46 +1064,44 @@ For user profile processing, this method fills in values in the registered user.
 
 [source,java]
 ----
+@Override
+public void success(FormContext context) {
+    checkNotOtherUserAuthenticating(context);
 
-    @Override
-    public void success(FormContext context) {
-        checkNotOtherUserAuthenticating(context);
+    MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();
 
-        MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();
+    String email = formData.getFirst(UserModel.EMAIL);
+    String username = formData.getFirst(UserModel.USERNAME);
 
-        String email = formData.getFirst(UserModel.EMAIL);
-        String username = formData.getFirst(UserModel.USERNAME);
-
-        if (context.getRealm().isRegistrationEmailAsUsername()) {
-            username = email;
-        }
-
-        context.getEvent().detail(Details.USERNAME, username)
-                .detail(Details.REGISTER_METHOD, "form")
-                .detail(Details.EMAIL, email);
-
-        UserProfile profile = getOrCreateUserProfile(context, formData);
-        UserModel user = profile.create();
-
-        user.setEnabled(true);
-
-        // This means that following actions can retrieve user from the context by context.getUser() method
-        context.setUser(user);
+    if (context.getRealm().isRegistrationEmailAsUsername()) {
+        username = email;
     }
+
+    context.getEvent().detail(Details.USERNAME, username)
+            .detail(Details.REGISTER_METHOD, "form")
+            .detail(Details.EMAIL, email);
+
+    UserProfile profile = getOrCreateUserProfile(context, formData);
+    UserModel user = profile.create();
+
+    user.setEnabled(true);
+
+    // This means that following actions can retrieve user from the context by context.getUser() method
+    context.setUser(user);
+}
 ----
 
 The new user is created and the UserModel of the newly registered user is added to the FormContext.
 The appropriate methods are called to initialize UserModel data. In your own FormAction, you can possibly obtain user by using something like:
 [source,java]
 ----
-
-    @Override
-    public void success(FormContext context) {
-        UserModel user = context.getUser();
-        if (user != null) {
-            // Do something useful with the user here ...
-        }
+@Override
+public void success(FormContext context) {
+    UserModel user = context.getUser();
+    if (user != null) {
+        // Do something useful with the user here ...
     }
+}
 ----
 
 Finally, you are also required to define a FormActionFactory class.
@@ -1172,9 +1168,9 @@ Term `First Login` means that there is not yet existing {project_name} account l
 
 [role="_additional-resource"]
 .Additional resources
-* See the `Identity Brokering` chapter in link:{adminguide_link}[{adminguide_name}] .
+* See the `Identity Brokering` chapter in link:{adminguide_identitybroker_link}[Server Administration Guide].
 
-[[_client_authentication]]
+[[client-authentication]]
 === Authentication of clients
 
 {project_name} actually supports pluggable authentication for https://openid.net/specs/openid-connect-core-1_0.html[OpenID Connect] client applications.
@@ -1185,7 +1181,7 @@ or during `Service account` authentication (represented by OAuth2 `Client Creden
 
 [role="_additional-resource"]
 .Additional resources
-* For more details about {project_name} adapter and OAuth2 flows see link:{securing_apps_link}[{securing_apps_name}].
+* For more details about {project_name} adapter and OAuth2 flows see <@links.securingapps/>.
 
 ==== Default implementations
 
@@ -1216,4 +1212,6 @@ Here you need to implement `org.keycloak.adapters.authentication.ClientCredentia
 
 Server side::
   Here you need to implement `org.keycloak.authentication.ClientAuthenticatorFactory` and `org.keycloak.authentication.ClientAuthenticator` . You also need to add the file `META-INF/services/org.keycloak.authentication.ClientAuthenticatorFactory` with the name of the implementation classes.
-  See <<_auth_spi_walkthrough,authenticators>> for more details.
+  See <<auth-spi-walkthrough,authenticators>> for more details.
+
+</@tmpl.guide>

@@ -136,6 +136,6 @@ Once you do that, the server is going to make these additional dependencies avai
 == References
 
 * <@links.server id="configuration"/>
-* {server_providers}[Service Provider Interfaces]
+* <@links.extensions id="providers"/>
 
 </@tmpl.guide>

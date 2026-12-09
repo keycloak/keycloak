@@ -206,7 +206,7 @@ The condition evaluated to `abstain` is still considered as `abstain` when **Neg
 By default, the policy evaluation is satisfied when at least one condition evaluates to `yes` and none of the conditions evaluates to `no`. Conditions, which evaluate to
 `abstain` are ignored. However when you configure client policy with mode `STRICT`, then all conditions must evaluate to `yes` and none of the conditions can evaluate to `no` or `abstain`.
 When policy evaluation is satisfied, the client profiles attached to the particular client policy will be triggered. See the example in the
-link:{developerguide_link}#_identity-brokering-apis-client-policies[identity provider API section] on how the `STRICT` mode can be useful to enforce certain rules.
+link:{securing_apps_identitybrokering_clientpolicies_link}[integration with client policies] on how the `STRICT` mode can be useful to enforce certain rules.
 
 WARNING: Some condition types are evaluated in all the request types, however some condition types are evaluated just during certain requests. For instance, some conditions
 might be evaluated just during registration or update of new client, when some other conditions are evaluated at runtime during specific requests. In some cases, it may

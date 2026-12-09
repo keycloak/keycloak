@@ -1,4 +1,10 @@
-[[_saml_role_mappings_spi]]
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="SAML role mappings SPI"
+summary="Map SAML roles into application roles using the SAML role mappings SPI.">
+
 == SAML role mappings SPI
 
 {project_name} defines an SPI for mapping SAML roles into roles that exist in the SP environment. The roles returned by
@@ -11,7 +17,7 @@ Implementations can not only map roles into other roles but also add or remove r
 roles assigned to the SAML principal) depending on the use case.
 
 For details about the configuration of the role mappings provider for the SAML adapter as well as a description of the default
-implementations available see the link:{securing_apps_link}[{securing_apps_name}].
+implementations available see the <@links.securingapps/>.
 
 === Implementing a custom role mappings provider
 
@@ -27,3 +33,5 @@ of the custom implementation must be added to the archive that also contains the
 When the SP application is deployed, the role mappings provider that will be used is selected by the id that was set in
 `keycloak-saml.xml` or in the `keycloak-saml` subsystem. So to enable your custom provider simply make sure that its id is
 properly set in the adapter configuration.
+
+</@tmpl.guide>
