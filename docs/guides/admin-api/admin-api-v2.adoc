@@ -150,6 +150,20 @@ Error responses follow a structured JSON schema:
 
 Any HTTP status without an explicit catalogue entry falls back to `urn:keycloak:admin-api:v2:problem:http-<status>`.
 
+== Service Account Roles and Role Visibility
+
+The `serviceAccountRoles` field of an OpenID Connect client contains the roles that are mapped to the client's service account.
+Only the roles that the calling administrator is permitted to view are returned.
+If the administrator is not permitted to view the service account user, the field is empty.
+
+A `PUT` or `PATCH` request sets the complete list of roles for the service account.
+Only the roles in the request are retained, and any other role that is mapped to the service account is removed, including roles that are not visible to the administrator.
+A `PATCH` request is applied to the representation that the administrator can see, so a `PATCH` that does not include `serviceAccountRoles` removes the roles that are not visible in the same way.
+
+To add or remove a role, the administrator must have permission to map roles of the service account user and to map that role.
+A request that would add or remove a role without these permissions is rejected with `403 Forbidden`.
+For example, a delegated administrator who cannot map the realm default role cannot update a client whose service account has that role mapped, because the update would remove the role.
+
 == Available Resources
 
 For details on filtering and projection, see <@links.adminapi id="querying" />.
