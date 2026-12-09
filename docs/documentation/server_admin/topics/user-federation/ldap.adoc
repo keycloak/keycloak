@@ -89,6 +89,13 @@ Relative DN from the `Users DN` where new users will be created. This allows use
 
 A similar property is also available in the group and role mappers, allowing groups and roles to be added to a sub-DN of the base DN that is used to search for the groups/roles.
 
+UUID LDAP attribute::
+The LDAP attribute that {project_name} uses as the unique identifier of an LDAP entry, such as `entryUUID` or `objectGUID`.
+The value must be immutable and must be unique across all LDAP providers configured in the same realm.
+When you use a custom attribute, do not choose an attribute that users or administrators of the directory can modify, or that can have the same value in different directories.
+{project_name} imports a user only if no local user with the same identifier exists, or if the existing local user is linked to the same provider.
+If a local user with the same identifier is linked to a different provider, or is not linked to any provider, {project_name} does not import the LDAP entry and leaves the existing user unchanged.
+
 Other options::
 Hover the mouse pointer over the tooltips in the Admin Console to see more details about these options.
 
