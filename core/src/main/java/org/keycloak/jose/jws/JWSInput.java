@@ -51,7 +51,9 @@ public class JWSInput implements JOSE {
             if (parts.length > 2) {
                 encodedSignature = parts[2];
                 signature = Base64Url.decode(encodedSignature);
-
+                if (!Base64Url.encode(signature).equals(encodedSignature)) {
+                    throw new IllegalArgumentException("Signature is not canonical base64url");
+                }
             }
             byte[] headerBytes = Base64Url.decode(encodedHeader);
             header = KeycloakJsonMapperFactory.mapper().readValue(headerBytes, JWSHeader.class);
