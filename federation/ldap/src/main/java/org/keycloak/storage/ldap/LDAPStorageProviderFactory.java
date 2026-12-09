@@ -693,9 +693,8 @@ public class LDAPStorageProviderFactory implements UserStorageProviderFactory<LD
         final SynchronizationResult syncResult = new SynchronizationResult();
 
         LDAPConfig ldapConfig = new LDAPConfig(fedModel.getConfig());
-        boolean pagination = ldapConfig.isPagination();
-        if (pagination) {
-            int pageSize = ldapConfig.getBatchSizeForSync();
+        int pageSize = ldapConfig.getBatchSizeForSync();
+        if (ldapConfig.isPagination() && pageSize > 0) {
 
             boolean nextPage = true;
             while (nextPage) {
@@ -706,7 +705,7 @@ public class LDAPStorageProviderFactory implements UserStorageProviderFactory<LD
                 syncResult.add(currentPageSync);
             }
         } else {
-            // LDAP pagination not available. Do everything in single transaction
+            // Fetch users without LDAP paging.
             final List<LDAPObject> users = userQuery.getResultList();
             SynchronizationResult currentSync = importLdapUsers(sessionFactory, realmId, fedModel, users);
             syncResult.add(currentSync);
