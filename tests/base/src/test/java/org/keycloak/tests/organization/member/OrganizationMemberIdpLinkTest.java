@@ -333,8 +333,7 @@ public class OrganizationMemberIdpLinkTest {
         loginUsernamePage.fillLoginWithUsernameOnly("alice@" + ORG_DOMAIN);
         loginUsernamePage.submit();
 
-        assertTrue(driver.getCurrentUrl().contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be on provider realm login page");
+        loginPage.assertCurrent();
 
         loginPage.fillLogin(aliceFromProviderRealm.getUsername(), aliceFromProviderRealm.getPassword());
         loginPage.submit();

@@ -358,8 +358,7 @@ public abstract class AbstractOrganizationTest {
         loginUsernamePage.fillLoginWithUsernameOnly(email);
         loginUsernamePage.submit();
 
-        assertTrue(Objects.requireNonNull(oauth.getDriver().getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be on provider realm login page");
+        loginPage.assertCurrent();
 
         loginPage.fillLogin(username, password);
         loginPage.submit();

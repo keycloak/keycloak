@@ -18,7 +18,6 @@
 package org.keycloak.tests.organization.broker;
 
 import java.util.List;
-import java.util.Objects;
 
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
@@ -813,8 +812,7 @@ public class OrganizationPostBrokerMembershipTest {
         loginUsernamePage.fillLoginWithUsernameOnly(email);
         loginUsernamePage.submit();
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be on provider realm login page");
+        loginPage.assertCurrent();
 
         loginPage.fillLogin(username, password);
         loginPage.submit();
@@ -835,8 +833,7 @@ public class OrganizationPostBrokerMembershipTest {
         oAuth.openLoginForm();
         driver.driver().navigate().to(driver.getCurrentUrl() + "&kc_idp_hint=" + idpAlias);
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be on provider realm login page via kc_idp_hint");
+        loginPage.assertCurrent();
 
         loginPage.fillLogin(username, password);
         loginPage.submit();
@@ -862,8 +859,7 @@ public class OrganizationPostBrokerMembershipTest {
                 "IdP button should be visible for manual selection (domain has no routing)");
         loginUsernamePage.clickSocial(idpAlias);
 
-        assertTrue(Objects.requireNonNull(driver.getCurrentUrl()).contains("/realms/" + providerRealm.getName() + "/"),
-                "Should be on provider realm login page");
+        loginPage.assertCurrent();
 
         loginPage.fillLogin(username, password);
         loginPage.submit();
