@@ -710,6 +710,10 @@ To use an ECDSA key instead, set `+spi-jgroups-mtls--default--algorithm=ECDSA+`,
 Configure the same values on all nodes.
 For more information, check the link:https://www.keycloak.org/server/caching#_securing_transport_stacks[Securing Transport Stacks] in the distributed caches guide.
 
+=== SPIFFE bundle refresh hints honored
+
+Cached keys from single-bundle endpoints now use the declared https://spiffe.io/docs/latest/spiffe-specs/spiffe_trust_domain_and_bundle/[`spiffe_refresh_hint`] interval. Bundle maps use a fixed five-minute cache. No configuration change is required.
+
 === Existing AES key sizes are recorded during migration
 
 When upgrading, existing `aes-generated` key providers without an explicit `secretSize` are updated to record the size of their stored key, including databases already running 26.8.x.

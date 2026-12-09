@@ -24,6 +24,17 @@ import org.keycloak.crypto.PublicKeysWrapper;
  */
 public interface PublicKeyLoader {
 
+    /**
+     * Discriminator used to match cached keys and share in-flight fetches for the same model.
+     * Override this when the model can load keys from different sources. Return a stable value derived from
+     * the configuration used by {@link #loadKeys()} without fetching keys.
+     *
+     * @return the source discriminator, or {@code null} when the model key alone identifies the source
+     */
+    default String getKeySource() {
+        return null;
+    }
+
     PublicKeysWrapper loadKeys() throws Exception;
 
 }
