@@ -122,7 +122,6 @@ public class UpdateTotp implements RequiredActionProvider, RequiredActionFactory
         OTPCredentialModel credentialModel = OTPCredentialModel.createFromPolicy(context.getRealm(), totpSecret, userLabel);
         event.detail(Details.CREDENTIAL_TYPE, credentialModel.getType());
 
-        EventBuilder deprecatedEvent = event.clone().event(EventType.UPDATE_TOTP);
         if (Validation.isBlank(challengeResponse)) {
             Response challenge = context.form()
                     .setAttribute("mode", mode)
@@ -195,7 +194,6 @@ public class UpdateTotp implements RequiredActionProvider, RequiredActionFactory
             event.detail(Details.CREDENTIAL_ID, credentialModel.getId());
         }
         context.success();
-        deprecatedEvent.success();
     }
 
     /**

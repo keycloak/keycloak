@@ -164,7 +164,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
         Event event = new Event();
         event.setId(eventEntity.getId() == null ? UUID.randomUUID().toString() : eventEntity.getId());
         event.setTime(eventEntity.getTime());
-        event.setType(EventType.valueOf(eventEntity.getType()));
+        event.setType(EventType.valueOfDefaultUnknown(eventEntity.getType()));
         event.setRealmId(eventEntity.getRealmId());
         event.setClientId(eventEntity.getClientId());
         event.setUserId(eventEntity.getUserId());

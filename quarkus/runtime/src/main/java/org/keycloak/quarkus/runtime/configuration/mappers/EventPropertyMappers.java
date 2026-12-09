@@ -44,8 +44,8 @@ final class EventPropertyMappers implements PropertyMapperGrouping {
             if (event.name().endsWith("_ERROR")) {
                 continue;
             }
-            if (event == EventType.VALIDATE_ACCESS_TOKEN) {
-                // event is deprecated and no longer used in the code base
+            if (event == EventType.UNKNOWN) {
+                // event is a placeholder for removed event types, should not be fired
                 continue;
             }
             String value = event.name().toLowerCase();

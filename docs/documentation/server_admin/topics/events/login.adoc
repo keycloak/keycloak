@@ -124,17 +124,8 @@ image:images/search-user-event.png[Search user event]
 |Send Password Reset
 |{project_name} sends a password reset email.
 
-|Update Password (deprecated)
-|The password for an account changes.
-
 |Update Credential
 |The password or (time-based) one-time Password (OTP/TOTP) settings for an account changes.
-
-|Update TOTP (deprecated)
-|The Time-based One-time Password (TOTP) settings for an account changes.
-
-|Remove TOTP (deprecated)
-|{project_name} removes TOTP from an account.
 
 |Remove Credential
 |{project_name} removes a credential from an account.
