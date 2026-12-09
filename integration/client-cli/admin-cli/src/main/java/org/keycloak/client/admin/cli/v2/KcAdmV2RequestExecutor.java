@@ -280,6 +280,7 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
                 valid = server.getRawAuthority() != null
                         && server.getRawAuthority().equals(target.getRawAuthority())
                         && target.getRawPath() != null
+                        && isAscii(target.getRawPath())
                         && !containsDotSegment(target.getRawPath())
                         && target.getRawPath().startsWith(serverPath + adminApiRoot);
             } catch (URISyntaxException e) {
@@ -292,6 +293,17 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
                     + " because it is outside the Admin API of the configured server, " + serverUrl + adminApiRoot
                     + ". The cached command descriptor may be invalid; refresh it with 'config openapi'.");
         }
+    }
+
+    /**
+     * Only ASCII is allowed in the path of a request. Realm names and identifiers are percent-encoded when the URL
+     * is built and Admin API paths are ASCII, so anything else comes from the descriptor. The HTTP client does not
+     * send such characters as they are: when the path has an empty segment it decodes and re-encodes every segment,
+     * keeping only the low byte of a character, so that for example U+042E is sent as {@code .} and a segment of
+     * two of them as {@code ..}, which {@link #containsDotSegment(String)} cannot see.
+     */
+    private static boolean isAscii(String rawPath) {
+        return rawPath.chars().allMatch(c -> c < 0x80);
     }
 
     private static final int MAX_DECODE_PASSES = 10;

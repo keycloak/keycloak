@@ -140,6 +140,30 @@ public class KcAdmV2RequestTargetCliTest {
     }
 
     @Test
+    public void descriptorPathWithNonAsciiCharactersIsRefusedBeforeAnyRequest() throws IOException {
+        // The HTTP client would send each U+042E as "." because of the empty segment, turning this path into
+        // /admin/api/master/../../../realms/v2 on the wire.
+        cacheDescriptor("/admin/api/{realmName}//\u042E\u042E/\u042E\u042E/\u042E\u042E/realms/{version}");
+        StringWriter err = new StringWriter();
+
+        int exitCode = run(serverUrl, err, "widget", "list");
+
+        assertNotEquals(0, exitCode);
+        assertTrue("error should explain the refusal but was: " + err, err.toString().contains("outside the Admin API"));
+        assertEquals(List.of(), keycloakRequests);
+    }
+
+    @Test
+    public void nonAsciiRealmNameIsSentPercentEncoded() throws IOException {
+        cacheDescriptor("/admin/api/{realmName}/widgets/{version}");
+
+        int exitCode = run(serverUrl, "-r", "r\u00E9alm", "widget", "list");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /admin/api/r%C3%A9alm/widgets/v2 Bearer " + TOKEN), keycloakRequests);
+    }
+
+    @Test
     public void descriptorPathForAnotherRealmIsRefusedBeforeAnyRequest() throws IOException {
         cacheDescriptor("/admin/api/other-realm/widgets/{version}");
         StringWriter err = new StringWriter();

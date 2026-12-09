@@ -250,6 +250,26 @@ public class KcAdmV2RequestTargetTest {
     }
 
     @Test
+    public void rejectsNonAsciiCharactersInThePath() {
+        // The HTTP client keeps only the low byte of such a character when it rewrites a path with an empty
+        // segment: U+042E, U+012E and U+FF2E are all sent as ".", U+042F as "/".
+        String server = "https://kc.example.com/auth";
+        rejected(server, ADMIN_API + "//\u042E\u042E/\u042E\u042E/\u042E\u042E/realms/master");
+        rejected(server, ADMIN_API + "/\u042E\u042E/clients/v2");
+        rejected(server, ADMIN_API + "/clients/v2/\u012E.");
+        rejected(server, ADMIN_API + "/clients/v2/%2e\uFF2E");
+        rejected(server, ADMIN_API + "//x\u042F\u042E\u042E\u042Fother");
+        rejected("https://kc.example.com/", "https://kc.example.com//admin/api/master/\u042E\u042E/other");
+    }
+
+    @Test
+    public void acceptsPercentEncodedNonAsciiCharacters() {
+        String server = "https://kc.example.com/auth";
+        allowed(server, ADMIN_API + "/clients/v2/caf%C3%A9");
+        allowed(server, "r\u00E9alm", "https://kc.example.com/auth/admin/api/r%C3%A9alm/clients/v2");
+    }
+
+    @Test
     public void acceptsDotsThatAreNotDotSegments() {
         String server = "https://kc.example.com/auth";
         allowed(server, ADMIN_API + "/clients/v2/my.client");
