@@ -309,10 +309,15 @@ public class LDAPStorageProvider implements UserStorageProvider,
             UserModel localUser = UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, ldapUsername);
             if (localUser == null) {
                 return importUserFromLDAP(session, realm, ldapUser);
-            } else {
+            } else if (model.getId().equals(localUser.getFederationLink())) {
                 return proxy(realm, localUser, ldapUser, false);
+            } else {
+                // never expose a local user of another provider (or an unlinked one) as an entry of this provider
+                logger.warnf("User with username [%s] already exists in Keycloak but is not linked to provider [%s]. LDAP Entry DN: [%s]. The user is not returned",
+                        ldapUsername, model.getName(), ldapUser.getDn());
+                return null;
             }
-        });
+        }).filter(Objects::nonNull);
     }
 
     public boolean synchronizeRegistrations() {
@@ -478,10 +483,13 @@ public class LDAPStorageProvider implements UserStorageProvider,
                         chunkSize)
                 .map(chunk -> loadUsersByDNsChunk(realm, rdnAttr, chunk))
                 .flatMap(Function.identity())
-                .skip(firstResult)
-                .limit(maxResults)
                 // do no force the import and return the current existing user if available
-                .map(ldapUser -> importUserFromLDAP(session, realm, ldapUser, ImportType.NOT_FORCED_RETURN_EXISTING));
+                .map(ldapUser -> importUserFromLDAP(session, realm, ldapUser, ImportType.NOT_FORCED_RETURN_EXISTING))
+                // the import is refused when the user already exists linked to a different provider; filter before
+                // paginating so a refused entry does not shrink the page or shift pagination of valid members
+                .filter(Objects::nonNull)
+                .skip(firstResult)
+                .limit(maxResults);
     }
 
     private Stream<LDAPObject> loadUsersByUniqueAttributeChunk(RealmModel realm, String uidName, Collection<String> uids) {
@@ -500,10 +508,13 @@ public class LDAPStorageProvider implements UserStorageProvider,
         return StreamsUtil.chunkedStream(uids.stream(), chunkSize)
                 .map(chunk -> loadUsersByUniqueAttributeChunk(realm, uidName, chunk))
                 .flatMap(Function.identity())
-                .skip(firstResult)
-                .limit(maxResults)
                 // do no force the import and return the current existing user if available
-                .map(ldapUser -> importUserFromLDAP(session, realm, ldapUser, ImportType.NOT_FORCED_RETURN_EXISTING));
+                .map(ldapUser -> importUserFromLDAP(session, realm, ldapUser, ImportType.NOT_FORCED_RETURN_EXISTING))
+                // the import is refused when the user already exists linked to a different provider; filter before
+                // paginating so a refused entry does not shrink the page or shift pagination of valid members
+                .filter(Objects::nonNull)
+                .skip(firstResult)
+                .limit(maxResults);
     }
 
     private Condition createSearchCondition(LDAPQueryConditionsBuilder conditionsBuilder, String name, boolean equals, String value) {
@@ -729,8 +740,17 @@ public class LDAPStorageProvider implements UserStorageProvider,
         try {
             if (model.isImportEnabled()) {
                 // Search if there is already an existing user, which means the username might have changed in LDAP without Keycloak knowing about it
-                existingLocalUser = userProvider.searchForUserByUserAttributeStream(realm, LDAPConstants.LDAP_ID, ldapUser.getUuid())
+                List<UserModel> usersWithSameLdapId = userProvider.searchForUserByUserAttributeStream(realm, LDAPConstants.LDAP_ID, ldapUser.getUuid())
+                        .collect(Collectors.toList());
+                // Only users linked to this provider can be adopted, users of other providers (or unlinked users) must never be touched
+                existingLocalUser = usersWithSameLdapId.stream()
+                        .filter(user -> model.getId().equals(user.getFederationLink()))
                         .findFirst().orElse(null);
+                if (existingLocalUser == null && !usersWithSameLdapId.isEmpty()) {
+                    logger.warnf("User with LDAP ID [%s] already exists in Keycloak but is not linked to provider [%s]. LDAP Entry DN: [%s]. The user is not imported",
+                            ldapUser.getUuid(), model.getName(), ldapUser.getDn());
+                    return null;
+                }
                 if (existingLocalUser != null) {
                     imported = existingLocalUser;
                     if (importType == ImportType.NOT_FORCED_RETURN_NULL) {
@@ -795,8 +815,10 @@ public class LDAPStorageProvider implements UserStorageProvider,
 
         if (user != null) {
             LDAPUtils.checkUuid(ldapUser, ldapIdentityStore.getConfig());
-            // If email attribute mapper is set to "Always Read Value From LDAP" the user may be in Keycloak DB with an old email address
-            if (ldapUser.getUuid().equals(user.getFirstAttribute(LDAPConstants.LDAP_ID))) {
+            // If email attribute mapper is set to "Always Read Value From LDAP" the user may be in Keycloak DB with an old email address.
+            // Only a user linked to this provider can be adopted, users of other providers (or unlinked users) must never be touched
+            if (model.getId().equals(user.getFederationLink())
+                    && ldapUser.getUuid().equals(user.getFirstAttribute(LDAPConstants.LDAP_ID))) {
                 importUserAttributes(realm, user, ldapUser);
                 return proxy(realm, user, ldapUser, false);
             }
