@@ -10,8 +10,7 @@ For more details see [GOVERNANCE.md](GOVERNANCE.md#vision).
 
 ## Release Cycle
 
-Keycloak ships approximately four minor releases per year with new features, and a major release every 3–4 years.
-See [RELEASES.md](RELEASES.md) for details on versioning, backwards compatibility, and the release process.
+See [RELEASES.md](RELEASES.md) for the release cadence, versioning, backwards compatibility, and the release process.
 
 ## Feature Lifecycle
 
@@ -26,7 +25,7 @@ It has the following tabs:
 
 * **Roadmap**: All features, enhancements, milestones, deprecations and end-of-life grouped by release. Use the quick filter on the left to see different item types. 
 
-* **Breaking Changes**: All end-of-life items connected to the next major release
+* **Breaking Changes**: All end-of-life items connected to the next major release.
 
 * **Popular proposals**: Features and enhancements sorted by community votes (updated daily), together with linked pull requests and milestones.
 
@@ -37,7 +36,7 @@ The [Nightly Release Notes](https://www.keycloak.org/docs/nightly/release_notes/
 ## Roadmap Change Process
 
 Anyone can propose a new feature or enhancement by [opening a GitHub Issue](https://github.com/keycloak/keycloak/issues/new/choose).
-For larger changes, open a [GitHub Discussion](https://github.com/keycloak/keycloak/discussions/categories/ideas) first to gather feedback before implementation begins.
+For larger changes, open a [GitHub Discussion](https://github.com/keycloak/keycloak/discussions/categories/ideas) first to gather feedback before implementation begins, as described in [CONTRIBUTING.md](CONTRIBUTING.md#open-a-discussion-on-a-proposed-change).
 Very large proposals may use a design document in the [Keycloak Community repository](https://github.com/keycloak/keycloak-community/tree/main/design).
 
 Maintainers review proposed items and decide on prioritization and milestone assignment.
