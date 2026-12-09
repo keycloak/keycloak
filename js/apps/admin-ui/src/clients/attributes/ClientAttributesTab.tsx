@@ -147,6 +147,7 @@ export const ClientAttributesTab = ({
           KeyComponent={isReadOnly ? ReadOnlyKeyField : EditableKeyField}
           ValueComponent={isReadOnly ? ReadOnlyValueField : EditableValueField}
           filterKeys={hiddenKeys}
+          keepActiveRowsVisible
         />
         <FixedButtonsGroup
           name="attributes"

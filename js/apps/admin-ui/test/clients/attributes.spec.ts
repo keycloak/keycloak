@@ -166,6 +166,39 @@ test.describe.serial("Attributes tab test", () => {
       await expect(keys.nth(1)).toBeFocused();
     });
 
+    test("keeps a new row visible while its name passes through a hidden one", async ({
+      page,
+    }) => {
+      await addAttribute(page, "team", "ops");
+      await saveAttributes(page);
+      await assertNotificationMessage(page, "Client successfully updated");
+      await searchAttributes(page, "alic");
+      await assertAttributeRows(page, [{ name: "owner", value: "alice" }]);
+
+      await page.getByTestId("customAttributes-add-row").click();
+      const keys = page.getByTestId("customAttributes-key");
+      await expect(keys).toHaveCount(2);
+      await keys.nth(1).click();
+      await keys.nth(1).pressSequentially("teamLead");
+
+      await expect(keys).toHaveCount(2);
+      await expect(keys.nth(1)).toHaveValue("teamLead");
+      await expect(keys.nth(1)).toBeFocused();
+    });
+
+    test("shows a row hidden by the search when it is invalid", async ({
+      page,
+    }) => {
+      await addAttribute(page, "zz");
+      await searchAttributes(page, "alic");
+      await expect(page.getByTestId("customAttributes-key")).toHaveCount(1);
+
+      await saveAttributes(page);
+      await assertInvalidAttributesAlert(page);
+      await expect(page.getByTestId("customAttributes-key")).toHaveCount(2);
+      await expect(page.getByText("A value must be provided.")).toBeVisible();
+    });
+
     test("ignores an untouched new row when saving", async ({ page }) => {
       await page.getByTestId("customAttributes-add-row").click();
       await expect(page.getByTestId("customAttributes-key")).toHaveCount(2);

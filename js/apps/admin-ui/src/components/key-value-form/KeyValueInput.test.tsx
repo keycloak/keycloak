@@ -1,7 +1,13 @@
 /**
  * @vitest-environment jsdom
  */
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { FormProvider, useForm, UseFormReturn } from "react-hook-form";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KeyValueInput } from "./KeyValueInput";
@@ -74,5 +80,74 @@ describe("KeyValueInput error messages", () => {
     setError(form, "value", { type: "required" });
 
     expect(screen.getByText("valueError")).toBeTruthy();
+  });
+});
+
+const FILTERED = ["hidden"];
+
+const renderFiltered = (
+  keepActiveRowsVisible: boolean,
+): UseFormReturn<Attributes> => {
+  let form: UseFormReturn<Attributes> | undefined;
+  const Harness = () => {
+    form = useForm<Attributes>({
+      defaultValues: {
+        attributes: [
+          { key: "hidden", value: "h" },
+          { key: "", value: "" },
+        ],
+      },
+    });
+    return (
+      <FormProvider {...form}>
+        <KeyValueInput
+          name="attributes"
+          filterKeys={FILTERED}
+          keepActiveRowsVisible={keepActiveRowsVisible}
+        />
+      </FormProvider>
+    );
+  };
+  render(<Harness />);
+  if (!form) throw new Error("form not initialised");
+  return form;
+};
+
+const typeKeyOfLastRow = (key: string) => {
+  const input = screen.getAllByTestId("attributes-key").at(-1)!;
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: key } });
+};
+
+describe("KeyValueInput filtered rows", () => {
+  afterEach(cleanup);
+
+  it("hides a row typed to a filtered key by default", () => {
+    renderFiltered(false);
+
+    typeKeyOfLastRow("hidden");
+
+    expect(screen.queryAllByTestId("attributes-key")).toHaveLength(0);
+  });
+
+  it("keeps a focused row typed to a filtered key with keepActiveRowsVisible", () => {
+    renderFiltered(true);
+
+    typeKeyOfLastRow("hidden");
+
+    const keys = screen.getAllByTestId("attributes-key");
+    expect(keys).toHaveLength(1);
+    expect((keys[0] as HTMLInputElement).value).toBe("hidden");
+  });
+
+  it("shows a filtered row in error with keepActiveRowsVisible", () => {
+    const form = renderFiltered(true);
+
+    act(() => {
+      form.setError("attributes.0.value", { type: "manual", message: "Bad" });
+    });
+
+    expect(screen.getAllByTestId("attributes-key")).toHaveLength(2);
+    expect(screen.getByText("Bad")).toBeTruthy();
   });
 });
