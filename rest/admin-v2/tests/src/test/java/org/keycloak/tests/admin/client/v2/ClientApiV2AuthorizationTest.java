@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
@@ -213,6 +214,125 @@ public class ClientApiV2AuthorizationTest extends AbstractClientApiV2Test {
         // manage-clients: should get the real secret
         OIDCClientRepresentation manageRep = (OIDCClientRepresentation) getClientsApi(manageClientsAdminClient).client(testClientId).getClient();
         assertThat(manageRep.getAuth().getSecret(), is("test-secret"));
+    }
+
+    /**
+     * GET /clients/{client} and GET /clients - service account roles are filtered by per-role view permission,
+     * consistent with the v1 role-mapping endpoints.
+     */
+    @Test
+    public void serviceAccountRolesFilteredByRoleViewPermission() {
+        String clientId = "sa-roles-visibility";
+        OIDCClientRepresentation rep = createClientRep(clientId, "cr1");
+        rep.setLoginFlows(Set.of(OIDCClientRepresentation.Flow.SERVICE_ACCOUNT));
+        var auth = new OIDCClientRepresentation.Auth();
+        auth.setMethod("client-secret");
+        auth.setSecret("test-sa-secret");
+        rep.setAuth(auth);
+        rep.setServiceAccountRoles(Set.of("offline_access", "cr1"));
+        try (var response = getClientsApi(realmAdminAdminClient).createClient(rep)) {
+            assertThat(response.getStatus(), is(201));
+        }
+
+        // realm-admin can view the realm role and client role
+        OIDCClientRepresentation adminView = (OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient();
+        assertThat(adminView.getServiceAccountRoles(), containsInAnyOrder("offline_access", "cr1"));
+
+        // view-clients can view the client, but cannot view users so service account roles are empty
+        OIDCClientRepresentation viewOnly = (OIDCClientRepresentation) getClientApi(viewClientsAdminClient, getRealmName(), clientId).getClient();
+        assertThat(viewOnly.getServiceAccountRoles(), is(empty()));
+
+        try (var response = getClientsApi(viewClientsAdminClient).getClients()) {
+            OIDCClientRepresentation listed = response.toList().stream()
+                    .filter(r -> clientId.equals(r.getClientId()))
+                    .map(r -> (OIDCClientRepresentation) r)
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError(clientId + " not found in list"));
+            assertThat(listed.getServiceAccountRoles(), is(empty()));
+        }
+
+        // manage-clients cannot map roles on the service account user without map-roles permission:
+        // attempting to change roles is rejected with 403 Forbidden
+        OIDCClientRepresentation rolePatch = new OIDCClientRepresentation();
+        rolePatch.setServiceAccountRoles(Set.of("uma_authorization"));
+        assertThrows(ForbiddenException.class, () -> getClientApi(manageClientsAdminClient, getRealmName(), clientId)
+                .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(rolePatch))));
+        rolePatch.setServiceAccountRoles(Set.of("offline_access"));
+        assertThrows(ForbiddenException.class, () -> getClientApi(manageClientsAdminClient, getRealmName(), clientId)
+                .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(rolePatch))));
+        assertThat(((OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient()).getServiceAccountRoles(),
+                containsInAnyOrder("offline_access", "cr1"));
+
+        // a patch that does not touch the roles must succeed and leave all role mappings in place
+        OIDCClientRepresentation patch = new OIDCClientRepresentation();
+        patch.setDescription("patched by manage-clients");
+        try {
+            OIDCClientRepresentation patched = (OIDCClientRepresentation) getClientApi(manageClientsAdminClient, getRealmName(), clientId)
+                    .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(patch)));
+            assertThat(patched.getServiceAccountRoles(), is(empty()));
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+
+        adminView = (OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient();
+        assertThat(adminView.getDescription(), is("patched by manage-clients"));
+        assertThat(adminView.getServiceAccountRoles(), containsInAnyOrder("offline_access", "cr1"));
+    }
+
+    @Test
+    public void fgapAdminCannotModifyServiceAccountRolesWithHiddenDefaultRole() throws Exception {
+        String clientId = "sa-fgap-hidden-default-role";
+        String defaultRoles = "default-roles-" + getRealmName();
+        OIDCClientRepresentation rep = createClientRep(clientId, "cr1");
+        rep.setLoginFlows(Set.of(OIDCClientRepresentation.Flow.SERVICE_ACCOUNT));
+        var auth = new OIDCClientRepresentation.Auth();
+        auth.setMethod("client-secret");
+        auth.setSecret("test-sa-secret");
+        rep.setAuth(auth);
+        // every new service account is granted the realm default role; keep it, as a client created through v1 does
+        rep.setServiceAccountRoles(Set.of(defaultRoles));
+        try (var response = getClientsApi(realmAdminAdminClient).createClient(rep)) {
+            assertThat(response.getStatus(), is(201));
+        }
+
+        // fgap-user may view and manage the client and map its roles, and may map roles of users
+        createFgapPermissionForClient(clientId, FGAP_USER_ID, AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE, AdminPermissionsSchema.MAP_ROLES);
+        ClientResource adminPermissionClient = AdminApiUtil.findClientByClientId(testRealm.admin(), Constants.ADMIN_PERMISSIONS_CLIENT_ID);
+        UserPolicyRepresentation userPolicy = new UserPolicyRepresentation();
+        userPolicy.setName("fgap-user-policy-map-roles");
+        userPolicy.setUsers(Set.of(FGAP_USER_ID));
+        String userPolicyId;
+        try (var response = adminPermissionClient.authorization().policies().user().create(userPolicy)) {
+            assertThat(response.getStatus(), is(201));
+            userPolicyId = response.readEntity(UserPolicyRepresentation.class).getId();
+        }
+        ScopePermissionRepresentation mapRoles = new ScopePermissionRepresentation();
+        mapRoles.setName("fgap-permission-users-map-roles");
+        mapRoles.setResourceType(AdminPermissionsSchema.USERS_RESOURCE_TYPE);
+        mapRoles.setScopes(Set.of(AdminPermissionsSchema.MAP_ROLES));
+        mapRoles.setPolicies(Set.of(userPolicyId));
+        try (var response = adminPermissionClient.authorization().permissions().scope().create(mapRoles)) {
+            assertThat(response.getStatus(), is(201));
+        }
+
+        // fgap-user cannot view the default role
+        OIDCClientRepresentation fgapView = (OIDCClientRepresentation) getClientApi(fgapAdminClient, getRealmName(), clientId).getClient();
+        assertThat(fgapView.getServiceAccountRoles(), is(empty()));
+
+        // fgap-user cannot modify service account roles when hidden roles exist
+        OIDCClientRepresentation patch = new OIDCClientRepresentation();
+        patch.setServiceAccountRoles(Set.of("cr1"));
+        assertThrows(ForbiddenException.class, () -> getClientApi(fgapAdminClient, getRealmName(), clientId)
+                .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(patch))));
+
+        // a patch that does not touch service account roles succeeds and preserves the hidden role
+        OIDCClientRepresentation descPatch = new OIDCClientRepresentation();
+        descPatch.setDescription("patched by fgap");
+        getClientApi(fgapAdminClient, getRealmName(), clientId).patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(descPatch)));
+
+        OIDCClientRepresentation adminView = (OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient();
+        assertThat(adminView.getDescription(), is("patched by fgap"));
+        assertThat(adminView.getServiceAccountRoles(), containsInAnyOrder(defaultRoles));
     }
 
     /**

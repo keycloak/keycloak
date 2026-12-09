@@ -151,7 +151,7 @@
               "maxLength" : 255
             },
             "maxItems" : 300,
-            "description" : "Roles assigned to the service account. Validation: size must be between 0 and 300; each element must not be blank, size must be between 0 and 255; serviceAccountRoles can only be set when SERVICE_ACCOUNT flow is enabled"
+            "description" : "Roles assigned to the service account. Only the roles the caller is allowed to view are returned. If some assigned roles are not visible to the caller, a PUT or PATCH modifying the role set is rejected with 403 Forbidden. Validation: size must be between 0 and 300; each element must not be blank, size must be between 0 and 255; serviceAccountRoles can only be set when SERVICE_ACCOUNT flow is enabled"
           },
           "protocol" : {
             "type" : "string"
