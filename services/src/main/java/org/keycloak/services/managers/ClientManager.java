@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
 import org.keycloak.common.constants.ServiceAccountConstants;
+import org.keycloak.common.util.LogValues;
 import org.keycloak.common.util.Time;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientScopeModel;
@@ -161,7 +162,7 @@ public class ClientManager {
         // Add dedicated user for this service account
         if (realmManager.getSession().users().getServiceAccount(client) == null) {
             String username = ServiceAccountConstants.SERVICE_ACCOUNT_USER_PREFIX + client.getClientId();
-            logger.debugf("Creating service account user '%s'", username);
+            logger.debugf("Creating service account user %s", LogValues.quote(username));
 
             UserModel user = realmManager.getSession().users().addUser(client.getRealm(), username);
             user.setEnabled(true);
@@ -199,7 +200,7 @@ public class ClientManager {
             }
             client.addClientScope(serviceAccountScope, true);
         } else {
-            logger.tracef("Service account scope not added to client %s because it does not exist", client.getClientId());
+            logger.tracef("Service account scope not added to client %s because it does not exist", LogValues.quote(client.getClientId()));
         }
     }
 
@@ -209,13 +210,13 @@ public class ClientManager {
         if (serviceAccountScope != null) {
             client.removeClientScope(serviceAccountScope);
         } else {
-            logger.tracef("Service account scope not removed from client %s because it does not exist", client.getClientId());
+            logger.tracef("Service account scope not removed from client %s because it does not exist", LogValues.quote(client.getClientId()));
         }
     }
 
     public void clientIdChanged(ClientModel client, ClientRepresentation newClientRepresentation) {
         String newClientId = newClientRepresentation.getClientId();
-        logger.debugf("Updating clientId from '%s' to '%s'", client.getClientId(), newClientId);
+        logger.debugf("Updating clientId from %s to %s", LogValues.quote(client.getClientId()), LogValues.quote(newClientId));
 
         UserModel serviceAccountUser = realmManager.getSession().users().getServiceAccount(client);
         if (serviceAccountUser != null) {
