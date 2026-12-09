@@ -6,12 +6,23 @@ import static org.junit.Assert.assertThrows;
 
 public class KcAdmV2RequestTargetTest {
 
+    private static final String REALM = "master";
+
     private static void allowed(String server, String url) {
-        KcAdmV2RequestExecutor.verifyTargetsServer(server, url);
+        allowed(server, REALM, url);
+    }
+
+    private static void allowed(String server, String realm, String url) {
+        KcAdmV2RequestExecutor.verifyTargetsAdminApi(server, realm, url);
     }
 
     private static void rejected(String server, String url) {
-        assertThrows(IllegalArgumentException.class, () -> KcAdmV2RequestExecutor.verifyTargetsServer(server, url));
+        rejected(server, REALM, url);
+    }
+
+    private static void rejected(String server, String realm, String url) {
+        assertThrows(IllegalArgumentException.class,
+                () -> KcAdmV2RequestExecutor.verifyTargetsAdminApi(server, realm, url));
     }
 
     @Test
@@ -43,20 +54,21 @@ public class KcAdmV2RequestTargetTest {
     @Test
     public void rejectsPathThatChangesPort() {
         rejected("http://localhost:8080", "http://localhost:80801/admin/api/master/clients/v2");
-        rejected("http://localhost:8080", "http://localhost:8080:9090/admin");
+        rejected("http://localhost:8080", "http://localhost:8080:9090/admin/api/master/clients/v2");
     }
 
     @Test
     public void rejectsPathOutsideServerContextPath() {
         rejected("https://kc.example.com/auth", "https://kc.example.com/authx/admin/api/master/clients/v2");
+        rejected("https://kc.example.com/auth", "https://kc.example.com/admin/api/master/clients/v2");
         rejected("https://kc.example.com", "https://kc.example.com");
         rejected("https://kc.example.com/auth", "https://kc.example.com/auth/../admin/api/master/clients/v2");
     }
 
     @Test
     public void rejectsRegistryBasedHostChange() {
-        rejected("http://my_keycloak:8080", "http://my_keycloak:8080@evil.example/admin");
-        rejected("http://my_keycloak", "http://my_keycloak.evil.example/admin");
+        rejected("http://my_keycloak:8080", "http://my_keycloak:8080@evil.example/admin/api/master/clients/v2");
+        rejected("http://my_keycloak", "http://my_keycloak.evil.example/admin/api/master/clients/v2");
     }
 
     @Test
@@ -66,7 +78,7 @@ public class KcAdmV2RequestTargetTest {
 
     @Test
     public void rejectsMalformedUrl() {
-        rejected("https://kc.example.com", "https://kc.example.com/admin/{bad}");
+        rejected("https://kc.example.com", "https://kc.example.com/admin/api/master/{bad}");
     }
 
     @Test
@@ -81,7 +93,7 @@ public class KcAdmV2RequestTargetTest {
 
     @Test
     public void acceptsPercentEncodedCharactersInPath() {
-        allowed("https://kc.example.com", "https://kc.example.com/admin/api/my%20realm/clients/v2/a%2Fb%40c");
+        allowed("https://kc.example.com", "https://kc.example.com/admin/api/master/clients/v2/a%2Fb%40c");
     }
 
     @Test
@@ -94,9 +106,51 @@ public class KcAdmV2RequestTargetTest {
         allowed("https://kc.example.com/auth/", "https://kc.example.com/auth//admin/api/master/clients/v2");
     }
 
+    // A descriptor is only meant to describe the Admin API of the realm the command runs against, so a path that
+    // stays on the configured server but leaves that API is refused as well.
     @Test
-    public void acceptsRootPathOnServerWithoutContextPath() {
-        allowed("http://localhost:8080", "http://localhost:8080/");
+    public void rejectsPathsOutsideTheAdminApi() {
+        String server = "https://kc.example.com";
+        rejected(server, server + "/");
+        rejected(server, server + "/admin");
+        rejected(server, server + "/admin/api");
+        rejected(server, server + "/admin/api/");
+        rejected(server, server + "/admin/realms/master/users");
+        rejected(server, server + "/admin/realms/master/users/admin/api/master/clients/v2");
+        rejected(server, server + "/realms/master/protocol/openid-connect/token");
+        rejected(server, server + "/admin/API/master/clients/v2");
+        rejected(server, server + "/%61dmin/api/master/clients/v2");
+        rejected(server, server + "//admin/api/master/clients/v2");
+    }
+
+    @Test
+    public void rejectsPathsOutsideTheAdminApiUnderContextPath() {
+        String server = "https://kc.example.com/auth";
+        rejected(server, server + "/");
+        rejected(server, server + "/admin/realms/master/users");
+        rejected(server, server + "/realms/master/account");
+        rejected(server, server + "/other/admin/api/master/clients/v2");
+    }
+
+    @Test
+    public void rejectsAdminApiOfAnotherRealm() {
+        String server = "https://kc.example.com";
+        rejected(server, server + "/admin/api/other/clients/v2");
+        rejected(server, server + "/admin/api/master");
+        rejected(server, server + "/admin/api/masterx/clients/v2");
+        rejected(server, server + "/admin/api/mast%65r/clients/v2");
+        rejected(server, "other", server + "/admin/api/master/clients/v2");
+        allowed(server, "other", server + "/admin/api/other/clients/v2");
+    }
+
+    @Test
+    public void comparesTheRealmAsItIsEncodedIntoThePath() {
+        String server = "https://kc.example.com";
+        // the same encoding buildUrl() applies to the realm name
+        allowed(server, "my realm", server + "/admin/api/my+realm/clients/v2");
+        allowed(server, "a/b", server + "/admin/api/a%2Fb/clients/v2");
+        rejected(server, "a/b", server + "/admin/api/a/b/clients/v2");
+        rejected(server, "..", server + "/admin/api/../clients/v2");
     }
 
     @Test
@@ -106,17 +160,17 @@ public class KcAdmV2RequestTargetTest {
 
     @Test
     public void rejectsQueryStringImmediatelyAfterAuthority() {
-        rejected("https://kc.example.com", "https://kc.example.com?@evil.example/admin");
+        rejected("https://kc.example.com", "https://kc.example.com?@evil.example/admin/api/master/clients/v2");
     }
 
     @Test
     public void rejectsFragmentImmediatelyAfterAuthority() {
-        rejected("https://kc.example.com", "https://kc.example.com#@evil.example/admin");
+        rejected("https://kc.example.com", "https://kc.example.com#@evil.example/admin/api/master/clients/v2");
     }
 
     @Test
     public void rejectsBackslashThatBrowsersTreatAsPathSeparator() {
-        rejected("https://kc.example.com", "https://kc.example.com/\\@evil.example/admin");
+        rejected("https://kc.example.com", "https://kc.example.com/\\@evil.example/admin/api/master/clients/v2");
     }
 
     @Test
@@ -140,25 +194,30 @@ public class KcAdmV2RequestTargetTest {
         rejected("https://kc.example.com", "https://kc.example.com:443/admin/api/master/clients/v2");
     }
 
-    @Test
-    public void rejectsDotSegmentsThatClimbAboveContextPathAfterSeveralLevels() {
-        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/admin/../../other/secret");
-    }
+    // The paths below all start with the Admin API root, so they pass the prefix comparison and are only refused
+    // because of the dot segment that would take them out of it again.
+    private static final String ADMIN_API = "https://kc.example.com/auth/admin/api/master";
 
     @Test
-    public void rejectsSingleDotThenDotDotOutOfContextPath() {
-        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/./../other");
+    public void rejectsDotSegmentsThatClimbOutOfTheAdminApi() {
+        String server = "https://kc.example.com/auth";
+        rejected(server, ADMIN_API + "/../../../realms/master/account");
+        rejected(server, ADMIN_API + "/../../../../other/secret");
+        rejected(server, ADMIN_API + "/./clients/v2");
+        rejected(server, ADMIN_API + "/clients/v2/..");
+        rejected(server, ADMIN_API + "/clients/../../master/clients/v2");
     }
 
     // "%2e" is equivalent to "." (RFC 3986 section 6.2.2.2) and servlet containers ignore ";" path parameters,
     // so a server or proxy may resolve these segments. Admin API paths never contain dot segments, so any
-    // path with one is rejected, even if it would resolve back under the context path.
+    // path with one is rejected, even if it would resolve back under the Admin API root.
     @Test
     public void rejectsPercentEncodedDotSegments() {
-        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/%2e%2e/other/secret");
-        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/%2E./other/secret");
-        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/..;/other/secret");
-        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/admin/%2e%2e/admin/api/master/clients/v2");
+        String server = "https://kc.example.com/auth";
+        rejected(server, ADMIN_API + "/%2e%2e/%2e%2e/%2e%2e/other/secret");
+        rejected(server, ADMIN_API + "/%2E./other/secret");
+        rejected(server, ADMIN_API + "/..;/other/secret");
+        rejected(server, ADMIN_API + "/%2e%2e/master/clients/v2");
     }
 
     // Encoded separators and terminators, matching the variants RedirectUtilsTest covers.
@@ -166,36 +225,37 @@ public class KcAdmV2RequestTargetTest {
     public void rejectsEncodedSeparatorsAndTerminatorsAroundDotSegments() {
         String server = "https://kc.example.com/auth";
         for (String path : new String[] {
-                "/auth/..%3b/other", "/auth/..%3B/other", "/auth/..%3Bsomething/other",
-                "/auth/%2e%2e%2fother", "/auth/%2E%2E%2Fother", "/auth/%2F%2E%2E%2Fother",
-                "/auth/x%2f%2E%2e%2F", "/auth/x%5C%2E.%5c", "/auth/x%5C..", "/auth/x%5C..;/",
-                "/auth/%2e%2e;param=value/other",
-                "/auth/..%09/other", "/auth/..%0A/other", "/auth/..%0D/other", "/auth/..%00/other",
-                "/auth/%252E%252E/other", "/auth/%25252e%25252e/other",
-                "/auth/.", "/auth/%2e" }) {
-            rejected(server, "https://kc.example.com" + path);
+                "/..%3b/other", "/..%3B/other", "/..%3Bsomething/other",
+                "/%2e%2e%2fother", "/%2E%2E%2Fother", "/%2F%2E%2E%2Fother",
+                "/x%2f%2E%2e%2F", "/x%5C%2E.%5c", "/x%5C..", "/x%5C..;/",
+                "/%2e%2e;param=value/other",
+                "/..%09/other", "/..%0A/other", "/..%0D/other", "/..%00/other",
+                "/%252E%252E/other", "/%25252e%25252e/other",
+                "/.", "/%2e" }) {
+            rejected(server, ADMIN_API + path);
         }
     }
 
     @Test
     public void rejectsDeeplyEncodedDotSegments() {
         // six levels of encoding, still a ".." segment once fully decoded
-        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/%25252525252e%25252525252e/other");
+        rejected("https://kc.example.com/auth", ADMIN_API + "/%25252525252e%25252525252e/other");
     }
 
     @Test(timeout = 5000)
     public void rejectsLongEncodingChainsWithoutQuadraticWork() {
         // "%" followed by many "25" pairs and "2e" would take one decoding pass per pair if decoding were unbounded
         String segment = "%" + "25".repeat(200_000) + "2e";
-        rejected("https://kc.example.com/auth", "https://kc.example.com/auth/" + segment + "/admin/api/master/clients/v2");
+        rejected("https://kc.example.com/auth", ADMIN_API + "/" + segment + "/clients/v2");
     }
 
     @Test
     public void acceptsDotsThatAreNotDotSegments() {
-        allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/master/clients/v2/my.client");
-        allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/master/clients/v2/...");
-        allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/master/clients/v2/a..b");
-        allowed("https://kc.example.com/auth", "https://kc.example.com/auth/admin/api/master/clients/v2/a%2Eb");
+        String server = "https://kc.example.com/auth";
+        allowed(server, ADMIN_API + "/clients/v2/my.client");
+        allowed(server, ADMIN_API + "/clients/v2/...");
+        allowed(server, ADMIN_API + "/clients/v2/a..b");
+        allowed(server, ADMIN_API + "/clients/v2/a%2Eb");
     }
 
 }

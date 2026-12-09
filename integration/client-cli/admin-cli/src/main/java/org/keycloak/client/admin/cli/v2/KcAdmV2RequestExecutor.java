@@ -48,6 +48,8 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
     static final String MERGE_PATCH_JSON = "application/merge-patch+json";
     static final String API_VERSION = "v2";
     static final String DEFAULT_REALM = "master";
+    // every Admin API v2 endpoint of a realm lives under this path
+    static final String ADMIN_API_ROOT = "/admin/api/{realmName}/";
 
     // Maps resource name to the JSON field that holds its ID, used to extract
     // the path parameter from --file content when no positional <id> is given
@@ -56,12 +58,13 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
     );
 
     protected final CommandSpec spec;
-    protected final AbstractTargetAuthOptionsCmd root;
+    protected final KcAdmV2Cmd root;
     private final CommandDescriptor descriptor;
     private final VariantDescriptor variant;
     private String requestServerUrl;
+    private String requestRealm;
 
-    KcAdmV2RequestExecutor(AbstractTargetAuthOptionsCmd root, CommandDescriptor descriptor, VariantDescriptor variant) {
+    KcAdmV2RequestExecutor(KcAdmV2Cmd root, CommandDescriptor descriptor, VariantDescriptor variant) {
         super();
         this.spec = CommandSpec.wrapWithoutInspection(this);
         this.root = root;
@@ -128,6 +131,14 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
                     "Invalid server URL: " + configData.getServerUrl() + ". URL must start with http:// or https://");
         }
 
+        // The commands, their paths and their options come from the descriptor, so one cached for another server
+        // must not shape a request (and carry credentials) to this one.
+        String descriptorServerUrl = root.getDescriptorServerUrl();
+        if (descriptorServerUrl != null && !descriptorServerUrl.equals(configData.getServerUrl())) {
+            throw new RuntimeException("Refusing to send request to " + configData.getServerUrl()
+                    + " because the command descriptor in use was cached for " + descriptorServerUrl + ".");
+        }
+
         setupTruststore(configData);
 
         // Set fields so ensureAuthInfo/BaseConfigCredentialsCmd can use them
@@ -146,7 +157,7 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
             token = ensureToken(configData);
         }
 
-        String requestRealm = getTargetRealm(configData);
+        requestRealm = getTargetRealm(configData);
         if (requestRealm == null) {
             requestRealm = DEFAULT_REALM;
         }
@@ -206,7 +217,7 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
         if (requestServerUrl == null) {
             throw new IllegalStateException("prepareRequest() must be called before executeRequest()");
         }
-        verifyTargetsServer(requestServerUrl, url);
+        verifyTargetsAdminApi(requestServerUrl, requestRealm, url);
 
         Headers headers = new Headers();
         if (token != null) {
@@ -252,30 +263,25 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
 
     /**
      * Ensures that a request URL built from a (possibly cached or externally supplied) descriptor still
-     * points at the configured server before any credentials are attached to it. The descriptor path is
-     * appended to the server URL as a string, so a path such as {@code @evil.example/...} or
-     * {@code .evil.example/...} would otherwise change the host the bearer token is sent to.
+     * points at the Admin API of the configured server and realm before any credentials are attached to it.
+     * The descriptor path is appended to the server URL as a string, so a path such as {@code @evil.example/...}
+     * or {@code .evil.example/...} would otherwise change the host the bearer token is sent to, and any other
+     * path would let a command reach an endpoint outside the Admin API it is meant for.
      */
-    static void verifyTargetsServer(String serverUrl, String requestUrl) {
-        String base = serverUrl;
-        while (base.endsWith("/")) {
-            base = base.substring(0, base.length() - 1);
-        }
+    static void verifyTargetsAdminApi(String serverUrl, String realm, String requestUrl) {
+        String adminApiRoot = ADMIN_API_ROOT.replace("{realmName}", HttpUtil.urlencode(realm));
 
-        boolean valid = requestUrl.startsWith(base + "/");
+        boolean valid = requestUrl.startsWith(serverUrl + adminApiRoot);
         if (valid) {
             try {
                 URI server = new URI(serverUrl);
                 URI target = new URI(requestUrl);
                 String serverPath = server.getRawPath() == null ? "" : server.getRawPath();
-                while (serverPath.endsWith("/")) {
-                    serverPath = serverPath.substring(0, serverPath.length() - 1);
-                }
                 valid = server.getRawAuthority() != null
                         && server.getRawAuthority().equals(target.getRawAuthority())
                         && target.getRawPath() != null
                         && !containsDotSegment(target.getRawPath())
-                        && target.getRawPath().startsWith(serverPath + "/");
+                        && target.getRawPath().startsWith(serverPath + adminApiRoot);
             } catch (URISyntaxException e) {
                 valid = false;
             }
@@ -283,7 +289,7 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
 
         if (!valid) {
             throw new IllegalArgumentException("Refusing to send request to " + requestUrl
-                    + " because it is outside the configured server " + serverUrl
+                    + " because it is outside the Admin API of the configured server, " + serverUrl + adminApiRoot
                     + ". The cached command descriptor may be invalid; refresh it with 'config openapi'.");
         }
     }
@@ -293,11 +299,10 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
     /**
      * Returns true if any path segment could be read as {@code .} or {@code ..} by the server or a proxy in
      * front of it. Each segment is percent-decoded repeatedly (catching {@code %2e} and {@code %252e}),
-     * up to a fixed number of passes, so that the work stays linear in the path length; a segment that is still
-     * changing after the last pass is treated as a dot segment.
      * split on any decoded {@code /} or {@code \}, and cut at {@code ;} path parameters. Control characters
-     * and whitespace are ignored. Admin API paths never contain such segments, so they are rejected rather
-     * than resolved.
+     * and whitespace are ignored. Decoding stops after a fixed number of passes, so that the work stays linear
+     * in the path length; a segment that is still changing after the last pass is treated as a dot segment.
+     * Admin API paths never contain such segments, so they are rejected rather than resolved.
      */
     static boolean containsDotSegment(String rawPath) {
         for (String segment : rawPath.split("/", -1)) {

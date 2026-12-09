@@ -56,6 +56,7 @@ public class KcAdmV2RequestTargetCliTest {
     private volatile int keycloakStatus = 200;
     private volatile String keycloakLocation;
     private String serverUrl;
+    private String otherServerUrl;
 
     @Before
     public void setUp() throws IOException {
@@ -75,6 +76,7 @@ public class KcAdmV2RequestTargetCliTest {
         keycloak.start();
 
         serverUrl = "http://127.0.0.1:" + keycloak.getAddress().getPort();
+        otherServerUrl = "http://localhost:" + elsewhere.getAddress().getPort();
     }
 
     @After
@@ -119,9 +121,204 @@ public class KcAdmV2RequestTargetCliTest {
         int exitCode = run(serverUrl, err, "widget", "list");
 
         assertNotEquals(0, exitCode);
-        assertTrue("error should explain the refusal but was: " + err, err.toString().contains("outside the configured server"));
+        assertTrue("error should explain the refusal but was: " + err, err.toString().contains("outside the Admin API"));
         assertEquals(List.of(), elsewhereRequests);
         assertEquals(List.of(), keycloakRequests);
+    }
+
+    @Test
+    public void descriptorPathOutsideAdminApiIsRefusedBeforeAnyRequest() throws IOException {
+        // Same host, but not an Admin API v2 endpoint: a descriptor must not turn "list" into a call elsewhere.
+        cacheDescriptor("/admin/realms/{realmName}/users");
+        StringWriter err = new StringWriter();
+
+        int exitCode = run(serverUrl, err, "widget", "list");
+
+        assertNotEquals(0, exitCode);
+        assertTrue("error should explain the refusal but was: " + err, err.toString().contains("outside the Admin API"));
+        assertEquals(List.of(), keycloakRequests);
+    }
+
+    @Test
+    public void descriptorPathForAnotherRealmIsRefusedBeforeAnyRequest() throws IOException {
+        cacheDescriptor("/admin/api/other-realm/widgets/{version}");
+        StringWriter err = new StringWriter();
+
+        int exitCode = run(serverUrl, err, "widget", "list");
+
+        assertNotEquals(0, exitCode);
+        assertTrue("error should explain the refusal but was: " + err, err.toString().contains("outside the Admin API"));
+        assertEquals(List.of(), keycloakRequests);
+    }
+
+    @Test
+    public void targetRealmSelectsTheAdminApiOfThatRealm() throws IOException {
+        cacheDescriptor("/admin/api/{realmName}/widgets/{version}");
+
+        int exitCode = run(serverUrl, "-r", "other", "widget", "list");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /admin/api/other/widgets/v2 Bearer " + TOKEN), keycloakRequests);
+    }
+
+    @Test
+    public void serverUrlWithContextPathKeepsRequestsUnderItsAdminApi() throws IOException {
+        cacheDescriptor(serverUrl + "/auth", "/admin/api/{realmName}/widgets/{version}");
+
+        int exitCode = run(serverUrl + "/auth", "widget", "list");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /auth/admin/api/master/widgets/v2 Bearer " + TOKEN), keycloakRequests);
+    }
+
+    @Test
+    public void serverOptionSelectsDescriptorCachedForThatServer() throws IOException {
+        // The config file points at another server; the request goes to --server, so its descriptor must be used.
+        cacheDescriptor(otherServerUrl, "gadget", "/admin/api/{realmName}/gadgets/{version}");
+        cacheDescriptorOnly(serverUrl, "widget", "/admin/api/{realmName}/widgets/{version}");
+
+        int exitCode = execute(new StringWriter(), "--config", configFile(), "--server", serverUrl, "--token", TOKEN,
+                "widget", "list");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /admin/api/master/widgets/v2 Bearer " + TOKEN), keycloakRequests);
+        assertEquals(List.of(), elsewhereRequests);
+    }
+
+    @Test
+    public void serverOptionWithAttachedValueSelectsDescriptorCachedForThatServer() throws IOException {
+        cacheDescriptor(otherServerUrl, "gadget", "/admin/api/{realmName}/gadgets/{version}");
+        cacheDescriptorOnly(serverUrl, "widget", "/admin/api/{realmName}/widgets/{version}");
+
+        int exitCode = execute(new StringWriter(), "--config=" + configFile(), "--server=" + serverUrl,
+                "--token=" + TOKEN, "widget", "list");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /admin/api/master/widgets/v2 Bearer " + TOKEN), keycloakRequests);
+    }
+
+    @Test
+    public void commandsOfTheConfiguredServerAreNotOfferedForAnotherServer() throws IOException {
+        cacheDescriptor(otherServerUrl, "gadget", "/admin/api/{realmName}/gadgets/{version}");
+        StringWriter err = new StringWriter();
+
+        // no descriptor is cached for --server, so the bundled one applies and "gadget" does not exist
+        int exitCode = execute(err, "--config", configFile(), "--server", serverUrl, "--token", TOKEN, "gadget", "list");
+
+        assertNotEquals(0, exitCode);
+        assertTrue("the command should be unknown but was: " + err, err.toString().contains("'gadget'"));
+        assertEquals(List.of(), keycloakRequests);
+        assertEquals(List.of(), elsewhereRequests);
+
+        exitCode = execute(new StringWriter(), "--config", configFile(), "--server", serverUrl, "--token", TOKEN,
+                "client", "list");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /admin/api/master/clients/v2 Bearer " + TOKEN), keycloakRequests);
+    }
+
+    @Test
+    public void configOptionWithAttachedValueSelectsDescriptorOfThatConfig() throws IOException {
+        // the config file next to the cache points at another server than the one given with --config=
+        cacheDescriptor(otherServerUrl, "gadget", "/admin/api/{realmName}/gadgets/{version}");
+        cacheDescriptorOnly(serverUrl, "widget", "/admin/api/{realmName}/widgets/{version}");
+        Path explicitConfig = cacheDir.resolve("explicit.config");
+        writeConfig(explicitConfig, serverUrl);
+
+        int exitCode = execute(new StringWriter(), "--config=" + explicitConfig, "--token", TOKEN, "widget", "list");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /admin/api/master/widgets/v2 Bearer " + TOKEN), keycloakRequests);
+        assertEquals(List.of(), elsewhereRequests);
+    }
+
+    @Test
+    public void noConfigIgnoresDescriptorOfTheConfiguredServer() throws IOException {
+        cacheDescriptor(otherServerUrl, "gadget", "/admin/api/{realmName}/gadgets/{version}");
+
+        StringWriter err = new StringWriter();
+
+        int exitCode = execute(err, "--no-config", "--server", serverUrl, "--token", TOKEN, "gadget", "list");
+
+        assertNotEquals(0, exitCode);
+        assertTrue("the command should be unknown but was: " + err, err.toString().contains("'gadget'"));
+        assertEquals(List.of(), keycloakRequests);
+        assertEquals(List.of(), elsewhereRequests);
+
+        exitCode = execute(new StringWriter(), "--no-config", "--server", serverUrl, "--token", TOKEN, "client", "list");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /admin/api/master/clients/v2 Bearer " + TOKEN), keycloakRequests);
+    }
+
+    @Test
+    public void noConfigWithoutServerOptionUsesTheBundledDescriptor() throws IOException {
+        cacheDescriptor(otherServerUrl, "gadget", "/admin/api/{realmName}/gadgets/{version}");
+        StringWriter err = new StringWriter();
+
+        int exitCode = execute(err, "--no-config", "--token", TOKEN, "gadget", "list");
+
+        assertNotEquals(0, exitCode);
+        assertTrue("the command should be unknown but was: " + err, err.toString().contains("'gadget'"));
+        assertEquals(List.of(), elsewhereRequests);
+    }
+
+    @Test
+    public void noConfigSwitchedOffKeepsDescriptorOfTheConfiguredServer() throws IOException {
+        cacheDescriptor("/admin/api/{realmName}/widgets/{version}");
+
+        int exitCode = execute(new StringWriter(), "--no-config=false", "--config", configFile(), "--token", TOKEN,
+                "widget", "list");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /admin/api/master/widgets/v2 Bearer " + TOKEN), keycloakRequests);
+    }
+
+    @Test
+    public void noConfigUsesDescriptorCachedForTheServerOption() throws IOException {
+        cacheDescriptor(otherServerUrl, "gadget", "/admin/api/{realmName}/gadgets/{version}");
+        cacheDescriptorOnly(serverUrl, "widget", "/admin/api/{realmName}/widgets/{version}");
+
+        int exitCode = execute(new StringWriter(), "--no-config", "--server", serverUrl, "--token", TOKEN, "widget", "list");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /admin/api/master/widgets/v2 Bearer " + TOKEN), keycloakRequests);
+    }
+
+    @Test
+    public void serverOptionOfASubcommandDoesNotSelectTheDescriptor() throws IOException {
+        // Connection options are only read up to the sub-command, like the parser does; a later "--server" is an
+        // argument of that sub-command (here an unknown one), not the server the request goes to.
+        cacheDescriptor(serverUrl, "widget", "/admin/api/{realmName}/widgets/{version}");
+        cacheDescriptorOnly(otherServerUrl, "gadget", "/admin/api/{realmName}/gadgets/{version}");
+        StringWriter err = new StringWriter();
+
+        int exitCode = execute(err, "--config", configFile(), "--token", TOKEN, "widget", "list", "--server", otherServerUrl);
+
+        assertNotEquals(0, exitCode);
+        assertTrue("the sub-command should come from the configured server's descriptor but was: " + err,
+                err.toString().contains("Unknown options: '--server'"));
+        assertEquals(List.of(), keycloakRequests);
+        assertEquals(List.of(), elsewhereRequests);
+    }
+
+    @Test
+    public void descriptorCachedForAnotherServerIsRefusedBeforeAnyRequest() throws IOException {
+        // Built without the arguments, the command picks the descriptor of the configured server, as it would if
+        // the connection options were ever read differently from how they are parsed. The request must not go out.
+        cacheDescriptor(otherServerUrl, "widget", "/admin/api/{realmName}/widgets/{version}");
+        StringWriter err = new StringWriter();
+        CommandLine cli = Globals.createCommandLine(new KcAdmV2Cmd(cacheDir), KcAdmMain.CMD, new PrintWriter(err, true));
+        cli.setOut(new PrintWriter(new StringWriter()));
+        cli.setErr(new PrintWriter(err, true));
+
+        int exitCode = cli.execute("--config", configFile(), "--server", serverUrl, "--token", TOKEN, "widget", "list");
+
+        assertNotEquals(0, exitCode);
+        assertTrue("error should explain the refusal but was: " + err,
+                err.toString().contains("was cached for " + otherServerUrl));
+        assertEquals(List.of(), keycloakRequests);
+        assertEquals(List.of(), elsewhereRequests);
     }
 
     @Test
@@ -174,14 +371,22 @@ public class KcAdmV2RequestTargetCliTest {
     }
 
     private int run(String server, StringWriter err, String... command) {
-        CommandLine cli = Globals.createCommandLine(new KcAdmV2Cmd(cacheDir), KcAdmMain.CMD, new PrintWriter(err, true));
-        cli.setOut(new PrintWriter(new StringWriter()));
-        cli.setErr(new PrintWriter(err, true));
-        String[] connection = {"--config", cacheDir.resolve(CONFIG_FILE_NAME).toString(), "--server", server, "--token", TOKEN};
+        String[] connection = {"--config", configFile(), "--server", server, "--token", TOKEN};
         String[] args = new String[connection.length + command.length];
         System.arraycopy(connection, 0, args, 0, connection.length);
         System.arraycopy(command, 0, args, connection.length, command.length);
+        return execute(err, args);
+    }
+
+    private int execute(StringWriter err, String... args) {
+        CommandLine cli = Globals.createCommandLine(new KcAdmV2Cmd(cacheDir, args), KcAdmMain.CMD, new PrintWriter(err, true));
+        cli.setOut(new PrintWriter(new StringWriter()));
+        cli.setErr(new PrintWriter(err, true));
         return cli.execute(args);
+    }
+
+    private String configFile() {
+        return cacheDir.resolve(CONFIG_FILE_NAME).toString();
     }
 
     private void cacheDescriptor(String path) throws IOException {
@@ -189,10 +394,24 @@ public class KcAdmV2RequestTargetCliTest {
     }
 
     private void cacheDescriptor(String configuredServerUrl, String path) throws IOException {
+        cacheDescriptor(configuredServerUrl, "widget", path);
+    }
+
+    // makes the server the configured one and caches a descriptor for it
+    private void cacheDescriptor(String configuredServerUrl, String resource, String path) throws IOException {
+        writeConfig(cacheDir.resolve(CONFIG_FILE_NAME), configuredServerUrl);
+        cacheDescriptorOnly(configuredServerUrl, resource, path);
+    }
+
+    // caches a descriptor for a server without touching the config file
+    private void cacheDescriptorOnly(String cachedServerUrl, String resource, String path) {
+        new KcAdmV2DescriptorCache(cacheDir).save(cachedServerUrl, descriptor(resource, path));
+    }
+
+    private static void writeConfig(Path file, String configuredServerUrl) throws IOException {
         ConfigData config = new ConfigData();
         config.setServerUrl(configuredServerUrl);
-        Files.writeString(cacheDir.resolve(CONFIG_FILE_NAME), JsonSerialization.writeValueAsPrettyString(config));
-        new KcAdmV2DescriptorCache(cacheDir).save(configuredServerUrl, widgetDescriptor(path));
+        Files.writeString(file, JsonSerialization.writeValueAsPrettyString(config));
     }
 
     private static void record(HttpExchange exchange, List<String> requests, int status, String location) throws IOException {
@@ -211,13 +430,13 @@ public class KcAdmV2RequestTargetCliTest {
         exchange.close();
     }
 
-    private static KcAdmV2CommandDescriptor widgetDescriptor(String path) {
+    private static KcAdmV2CommandDescriptor descriptor(String resourceName, String path) {
         CommandDescriptor listCmd = new CommandDescriptor();
         listCmd.setName("list");
-        listCmd.setResourceName("widget");
+        listCmd.setResourceName(resourceName);
         listCmd.setHttpMethod("GET");
         listCmd.setPath(path);
-        listCmd.setDescription("List widgets");
+        listCmd.setDescription("List " + resourceName + "s");
         listCmd.setOptions(List.of());
 
         OptionDescriptor nameOption = new OptionDescriptor();
@@ -228,14 +447,14 @@ public class KcAdmV2RequestTargetCliTest {
 
         CommandDescriptor createCmd = new CommandDescriptor();
         createCmd.setName("create");
-        createCmd.setResourceName("widget");
+        createCmd.setResourceName(resourceName);
         createCmd.setHttpMethod("POST");
         createCmd.setPath(path);
-        createCmd.setDescription("Create a widget");
+        createCmd.setDescription("Create a " + resourceName);
         createCmd.setOptions(List.of(nameOption));
 
         ResourceDescriptor resource = new ResourceDescriptor();
-        resource.setName("widget");
+        resource.setName(resourceName);
         resource.setCommands(List.of(listCmd, createCmd));
 
         KcAdmV2CommandDescriptor descriptor = new KcAdmV2CommandDescriptor();

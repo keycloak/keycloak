@@ -6,6 +6,13 @@ The legacy Login v1 theme based on PatternFly 3/4 has been deprecated for a long
 
 = Administration
 
+== Admin CLI v2 caches the command descriptor for each server (experimental)
+// https://github.com/keycloak/keycloak/issues/55552
+
+The experimental `--v2` mode of the Admin CLI now keeps the commands it fetches from a server's OpenAPI endpoint separately for each server, and only uses them for requests to that server.
+Descriptors cached by an earlier release are no longer read.
+If you are already logged in, run `kcadm.sh --v2 config openapi <openapi-url>` once to fetch the descriptor of your server again; until then, the CLI uses its built-in commands.
+
 == Service account user ID available on client representation
 
 The service account user ID is now included directly in the client representation as the `serviceAccountUserId` field.
