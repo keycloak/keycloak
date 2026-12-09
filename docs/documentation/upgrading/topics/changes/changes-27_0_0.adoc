@@ -43,6 +43,16 @@ Existing client scope assignments are not removed by this change.
 Administrators should review dynamically registered clients for unintended scope assignments and remove them through the Admin Console or Admin REST API.
 All nodes handling client registration requests must be upgraded for the check to apply consistently.
 
+=== READ COMMITTED transaction isolation for all databases
+// https://github.com/keycloak/keycloak/issues/54133
+
+{project_name} now explicitly sets the JDBC transaction isolation level to `READ COMMITTED` for all supported databases and refuses to start if the effective isolation level differs.
+This was already the default for PostgreSQL, Oracle, and SQL Server; for MySQL, MariaDB, and TiDB it was only applied when the `stateless` feature was enabled.
+The change prevents gap-lock deadlocks and stale-snapshot conflicts (MariaDB `innodb_snapshot_isolation`) that occur under `REPEATABLE READ`.
+
+No action is required for PostgreSQL, Oracle, or SQL Server users because they already use `READ COMMITTED`.
+MySQL and MariaDB users must verify that `binlog_format` is set to `ROW` or `MIXED`, not `STATEMENT`, because statement-based replication is incompatible with `READ COMMITTED`.
+
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
 
