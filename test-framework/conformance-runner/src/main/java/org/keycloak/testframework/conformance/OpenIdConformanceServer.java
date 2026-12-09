@@ -17,6 +17,9 @@
 
 package org.keycloak.testframework.conformance;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
@@ -33,6 +36,7 @@ import org.keycloak.testframework.conformance.runner.ConformanceApiClient;
 import org.keycloak.testframework.logging.JBossContainerLogConsumer;
 import org.keycloak.testframework.util.ContainerImages;
 
+import com.sun.net.httpserver.HttpServer;
 import org.jboss.logging.Logger;
 import org.testcontainers.Testcontainers;
 import org.testcontainers.containers.GenericContainer;
@@ -67,6 +71,7 @@ public final class OpenIdConformanceServer implements AutoCloseable {
     private final X509Certificate nginxCertificate;
     // started on first use, as only some tests make Keycloak call the suite
     private SuiteTunnel tunnel;
+    private HttpServer httpServer;
 
     private OpenIdConformanceServer(Network network, GenericContainer<?> mongo, GenericContainer<?> server,
                                     GenericContainer<?> nginx, URI baseUri, SSLContext sslContext, X509Certificate nginxCertificate) {
@@ -151,6 +156,32 @@ public final class OpenIdConformanceServer implements AutoCloseable {
         return client;
     }
 
+    /**
+     * The host HTTP server for test fixtures reachable by the suite containers through
+     * {@code host.testcontainers.internal}. It starts when a test first needs a context.
+     */
+    public synchronized HttpServer httpServer() {
+        if (httpServer == null) {
+            HttpServer server;
+            try {
+                server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            } catch (IOException e) {
+                throw new UncheckedIOException("Failed to bind the conformance fixture HTTP server", e);
+            }
+
+            try {
+                server.start();
+                // The containers already reach the Testcontainers forwarder for Keycloak's HTTPS port.
+                Testcontainers.exposeHostPorts(server.getAddress().getPort());
+                httpServer = server;
+            } catch (RuntimeException e) {
+                server.stop(0);
+                throw e;
+            }
+        }
+        return httpServer;
+    }
+
     // The suite's nginx TLS certificate, so a client can trust it without disabling verification.
     public X509Certificate nginxCertificate() {
         return nginxCertificate;
@@ -195,6 +226,10 @@ public final class OpenIdConformanceServer implements AutoCloseable {
     @Override
     public void close() {
         synchronized (this) {
+            if (httpServer != null) {
+                httpServer.stop(0);
+                httpServer = null;
+            }
             if (tunnel != null) {
                 tunnel.close();
                 tunnel = null;

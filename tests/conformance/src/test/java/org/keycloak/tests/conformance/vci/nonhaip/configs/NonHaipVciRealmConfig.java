@@ -50,7 +50,7 @@ public class NonHaipVciRealmConfig implements RealmConfig {
                         nonHaipConformanceClient(CLIENT2, true, VciClientKey.publicJwks2(), false),
                         VciConformanceRealmUtil.appClient())
                 .update(rep -> {
-                    VciConformanceRealmUtil.applyKeyProviders(rep);
+                    VciConformanceRealmUtil.applyKeyProviders(rep, false);
                     rep.setIdentityProviders(List.of(attesterX509TrustIdentityProvider()));
                 });
         return realm;
