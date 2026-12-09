@@ -37,6 +37,7 @@ import org.keycloak.services.clientregistration.ClientRegistrationProvider;
 import org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy;
 import org.keycloak.services.clientregistration.policy.ClientRegistrationPolicyException;
 import org.keycloak.urls.UrlType;
+import org.keycloak.utils.StringUtil;
 import org.keycloak.validation.ClientUriField;
 
 import org.jboss.logging.Logger;
@@ -231,7 +232,7 @@ public class TrustedHostClientRegistrationPolicy implements ClientRegistrationPo
                 if (field == ClientUriField.WEB_ORIGINS && ("+".equals(value) || "*".equals(value) || "null".equals(value))) {
                     continue;
                 }
-                if (field == ClientUriField.LOGO_URI && value.regionMatches(true, 0, "data:", 0, 5)) {
+                if (field == ClientUriField.LOGO_URI && StringUtil.startsWithIgnoreCase(value, "data:")) {
                     continue;
                 }
                 String uri = field == ClientUriField.ROOT_URL ? value : relativeToAbsoluteURI(field, client.getRootUrl(), value);
