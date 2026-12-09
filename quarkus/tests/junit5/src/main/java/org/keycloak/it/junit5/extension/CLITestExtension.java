@@ -38,6 +38,7 @@ import io.quarkus.test.common.TestResourceManager;
 import io.quarkus.test.junit.QuarkusMainTestExtension;
 import io.quarkus.test.junit.main.Launch;
 import io.quarkus.test.junit.main.LaunchResult;
+import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.api.extension.ParameterResolutionException;
@@ -48,7 +49,7 @@ import static java.lang.System.setProperty;
 import static org.keycloak.it.junit5.extension.DistributionType.RAW;
 import static org.keycloak.quarkus.runtime.Environment.forceExitAfterStartLaunchMode;
 
-public class CLITestExtension extends QuarkusMainTestExtension {
+public class CLITestExtension extends QuarkusMainTestExtension implements BeforeAllCallback {
 
     private KeycloakRunner runner;
     private DatabaseContainer databaseContainer;
@@ -207,8 +208,6 @@ public class CLITestExtension extends QuarkusMainTestExtension {
         } else {
             forceExitAfterStartLaunchMode();
         }
-
-        super.beforeAll(context);
     }
 
     @Override
