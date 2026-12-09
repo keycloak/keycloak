@@ -1,0 +1,30 @@
+[[parent-domain-cookie-injection]]
+=== Preventing parent-domain cookie injection
+
+Administrators are responsible for ensuring that attackers cannot inject cookies applicable to {project_name} into users' browsers through other hosts or unencrypted HTTP traffic.
+Preventing cookie injection through these mechanisms is outside the {project_name} security boundary and must be addressed by securing the deployment environment.
+
+Browsers allow a host to set cookies for a parent domain, which also makes those cookies available to other hosts under that domain.
+For example, if {project_name} runs at `keycloak.example.org`, a response from `other.example.org` can set a cookie with `Domain=example.org` that the browser also sends to `keycloak.example.org` when its path matches.
+This is possible even when {project_name} sets its own cookies without a `Domain` attribute, because the injected cookie can coexist with a host-only cookie of the same name.
+The hosts do not need to be on the same network or server.
+Injecting cookies used during authentication can cause session confusion or account compromise.
+
+An attacker can inject parent-domain cookies in either of the following situations:
+
+* The attacker controls a host under the shared parent domain, or can execute malicious scripts on that host, and causes the user's browser to load the attacker-controlled content.
+The content can set cookies for the parent domain.
+* The attacker can intercept and modify unencrypted HTTP traffic between the user's browser and the parent domain or one of its subdomains.
+If the browser makes an HTTP request to such a host, the attacker can forge a response that sets cookies for the parent domain.
+A legitimate HTTP server does not need to be running on that host.
+Using HTTPS only for the {project_name} host does not prevent injection through HTTP requests to other hosts under the shared parent domain.
+
+To protect the deployment:
+
+* Keep hosts under shared parent domains under trusted control, and prevent untrusted content or scripts from setting parent-domain cookies.
+If this cannot be ensured, deploy {project_name} on a dedicated registrable domain that is not shared with untrusted applications.
+* Use HTTPS and configure HTTP Strict Transport Security (HSTS) on the shared parent domain with `includeSubDomains` so browsers upgrade HTTP requests to HTTPS before sending them.
+Consider HSTS preloading to protect browsers that have not yet received the HSTS policy.
+An HTTP-to-HTTPS redirect alone does not protect the initial HTTP request.
+* Secure sibling hosts even when HSTS is enabled.
+HSTS prevents HTTP response injection when its policy applies, but does not prevent a compromised or attacker-controlled HTTPS host from setting parent-domain cookies.

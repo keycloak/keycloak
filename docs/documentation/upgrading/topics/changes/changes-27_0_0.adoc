@@ -43,6 +43,16 @@ Existing client scope assignments are not removed by this change.
 Administrators should review dynamically registered clients for unintended scope assignments and remove them through the Admin Console or Admin REST API.
 All nodes handling client registration requests must be upgraded for the check to apply consistently.
 
+=== READ COMMITTED transaction isolation for all databases
+// https://github.com/keycloak/keycloak/issues/54133
+
+{project_name} now explicitly sets the JDBC transaction isolation level to `READ COMMITTED` for all supported databases and refuses to start if the effective isolation level differs.
+This was already the default for PostgreSQL, Oracle, and SQL Server; for MySQL, MariaDB, and TiDB it was only applied when the `stateless` feature was enabled.
+The change prevents gap-lock deadlocks and stale-snapshot conflicts (MariaDB `innodb_snapshot_isolation`) that occur under `REPEATABLE READ`.
+
+No action is required for PostgreSQL, Oracle, or SQL Server users because they already use `READ COMMITTED`.
+MySQL and MariaDB users must verify that `binlog_format` is set to `ROW` or `MIXED`, not `STATEMENT`, because statement-based replication is incompatible with `READ COMMITTED`.
+
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
 
@@ -86,6 +96,23 @@ Relative URLs, embedded `data:` logos, and web origin markers `+`, `*`, and `nul
 General validation also preserves the legacy web origin literals `${authAdminUrl}`, `${authBaseUrl}`, and `file://`. These values remain subject to the host, HTTPS, and pattern restrictions of any enabled client policies.
 Trusted Hosts resolves relative logo URLs against the {project_name} frontend URL and checks that host against its allowlist. The client's root URL does not determine where the browser loads a logo.
 The pattern executor continues to match literal configured values, including markers and relative URLs, and respects an explicit field selection. Sector identifier URLs in pairwise protocol mappers remain subject to their separate validation.
+
+=== Secure client URI executors validate the stored client on update
+// https://github.com/keycloak/keycloak/issues/53952
+
+The *Secure Client URIs* and *Secure Client URIs Pattern* executors now validate the client state that the update produces, instead of the submitted representation alone.
+A URI field that the update payload does not carry keeps its stored value, so that value is checked again.
+
+A partial update therefore fails when the client still holds a non-compliant URI, even when the update does not touch that field.
+This situation occurs for clients registered before the policy was enabled.
+Correct those URIs, or submit them with compliant values in the same update, before updating such clients.
+
+A field submitted with an empty value is cleared and is no longer checked, so an update can remove a non-compliant URI.
+
+Web origins follow the same fallback as persistence.
+A client that holds no web origin of its own has the origins of its redirect URIs persisted, so those derived origins are now validated too, both on registration and on update.
+A request that only sets redirect URIs can therefore be rejected by a policy that selects `webOrigins`.
+Apart from those derived origins, client registration is unchanged, because no stored client exists to merge with.
 
 === Login theme moved to `keycloak.v3` and PatternFly 6
 // https://github.com/keycloak/keycloak/issues/52342
@@ -675,6 +702,13 @@ Assertions without the condition are not affected.
 The new *OneTimeUse maximum age* setting of the SAML identity provider defaults to 1 hour (3,600 seconds).
 Assertions with a `OneTimeUse` condition that are older than this are rejected.
 Increase the setting if users need more time to complete a login with such an assertion.
+
+=== Valid characters for identifiers
+// https://github.com/keycloak/keycloak/issues/46736
+
+Identifiers like realm names, client IDs, client scope names, identity provider aliases and authentication flow aliases can no longer contain ASCII control characters.
+The character range 0x00-0x1F is no longer allowed, which includes characters such as tab (0x09), line feed (0x0A), carriage return (0x0D) and escape (0x1B).
+Update your existing identifiers before upgrading.
 
 === `secure-redirect-uris-enforcer` now always validates post-logout redirect URIs
 // https://github.com/keycloak/keycloak/issues/50982

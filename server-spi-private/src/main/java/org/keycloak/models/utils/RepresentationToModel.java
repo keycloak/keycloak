@@ -146,6 +146,7 @@ import org.keycloak.representations.idm.oid4vc.IssuedVerifiableCredentialReprese
 import org.keycloak.representations.idm.oid4vc.UserVerifiableCredentialRepresentation;
 import org.keycloak.storage.DatastoreProvider;
 import org.keycloak.util.JsonSerialization;
+import org.keycloak.utils.ReservedCharValidator;
 import org.keycloak.utils.StringUtil;
 
 import org.jboss.logging.Logger;
@@ -370,6 +371,8 @@ public class RepresentationToModel {
     public static ClientModel createClient(KeycloakSession session, RealmModel realm, ClientRepresentation resourceRep, Map<String, String> mappedFlows) {
         logger.debugv("Create client: {0}", resourceRep.getClientId());
 
+        ReservedCharValidator.validateNoControlChars(resourceRep.getClientId());
+
         ClientModel client = resourceRep.getId() != null ? realm.addClient(resourceRep.getId(), resourceRep.getClientId()) : realm.addClient(resourceRep.getClientId());
 
         if (Profile.isFeatureEnabled(Profile.Feature.CLIENT_TYPES) && resourceRep.getType() != null) {
@@ -472,7 +475,10 @@ public class RepresentationToModel {
         String newClientId = rep.getClientId();
         String previousClientId = resource.getClientId();
 
-        if (newClientId != null) resource.setClientId(newClientId);
+        if (newClientId != null) {
+            ReservedCharValidator.validateNoControlChars(newClientId);
+            resource.setClientId(newClientId);
+        }
 
         updateClientProperties(resource, rep, false);
 

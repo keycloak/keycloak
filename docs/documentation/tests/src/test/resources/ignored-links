@@ -63,3 +63,4 @@ https://www.keycloak.org/authorization-services/services#discovering-endpoints-a
 # Authorization details type identifiers used in payloads.
 https://keycloak.org/auth-type/dynamic-oauth2-scope
 https://keycloak.org/auth-type/parameterized-oauth2-scope
+https://www.keycloak.org/server/db#mysql-mariadb-transaction-isolation-level
