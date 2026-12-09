@@ -28,9 +28,13 @@ public class PublicKeysEntry {
 
     private final PublicKeysWrapper currentKeys;
 
-    public PublicKeysEntry(int lastRequestTime, PublicKeysWrapper currentKeys) {
+    /** The loader's source discriminator at the time these keys were fetched. */
+    private final String keySource;
+
+    public PublicKeysEntry(int lastRequestTime, PublicKeysWrapper currentKeys, String keySource) {
         this.lastRequestTime = lastRequestTime;
         this.currentKeys = currentKeys;
+        this.keySource = keySource;
     }
 
     public int getLastRequestTime() {
@@ -39,5 +43,12 @@ public class PublicKeysEntry {
 
     public PublicKeysWrapper getCurrentKeys() {
         return currentKeys;
+    }
+
+    /**
+     * @return the discriminator to compare with the current loader's source, or {@code null} for model-key-only loaders
+     */
+    public String getKeySource() {
+        return keySource;
     }
 }
