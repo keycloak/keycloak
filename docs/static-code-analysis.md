@@ -200,6 +200,12 @@ Apply the suppression to a single method or declaration rather than a whole clas
 
 See the [Formatter Checker manual](https://checkerframework.org/manual/#formatter-checker) for details.
 
+### Infinispan remove-result checker
+
+In `model/infinispan`, the custom `InfinispanRemoveResultChecker` flags code that uses the return value of `BasicCache.remove(key)`, `BasicCache.remove(key, value)`, or `RemoteCache.removeWithVersion(key, version)`.
+During a topology change, a retried remove can return a result from the retry rather than the first execution, so it cannot establish ownership of a single-use value.
+Calls that discard the result for cleanup are allowed.
+
 ### Troubleshooting
 
 #### `[format.missing.arguments]`

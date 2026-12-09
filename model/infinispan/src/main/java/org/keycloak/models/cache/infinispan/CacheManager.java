@@ -140,15 +140,14 @@ public abstract class CacheManager {
         return type.isInstance(o) ? type.cast(o) : null;
     }
 
-    public Object invalidateObject(String id) {
-        Revisioned removed = cache.remove(id);
+    public void invalidateObject(String id) {
+        cache.remove(id);
 
         if (getLogger().isTraceEnabled()) {
-            getLogger().tracef("Removed key='%s', value='%s' from cache", id, removed);
+            getLogger().tracef("Removed key='%s' from cache", id);
         }
 
         bumpVersion(id);
-        return removed;
     }
 
     protected void bumpVersion(String id) {

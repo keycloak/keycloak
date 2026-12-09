@@ -519,7 +519,17 @@
       }, {
         "name" : "SingleUseObjectValueEntity",
         "type_id" : 65601,
-        "fields" : [ ],
+        "fields" : [ {
+          "id" : 2,
+          "name" : "id",
+          "type" : "string",
+          "optional" : true
+        }, {
+          "id" : 3,
+          "name" : "tombstone",
+          "type" : "bool",
+          "optional" : true
+        } ],
         "maps" : [ {
           "key_type" : "string",
           "field" : {
