@@ -146,4 +146,9 @@ public final class ShowConfig extends AbstractCommand {
         return false;
     }
 
+    @Override
+    public boolean usesPropertyMapperOptions() {
+        return true;
+    }
+
 }

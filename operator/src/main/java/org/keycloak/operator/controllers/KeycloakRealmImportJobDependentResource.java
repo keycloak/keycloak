@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.keycloak.operator.Config;
+import org.keycloak.operator.Constants;
 import org.keycloak.operator.ContextUtils;
 import org.keycloak.operator.Utils;
 import org.keycloak.operator.crds.v2beta1.deployment.Keycloak;
@@ -93,11 +94,15 @@ public class KeycloakRealmImportJobDependentResource extends KubernetesDependent
 
         var cacheEnvVarName = getKeycloakOptionEnvVarName("cache");
         var healthEnvVarName = getKeycloakOptionEnvVarName("health-enabled");
-        var toRemove = Set.of(cacheEnvVarName, healthEnvVarName);
+        var toRemove = Set.of(cacheEnvVarName, healthEnvVarName, Constants.KC_AUTO_BUILD);
         envvars.removeIf(e -> toRemove.contains(e.getName()));
 
         // The Job should not connect to the cache
         envvars.add(new EnvVarBuilder().withName(cacheEnvVarName).withValue("local").build());
+
+        // The cache and health options above are build time options that differ from the deployment,
+        // so an auto-build is always needed - regardless of what the deployment has set
+        envvars.add(new EnvVarBuilder().withName(Constants.KC_AUTO_BUILD).withValue("true").build());
 
         if (replacePlaceholders) {
             for (Map.Entry<String, Placeholder> secret : primary.getSpec().getPlaceholders().entrySet()) {

@@ -50,7 +50,7 @@ public class ManualMigrationCustomProviderDistTest {
         // Master is VALID, custom is OUTDATED → triggers the custom-only export path the fix addresses.
         runner.run("build").assertBuild();
 
-        CLIResult startResult = runner.run("start", "--optimized",
+        CLIResult startResult = runner.run("start",
                 "--spi-connections-jpa-quarkus-migration-strategy=manual",
                 "--spi-connections-jpa-quarkus-initialize-empty=false",
                 "--http-enabled=true", "--hostname-strict=false");

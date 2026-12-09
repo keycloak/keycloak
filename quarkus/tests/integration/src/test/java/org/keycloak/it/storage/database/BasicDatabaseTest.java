@@ -37,7 +37,6 @@ import org.keycloak.it.junit5.extension.CLIResult;
 import org.keycloak.it.junit5.extension.KeycloakRunner;
 import org.keycloak.it.utils.RawDistRootPath;
 import org.keycloak.it.utils.RawKeycloakDistribution;
-import org.keycloak.quarkus.runtime.cli.command.AbstractAutoBuildCommand;
 
 import io.quarkus.logging.Log;
 import io.quarkus.test.junit.main.Launch;
@@ -57,14 +56,14 @@ import static org.hamcrest.MatcherAssert.assertThat;
 public abstract class BasicDatabaseTest {
 
     @Test
-    @Launch({ "start", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--http-enabled=true", "--hostname-strict=false" })
+    @Launch({ "start", "--http-enabled=true", "--hostname-strict=false" })
     protected void testSuccessful(CLIResult cliResult) {
         cliResult.assertStarted();
         cliResult.assertNoMessage("charset encoding");
     }
 
     @Test
-    @Launch({ "start", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--http-enabled=true", "--hostname-strict=false",
+    @Launch({ "start", "--http-enabled=true", "--hostname-strict=false",
             "-Dquarkus.datasource.jdbc.transaction-isolation-level=serializable" })
     protected void testFailsWithWrongIsolationLevel(CLIResult cliResult) {
         cliResult.assertMessage("Keycloak requires READ COMMITTED");
@@ -72,7 +71,7 @@ public abstract class BasicDatabaseTest {
     }
 
     @Test
-    @Launch({ "start", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--http-enabled=true", "--hostname-strict=false", "--db-username=wrong" })
+    @Launch({ "start", "--http-enabled=true", "--hostname-strict=false", "--db-username=wrong" })
     protected void testWrongUsername(CLIResult cliResult) {
         cliResult.assertMessage("ERROR: Failed to obtain JDBC connection");
         assertWrongUsername(cliResult);
@@ -81,7 +80,7 @@ public abstract class BasicDatabaseTest {
     protected abstract void assertWrongUsername(CLIResult cliResult);
 
     @Test
-    @Launch({ "start", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--http-enabled=true", "--hostname-strict=false", "--db-password=wrong" })
+    @Launch({ "start", "--http-enabled=true", "--hostname-strict=false", "--db-password=wrong" })
     protected void testWrongPassword(CLIResult cliResult) {
         cliResult.assertMessage("ERROR: Failed to obtain JDBC connection");
         assertWrongPassword(cliResult);
@@ -91,7 +90,7 @@ public abstract class BasicDatabaseTest {
 
     @Order(1)
     @Test
-    @Launch({ "export", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--dir=./target/export"})
+    @Launch({ "export", "--dir=./target/export"})
     public void testExportSucceeds(CLIResult cliResult) {
         cliResult.assertMessage("Full model export requested");
         cliResult.assertMessage("Export finished successfully");
@@ -99,7 +98,7 @@ public abstract class BasicDatabaseTest {
 
     @Order(2)
     @Test
-    @Launch({ "import", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--dir=./target/export" })
+    @Launch({ "import", "--dir=./target/export" })
     void testImportSucceeds(CLIResult cliResult) {
         cliResult.assertMessage("target/export");
         cliResult.assertMessage("Realm 'master' imported");
@@ -166,7 +165,7 @@ public abstract class BasicDatabaseTest {
         };
 
         ManualMigrationParity.verify(runner, rawDistRootPath, database,
-                List.of("start", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--http-enabled=true", "--hostname-strict=false"),
+                List.of("start", "--http-enabled=true", "--hostname-strict=false"),
                 knownMissingFromScript(), knownExtraInScript());
     }
 

@@ -12,8 +12,6 @@ Options:
 --help-all           This same help message but with additional options.
 --import-realm       Import realms during startup by reading any realm configuration file from the
                        'data/import' directory.
---optimized          Use this option to achieve an optimal startup time if you have previously
-                       built a server image using the 'build' command.
 -v, --verbose        Print out error details when running this command.
 
 Cache:
@@ -675,11 +673,6 @@ Bootstrap Admin:
                        created. Available only when bootstrap admin password is set. Default:
                        temp-admin.
 
-By default, this command tries to update the server configuration by running a
-'build' before starting the server. You can disable this behavior by using the
-'--optimized' option:
-
-      $ kc.sh start '--optimized'
-
-By doing that, the server should start faster based on any previous
-configuration you have set when manually running the 'build' command.
+This command will run a 'build' if needed before starting the server. You can
+disable this behavior by setting the `auto-build` configuration option to
+`false`.
