@@ -131,6 +131,11 @@ public class JWTAuthorizationGrantIdentityProvider implements JWTAuthorizationGr
                 return false;
             }
 
+            if (publicKey.getAlgorithm() == null) {
+                // "alg" is optional in a JWK, use the one from the token header instead of the default of the key type
+                publicKey.setAlgorithm(alg);
+            }
+
             SignatureProvider signatureProvider = session.getProvider(SignatureProvider.class, alg);
             if (signatureProvider == null) {
                 LOGGER.debugf("Failed to verify token signature, signature provider not found for algorithm %s", alg);

@@ -1,12 +1,22 @@
 package org.keycloak.tests.client.authentication.external;
 
+import java.security.KeyPair;
 import java.util.UUID;
 
 import org.keycloak.authentication.authenticators.client.FederatedJWTClientAuthenticator;
 import org.keycloak.broker.jwtauthorizationgrant.JWTAuthorizationGrantConfig;
 import org.keycloak.broker.jwtauthorizationgrant.JWTAuthorizationGrantIdentityProviderFactory;
 import org.keycloak.broker.oidc.OIDCIdentityProviderConfig;
+import org.keycloak.common.util.KeyUtils;
 import org.keycloak.common.util.Time;
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.AsymmetricSignatureSignerContext;
+import org.keycloak.crypto.KeyType;
+import org.keycloak.crypto.KeyWrapper;
+import org.keycloak.jose.jwk.JSONWebKeySet;
+import org.keycloak.jose.jwk.JWK;
+import org.keycloak.jose.jwk.JWKBuilder;
+import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.representations.JsonWebToken;
 import org.keycloak.testframework.annotations.InjectRealm;
@@ -18,6 +28,7 @@ import org.keycloak.testframework.realm.IdentityProviderBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
+import org.keycloak.util.JsonSerialization;
 
 import org.junit.jupiter.api.Test;
 
@@ -110,6 +121,35 @@ public class FederatedClientAuthJWTAuthorizationGrantTest extends AbstractBaseCl
         jwt.iat((long) (Time.currentTime() + 20));
         assertFailure("Token was issued in the future", doClientGrant(jwt));
         assertFailure(INTERNAL_CLIENT_ID, TOKEN_ISSUER, EXTERNAL_CLIENT_ID, jwt.getId(), events.poll());
+    }
+
+    @Test
+    public void testRS384WithJwkWithoutAlg() throws Exception {
+        KeyPair keyPair = KeyUtils.generateRsaKeyPair(2048);
+        JWK jwk = JWKBuilder.create().rsa(keyPair.getPublic());
+        // "alg" is optional in a JWK (RFC 7517)
+        jwk.setAlgorithm(null);
+        JSONWebKeySet jwks = new JSONWebKeySet();
+        jwks.setKeys(new JWK[] { jwk });
+        String jwksWithoutAlg = JsonSerialization.writeValueAsString(jwks);
+
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> {
+            rep.getConfig().put(OIDCIdentityProviderConfig.USE_JWKS_URL, Boolean.FALSE.toString());
+            rep.getConfig().put(OIDCIdentityProviderConfig.JWKS_URL, "");
+            rep.getConfig().put(OIDCIdentityProviderConfig.PUBLIC_KEY_SIGNATURE_VERIFIER, jwksWithoutAlg);
+        });
+
+        KeyWrapper signingKey = new KeyWrapper();
+        signingKey.setKid(jwk.getKeyId());
+        signingKey.setType(KeyType.RSA);
+        signingKey.setAlgorithm(Algorithm.RS384);
+        signingKey.setPrivateKey(keyPair.getPrivate());
+        signingKey.setPublicKey(keyPair.getPublic());
+
+        JsonWebToken jwt = createDefaultToken();
+        String jws = new JWSBuilder().type("JWT").jsonContent(jwt).sign(new AsymmetricSignatureSignerContext(signingKey));
+        assertSuccess(INTERNAL_CLIENT_ID, doClientGrant(jws));
+        assertSuccess(INTERNAL_CLIENT_ID, jwt.getId(), TOKEN_ISSUER, EXTERNAL_CLIENT_ID, events.poll());
     }
 
     @Override
