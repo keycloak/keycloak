@@ -183,7 +183,6 @@ public class OIDCAdvancedRequestParamsTest extends AbstractOIDCScopeTest {
 
     @Test
     public void promptNoneNotLogged() {
-        managedRealm.updateWithCleanup(realm -> realm.enabledEventTypes(EventType.LOGIN_ERROR.name()));
         String expectedIssuer = oauth.doWellKnownRequest().getIssuer();
 
         oauth.loginForm().prompt("none").open();
