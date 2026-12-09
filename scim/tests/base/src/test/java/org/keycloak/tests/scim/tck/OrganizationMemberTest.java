@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @KeycloakIntegrationTest
@@ -209,6 +210,12 @@ public class OrganizationMemberTest extends AbstractOrganizationScimTest {
         User member = clientA.organization(special.getAlias()).users().create(newUser());
 
         assertTrue(isMember(special, member.getId()));
+    }
+
+    @Test
+    public void testDotSegmentAliasesAreRejectedByClient() {
+        assertThrows(IllegalArgumentException.class, () -> clientA.organization("."));
+        assertThrows(IllegalArgumentException.class, () -> clientA.organization(".."));
     }
 
     @Test

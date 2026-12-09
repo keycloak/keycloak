@@ -85,8 +85,13 @@ public final class ScimClient implements AutoCloseable {
      *
      * @param alias the alias of the organization
      * @return the client for the organization endpoint
+     * @throws IllegalArgumentException if the alias is {@code .} or {@code ..}, which URL normalization removes
      */
     public ScimClient organization(String alias) {
+        if (".".equals(alias) || "..".equals(alias)) {
+            throw new IllegalArgumentException("Organization alias '" + alias + "' cannot be used as a URL path segment");
+        }
+
         ScimClient client = new ScimClient(http);
 
         client.realmUrl = realmUrl;
