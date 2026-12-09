@@ -990,6 +990,24 @@ public class OIDCAdvancedRequestParamsTest extends AbstractOIDCScopeTest {
         assertInvalidRequest();
     }
 
+    /**
+     * The admin console "None" option stores {@code request.object.signature.alg=none}.
+     * A JWE whose decrypted content is raw JSON must be accepted for that value.
+     */
+    @Test
+    public void testJweWithUnsignedJsonAcceptedWhenSignatureAlgorithmNone() throws Exception {
+        updateClientConfig(config -> config.setRequestObjectSignatureAlg(Algorithm.none));
+
+        Map<String, Object> requestObject = createRequestObjectClaims();
+        requestObject.put(OIDCLoginProtocol.NONCE_PARAM, KeycloakModelUtils.generateId());
+
+        String request = encryptRequestObject(new JWEHeader(JWEConstants.RSA_OAEP, JWEConstants.A256GCM, null), null,
+                JsonSerialization.writeValueAsBytes(requestObject));
+        oauth.loginForm().request(request).doLogin(USERNAME, PASSWORD);
+
+        EventAssertion.expectLoginSuccess(events.poll());
+    }
+
     // Helpers
 
     private long loginAndGetAuthTime() {
