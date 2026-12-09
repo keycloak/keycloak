@@ -151,6 +151,32 @@ test.describe.serial("Attributes tab test", () => {
       await expect(page.getByTestId("customAttributes-key")).toHaveCount(2);
     });
 
+    test("keeps a new row visible while typing under a search", async ({
+      page,
+    }) => {
+      await searchAttributes(page, "alic");
+      await page.getByTestId("customAttributes-add-row").click();
+      const keys = page.getByTestId("customAttributes-key");
+      await expect(keys).toHaveCount(2);
+      await keys.nth(1).click();
+      await keys.nth(1).pressSequentially("team");
+
+      await expect(keys).toHaveCount(2);
+      await expect(keys.nth(1)).toHaveValue("team");
+      await expect(keys.nth(1)).toBeFocused();
+    });
+
+    test("ignores an untouched new row when saving", async ({ page }) => {
+      await page.getByTestId("customAttributes-add-row").click();
+      await expect(page.getByTestId("customAttributes-key")).toHaveCount(2);
+      await saveAttributes(page);
+      await assertNotificationMessage(page, "Client successfully updated");
+
+      const attributes = await getAttributes(oidcClientId);
+      expect(attributes["custom.owner"]).toBe("alice");
+      expect(attributes).not.toHaveProperty("");
+    });
+
     test("rejects a duplicate name", async ({ page }) => {
       await addAttribute(page, "owner", "dave");
       await saveAttributes(page);

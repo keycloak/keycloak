@@ -9,12 +9,11 @@ import {
   TextVariants,
 } from "@patternfly/react-core";
 import { useState } from "react";
-import { Controller, useFormContext, useWatch } from "react-hook-form";
+import { Controller, useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { FormAccess } from "../../components/form/FormAccess";
 import { FixedButtonsGroup } from "../../components/form/FixedButtonGroup";
 import { KeyValueInput } from "../../components/key-value-form/KeyValueInput";
-import type { KeyValueType } from "../../components/key-value-form/key-value-convert";
 import type { FormFields } from "../ClientDetails";
 import {
   CUSTOM_ATTRIBUTE_PREFIX,
@@ -29,14 +28,14 @@ type ClientAttributesTabProps = {
   isReadOnly: boolean;
 };
 
-type CustomKeyFieldProps = {
+type CustomFieldProps = {
   name: string;
   error: boolean;
   isReadOnly: boolean;
 };
 
 // Shows the key without the fixed prefix and stores it with the prefix.
-const CustomKeyField = ({ name, isReadOnly }: CustomKeyFieldProps) => {
+const CustomKeyField = ({ name, isReadOnly }: CustomFieldProps) => {
   const { t } = useTranslation();
   const prefixId = `${name}-prefix`;
 
@@ -67,12 +66,43 @@ const CustomKeyField = ({ name, isReadOnly }: CustomKeyFieldProps) => {
   );
 };
 
+// No "required" rule: save() validates every row, whichever tab is displayed.
+const CustomValueField = ({ name, isReadOnly }: CustomFieldProps) => {
+  const { t } = useTranslation();
+
+  return (
+    <Controller
+      name={name}
+      render={({ field, fieldState }) => (
+        <TextInput
+          id={name}
+          data-testid="customAttributes-value"
+          aria-label={t("value")}
+          placeholder={t("valuePlaceholder")}
+          value={field.value as string}
+          onChange={(_event, value) => field.onChange(value)}
+          onBlur={field.onBlur}
+          validated={fieldState.error ? "error" : "default"}
+          isDisabled={isReadOnly}
+        />
+      )}
+    />
+  );
+};
+
 // Module-level components keep a stable identity, so typing does not remount the input.
-const EditableKeyField = (props: Omit<CustomKeyFieldProps, "isReadOnly">) => (
+type FieldProps = Omit<CustomFieldProps, "isReadOnly">;
+const EditableKeyField = (props: FieldProps) => (
   <CustomKeyField {...props} isReadOnly={false} />
 );
-const ReadOnlyKeyField = (props: Omit<CustomKeyFieldProps, "isReadOnly">) => (
+const ReadOnlyKeyField = (props: FieldProps) => (
   <CustomKeyField {...props} isReadOnly />
+);
+const EditableValueField = (props: FieldProps) => (
+  <CustomValueField {...props} isReadOnly={false} />
+);
+const ReadOnlyValueField = (props: FieldProps) => (
+  <CustomValueField {...props} isReadOnly />
 );
 
 export const ClientAttributesTab = ({
@@ -81,10 +111,18 @@ export const ClientAttributesTab = ({
   isReadOnly,
 }: ClientAttributesTabProps) => {
   const { t } = useTranslation();
-  const { control } = useFormContext<FormFields>();
+  const { getValues } = useFormContext<FormFields>();
   const [search, setSearch] = useState("");
-  const customAttributes: KeyValueType[] =
-    useWatch({ control, name: "customAttributes" }) ?? [];
+  const [hiddenKeys, setHiddenKeys] = useState<string[]>([]);
+
+  // Hidden rows are computed when the query changes, not on each keystroke,
+  // so a row being edited stays visible.
+  const applySearch = (query: string) => {
+    setSearch(query);
+    setHiddenKeys(
+      keysHiddenBySearch(getValues("customAttributes") ?? [], query),
+    );
+  };
 
   return (
     <PageSection variant="light">
@@ -94,8 +132,8 @@ export const ClientAttributesTab = ({
         aria-label={t("searchAttributes")}
         placeholder={t("searchAttributes")}
         value={search}
-        onChange={(_event, value) => setSearch(value)}
-        onClear={() => setSearch("")}
+        onChange={(_event, value) => applySearch(value)}
+        onClear={() => applySearch("")}
       />
       <FormAccess
         role="manage-clients"
@@ -107,7 +145,8 @@ export const ClientAttributesTab = ({
           label="attributes"
           isDisabled={isReadOnly}
           KeyComponent={isReadOnly ? ReadOnlyKeyField : EditableKeyField}
-          filterKeys={keysHiddenBySearch(customAttributes, search)}
+          ValueComponent={isReadOnly ? ReadOnlyValueField : EditableValueField}
+          filterKeys={hiddenKeys}
         />
         <FixedButtonsGroup
           name="attributes"
