@@ -174,6 +174,7 @@ public class MigrateTo27_0_0Test {
         };
     }
 
+    @Test
     public void migrateEventTypesEmpty() {
         migrateEventTypes(Set.of(), Set.of());
     }
