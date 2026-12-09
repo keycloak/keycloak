@@ -35,6 +35,7 @@ import org.jboss.logging.Logger;
 public class RemoteInfinispanSingleUseObjectProvider implements SingleUseObjectProvider {
 
     private static final long TOMBSTONE_LIFESPAN_SECONDS = 60;
+    private static final int MAX_INSERT_ATTEMPTS = 5;
 
     private final static Logger logger = Logger.getLogger(MethodHandles.lookup().lookupClass());
     public static final SingleUseObjectValueEntity REVOKED_TOKEN_VALUE = new SingleUseObjectValueEntity(Collections.emptyMap());
@@ -105,13 +106,29 @@ public class RemoteInfinispanSingleUseObjectProvider implements SingleUseObjectP
         }
         try {
             var tokenValue = wrap(null);
-            var existing = withReturnValue().putIfAbsent(key, tokenValue, lifespanInSeconds, TimeUnit.SECONDS);
-            boolean result = existing == null;
-            if (existing != null && existing.isTombstone()) {
+            boolean result = false;
+            for (int attempt = 0; attempt < MAX_INSERT_ATTEMPTS; attempt++) {
+                var existing = withReturnValue().putIfAbsent(key, tokenValue, lifespanInSeconds, TimeUnit.SECONDS);
+                if (existing == null) {
+                    result = true;
+                    break;
+                }
+                if (!existing.isTombstone()) {
+                    break;
+                }
                 var data = transaction.getCache().getWithMetadata(key);
-                result = data != null && data.getValue().isTombstone()
-                        && transaction.getCache().replaceWithVersion(key, tokenValue, data.getVersion(),
-                                lifespanInSeconds, TimeUnit.SECONDS, 0, TimeUnit.SECONDS);
+                if (data == null) {
+                    continue;
+                }
+                if (!data.getValue().isTombstone()) {
+                    break;
+                }
+                if (transaction.getCache().replaceWithVersion(key, tokenValue, data.getVersion(),
+                        lifespanInSeconds, TimeUnit.SECONDS, 0, TimeUnit.SECONDS)) {
+                    result = true;
+                    break;
+                }
+                // The marker changed while replacing it. Retry to distinguish an absent key from a live value.
             }
             if (key.endsWith(REVOKED_KEY)) {
                 revokeToken(key, lifespanInSeconds);

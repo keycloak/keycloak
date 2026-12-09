@@ -64,6 +64,21 @@ class InfinispanRemoveResultCheckerTest {
         assertEquals(0, result.exitCode(), result.output());
     }
 
+    @Test
+    void permitsVoidTargetedCleanupLambdas() throws Exception {
+        Compilation result = compile("""
+                java.util.function.Consumer<String> cleanup = key -> cache.remove(key);
+                java.util.function.BiConsumer<String, String> conditionalCleanup = (key, value) -> cache.remove(key, value);
+                java.util.function.Consumer<String> remoteCleanup = key -> remote.removeWithVersion(key, 1L);
+                """);
+        assertEquals(0, result.exitCode(), result.output());
+    }
+
+    @Test
+    void flagsValueReturningLambda() throws Exception {
+        assertRejected("java.util.function.Function<String, String> removal = key -> cache.remove(key);");
+    }
+
     private void assertRejected(String statement) throws Exception {
         Compilation result = compile(statement);
         assertEquals(1, result.exitCode(), result.output());

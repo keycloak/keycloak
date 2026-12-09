@@ -38,6 +38,8 @@ import org.infinispan.commons.api.BasicCache;
  */
 public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvider {
 
+    private static final int MAX_INSERT_ATTEMPTS = 5;
+
     private final KeycloakSession session;
     private final BasicCache<String, SingleUseObjectValueEntity> singleUseObjectCache;
     private final boolean persistRevokedTokens;
@@ -122,9 +124,22 @@ public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvide
             throw new IllegalArgumentException("lifespanInSeconds must be positive");
         }
         SingleUseObjectValueEntity tokenValue = new SingleUseObjectValueEntity(null);
-        SingleUseObjectValueEntity existing = singleUseObjectCache.putIfAbsent(key, tokenValue, lifespanInSeconds, TimeUnit.SECONDS);
-        boolean inserted = existing == null || existing.isTombstone()
-                && singleUseObjectCache.replace(key, existing, tokenValue, lifespanInSeconds, TimeUnit.SECONDS);
+        boolean inserted = false;
+        for (int attempt = 0; attempt < MAX_INSERT_ATTEMPTS; attempt++) {
+            SingleUseObjectValueEntity existing = singleUseObjectCache.putIfAbsent(key, tokenValue, lifespanInSeconds, TimeUnit.SECONDS);
+            if (existing == null) {
+                inserted = true;
+                break;
+            }
+            if (!existing.isTombstone()) {
+                break;
+            }
+            if (singleUseObjectCache.replace(key, existing, tokenValue, lifespanInSeconds, TimeUnit.SECONDS)) {
+                inserted = true;
+                break;
+            }
+            // The marker changed while replacing it. Retry to distinguish an absent key from a live value.
+        }
         if (persistRevokedTokens && key.endsWith(REVOKED_KEY)) {
             session.getProvider(RevokedTokenPersisterProvider.class).revokeToken(key.substring(0, key.length() - REVOKED_KEY.length()), lifespanInSeconds);
         }

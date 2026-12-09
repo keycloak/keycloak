@@ -24,6 +24,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.keycloak.models.sessions.infinispan.entities.SingleUseObjectValueEntity;
 import org.keycloak.models.sessions.infinispan.remote.transaction.SingleUseObjectTransaction;
@@ -33,6 +35,7 @@ import org.infinispan.client.hotrod.RemoteCache;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class RemoteInfinispanSingleUseObjectProviderTest {
@@ -55,6 +58,102 @@ public class RemoteInfinispanSingleUseObjectProviderTest {
             assertTrue(cache.value.isTombstone());
         } finally {
             executor.shutdownNow();
+        }
+    }
+
+    @Test
+    public void putIfAbsentRetriesWhenTombstoneExpiresBeforeMetadataLookup() {
+        RetryInsertCache cache = new RetryInsertCache(Transition.EXPIRE_BEFORE_METADATA);
+        assertTrue(provider(cache.proxy()).putIfAbsent("key", 60));
+        assertEquals(2, cache.attempts.get());
+    }
+
+    @Test
+    public void putIfAbsentRetriesWhenTombstoneExpiresBeforeVersionedReplacement() {
+        RetryInsertCache cache = new RetryInsertCache(Transition.EXPIRE_BEFORE_REPLACE);
+        assertTrue(provider(cache.proxy()).putIfAbsent("key", 60));
+        assertEquals(2, cache.attempts.get());
+    }
+
+    @Test
+    public void putIfAbsentDoesNotReplaceCompetingLiveValue() {
+        RetryInsertCache cache = new RetryInsertCache(Transition.COMPETING_LIVE);
+        assertFalse(provider(cache.proxy()).putIfAbsent("key", 60));
+        assertEquals(1, cache.attempts.get());
+        assertEquals(cache.competingValue, cache.value.get());
+    }
+
+    @Test
+    public void putIfAbsentFailsClosedAfterRepeatedTombstoneChanges() {
+        RetryInsertCache cache = new RetryInsertCache(Transition.ALWAYS_CHANGE);
+        assertFalse(provider(cache.proxy()).putIfAbsent("key", 60));
+        assertEquals(5, cache.attempts.get());
+    }
+
+    private enum Transition {
+        EXPIRE_BEFORE_METADATA,
+        EXPIRE_BEFORE_REPLACE,
+        COMPETING_LIVE,
+        ALWAYS_CHANGE
+    }
+
+    private static final class RetryInsertCache implements InvocationHandler {
+        private final AtomicInteger attempts = new AtomicInteger();
+        private final AtomicReference<SingleUseObjectValueEntity> value = new AtomicReference<>(SingleUseObjectValueEntity.tombstone());
+        private final SingleUseObjectValueEntity competingValue = new SingleUseObjectValueEntity(Map.of("other", "value"));
+        private final Transition transition;
+        private final RemoteCache<String, SingleUseObjectValueEntity> proxy;
+
+        @SuppressWarnings("unchecked")
+        private RetryInsertCache(Transition transition) {
+            this.transition = transition;
+            proxy = (RemoteCache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
+                    RemoteCache.class.getClassLoader(), new Class<?>[] { RemoteCache.class }, this);
+        }
+
+        private RemoteCache<String, SingleUseObjectValueEntity> proxy() {
+            return proxy;
+        }
+
+        @Override
+        public Object invoke(Object ignored, Method method, Object[] args) {
+            return switch (method.getName()) {
+                case "withFlags" -> proxy;
+                case "getName" -> "retry-insert-test";
+                case "putIfAbsent" -> {
+                    if (transition == Transition.ALWAYS_CHANGE) {
+                        attempts.incrementAndGet();
+                        yield value.get();
+                    }
+                    if (attempts.incrementAndGet() == 1) {
+                        var tombstone = value.get();
+                        if (transition == Transition.EXPIRE_BEFORE_METADATA) {
+                            value.set(null);
+                        } else if (transition == Transition.COMPETING_LIVE) {
+                            value.set(competingValue);
+                        }
+                        yield tombstone;
+                    }
+                    var existing = value.get();
+                    if (existing == null) {
+                        value.set((SingleUseObjectValueEntity) args[1]);
+                    }
+                    yield existing;
+                }
+                case "getWithMetadata" -> {
+                    var current = value.get();
+                    if (current == null) {
+                        yield null;
+                    }
+                    var metadata = RetryCache.metadata(current, 1);
+                    if (transition == Transition.EXPIRE_BEFORE_REPLACE) {
+                        value.set(null);
+                    }
+                    yield metadata;
+                }
+                case "replaceWithVersion" -> false;
+                default -> throw new UnsupportedOperationException(method.getName());
+            };
         }
     }
 

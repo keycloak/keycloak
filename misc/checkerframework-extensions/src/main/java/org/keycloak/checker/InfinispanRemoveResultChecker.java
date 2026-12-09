@@ -17,10 +17,17 @@
 
 package org.keycloak.checker;
 
+import javax.lang.model.element.Element;
+import javax.lang.model.element.ElementKind;
+import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.ExecutableType;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 
 import com.sun.source.tree.ExpressionStatementTree;
+import com.sun.source.tree.LambdaExpressionTree;
 import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.ParenthesizedTree;
@@ -32,6 +39,8 @@ import org.checkerframework.framework.util.TreePathCacher;
 /**
  * Reports uses of Infinispan remove return values that are unreliable during topology changes.
  * Cleanup calls that ignore the return value are permitted.
+ *
+ * @see <a href="https://github.com/infinispan/infinispan/issues/16703">Infinispan issue 16703</a>
  */
 public final class InfinispanRemoveResultChecker extends SourceChecker {
 
@@ -74,7 +83,28 @@ public final class InfinispanRemoveResultChecker extends SourceChecker {
                 while (parent != null && parent.getLeaf() instanceof ParenthesizedTree) {
                     parent = parent.getParentPath();
                 }
-                return parent != null && !(parent.getLeaf() instanceof ExpressionStatementTree);
+                return parent != null && !(parent.getLeaf() instanceof ExpressionStatementTree)
+                        && !voidTargetedLambda(parent);
+            }
+
+            private boolean voidTargetedLambda(TreePath parent) {
+                if (!(parent.getLeaf() instanceof LambdaExpressionTree)) {
+                    return false;
+                }
+                TypeMirror targetType = trees.getTypeMirror(parent);
+                if (!(targetType instanceof DeclaredType declaredType)) {
+                    return false;
+                }
+                TypeElement targetElement = (TypeElement) declaredType.asElement();
+                for (Element member : elements.getAllMembers(targetElement)) {
+                    if (member.getKind() == ElementKind.METHOD && member.getModifiers().contains(Modifier.ABSTRACT)) {
+                        ExecutableType methodType = (ExecutableType) types.asMemberOf(declaredType, member);
+                        if (methodType.getReturnType().getKind() == TypeKind.VOID) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
             }
         };
     }

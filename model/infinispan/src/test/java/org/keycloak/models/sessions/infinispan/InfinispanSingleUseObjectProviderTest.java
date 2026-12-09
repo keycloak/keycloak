@@ -22,6 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.keycloak.marshalling.KeycloakModelSchema;
@@ -32,6 +33,7 @@ import org.infinispan.protostream.ProtobufUtil;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -77,6 +79,43 @@ public class InfinispanSingleUseObjectProviderTest {
         assertTrue(restored.toString().contains(tombstone.getId()));
     }
 
+    @Test
+    public void putIfAbsentRetriesWhenTombstoneDisappears() {
+        RetryInsertCache cache = new RetryInsertCache(null);
+        assertTrue(provider(cache.proxy()).putIfAbsent("key", 60));
+        assertEquals(2, cache.attempts.get());
+        assertTrue(provider(cache.proxy()).contains("key"));
+    }
+
+    @Test
+    public void putIfAbsentDoesNotReplaceCompetingLiveValue() {
+        var competingValue = new SingleUseObjectValueEntity(Map.of("other", "value"));
+        RetryInsertCache cache = new RetryInsertCache(competingValue);
+        assertFalse(provider(cache.proxy()).putIfAbsent("key", 60));
+        assertEquals(2, cache.attempts.get());
+        assertEquals(competingValue, cache.value.get());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void putIfAbsentFailsClosedAfterRepeatedTombstoneChanges() {
+        AtomicInteger attempts = new AtomicInteger();
+        var tombstone = SingleUseObjectValueEntity.tombstone();
+        BasicCache<String, SingleUseObjectValueEntity> cache = (BasicCache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
+                BasicCache.class.getClassLoader(), new Class<?>[] { BasicCache.class }, (ignored, method, args) -> {
+                    if (method.getName().equals("putIfAbsent")) {
+                        attempts.incrementAndGet();
+                        return tombstone;
+                    }
+                    if (method.getName().equals("replace")) {
+                        return false;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        assertFalse(provider(cache).putIfAbsent("key", 60));
+        assertEquals(5, attempts.get());
+    }
+
     private static InfinispanSingleUseObjectProvider provider(BasicCache<String, SingleUseObjectValueEntity> cache) {
         return new InfinispanSingleUseObjectProvider(null, cache, false, new InfinispanKeycloakTransaction(), 1234);
     }
@@ -108,6 +147,43 @@ public class InfinispanSingleUseObjectProviderTest {
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });
+    }
+
+    private static final class RetryInsertCache {
+        private final AtomicInteger attempts = new AtomicInteger();
+        private final AtomicReference<SingleUseObjectValueEntity> value = new AtomicReference<>(SingleUseObjectValueEntity.tombstone());
+        private final SingleUseObjectValueEntity afterTombstone;
+        private final BasicCache<String, SingleUseObjectValueEntity> proxy;
+
+        @SuppressWarnings("unchecked")
+        private RetryInsertCache(SingleUseObjectValueEntity afterTombstone) {
+            this.afterTombstone = afterTombstone;
+            proxy = (BasicCache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
+                    BasicCache.class.getClassLoader(), new Class<?>[] { BasicCache.class }, (ignored, method, args) -> {
+                        if (method.getName().equals("putIfAbsent")) {
+                            if (attempts.incrementAndGet() == 1) {
+                                var tombstone = value.getAndSet(this.afterTombstone);
+                                return tombstone;
+                            }
+                            var existing = value.get();
+                            if (existing == null) {
+                                value.set((SingleUseObjectValueEntity) args[1]);
+                            }
+                            return existing;
+                        }
+                        if (method.getName().equals("replace")) {
+                            return false;
+                        }
+                        if (method.getName().equals("get")) {
+                            return value.get();
+                        }
+                        throw new UnsupportedOperationException(method.getName());
+                    });
+        }
+
+        private BasicCache<String, SingleUseObjectValueEntity> proxy() {
+            return proxy;
+        }
     }
 
 }
