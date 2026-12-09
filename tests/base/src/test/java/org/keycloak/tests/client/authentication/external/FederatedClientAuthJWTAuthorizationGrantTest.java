@@ -3,6 +3,7 @@ package org.keycloak.tests.client.authentication.external;
 import java.util.UUID;
 
 import org.keycloak.authentication.authenticators.client.FederatedJWTClientAuthenticator;
+import org.keycloak.broker.jwtauthorizationgrant.JWTAuthorizationGrantConfig;
 import org.keycloak.broker.jwtauthorizationgrant.JWTAuthorizationGrantIdentityProviderFactory;
 import org.keycloak.broker.oidc.OIDCIdentityProviderConfig;
 import org.keycloak.common.util.Time;
@@ -71,6 +72,44 @@ public class FederatedClientAuthJWTAuthorizationGrantTest extends AbstractBaseCl
         String jws = identityProvider.encodeToken(createDefaultToken());
         assertSuccess(INTERNAL_CLIENT_ID, doClientGrant(jws));
         assertSuccess(INTERNAL_CLIENT_ID, doClientGrant(jws));
+    }
+
+    @Test
+    public void testAllowedClockSkew() {
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> rep.getConfig().put(JWTAuthorizationGrantConfig.JWT_AUTHORIZATION_GRANT_ALLOWED_CLOCK_SKEW, "30"));
+
+        // nbf and iat within the allowed clock skew
+        JsonWebToken jwt = createDefaultToken();
+        jwt.nbf((long) (Time.currentTime() + 20));
+        jwt.iat((long) (Time.currentTime() + 20));
+        assertSuccess(INTERNAL_CLIENT_ID, doClientGrant(jwt));
+        assertSuccess(INTERNAL_CLIENT_ID, jwt.getId(), TOKEN_ISSUER, EXTERNAL_CLIENT_ID, events.poll());
+
+        // nbf outside the allowed clock skew
+        jwt = createDefaultToken();
+        jwt.nbf((long) (Time.currentTime() + 60));
+        assertFailure("Token is not active", doClientGrant(jwt));
+        assertFailure(INTERNAL_CLIENT_ID, TOKEN_ISSUER, EXTERNAL_CLIENT_ID, jwt.getId(), events.poll());
+
+        // iat outside the allowed clock skew
+        jwt = createDefaultToken();
+        jwt.iat((long) (Time.currentTime() + 60));
+        assertFailure("Token was issued in the future", doClientGrant(jwt));
+        assertFailure(INTERNAL_CLIENT_ID, TOKEN_ISSUER, EXTERNAL_CLIENT_ID, jwt.getId(), events.poll());
+    }
+
+    @Test
+    public void testNoClockSkewByDefault() {
+        // nbf and iat that the allowed clock skew would accept are rejected when no clock skew is configured
+        JsonWebToken jwt = createDefaultToken();
+        jwt.nbf((long) (Time.currentTime() + 20));
+        assertFailure("Token is not active", doClientGrant(jwt));
+        assertFailure(INTERNAL_CLIENT_ID, TOKEN_ISSUER, EXTERNAL_CLIENT_ID, jwt.getId(), events.poll());
+
+        jwt = createDefaultToken();
+        jwt.iat((long) (Time.currentTime() + 20));
+        assertFailure("Token was issued in the future", doClientGrant(jwt));
+        assertFailure(INTERNAL_CLIENT_ID, TOKEN_ISSUER, EXTERNAL_CLIENT_ID, jwt.getId(), events.poll());
     }
 
     @Override
