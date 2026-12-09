@@ -115,23 +115,34 @@ describe("toClientToSave", () => {
 });
 
 describe("toSavedClient", () => {
-  it("drops empty or blank attributes and keeps non-string values", () => {
+  it("drops empty or blank custom attributes and keeps non-string values", () => {
     const saved = toSavedClient(
       withAttributes({
-        kept: "x",
-        empty: "",
-        blank: "   ",
-        zero: 0,
-        no: false,
-        nothing: null,
+        "custom.kept": "x",
+        "custom.empty": "",
+        "custom.blank": "   ",
+        "custom.zero": 0,
+        "custom.no": false,
+        "custom.nothing": null,
       }),
     );
 
     expect(saved.attributes).toEqual({
-      kept: "x",
-      zero: 0,
-      no: false,
-      nothing: null,
+      "custom.kept": "x",
+      "custom.zero": 0,
+      "custom.no": false,
+      "custom.nothing": null,
+    });
+  });
+
+  it("keeps blank internal attributes so Revert resets their field", () => {
+    const saved = toSavedClient(
+      withAttributes({ "frontchannel.logout.url": "", owner: "  " }),
+    );
+
+    expect(saved.attributes).toEqual({
+      "frontchannel.logout.url": "",
+      owner: "  ",
     });
   });
 });
