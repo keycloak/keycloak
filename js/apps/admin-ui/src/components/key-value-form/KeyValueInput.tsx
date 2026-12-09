@@ -95,7 +95,8 @@ export const KeyValueInput = ({
           const error = getError()?.[index];
           const keyError = !!error?.key;
           const valueErrorPresent = !!error?.value || !!error?.message;
-          const valueError = error?.message || t(`${valueLabel}Error`);
+          const valueError =
+            error?.value?.message || error?.message || t(`${valueLabel}Error`);
           return (
             <Fragment key={attribute.id}>
               <GridItem span={5}>
@@ -118,7 +119,7 @@ export const KeyValueInput = ({
                 {keyError && (
                   <HelperText>
                     <HelperTextItem variant="error">
-                      {t(`${keyLabel}Error`)}
+                      {error?.key?.message || t(`${keyLabel}Error`)}
                     </HelperTextItem>
                   </HelperText>
                 )}
