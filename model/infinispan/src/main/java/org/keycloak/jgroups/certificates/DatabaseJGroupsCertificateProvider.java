@@ -109,6 +109,12 @@ public class DatabaseJGroupsCertificateProvider implements JGroupsCertificatePro
     }
 
     @Override
+    public void close() {
+        JGroupsCertificateProvider.super.close();
+        reloadExecutor.shutdown();
+    }
+
+    @Override
     public boolean migrateCertificate() {
         if (!migrationPending) {
             return false;
@@ -287,6 +293,7 @@ public class DatabaseJGroupsCertificateProvider implements JGroupsCertificatePro
             Utils.createTrustManager(certificate);
             return Optional.of(certificate);
         } catch (GeneralSecurityException | IOException | RuntimeException e) {
+            logger.info("Stored JGroups certificate is unusable: " + e.getMessage());
             return Optional.empty();
         }
     }

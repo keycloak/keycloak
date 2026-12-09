@@ -87,7 +87,9 @@ public class DefaultJGroupsCertificateProviderFactory implements JGroupsCertific
 
     @Override
     public void close() {
-
+        if (provider != null) {
+            provider.close();
+        }
     }
 
     @Override
