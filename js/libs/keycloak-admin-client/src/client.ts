@@ -44,29 +44,21 @@ export interface ConnectionConfigBase {
 }
 
 /**
- * When `F` is {@link DpopAwareFetch}, `fetch` is required so console clients cannot
- * compile with a bare `new KeycloakAdminClient<DpopAwareFetch>()` that falls back
- * to global `fetch` and skips DPoP. Plain {@link FetchLike} clients keep `fetch` optional.
+ * Connection options for {@link KeycloakAdminClient}.
+ * When constructing `KeycloakAdminClient<DpopAwareFetch>`, `fetch` is required at the
+ * call site (constructor overload) so clients cannot fall back to global `fetch`.
  */
 export type ConnectionConfig<F extends FetchLike = FetchLike> =
-  ConnectionConfigBase &
-    (F extends DpopAwareFetch
-      ? {
-          /**
-           * DPoP-aware fetch used for Admin REST calls.
-           * Pass `createKeycloakFetch(keycloak)` (or `asDpopAwareFetch(keycloak.fetch)`).
-           */
-          fetch: F;
-        }
-      : {
-          /**
-           * Custom fetch implementation used for Admin REST calls.
-           * Pass `createKeycloakFetch(keycloak)` (or `keycloak.fetch`) to attach DPoP proofs.
-           */
-          fetch?: F;
-        });
+  ConnectionConfigBase & {
+    /**
+     * Custom fetch implementation used for Admin REST calls.
+     * Pass `createKeycloakFetch(keycloak)` (or `asDpopAwareFetch(keycloak.fetch)`)
+     * to attach DPoP proofs.
+     */
+    fetch?: F;
+  };
 
-/** Partial connection update; `fetch` stays optional even for DPoP-aware clients. */
+/** Partial connection update; omitted `fetch` keeps the previous value. */
 export type ConnectionConfigUpdate<F extends FetchLike = FetchLike> =
   ConnectionConfigBase & { fetch?: F };
 
@@ -114,7 +106,7 @@ export class KeycloakAdminClient<F extends FetchLike = FetchLike> {
   // (`new KeycloakAdminClient<DpopAwareFetch>()` without fetch is a type error).
   constructor(
     ...args: F extends DpopAwareFetch
-      ? [connectionConfig: ConnectionConfig<F>]
+      ? [connectionConfig: ConnectionConfigBase & { fetch: F }]
       : [connectionConfig?: ConnectionConfig<F>]
   ) {
     const connectionConfig = args[0];
@@ -126,7 +118,9 @@ export class KeycloakAdminClient<F extends FetchLike = FetchLike> {
     this.#requestOptions = connectionConfig?.requestOptions;
     this.#globalRequestArgOptions = connectionConfig?.requestArgOptions;
     // Resolve the default at request time so later global fetch stubs still apply.
-    this.#fetch = connectionConfig?.fetch;
+    // Cast: the constructor arg tuple is a conditional on F, so TS widens `.fetch`
+    // to FetchLike | DpopAwareFetch inside the body even though each branch is F.
+    this.#fetch = connectionConfig?.fetch as F | undefined;
 
     // Resources still take the default KeycloakAdminClient type parameter.
     const client = this as KeycloakAdminClient;
