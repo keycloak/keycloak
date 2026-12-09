@@ -215,3 +215,118 @@ interface BasicLogger {
     @FormatMethod void logf(Logger.Level level, Throwable t, String format, Object param1, Object param2);
     @FormatMethod void logf(Logger.Level level, Throwable t, String format, Object param1, Object param2, Object param3);
 }
+
+// Logger has its own method implementations; @FormatMethod on BasicLogger does not propagate.
+class Logger {
+
+    @FormatMethod void tracef(String format, Object... params);
+    @FormatMethod void tracef(String format, Object param1);
+    @FormatMethod void tracef(String format, Object param1, Object param2);
+    @FormatMethod void tracef(String format, Object param1, Object param2, Object param3);
+    @FormatMethod void tracef(Throwable t, String format, Object... params);
+    @FormatMethod void tracef(Throwable t, String format, Object param1);
+    @FormatMethod void tracef(Throwable t, String format, Object param1, Object param2);
+    @FormatMethod void tracef(Throwable t, String format, Object param1, Object param2, Object param3);
+    @FormatMethod void tracef(String format, int param1);
+    @FormatMethod void tracef(String format, int param1, int param2);
+    @FormatMethod void tracef(String format, int param1, Object param2);
+    @FormatMethod void tracef(String format, int param1, int param2, int param3);
+    @FormatMethod void tracef(String format, int param1, int param2, Object param3);
+    @FormatMethod void tracef(String format, int param1, Object param2, Object param3);
+    @FormatMethod void tracef(Throwable t, String format, int param1);
+    @FormatMethod void tracef(Throwable t, String format, int param1, int param2);
+    @FormatMethod void tracef(Throwable t, String format, int param1, Object param2);
+    @FormatMethod void tracef(Throwable t, String format, int param1, int param2, int param3);
+    @FormatMethod void tracef(Throwable t, String format, int param1, int param2, Object param3);
+    @FormatMethod void tracef(Throwable t, String format, int param1, Object param2, Object param3);
+    @FormatMethod void tracef(String format, long param1);
+    @FormatMethod void tracef(String format, long param1, long param2);
+    @FormatMethod void tracef(String format, long param1, Object param2);
+    @FormatMethod void tracef(String format, long param1, long param2, long param3);
+    @FormatMethod void tracef(String format, long param1, long param2, Object param3);
+    @FormatMethod void tracef(String format, long param1, Object param2, Object param3);
+    @FormatMethod void tracef(Throwable t, String format, long param1);
+    @FormatMethod void tracef(Throwable t, String format, long param1, long param2);
+    @FormatMethod void tracef(Throwable t, String format, long param1, Object param2);
+    @FormatMethod void tracef(Throwable t, String format, long param1, long param2, long param3);
+    @FormatMethod void tracef(Throwable t, String format, long param1, long param2, Object param3);
+    @FormatMethod void tracef(Throwable t, String format, long param1, Object param2, Object param3);
+
+    @FormatMethod void debugf(String format, Object... params);
+    @FormatMethod void debugf(String format, Object param1);
+    @FormatMethod void debugf(String format, Object param1, Object param2);
+    @FormatMethod void debugf(String format, Object param1, Object param2, Object param3);
+    @FormatMethod void debugf(Throwable t, String format, Object... params);
+    @FormatMethod void debugf(Throwable t, String format, Object param1);
+    @FormatMethod void debugf(Throwable t, String format, Object param1, Object param2);
+    @FormatMethod void debugf(Throwable t, String format, Object param1, Object param2, Object param3);
+    @FormatMethod void debugf(String format, int param1);
+    @FormatMethod void debugf(String format, int param1, int param2);
+    @FormatMethod void debugf(String format, int param1, Object param2);
+    @FormatMethod void debugf(String format, int param1, int param2, int param3);
+    @FormatMethod void debugf(String format, int param1, int param2, Object param3);
+    @FormatMethod void debugf(String format, int param1, Object param2, Object param3);
+    @FormatMethod void debugf(Throwable t, String format, int param1);
+    @FormatMethod void debugf(Throwable t, String format, int param1, int param2);
+    @FormatMethod void debugf(Throwable t, String format, int param1, Object param2);
+    @FormatMethod void debugf(Throwable t, String format, int param1, int param2, int param3);
+    @FormatMethod void debugf(Throwable t, String format, int param1, int param2, Object param3);
+    @FormatMethod void debugf(Throwable t, String format, int param1, Object param2, Object param3);
+    @FormatMethod void debugf(String format, long param1);
+    @FormatMethod void debugf(String format, long param1, long param2);
+    @FormatMethod void debugf(String format, long param1, Object param2);
+    @FormatMethod void debugf(String format, long param1, long param2, long param3);
+    @FormatMethod void debugf(String format, long param1, long param2, Object param3);
+    @FormatMethod void debugf(String format, long param1, Object param2, Object param3);
+    @FormatMethod void debugf(Throwable t, String format, long param1);
+    @FormatMethod void debugf(Throwable t, String format, long param1, long param2);
+    @FormatMethod void debugf(Throwable t, String format, long param1, Object param2);
+    @FormatMethod void debugf(Throwable t, String format, long param1, long param2, long param3);
+    @FormatMethod void debugf(Throwable t, String format, long param1, long param2, Object param3);
+    @FormatMethod void debugf(Throwable t, String format, long param1, Object param2, Object param3);
+
+    @FormatMethod void infof(String format, Object... params);
+    @FormatMethod void infof(String format, Object param1);
+    @FormatMethod void infof(String format, Object param1, Object param2);
+    @FormatMethod void infof(String format, Object param1, Object param2, Object param3);
+    @FormatMethod void infof(Throwable t, String format, Object... params);
+    @FormatMethod void infof(Throwable t, String format, Object param1);
+    @FormatMethod void infof(Throwable t, String format, Object param1, Object param2);
+    @FormatMethod void infof(Throwable t, String format, Object param1, Object param2, Object param3);
+
+    @FormatMethod void warnf(String format, Object... params);
+    @FormatMethod void warnf(String format, Object param1);
+    @FormatMethod void warnf(String format, Object param1, Object param2);
+    @FormatMethod void warnf(String format, Object param1, Object param2, Object param3);
+    @FormatMethod void warnf(Throwable t, String format, Object... params);
+    @FormatMethod void warnf(Throwable t, String format, Object param1);
+    @FormatMethod void warnf(Throwable t, String format, Object param1, Object param2);
+    @FormatMethod void warnf(Throwable t, String format, Object param1, Object param2, Object param3);
+
+    @FormatMethod void errorf(String format, Object... params);
+    @FormatMethod void errorf(String format, Object param1);
+    @FormatMethod void errorf(String format, Object param1, Object param2);
+    @FormatMethod void errorf(String format, Object param1, Object param2, Object param3);
+    @FormatMethod void errorf(Throwable t, String format, Object... params);
+    @FormatMethod void errorf(Throwable t, String format, Object param1);
+    @FormatMethod void errorf(Throwable t, String format, Object param1, Object param2);
+    @FormatMethod void errorf(Throwable t, String format, Object param1, Object param2, Object param3);
+
+    @FormatMethod void fatalf(String format, Object... params);
+    @FormatMethod void fatalf(String format, Object param1);
+    @FormatMethod void fatalf(String format, Object param1, Object param2);
+    @FormatMethod void fatalf(String format, Object param1, Object param2, Object param3);
+    @FormatMethod void fatalf(Throwable t, String format, Object... params);
+    @FormatMethod void fatalf(Throwable t, String format, Object param1);
+    @FormatMethod void fatalf(Throwable t, String format, Object param1, Object param2);
+    @FormatMethod void fatalf(Throwable t, String format, Object param1, Object param2, Object param3);
+
+    @FormatMethod void logf(Logger.Level level, String format, Object... params);
+    @FormatMethod void logf(Logger.Level level, String format, Object param1);
+    @FormatMethod void logf(Logger.Level level, String format, Object param1, Object param2);
+    @FormatMethod void logf(Logger.Level level, String format, Object param1, Object param2, Object param3);
+    @FormatMethod void logf(Logger.Level level, Throwable t, String format, Object... params);
+    @FormatMethod void logf(Logger.Level level, Throwable t, String format, Object param1);
+    @FormatMethod void logf(Logger.Level level, Throwable t, String format, Object param1, Object param2);
+    @FormatMethod void logf(Logger.Level level, Throwable t, String format, Object param1, Object param2, Object param3);
+}
