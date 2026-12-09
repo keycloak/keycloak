@@ -17,7 +17,8 @@ The endpoint is available at:
 
 where `\{alias}` is the alias of the organization, encoded as a URL path segment. The endpoint supports the `/Users`
 resource and the discovery endpoints `/ServiceProviderConfig`, `/ResourceTypes`, and `/Schemas`. Organizations whose alias
-contains a semicolon (`;`) cannot use the endpoint, because {project_name} rejects request paths with semicolons.
+contains a semicolon (`;`) cannot use the endpoint, because {project_name} rejects request paths with semicolons. Neither
+can organizations whose alias is `.` or `..`, because URL normalization removes these path segments.
 
 == Behavior
 
