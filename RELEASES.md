@@ -10,7 +10,7 @@ The latest release and links to archived releases are available at https://www.k
 
 * **Minor releases** are released approximately 4 times per year. They include new features, enhancements, and bug
   fixes.
-* **Major releases** occur every 2-3 years.
+* **Major releases** occur every 3–4 years.
 * **Patch releases** are made as needed to address critical bugs and security vulnerabilities.
 
 For future release dates, refer to the [milestones in the GitHub repository](https://github.com/keycloak/keycloak/milestones). 
