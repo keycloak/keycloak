@@ -14,6 +14,24 @@ This change affects realms with client policies that use the `auth-flow-enforcer
 Existing SSO sessions must now meet its configured authentication level, even when the client does not request an ACR.
 If the selected flow does not record an authentication level that can be reused for SSO, users may need to authenticate again on a later sign-in, even if they previously completed the flow.
 
+=== Handling of remember-me sessions from 26.4 and earlier
+// https://github.com/keycloak/keycloak/issues/55986
+
+If you have updated to 26.8.4 or 26.6.11 or later, then remember-me settings for legacy sessions are preserved.
+If not, the migration to 27.0.0 discards the remember-me setting of any remaining legacy sessions, and those sessions will time out like any other regular session.
+
+The migration updates the remaining values in the `OFFLINE_USER_SESSION` table in a single statement.
+For PostgreSQL databases already updated to 26.5 or later, you can run the following statement before migrating to 27.0.
+The `REMEMBER_ME` column does not exist in earlier versions.
+This statement can be run multiple times and does not affect sessions that have already been migrated.
+
+[source,sql]
+----
+UPDATE OFFLINE_USER_SESSION SET REMEMBER_ME = FALSE WHERE REMEMBER_ME IS NULL
+----
+
+This statement also discards the remember-me setting of any unmigrated sessions.
+
 === Authorization policies with deleted references
 
 Role policies with a missing required role and negative role, group, user, client, or client scope policies with unresolved references now evaluate as invalid.
