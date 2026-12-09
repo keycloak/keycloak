@@ -163,8 +163,10 @@ public class AutoUpdateLogicTest {
 
     @Test
     public void testRetryDelayIsShorterThanJobTimeToLive() {
-        // the delay is measured from the finished job, so the job must still exist when it ends
-        assertTrue(AutoUpdateLogic.RETRY_DELAY.toSeconds() < KeycloakUpdateJobDependentResource.JOB_TIME_TO_LIVE_SECONDS);
+        // the delay is measured from the finished job, so the job must still exist when it ends,
+        // with a gap for clock skew between the operator and the TTL controller
+        var gap = Duration.ofMinutes(10);
+        assertTrue(AutoUpdateLogic.RETRY_DELAY.plus(gap).toSeconds() <= KeycloakUpdateJobDependentResource.JOB_TIME_TO_LIVE_SECONDS);
     }
 
     @Test
