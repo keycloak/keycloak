@@ -1,11 +1,13 @@
 package org.keycloak.tests.client;
 
 import java.io.IOException;
+import java.util.Collections;
 
 import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuthErrorException;
+import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
 import org.keycloak.http.simple.SimpleHttp;
@@ -14,18 +16,26 @@ import org.keycloak.http.simple.SimpleHttpResponse;
 import org.keycloak.representations.idm.ClientInitialAccessCreatePresentation;
 import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
 import org.keycloak.representations.oidc.OIDCClientRepresentation;
+import org.keycloak.services.clientpolicy.condition.AnyClientConditionFactory;
+import org.keycloak.services.clientpolicy.executor.SecureRedirectUrisEnforcerExecutor;
+import org.keycloak.services.clientpolicy.executor.SecureRedirectUrisEnforcerExecutorFactory;
 import org.keycloak.testframework.annotations.InjectEvents;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.InjectSimpleHttp;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.events.Events;
+import org.keycloak.testframework.realm.ClientPolicyBuilder;
+import org.keycloak.testframework.realm.ClientProfileBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+
+import static org.keycloak.tests.utils.ClientPoliciesUtil.createAnyClientConditionConfig;
+import static org.keycloak.tests.utils.ClientPoliciesUtil.createSecureRedirectUrisEnforcerExecutorConfig;
 
 @KeycloakIntegrationTest
 public class ClientRegistrationAuthTest {
@@ -92,6 +102,84 @@ public class ClientRegistrationAuthTest {
     @Test
     public void testInvalidToken_Delete() throws IOException {
         testInvalidToken(HttpMethod.DELETE, EventType.CLIENT_DELETE_ERROR);
+    }
+
+    @Test
+    public void testClientPolicyRejectionReturnsBadRequest() throws IOException {
+        setupSecureRedirectPolicy();
+
+        OIDCClientRepresentation client = new OIDCClientRepresentation();
+        client.setClientName("test-policy-client");
+        client.setRedirectUris(Collections.singletonList("http://attacker.example.com/callback"));
+
+        try (SimpleHttpResponse response = simpleHttp.doPost(getOidcUrl())
+                .json(client)
+                .header("Authorization", "Bearer " + createInitialAccessToken())
+                .asResponse()) {
+            Assertions.assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+
+            OAuth2ErrorRepresentation error = response.asJson(OAuth2ErrorRepresentation.class);
+            Assertions.assertEquals(OAuthErrorException.INVALID_REQUEST, error.getError());
+            Assertions.assertEquals(SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI, error.getErrorDescription());
+        }
+
+        EventAssertion.assertError(events.poll())
+                .type(EventType.CLIENT_REGISTER_ERROR)
+                .error(OAuthErrorException.INVALID_REQUEST)
+                .details(Details.CLIENT_POLICY_ERROR, OAuthErrorException.INVALID_REQUEST)
+                .details(Details.CLIENT_POLICY_ERROR_DETAIL, SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI);
+    }
+
+    @Test
+    public void testClientPolicyRejectionOnUpdateReturnsBadRequest() throws IOException {
+        OIDCClientRepresentation client = new OIDCClientRepresentation();
+        client.setClientName("test-policy-client");
+        client.setRedirectUris(Collections.singletonList("https://app.example.com/callback"));
+
+        OIDCClientRepresentation created;
+        try (SimpleHttpResponse response = simpleHttp.doPost(getOidcUrl())
+                .json(client)
+                .header("Authorization", "Bearer " + createInitialAccessToken())
+                .asResponse()) {
+            Assertions.assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+            created = response.asJson(OIDCClientRepresentation.class);
+        }
+
+        setupSecureRedirectPolicy();
+
+        created.setRedirectUris(Collections.singletonList("http://attacker.example.com/callback"));
+
+        try (SimpleHttpResponse response = simpleHttp.doPut(getOidcUrl() + "/" + created.getClientId())
+                .json(created)
+                .header("Authorization", "Bearer " + created.getRegistrationAccessToken())
+                .asResponse()) {
+            Assertions.assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+
+            OAuth2ErrorRepresentation error = response.asJson(OAuth2ErrorRepresentation.class);
+            Assertions.assertEquals(OAuthErrorException.INVALID_REQUEST, error.getError());
+            Assertions.assertEquals(SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI, error.getErrorDescription());
+        }
+    }
+
+    private void setupSecureRedirectPolicy() {
+        realm.updateWithCleanup(r -> {
+            r.resetClientProfiles()
+                    .clientProfile(ClientProfileBuilder.create()
+                            .name("executor")
+                            .description("executor description")
+                            .executor(SecureRedirectUrisEnforcerExecutorFactory.PROVIDER_ID,
+                                    createSecureRedirectUrisEnforcerExecutorConfig(cfg -> {
+                                    }))
+                            .build());
+            r.resetClientPolicies()
+                    .clientPolicy(ClientPolicyBuilder.create()
+                            .name("policy")
+                            .description("description of policy")
+                            .condition(AnyClientConditionFactory.PROVIDER_ID, createAnyClientConditionConfig())
+                            .profile("executor")
+                            .build());
+            return r;
+        });
     }
 
     private void test(String authPrefix, boolean success) throws IOException {
