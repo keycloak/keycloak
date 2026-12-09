@@ -12,4 +12,4 @@ When synchronizing the Jackson 3 admin client, include `org/keycloak/json/jackso
 `keycloak-core-jackson3` sources JAR alongside the admin-client sources. Source JARs are generated with the
 `jboss-release` Maven profile.
 
-The adapters are compiled as part of the Java 17 client. The shared `core` and `common` sources retain their Java 8 baseline.
+The adapters are compiled as part of the Java 17 client. The shared `core` and `common` sources retain their Java 11 baseline.

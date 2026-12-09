@@ -126,7 +126,7 @@
         <org.yaml.snakeyaml.version>2.0</org.yaml.snakeyaml.version>
         <picketbox.version>5.0.3.Final</picketbox.version>
         <xstream.version>1.4.21</xstream.version>
-        <org.snakeyaml.snakeyaml-engine.version>2.6</org.snakeyaml.snakeyaml-engine.version>
+        <org.snakeyaml.snakeyaml-engine.version>3.1.1</org.snakeyaml.snakeyaml-engine.version>
 
         <!-- Others -->
         <apacheds.version>2.0.0.AM27</apacheds.version>

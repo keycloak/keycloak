@@ -23,6 +23,7 @@ import org.keycloak.authorization.model.Resource;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
 import org.keycloak.representations.idm.authorization.ScopeRepresentation;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
@@ -60,6 +61,7 @@ public class UmaResourceRepresentation extends ResourceRepresentation {
     }
 
     @JsonProperty("resource_scopes")
+    @JsonAlias("scopes")
     @Override
     public Set<ScopeRepresentation> getScopes() {
         return super.getScopes();

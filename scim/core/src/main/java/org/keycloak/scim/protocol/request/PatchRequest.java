@@ -7,8 +7,10 @@ import java.util.Set;
 
 import org.keycloak.util.JsonSerialization;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 
@@ -62,8 +64,7 @@ public class PatchRequest {
         @JsonProperty("path")
         private String path;
 
-        @JsonProperty("value")
-        private JsonNode value;
+        private JsonNode valueNode;
 
         public PatchOperation() {
             // reflection
@@ -72,14 +73,12 @@ public class PatchRequest {
         public PatchOperation(String op, String path, String value) {
             this.op = op;
             this.path = path;
-            if (value == null) {
-                this.value = null;
-            } else {
+            if (value != null) {
                 try {
                     if (value.startsWith("{") || value.startsWith("[")) {
-                        this.value = JsonSerialization.readValue(value, JsonNode.class);
+                        this.valueNode = JsonSerialization.readValue(value, JsonNode.class);
                     } else {
-                        this.value = new TextNode(value);
+                        this.valueNode = new TextNode(value);
                     }
                 } catch (IOException e) {
                     throw new RuntimeException(e);
@@ -103,12 +102,20 @@ public class PatchRequest {
             this.path = path;
         }
 
+        @JsonProperty("value")
         public JsonNode getValue() {
-            return value;
+            return valueNode;
         }
 
+        @JsonIgnore
         public void setValue(JsonNode value) {
-            this.value = value;
+            this.valueNode = value;
+        }
+
+        @JsonSetter("value")
+        public void setJsonValue(Object value) {
+            // This setter is called only when the property is present, including an explicit JSON null.
+            setValue(JsonSerialization.plainMapper.valueToTree(value));
         }
     }
 

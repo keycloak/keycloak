@@ -52,6 +52,7 @@ public class PermissionRequest {
         this(null, null);
     }
 
+    @JsonProperty("resource_id")
     public String getResourceId() {
         return resourceId;
     }
@@ -61,6 +62,7 @@ public class PermissionRequest {
         this.resourceId = resourceSetId;
     }
 
+    @JsonProperty("resource_scopes")
     public Set<String> getScopes() {
         return scopes;
     }
@@ -75,6 +77,7 @@ public class PermissionRequest {
         this.resourceServerId = resourceServerId;
     }
 
+    @JsonProperty("resource_server_id")
     public String getResourceServerId() {
         return resourceServerId;
     }

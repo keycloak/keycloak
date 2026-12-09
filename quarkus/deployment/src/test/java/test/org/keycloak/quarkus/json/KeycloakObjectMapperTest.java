@@ -11,6 +11,7 @@ import jakarta.inject.Inject;
 import org.keycloak.authorization.authzen.AuthZen;
 import org.keycloak.protocol.oid4vc.model.CredentialIssuer;
 import org.keycloak.representations.AccessTokenResponse;
+import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.authorization.AuthorizationSchema;
 import org.keycloak.representations.workflows.WorkflowRepresentation;
 import org.keycloak.representations.workflows.WorkflowStepRepresentation;
@@ -111,6 +112,22 @@ public class KeycloakObjectMapperTest {
         var step = actual.getSteps().get(0);
         assertThat(step.getUses(), equalTo("set-user-attribute"));
         assertThat(step.getConfig().get("custom"), equalTo(List.of("value")));
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    public void acceptLegacyRealmRepresentation() {
+        String json = """
+                {
+                  "defaultRole": {"name": "default-roles-example", "scopeParamRequired": false},
+                  "eventsExpiration": null
+                }
+                """;
+        var realm = mapper.readValue(json, RealmRepresentation.class);
+
+        assertThat(realm.getDefaultRole().getName(), equalTo("default-roles-example"));
+        assertThat(realm.getDefaultRole().isScopeParamRequired(), is(false));
+        assertThat(realm.getEventsExpiration(), equalTo(0L));
     }
 
     @Test
