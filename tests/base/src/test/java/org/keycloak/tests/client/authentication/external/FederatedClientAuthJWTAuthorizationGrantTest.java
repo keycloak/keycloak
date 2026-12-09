@@ -6,136 +6,116 @@ import org.keycloak.authentication.authenticators.client.FederatedJWTClientAuthe
 import org.keycloak.broker.jwtauthorizationgrant.JWTAuthorizationGrantIdentityProviderFactory;
 import org.keycloak.broker.oidc.OIDCIdentityProviderConfig;
 import org.keycloak.common.util.Time;
-import org.keycloak.events.EventType;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.representations.JsonWebToken;
-import org.keycloak.representations.idm.ClientRepresentation;
-import org.keycloak.representations.idm.IdentityProviderRepresentation;
-import org.keycloak.testframework.annotations.InjectEvents;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
-import org.keycloak.testframework.events.EventAssertion;
-import org.keycloak.testframework.events.Events;
-import org.keycloak.testframework.injection.LifeCycle;
-import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.OAuthIdentityProvider;
-import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthIdentityProvider;
 import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.IdentityProviderBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
-import org.keycloak.testframework.util.ApiUtil;
-import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+import org.keycloak.testframework.realm.RealmBuilder;
+import org.keycloak.testframework.realm.RealmConfig;
 
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 @KeycloakIntegrationTest
-public class FederatedClientAuthJWTAuthorizationGrantTest {
+public class FederatedClientAuthJWTAuthorizationGrantTest extends AbstractBaseClientAuthTest {
 
-    private static final String ISSUER = "http://127.0.0.1:8500";
     private static final String IDP_ALIAS = "jwt-grant-idp";
-    private static final String CLIENT_ID = "myclient";
-    private static final String EXTERNAL_CLIENT_ID = "external1";
+
+    private static final String TOKEN_ISSUER = "http://127.0.0.1:8500";
+    private static final String INTERNAL_CLIENT_ID = "internal-myclient";
+    private static final String EXTERNAL_CLIENT_ID = "external-myclient";
+
+    @InjectRealm(config = JWTAuthorizationGrantClientAuthRealmConfig.class)
+    protected ManagedRealm realm;
 
     @InjectOAuthIdentityProvider
     OAuthIdentityProvider identityProvider;
 
-    @InjectRealm(lifecycle = LifeCycle.METHOD)
-    ManagedRealm realm;
-
-    @InjectOAuthClient
-    OAuthClient oAuthClient;
-
-    @InjectEvents
-    Events events;
+    public FederatedClientAuthJWTAuthorizationGrantTest() {
+        super(TOKEN_ISSUER, INTERNAL_CLIENT_ID, EXTERNAL_CLIENT_ID, IDP_ALIAS);
+    }
 
     @Test
     public void testClientAssertionsDisabledByDefault() {
-        createIdp(false, false);
-        createClient();
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> rep.getConfig().remove(OIDCIdentityProviderConfig.SUPPORTS_CLIENT_ASSERTIONS));
 
-        AccessTokenResponse response = oAuthClient.clientCredentialsGrantRequest().clientJwt(createDefaultToken()).send();
-        Assertions.assertFalse(response.isSuccess());
-        Assertions.assertEquals("Invalid client or Invalid client credentials", response.getErrorDescription());
+        JsonWebToken jwt = createDefaultToken();
+        assertFailure(doClientGrant(jwt));
+        assertFailure(null, TOKEN_ISSUER, EXTERNAL_CLIENT_ID, jwt.getId(), "client_not_found", events.poll());
     }
 
     @Test
-    public void testClientAssertionsEnabled() {
-        createIdp(true, false);
-        createClient();
+    public void testClientAssertionsDisabled() {
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> rep.getConfig().put(OIDCIdentityProviderConfig.SUPPORTS_CLIENT_ASSERTIONS, "false"));
 
-        AccessTokenResponse response = oAuthClient.clientCredentialsGrantRequest().clientJwt(createDefaultToken()).send();
-        Assertions.assertTrue(response.isSuccess());
-        EventAssertion.assertSuccess(events.poll()).type(EventType.CLIENT_LOGIN).clientId(CLIENT_ID);
+        JsonWebToken jwt = createDefaultToken();
+        assertFailure(doClientGrant(jwt));
+        assertFailure(null, TOKEN_ISSUER, EXTERNAL_CLIENT_ID, jwt.getId(), "client_not_found", events.poll());
     }
 
     @Test
-    public void testToggleClientAssertions() {
-        IdentityProviderRepresentation idp = createIdp(true, false);
-        createClient();
-
-        AccessTokenResponse response = oAuthClient.clientCredentialsGrantRequest().clientJwt(createDefaultToken()).send();
-        Assertions.assertTrue(response.isSuccess());
-
-        idp.getConfig().put(OIDCIdentityProviderConfig.SUPPORTS_CLIENT_ASSERTIONS, "false");
-        realm.admin().identityProviders().get(IDP_ALIAS).update(idp);
-
-        response = oAuthClient.clientCredentialsGrantRequest().clientJwt(createDefaultToken()).send();
-        Assertions.assertFalse(response.isSuccess());
-        Assertions.assertEquals("Invalid client or Invalid client credentials", response.getErrorDescription());
+    public void testClientAssertionReuseNotAllowed() {
+        String jws = identityProvider.encodeToken(createDefaultToken());
+        assertSuccess(INTERNAL_CLIENT_ID, doClientGrant(jws));
+        assertFailure("Token reuse detected", doClientGrant(jws));
     }
 
     @Test
-    public void testClientAssertionReuse() {
-        IdentityProviderRepresentation idp = createIdp(true, false);
-        createClient();
+    public void testClientAssertionReuseAllowed() {
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> rep.getConfig().put(OIDCIdentityProviderConfig.SUPPORTS_CLIENT_ASSERTION_REUSE, "true"));
 
-        String token = createDefaultToken();
-        Assertions.assertTrue(oAuthClient.clientCredentialsGrantRequest().clientJwt(token).send().isSuccess());
-        Assertions.assertFalse(oAuthClient.clientCredentialsGrantRequest().clientJwt(token).send().isSuccess());
-
-        idp.getConfig().put(OIDCIdentityProviderConfig.SUPPORTS_CLIENT_ASSERTION_REUSE, "true");
-        realm.admin().identityProviders().get(IDP_ALIAS).update(idp);
-
-        token = createDefaultToken();
-        Assertions.assertTrue(oAuthClient.clientCredentialsGrantRequest().clientJwt(token).send().isSuccess());
-        Assertions.assertTrue(oAuthClient.clientCredentialsGrantRequest().clientJwt(token).send().isSuccess());
+        String jws = identityProvider.encodeToken(createDefaultToken());
+        assertSuccess(INTERNAL_CLIENT_ID, doClientGrant(jws));
+        assertSuccess(INTERNAL_CLIENT_ID, doClientGrant(jws));
     }
 
-    private String createDefaultToken() {
+    @Override
+    protected OAuthIdentityProvider getIdentityProvider() {
+        return identityProvider;
+    }
+
+    @Override
+    protected JsonWebToken createDefaultToken() {
         JsonWebToken token = new JsonWebToken();
         token.id(UUID.randomUUID().toString());
-        token.issuer(ISSUER);
+        token.issuer(TOKEN_ISSUER);
         token.audience(oAuthClient.getEndpoints().getIssuer());
+        token.iat((long) Time.currentTime());
         token.exp((long) (Time.currentTime() + 300));
         token.subject(EXTERNAL_CLIENT_ID);
-        return identityProvider.encodeToken(token);
+        return token;
     }
 
-    private IdentityProviderRepresentation createIdp(boolean supportsClientAssertions, boolean supportsClientAssertionReuse) {
-        IdentityProviderRepresentation rep = IdentityProviderBuilder.create()
-                .providerId(JWTAuthorizationGrantIdentityProviderFactory.PROVIDER_ID)
-                .alias(IDP_ALIAS)
-                .attribute(IdentityProviderModel.ISSUER, ISSUER)
-                .attribute(OIDCIdentityProviderConfig.USE_JWKS_URL, "true")
-                .attribute(OIDCIdentityProviderConfig.JWKS_URL, ISSUER + "/idp/jwks")
-                .attribute(OIDCIdentityProviderConfig.SUPPORTS_CLIENT_ASSERTIONS, String.valueOf(supportsClientAssertions))
-                .attribute(OIDCIdentityProviderConfig.SUPPORTS_CLIENT_ASSERTION_REUSE, String.valueOf(supportsClientAssertionReuse))
-                .build();
-        rep.setInternalId(ApiUtil.getCreatedId(realm.admin().identityProviders().create(rep)));
-        return rep;
+    @Override
+    public ManagedRealm getRealm() {
+        return realm;
     }
 
-    private ClientRepresentation createClient() {
-        ClientRepresentation rep = ClientBuilder.create().clientId(CLIENT_ID)
-                .serviceAccountsEnabled(true)
-                .authenticatorType(FederatedJWTClientAuthenticator.PROVIDER_ID)
-                .attribute(FederatedJWTClientAuthenticator.JWT_CREDENTIAL_ISSUER_KEY, IDP_ALIAS)
-                .attribute(FederatedJWTClientAuthenticator.JWT_CREDENTIAL_SUBJECT_KEY, EXTERNAL_CLIENT_ID)
-                .build();
-        rep.setId(ApiUtil.getCreatedId(realm.admin().clients().create(rep)));
-        return rep;
-    }
+    public static class JWTAuthorizationGrantClientAuthRealmConfig implements RealmConfig {
 
+        @Override
+        public RealmBuilder configure(RealmBuilder realm) {
+            realm.identityProviders(
+                    IdentityProviderBuilder.create()
+                            .providerId(JWTAuthorizationGrantIdentityProviderFactory.PROVIDER_ID)
+                            .alias(IDP_ALIAS)
+                            .attribute(IdentityProviderModel.ISSUER, TOKEN_ISSUER)
+                            .attribute(OIDCIdentityProviderConfig.USE_JWKS_URL, "true")
+                            .attribute(OIDCIdentityProviderConfig.JWKS_URL, TOKEN_ISSUER + "/idp/jwks")
+                            .attribute(OIDCIdentityProviderConfig.SUPPORTS_CLIENT_ASSERTIONS, "true")
+                            .build());
+
+            realm.clients(ClientBuilder.create(INTERNAL_CLIENT_ID)
+                    .serviceAccountsEnabled(true)
+                    .authenticatorType(FederatedJWTClientAuthenticator.PROVIDER_ID)
+                    .attribute(FederatedJWTClientAuthenticator.JWT_CREDENTIAL_ISSUER_KEY, IDP_ALIAS)
+                    .attribute(FederatedJWTClientAuthenticator.JWT_CREDENTIAL_SUBJECT_KEY, EXTERNAL_CLIENT_ID));
+
+            return realm;
+        }
+    }
 }
