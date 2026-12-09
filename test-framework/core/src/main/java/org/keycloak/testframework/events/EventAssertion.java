@@ -32,6 +32,11 @@ public class EventAssertion {
         this.event = event;
     }
 
+    private static boolean isError(EventRepresentation event) {
+        // a custom event type is not required to have an _ERROR counterpart, a failed event then only has an error
+        return event.getType().endsWith("_ERROR") || event.getError() != null;
+    }
+
     /**
      * Assert an expected successfull event
      *
@@ -39,7 +44,7 @@ public class EventAssertion {
      * @return
      */
     public static EventAssertion assertSuccess(EventRepresentation event) {
-        Assertions.assertFalse(event.getType().endsWith("_ERROR"), "Expected successful event");
+        Assertions.assertFalse(isError(event), "Expected successful event");
         return new EventAssertion(event);
     }
 
@@ -50,7 +55,7 @@ public class EventAssertion {
      * @return
      */
     public static EventAssertion assertError(EventRepresentation event) {
-        Assertions.assertTrue(event.getType().endsWith("_ERROR"), "Expected error event");
+        Assertions.assertTrue(isError(event), "Expected error event");
         return new EventAssertion(event);
     }
 

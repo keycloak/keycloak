@@ -127,6 +127,11 @@ public class CustomEventTypeTest {
         assertThat(events.stream().map(EventRepresentation::getType).toList(),
                 Matchers.containsInAnyOrder(MyEventType.MY_EVENT_ERROR.name(), MyEventType.MY_INFO.name()));
         assertThat(events.stream().map(EventRepresentation::getError).toList(), Matchers.everyItem(Matchers.is("my_error")));
+
+        // the test framework recognizes the failed event without an _ERROR counterpart by its error
+        EventRepresentation failedInfo = events.stream().filter(e -> MyEventType.MY_INFO.name().equals(e.getType())).findFirst().orElseThrow();
+        EventAssertion.assertError(failedInfo).type(MyEventType.MY_INFO);
+        Assertions.assertThrows(AssertionError.class, () -> EventAssertion.assertSuccess(failedInfo));
     }
 
     @Test
