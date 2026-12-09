@@ -2,7 +2,7 @@
 
 ## Checker Framework
 
-Keycloak uses the [Checker Framework](https://checkerframework.org/) to find resources that are not closed.
+Keycloak uses the [Checker Framework](https://checkerframework.org/) to find resources that are not closed and to validate JBoss Logging format strings.
 The checks run in CI and are opt-in locally via the `checkerframework` Maven profile.
 
 ### Running the checks
@@ -127,7 +127,120 @@ Missing cleanup or an incorrect contract must still be fixed.
 
 See the [Resource Leak Checker manual](https://checkerframework.org/manual/#resource-leak-checker) for details.
 
+### Formatter Checker — JBoss Logging format strings
+
+The [Formatter Checker](https://checkerframework.org/manual/#formatter-checker) validates that format strings in JBoss Logging `*f` methods match their arguments at compile time.
+It catches mismatches that would silently drop arguments at runtime or throw `MissingFormatArgumentException`.
+
+The `*f` methods (`tracef`, `debugf`, `infof`, `warnf`, `errorf`, `fatalf`, `logf`) use `java.util.Formatter` (printf) syntax.
+Their overloads on `BasicLogger` and `Logger` are annotated with `@FormatMethod` in `.mvn/checkerframework/jdk.astub`.
+
+The `*v` methods (`tracev`, `debugv`, `infov`, `warnv`, `errorv`, `fatalv`, `logv`) use `java.text.MessageFormat` syntax and are not covered by this checker.
+
+The checker flags calls where the format string has more placeholders than arguments.
+Extra arguments (more arguments than placeholders) are not flagged because `java.util.Formatter` silently ignores them.
+
+#### Fixing findings
+
+**Argument passed as format parameter instead of using the Throwable-accepting overload:**
+
+```java
+// Wrong: the exception is passed as a format argument, but there is no placeholder.
+// The stack trace is silently dropped.
+log.debugf("Exception caught during stop", e);
+
+// Fixed: use the Throwable-accepting overload to log the stack trace.
+log.debugf(e, "Exception caught during stop");
+```
+
+**Extra argument treated as format argument instead of Throwable:**
+
+```java
+// Wrong: the exception is passed after the format arguments.
+// It is consumed by Formatter, not logged as a Throwable with its stack trace.
+log.errorf("Error decoding auth session id with value: %s", encodedBase64AuthSessionId, e);
+
+// Fixed: pass the Throwable as the first argument.
+log.errorf(e, "Error decoding auth session id with value: %s", encodedBase64AuthSessionId);
+```
+
+**MessageFormat syntax in a printf method:**
+
+```java
+// Wrong: *f methods expect printf syntax, not MessageFormat syntax.
+// {0} is printed literally; the argument is silently dropped.
+logger.debugf("Value is {0}", value);
+
+// Fixed: use %s for *f methods, or switch to the *v method.
+logger.debugf("Value is %s", value);
+logger.debugv("Value is {0}", value);
+```
+
+**Dynamic format string:**
+
+```java
+// Wrong: the checker cannot verify a computed format string.
+logger.debugf(builder.toString());
+
+// Fixed: use the non-format method when no formatting is needed.
+logger.debug(builder.toString());
+```
+
+#### Suppressions
+
+Use `@SuppressWarnings` with the diagnostic name from the checker output.
+The relevant diagnostics are:
+
+| Diagnostic name | What the checker cannot verify |
+| --- | --- |
+| `format.missing.arguments` | The format string has more placeholders than the call provides arguments. |
+| `format.string` | The format string is not a compile-time constant or is not valid printf syntax. |
+
+Apply the suppression to a single method or declaration rather than a whole class, and comment why it is safe.
+
+See the [Formatter Checker manual](https://checkerframework.org/manual/#formatter-checker) for details.
+
 ### Troubleshooting
+
+#### `[format.missing.arguments]`
+
+**Observation:** the build fails with an error like this:
+
+    AuthenticationSessionManager.java:[147,17] error: [format.missing.arguments] $$ 2 $$ 1 $$ 0 $$ ( 5765, 5793 ) $$ missing arguments; expected 1 but 0 given
+
+**Cause:** the format string at that line has more `%` placeholders than the call provides arguments.
+A common case is passing a `Throwable` as a format argument instead of using the `Throwable`-accepting overload, or forgetting an argument after adding a placeholder.
+
+**Fix:** match the number of arguments to the placeholders, or use the correct method overload:
+
+```java
+// Fails: the exception occupies the format argument slot, leaving no argument for %s.
+log.errorf("Error decoding auth session id with value: %s", encodedBase64AuthSessionId, e);
+
+// Fixed: pass the Throwable first so %s receives the actual argument.
+log.errorf(e, "Error decoding auth session id with value: %s", encodedBase64AuthSessionId);
+```
+
+#### `[format.string]`
+
+**Observation:** the build fails with an error like this:
+
+    CryptoIntegration.java:[41,52] error: [format.string] $$ 1 $$ (is a @Format annotation missing?) $$ ( 1240, 1267 ) $$ invalid format string (is a @Format annotation missing?)
+
+**Cause:** a `*f` method receives a format string that is not a compile-time constant, for example `builder.toString()` or the return value of another method.
+The checker cannot verify a dynamic string at compile time.
+
+**Fix:** if no formatting is needed, switch to the non-format method (`debug` instead of `debugf`, `trace` instead of `tracef`):
+
+```java
+// Fails: dynamic format string passed to tracef cannot be verified.
+logger.tracef(dumpJavaSecurityProviders());
+
+// Fixed: use the non-format method.
+logger.trace(dumpJavaSecurityProviders());
+```
+
+If formatting is needed with a dynamic string and the string is known to be safe, suppress the diagnostic on the method and comment why.
 
 #### `[required.method.not.called]`
 
