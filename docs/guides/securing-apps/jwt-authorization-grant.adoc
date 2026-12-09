@@ -79,6 +79,20 @@ Besides the previous specific options, both identity provider types need some ba
 
 WARNING: When JWT Authorization Grant is configured with the OIDC Identity provider, the signatures on the JWT tokens sent to the token endpoint are always validated. The OIDC identity provider option **Validate Signatures** is ignored for the JWT Authorization Grant as it is used just for validation of the signatures on the tokens retrieved from the OIDC identity provider during authentication of the users with this OIDC identity provider.
 
+=== Using the JWT Authorization Grant identity provider for client authentication
+
+A **JWT Authorization Grant** identity provider can also authenticate clients with the assertions it issues, through the link:{adminguide_link}#client-credentials[Signed JWT issued by an Identity Provider] client authenticator (**Signed JWT - Federated** in the Admin Console).
+The issuer and keys configured for the provider then validate both JWT authorization grants and client assertions.
+This option is disabled by default and requires the `client-auth-federated` feature, which is enabled by default.
+
+To enable it, go to **Identity providers** -> select your JWT Authorization Grant provider -> **Settings** tab and set these options:
+
+* **Supports client assertions**: Allows clients to authenticate with assertions issued by this provider. {project_name} validates each assertion with the **Issuer**, the signing keys, and the **Allowed clock skew** of the provider.
+* **Allows client assertions to be re-used**: By default, a client assertion can be used only once. Enable this option if the client cannot get a new assertion for each request.
+* **Max expiration for Client Assertions**: The maximum expiration {project_name} accepts for a client assertion from this provider.
+
+When client assertions are enabled, no other identity provider in the realm that supports client assertions can use the same issuer.
+
 == Examples
 
 This is an example request for the JWT Authorization grant that is sent to the token endpoint. The client ID is `test-client`, it uses a secret to authenticate, and it is configured to allow JWT Authorization Grant to an Identity Provider whose issuer is `https://jwt-idp.example.com`.

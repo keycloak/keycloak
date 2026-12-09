@@ -74,6 +74,13 @@ Using the new provider options `key-size`, `algorithm` and `curve` of the `jgrou
 When the stored certificate no longer matches the configuration, a node regenerates it after it has joined the cluster.
 See the upgrading guide and the caching guide for details.
 
+== JWT Authorization Grant identity providers can authenticate clients
+
+A JWT Authorization Grant identity provider can now also authenticate clients with the assertions it issues.
+To use it, enable *Supports client assertions* on the identity provider, and set the client authenticator to *Signed JWT - Federated*.
+
+For more details, see link:{securing_apps_jwt_authorization_grant_link}[JWT Authorization Grant].
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6
