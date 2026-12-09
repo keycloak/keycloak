@@ -304,7 +304,7 @@ public class ClientUriPolicyTest {
     }
 
     private List<ClientCRUDContext> updateContexts(ClientRepresentation proposed, ClientModel stored) {
-        DefaultClientRegistrationContext registration = new DefaultClientRegistrationContext(null, proposed, null);
+        OIDCClientRegistrationContext registration = new OIDCClientRegistrationContext(null, proposed, null, null);
         return List.of(new AdminClientUpdateContext(proposed, stored, null),
                 new DynamicClientUpdateContext(registration, stored, null, null));
     }
