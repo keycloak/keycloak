@@ -167,7 +167,7 @@ jobs:
         name: Unit test setup
         uses: ./.github/actions/unit-test-setup
 
-      - name: Run Checker Framework ResourceLeakChecker
+      - name: Run Checker Framework
         run: |
           # Select production dependencies via the distribution. Quarkus, model/infinispan,
           # admin-cli, db-compatibility-verifier, src/test sources and skipDefs classes are not checked.

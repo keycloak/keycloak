@@ -751,7 +751,7 @@ public class OID4VCIssuerEndpoint {
     private void checkUserHasVerifiableCredential(UserModel user, CredentialScopeModel requestedCredential, EventBuilder event) {
         if (!OID4VCUtil.hasVerifiableCredential(session, user, requestedCredential)) {
             String errorMessage = String.format("User '%s' does not have requested verifiable credential '%s'", user.getUsername(), requestedCredential.getCredentialConfigurationId());
-            LOGGER.debugf(errorMessage);
+            LOGGER.debug(errorMessage);
             event.detail(Details.REASON, errorMessage).error(ErrorType.INVALID_CREDENTIAL_REQUEST.getValue());
             throw new CorsErrorResponseException(cors,
                     ErrorType.INVALID_CREDENTIAL_REQUEST.getValue(),
@@ -766,7 +766,7 @@ public class OID4VCIssuerEndpoint {
         } catch (IllegalStateException ise) {
             String errorMessage = String.format("User '%s' does not have valid requested issued verifiable credential with ID '%s'. Details: %s",
                     user.getUsername(), issuedCredentialId, ise.getMessage());
-            LOGGER.debugf(errorMessage);
+            LOGGER.debug(errorMessage);
             event.detail(Details.REASON, errorMessage).error(ErrorType.INVALID_CREDENTIAL_REQUEST.getValue());
             throw new CorsErrorResponseException(cors,
                     ErrorType.INVALID_CREDENTIAL_REQUEST.getValue(),
@@ -933,14 +933,14 @@ public class OID4VCIssuerEndpoint {
 
                 if (offerState.getTargetUserId() != null && !offerState.getTargetUserId().equals(userModel.getId())) {
                     var errorMessage = "Unexpected login user: " + userModel.getUsername();
-                    LOGGER.errorf(errorMessage + " != %s", offerState.getTargetUserId());
+                    LOGGER.errorf("%s != %s", errorMessage, offerState.getTargetUserId());
                     eventBuilder.detail(Details.REASON, errorMessage).error(ErrorType.INVALID_CREDENTIAL_REQUEST.getValue());
                     throw new BadRequestException(getErrorResponse(ErrorType.INVALID_CREDENTIAL_REQUEST, errorMessage));
                 }
 
                 if (offerState.getTargetClientId() != null && !offerState.getTargetClientId().equals(clientModel.getClientId())) {
                     var errorMessage = "Unexpected login client: " + clientModel.getClientId();
-                    LOGGER.errorf(errorMessage + " != %s", offerState.getTargetClientId());
+                    LOGGER.errorf("%s != %s", errorMessage, offerState.getTargetClientId());
                     eventBuilder.detail(Details.REASON, errorMessage).error(ErrorType.INVALID_CREDENTIAL_REQUEST.getValue());
                     throw new BadRequestException(getErrorResponse(ErrorType.INVALID_CREDENTIAL_REQUEST, errorMessage));
                 }
