@@ -101,15 +101,12 @@ class RunWorkflowTask extends WorkflowTransactionalTask {
             WorkflowProviderEvents.fireWorkflowStepExecutedEvent(s, workflow, step, resourceId, executionId);
             return nextStepId != null ? context.getWorkflow().getStepById(nextStepId) : null;
         } catch (Exception e) {
-            StringBuilder sb = new StringBuilder();
-            sb.append("Step %s failed (execution id: %s)");
             String errorMessage = e.getMessage();
             if (errorMessage != null) {
-                sb.append(" - error message: %s");
-                log.debugf(sb.toString(), step.getProviderId(), executionId, errorMessage);
+                log.debugf("Step %s failed (execution id: %s) - error message: %s", step.getProviderId(), executionId, errorMessage);
             }
             else {
-                log.debugf(sb.toString(), step.getProviderId(), executionId);
+                log.debugf("Step %s failed (execution id: %s)", step.getProviderId(), executionId);
             }
 
             // Fire workflow step failed event

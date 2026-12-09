@@ -411,7 +411,7 @@ public class CertificateValidator {
                 }
             }
             catch(IOException ex) {
-                logger.errorf(ex.getMessage());
+                logger.error(ex.getMessage());
             }
             return null;
 
@@ -473,7 +473,7 @@ public class CertificateValidator {
                 logger.warnf("Cannot load CRL from \"%s\": %s", relativePath, ex.getMessage());
             }
             catch(IOException ex) {
-                logger.errorf(ex.getMessage());
+                logger.error(ex.getMessage());
             }
             return null;
         }
