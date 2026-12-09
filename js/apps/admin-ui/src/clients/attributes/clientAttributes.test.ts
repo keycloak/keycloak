@@ -180,10 +180,13 @@ describe("validateCustomAttributes", () => {
 
   it("ignores a row that is entirely empty", () => {
     expect(
-      validateCustomAttributes([
-        { key: "", value: "" },
-        { key: "  ", value: " " },
-      ]),
+      validateCustomAttributes(
+        [
+          { key: "", value: "" },
+          { key: "  ", value: " " },
+        ],
+        undefined,
+      ),
     ).toEqual([]);
   });
 
