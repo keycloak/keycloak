@@ -19,7 +19,7 @@ See [docs/features.md](docs/features.md) for details on each level.
 
 ## Tracking Roadmap Items
 
-The authoritative view of what is planned, in progress, and completed is on the [GitHub Keycloak project planning board](https://github.com/orgs/keycloak/projects/66/views/7).
+The authoritative view of what is planned, in progress, and completed is on the [Keycloak Roadmap project](https://github.com/orgs/keycloak/projects/66/views/7).
 
 It has the following tabs:
 
