@@ -26,6 +26,7 @@ import {
 } from "./attributes.ts";
 
 const LOGOUT_URI = "https://example.test/logout";
+const FRONTCHANNEL_URI = "https://example.test/frontchannel";
 
 test.describe.serial("Attributes tab test", () => {
   const realmName = `attributes-tab-${uuidv4()}`;
@@ -67,11 +68,13 @@ test.describe.serial("Attributes tab test", () => {
       await adminClient.createClient({
         clientId: oidcClientId,
         publicClient: true,
+        frontchannelLogout: true,
         realm: realmName,
         attributes: {
           "custom.owner": "alice",
           owner: "bob",
           "post.logout.redirect.uris": LOGOUT_URI,
+          "frontchannel.logout.url": FRONTCHANNEL_URI,
         },
       });
       await openClient(page, oidcClientId);
@@ -262,6 +265,21 @@ test.describe.serial("Attributes tab test", () => {
       for (const key of advancedKeys) {
         expect(finalAttributes[key]).toBe("true");
       }
+    });
+
+    test("reverts a cleared then retyped internal attribute", async ({
+      page,
+    }) => {
+      await page.getByTestId("clientSettingsTab").click();
+      const frontchannelUrl = page.getByTestId("frontchannelLogoutUrl");
+      await expect(frontchannelUrl).toHaveValue(FRONTCHANNEL_URI);
+      await frontchannelUrl.fill("");
+      await page.getByTestId("settings-save").last().click();
+      await assertNotificationMessage(page, "Client successfully updated");
+
+      await frontchannelUrl.fill("https://example.test/unsaved");
+      await page.getByTestId("settings-revert").last().click();
+      await expect(frontchannelUrl).toHaveValue("");
     });
 
     test("has no serious accessibility violation", async ({ page }) => {

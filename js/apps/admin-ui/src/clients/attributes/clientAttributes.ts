@@ -172,13 +172,17 @@ export function toClientToSave(
   };
 }
 
-// Drops the attributes the server deleted, so the form does not show them again.
+// Drops the custom attributes the server deleted, so they do not come back as
+// rows. Blank internal ones are kept: Revert resets a form field only if present.
 export function toSavedClient(
   client: ClientRepresentation,
 ): ClientRepresentation {
+  const { internal, custom } = partitionClientAttributes<unknown>(
+    client.attributes,
+  );
   return {
     ...client,
-    attributes: { ...withoutDeletedAttributes(client.attributes ?? {}) },
+    attributes: { ...internal, ...withoutDeletedAttributes(custom) },
   };
 }
 
