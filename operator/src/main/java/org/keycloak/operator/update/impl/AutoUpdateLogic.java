@@ -52,8 +52,9 @@ public class AutoUpdateLogic extends BaseUpdateLogic {
 
     /**
      * How long a finished Update Job without a compatibility result is kept before it is replaced by a new one.
-     * Each attempt starts Keycloak twice, so the delay limits the load while the check keeps failing. It must be shorter
-     * than {@link KeycloakUpdateJobDependentResource#JOB_TIME_TO_LIVE_SECONDS}, as it is measured from the finished job.
+     * Each attempt starts Keycloak twice, so the delay limits the load while the check keeps failing. It must be at least
+     * 10 minutes shorter than {@link KeycloakUpdateJobDependentResource#JOB_TIME_TO_LIVE_SECONDS}, as it is measured
+     * from the finished job, and the clocks of the operator and the TTL controller may differ.
      */
     static final Duration RETRY_DELAY = Duration.ofMinutes(5);
 
