@@ -10,7 +10,7 @@ or when you have your own REST endpoint, you might want to extend the {project_n
 own JPA entities to the {project_name} JPA `EntityManager` .
 
 To add your own JPA entities, you need to implement `JpaEntityProviderFactory` and `JpaEntityProvider`. The `JpaEntityProvider`
-allows you to return a list of your custom JPA entities and provide the location and id of the Liquibase changelog. An example implementation can look like this:
+allows you to return a list of your custom JPA entities and provide the location and id of the changelog. An example implementation can look like this:
 
 NOTE: This is an unsupported API, which means you can use it but there is no guarantee that it will not be removed or changed without warning.
 
@@ -24,14 +24,14 @@ public class ExampleJpaEntityProvider implements JpaEntityProvider {
         return Collections.<Class<?>>singletonList(Company.class);
     }
 
-    // This is used to return the location of the Liquibase changelog file.
-    // You can return null if you don't want Liquibase to create and update the DB schema.
+    // This is used to return the location of the changelog file.
+    // You can return null if you don't want the server to create and update the DB schema.
     @Override
     public String getChangelogLocation() {
     	return "META-INF/example-changelog.xml";
     }
 
-    // Helper method, which will be used internally by Liquibase.
+    // Helper method, which will be used internally to name the table that tracks the changelog of this provider.
     @Override
     public String getFactoryId() {
         return "sample";
@@ -53,15 +53,48 @@ Company myCompany = em.find(Company.class, "123");
 NOTE: If you access the database in the `postInit()` method of a provider factory, declare a dependency on `JpaConnectionProvider` in `dependsOn()`.
 See <@links.extensions id="providers" anchor="provider-factory-lifecycle"/>.
 
-The methods `getChangelogLocation` and `getFactoryId` are important to support automatic updating of your entities by Liquibase. https://www.liquibase.com/community/contributors[Liquibase]
-is a framework for updating the database schema, which {project_name} internally uses to create the DB schema and update the DB schema among versions. You may need to use
-it as well and create a changelog for your entities. Note that versioning of your own Liquibase changelog is independent
+The methods `getChangelogLocation` and `getFactoryId` are important to support automatic updating of your entities.
+{project_name} creates and updates the DB schema from an XML changelog.
+The format is inspired by the https://docs.liquibase.com/concepts/changelogs/xml-format.html[Liquibase XML changelog format], but it is not Liquibase: Liquibase itself is not part of {project_name}, so only a subset of the format is supported, and your changelog can not use any Liquibase classes.
+The `databaseChangeLog` element of the changelog must declare the namespace `urn:keycloak:jpa:changelog`, which the server checks.
+The XSD `keycloak_jpa_changelog_1_0.xsd` describes every supported element and attribute, and you can reference it from the changelog so that your IDE validates the file and shows the documentation:
+
+[source,xml]
+----
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
+----
+
+Note that versioning of your own changelog is independent
 of {project_name} versions. In other words, when you update to a new {project_name} version, you are not forced to update your
-schema at the same time. And vice versa, you can update your schema even without updating the {project_name} version. The Liquibase update
-is always done at the server startup, so to trigger a DB update of your schema, you just need to add the new changeset to your Liquibase changelog file (in the example above
+schema at the same time. And vice versa, you can update your schema even without updating the {project_name} version. The update
+is always done at the server startup, so to trigger a DB update of your schema, you just need to add the new changeset to your changelog file (in the example above
 it's the file `META-INF/example-changelog.xml` which must be packed in same JAR as the JPA entities and `ExampleJpaEntityProvider`) and then restart server.
 The DB schema will be automatically updated at startup.
 
-NOTE: Don't forget to always back up your database before doing any changes in the Liquibase changelog and triggering a DB update.
+The changelog can contain `include` and `changeSet` elements.
+The supported change types are `createTable`, `dropTable`, `addColumn`, `dropColumn`, `createIndex`, `dropIndex`, `addPrimaryKey`, `dropPrimaryKey`, `addForeignKeyConstraint`, `dropForeignKeyConstraint`,
+`addNotNullConstraint`, `dropNotNullConstraint`, `addUniqueConstraint`, `dropUniqueConstraint`, `renameColumn`, `renameTable`, `modifyDataType`, `dropDefaultValue`, `update`, `delete`, `sql` and `customChange`.
+A change-set can also contain `preConditions` and `modifySql`.
+
+Only the attributes and elements that {project_name} implements are accepted, and the server fails to start when a changelog contains any other, so that nothing is ignored silently.
+This includes `insert`, `loadData`, `includeAll`, custom preconditions, `rollback`, `validCheckSum`, `comment` and `property`, and attributes such as `context`, `labels`, `runAlways`, `runOnChange`, `failOnError` and `schemaName`.
+The message names the attribute or element that is not supported.
+The `logicalFilePath` attribute of `databaseChangeLog` is honored.
+Liquibase property substitution, such as `+${r"${database.defaultSchemaName}"}+`, is not supported: the placeholder is passed to the database as is.
+Use unqualified table names instead, as the changelog runs with the default schema of the connection.
+A `sql` change is split into statements at `;` and its comments are removed, which can be changed with the `splitStatements`, `endDelimiter` and `stripComments` attributes.
+
+A change-set is considered applied when the history table contains a row with the same `id`, `author` and file name.
+Checksums are recorded, but they are not verified.
+Changes to a change-set that has already been applied are therefore silently ignored, so never edit an applied change-set, and add a new one instead.
+
+A `customChange` must reference a class that implements `org.keycloak.connections.jpa.updater.jdbc.JpaMigrationTask` and has a public no-argument constructor.
+Liquibase `CustomSqlChange` implementations are not supported and must be ported.
+Instead of executing statements, a `JpaMigrationTask` returns the SQL statements to execute from `generateStatements`, which also allows the statements to be exported when the `manual` migration strategy is used.
+The server fails to start if the class of a `customChange` can not be loaded or does not implement `JpaMigrationTask`.
+
+NOTE: Don't forget to always back up your database before doing any changes in the changelog and triggering a DB update.
 
 </@tmpl.guide>
