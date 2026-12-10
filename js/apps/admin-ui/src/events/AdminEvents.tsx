@@ -261,20 +261,24 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
             </Thead>
             <Tbody>
               <Tr>
-                <Td>{t("realm")}</Td>
-                <Td>{authEvent.authDetails?.realmId}</Td>
+                <Td dataLabel={t("attribute")}>{t("realm")}</Td>
+                <Td dataLabel={t("value")}>{authEvent.authDetails?.realmId}</Td>
               </Tr>
               <Tr>
-                <Td>{t("client")}</Td>
-                <Td>{authEvent.authDetails?.clientId}</Td>
+                <Td dataLabel={t("attribute")}>{t("client")}</Td>
+                <Td dataLabel={t("value")}>
+                  {authEvent.authDetails?.clientId}
+                </Td>
               </Tr>
               <Tr>
-                <Td>{t("user")}</Td>
-                <Td>{authEvent.authDetails?.userId}</Td>
+                <Td dataLabel={t("attribute")}>{t("user")}</Td>
+                <Td dataLabel={t("value")}>{authEvent.authDetails?.userId}</Td>
               </Tr>
               <Tr>
-                <Td>{t("ipAddress")}</Td>
-                <Td>{authEvent.authDetails?.ipAddress}</Td>
+                <Td dataLabel={t("attribute")}>{t("ipAddress")}</Td>
+                <Td dataLabel={t("value")}>
+                  {authEvent.authDetails?.ipAddress}
+                </Td>
               </Tr>
             </Tbody>
           </Table>

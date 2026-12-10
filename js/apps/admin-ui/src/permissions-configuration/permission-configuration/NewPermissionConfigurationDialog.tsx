@@ -64,8 +64,8 @@ export const NewPermissionConfigurationDialog = ({
                   }}
                   isClickable
                 >
-                  <Td>{resourceType.type}</Td>
-                  <Td style={{ textWrap: "wrap" }}>
+                  <Td dataLabel={t("resourceType")}>{resourceType.type}</Td>
+                  <Td dataLabel={t("description")} style={{ textWrap: "wrap" }}>
                     {t(`resourceType.${resourceType.type}`)}
                   </Td>
                 </Tr>

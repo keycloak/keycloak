@@ -41,7 +41,10 @@ export const AuthorizationEvaluateResourcePolicies = ({
             onToggle: () => setExpanded((prev) => !prev),
           }}
         />
-        <Td data-testid={`name-column-${resource.resource}`}>
+        <Td
+          dataLabel={t("permission")}
+          data-testid={`name-column-${resource.resource}`}
+        >
           <Link
             to={toPermissionDetails({
               realm,
@@ -53,17 +56,19 @@ export const AuthorizationEvaluateResourcePolicies = ({
             {outerPolicy.policy?.name}
           </Link>
         </Td>
-        <Td id={outerPolicy.status?.toLowerCase()}>
+        <Td dataLabel={t("results")} id={outerPolicy.status?.toLowerCase()}>
           {t(outerPolicy.status?.toLowerCase() as string)}
         </Td>
-        <Td>{t(`${outerPolicy.policy?.decisionStrategy?.toLowerCase()}`)}</Td>
-        <Td>
+        <Td dataLabel={t("decisionStrategy")}>
+          {t(`${outerPolicy.policy?.decisionStrategy?.toLowerCase()}`)}
+        </Td>
+        <Td dataLabel={t("grantedScopes")}>
           {outerPolicy.status === DecisionEffect.Permit &&
           outerPolicy.policy?.scopes?.length
             ? outerPolicy.policy.scopes.join(", ")
             : "-"}
         </Td>
-        <Td>
+        <Td dataLabel={t("deniedScopes")}>
           {outerPolicy.status === DecisionEffect.Deny &&
           outerPolicy.scopes?.length
             ? outerPolicy.scopes.join(", ")

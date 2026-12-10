@@ -45,7 +45,7 @@ const ClientDetailLink = (client: ClientRepresentation) => {
   const { t } = useTranslation();
   const { realm } = useRealm();
   return (
-    <TableText wrapModifier="truncate">
+    <TableText wrapModifier="breakWord">
       <Link
         key={client.id}
         to={toClient({ realm, clientId: client.id!, tab: "settings" })}
@@ -71,11 +71,7 @@ const ClientDetailLink = (client: ClientRepresentation) => {
 
 const ClientName = (client: ClientRepresentation) => {
   const { t } = useTranslation();
-  return (
-    <TableText wrapModifier="truncate">
-      {translationFormatter(t)(client.name) as string}
-    </TableText>
-  );
+  return translationFormatter(t)(client.name) as string;
 };
 
 const ClientDescription = (client: ClientRepresentation) => {

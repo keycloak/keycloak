@@ -88,12 +88,15 @@ const CellRenderer = ({
   index,
   actions,
   actionResolver,
-}: CellRendererProps) => {
+  columnLabels,
+}: CellRendererProps & { columnLabels: string[] }) => {
   const items = actions || actionResolver?.(row, {});
   return (
     <>
       {row.cells!.map((c, i) => (
-        <Td key={`cell-${i}`}>{(isRow(c) ? c.title : c) as ReactNode}</Td>
+        <Td key={`cell-${i}`} dataLabel={columnLabels[i]} modifier="breakWord">
+          {(isRow(c) ? c.title : c) as ReactNode}
+        </Td>
       ))}
       {items && items.length > 0 && !row.disableActions && (
         <Td isActionCell>
@@ -125,6 +128,9 @@ function DataTable<T>({
   ...props
 }: DataTableProps<T>) {
   const { t } = useTranslation();
+  const columnLabels = columns.map((column) =>
+    t(column.displayKey || column.name),
+  );
   const [selectedRows, setSelectedRows] = useState<T[]>(selected || []);
   const [expandedRows, setExpandedRows] = useState<boolean[]>([]);
 
@@ -229,13 +235,15 @@ function DataTable<T>({
               }
             />
           )}
-          {columns.map((column) => (
+          {columns.map((column, index) => (
             <Th
-              screenReaderText={t("expandRow")}
+              screenReaderText={
+                columnLabels[index] ? undefined : t("expandRow")
+              }
               key={column.displayKey || column.name}
               className={column.transforms?.[0]().className}
             >
-              {t(column.displayKey || column.name)}
+              {columnLabels[index]}
             </Th>
           ))}
         </Tr>
@@ -261,6 +269,7 @@ function DataTable<T>({
               )}
               <CellRenderer
                 row={row}
+                columnLabels={columnLabels}
                 index={index}
                 actions={actions}
                 actionResolver={actionResolver}
@@ -292,6 +301,7 @@ function DataTable<T>({
                 />
                 <CellRenderer
                   row={row}
+                  columnLabels={columnLabels}
                   index={index}
                   actions={actions}
                   actionResolver={actionResolver}

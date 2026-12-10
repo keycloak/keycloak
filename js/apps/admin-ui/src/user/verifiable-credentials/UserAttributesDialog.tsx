@@ -52,8 +52,10 @@ export const UserAttributesDialog = ({
           <Tbody>
             {Object.entries(userAttributes).map(([key, values]) => (
               <Tr key={key}>
-                <Td>{key}</Td>
-                <Td>{values.join(", ")}</Td>
+                <Td dataLabel={t("credentialAttributeName")}>{key}</Td>
+                <Td dataLabel={t("credentialAttributeValue")}>
+                  {values.join(", ")}
+                </Td>
               </Tr>
             ))}
           </Tbody>

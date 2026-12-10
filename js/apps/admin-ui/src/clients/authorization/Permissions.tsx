@@ -302,7 +302,10 @@ export const AuthorizationPermissions = ({
                         },
                       }}
                     />
-                    <Td data-testid={`name-column-${permission.name}`}>
+                    <Td
+                      dataLabel={t("name")}
+                      data-testid={`name-column-${permission.name}`}
+                    >
                       <Link
                         to={toPermissionDetails({
                           realm,
@@ -314,16 +317,18 @@ export const AuthorizationPermissions = ({
                         {permission.name}
                       </Link>
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("type")}>
                       {
                         policyProviders?.find((p) => p.type === permission.type)
                           ?.name
                       }
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("associatedPolicy")}>
                       <AssociatedPoliciesRenderer row={permission} />
                     </Td>
-                    <Td>{permission.description || "—"}</Td>
+                    <Td dataLabel={t("description")}>
+                      {permission.description || "—"}
+                    </Td>
                     <Td
                       actions={{
                         items: [

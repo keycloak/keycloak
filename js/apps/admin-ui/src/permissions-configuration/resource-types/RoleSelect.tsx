@@ -115,10 +115,10 @@ export const RoleSelect = ({ name, isRadio = false }: RoleSelectorProps) => {
           <Tbody>
             {selectedRoles.map((row) => (
               <Tr key={row.role.id}>
-                <Td>
+                <Td dataLabel={t("roles")}>
                   <ServiceRole role={row.role} client={row.client} />
                 </Td>
-                <Td>
+                <Td isActionCell>
                   <Button
                     variant="link"
                     className="keycloak__client-authorization__policy-row-remove"

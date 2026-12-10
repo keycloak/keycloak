@@ -98,13 +98,13 @@ export const PermissionRequest = ({
             <Tbody>
               {resource.shareRequests?.map((shareRequest) => (
                 <Tr key={shareRequest.username}>
-                  <Td>
+                  <Td dataLabel={t("requestor")}>
                     {shareRequest.firstName} {shareRequest.lastName}{" "}
                     {shareRequest.lastName ? "" : shareRequest.username}
                     <br />
                     <Content component="small">{shareRequest.email}</Content>
                   </Td>
-                  <Td>
+                  <Td dataLabel={t("permissionRequests")}>
                     {shareRequest.scopes.map((scope) => (
                       <Label variant="outline" key={scope.toString()}>
                         {scope as string}
