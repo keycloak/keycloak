@@ -19,9 +19,9 @@ package org.keycloak.services.resources.admin;
 import java.io.IOException;
 import java.net.URI;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -32,7 +32,6 @@ import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.OPTIONS;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Response;
 
@@ -191,28 +190,23 @@ public class AdminConsole {
     }
 
     /**
-     * Permission information
+     * Permission information, or the admin console SPA when a browser navigates to a realm named
+     * {@code whoami}.
+     *
+     * <p>JSON is returned unless {@code text/html} is preferred over {@code application/json}
+     * in the Accept header, so a wildcard Accept and callers without an Accept header keep getting JSON.
      *
      * @param currentRealm
      * @return
      */
-    /**
-     * Browser navigations (Accept: text/html) for a realm named {@code whoami} must receive the
-     * admin console SPA. JSON clients keep using {@link #whoAmI(String)}.
-     */
     @Path("whoami")
     @GET
-    @Produces(MediaType.TEXT_HTML_UTF_8)
     @NoCache
-    public Response whoAmIConsole() throws IOException, FreeMarkerException {
-        return getMainPageForPath("whoami");
-    }
+    public Response whoAmI(@QueryParam("currentRealm") String currentRealm) throws IOException, FreeMarkerException {
+        if (prefersHtmlOverJson()) {
+            return getMainPageForPath("whoami");
+        }
 
-    @Path("whoami")
-    @GET
-    @Produces(MediaType.APPLICATION_JSON)
-    @NoCache
-    public Response whoAmI(@QueryParam("currentRealm") String currentRealm) {
         if (!Profile.isFeatureEnabled(Profile.Feature.ADMIN_API)) {
             throw new NotFoundException();
         }
@@ -280,7 +274,8 @@ public class AdminConsole {
                 .checkAllowedOrigins(authResult.token())
                 .allowedMethods("GET")
                 .auth()
-                .add(Response.ok(new WhoAmI(user.getId(), realm.getName(), displayName, createRealm, realmAccess, locale, Boolean.parseBoolean(user.getFirstAttribute(IS_TEMP_ADMIN_ATTR_NAME)))));
+                .add(Response.ok(new WhoAmI(user.getId(), realm.getName(), displayName, createRealm, realmAccess, locale, Boolean.parseBoolean(user.getFirstAttribute(IS_TEMP_ADMIN_ATTR_NAME))))
+                        .type(MediaType.APPLICATION_JSON_TYPE));
     }
 
     private void addRealmAccess(RealmModel realm, UserModel user, Map<String, Set<String>> realmAdminAccess) {
@@ -313,11 +308,14 @@ public class AdminConsole {
     }
 
     /**
-     * Logout from the admin console
+     * Logout from the admin console.
+     *
+     * <p>Uses a reserved path so a selected realm named {@code logout} can use the SPA deep link
+     * {@code .../console/logout} without signing the administrator out.
      *
      * @return
      */
-    @Path("logout")
+    @Path("_logout")
     @GET
     @NoCache
     public Response logout() {
@@ -417,29 +415,62 @@ public class AdminConsole {
         }
     }
 
+    /**
+     * Serves the admin console SPA for a selected realm named {@code index.html}.
+     * The old static {@code index.html} redirect is no longer used with browser routing.
+     */
     @GET
     @Path("{indexhtml: index.html}") // this expression is a hack to get around jaxdoclet generation bug.  Doesn't like index.html
-    public Response getIndexHtmlRedirect() {
-        return Response.status(302).location(session.getContext().getUri(UrlType.ADMIN).getRequestUriBuilder().path("../").build()).build();
+    @NoCache
+    public Response getIndexHtml() throws IOException, FreeMarkerException {
+        return getMainPageForPath("index.html");
     }
 
     /**
-     * Browser navigations for a realm named {@code messages.json} receive the admin console SPA.
-     * Message-bundle clients keep using {@link #getMessages(String)}.
+     * Admin message bundle, or the admin console SPA when a browser navigates to a realm named
+     * {@code messages.json}.
+     *
+     * <p>JSON is returned unless {@code text/html} is preferred over {@code application/json}.
      */
     @GET
     @Path("messages.json")
-    @Produces(MediaType.TEXT_HTML_UTF_8)
     @NoCache
-    public Response messagesJsonConsole() throws IOException, FreeMarkerException {
-        return getMainPageForPath("messages.json");
+    public Response getMessages(@QueryParam("lang") String lang) throws IOException, FreeMarkerException {
+        if (prefersHtmlOverJson()) {
+            return getMainPageForPath("messages.json");
+        }
+        return Response.ok(AdminRoot.getMessages(session, realm, lang, "admin-messages"))
+                .type(MediaType.APPLICATION_JSON_TYPE)
+                .build();
     }
 
-    @GET
-    @Path("messages.json")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Properties getMessages(@QueryParam("lang") String lang) {
-        return AdminRoot.getMessages(session, realm, lang, "admin-messages");
+    /**
+     * Prefer the SPA HTML response only when {@code text/html} appears before
+     * {@code application/json} in the Accept list. Wildcard Accept and missing Accept default to JSON.
+     */
+    private boolean prefersHtmlOverJson() {
+        return prefersHtmlOverJson(session.getContext().getRequestHeaders().getAcceptableMediaTypes());
+    }
+
+    /**
+     * Prefer the SPA HTML response only when {@code text/html} appears before
+     * {@code application/json} in the Accept list. Wildcard Accept entries are skipped so a plain
+     * wildcard Accept keeps JSON.
+     */
+    static boolean prefersHtmlOverJson(List<jakarta.ws.rs.core.MediaType> accepts) {
+        for (jakarta.ws.rs.core.MediaType mediaType : accepts) {
+            if (mediaType.isWildcardType() && mediaType.isWildcardSubtype()) {
+                continue;
+            }
+            if (mediaType.isCompatible(jakarta.ws.rs.core.MediaType.TEXT_HTML_TYPE)
+                    || mediaType.isCompatible(MediaType.TEXT_HTML_UTF_8_TYPE)) {
+                return true;
+            }
+            if (mediaType.isCompatible(jakarta.ws.rs.core.MediaType.APPLICATION_JSON_TYPE)) {
+                return false;
+            }
+        }
+        return false;
     }
 
 }

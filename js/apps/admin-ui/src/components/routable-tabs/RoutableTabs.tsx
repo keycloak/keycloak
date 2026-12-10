@@ -2,6 +2,7 @@ import { Tab, TabProps, TabsComponent } from "@patternfly/react-core";
 import {
   Children,
   JSXElementConstructor,
+  MouseEvent as ReactMouseEvent,
   PropsWithChildren,
   ReactElement,
   isValidElement,
@@ -94,18 +95,24 @@ export const RoutableTabs = ({
       onSelect={(event, eventKey) => {
         onSelect?.(event, eventKey);
 
-        // Nav tabs render as anchors; always cancel the browser navigation so
-        // clicking the already-active tab does not reload the console.
-        if (typeof eventKey !== "string") {
+        // Nav tabs render as anchors. Let modified clicks (new tab/window) follow
+        // the href; otherwise cancel navigation so the active tab does not reload
+        // the console and ordinary clicks stay client-side.
+        const mouse = event as ReactMouseEvent;
+        if (
+          mouse.button > 0 ||
+          mouse.ctrlKey ||
+          mouse.metaKey ||
+          mouse.shiftKey ||
+          mouse.altKey
+        ) {
           return;
         }
+
         event.preventDefault();
-
-        if (eventKey === decodeURI(pathname)) {
-          return;
+        if (typeof eventKey === "string" && eventKey !== decodeURI(pathname)) {
+          void navigate(eventKey);
         }
-
-        void navigate(eventKey);
       }}
     >
       {children as any}
