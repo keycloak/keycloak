@@ -134,6 +134,10 @@ public class AttestationBasedClientAuthenticator extends AbstractClientAuthentic
             abcaResult.setAttestedClient(clientModel);
 
         } catch (Exception ex) {
+            if (ClientAuthUtil.isDatabaseFailure(ex)) {
+                // Not a problem with the client credentials: let it be reported as a server error
+                throw (ex instanceof RuntimeException re) ? re : new RuntimeException(ex);
+            }
             ServicesLogger.LOGGER.errorValidatingAssertion(ex);
             Response response = ClientAuthUtil.errorResponse(BAD_REQUEST.getStatusCode(), INVALID_CLIENT_ATTESTATION, ex.getMessage());
             context.failure(AuthenticationFlowError.INVALID_CLIENT_ATTESTATION, response);
