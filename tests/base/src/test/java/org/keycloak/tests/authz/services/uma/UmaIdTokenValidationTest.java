@@ -199,31 +199,53 @@ public class UmaIdTokenValidationTest {
         assertRptRejected(requestPermissions(claim));
     }
 
-    @ParameterizedTest(name = "{0}, public client={1}")
+    @ParameterizedTest(name = "{0}, public client={1}, offline session={2}")
     @CsvSource({
-            "USER_IDLE, false",
-            "USER_IDLE, true",
-            "USER_MAX, false",
-            "USER_MAX, true",
-            "CLIENT_IDLE, false",
-            "CLIENT_IDLE, true",
-            "CLIENT_MAX, false",
-            "CLIENT_MAX, true"
+            "USER_IDLE, false, false",
+            "USER_IDLE, true, false",
+            "USER_MAX, false, false",
+            "USER_MAX, true, false",
+            "CLIENT_IDLE, false, false",
+            "CLIENT_IDLE, true, false",
+            "CLIENT_MAX, false, false",
+            "CLIENT_MAX, true, false",
+            "USER_IDLE, false, true",
+            "USER_IDLE, true, true",
+            "USER_MAX, false, true",
+            "USER_MAX, true, true",
+            "CLIENT_IDLE, false, true",
+            "CLIENT_IDLE, true, true",
+            "CLIENT_MAX, false, true",
+            "CLIENT_MAX, true, true"
     })
-    public void idTokenRejectedAfterSessionTimeout(SessionTimeout timeout, boolean publicRequest) {
-        IdTokenClaim claim = obtainValidatedIdToken(publicRequest, false);
+    public void idTokenRejectedAfterSessionTimeout(SessionTimeout timeout, boolean publicRequest, boolean offline) {
+        IdTokenClaim claim = obtainValidatedIdToken(publicRequest, offline);
+        if (offline) {
+            removeOnlineSession(claim);
+            assertSessionState(claim, true, true, true);
+        }
 
         // Shorten the session policy after issuance so the ID token itself remains unexpired.
-        switch (timeout) {
-            case USER_IDLE -> realm.updateWithCleanup(r -> r.ssoSessionIdleTimeout(1));
-            case USER_MAX -> realm.updateWithCleanup(r -> r.ssoSessionMaxLifespan(1));
-            case CLIENT_IDLE -> realm.updateWithCleanup(r -> r.clientSessionIdleTimeout(1));
-            case CLIENT_MAX -> realm.updateWithCleanup(r -> r.clientSessionMaxLifespan(1));
+        if (offline) {
+            switch (timeout) {
+                case USER_IDLE -> realm.updateWithCleanup(r -> r.offlineSessionIdleTimeout(1));
+                case USER_MAX -> realm.updateWithCleanup(r -> r.offlineSessionMaxLifespanEnabled(true).offlineSessionMaxLifespan(1));
+                case CLIENT_IDLE -> realm.updateWithCleanup(r -> r.clientOfflineSessionIdleTimeout(1));
+                case CLIENT_MAX -> realm.updateWithCleanup(r -> r.offlineSessionMaxLifespanEnabled(true)
+                        .offlineSessionMaxLifespan(600).clientOfflineSessionMaxLifespan(1));
+            }
+        } else {
+            switch (timeout) {
+                case USER_IDLE -> realm.updateWithCleanup(r -> r.ssoSessionIdleTimeout(1));
+                case USER_MAX -> realm.updateWithCleanup(r -> r.ssoSessionMaxLifespan(1));
+                case CLIENT_IDLE -> realm.updateWithCleanup(r -> r.clientSessionIdleTimeout(1));
+                case CLIENT_MAX -> realm.updateWithCleanup(r -> r.clientSessionMaxLifespan(1));
+            }
         }
         timeOffSet.set(Duration.ofSeconds(SessionTimeoutHelper.IDLE_TIMEOUT_WINDOW_SECONDS + 2));
 
         boolean userSessionValid = timeout == SessionTimeout.CLIENT_IDLE || timeout == SessionTimeout.CLIENT_MAX;
-        assertOnlineSessionState(claim, userSessionValid, false);
+        assertSessionState(claim, offline, userSessionValid, false);
         assertIdTokenActive(claim);
         assertRptRejected(requestPermissions(claim));
     }
@@ -262,33 +284,18 @@ public class UmaIdTokenValidationTest {
 
     @ParameterizedTest(name = "public client={0}")
     @ValueSource(booleans = {false, true})
-    public void idTokenRejectedWhenOnlyOfflineSessionRemains(boolean publicRequest) {
+    public void idTokenAcceptedWhenOnlyOfflineSessionRemains(boolean publicRequest) {
         IdTokenClaim claim = obtainValidatedIdToken(publicRequest, true);
-        String sessionId = sessionId(claim);
-        String clientId = requestingClient(publicRequest).getId();
-        runOnServer.run(session -> {
-            RealmModel realm = session.getContext().getRealm();
-            UserSessionModel online = session.sessions().getUserSession(realm, sessionId);
-            assertNotNull(online);
-            assertNotNull(session.sessions().getOfflineUserSession(realm, sessionId));
-            session.sessions().removeUserSession(realm, online);
-        });
-        runOnServer.run(session -> {
-            RealmModel realm = session.getContext().getRealm();
-            assertNull(session.sessions().getUserSession(realm, sessionId));
-            UserSessionModel offline = session.sessions().getOfflineUserSession(realm, sessionId);
-            assertNotNull(offline, "The offline session must remain available to exercise the fallback");
-            assertTrue(AuthenticationManager.isSessionValid(realm, offline));
-            assertTrue(AuthenticationManager.isClientSessionValid(realm, realm.getClientById(clientId), offline,
-                    offline.getAuthenticatedClientSessionByClient(clientId)));
-        });
+        removeOnlineSession(claim);
+        assertSessionState(claim, true, true, true);
 
+        String sessionId = sessionId(claim);
         IDToken idToken = oauth.parseToken(claim.token(), IDToken.class);
         int offlineStarted = runOnServer.fetch(session -> session.sessions()
                 .getOfflineUserSession(session.getContext().getRealm(), sessionId).getStarted(), Integer.class);
         assertFalse(idToken.isIssuedBeforeSessionStart(offlineStarted));
         assertIdTokenActive(claim);
-        assertRptRejected(requestPermissions(claim));
+        assertRptIssued(requestPermissions(claim));
     }
 
     @ParameterizedTest(name = "public client={0}")
@@ -416,13 +423,33 @@ public class UmaIdTokenValidationTest {
         assertTrue(oauth.parseToken(claim.token(), IDToken.class).isActive(), "The ID token must remain active independently of its session");
     }
 
+    private void removeOnlineSession(IdTokenClaim claim) {
+        String sessionId = sessionId(claim);
+        runOnServer.run(session -> {
+            RealmModel realm = session.getContext().getRealm();
+            UserSessionModel online = session.sessions().getUserSession(realm, sessionId);
+            assertNotNull(online);
+            assertNotNull(session.sessions().getOfflineUserSession(realm, sessionId));
+            session.sessions().removeUserSession(realm, online);
+        });
+    }
+
     private void assertOnlineSessionState(IdTokenClaim claim, boolean userSessionValid, boolean clientSessionValid) {
+        assertSessionState(claim, false, userSessionValid, clientSessionValid);
+    }
+
+    private void assertSessionState(IdTokenClaim claim, boolean offline, boolean userSessionValid, boolean clientSessionValid) {
         String sessionId = sessionId(claim);
         String clientId = requestingClient(claim.publicRequest()).getId();
         runOnServer.run(session -> {
             RealmModel realm = session.getContext().getRealm();
-            UserSessionModel userSession = session.sessions().getUserSession(realm, sessionId);
+            if (offline) {
+                assertNull(session.sessions().getUserSession(realm, sessionId), "The online session must be absent to exercise the fallback");
+            }
+            UserSessionModel userSession = offline ? session.sessions().getOfflineUserSession(realm, sessionId)
+                    : session.sessions().getUserSession(realm, sessionId);
             assertNotNull(userSession, "The stored session must be present to test lifecycle validation");
+            assertEquals(offline, userSession.isOffline());
             AuthenticatedClientSessionModel clientSession = userSession.getAuthenticatedClientSessionByClient(clientId);
             assertNotNull(clientSession);
             assertEquals(userSessionValid, AuthenticationManager.isSessionValid(realm, userSession));

@@ -145,6 +145,10 @@ public class KeycloakIdentity implements Identity {
             UserSessionModel userSession = sessions.getUserSession(realm, token.getSessionState());
 
             if (userSession == null) {
+                userSession = sessions.getOfflineUserSession(realm, token.getSessionState());
+            }
+
+            if (userSession == null) {
                 throw new RuntimeException("No active session associated with the token");
             }
 
