@@ -51,6 +51,10 @@ export {
 } from "./controls/FileUploadControl";
 export { IconMapper } from "./icons/IconMapper";
 export { FormPanel } from "./scroll-form/FormPanel";
+export {
+  FormSectionStack,
+  TitledFormSection,
+} from "./scroll-form/FormSections";
 export { ScrollForm, mainPageContentId } from "./scroll-form/ScrollForm";
 export {
   FormSubmitButton,

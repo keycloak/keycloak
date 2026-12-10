@@ -11,9 +11,9 @@ type ScrollPanelProps = HTMLProps<HTMLFormElement> & {
 export const ScrollPanel = (props: ScrollPanelProps) => {
   const { title, children, scrollId, ...rest } = props;
   return (
-    <section {...rest} style={{ marginTop: "var(--pf-t--global--spacer--lg)" }}>
+    <section {...rest}>
       <>
-        <FormTitle id={scrollId} title={title} />
+        <FormTitle id={scrollId} title={title} headingLevel="h2" />
         {children}
       </>
     </section>

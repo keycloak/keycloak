@@ -277,7 +277,6 @@ export const RealmSettingsTokensTab = ({
         <FormAccess
           isHorizontal
           role="manage-realm"
-          className="pf-v6-u-mt-lg"
           onSubmit={handleSubmit(save)}
         >
           <FormGroup
@@ -348,7 +347,6 @@ export const RealmSettingsTokensTab = ({
         <FormAccess
           isHorizontal
           role="manage-realm"
-          className="pf-v6-u-mt-lg"
           onSubmit={handleSubmit(save)}
         >
           <FormGroup
@@ -477,7 +475,6 @@ export const RealmSettingsTokensTab = ({
         <FormAccess
           isHorizontal
           role="manage-realm"
-          className="pf-v6-u-mt-lg"
           onSubmit={handleSubmit(save)}
         >
           <FormGroup
@@ -668,7 +665,6 @@ export const RealmSettingsTokensTab = ({
         <FormAccess
           isHorizontal
           role="manage-realm"
-          className="pf-v6-u-mt-lg"
           onSubmit={handleSubmit(save, onError)}
         >
           <TimeSelectorControl

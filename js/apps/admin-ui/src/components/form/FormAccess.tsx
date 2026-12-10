@@ -1,10 +1,15 @@
 import type { AccessType } from "@keycloak/keycloak-admin-client/lib/defs/whoAmIRepresentation";
 import {
+  FormSectionStack,
+  TitledFormSection,
+} from "@keycloak/keycloak-ui-shared";
+import {
   ActionGroup,
   ClipboardCopy,
   Form,
   FormGroup,
   FormProps,
+  FormSection,
   Grid,
   GridItem,
   Stack,
@@ -106,6 +111,9 @@ export const FormAccess = ({
         return cloneElement(
           child,
           child.type === FormGroup ||
+            child.type === FormSection ||
+            child.type === FormSectionStack ||
+            child.type === TitledFormSection ||
             child.type === GridItem ||
             child.type === Grid ||
             child.type === ActionGroup ||

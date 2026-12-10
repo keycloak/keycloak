@@ -6,11 +6,10 @@ import {
   JumpLinksItem,
   PageSection,
 } from "@patternfly/react-core";
-import { Fragment, ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 import { FormPanel } from "./FormPanel";
+import { FormSectionStack } from "./FormSections";
 import { ScrollPanel } from "./ScrollPanel";
-
-import style from "./scroll-form.module.css";
 
 export const mainPageContentId = "kc-main-content-page-container";
 
@@ -66,33 +65,41 @@ export const ScrollForm = ({
     return () => scroller.removeEventListener("scroll", updateActive);
   }, [shownSections]);
 
+  const panels = shownSections.map(({ title, panel }) => {
+    const scrollId = spacesToHyphens(title.toLowerCase());
+
+    return borders ? (
+      <FormPanel
+        key={title}
+        scrollId={scrollId}
+        title={title}
+        className="pf-v6-u-mt-lg"
+      >
+        {panel}
+      </FormPanel>
+    ) : (
+      <ScrollPanel key={title} scrollId={scrollId} title={title}>
+        {panel}
+      </ScrollPanel>
+    );
+  });
+
   return (
     <Grid hasGutter {...rest}>
       <GridItem md={8} sm={12}>
-        {shownSections.map(({ title, panel }) => {
-          const scrollId = spacesToHyphens(title.toLowerCase());
-
-          return (
-            <Fragment key={title}>
-              {borders ? (
-                <FormPanel
-                  scrollId={scrollId}
-                  title={title}
-                  className={style.panel}
-                >
-                  {panel}
-                </FormPanel>
-              ) : (
-                <ScrollPanel scrollId={scrollId} title={title}>
-                  {panel}
-                </ScrollPanel>
-              )}
-            </Fragment>
-          );
-        })}
+        {borders ? (
+          panels
+        ) : (
+          <FormSectionStack className="pf-v6-u-pt-lg">
+            {panels}
+          </FormSectionStack>
+        )}
       </GridItem>
       <GridItem md={4} sm={12} order={{ default: "-1", md: "1" }}>
-        <PageSection hasBodyWrapper={false} className={style.sticky}>
+        <PageSection
+          hasBodyWrapper={false}
+          stickyOnBreakpoint={{ default: "top" }}
+        >
           <JumpLinks isVertical label={label}>
             {shownSections.map(({ title }, index) => {
               const scrollId = spacesToHyphens(title.toLowerCase());
