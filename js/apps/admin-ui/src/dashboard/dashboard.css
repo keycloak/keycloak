@@ -5,7 +5,3 @@
 .keycloak__dashboard_card {
   height: 100%;
 }
-
-.keycloak__dashboard_welcome_text {
-  max-inline-size: 65ch;
-}

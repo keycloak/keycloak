@@ -8,14 +8,14 @@ import {
   Card,
   CardBody,
   CardTitle,
-  Content,
   DescriptionList,
   DescriptionListDescription,
   DescriptionListGroup,
   DescriptionListTerm,
   EmptyState,
   EmptyStateBody,
-  Flex,
+  EmptyStateActions,
+  EmptyStateFooter,
   Grid,
   GridItem,
   Label,
@@ -23,10 +23,8 @@ import {
   ListItem,
   ListVariant,
   PageSection,
-  Stack,
   Tab,
   TabTitleText,
-  Title,
 } from "@patternfly/react-core";
 import { ExternalLinkAltIcon } from "@patternfly/react-icons";
 import { useMemo } from "react";
@@ -49,7 +47,11 @@ import { DashboardTab, toDashboard } from "./routes/Dashboard";
 
 import "./dashboard.css";
 
-const EmptyDashboard = () => {
+const RealmWelcome = ({
+  isMasterRealm = false,
+}: {
+  isMasterRealm?: boolean;
+}) => {
   const { environment } = useEnvironment();
 
   const { t } = useTranslation();
@@ -59,13 +61,74 @@ const EmptyDashboard = () => {
 
   return (
     <PageSection hasBodyWrapper={false}>
-      <EmptyState headingLevel="h1" titleText={realmDisplayInfo} variant="lg">
+      <EmptyState
+        headingLevel={isMasterRealm ? "h2" : "h1"}
+        headerClassName={isMasterRealm ? "pf-v6-u-pb-lg" : undefined}
+        titleText={
+          isMasterRealm ? (
+            <span data-testid="welcomeTitle">
+              {t("welcomeTo", { realmDisplayInfo })}
+            </span>
+          ) : (
+            realmDisplayInfo
+          )
+        }
+        variant="lg"
+      >
         <Brand
           src={environment.resourceUrl + brandImage}
           alt="Keycloak icon"
           className="keycloak__dashboard_icon"
         />
-        <EmptyStateBody>{t("introduction")}</EmptyStateBody>
+        <EmptyStateBody>
+          {isMasterRealm ? t("welcomeText") : t("introduction")}
+        </EmptyStateBody>
+        {isMasterRealm && (
+          <EmptyStateFooter>
+            <EmptyStateActions>
+              <Button
+                component="a"
+                href={helpUrls.documentation}
+                target="_blank"
+                variant="primary"
+              >
+                {t("viewDocumentation")}
+              </Button>
+            </EmptyStateActions>
+            <EmptyStateActions>
+              <Button
+                component="a"
+                href={helpUrls.guides}
+                target="_blank"
+                variant="link"
+                icon={<ExternalLinkAltIcon />}
+                iconPosition="end"
+              >
+                {t("viewGuides")}
+              </Button>
+              <Button
+                component="a"
+                href={helpUrls.community}
+                target="_blank"
+                variant="link"
+                icon={<ExternalLinkAltIcon />}
+                iconPosition="end"
+              >
+                {t("joinCommunity")}
+              </Button>
+              <Button
+                component="a"
+                href={helpUrls.blog}
+                target="_blank"
+                variant="link"
+                icon={<ExternalLinkAltIcon />}
+                iconPosition="end"
+              >
+                {t("readBlog")}
+              </Button>
+            </EmptyStateActions>
+          </EmptyStateFooter>
+        )}
       </EmptyState>
     </PageSection>
   );
@@ -103,7 +166,7 @@ const FeatureItem = ({ feature }: FeatureItemProps) => {
 
 const Dashboard = () => {
   const { t } = useTranslation();
-  const { realm, realmRepresentation: realmInfo } = useRealm();
+  const { realm } = useRealm();
   const serverInfo = useServerInfo();
   const localeSort = useLocaleSort();
 
@@ -127,8 +190,6 @@ const Dashboard = () => {
       realm,
       tab,
     });
-
-  const realmDisplayInfo = resolveDisplayName(t, realmInfo.displayName, realm);
 
   const welcomeTab = useRoutableTab(tab("welcome"));
   const infoTab = useRoutableTab(tab("info"));
@@ -162,62 +223,7 @@ const Dashboard = () => {
           title={<TabTitleText>{t("welcomeTabTitle")}</TabTitleText>}
           {...welcomeTab}
         >
-          <PageSection hasBodyWrapper={false}>
-            <Stack hasGutter>
-              <Title data-testid="welcomeTitle" headingLevel="h2" size="2xl">
-                {t("welcomeTo", { realmDisplayInfo })}
-              </Title>
-              <Content
-                component="p"
-                className="keycloak__dashboard_welcome_text pf-v6-u-mb-0"
-              >
-                {t("welcomeText")}
-              </Content>
-              <Flex
-                alignItems={{ default: "alignItemsCenter" }}
-                columnGap={{ default: "columnGapMd" }}
-              >
-                <Button
-                  component="a"
-                  href={helpUrls.documentation}
-                  target="_blank"
-                  variant="primary"
-                >
-                  {t("viewDocumentation")}
-                </Button>
-                <Button
-                  component="a"
-                  href={helpUrls.guides}
-                  target="_blank"
-                  variant="link"
-                  icon={<ExternalLinkAltIcon />}
-                  iconPosition="end"
-                >
-                  {t("viewGuides")}
-                </Button>
-                <Button
-                  component="a"
-                  href={helpUrls.community}
-                  target="_blank"
-                  variant="link"
-                  icon={<ExternalLinkAltIcon />}
-                  iconPosition="end"
-                >
-                  {t("joinCommunity")}
-                </Button>
-                <Button
-                  component="a"
-                  href={helpUrls.blog}
-                  target="_blank"
-                  variant="link"
-                  icon={<ExternalLinkAltIcon />}
-                  iconPosition="end"
-                >
-                  {t("readBlog")}
-                </Button>
-              </Flex>
-            </Stack>
-          </PageSection>
+          <RealmWelcome isMasterRealm />
         </Tab>
         <Tab
           id="info"
@@ -351,7 +357,7 @@ export default function DashboardSection() {
   const isMasterRealm = realm === environment.masterRealm;
   return (
     <>
-      {!isMasterRealm && <EmptyDashboard />}
+      {!isMasterRealm && <RealmWelcome />}
       {isMasterRealm && <Dashboard />}
     </>
   );
