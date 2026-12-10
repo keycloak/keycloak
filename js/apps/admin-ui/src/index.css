@@ -20,6 +20,13 @@ form.keycloak__form {
   --pf-v6-c-form__group--m-action--MarginBlockStart: 0;
 }
 
+form.pf-v6-c-form:where(.pf-m-horizontal) {
+  --pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth: min(
+    20%,
+    18rem
+  );
+}
+
 input[type="checkbox"] {
   height: 20px;
   width: 20px;

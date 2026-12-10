@@ -102,7 +102,6 @@ export const OtpPolicy = ({ realm, realmUpdated }: OtpPolicyProps) => {
         role="manage-realm"
         isHorizontal
         onSubmit={handleSubmit(onSubmit)}
-        className="keycloak__otp_policies_authentication__form"
       >
         <FormProvider {...form}>
           <FormGroup

@@ -2,7 +2,7 @@
   --pf-v6-c-menu-toggle--MinWidth: 21rem;
 }
 
-.keycloak__client_authentication__searchdropdown_form {
+.pf-v6-c-form.keycloak__client_authentication__searchdropdown_form {
   width: max-content;
   --pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth: 5rem;
   --pf-v6-c-form--m-horizontal__group-control--md--GridColumnWidth: 24rem;
