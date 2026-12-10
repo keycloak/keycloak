@@ -6,9 +6,7 @@ import {
   Divider,
   DropdownItem,
   Label,
-  PageSection,
   Tab,
-  Tabs,
   TabTitleText,
   Tooltip,
 } from "@patternfly/react-core";
@@ -18,6 +16,8 @@ import { useMemo, useState } from "react";
 import { Controller, FormProvider, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../components/page/AdminPage";
+import { AdminTabs } from "../components/routable-tabs/AdminTabs";
 import { useAdminClient } from "../admin-client";
 import {
   ConfirmDialogModal,
@@ -474,12 +474,11 @@ export default function ClientDetails() {
           />
         )}
       />
-      <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+      <AdminPageContent>
         <FormProvider {...form}>
           <RoutableTabs
             data-testid="client-tabs"
             aria-label="client-tabs"
-            isBox
             mountOnEnter
           >
             <Tab
@@ -813,7 +812,7 @@ export default function ClientDetails() {
                 title={<TabTitleText>{t("events")}</TabTitleText>}
                 {...eventsTab}
               >
-                <Tabs
+                <AdminTabs
                   activeKey={activeEventsTab}
                   onSelect={(_, key) => setActiveEventsTab(key as string)}
                 >
@@ -829,12 +828,12 @@ export default function ClientDetails() {
                   >
                     <AdminEvents resourcePath={`clients/${client.id}`} />
                   </Tab>
-                </Tabs>
+                </AdminTabs>
               </Tab>
             )}
           </RoutableTabs>
         </FormProvider>
-      </PageSection>
+      </AdminPageContent>
     </>
   );
 }

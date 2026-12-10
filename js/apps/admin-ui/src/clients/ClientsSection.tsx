@@ -6,7 +6,6 @@ import {
   Badge,
   Button,
   ButtonVariant,
-  PageSection,
   Tab,
   TabTitleText,
   ToolbarItem,
@@ -25,6 +24,7 @@ import {
   useRoutableTab,
 } from "../components/routable-tabs/RoutableTabs";
 import { Action, KeycloakDataTable } from "@keycloak/keycloak-ui-shared";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useAccess } from "../context/access/Access";
 import { useRealm } from "../context/realm-context/RealmContext";
@@ -188,113 +188,114 @@ export default function ClientsSection() {
   });
 
   return (
-    <>
-      <ViewHeader
-        titleKey="clientList"
-        subKey="clientsExplain"
-        helpUrl={helpUrls.clientsUrl}
-        divider={false}
-      />
-      <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
-        <RoutableTabs
-          mountOnEnter
-          unmountOnExit
-          isBox
-          defaultLocation={toClients({
-            realm,
-            tab: "list",
-          })}
+    <AdminPage
+      header={
+        <ViewHeader
+          divider={false}
+          titleKey="clientList"
+          subKey="clientsExplain"
+          helpUrl={helpUrls.clientsUrl}
+        />
+      }
+    >
+      <RoutableTabs
+        aria-label={t("clientList")}
+        mountOnEnter
+        unmountOnExit
+        defaultLocation={toClients({
+          realm,
+          tab: "list",
+        })}
+      >
+        <Tab
+          data-testid="list"
+          title={<TabTitleText>{t("clientsList")}</TabTitleText>}
+          {...listTab}
         >
-          <Tab
-            data-testid="list"
-            title={<TabTitleText>{t("clientsList")}</TabTitleText>}
-            {...listTab}
-          >
-            <DeleteConfirm />
-            <KeycloakDataTable
-              key={key}
-              loader={loader}
-              isPaginated
-              ariaLabelKey="clientList"
-              searchPlaceholderKey="searchForClient"
-              toolbarItem={<ToolbarItems />}
-              actionResolver={(rowData: IRowData) => {
-                const client: ClientRepresentation = rowData.data;
-                const actions: Action<ClientRepresentation>[] = [
-                  {
-                    title: t("export"),
-                    onClick() {
-                      exportClient(client);
-                    },
+          <DeleteConfirm />
+          <KeycloakDataTable
+            key={key}
+            loader={loader}
+            isPaginated
+            ariaLabelKey="clientList"
+            searchPlaceholderKey="searchForClient"
+            toolbarItem={<ToolbarItems />}
+            actionResolver={(rowData: IRowData) => {
+              const client: ClientRepresentation = rowData.data;
+              const actions: Action<ClientRepresentation>[] = [
+                {
+                  title: t("export"),
+                  onClick() {
+                    exportClient(client);
                   },
-                ];
+                },
+              ];
 
-                if (
-                  !isRealmClient(client) &&
-                  (isManager || client.access?.configure)
-                ) {
-                  actions.push({
-                    title: t("delete"),
-                    onClick() {
-                      setSelectedClient(client);
-                      toggleDeleteDialog();
-                    },
-                  });
-                }
+              if (
+                !isRealmClient(client) &&
+                (isManager || client.access?.configure)
+              ) {
+                actions.push({
+                  title: t("delete"),
+                  onClick() {
+                    setSelectedClient(client);
+                    toggleDeleteDialog();
+                  },
+                });
+              }
 
-                return actions;
-              }}
-              columns={[
-                {
-                  name: "clientId",
-                  displayKey: "clientId",
-                  transforms: [cellWidth(20)],
-                  cellRenderer: ClientDetailLink,
-                },
-                {
-                  name: "clientName",
-                  displayKey: "clientName",
-                  transforms: [cellWidth(20)],
-                  cellRenderer: ClientName,
-                },
-                {
-                  name: "protocol",
-                  displayKey: "type",
-                  transforms: [cellWidth(10)],
-                  cellRenderer: (client) =>
-                    getProtocolName(t, client.protocol ?? "openid-connect"),
-                },
-                {
-                  name: "description",
-                  displayKey: "description",
-                  transforms: [cellWidth(30)],
-                  cellRenderer: ClientDescription,
-                },
-                {
-                  name: "baseUrl",
-                  displayKey: "homeURL",
-                  transforms: [cellWidth(20)],
-                  cellRenderer: ClientHomeLink,
-                },
-              ]}
-            />
-          </Tab>
-          <Tab
-            data-testid="initialAccessToken"
-            title={<TabTitleText>{t("initialAccessToken")}</TabTitleText>}
-            {...initialAccessTokenTab}
-          >
-            <InitialAccessTokenList />
-          </Tab>
-          <Tab
-            data-testid="registration"
-            title={<TabTitleText>{t("clientRegistration")}</TabTitleText>}
-            {...clientRegistrationTab}
-          >
-            <ClientRegistration />
-          </Tab>
-        </RoutableTabs>
-      </PageSection>
-    </>
+              return actions;
+            }}
+            columns={[
+              {
+                name: "clientId",
+                displayKey: "clientId",
+                transforms: [cellWidth(20)],
+                cellRenderer: ClientDetailLink,
+              },
+              {
+                name: "clientName",
+                displayKey: "clientName",
+                transforms: [cellWidth(20)],
+                cellRenderer: ClientName,
+              },
+              {
+                name: "protocol",
+                displayKey: "type",
+                transforms: [cellWidth(10)],
+                cellRenderer: (client) =>
+                  getProtocolName(t, client.protocol ?? "openid-connect"),
+              },
+              {
+                name: "description",
+                displayKey: "description",
+                transforms: [cellWidth(30)],
+                cellRenderer: ClientDescription,
+              },
+              {
+                name: "baseUrl",
+                displayKey: "homeURL",
+                transforms: [cellWidth(20)],
+                cellRenderer: ClientHomeLink,
+              },
+            ]}
+          />
+        </Tab>
+        <Tab
+          data-testid="initialAccessToken"
+          title={<TabTitleText>{t("initialAccessToken")}</TabTitleText>}
+          {...initialAccessTokenTab}
+        >
+          <InitialAccessTokenList />
+        </Tab>
+        <Tab
+          data-testid="registration"
+          title={<TabTitleText>{t("clientRegistration")}</TabTitleText>}
+          {...clientRegistrationTab}
+        >
+          <ClientRegistration />
+        </Tab>
+      </RoutableTabs>
+    </AdminPage>
   );
 }

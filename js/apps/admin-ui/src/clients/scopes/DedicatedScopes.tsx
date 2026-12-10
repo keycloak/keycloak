@@ -2,15 +2,11 @@ import type ClientRepresentation from "@keycloak/keycloak-admin-client/lib/defs/
 import type ProtocolMapperRepresentation from "@keycloak/keycloak-admin-client/lib/defs/protocolMapperRepresentation";
 import type { ProtocolMapperTypeRepresentation } from "@keycloak/keycloak-admin-client/lib/defs/serverInfoRepesentation";
 import { useAlerts, useFetch } from "@keycloak/keycloak-ui-shared";
-import {
-  AlertVariant,
-  PageSection,
-  Tab,
-  TabTitleText,
-} from "@patternfly/react-core";
+import { AlertVariant, Tab, TabTitleText } from "@patternfly/react-core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { MapperList } from "../../client-scopes/details/MapperList";
 import { KeycloakSpinner } from "@keycloak/keycloak-ui-shared";
@@ -110,9 +106,8 @@ export default function DedicatedScopes() {
         subKey="dedicatedScopeExplain"
         divider={false}
       />
-      <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+      <AdminPageContent>
         <RoutableTabs
-          isBox
           mountOnEnter
           defaultLocation={toDedicatedScope({
             realm,
@@ -142,7 +137,7 @@ export default function DedicatedScopes() {
             <DedicatedScope client={client} onChange={setClient} />
           </Tab>
         </RoutableTabs>
-      </PageSection>
+      </AdminPageContent>
     </>
   );
 }
