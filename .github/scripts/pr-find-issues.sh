@@ -8,12 +8,24 @@ if [ "$REPO" == "" ]; then
     REPO="keycloak/keycloak"
 fi
 
+function strip_html_comments() {
+    local text="$1"
+    perl -0pe 's/<!--.*?-->//gs' <<< "$text"
+}
+
 function parse_issues() {
-    echo "$1" | \
-      grep -i -P -o "(close|closes|closed|resolve|resolves|resolved|fixes|fixed):? (#|https://github.com/keycloak/keycloak/issues/)[[:digit:]]*" | \
-      sed -e 's|https://github.com/keycloak/keycloak/issues/|#|g' | \
-      sed -e 's|keycloak/keycloak/issues/|#|g' | \
-      cut -d '#' -f 2 | sort -n
+    local text
+    text=$(strip_html_comments "$1")
+    printf '%s\n' "$text" | perl -ne '
+      while (/(?i:\b(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\b):?[ \t]+(?:(?:(?<cro>[\w-]+)\/(?<crr>[\w-]+)#)|#|(?:https:\/\/github\.com\/(?<urlo>[\w-]+)\/(?<urlr>[\w-]+)\/issues\/))(?<num>\d+)\b/g) {
+        my $owner = ($+{cro} // $+{urlo} // "");
+        my $repo  = ($+{crr} // $+{urlr} // "");
+        my $num   = $+{num};
+        if (!$owner || "$owner/$repo" eq "'$REPO'") {
+          print "$num\n";
+        }
+      }
+    ' | sort -u -n || true
 }
 
 if [ "$PR" != "" ]; then
