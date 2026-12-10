@@ -42,6 +42,7 @@ public class JpaUserSessionPersisterProviderFactory implements UserSessionPersis
     public static final String ID = "jpa";
 
     private static final String EXPIRATION_BATCH_CONFIG = "expirationBatch";
+    static final String PESSIMISTIC_LOCKING_CONFIG = "pessimistic-locking";
     // Using 512 as default. From Gemini:
     // * Oracle: Has a strict limit of 1000 expressions in a single IN list (ORA-01795).
     // * SQL Server: Has limits based on the maximum number of parameters in an RPC, often hitting a limit of 2100 parameters.
@@ -49,11 +50,12 @@ public class JpaUserSessionPersisterProviderFactory implements UserSessionPersis
     public static final int DEFAULT_EXPIRATION_BATCH = 512;
 
     private int expirationBatch = DEFAULT_EXPIRATION_BATCH;
+    private boolean pessimisticLocking = true;
 
     @Override
     public UserSessionPersisterProvider create(KeycloakSession session) {
         EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
-        return new JpaUserSessionPersisterProvider(session, em, expirationBatch);
+        return new JpaUserSessionPersisterProvider(session, em, expirationBatch, pessimisticLocking);
     }
 
     @Override
@@ -65,6 +67,7 @@ public class JpaUserSessionPersisterProviderFactory implements UserSessionPersis
         // Hibernate will automatically generate SQL that splits the large list into multiple IN clauses connected by OR:
         // "WHERE id IN (1, 2, 3, ..., 1000) OR id IN (1001, 1002, ...)"
         expirationBatch = Math.max(1, config.getInt(EXPIRATION_BATCH_CONFIG, DEFAULT_EXPIRATION_BATCH));
+        pessimisticLocking = config.getBoolean(PESSIMISTIC_LOCKING_CONFIG, true);
     }
 
     @Override
@@ -102,11 +105,23 @@ public class JpaUserSessionPersisterProviderFactory implements UserSessionPersis
                 .type(ProviderConfigProperty.INTEGER_TYPE)
                 .defaultValue(DEFAULT_EXPIRATION_BATCH)
                 .add();
+        builder.property()
+                .name(PESSIMISTIC_LOCKING_CONFIG)
+                .helpText("When enabled, user and client session rows are locked with SELECT FOR UPDATE before changes are applied. "
+                        + "Consider disabling this only on unsupported database configurations where pessimistic locking across nodes is problematic: "
+                        + "MariaDB Galera Cluster (when you can not guarantee all Keycloak instances connect to the same database node, see the Galera section in the database guide), "
+                        + "or TiDB (experimental, SKIP LOCKED is silently ignored — see https://github.com/pingcap/tidb/issues/18207). "
+                        + "When disabled, conflicts detected via the row version column or reported as deadlocks by the database are retried automatically.")
+                .label("pessimistic locking")
+                .type(ProviderConfigProperty.BOOLEAN_TYPE)
+                .defaultValue(true)
+                .add();
         return builder.build();
     }
 
     @Override
     public Map<String, String> getOperationalInfo() {
-        return Map.of(EXPIRATION_BATCH_CONFIG, Integer.toString(expirationBatch));
+        return Map.of(EXPIRATION_BATCH_CONFIG, Integer.toString(expirationBatch),
+                PESSIMISTIC_LOCKING_CONFIG, Boolean.toString(pessimisticLocking));
     }
 }
