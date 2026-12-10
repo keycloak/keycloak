@@ -5,17 +5,13 @@ import {
   useAlerts,
   useFetch,
 } from "@keycloak/keycloak-ui-shared";
-import {
-  Button,
-  ButtonVariant,
-  PageSection,
-  ToolbarItem,
-} from "@patternfly/react-core";
+import { Button, ButtonVariant, ToolbarItem } from "@patternfly/react-core";
 import { sortBy } from "lodash-es";
 import { BellIcon, ExternalLinkAltIcon } from "@patternfly/react-icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
+import { AdminPageContent } from "../components/page/AdminPage";
 import { useAdminClient } from "../admin-client";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
 import { toIdentityProvider } from "../identity-providers/routes/IdentityProvider";
@@ -94,7 +90,7 @@ export const IdentityProviders = () => {
   });
 
   return (
-    <PageSection hasBodyWrapper={false}>
+    <AdminPageContent>
       <UnlinkConfirm />
       {open && (
         <LinkIdentityProviderModal
@@ -211,6 +207,6 @@ export const IdentityProviders = () => {
           }
         />
       )}
-    </PageSection>
+    </AdminPageContent>
   );
 };

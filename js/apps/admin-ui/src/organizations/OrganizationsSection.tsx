@@ -4,17 +4,13 @@ import {
   OrganizationTable,
   useAlerts,
 } from "@keycloak/keycloak-ui-shared";
-import {
-  Button,
-  ButtonVariant,
-  PageSection,
-  ToolbarItem,
-} from "@patternfly/react-core";
+import { Button, ButtonVariant, ToolbarItem } from "@patternfly/react-core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { useAdminClient } from "../admin-client";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useRealm } from "../context/realm-context/RealmContext";
 import { toEditOrganization } from "../organizations/routes/EditOrganization";
@@ -55,56 +51,57 @@ export default function OrganizationSection() {
   });
 
   return (
-    <>
-      <ViewHeader
-        titleKey="organizationsList"
-        subKey="organizationsExplain"
-        divider
-      />
-      <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
-        <DeleteConfirm />
-        <OrganizationTable
-          link={({ organization, children }) => (
-            <Link
-              key={organization.id}
-              to={toEditOrganization({
-                realm,
-                id: organization.id!,
-                tab: "settings",
-              })}
+    <AdminPage
+      header={
+        <ViewHeader
+          divider={false}
+          titleKey="organizationsList"
+          subKey="organizationsExplain"
+        />
+      }
+    >
+      <DeleteConfirm />
+      <OrganizationTable
+        link={({ organization, children }) => (
+          <Link
+            key={organization.id}
+            to={toEditOrganization({
+              realm,
+              id: organization.id!,
+              tab: "settings",
+            })}
+          >
+            {children}
+          </Link>
+        )}
+        key={key}
+        loader={loader}
+        searchPlaceholderKey="searchOrganization"
+        isPaginated
+        toolbarItem={
+          <ToolbarItem>
+            <Button
+              data-testid="addOrganization"
+              component={(props) => (
+                <Link {...props} to={toAddOrganization({ realm })} />
+              )}
             >
-              {children}
-            </Link>
-          )}
-          key={key}
-          loader={loader}
-          searchPlaceholderKey="searchOrganization"
-          isPaginated
-          toolbarItem={
-            <ToolbarItem>
-              <Button
-                data-testid="addOrganization"
-                component={(props) => (
-                  <Link {...props} to={toAddOrganization({ realm })} />
-                )}
-              >
-                {t("createOrganization")}
-              </Button>
-            </ToolbarItem>
-          }
-          onDelete={(org) => {
-            setSelectedOrg(org);
-            toggleDeleteDialog();
-          }}
-        >
-          <ListEmptyState
-            message={t("emptyOrganizations")}
-            instructions={t("emptyOrganizationsInstructions")}
-            primaryActionText={t("createOrganization")}
-            onPrimaryAction={() => void navigate(toAddOrganization({ realm }))}
-          />
-        </OrganizationTable>
-      </PageSection>
-    </>
+              {t("createOrganization")}
+            </Button>
+          </ToolbarItem>
+        }
+        onDelete={(org) => {
+          setSelectedOrg(org);
+          toggleDeleteDialog();
+        }}
+      >
+        <ListEmptyState
+          message={t("emptyOrganizations")}
+          instructions={t("emptyOrganizationsInstructions")}
+          primaryActionText={t("createOrganization")}
+          onPrimaryAction={() => void navigate(toAddOrganization({ realm }))}
+        />
+      </OrganizationTable>
+    </AdminPage>
   );
 }

@@ -8,11 +8,12 @@ import {
   Button,
   PageSection,
   Tab,
-  Tabs,
   TabTitleText,
 } from "@patternfly/react-core";
 import { FormProvider, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { AdminPageContent } from "../components/page/AdminPage";
+import { AdminTabs } from "../components/routable-tabs/AdminTabs";
 import { useAdminClient } from "../admin-client";
 import { FormAccess } from "../components/form/FormAccess";
 import { AttributesForm } from "../components/key-value-form/AttributeForm";
@@ -101,13 +102,12 @@ export default function DetailOrganization() {
   const [activeEventsTab, setActiveEventsTab] = useState("adminEvents");
 
   return (
-    <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+    <AdminPageContent>
       <FormProvider {...form}>
         <DetailOrganizationHeader save={() => save(form.getValues())} />
         <RoutableTabs
           data-testid="organization-tabs"
           aria-label={t("organization")}
-          isBox
           mountOnEnter
         >
           <Tab
@@ -199,7 +199,7 @@ export default function DetailOrganization() {
                 title={<TabTitleText>{t("adminEvents")}</TabTitleText>}
                 {...eventsTab}
               >
-                <Tabs
+                <AdminTabs
                   activeKey={activeEventsTab}
                   onSelect={(_, key) => setActiveEventsTab(key as string)}
                 >
@@ -215,11 +215,11 @@ export default function DetailOrganization() {
                   >
                     <AdminEvents resourcePath={`organizations/${id}/members`} />
                   </Tab>
-                </Tabs>
+                </AdminTabs>
               </Tab>
             )}
         </RoutableTabs>
       </FormProvider>
-    </PageSection>
+    </AdminPageContent>
   );
 }

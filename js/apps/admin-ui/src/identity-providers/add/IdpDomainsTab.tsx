@@ -3,10 +3,10 @@ import {
   KeycloakDataTable,
   ListEmptyState,
 } from "@keycloak/keycloak-ui-shared";
-import { PageSection } from "@patternfly/react-core";
 import { ExternalLinkAltIcon } from "@patternfly/react-icons";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { useRealm } from "../../context/realm-context/RealmContext";
 import { toEditOrganization } from "../../organizations/routes/EditOrganization";
@@ -52,7 +52,7 @@ export const IdpDomainsTab = ({ alias }: IdpDomainsTabProps) => {
   };
 
   return (
-    <PageSection hasBodyWrapper={false}>
+    <AdminPageContent>
       <KeycloakDataTable
         loader={loader}
         ariaLabelKey="domains"
@@ -90,6 +90,6 @@ export const IdpDomainsTab = ({ alias }: IdpDomainsTabProps) => {
           />
         }
       />
-    </PageSection>
+    </AdminPageContent>
   );
 };
