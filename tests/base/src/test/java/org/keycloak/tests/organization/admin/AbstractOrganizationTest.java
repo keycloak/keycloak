@@ -18,6 +18,7 @@
 package org.keycloak.tests.organization.admin;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +73,8 @@ import org.keycloak.testframework.ui.page.LoginUpdateProfilePage;
 import org.keycloak.testframework.ui.page.LoginUsernamePage;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.utils.MailUtils;
+
+import org.openqa.selenium.support.ui.WebDriverWait;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -358,6 +361,10 @@ public abstract class AbstractOrganizationTest {
         loginUsernamePage.fillLoginWithUsernameOnly(email);
         loginUsernamePage.submit();
 
+        String providerRealmPath = "/realms/" + providerRealm.getName() + "/";
+        new WebDriverWait(oauth.getDriver(), Duration.ofSeconds(5), Duration.ofMillis(50))
+                .withMessage("Should be on provider realm login page")
+                .until(d -> d.getCurrentUrl() != null && d.getCurrentUrl().contains(providerRealmPath));
         loginPage.assertCurrent();
 
         loginPage.fillLogin(username, password);

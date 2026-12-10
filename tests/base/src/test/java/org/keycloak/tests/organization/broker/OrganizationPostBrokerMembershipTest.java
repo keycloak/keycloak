@@ -812,6 +812,8 @@ public class OrganizationPostBrokerMembershipTest {
         loginUsernamePage.fillLoginWithUsernameOnly(email);
         loginUsernamePage.submit();
 
+        driver.waiting().waitForUrlContaining("/realms/" + providerRealm.getName() + "/",
+                "Should be on provider realm login page");
         loginPage.assertCurrent();
 
         loginPage.fillLogin(username, password);
@@ -833,6 +835,8 @@ public class OrganizationPostBrokerMembershipTest {
         oAuth.openLoginForm();
         driver.driver().navigate().to(driver.getCurrentUrl() + "&kc_idp_hint=" + idpAlias);
 
+        driver.waiting().waitForUrlContaining("/realms/" + providerRealm.getName() + "/",
+                "Should be on provider realm login page via kc_idp_hint");
         loginPage.assertCurrent();
 
         loginPage.fillLogin(username, password);
@@ -859,6 +863,8 @@ public class OrganizationPostBrokerMembershipTest {
                 "IdP button should be visible for manual selection (domain has no routing)");
         loginUsernamePage.clickSocial(idpAlias);
 
+        driver.waiting().waitForUrlContaining("/realms/" + providerRealm.getName() + "/",
+                "Should be on provider realm login page");
         loginPage.assertCurrent();
 
         loginPage.fillLogin(username, password);
