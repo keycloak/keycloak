@@ -472,9 +472,12 @@ export function KeycloakDataTable<T>({
       .flat();
   };
 
-  const getNodeText = (node: Cell<T>): string => {
+  const getNodeText = (node: Cell<T> | null | undefined): string => {
+    if (node === null || node === undefined) {
+      return "";
+    }
     if (["string", "number"].includes(typeof node)) {
-      return node!.toString();
+      return node.toString();
     }
     if (node instanceof Array) {
       return node.map(getNodeText).join("");
