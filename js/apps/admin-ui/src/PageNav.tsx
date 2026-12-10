@@ -3,10 +3,11 @@ import {
   Label,
   Nav,
   NavGroup,
+  NavList,
   PageSidebar,
   PageSidebarBody,
 } from "@patternfly/react-core";
-import { FormEvent } from "react";
+import { FormEvent, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAccess } from "./context/access/Access";
@@ -74,6 +75,7 @@ export const PageNav = () => {
     componentTypes?.["org.keycloak.services.ui.extend.UiPageProvider"];
   const navigate = useNavigate();
   const { realm, realmRepresentation } = useRealm();
+  const realmHeadingId = useId();
 
   type SelectedItem = {
     groupId: number | string;
@@ -112,20 +114,26 @@ export const PageNav = () => {
     <PageSidebar className="keycloak__page_nav__nav" tabIndex={0}>
       <PageSidebarBody>
         <Nav onSelect={(_event, item) => onSelect(item as SelectedItem)}>
-          <h2
-            className="pf-v6-c-nav__section-title"
-            style={{ wordWrap: "break-word" }}
+          <section
+            aria-labelledby={realmHeadingId}
+            className="pf-v6-c-nav__section"
           >
-            <span data-testid="currentRealm">
-              {resolveDisplayName(t, realmRepresentation.displayName, realm)}
-            </span>{" "}
-            <Label color="blue">{t("currentRealm")}</Label>
-          </h2>
-          {showManageRealm && (
-            <NavGroup>
-              <LeftNav title={t("manageRealms")} path="/realms" />
-            </NavGroup>
-          )}
+            <h2
+              id={realmHeadingId}
+              className="pf-v6-c-nav__section-title"
+              style={{ wordWrap: "break-word" }}
+            >
+              <span data-testid="currentRealm">
+                {resolveDisplayName(t, realmRepresentation.displayName, realm)}
+              </span>{" "}
+              <Label color="blue">{t("currentRealm")}</Label>
+            </h2>
+            {showManageRealm && (
+              <NavList>
+                <LeftNav title={t("manageRealms")} path="/realms" />
+              </NavList>
+            )}
+          </section>
           {showManage && (
             <NavGroup aria-label={t("manage")} title={t("manage")}>
               {isFeatureEnabled(Feature.Organizations) &&
@@ -143,7 +151,15 @@ export const PageNav = () => {
           )}
 
           {showConfigure && (
-            <NavGroup aria-label={t("configure")} title={t("configure")}>
+            <NavGroup
+              aria-label={t("configure")}
+              title={t("configure")}
+              style={
+                showManage
+                  ? { marginBlockStart: "var(--pf-t--global--spacer--md)" }
+                  : undefined
+              }
+            >
               <LeftNav title="realmSettings" path="/realm-settings" />
               <LeftNav title="authentication" path="/authentication" />
               {isFeatureEnabled(Feature.AdminFineGrainedAuthzV2) &&
