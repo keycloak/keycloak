@@ -1,6 +1,7 @@
-import { Tab, TabTitleText } from "@patternfly/react-core";
+import { Popover, Tab, TabAction, TabTitleText } from "@patternfly/react-core";
+import { HelpIcon } from "@patternfly/react-icons";
 import { useTranslation } from "react-i18next";
-import { HelpItem } from "@keycloak/keycloak-ui-shared";
+import { useHelp } from "@keycloak/keycloak-ui-shared";
 import {
   RoutableTabs,
   useRoutableTab,
@@ -15,6 +16,7 @@ import { ClientRegistrationList } from "./ClientRegistrationList";
 export const ClientRegistration = () => {
   const { t } = useTranslation();
   const { realm } = useRealm();
+  const { enabled: helpEnabled } = useHelp();
 
   const subTab = (subTab: ClientRegistrationTab) =>
     toClientRegistration({ realm, subTab });
@@ -24,22 +26,26 @@ export const ClientRegistration = () => {
 
   return (
     <RoutableTabs
+      aria-label={t("clientRegistration")}
       defaultLocation={toClientRegistration({ realm, subTab: "anonymous" })}
       mountOnEnter
       unmountOnExit
     >
       <Tab
         data-testid="anonymous"
-        title={
-          <TabTitleText>
-            {t("anonymousAccessPolicies")}{" "}
-            <HelpItem
-              fieldLabelId=""
-              helpText={t("anonymousAccessPoliciesHelp")}
-              noVerticalAlign={false}
-              unWrap
-            />
-          </TabTitleText>
+        title={<TabTitleText>{t("anonymousAccessPolicies")}</TabTitleText>}
+        actions={
+          helpEnabled && (
+            <Popover bodyContent={t("anonymousAccessPoliciesHelp")}>
+              <TabAction
+                aria-label={t("helpLabel", {
+                  label: t("anonymousAccessPolicies"),
+                })}
+              >
+                <HelpIcon />
+              </TabAction>
+            </Popover>
+          )
         }
         {...anonymousTab}
       >
@@ -47,16 +53,19 @@ export const ClientRegistration = () => {
       </Tab>
       <Tab
         data-testid="authenticated"
-        title={
-          <TabTitleText>
-            {t("authenticatedAccessPolicies")}{" "}
-            <HelpItem
-              fieldLabelId=""
-              helpText={t("authenticatedAccessPoliciesHelp")}
-              noVerticalAlign={false}
-              unWrap
-            />
-          </TabTitleText>
+        title={<TabTitleText>{t("authenticatedAccessPolicies")}</TabTitleText>}
+        actions={
+          helpEnabled && (
+            <Popover bodyContent={t("authenticatedAccessPoliciesHelp")}>
+              <TabAction
+                aria-label={t("helpLabel", {
+                  label: t("authenticatedAccessPolicies"),
+                })}
+              >
+                <HelpIcon />
+              </TabAction>
+            </Popover>
+          )
         }
         {...authenticatedTab}
       >

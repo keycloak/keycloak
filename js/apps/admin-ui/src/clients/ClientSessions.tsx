@@ -1,7 +1,7 @@
 import type ClientRepresentation from "@keycloak/keycloak-admin-client/lib/defs/clientRepresentation";
 import type UserSessionRepresentation from "@keycloak/keycloak-admin-client/lib/defs/userSessionRepresentation";
-import { PageSection } from "@patternfly/react-core";
 import { useTranslation } from "react-i18next";
+import { AdminPageContent } from "../components/page/AdminPage";
 import { useAdminClient } from "../admin-client";
 import { fetchAdminUI } from "../context/auth/admin-ui-endpoint";
 import SessionsTable from "../sessions/SessionsTable";
@@ -29,13 +29,13 @@ export const ClientSessions = ({ client }: ClientSessionsProps) => {
     );
 
   return (
-    <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+    <AdminPageContent>
       <SessionsTable
         loader={loader}
         hiddenColumns={["clients"]}
         emptyInstructions={t("noSessionsForClient")}
         isPaginated
       />
-    </PageSection>
+    </AdminPageContent>
   );
 };

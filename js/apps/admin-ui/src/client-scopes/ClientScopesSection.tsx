@@ -6,7 +6,6 @@ import {
   DropdownItem,
   DropdownList,
   MenuToggle,
-  PageSection,
   ToolbarItem,
 } from "@patternfly/react-core";
 import { EllipsisVIcon } from "@patternfly/react-icons";
@@ -31,6 +30,7 @@ import {
 } from "../components/client-scope/ClientScopeTypes";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
 import { Action, KeycloakDataTable } from "@keycloak/keycloak-ui-shared";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useAccess } from "../context/access/Access";
 import { useRealm } from "../context/realm-context/RealmContext";
@@ -193,12 +193,16 @@ export default function ClientScopesSection() {
   return (
     <>
       <DeleteConfirm />
-      <ViewHeader
-        titleKey="clientScopes"
-        subKey="clientScopeExplain"
-        helpUrl={helpUrls.clientScopesUrl}
-      />
-      <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+      <AdminPage
+        header={
+          <ViewHeader
+            divider={false}
+            titleKey="clientScopes"
+            subKey="clientScopeExplain"
+            helpUrl={helpUrls.clientScopesUrl}
+          />
+        }
+      >
         <KeycloakDataTable
           key={key}
           loader={loader}
@@ -326,7 +330,7 @@ export default function ClientScopesSection() {
             { name: "description", cellFormatters: [emptyFormatter()] },
           ]}
         />
-      </PageSection>
+      </AdminPage>
     </>
   );
 }

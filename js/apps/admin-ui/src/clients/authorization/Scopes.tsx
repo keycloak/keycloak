@@ -5,12 +5,7 @@ import {
   PaginatingTableToolbar,
   useFetch,
 } from "@keycloak/keycloak-ui-shared";
-import {
-  Button,
-  DescriptionList,
-  PageSection,
-  ToolbarItem,
-} from "@patternfly/react-core";
+import { Button, DescriptionList, ToolbarItem } from "@patternfly/react-core";
 import {
   ExpandableRowContent,
   Table,
@@ -23,6 +18,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { KeycloakSpinner } from "@keycloak/keycloak-ui-shared";
 import { useRealm } from "../../context/realm-context/RealmContext";
@@ -151,7 +147,7 @@ export const AuthorizationScopes = ({
   const noData = scopes.length === 0;
   const searching = search !== "";
   return (
-    <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+    <AdminPageContent>
       <DeleteScopeDialog
         clientId={clientId}
         open={deleteDialog}
@@ -327,6 +323,6 @@ export const AuthorizationScopes = ({
           instructions={t("noSearchResultsInstructions")}
         />
       )}
-    </PageSection>
+    </AdminPageContent>
   );
 };
