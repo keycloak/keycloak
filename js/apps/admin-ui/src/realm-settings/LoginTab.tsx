@@ -1,7 +1,11 @@
 import type RealmRepresentation from "@keycloak/keycloak-admin-client/lib/defs/realmRepresentation";
 import { FormGroup, PageSection, Switch } from "@patternfly/react-core";
 import { useTranslation } from "react-i18next";
-import { FormPanel, HelpItem } from "@keycloak/keycloak-ui-shared";
+import {
+  FormSectionStack,
+  HelpItem,
+  TitledFormSection,
+} from "@keycloak/keycloak-ui-shared";
 import { useAdminClient } from "../admin-client";
 import { useAlerts } from "@keycloak/keycloak-ui-shared";
 import { WEBAUTHN_PASSWORDLESS_POLICY } from "../authentication/policies/Policies";
@@ -52,267 +56,266 @@ export const RealmSettingsLoginTab = ({
 
   return (
     <PageSection hasBodyWrapper={false}>
-      <FormPanel
-        className="kc-login-screen"
-        title={t("loginScreenCustomization")}
-      >
-        <FormAccess isHorizontal role="manage-realm">
-          <FormGroup
-            label={t("registrationAllowed")}
-            fieldId="kc-user-reg"
-            labelHelp={
-              <HelpItem
-                helpText={t("userRegistrationHelpText")}
-                fieldLabelId="registrationAllowed"
-              />
-            }
-            hasNoPaddingTop
-          >
-            <Switch
-              id="kc-user-reg-switch"
-              data-testid="user-reg-switch"
-              value={realm.registrationAllowed ? "on" : "off"}
-              label={t("on")}
-              isChecked={realm.registrationAllowed}
-              onChange={async (_event, value) => {
-                await updateSwitchValue({ registrationAllowed: value });
-              }}
-              aria-label={t("registrationAllowed")}
-            />
-          </FormGroup>
-          <FormGroup
-            label={t("resetPasswordAllowed")}
-            fieldId="kc-forgot-pw"
-            labelHelp={
-              <HelpItem
-                helpText={t("forgotPasswordHelpText")}
-                fieldLabelId="resetPasswordAllowed"
-              />
-            }
-            hasNoPaddingTop
-          >
-            <Switch
-              id="kc-forgot-pw-switch"
-              data-testid="forgot-pw-switch"
-              name="resetPasswordAllowed"
-              value={realm.resetPasswordAllowed ? "on" : "off"}
-              label={t("on")}
-              isChecked={realm.resetPasswordAllowed}
-              onChange={async (_event, value) => {
-                await updateSwitchValue({ resetPasswordAllowed: value });
-              }}
-              aria-label={t("resetPasswordAllowed")}
-            />
-          </FormGroup>
-          <FormGroup
-            label={t("rememberMe")}
-            fieldId="kc-remember-me"
-            labelHelp={
-              <HelpItem
-                helpText={t("rememberMeHelpText")}
-                fieldLabelId="rememberMe"
-              />
-            }
-            hasNoPaddingTop
-          >
-            <Switch
-              id="kc-remember-me-switch"
-              data-testid="remember-me-switch"
-              value={realm.rememberMe ? "on" : "off"}
-              label={t("on")}
-              isChecked={realm.rememberMe}
-              onChange={async (_event, value) => {
-                await updateSwitchValue({ rememberMe: value });
-              }}
-              aria-label={t("rememberMe")}
-            />
-          </FormGroup>
-          {passkeysVisible && (
+      <FormAccess isHorizontal role="manage-realm">
+        <FormSectionStack>
+          <TitledFormSection title={t("loginScreenCustomization")}>
             <FormGroup
-              label={t("webAuthnPolicyPasskeysEnabled")}
-              fieldId="kc-passkeys-enabled"
+              label={t("registrationAllowed")}
+              fieldId="kc-user-reg"
               labelHelp={
                 <HelpItem
-                  helpText={t("webAuthnPolicyPasskeysEnabledHelp")}
-                  fieldLabelId="webAuthnPolicyPasskeysEnabled"
+                  helpText={t("userRegistrationHelpText")}
+                  fieldLabelId="registrationAllowed"
                 />
               }
               hasNoPaddingTop
             >
               <Switch
-                id="kc-passkeys-enabled-switch"
-                data-testid="passkeys-enabled-switch"
-                value={
-                  realm.webAuthnPolicyPasswordlessPasskeysEnabled ? "on" : "off"
-                }
-                label={t("on")}
-                isChecked={
-                  realm.webAuthnPolicyPasswordlessPasskeysEnabled ?? false
-                }
+                id="kc-user-reg-switch"
+                data-testid="user-reg-switch"
+                value={realm.registrationAllowed ? "on" : "off"}
+                label={t(realm.registrationAllowed ? "on" : "off")}
+                isChecked={realm.registrationAllowed ?? false}
                 onChange={async (_event, value) => {
-                  await updateSwitchValue({
-                    webAuthnPolicyPasswordlessPasskeysEnabled: value,
-                  });
+                  await updateSwitchValue({ registrationAllowed: value });
                 }}
-                aria-label={t("webAuthnPolicyPasskeysEnabled")}
-              />{" "}
-              <SettingsShortcut
-                tooltip={t("passkeysSettingsTooltip")}
-                to={{
-                  ...toAuthentication({
-                    realm: realmName,
-                    tab: "policies",
-                  }),
-                  search: `?tab=${WEBAUTHN_PASSWORDLESS_POLICY}`,
-                }}
+                aria-label={t("registrationAllowed")}
               />
             </FormGroup>
-          )}
-        </FormAccess>
-      </FormPanel>
-      <FormPanel className="kc-email-settings" title={t("emailSettings")}>
-        <FormAccess isHorizontal role="manage-realm">
-          <FormGroup
-            label={t("registrationEmailAsUsername")}
-            fieldId="kc-email-as-username"
-            labelHelp={
-              <HelpItem
-                helpText={t("emailAsUsernameHelpText")}
-                fieldLabelId="registrationEmailAsUsername"
-              />
-            }
-            hasNoPaddingTop
-          >
-            <Switch
-              id="kc-email-as-username-switch"
-              data-testid="email-as-username-switch"
-              value={realm.registrationEmailAsUsername ? "on" : "off"}
-              label={t("on")}
-              isChecked={realm.registrationEmailAsUsername}
-              onChange={async (_event, value) => {
-                await updateSwitchValue([
-                  {
-                    registrationEmailAsUsername: value,
-                  },
-                  {
-                    duplicateEmailsAllowed: false,
-                  },
-                ]);
-              }}
-              aria-label={t("registrationEmailAsUsername")}
-            />
-          </FormGroup>
-          <FormGroup
-            label={t("loginWithEmailAllowed")}
-            fieldId="kc-login-with-email"
-            labelHelp={
-              <HelpItem
-                helpText={t("loginWithEmailHelpText")}
-                fieldLabelId="loginWithEmailAllowed"
-              />
-            }
-            hasNoPaddingTop
-          >
-            <Switch
-              id="kc-login-with-email-switch"
-              data-testid="login-with-email-switch"
-              value={realm.loginWithEmailAllowed ? "on" : "off"}
-              label={t("on")}
-              isChecked={realm.loginWithEmailAllowed}
-              onChange={async (_event, value) => {
-                await updateSwitchValue([
-                  {
-                    loginWithEmailAllowed: value,
-                  },
-                  { duplicateEmailsAllowed: false },
-                ]);
-              }}
-              aria-label={t("loginWithEmailAllowed")}
-            />
-          </FormGroup>
-          <FormGroup
-            label={t("duplicateEmailsAllowed")}
-            fieldId="kc-duplicate-emails"
-            labelHelp={
-              <HelpItem
-                helpText={t("duplicateEmailsHelpText")}
-                fieldLabelId="duplicateEmailsAllowed"
-              />
-            }
-            hasNoPaddingTop
-          >
-            <Switch
-              id="kc-duplicate-emails-switch"
-              data-testid="duplicate-emails-switch"
-              label={t("on")}
-              isChecked={realm.duplicateEmailsAllowed}
-              onChange={async (_event, value) => {
-                await updateSwitchValue({
-                  duplicateEmailsAllowed: value,
-                });
-              }}
-              isDisabled={
-                realm.loginWithEmailAllowed || realm.registrationEmailAsUsername
+            <FormGroup
+              label={t("resetPasswordAllowed")}
+              fieldId="kc-forgot-pw"
+              labelHelp={
+                <HelpItem
+                  helpText={t("forgotPasswordHelpText")}
+                  fieldLabelId="resetPasswordAllowed"
+                />
               }
-              aria-label={t("duplicateEmailsAllowed")}
-            />
-          </FormGroup>
-          <FormGroup
-            label={t("verifyEmail")}
-            fieldId="kc-verify-email"
-            labelHelp={
-              <HelpItem
-                helpText={t("verifyEmailHelpText")}
-                fieldLabelId="verifyEmail"
+              hasNoPaddingTop
+            >
+              <Switch
+                id="kc-forgot-pw-switch"
+                data-testid="forgot-pw-switch"
+                name="resetPasswordAllowed"
+                value={realm.resetPasswordAllowed ? "on" : "off"}
+                label={t(realm.resetPasswordAllowed ? "on" : "off")}
+                isChecked={realm.resetPasswordAllowed ?? false}
+                onChange={async (_event, value) => {
+                  await updateSwitchValue({ resetPasswordAllowed: value });
+                }}
+                aria-label={t("resetPasswordAllowed")}
               />
-            }
-            hasNoPaddingTop
-          >
-            <Switch
-              id="kc-verify-email-switch"
-              data-testid="verify-email-switch"
-              name="verifyEmail"
-              value={realm.verifyEmail ? "on" : "off"}
-              label={t("on")}
-              isChecked={realm.verifyEmail}
-              onChange={async (_event, value) => {
-                await updateSwitchValue({ verifyEmail: value });
-              }}
-              aria-label={t("verifyEmail")}
-            />
-          </FormGroup>
-        </FormAccess>
-      </FormPanel>
-      <FormPanel
-        className="kc-user-info-settings"
-        title={t("userInfoSettings")}
-      >
-        <FormAccess isHorizontal role="manage-realm">
-          <FormGroup
-            label={t("editUsernameAllowed")}
-            fieldId="kc-edit-username"
-            labelHelp={
-              <HelpItem
-                helpText={t("editUsernameHelp")}
-                fieldLabelId="editUsernameAllowed"
+            </FormGroup>
+            <FormGroup
+              label={t("rememberMe")}
+              fieldId="kc-remember-me"
+              labelHelp={
+                <HelpItem
+                  helpText={t("rememberMeHelpText")}
+                  fieldLabelId="rememberMe"
+                />
+              }
+              hasNoPaddingTop
+            >
+              <Switch
+                id="kc-remember-me-switch"
+                data-testid="remember-me-switch"
+                value={realm.rememberMe ? "on" : "off"}
+                label={t(realm.rememberMe ? "on" : "off")}
+                isChecked={realm.rememberMe ?? false}
+                onChange={async (_event, value) => {
+                  await updateSwitchValue({ rememberMe: value });
+                }}
+                aria-label={t("rememberMe")}
               />
-            }
-            hasNoPaddingTop
-          >
-            <Switch
-              id="kc-edit-username-switch"
-              data-testid="edit-username-switch"
-              value={realm.editUsernameAllowed ? "on" : "off"}
-              label={t("on")}
-              isChecked={realm.editUsernameAllowed}
-              onChange={async (_event, value) => {
-                await updateSwitchValue({ editUsernameAllowed: value });
-              }}
-              aria-label={t("editUsernameAllowed")}
-            />
-          </FormGroup>
-        </FormAccess>
-      </FormPanel>
+            </FormGroup>
+            {passkeysVisible && (
+              <FormGroup
+                label={t("webAuthnPolicyPasskeysEnabled")}
+                fieldId="kc-passkeys-enabled"
+                labelHelp={
+                  <HelpItem
+                    helpText={t("webAuthnPolicyPasskeysEnabledHelp")}
+                    fieldLabelId="webAuthnPolicyPasskeysEnabled"
+                  />
+                }
+                hasNoPaddingTop
+              >
+                <Switch
+                  id="kc-passkeys-enabled-switch"
+                  data-testid="passkeys-enabled-switch"
+                  value={
+                    realm.webAuthnPolicyPasswordlessPasskeysEnabled
+                      ? "on"
+                      : "off"
+                  }
+                  label={t(
+                    realm.webAuthnPolicyPasswordlessPasskeysEnabled
+                      ? "on"
+                      : "off",
+                  )}
+                  isChecked={
+                    realm.webAuthnPolicyPasswordlessPasskeysEnabled ?? false
+                  }
+                  onChange={async (_event, value) => {
+                    await updateSwitchValue({
+                      webAuthnPolicyPasswordlessPasskeysEnabled: value,
+                    });
+                  }}
+                  aria-label={t("webAuthnPolicyPasskeysEnabled")}
+                />{" "}
+                <SettingsShortcut
+                  tooltip={t("passkeysSettingsTooltip")}
+                  to={{
+                    ...toAuthentication({
+                      realm: realmName,
+                      tab: "policies",
+                    }),
+                    search: `?tab=${WEBAUTHN_PASSWORDLESS_POLICY}`,
+                  }}
+                />
+              </FormGroup>
+            )}
+          </TitledFormSection>
+          <TitledFormSection title={t("emailSettings")}>
+            <FormGroup
+              label={t("registrationEmailAsUsername")}
+              fieldId="kc-email-as-username"
+              labelHelp={
+                <HelpItem
+                  helpText={t("emailAsUsernameHelpText")}
+                  fieldLabelId="registrationEmailAsUsername"
+                />
+              }
+              hasNoPaddingTop
+            >
+              <Switch
+                id="kc-email-as-username-switch"
+                data-testid="email-as-username-switch"
+                value={realm.registrationEmailAsUsername ? "on" : "off"}
+                label={t(realm.registrationEmailAsUsername ? "on" : "off")}
+                isChecked={realm.registrationEmailAsUsername ?? false}
+                onChange={async (_event, value) => {
+                  await updateSwitchValue([
+                    {
+                      registrationEmailAsUsername: value,
+                    },
+                    {
+                      duplicateEmailsAllowed: false,
+                    },
+                  ]);
+                }}
+                aria-label={t("registrationEmailAsUsername")}
+              />
+            </FormGroup>
+            <FormGroup
+              label={t("loginWithEmailAllowed")}
+              fieldId="kc-login-with-email"
+              labelHelp={
+                <HelpItem
+                  helpText={t("loginWithEmailHelpText")}
+                  fieldLabelId="loginWithEmailAllowed"
+                />
+              }
+              hasNoPaddingTop
+            >
+              <Switch
+                id="kc-login-with-email-switch"
+                data-testid="login-with-email-switch"
+                value={realm.loginWithEmailAllowed ? "on" : "off"}
+                label={t(realm.loginWithEmailAllowed ? "on" : "off")}
+                isChecked={realm.loginWithEmailAllowed ?? false}
+                onChange={async (_event, value) => {
+                  await updateSwitchValue([
+                    {
+                      loginWithEmailAllowed: value,
+                    },
+                    { duplicateEmailsAllowed: false },
+                  ]);
+                }}
+                aria-label={t("loginWithEmailAllowed")}
+              />
+            </FormGroup>
+            <FormGroup
+              label={t("duplicateEmailsAllowed")}
+              fieldId="kc-duplicate-emails"
+              labelHelp={
+                <HelpItem
+                  helpText={t("duplicateEmailsHelpText")}
+                  fieldLabelId="duplicateEmailsAllowed"
+                />
+              }
+              hasNoPaddingTop
+            >
+              <Switch
+                id="kc-duplicate-emails-switch"
+                data-testid="duplicate-emails-switch"
+                label={t(realm.duplicateEmailsAllowed ? "on" : "off")}
+                isChecked={realm.duplicateEmailsAllowed ?? false}
+                onChange={async (_event, value) => {
+                  await updateSwitchValue({
+                    duplicateEmailsAllowed: value,
+                  });
+                }}
+                isDisabled={
+                  realm.loginWithEmailAllowed ||
+                  realm.registrationEmailAsUsername
+                }
+                aria-label={t("duplicateEmailsAllowed")}
+              />
+            </FormGroup>
+            <FormGroup
+              label={t("verifyEmail")}
+              fieldId="kc-verify-email"
+              labelHelp={
+                <HelpItem
+                  helpText={t("verifyEmailHelpText")}
+                  fieldLabelId="verifyEmail"
+                />
+              }
+              hasNoPaddingTop
+            >
+              <Switch
+                id="kc-verify-email-switch"
+                data-testid="verify-email-switch"
+                name="verifyEmail"
+                value={realm.verifyEmail ? "on" : "off"}
+                label={t(realm.verifyEmail ? "on" : "off")}
+                isChecked={realm.verifyEmail ?? false}
+                onChange={async (_event, value) => {
+                  await updateSwitchValue({ verifyEmail: value });
+                }}
+                aria-label={t("verifyEmail")}
+              />
+            </FormGroup>
+          </TitledFormSection>
+          <TitledFormSection title={t("userInfoSettings")}>
+            <FormGroup
+              label={t("editUsernameAllowed")}
+              fieldId="kc-edit-username"
+              labelHelp={
+                <HelpItem
+                  helpText={t("editUsernameHelp")}
+                  fieldLabelId="editUsernameAllowed"
+                />
+              }
+              hasNoPaddingTop
+            >
+              <Switch
+                id="kc-edit-username-switch"
+                data-testid="edit-username-switch"
+                value={realm.editUsernameAllowed ? "on" : "off"}
+                label={t(realm.editUsernameAllowed ? "on" : "off")}
+                isChecked={realm.editUsernameAllowed ?? false}
+                onChange={async (_event, value) => {
+                  await updateSwitchValue({ editUsernameAllowed: value });
+                }}
+                aria-label={t("editUsernameAllowed")}
+              />
+            </FormGroup>
+          </TitledFormSection>
+        </FormSectionStack>
+      </FormAccess>
     </PageSection>
   );
 };
