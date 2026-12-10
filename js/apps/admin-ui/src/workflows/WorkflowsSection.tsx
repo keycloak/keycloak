@@ -2,7 +2,6 @@ import {
   AlertVariant,
   Button,
   ButtonVariant,
-  PageSection,
   Switch,
 } from "@patternfly/react-core";
 import {
@@ -16,6 +15,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { useAdminClient } from "../admin-client";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useRealm } from "../context/realm-context/RealmContext";
 import helpUrls from "../help-urls";
@@ -86,94 +86,96 @@ export default function WorkflowsSection() {
   });
 
   return (
-    <>
-      <ViewHeader
-        titleKey="titleWorkflows"
-        subKey="workflowsExplain"
-        helpUrl={helpUrls.workflowsUrl}
-      />
-      <PageSection hasBodyWrapper={false} padding={{ default: "noPadding" }}>
-        <DeleteConfirm />
-        <KeycloakDataTable
-          key={key}
-          toolbarItem={
-            <Button
-              data-testid="create-workflow"
-              component={(props) => (
-                <Link
-                  {...props}
-                  to={toWorkflowDetail({ realm, mode: "create", id: "new" })}
-                />
-              )}
-            >
-              {t("createWorkflow")}
-            </Button>
-          }
-          columns={[
-            {
-              name: "name",
-              displayKey: "name",
-              cellRenderer: (row: WorkflowRepresentation) => (
-                <Link
-                  to={toWorkflowDetail({ realm, mode: "update", id: row.id! })}
-                >
-                  {row.name}
-                </Link>
-              ),
-            },
-            {
-              name: "id",
-              displayKey: "id",
-            },
-            {
-              name: "status",
-              displayKey: "status",
-              cellRenderer: (workflow: WorkflowRepresentation) => (
-                <Switch
-                  data-testid={`toggle-enabled-${workflow.name}`}
-                  label={
-                    (workflow.enabled ?? true) ? t("enabled") : t("disabled")
-                  }
-                  isChecked={workflow.enabled ?? true}
-                  onChange={() => toggleEnabled(workflow)}
-                />
-              ),
-            },
-          ]}
-          actions={[
-            {
-              title: t("delete"),
-              onRowClick: (workflow) => {
-                setSelectedWorkflow(workflow);
-                toggleDeleteDialog();
-              },
-            } as Action<WorkflowRepresentation>,
-            {
-              title: t("copy"),
-              onRowClick: (workflow) => {
-                setSelectedWorkflow(workflow);
-                void navigate(
-                  toWorkflowDetail({ realm, mode: "copy", id: workflow.id! }),
-                );
-              },
-            } as Action<WorkflowRepresentation>,
-          ]}
-          loader={loader}
-          ariaLabelKey="workflows"
-          emptyState={
-            <ListEmptyState
-              message={t("emptyWorkflows")}
-              instructions={t("emptyWorkflowsInstructions")}
-              primaryActionText={t("createWorkflow")}
-              onPrimaryAction={() =>
-                void navigate(
-                  toWorkflowDetail({ realm, mode: "create", id: "new" }),
-                )
-              }
-            />
-          }
+    <AdminPage
+      header={
+        <ViewHeader
+          divider={false}
+          titleKey="titleWorkflows"
+          subKey="workflowsExplain"
+          helpUrl={helpUrls.workflowsUrl}
         />
-      </PageSection>
-    </>
+      }
+    >
+      <DeleteConfirm />
+      <KeycloakDataTable
+        key={key}
+        toolbarItem={
+          <Button
+            data-testid="create-workflow"
+            component={(props) => (
+              <Link
+                {...props}
+                to={toWorkflowDetail({ realm, mode: "create", id: "new" })}
+              />
+            )}
+          >
+            {t("createWorkflow")}
+          </Button>
+        }
+        columns={[
+          {
+            name: "name",
+            displayKey: "name",
+            cellRenderer: (row: WorkflowRepresentation) => (
+              <Link
+                to={toWorkflowDetail({ realm, mode: "update", id: row.id! })}
+              >
+                {row.name}
+              </Link>
+            ),
+          },
+          {
+            name: "id",
+            displayKey: "id",
+          },
+          {
+            name: "status",
+            displayKey: "status",
+            cellRenderer: (workflow: WorkflowRepresentation) => (
+              <Switch
+                data-testid={`toggle-enabled-${workflow.name}`}
+                label={
+                  (workflow.enabled ?? true) ? t("enabled") : t("disabled")
+                }
+                isChecked={workflow.enabled ?? true}
+                onChange={() => toggleEnabled(workflow)}
+              />
+            ),
+          },
+        ]}
+        actions={[
+          {
+            title: t("delete"),
+            onRowClick: (workflow) => {
+              setSelectedWorkflow(workflow);
+              toggleDeleteDialog();
+            },
+          } as Action<WorkflowRepresentation>,
+          {
+            title: t("copy"),
+            onRowClick: (workflow) => {
+              setSelectedWorkflow(workflow);
+              void navigate(
+                toWorkflowDetail({ realm, mode: "copy", id: workflow.id! }),
+              );
+            },
+          } as Action<WorkflowRepresentation>,
+        ]}
+        loader={loader}
+        ariaLabelKey="workflows"
+        emptyState={
+          <ListEmptyState
+            message={t("emptyWorkflows")}
+            instructions={t("emptyWorkflowsInstructions")}
+            primaryActionText={t("createWorkflow")}
+            onPrimaryAction={() =>
+              void navigate(
+                toWorkflowDetail({ realm, mode: "create", id: "new" }),
+              )
+            }
+          />
+        }
+      />
+    </AdminPage>
   );
 }

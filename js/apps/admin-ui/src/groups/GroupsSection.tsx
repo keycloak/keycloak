@@ -12,13 +12,13 @@ import {
   PageSection,
   Tab,
   TabTitleText,
-  Tabs,
   Tooltip,
 } from "@patternfly/react-core";
 import { AngleDoubleLeftIcon, TreeIcon } from "@patternfly/react-icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
+import { AdminTabs } from "../components/routable-tabs/AdminTabs";
 import { useAdminClient } from "../admin-client";
 import { GroupBreadCrumbs } from "../components/bread-crumb/GroupBreadCrumbs";
 import { PermissionsTab } from "../components/permission-tab/PermissionTab";
@@ -239,16 +239,9 @@ export default function GroupsSection({ orgId }: { orgId?: string } = {}) {
                 {currentGroup()?.description}
               </PageSection>
               {subGroups.length > 0 && (
-                <Tabs
-                  inset={{
-                    default: "insetNone",
-                    md: "insetSm",
-                    xl: "insetLg",
-                    "2xl": "inset2xl",
-                  }}
+                <AdminTabs
                   activeKey={activeTab}
                   onSelect={(_, key) => setActiveTab(key as number)}
-                  isBox
                   mountOnEnter
                   unmountOnExit
                 >
@@ -303,7 +296,7 @@ export default function GroupsSection({ orgId }: { orgId?: string } = {}) {
                       data-testid="admin-events-tab"
                       title={<TabTitleText>{t("adminEvents")}</TabTitleText>}
                     >
-                      <Tabs
+                      <AdminTabs
                         activeKey={activeEventsTab}
                         onSelect={(_, key) => setActiveEventsTab(key as string)}
                       >
@@ -349,10 +342,10 @@ export default function GroupsSection({ orgId }: { orgId?: string } = {}) {
                             }
                           />
                         </Tab>
-                      </Tabs>
+                      </AdminTabs>
                     </Tab>
                   )}
-                </Tabs>
+                </AdminTabs>
               )}
               {subGroups.length === 0 && <GroupTable refresh={refresh} />}
             </DrawerContentBody>

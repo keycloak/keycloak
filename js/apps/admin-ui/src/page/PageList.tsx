@@ -5,12 +5,7 @@ import {
   ListEmptyState,
   useAlerts,
 } from "@keycloak/keycloak-ui-shared";
-import {
-  Button,
-  ButtonVariant,
-  PageSection,
-  ToolbarItem,
-} from "@patternfly/react-core";
+import { Button, ButtonVariant, ToolbarItem } from "@patternfly/react-core";
 import { IRowData } from "@patternfly/react-table";
 import { get } from "lodash-es";
 import { useState } from "react";
@@ -18,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAdminClient } from "../admin-client";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useRealm } from "../context/realm-context/RealmContext";
 import { useServerInfo } from "../context/server-info/ServerInfoProvider";
@@ -89,9 +85,12 @@ export default function PageList() {
   });
 
   return (
-    <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+    <AdminPage
+      header={
+        <ViewHeader divider={false} titleKey={page.id} subKey={page.helpText} />
+      }
+    >
       <DeleteConfirm />
-      <ViewHeader titleKey={page.id} subKey={page.helpText} divider={false} />
       <KeycloakDataTable
         key={key}
         toolbarItem={
@@ -149,6 +148,6 @@ export default function PageList() {
           />
         }
       />
-    </PageSection>
+    </AdminPage>
   );
 }

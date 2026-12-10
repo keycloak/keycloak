@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { PageSection, Tab, TabTitleText } from "@patternfly/react-core";
+import { Tab, TabTitleText } from "@patternfly/react-core";
 
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useRealm } from "../context/realm-context/RealmContext";
 import helpUrls from "../help-urls";
@@ -35,47 +36,44 @@ export default function UsersSection() {
   const permissionsTab = useRoutableTab(tab("permissions"));
 
   return (
-    <>
-      <ViewHeader
-        titleKey="titleUsers"
-        subKey="usersExplain"
-        helpUrl={helpUrls.usersUrl}
-        divider={false}
-      />
-      <PageSection
-        hasBodyWrapper={false}
-        data-testid="users-page"
-        className="pf-v6-u-p-0"
+    <AdminPage
+      contentProps={{ "data-testid": "users-page" }}
+      header={
+        <ViewHeader
+          divider={false}
+          titleKey="titleUsers"
+          subKey="usersExplain"
+          helpUrl={helpUrls.usersUrl}
+        />
+      }
+    >
+      <RoutableTabs
+        data-testid="user-tabs"
+        defaultLocation={toUsers({
+          realm: realmName,
+          tab: "list",
+        })}
+        mountOnEnter
       >
-        <RoutableTabs
-          data-testid="user-tabs"
-          defaultLocation={toUsers({
-            realm: realmName,
-            tab: "list",
-          })}
-          isBox
-          mountOnEnter
+        <Tab
+          id="list"
+          data-testid="listTab"
+          title={<TabTitleText>{t("userList")}</TabTitleText>}
+          {...listTab}
         >
+          <UserDataTable />
+        </Tab>
+        {canViewPermissions && (
           <Tab
-            id="list"
-            data-testid="listTab"
-            title={<TabTitleText>{t("userList")}</TabTitleText>}
-            {...listTab}
+            id="permissions"
+            data-testid="permissionsTab"
+            title={<TabTitleText>{t("permissions")}</TabTitleText>}
+            {...permissionsTab}
           >
-            <UserDataTable />
+            <PermissionsTab type="users" />
           </Tab>
-          {canViewPermissions && (
-            <Tab
-              id="permissions"
-              data-testid="permissionsTab"
-              title={<TabTitleText>{t("permissions")}</TabTitleText>}
-              {...permissionsTab}
-            >
-              <PermissionsTab type="users" />
-            </Tab>
-          )}
-        </RoutableTabs>
-      </PageSection>
-    </>
+        )}
+      </RoutableTabs>
+    </AdminPage>
   );
 }

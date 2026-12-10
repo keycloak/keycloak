@@ -1,5 +1,5 @@
-import { PageSection } from "@patternfly/react-core";
 import { useTranslation } from "react-i18next";
+import { AdminPageContent } from "../components/page/AdminPage";
 import { useAdminClient } from "../admin-client";
 import { useRealm } from "../context/realm-context/RealmContext";
 import SessionsTable from "../sessions/SessionsTable";
@@ -16,13 +16,13 @@ export const UserSessions = () => {
   const loader = () => adminClient.users.listSessions({ id, realm });
 
   return (
-    <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+    <AdminPageContent>
       <SessionsTable
         loader={loader}
         hiddenColumns={["username", "type"]}
         emptyInstructions={t("noSessionsForUser")}
         logoutUser={id}
       />
-    </PageSection>
+    </AdminPageContent>
   );
 };
