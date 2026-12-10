@@ -121,7 +121,7 @@ export const FlowRow = ({
             title={execution.displayName!}
           />
         </Td>
-        <Td>
+        <Td dataLabel={t("requirement")}>
           <FlowRequirementDropdown flow={execution} onChange={onRowChange} />
         </Td>
         {(!execution.authenticationFlow || builtIn) && (

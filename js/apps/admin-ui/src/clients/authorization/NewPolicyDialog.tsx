@@ -65,8 +65,8 @@ export const NewPolicyDialog = ({
                 onRowClick={() => onSelect(provider)}
                 isClickable
               >
-                <Td>{provider.name}</Td>
-                <Td style={{ textWrap: "wrap" }}>
+                <Td dataLabel={t("name")}>{provider.name}</Td>
+                <Td dataLabel={t("description")} style={{ textWrap: "wrap" }}>
                   {isValidComponentType(provider.type!)
                     ? t(`policyProvider.${provider.type}`)
                     : provider.description}

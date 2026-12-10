@@ -200,7 +200,7 @@ export const PermissionsTab = ({ id, type }: PermissionsTabProps) => {
                     ([name]) => name,
                   ).map(([name, id]) => (
                     <Tr key={id}>
-                      <Td>
+                      <Td dataLabel={t("permissionsScopeName")}>
                         <Link
                           to={toPermissionDetails({
                             realm,
@@ -212,7 +212,7 @@ export const PermissionsTab = ({ id, type }: PermissionsTabProps) => {
                           {name}
                         </Link>
                       </Td>
-                      <Td>
+                      <Td dataLabel={t("description")}>
                         {t(`scopePermissions.${type}.${name}-description`)}
                       </Td>
                       <Td isActionCell>

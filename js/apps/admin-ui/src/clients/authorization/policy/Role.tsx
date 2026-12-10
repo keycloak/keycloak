@@ -114,7 +114,7 @@ export const Role = () => {
             <Tbody>
               {selectedRoles.map((row, index) => (
                 <Tr key={row.role.id}>
-                  <Td>
+                  <Td dataLabel={t("roles")}>
                     {row.role.name === undefined ? (
                       <MissingPolicyReference
                         id={row.role.id}
@@ -124,7 +124,7 @@ export const Role = () => {
                       <ServiceRole role={row.role} client={row.client} />
                     )}
                   </Td>
-                  <Td>
+                  <Td dataLabel={t("required")}>
                     <Controller
                       name={`roles.${index}.required`}
                       defaultValue={false}
@@ -140,7 +140,7 @@ export const Role = () => {
                       )}
                     />
                   </Td>
-                  <Td>
+                  <Td isActionCell>
                     <Button
                       variant="link"
                       className="keycloak__client-authorization__policy-row-remove"

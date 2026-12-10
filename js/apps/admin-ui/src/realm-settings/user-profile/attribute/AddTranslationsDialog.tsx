@@ -201,7 +201,11 @@ export const AddTranslationsDialog = ({
                           .slice(0, max)
                           .map((translation, index) => (
                             <Tr key={index}>
-                              <Td dataLabel={t("supportedLanguage")}>
+                              <Td
+                                dataLabel={t(
+                                  "supportedLanguagesTableColumnName",
+                                )}
+                              >
                                 {localeToDisplayName(
                                   translation.locale,
                                   whoAmI.locale,
@@ -212,7 +216,7 @@ export const AddTranslationsDialog = ({
                                   </Label>
                                 )}
                               </Td>
-                              <Td>
+                              <Td dataLabel={t("translationTableColumnName")}>
                                 <TextInput
                                   id={`${prefix}.${index}.value`}
                                   data-testid={`translation-value-${index}`}

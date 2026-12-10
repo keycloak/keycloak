@@ -374,6 +374,10 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
 
   const hasCredentialTypes = credentialTypes.length > 0;
   const noCredentials = groupedUserCredentials.length === 0;
+  const canReorderGroups = groupedUserCredentials.length > 1;
+  const hasExpandableGroups = groupedUserCredentials.some(
+    (group) => group.value.length > 1,
+  );
   const noFederatedCredentials =
     !user.credentials || user.credentials.length === 0;
   const emptyState =
@@ -432,13 +436,17 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
           <Table variant={"compact"}>
             <Thead>
               <Tr className="kc-table-header">
-                <Th>
-                  <HelpItem
-                    helpText={t("userCredentialsHelpText")}
-                    fieldLabelId="userCredentialsHelpTextLabel"
-                  />
-                </Th>
-                <Th aria-hidden="true" />
+                {(canReorderGroups || hasExpandableGroups) && (
+                  <Th
+                    modifier="fitContent"
+                    colSpan={canReorderGroups && hasExpandableGroups ? 2 : 1}
+                  >
+                    <HelpItem
+                      helpText={t("userCredentialsHelpText")}
+                      fieldLabelId="userCredentialsHelpTextLabel"
+                    />
+                  </Th>
+                )}
                 <Th>{t("type")}</Th>
                 <Th>{t("userLabel")}</Th>
                 <Th>{t("createdAt")}</Th>
@@ -448,6 +456,7 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
               </Tr>
             </Thead>
             <Tbody
+              style={{ verticalAlign: "middle" }}
               ref={bodyRef}
               onDragOver={onDragOver}
               onDrop={onDragOver}
@@ -457,49 +466,42 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
                 <Fragment key={groupedCredential.key}>
                   <Tr
                     id={groupedCredential.value.map(({ id }) => id).toString()}
-                    draggable={groupedUserCredentials.length > 1}
+                    draggable={canReorderGroups}
                     onDrop={onDrop}
                     onDragEnd={onDragEnd}
                     onDragStart={onDragStart}
                   >
-                    <Td
-                      className={
-                        groupedUserCredentials.length === 1 ? "one-row" : ""
-                      }
-                      draggableRow={{
-                        id: `draggable-row-${groupedCredential.value.map(
-                          ({ id }) => id,
-                        )}`,
-                      }}
-                    />
-                    {groupedCredential.value.length > 1 ? (
+                    {canReorderGroups && (
                       <Td
-                        className="kc-expandRow-btn"
-                        expand={{
-                          rowIndex,
-                          isExpanded: groupedCredential.isExpanded,
-                          onToggle: (_, rowIndex) => {
-                            const rows = groupedUserCredentials.map(
-                              (credential, index) =>
-                                index === rowIndex
-                                  ? {
-                                      ...credential,
-                                      isExpanded: !credential.isExpanded,
-                                    }
-                                  : credential,
-                            );
-                            setGroupedUserCredentials(rows);
-                          },
+                        draggableRow={{
+                          id: `draggable-row-${groupedCredential.value.map(({ id }) => id)}`,
                         }}
                       />
-                    ) : (
-                      <Td />
                     )}
-                    <Td
-                      dataLabel={`columns-${groupedCredential.key}`}
-                      className="kc-notExpandableRow-credentialType"
-                      data-testid="credentialType"
-                    >
+                    {hasExpandableGroups &&
+                      (groupedCredential.value.length > 1 ? (
+                        <Td
+                          expand={{
+                            rowIndex,
+                            isExpanded: groupedCredential.isExpanded,
+                            onToggle: (_, rowIndex) => {
+                              const rows = groupedUserCredentials.map(
+                                (credential, index) =>
+                                  index === rowIndex
+                                    ? {
+                                        ...credential,
+                                        isExpanded: !credential.isExpanded,
+                                      }
+                                    : credential,
+                              );
+                              setGroupedUserCredentials(rows);
+                            },
+                          }}
+                        />
+                      ) : (
+                        <Td visibility={["hidden", "visibleOnMd"]} />
+                      ))}
+                    <Td dataLabel={t("type")} data-testid="credentialType">
                       {toUpperCase(groupedCredential.key)}
                     </Td>
                     {groupedCredential.value.length <= 1 &&
@@ -526,19 +528,16 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
                         onDragEnd={onDragEnd}
                         onDragStart={onDragStart}
                       >
-                        <Td />
+                        {canReorderGroups && (
+                          <Td visibility={["hidden", "visibleOnMd"]} />
+                        )}
                         <Td
                           className="kc-draggable-dropdown-type-icon"
                           draggableRow={{
-                            id: `draggable-row-${groupedCredential.value.map(
-                              ({ id }) => id,
-                            )}`,
+                            id: `draggable-row-${credential.id}`,
                           }}
                         />
-                        <Td
-                          dataLabel={`child-columns-${credential.id}`}
-                          className="kc-expandableRow-credentialType"
-                        >
+                        <Td dataLabel={t("type")}>
                           {toUpperCase(credential.type!)}
                         </Td>
                         <UserCredentialsRow
@@ -569,18 +568,20 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
                 <Th aria-hidden="true" />
               </Tr>
             </Thead>
-            <Tbody>
+            <Tbody style={{ verticalAlign: "middle" }}>
               {credentialTypes.map((credential) => (
                 <Tr key={credential.type}>
-                  <Td>
+                  <Td dataLabel={t("type")}>
                     <b>{credential.type}</b>
                   </Td>
-                  <Td>
+                  <Td dataLabel={t("providedBy")}>
                     <FederatedUserLink user={user} />
                   </Td>
-                  <Td>{formatDate(new Date(credential.createdDate!))}</Td>
+                  <Td dataLabel={t("createdAt")}>
+                    {formatDate(new Date(credential.createdDate!))}
+                  </Td>
                   {credential.type === "password" && (
-                    <Td modifier="fitContent">
+                    <Td isActionCell modifier="fitContent">
                       <Button variant="secondary" onClick={toggleModal}>
                         {t("setPassword")}
                       </Button>

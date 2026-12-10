@@ -51,8 +51,8 @@ export const CredentialDataDialog = ({
             {credentialData.map((cred, index) => {
               return (
                 <Tr key={index}>
-                  <Td>{cred[0]}</Td>
-                  <Td>{cred[1]}</Td>
+                  <Td dataLabel={t("showPasswordDataName")}>{cred[0]}</Td>
+                  <Td dataLabel={t("showPasswordDataValue")}>{cred[1]}</Td>
                 </Tr>
               );
             })}

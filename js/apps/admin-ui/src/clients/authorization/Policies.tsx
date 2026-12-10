@@ -35,7 +35,7 @@ import useToggle from "../../utils/useToggle";
 import { toCreatePolicy } from "../routes/NewPolicy";
 import { toPermissionDetails } from "../routes/PermissionDetails";
 import { toPolicyDetails } from "../routes/PolicyDetails";
-import { DetailDescriptionLink } from "./DetailDescription";
+import { DetailDescription, DetailDescriptionLink } from "./DetailDescription";
 import { MoreLabel } from "./MoreLabel";
 import { NewPolicyDialog } from "./NewPolicyDialog";
 import { SearchDropdown, SearchForm } from "./SearchDropdown";
@@ -266,7 +266,10 @@ export const AuthorizationPolicies = ({
                           },
                         }}
                       />
-                      <Td data-testid={`name-column-${policy.name}`}>
+                      <Td
+                        dataLabel={t("name")}
+                        data-testid={`name-column-${policy.name}`}
+                      >
                         {isAdminPermissionsClient ? (
                           <Link
                             to={toPermissionPolicyDetails({
@@ -291,11 +294,11 @@ export const AuthorizationPolicies = ({
                           </Link>
                         )}
                       </Td>
-                      <Td>{toUpperCase(policy.type!)}</Td>
-                      <Td>
+                      <Td dataLabel={t("type")}>{toUpperCase(policy.type!)}</Td>
+                      <Td dataLabel={t("dependentPermission")}>
                         <DependentPoliciesRenderer row={policy} />
                       </Td>
-                      <Td>{policy.description}</Td>
+                      <Td dataLabel={t("description")}>{policy.description}</Td>
                       {!isDisabled && (
                         <Td
                           actions={{
@@ -340,18 +343,13 @@ export const AuthorizationPolicies = ({
                             </DescriptionList>
                           )}
                           {policy.isExpanded && isAdminPermissionsClient && (
-                            <>
-                              <Th>{t("dependentPermission")}</Th>
-                              {policy.dependentPolicies!.map(
-                                (dependentPolicy, index) => (
-                                  <Td key={index}>
-                                    <span style={{ marginLeft: "8px" }}>
-                                      {dependentPolicy.name}
-                                    </span>
-                                  </Td>
-                                ),
-                              )}
-                            </>
+                            <DescriptionList isHorizontal>
+                              <DetailDescription
+                                name="dependentPermission"
+                                array={policy.dependentPolicies}
+                                convert={(permission) => permission.name!}
+                              />
+                            </DescriptionList>
                           )}
                         </ExpandableRowContent>
                       </Td>

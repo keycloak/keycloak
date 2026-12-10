@@ -154,7 +154,7 @@ export const ClientSelect = ({
           <Tbody>
             {selectedClients.map((client) => (
               <Tr key={client.id}>
-                <Td>
+                <Td dataLabel={t("clientId")}>
                   {client.clientId ??
                     (showMissing && (
                       <MissingPolicyReference
@@ -163,7 +163,7 @@ export const ClientSelect = ({
                       />
                     ))}
                 </Td>
-                <Td>
+                <Td isActionCell>
                   <Button
                     variant="link"
                     className="keycloak__client-authorization__policy-row-remove"

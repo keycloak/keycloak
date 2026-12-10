@@ -106,7 +106,10 @@ export const AttributeValidations = () => {
                   <Td dataLabel={t("validatorColNames.colConfig")}>
                     {JSON.stringify(validator.value)}
                   </Td>
-                  <Td className="kc--attributes-validations--action-cell">
+                  <Td
+                    isActionCell
+                    className="kc--attributes-validations--action-cell"
+                  >
                     <Button
                       key="validator"
                       variant="link"

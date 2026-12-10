@@ -91,13 +91,13 @@ const StepsCell = (workflow: WorkflowRepresentation) => {
         <Tbody>
           {workflow.steps?.map((step, idx) => (
             <Tr key={idx}>
-              <Td>{step.uses}</Td>
-              <Td>
+              <Td dataLabel={t("step")}>{step.uses}</Td>
+              <Td dataLabel={t("scheduledAfter")}>
                 {step["scheduled-at"]
                   ? formatDate(new Date(step["scheduled-at"]!))
                   : ""}
               </Td>
-              <Td>
+              <Td dataLabel={t("status")}>
                 {step.status! === "COMPLETED" ? (
                   <Label color="green">{t("completed")}</Label>
                 ) : (

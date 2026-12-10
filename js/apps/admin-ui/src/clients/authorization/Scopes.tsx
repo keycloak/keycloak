@@ -209,7 +209,10 @@ export const AuthorizationScopes = ({
                         },
                       }}
                     />
-                    <Td data-testid={`name-column-${scope.name}`}>
+                    <Td
+                      dataLabel={t("name")}
+                      data-testid={`name-column-${scope.name}`}
+                    >
                       <Link
                         to={toScopeDetails({
                           realm,
@@ -220,8 +223,8 @@ export const AuthorizationScopes = ({
                         {scope.name}
                       </Link>
                     </Td>
-                    <Td>{scope.displayName}</Td>
-                    <Td width={10}>
+                    <Td dataLabel={t("displayName")}>{scope.displayName}</Td>
+                    <Td width={10} dataLabel={t("action")}>
                       <Button
                         variant="link"
                         component={(props) => (

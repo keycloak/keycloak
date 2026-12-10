@@ -234,7 +234,10 @@ export const AuthorizationResources = ({
                         },
                       }}
                     />
-                    <Td data-testid={`name-column-${resource.name}`}>
+                    <Td
+                      dataLabel={t("name")}
+                      data-testid={`name-column-${resource.name}`}
+                    >
                       <TableText wrapModifier="truncate">
                         <Link
                           to={toResourceDetails({
@@ -247,27 +250,27 @@ export const AuthorizationResources = ({
                         </Link>
                       </TableText>
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("displayName")}>
                       <TableText wrapModifier="truncate">
                         {resource.displayName}
                       </TableText>
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("type")}>
                       <TableText wrapModifier="truncate">
                         {resource.type}
                       </TableText>
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("owner")}>
                       <TableText wrapModifier="truncate">
                         {resource.owner?.name}
                       </TableText>
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("uris")}>
                       <UriRenderer row={resource} />
                     </Td>
                     {!isDisabled && (
                       <>
-                        <Td width={10}>
+                        <Td width={10} dataLabel={t("action")}>
                           <Button
                             variant="link"
                             component={(props) => (

@@ -112,7 +112,7 @@ export const ClientScope = () => {
           <Tbody>
             {selectedScopes.map((scope, index) => (
               <Tr key={scope.id}>
-                <Td>
+                <Td dataLabel={t("clientScopeTitle")}>
                   {scope.name ?? (
                     <MissingPolicyReference
                       id={scope.id}
@@ -120,7 +120,7 @@ export const ClientScope = () => {
                     />
                   )}
                 </Td>
-                <Td>
+                <Td dataLabel={t("required")}>
                   <Controller
                     name={`clientScopes.${index}.required`}
                     defaultValue={false}
@@ -136,7 +136,7 @@ export const ClientScope = () => {
                     )}
                   />
                 </Td>
-                <Td>
+                <Td isActionCell>
                   <Button
                     variant="link"
                     className="keycloak__client-authorization__policy-row-remove"

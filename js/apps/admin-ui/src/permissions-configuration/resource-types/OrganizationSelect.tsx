@@ -136,8 +136,8 @@ export const OrganizationSelect = ({
           <Tbody>
             {organizations.map((organization) => (
               <Tr key={organization.id}>
-                <Td>{organization.name}</Td>
-                <Td>
+                <Td dataLabel={t("organizations")}>{organization.name}</Td>
+                <Td isActionCell>
                   <Button
                     variant="link"
                     className="keycloak__client-authorization__policy-row-remove"

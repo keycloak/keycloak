@@ -12,6 +12,7 @@ import {
   AlertVariant,
   Button,
   ButtonVariant,
+  DescriptionList,
   ToolbarItem,
 } from "@patternfly/react-core";
 import {
@@ -26,6 +27,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { DetailDescription } from "../../clients/authorization/DetailDescription";
 import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
@@ -42,10 +44,13 @@ type PermissionsConfigurationProps = {
   clientId: string;
 };
 
-type ExpandablePolicyRepresentation = PolicyRepresentation & {
-  policies?: PolicyRepresentation[];
-  resources?: ResourceRepresentation[];
-  scopes?: ScopeRepresentation[];
+type ExpandablePolicyRepresentation = Omit<
+  PolicyRepresentation,
+  "policies" | "resources" | "scopes"
+> & {
+  policies: PolicyRepresentation[];
+  resources: ResourceRepresentation[];
+  scopes: ScopeRepresentation[];
   isExpanded: boolean;
 };
 
@@ -60,7 +65,7 @@ export const PermissionsConfigurationTab = ({
   const [permissions, setPermissions] =
     useState<ExpandablePolicyRepresentation[]>();
   const [selectedPermission, setSelectedPermission] =
-    useState<PolicyRepresentation>();
+    useState<ExpandablePolicyRepresentation>();
   const [search, setSearch] = useState<SearchForm>({});
   const [key, setKey] = useState(0);
   const refresh = () => setKey(key + 1);
@@ -107,9 +112,7 @@ export const PermissionsConfigurationTab = ({
 
       return processedPermissions;
     },
-    (permissions) => {
-      setPermissions(permissions as any[]);
-    },
+    (permissions) => setPermissions(permissions),
     [key, search, first, max],
   );
 
@@ -231,7 +234,10 @@ export const PermissionsConfigurationTab = ({
                           },
                         }}
                       />
-                      <Td data-testid={`name-column-${permission.name}`}>
+                      <Td
+                        dataLabel={t("adminPermissionName")}
+                        data-testid={`name-column-${permission.name}`}
+                      >
                         <Link
                           to={toPermissionConfigurationDetails({
                             realm,
@@ -243,20 +249,24 @@ export const PermissionsConfigurationTab = ({
                           {permission.name}
                         </Link>
                       </Td>
-                      <Td>{permission.resourceType}</Td>
-                      <Td>
+                      <Td dataLabel={t("resourceType")}>
+                        {permission.resourceType}
+                      </Td>
+                      <Td dataLabel={t("authorizationScopes")}>
                         <AuthorizationScopesDetails
                           row={{
                             resourceType: permission.resourceType || "",
-                            associatedScopes: permission.scopes?.map(
-                              (scope: ScopeRepresentation) => ({
+                            associatedScopes: permission.scopes.map(
+                              (scope) => ({
                                 name: scope.name || "",
                               }),
                             ),
                           }}
                         />
                       </Td>
-                      <Td>{permission.description || "—"}</Td>
+                      <Td dataLabel={t("description")}>
+                        {permission.description || "—"}
+                      </Td>
                       <Td
                         actions={{
                           items: [
@@ -279,38 +289,25 @@ export const PermissionsConfigurationTab = ({
                       <Td colSpan={5}>
                         <ExpandableRowContent>
                           {permission.isExpanded && (
-                            <>
-                              <Th>{t("resources")}</Th>
-                              {permission.resources &&
-                              permission.resources.length > 0 ? (
-                                permission.resources!.map(
-                                  (resource: ResourceRepresentation, index) => (
-                                    <Td key={index}>
-                                      <span style={{ marginLeft: "8px" }}>
-                                        {resource.displayName || resource.name}
-                                      </span>
-                                    </Td>
-                                  ),
-                                )
-                              ) : (
-                                <Td>
-                                  <span style={{ marginLeft: "8px" }}>
-                                    {t("allResources")}
-                                  </span>
-                                </Td>
-                              )}
-                              <br />
-                              <Th>{t("assignedPolicies")}</Th>
-                              {permission.policies!.map(
-                                (policy: PolicyRepresentation, index) => (
-                                  <Td key={index}>
-                                    <span style={{ marginLeft: "8px" }}>
-                                      {policy.name}
-                                    </span>
-                                  </Td>
-                                ),
-                              )}
-                            </>
+                            <DescriptionList isHorizontal>
+                              <DetailDescription
+                                name="resources"
+                                array={
+                                  permission.resources.length
+                                    ? permission.resources.map(
+                                        (resource) =>
+                                          resource.displayName ||
+                                          resource.name!,
+                                      )
+                                    : [t("allResources")]
+                                }
+                              />
+                              <DetailDescription
+                                name="assignedPolicies"
+                                array={permission.policies}
+                                convert={(policy) => policy.name!}
+                              />
+                            </DescriptionList>
                           )}
                         </ExpandableRowContent>
                       </Td>

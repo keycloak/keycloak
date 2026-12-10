@@ -87,7 +87,7 @@ const ValueInput = ({
     camelCase(attributeName).replace(/\W/g, "");
 
   return (
-    <Td>
+    <Td dataLabel={t("value")}>
       {resources || attributeValues?.length ? (
         <Controller
           name={`${name}.${rowIndex}.value`}
@@ -174,7 +174,7 @@ export const KeyBasedAttributeInput = ({
       <Tbody>
         {fields.map((attribute, rowIndex) => (
           <Tr key={attribute.id} data-testid="attribute-row">
-            <Td>
+            <Td dataLabel={t("key")}>
               <Controller
                 name={`${name}.${rowIndex}.key`}
                 defaultValue=""
@@ -215,7 +215,7 @@ export const KeyBasedAttributeInput = ({
               selectableValues={selectableValues}
               resources={resources}
             />
-            <Td>
+            <Td isActionCell>
               <Button
                 icon={<MinusCircleIcon />}
                 id={`${name}-minus-button-${rowIndex}`}

@@ -38,13 +38,16 @@ export const AuthorizationEvaluateResource = ({
             onToggle: () => setExpanded((prev) => !prev),
           }}
         />
-        <Td data-testid={`name-column-${resource.resource}`}>
+        <Td
+          dataLabel={t("resource")}
+          data-testid={`name-column-${resource.resource}`}
+        >
           {resource.resource?.name}
         </Td>
-        <Td id={resource.status?.toLowerCase()}>
+        <Td dataLabel={t("overallResults")} id={resource.status?.toLowerCase()}>
           {t(`${resource.status?.toLowerCase()}`)}
         </Td>
-        <Td>
+        <Td dataLabel={t("scopes")}>
           {resource.allowedScopes?.length
             ? resource.allowedScopes.map((item) => item.name)
             : "-"}
