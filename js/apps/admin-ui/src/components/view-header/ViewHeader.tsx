@@ -78,7 +78,7 @@ export const ViewHeader = ({
 
   return (
     <>
-      <PageSection hasBodyWrapper={false}>
+      <PageSection>
         <Level hasGutter>
           <LevelItem>
             <Level>
@@ -166,8 +166,8 @@ export const ViewHeader = ({
             </Toolbar>
           </LevelItem>
         </Level>
-        {enabled && (
-          <Content id="view-header-subkey">
+        {enabled && (subKey || helpUrl) && (
+          <Content id="view-header-subkey" className="pf-v6-u-mt-md">
             <Content component="p">
               {isValidElement(subKey)
                 ? subKey
