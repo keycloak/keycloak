@@ -1137,6 +1137,18 @@ The removed default implementations were not atomic, and a credential that was c
 Custom implementations of these interfaces must implement the methods.
 They must replace the credential only if the stored credential still has the content of `oldCred`, return `false` otherwise, and perform the comparison and the update atomically, for example by locking the stored credential.
 
+=== Route in `AUTH_SESSION_ID` cookie and `StickySessionEncoderProvider` SPI removed
+// https://github.com/keycloak/keycloak/issues/48699
+
+{project_name} no longer appends a route suffix to the `AUTH_SESSION_ID` cookie.
+The `StickySessionEncoderProvider` SPI, its implementations, and the configuration options `+spi-sticky-session-encoder--infinispan--should-attach-route+` and `+spi-sticky-session-encoder--remote--should-attach-route+` have been removed.
+
+No commonly used reverse proxy could natively parse the cookie format for routing decisions.
+Proxies should instead use their own built-in session affinity mechanisms such as source IP hashing or proxy-generated cookies.
+
+If you had `+--spi-sticky-session-encoder--infinispan--should-attach-route+` or `+--spi-sticky-session-encoder--remote--should-attach-route+` in your configuration, remove those options.
+If you have a custom `StickySessionEncoderProvider` implementation, remove it.
+
 === Offline session cache entry lifespan override options removed
 // https://github.com/keycloak/keycloak/issues/40981
 

@@ -71,12 +71,13 @@ public class AuthenticationSessionFailoverClusterTest extends AbstractFailoverCl
         loginPage.login("login-test", "password");
         updateProfilePage.assertCurrent();
 
-        // Route didn't change
+        // Cookie didn't change
         Assertions.assertEquals(cookieValue1, getAuthSessionCookieValue(driver));
 
         log.info("Authentication session cookie: " + cookieValue1);
 
-        setCurrentFailNodeForRoute(cookieValue1);
+        // Kill the first backend node (the one that created the session)
+        setCurrentFailNodeIndex(0);
 
         failure();
         pause(REBALANCE_WAIT);
@@ -88,14 +89,6 @@ public class AuthenticationSessionFailoverClusterTest extends AbstractFailoverCl
         if (expectSuccessfulFailover) {
             //Action was successful
             updatePasswordPage.assertCurrent();
-
-            String cookieValue2 = getAuthSessionCookieValue(driver);
-
-            log.info("Authentication session cookie after failover: " + cookieValue2);
-
-            // Cookie was moved to the second node
-            Assertions.assertEquals(cookieValue1.substring(0, 36), cookieValue2.substring(0, 36));
-            Assertions.assertNotEquals(cookieValue1, cookieValue2);
 
         } else {
             loginPage.assertCurrent();
