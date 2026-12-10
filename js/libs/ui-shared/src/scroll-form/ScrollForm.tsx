@@ -6,7 +6,7 @@ import {
   JumpLinksItem,
   PageSection,
 } from "@patternfly/react-core";
-import { Fragment, ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, ReactNode, useMemo } from "react";
 import { FormPanel } from "./FormPanel";
 import { ScrollPanel } from "./ScrollPanel";
 
@@ -41,35 +41,6 @@ export const ScrollForm = ({
     [sections],
   );
 
-  // PatternFly JumpLinks still does not scroll the admin console's scroll
-  // container reliably (patternfly/patternfly-react#12223 / KC #45494) while
-  // react-core remains on 5.4.x. Keep controlled active state and click
-  // scrolling until a fixed PatternFly release is adopted.
-  const [activeSection, setActiveSection] = useState(0);
-
-  useEffect(() => {
-    const scroller = document.getElementById(mainPageContentId);
-    if (!scroller) return;
-
-    const offset = 100;
-    const updateActive = () => {
-      const scrollTop = scroller.scrollTop + offset;
-      let active = 0;
-      shownSections.forEach(({ title }, index) => {
-        const id = spacesToHyphens(title.toLowerCase());
-        const el = document.getElementById(id);
-        if (el && scrollTop >= el.offsetTop) {
-          active = index;
-        }
-      });
-      setActiveSection(active);
-    };
-
-    updateActive();
-    scroller.addEventListener("scroll", updateActive);
-    return () => scroller.removeEventListener("scroll", updateActive);
-  }, [shownSections]);
-
   return (
     <Grid hasGutter {...rest}>
       <GridItem md={8} sm={12}>
@@ -97,25 +68,20 @@ export const ScrollForm = ({
       </GridItem>
       <GridItem md={4} sm={12} order={{ default: "-1", md: "1" }}>
         <PageSection className={style.sticky}>
-          <JumpLinks isVertical label={label}>
-            {shownSections.map(({ title }, index) => {
+          <JumpLinks
+            isVertical
+            scrollableSelector={`#${mainPageContentId}`}
+            label={label}
+            offset={100}
+          >
+            {shownSections.map(({ title }) => {
               const scrollId = spacesToHyphens(title.toLowerCase());
 
               return (
                 <JumpLinksItem
                   key={title}
-                  isActive={activeSection === index}
-                  onClick={(event) => {
-                    // Avoid writing `#section` into the browser-router URL.
-                    event.preventDefault();
-                    const element = document.getElementById(scrollId);
-                    if (element) {
-                      element.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
-                      });
-                    }
-                  }}
+                  href={`#${scrollId}`}
+                  node={`#${scrollId}`}
                   data-testid={`jump-link-${scrollId}`}
                 >
                   {title}
