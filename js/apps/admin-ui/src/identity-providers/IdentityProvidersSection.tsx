@@ -21,7 +21,6 @@ import {
   DropdownList,
   Gallery,
   MenuToggle,
-  PageSection,
   Split,
   SplitItem,
   Content,
@@ -35,6 +34,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAdminClient } from "../admin-client";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
 import { ClickableCard } from "../components/keycloak-card/ClickableCard";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useRealm } from "../context/realm-context/RealmContext";
 import { useServerInfo } from "../context/server-info/ServerInfoProvider";
@@ -202,15 +202,24 @@ export default function IdentityProvidersSection() {
           }}
         />
       )}
-      <ViewHeader
-        titleKey="identityProviders"
-        subKey="listExplain"
-        helpUrl={helpUrls.identityProvidersUrl}
-      />
-      <PageSection
-        hasBodyWrapper={false}
-        variant={!hasProviders ? "secondary" : "default"}
-        className={!hasProviders ? "" : "pf-v6-u-p-0"}
+      <AdminPage
+        header={
+          <ViewHeader
+            divider={false}
+            titleKey="identityProviders"
+            subKey="listExplain"
+            helpUrl={helpUrls.identityProvidersUrl}
+          />
+        }
+        contentProps={
+          hasProviders
+            ? undefined
+            : {
+                hasBodyWrapper: false,
+                variant: "secondary",
+                padding: { default: "padding" },
+              }
+        }
       >
         {!hasProviders && (
           <>
@@ -346,7 +355,7 @@ export default function IdentityProvidersSection() {
             }
           />
         )}
-      </PageSection>
+      </AdminPage>
     </>
   );
 }

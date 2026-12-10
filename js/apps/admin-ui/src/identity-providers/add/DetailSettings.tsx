@@ -18,10 +18,8 @@ import {
   Divider,
   DropdownItem,
   Form,
-  PageSection,
   Tab,
   TabTitleText,
-  Tabs,
   Content,
   ToolbarItem,
 } from "@patternfly/react-core";
@@ -35,6 +33,8 @@ import {
 } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
+import { AdminTabs } from "../../components/routable-tabs/AdminTabs";
 import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { DynamicComponents } from "../../components/dynamic/DynamicComponents";
@@ -815,8 +815,8 @@ export default function DetailSettings() {
         )}
       />
 
-      <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
-        <RoutableTabs isBox defaultLocation={toTab("settings")}>
+      <AdminPageContent>
+        <RoutableTabs defaultLocation={toTab("settings")}>
           <Tab
             id="settings"
             title={<TabTitleText>{t("settings")}</TabTitleText>}
@@ -918,7 +918,7 @@ export default function DetailSettings() {
               title={<TabTitleText>{t("organizations")}</TabTitleText>}
               {...organizationsTab}
             >
-              <Tabs
+              <AdminTabs
                 activeKey={orgSubTab}
                 onSelect={(_, key) => setOrgSubTab(key as string)}
                 mountOnEnter
@@ -937,7 +937,7 @@ export default function DetailSettings() {
                 >
                   <IdpDomainsTab alias={alias} />
                 </Tab>
-              </Tabs>
+              </AdminTabs>
             </Tab>
           )}
           {isFeatureEnabled(Feature.AdminFineGrainedAuthz) && (
@@ -963,7 +963,7 @@ export default function DetailSettings() {
               </Tab>
             )}
         </RoutableTabs>
-      </PageSection>
+      </AdminPageContent>
     </FormProvider>
   );
 }
