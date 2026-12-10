@@ -234,7 +234,7 @@ public class FileTruststoreProviderFactory implements TruststoreProviderFactory 
                 } else
                     log.info("Skipping certificate with alias [" + alias + "] from truststore, because it's not an X509Certificate");
             } catch (KeyStoreException | CertificateException | NoSuchAlgorithmException | NoSuchProviderException e) {
-                log.warnf("Error while reading Keycloak truststore entry [%s]. Exception message: %s", alias, e.getMessage(), e);
+                log.warnf(e, "Error while reading Keycloak truststore entry [%s]. Exception message: %s", alias, e.getMessage());
             }
         }
 

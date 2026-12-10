@@ -144,7 +144,7 @@ public class AuthenticationSessionManager {
             String signature = decodedAuthSessionId.substring(dotIndex + 1);
             return validateAuthSessionIdSignature(authSessionId, signature);
         } catch (Exception e) {
-            log.errorf("Error decoding auth session id with value: %s", encodedBase64AuthSessionId, e);
+            log.errorf(e, "Error decoding auth session id with value: %s", encodedBase64AuthSessionId);
         }
         return null;
     }
@@ -166,7 +166,7 @@ public class AuthenticationSessionManager {
             session.setAttribute(authSessionId, signature);
             return authSessionId;
         } catch (Exception e) {
-            log.errorf("Signature validation failed for auth session id: %s", authSessionId, e);
+            log.errorf(e, "Signature validation failed for auth session id: %s", authSessionId);
         }
         return null;
     }

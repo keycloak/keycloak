@@ -828,7 +828,7 @@ public class OID4VCIssuerEndpoint {
             // The cache should have evicted the expired CredentialOfferState - we check anyway
             if (offerState.isExpired()) {
                 var errorMessage = "Credential offer has already expired";
-                LOGGER.errorf(errorMessage);
+                LOGGER.error(errorMessage);
                 eventBuilder.detail(Details.REASON, errorMessage).error(ErrorType.INVALID_CREDENTIAL_REQUEST.getValue());
                 throw new BadRequestException(getErrorResponse(ErrorType.INVALID_CREDENTIAL_REQUEST, errorMessage));
             }
@@ -837,7 +837,7 @@ public class OID4VCIssuerEndpoint {
             //
             if (offerState.getTargetUserId() != null && !offerState.getTargetUserId().equals(userModel.getId())) {
                 var errorMessage = "Unexpected login user: " + userModel.getUsername();
-                LOGGER.errorf(errorMessage + " != %s", offerState.getTargetUserId());
+                LOGGER.errorf("%s != %s", errorMessage, offerState.getTargetUserId());
                 eventBuilder.detail(Details.REASON, errorMessage).error(ErrorType.INVALID_CREDENTIAL_REQUEST.getValue());
                 throw new BadRequestException(getErrorResponse(ErrorType.INVALID_CREDENTIAL_REQUEST, errorMessage));
             }
@@ -846,7 +846,7 @@ public class OID4VCIssuerEndpoint {
             //
             if (offerState.getTargetClientId() != null && !offerState.getTargetClientId().equals(clientModel.getClientId())) {
                 var errorMessage = "Unexpected login client: " + clientModel.getClientId();
-                LOGGER.errorf(errorMessage + " != %s", offerState.getTargetClientId());
+                LOGGER.errorf("%s != %s", errorMessage, offerState.getTargetClientId());
                 eventBuilder.detail(Details.REASON, errorMessage).error(ErrorType.INVALID_CREDENTIAL_REQUEST.getValue());
                 throw new BadRequestException(getErrorResponse(ErrorType.INVALID_CREDENTIAL_REQUEST, errorMessage));
             }
