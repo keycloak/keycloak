@@ -32,6 +32,9 @@ import org.keycloak.client.registration.Auth;
 import org.keycloak.common.util.KeycloakUriBuilder;
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.constants.ServiceUrlConstants;
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.AsymmetricSignatureSignerContext;
+import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.jose.jwk.JSONWebKeySet;
 import org.keycloak.jose.jwk.JWK;
 import org.keycloak.jose.jwk.JWKBuilder;
@@ -340,10 +343,11 @@ public class OIDCJwksClientRegistrationTest extends AbstractClientRegistrationTe
                     return super.createSignedRequestToken(clientId, realmInfoUrl);
                 } else {
                     JsonWebToken jwt = createRequestToken(clientId, realmInfoUrl);
+                    KeyWrapper kw = KeyWrapper.create().kid(kid).algorithm(Algorithm.RS256).privateKey(keyPair.getPrivate()).build();
                     return new JWSBuilder()
                             .kid(kid)
                             .jsonContent(jwt)
-                            .rsa256(keyPair.getPrivate());
+                            .sign(new AsymmetricSignatureSignerContext(kw));
                 }
             }
         };

@@ -32,7 +32,9 @@ import org.keycloak.broker.trust.DefaultTrustIdentityProviderConfig;
 import org.keycloak.broker.trust.DefaultTrustIdentityProviderFactory;
 import org.keycloak.common.VerificationException;
 import org.keycloak.common.util.PemUtils;
+import org.keycloak.crypto.Algorithm;
 import org.keycloak.crypto.AsymmetricSignatureSignerContext;
+import org.keycloak.crypto.AsymmetricSignatureVerifierContext;
 import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.jose.jwk.JSONWebKeySet;
 import org.keycloak.jose.jwk.JWK;
@@ -122,8 +124,9 @@ public class OIDCAttestationBasedClientAuthenticationTest extends OID4VCIssuerTe
 
         // Verify the Client Attestation JWT
         //
+        KeyWrapper attesterVerifyKey = KeyWrapper.create().algorithm(Algorithm.PS256).publicKey(attester.getPublicKey()).build();
         TokenVerifier.create(attestationJwt, ClientAttestationJwt.class)
-                .publicKey(attester.getPublicKey())
+                .verifierContext(new AsymmetricSignatureVerifierContext(attesterVerifyKey))
                 .withChecks(TokenVerifier.IS_ACTIVE)
                 .verify().getToken();
     }
@@ -141,8 +144,9 @@ public class OIDCAttestationBasedClientAuthenticationTest extends OID4VCIssuerTe
 
         // Verify the Client Attestation PoP JWT
         //
+        KeyWrapper walletVerifyKey = KeyWrapper.create().algorithm(Algorithm.PS256).publicKey(walletKey.getPublicKey()).build();
         TokenVerifier.create(attestationPoPJwt, ClientAttestationPoPJwt.class)
-                .publicKey((PublicKey) walletKey.getPublicKey())
+                .verifierContext(new AsymmetricSignatureVerifierContext(walletVerifyKey))
                 .withChecks(TokenVerifier.IS_ACTIVE)
                 .verify().getToken();
     }

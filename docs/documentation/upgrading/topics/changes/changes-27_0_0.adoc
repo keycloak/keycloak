@@ -769,6 +769,30 @@ An `Event` is still written to JSON with the name of its event type, for example
 Define custom event types as an enum to keep this format, as other implementations of `EventType` are written as a JSON object.
 Reading an `Event` from JSON fails for a custom event type that is not registered, for example when the extension that provides it is not deployed or when the event is read outside of {project_name}.
 
+=== Deprecated `org.keycloak.jose.jws.Algorithm` enum, `AlgorithmType` enum, and legacy JWS crypto providers removed
+
+The following deprecated classes in the `keycloak-core` module have been removed:
+
+* `org.keycloak.jose.jws.Algorithm` — the JWS algorithm enum, replaced by `org.keycloak.crypto.Algorithm` string constants
+* `org.keycloak.jose.jws.AlgorithmType` — the algorithm family grouping enum
+* `org.keycloak.jose.jws.crypto.RSAProvider` — legacy RSA sign/verify, replaced by the `SignatureProvider` SPI
+* `org.keycloak.jose.jws.crypto.HMACProvider` — legacy HMAC sign/verify, replaced by the `SignatureProvider` SPI
+* `org.keycloak.jose.jws.crypto.ECDSAProvider` — legacy ECDSA verify, replaced by the `SignatureProvider` SPI
+* `org.keycloak.jose.jws.crypto.SignatureProvider` — the legacy signature provider interface
+
+`JWSHeader.getAlgorithm()` has been removed.
+Code that called `header.getAlgorithm().name()` should use `header.getRawAlgorithm()` instead.
+Code that referenced `Algorithm.none`, `Algorithm.RS256`, or other enum constants should use the equivalent `org.keycloak.crypto.Algorithm` string constants (for example `org.keycloak.crypto.Algorithm.none` or `org.keycloak.crypto.Algorithm.RS256`).
+
+The deprecated convenience methods on `JWSBuilder` (`rsa256`, `rsa384`, `rsa512`, `hmac256`, `hmac384`, `hmac512`, and `sign(Algorithm, PrivateKey)`) have also been removed.
+Use `JWSBuilder.sign(SignatureSignerContext)` with the appropriate `SignatureSignerContext` implementation instead.
+
+`CibaConfig.getBackchannelAuthRequestSigningAlg()` now returns `String` instead of the removed enum.
+Custom CIBA extensions that call this method must update their code accordingly.
+
+`TokenVerifier` no longer accepts a `publicKey(PublicKey)` or `secretKey(SecretKey)` for direct signature verification.
+Use `verifierContext(SignatureVerifierContext)` instead.
+
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
 

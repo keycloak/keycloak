@@ -17,13 +17,17 @@
 
 package org.keycloak.jose;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.KeyWrapper;
+import org.keycloak.crypto.MacSignatureSignerContext;
+import org.keycloak.crypto.MacSignatureVerifierContext;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.jose.jws.JWSInput;
-import org.keycloak.jose.jws.crypto.HMACProvider;
 import org.keycloak.rule.CryptoInitRule;
 
 import org.jboss.logging.Logger;
@@ -55,11 +59,16 @@ public abstract class HmacTest {
     }
 
     protected void testHMACSignAndVerify(SecretKey secretKey, String test) throws Exception {
+        KeyWrapper keyWrapper = KeyWrapper.create().algorithm(Algorithm.HS256).secretKey(secretKey).build();
+        MacSignatureSignerContext signer = new MacSignatureSignerContext(keyWrapper);
+
         String encoded = new JWSBuilder().content("12345678901234567890".getBytes())
-                .hmac256(secretKey);
+                .sign(signer);
         logger.infof("%s: Length of encoded content: %d, Length of secret key: %d", test, encoded.length(), secretKey.getEncoded().length);
         JWSInput input = new JWSInput(encoded);
-        Assert.assertTrue(HMACProvider.verify(input, secretKey));
+
+        MacSignatureVerifierContext verifier = new MacSignatureVerifierContext(keyWrapper);
+        Assert.assertTrue(verifier.verify(input.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), input.getSignature()));
     }
 
 }

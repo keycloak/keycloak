@@ -21,12 +21,16 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.AsymmetricSignatureSignerContext;
+import org.keycloak.crypto.AsymmetricSignatureVerifierContext;
+import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.jose.jws.JWSInput;
-import org.keycloak.jose.jws.crypto.RSAProvider;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.IDToken;
 import org.keycloak.util.JsonSerialization;
@@ -61,15 +65,21 @@ public class SkeletonKeyTokenTest {
 
         KeyPair keyPair = KeyPairGenerator.getInstance("RSA").generateKeyPair();
 
+        KeyWrapper signingKey = KeyWrapper.create().algorithm(Algorithm.RS256).privateKey(keyPair.getPrivate()).build();
+        AsymmetricSignatureSignerContext signer = new AsymmetricSignatureSignerContext(signingKey);
+
         String encoded = new JWSBuilder()
                 .jsonContent(token)
-                .rsa256(keyPair.getPrivate());
+                .sign(signer);
 
         JWSInput input = new JWSInput(encoded);
 
         token = input.readJsonContent(AccessToken.class);
         Assert.assertEquals("111", token.getId());
-        Assert.assertTrue(RSAProvider.verify(input, keyPair.getPublic()));
+
+        KeyWrapper verifyKey = KeyWrapper.create().algorithm(Algorithm.RS256).publicKey(keyPair.getPublic()).build();
+        AsymmetricSignatureVerifierContext verifier = new AsymmetricSignatureVerifierContext(verifyKey);
+        Assert.assertTrue(verifier.verify(input.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), input.getSignature()));
     }
 
     @Test
@@ -81,12 +91,15 @@ public class SkeletonKeyTokenTest {
 
         KeyPair keyPair = KeyPairGenerator.getInstance("RSA").generateKeyPair();
 
+        KeyWrapper signingKey = KeyWrapper.create().algorithm(Algorithm.RS256).privateKey(keyPair.getPrivate()).build();
+        AsymmetricSignatureSignerContext signer = new AsymmetricSignatureSignerContext(signingKey);
+
         String encoded = new JWSBuilder()
                 .jsonContent(token)
-                .rsa256(keyPair.getPrivate());
+                .sign(signer);
         String encodedIdToken = new JWSBuilder()
                 .jsonContent(idToken)
-                .rsa256(keyPair.getPrivate());
+                .sign(signer);
 
         KeycloakSecurityContext ctx = new KeycloakSecurityContext(encoded, token, encodedIdToken, idToken);
         KeycloakPrincipal principal = new KeycloakPrincipal("joe", ctx);

@@ -97,7 +97,7 @@ public class ParWithDPoPTest extends AbstractClientPoliciesTest {
         jwkRsa.getOtherClaims().put(RSAPublicJWK.MODULUS, ((RSAPublicJWK) jwkRsa).getModulus());
         jwkRsa.getOtherClaims().put(RSAPublicJWK.PUBLIC_EXPONENT, ((RSAPublicJWK) jwkRsa).getPublicExponent());
         jktRsa = JWKSUtils.computeThumbprint(jwkRsa);
-        jwsRsaHeader = new JWSHeader(org.keycloak.jose.jws.Algorithm.PS256, DPOP_JWT_HEADER_TYPE, jwkRsa.getKeyId(), jwkRsa);
+        jwsRsaHeader = new JWSHeader(Algorithm.PS256, DPOP_JWT_HEADER_TYPE, jwkRsa.getKeyId(), jwkRsa);
 
         ecKeyPair = generateEcdsaKey("secp256r1");
         JWK jwkEc = createEcJwk(ecKeyPair.getPublic());
@@ -105,7 +105,7 @@ public class ParWithDPoPTest extends AbstractClientPoliciesTest {
         jwkEc.getOtherClaims().put(ECPublicJWK.X, ((ECPublicJWK) jwkEc).getX());
         jwkEc.getOtherClaims().put(ECPublicJWK.Y, ((ECPublicJWK) jwkEc).getY());
         jktEc = JWKSUtils.computeThumbprint(jwkEc);
-        jwsEcHeader = new JWSHeader(org.keycloak.jose.jws.Algorithm.ES256, DPOP_JWT_HEADER_TYPE, jwkEc.getKeyId(), jwkEc);
+        jwsEcHeader = new JWSHeader(Algorithm.ES256, DPOP_JWT_HEADER_TYPE, jwkEc.getKeyId(), jwkEc);
     }
 
     @Override
