@@ -120,7 +120,7 @@ public class JpaClusterEventStoreProvider {
                 .getResultList();
 
         for (Object[] row : summary) {
-            logger.warnf("Discarding %d unconsumed cluster event(s) from cluster '%s' targeted at cluster '%s'",
+            logger.warnf("Discarding %s unconsumed cluster event(s) from cluster '%s' targeted at cluster '%s'",
                     row[2], row[1], row[0]);
         }
 

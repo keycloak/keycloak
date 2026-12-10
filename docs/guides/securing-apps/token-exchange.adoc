@@ -347,7 +347,7 @@ s|Revocation chain | Not available for access tokens. Available for refresh toke
 s|Sender-constrained tokens (DPoP, mTLS) | Supported. See <@links.securingapps id="dpop" />. | Not supported. The exchanged token is issued without any binding.
 s|Delegation per RFC 8693|Preview support via <<_token-exchange-delegation,Token Exchange Delegation>>|Not supported
 s|Resource parameter per RFC 8693|Not supported yet|Not supported
-s|Internal to external Token Exchange | Identity brokering APIs can be used instead. See link:{developerguide_link}#identity-brokering-apis[Identity Brokering APIs] for more information. | Implemented as a preview
+s|Internal to external Token Exchange | Identity brokering APIs can be used instead. See <@links.securingapps id="identity-brokering"/> for more information. | Implemented as a preview
 s|External to internal Token Exchange | Use-case implemented by Standard Token Exchange V2 and JWT Authorization Grant. See <@links.securingapps id="oauth-identity-authorization-chaining-across-domains" /> for more information. | Implemented as a preview
 s|Subject impersonation (including direct naked impersonation)   | Not implemented yet | Implemented as a preview
 |===
@@ -1055,7 +1055,7 @@ the client making the request to successfully complete the exchange.
 
 === Internal token to external token exchange
 
-NOTE: Legacy Token Exchange V1 was removed in {project_name} 27. This section describes its behavior in earlier versions. For internal to external token retrieval in {project_name} 27, use Identity Brokering API V2; see link:{developerguide_link}#_identity-brokering-apis-tokens[Retrieving external IDP tokens].
+NOTE: Legacy Token Exchange V1 was removed in {project_name} 27. This section describes its behavior in earlier versions. For internal to external token retrieval in {project_name} 27, use Identity Brokering API V2; see <@links.securingapps id="identity-brokering" anchor="identity-brokering-apis-tokens" title="Retrieving external IDP tokens"/>.
 
 For migration steps and differences in client authentication, permissions, and request parameters, see the internal-external chapter of <@links.securingapps id="token-exchange-migration" />.
 
@@ -1067,7 +1067,7 @@ these conditions must be met:
 
 * The user must have logged in with the external identity provider at least once
 * The user must have linked with the external identity provider through the User Account Service
-* The user account was linked through the external identity provider using link:{developerguide_link}[Client Initiated Account Linking] API.
+* The user account was linked through the external identity provider using <@links.securingapps id="identity-brokering" anchor="client-initiated-account-linking" title="Client Initiated Account Linking"/> API.
 
 Finally, the external identity provider must have been configured to store tokens, or one of the above actions must
 have been performed with the same user session as the internal token you are exchanging.
@@ -1159,7 +1159,7 @@ this JSON document:
 ----
 
 The `error` claim will be either `token_expired` or `not_linked`.  The `account-link-url` claim is provided
-so that the client can perform link:{developerguide_link}[Client Initiated Account Linking].  Most, if not all,
+so that the client can perform <@links.securingapps id="identity-brokering" anchor="client-initiated-account-linking" title="Client Initiated Account Linking"/>.  Most, if not all,
 providers require linking through browser OAuth protocol.  With the `account-link-url` just add a `redirect_uri`
 query parameter to it and you can forward browsers to perform the link.
 

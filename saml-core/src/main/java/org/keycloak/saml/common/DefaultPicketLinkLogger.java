@@ -2122,7 +2122,7 @@ public class DefaultPicketLinkLogger implements PicketLinkLogger {
      */
     @Override
     public void samlSPCouldNotDispatchToLogoutPage(String logOutPage) {
-        logger.errorf("Cannot dispatch to the logout page: no request dispatcher" + logOutPage);
+        logger.errorf("Cannot dispatch to the logout page: no request dispatcher %s", logOutPage);
     }
 
     /*
@@ -2132,7 +2132,7 @@ public class DefaultPicketLinkLogger implements PicketLinkLogger {
      */
     @Override
     public void usingLoggerImplementation(String className) {
-        logger.debugf("Using logger implementation: " + className);
+        logger.debugf("Using logger implementation: %s", className);
     }
 
     /*

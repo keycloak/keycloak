@@ -74,16 +74,16 @@
 :client_certificate_lookup_link: {server_guide_base_link}/reverseproxy#_enabling_client_certificate_lookup
 :databaseguide_name: Configuring the database
 :databaseguide_link: {server_guide_base_link}/db
-:developerguide_name: Server Developer Guide
-:developerguide_name_short: Server Developer
-:developerguide_link: {project_doc_base_url}/server_development/
-:developerguide_link_latest: {project_doc_base_url_latest}/server_development/
-:developerguide_actiontoken_name: Action Token Handler SPI
-:developerguide_actiontoken_link: {developerguide_link}#_action_token_handler_spi
+:developerguide_name: Extending Keycloak Guides
+:developerguide_name_short: Extending Keycloak
+:developerguide_link: https://www.keycloak.org/guides#extensions
+:developerguide_link_latest: https://www.keycloak.org/guides#extensions
 :developerguide_jsproviders_name: JavaScript Providers
-:developerguide_userstoragespi_link: {developerguide_link}#_user-storage-spi
+:developerguide_jsproviders_link: https://www.keycloak.org/extensions/providers#script-providers
 :developerguide_userstoragespi_name: User Storage SPI
-:developerguide_jsproviders_link: {developerguide_link}#_script_providers
+:developerguide_userstoragespi_link: https://www.keycloak.org/extensions/user-storage-spi
+:developerguide_userstoragespi_storageids_name: Storage ID
+:developerguide_userstoragespi_storageids_link: https://www.keycloak.org/extensions/user-storage-spi#storage-ids
 :importexportguide_link: https://www.keycloak.org/nightly/server/importExport
 :gettingstarted_name: Getting Started Guide
 :gettingstarted_name_short: Getting Started
@@ -163,6 +163,12 @@
 :securing_apps_jwt_authorization_grant_link: {securing_apps_base_link}/jwt-authorization-grant
 :securing_apps_dpop_link: {securing_apps_base_link}/dpop
 :securing_apps_token_exchange_name: Token exchange Documentation
+:securing_apps_identitybrokering_name: Identity Brokering APIs
+:securing_apps_identitybrokering_link: {securing_apps_base_link}/identity-brokering
+:securing_apps_identitybrokering_clientlink_name: Client initiated account linking
+:securing_apps_identitybrokering_clientlink_link: {securing_apps_base_link}/identity-brokering#client-initiated-account-linking
+:securing_apps_identitybrokering_tokens_link: {securing_apps_base_link}/identity-brokering#identity-brokering-apis-tokens
+:securing_apps_identitybrokering_clientpolicies_link: {securing_apps_base_link}/identity-brokering#identity-brokering-apis-client-policies
 
 :ui_customization_guide_name: UI Customization Guide
 :ui_customization_guide_link: https://www.keycloak.org/ui-customization/

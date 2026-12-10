@@ -23,7 +23,7 @@ So if AIA is used, an example flow is similar to the following:
 
 * A client application redirects the user to the OIDC login URL with the additional parameter such as `kc_action=UPDATE_PASSWORD`
 
-* There is a `browser` flow always triggered as described in the <<_authentication-flows, Authentication flows section>>. If the user was not authenticated, that user needs to authenticate as during normal login.
+* There is a `browser` flow always triggered as described in the <<authentication-flows, Authentication flows section>>. If the user was not authenticated, that user needs to authenticate as during normal login.
 In case the user was already authenticated, that user might be automatically re-authenticated by an SSO cookie without needing to actively re-authenticate and supply the credentials again. In this case, that user will be
 directly redirected to the screen with the particular action (update password in this case). However, in some cases, active re-authentication is required even if the user has an SSO
 cookie (See <<con-aia-reauth_{context}, below>> for the details).
