@@ -1247,3 +1247,11 @@ If you are still using this authenticator, migrate to the default link:{admingui
 The `RSATokenVerifier` class in the `keycloak-core` module has been removed.
 It was deprecated since Keycloak 4.5.0 and was a thin wrapper around `TokenVerifier`.
 Use `TokenVerifier` directly instead.
+
+=== Reset password email endpoint removed from Admin REST API
+// https://github.com/keycloak/keycloak/issues/49244
+
+The deprecated `PUT /admin/realms/\{realm}/users/\{id}/reset-password-email` endpoint has been removed.
+The `resetPasswordEmail()` methods have also been removed from the Java admin client library.
+
+Use the `execute-actions-email` endpoint, or the `executeActionsEmail` methods of the Java admin client, with the `UPDATE_PASSWORD` required action instead.
