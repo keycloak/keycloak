@@ -25,9 +25,11 @@ class GaleraTestDatabase implements TestDatabase {
     private Network network;
     private GenericContainer<?> node1;
     private GenericContainer<?> node2;
+    private String database;
 
     @Override
     public void start(DatabaseConfiguration config) {
+        database = config.getDatabase() == null ? DATABASE : config.getDatabase();
         DockerImageName imageName = DockerImageName.parse(ContainerImages.getContainerImageName("mariadb"));
 
         network = Network.newNetwork();
@@ -47,7 +49,7 @@ class GaleraTestDatabase implements TestDatabase {
                 .withNetworkAliases(alias)
                 .withExposedPorts(MARIADB_PORT)
                 .withEnv("MARIADB_ROOT_PASSWORD", PASSWORD)
-                .withEnv("MARIADB_DATABASE", DATABASE)
+                .withEnv("MARIADB_DATABASE", database)
                 .withEnv("MARIADB_USER", USERNAME)
                 .withEnv("MARIADB_PASSWORD", PASSWORD)
                 .withStartupTimeout(Duration.ofMinutes(5))
@@ -100,7 +102,7 @@ class GaleraTestDatabase implements TestDatabase {
         String jdbcUrl = String.format("jdbc:mariadb:sequential://%s:%d,%s:%d/%s",
                 node1.getHost(), node1.getMappedPort(MARIADB_PORT),
                 node2.getHost(), node2.getMappedPort(MARIADB_PORT),
-                DATABASE);
+                database);
         return Map.of(
                 "db", "mariadb",
                 "db-url", jdbcUrl,
