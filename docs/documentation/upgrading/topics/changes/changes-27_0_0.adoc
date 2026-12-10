@@ -1355,6 +1355,9 @@ Custom implementations of `UserSessionProvider` must remove the overrides of the
 The scheduled task `ClearExpiredUserSessions`, deprecated in {project_name} 26.5, has been removed.
 The `AuthenticationSessionProvider` and `UserSessionProvider` purge expired entries with their own internal mechanism.
 
+The deprecated methods `removeAllExpired()` and `removeExpired(RealmModel)` have been removed from `AuthenticationSessionProvider` without replacement.
+Custom implementations must remove their overrides.
+
 === X.509 user authenticator provider option `legacy-critical-behavior` is removed
 
 The legacy startup option for X.509 user authenticators, `--spi-authenticator--auth-x509-client-username-form--legacy-critical-behavior`, has been removed in this release. This option was originally introduced because {project_name} incorrectly validated the configured purposes for key usage and extended key usage extensions in user certificates. Although that behavior was a bug, the provider option was added as a fallback to maintain backward compatibility. Starting with this release, the option is removed, and certificate key and extended key usages are always validated correctly.
