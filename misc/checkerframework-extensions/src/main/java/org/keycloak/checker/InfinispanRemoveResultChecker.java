@@ -45,6 +45,10 @@ import org.checkerframework.framework.util.TreePathCacher;
 /**
  * Reports uses of Infinispan remove return values that are unreliable during topology changes.
  * Cleanup calls that ignore the return value are permitted.
+ * This checker catches common local patterns rather than performing general dataflow analysis.
+ * For async removals, it checks immediate stage operations and futures initialized in a declaration.
+ * It does not follow later assignments, aliases, escaped futures, or result-preserving stage chains.
+ * Review ownership decisions involving async removal results even when this checker reports no error.
  *
  * @see <a href="https://github.com/infinispan/infinispan/issues/16703">Infinispan issue 16703</a>
  */
