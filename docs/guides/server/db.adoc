@@ -405,6 +405,11 @@ When the `stateless` feature is enabled, {project_name} automatically sets the t
 The default `REPEATABLE READ` isolation level acquires gap locks on upsert statements, which causes deadlocks under concurrent logins.
 `READ COMMITTED` is the default isolation level used by PostgreSQL, Oracle, and Microsoft SQL Server.
 
+Without the `stateless` feature, {project_name} does not change the isolation level, and this configuration is not covered by {project_name} tests.
+If you see deadlocks on MySQL or MariaDB, the `REPEATABLE READ` default might be a cause, and setting the transaction isolation level to `READ COMMITTED` might help.
+Set it either in the database server configuration or by adding `transactionIsolation=READ-COMMITTED` to the JDBC URL when using the MariaDB driver.
+Do this only after verifying the `binlog_format` requirement described below.
+
 This requires that binary logging is not configured with `binlog_format = STATEMENT`.
 MySQL 8.0 and later default to `binlog_format = ROW`, and MariaDB 10.6 and later defaults to `binlog_format = MIXED`, both of which are compatible.
 
