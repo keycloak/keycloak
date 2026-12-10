@@ -42,15 +42,18 @@ export const QuickTheme = ({ realm, theme }: QuickThemeProps) => {
       typeof bgimage !== "string" &&
       "img/bgimage" + bgimage.name.substring(bgimage.name.lastIndexOf("."));
 
+    // Split/join avoids a polynomial `/-+/` collapse on long runs of separators.
     const themeNameClean =
       (realm.themeName ?? "quick-theme")
         .trim()
         .toLowerCase()
         .normalize("NFKD") // decompose accents
         .replace(/[\u0300-\u036f]/g, "") // remove accents
-        .replace(/[^a-z0-9._-]+/g, "-") // swap unsupported chars with '-'
-        .replace(/-+/g, "-") // swap multiple '-' with single '-'
-        .replace(/^[-._]+|[-._]+$/g, "") || "quick-theme"; // remove any '-' at string[0] or string[len-1]
+        .split(/[^a-z0-9._-]+/)
+        .filter(Boolean)
+        .join("-")
+        .replace(/^[-._]+/, "")
+        .replace(/[-._]+$/, "") || "quick-theme";
 
     if (favicon) {
       zip.file(
