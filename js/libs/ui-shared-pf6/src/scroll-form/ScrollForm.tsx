@@ -68,7 +68,12 @@ export const ScrollForm = ({
       </GridItem>
       <GridItem md={4} sm={12} order={{ default: "-1", md: "1" }}>
         <PageSection hasBodyWrapper={false} className={style.sticky}>
-          <JumpLinks isVertical label={label}>
+          <JumpLinks
+            isVertical
+            scrollableSelector={`#${mainPageContentId}`}
+            label={label}
+            offset={100}
+          >
             {shownSections.map(({ title }) => {
               const scrollId = spacesToHyphens(title.toLowerCase());
 
@@ -76,6 +81,7 @@ export const ScrollForm = ({
                 <JumpLinksItem
                   key={title}
                   href={`#${scrollId}`}
+                  node={`#${scrollId}`}
                   data-testid={`jump-link-${scrollId}`}
                 >
                   {title}
