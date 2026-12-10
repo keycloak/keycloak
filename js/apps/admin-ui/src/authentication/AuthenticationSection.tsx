@@ -9,7 +9,6 @@ import {
   Button,
   ButtonVariant,
   Label,
-  PageSection,
   Tab,
   TabTitleText,
   ToolbarItem,
@@ -24,6 +23,7 @@ import {
   RoutableTabs,
   useRoutableTab,
 } from "../components/routable-tabs/RoutableTabs";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useRealm } from "../context/realm-context/RealmContext";
 import helpUrls from "../help-urls";
@@ -155,15 +155,17 @@ export default function AuthenticationSection() {
           flowAlias={selectedFlow?.alias!}
         />
       )}
-      <ViewHeader
-        titleKey="titleAuthentication"
-        subKey="authenticationExplain"
-        helpUrl={helpUrls.authenticationUrl}
-        divider={false}
-      />
-      <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+      <AdminPage
+        header={
+          <ViewHeader
+            divider={false}
+            titleKey="titleAuthentication"
+            subKey="authenticationExplain"
+            helpUrl={helpUrls.authenticationUrl}
+          />
+        }
+      >
         <RoutableTabs
-          isBox
           defaultLocation={toAuthentication({ realm: realmName, tab: "flows" })}
         >
           <Tab
@@ -260,7 +262,7 @@ export default function AuthenticationSection() {
             <Policies />
           </Tab>
         </RoutableTabs>
-      </PageSection>
+      </AdminPage>
     </>
   );
 }

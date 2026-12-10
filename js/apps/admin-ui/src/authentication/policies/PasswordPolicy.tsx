@@ -5,14 +5,11 @@ import {
   AlertVariant,
   Button,
   ButtonVariant,
-  Divider,
   EmptyState,
   EmptyStateActions,
   EmptyStateBody,
   EmptyStateFooter,
   PageSection,
-  Toolbar,
-  ToolbarContent,
   ToolbarItem,
   Select,
   MenuToggle,
@@ -23,8 +20,9 @@ import { PlusCircleIcon } from "@patternfly/react-icons";
 import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
-import { useAlerts } from "@keycloak/keycloak-ui-shared";
+import { TableToolbar, useAlerts } from "@keycloak/keycloak-ui-shared";
 import { FormAccess } from "../../components/form/FormAccess";
 import { useRealm } from "../../context/realm-context/RealmContext";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
@@ -156,21 +154,18 @@ export const PasswordPolicy = ({
   }
 
   return (
-    <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+    <AdminPageContent>
       {(rows.length !== 0 || realm.passwordPolicy) && (
-        <>
-          <Toolbar>
-            <ToolbarContent>
-              <ToolbarItem>
-                <PolicySelect onSelect={onSelect} selectedPolicies={rows} />
-              </ToolbarItem>
-            </ToolbarContent>
-          </Toolbar>
-          <Divider />
+        <TableToolbar
+          toolbarItem={
+            <ToolbarItem>
+              <PolicySelect onSelect={onSelect} selectedPolicies={rows} />
+            </ToolbarItem>
+          }
+        >
           <PageSection hasBodyWrapper={false}>
             <FormProvider {...form}>
               <FormAccess
-                className="keycloak__policies_authentication__form"
                 role="manage-realm"
                 isHorizontal
                 onSubmit={handleSubmit(save)}
@@ -206,7 +201,7 @@ export const PasswordPolicy = ({
               </FormAccess>
             </FormProvider>
           </PageSection>
-        </>
+        </TableToolbar>
       )}
       {!rows.length && !realm.passwordPolicy && (
         <EmptyState
@@ -224,6 +219,6 @@ export const PasswordPolicy = ({
           </EmptyStateFooter>
         </EmptyState>
       )}
-    </PageSection>
+    </AdminPageContent>
   );
 };

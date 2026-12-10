@@ -363,7 +363,7 @@ export default function FlowDetails() {
         ]}
         dropdownItems={dropdownItems}
       />
-      <PageSection hasBodyWrapper={false}>
+      <PageSection>
         {executionList && hasExecutions && (
           <>
             <Toolbar id="toolbar">
