@@ -4,6 +4,7 @@ import {
   KeycloakDataTable,
   KeycloakSpinner,
   ListEmptyState,
+  TableToolbar,
   useAlerts,
   useFetch,
 } from "@keycloak/keycloak-ui-shared";
@@ -16,8 +17,6 @@ import {
   Label,
   LabelGroup,
   Content,
-  Toolbar,
-  ToolbarContent,
   ToolbarItem,
   Tooltip,
 } from "@patternfly/react-core";
@@ -362,10 +361,7 @@ export function UserDataTable() {
         onSelect={(rows: UserRepresentation[]) => setSelectedRows([...rows])}
         emptyState={
           !listUsers ? (
-            <>
-              <Toolbar>
-                <ToolbarContent>{toolbar()}</ToolbarContent>
-              </Toolbar>
+            <TableToolbar showDivider={false} toolbarItem={toolbar()}>
               <EmptyState data-testid="empty-state" variant="lg">
                 <Content className="kc-search-users-text">
                   <Content component="p">
@@ -373,7 +369,7 @@ export function UserDataTable() {
                   </Content>
                 </Content>
               </EmptyState>
-            </>
+            </TableToolbar>
           ) : (
             <ListEmptyState
               message={t("noUsersFound")}
