@@ -123,7 +123,7 @@ export const PageNav = () => {
               className="pf-v6-c-nav__section-title"
               style={{ wordWrap: "break-word" }}
             >
-              <span data-testid="currentRealm">
+              <span data-testid="currentRealm" className="pf-v6-u-mr-xs">
                 {resolveDisplayName(t, realmRepresentation.displayName, realm)}
               </span>{" "}
               <Label color="blue">{t("currentRealm")}</Label>

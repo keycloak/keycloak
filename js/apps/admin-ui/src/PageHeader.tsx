@@ -6,7 +6,7 @@ import {
 import { DropdownItem, ToolbarItem } from "@patternfly/react-core";
 import { HelpIcon } from "@patternfly/react-icons";
 import { useTranslation } from "react-i18next";
-import { Link, useHref } from "react-router-dom";
+import { useHref } from "react-router-dom";
 import { PageHeaderClearCachesModal } from "./PageHeaderClearCachesModal";
 import { HelpHeader } from "./components/help-enabler/HelpHeader";
 import { useAccess } from "./context/access/Access";
@@ -41,12 +41,10 @@ const ManageAccountDropdownItem = () => {
 const ServerInfoDropdownItem = () => {
   const { realm } = useRealm();
   const { t } = useTranslation();
+  const href = useHref(toDashboard({ realm }));
 
   return (
-    <DropdownItem
-      key="server info"
-      component={(props) => <Link {...props} to={toDashboard({ realm })} />}
-    >
+    <DropdownItem key="server info" to={href}>
       {t("realmInfo")}
     </DropdownItem>
   );
@@ -71,7 +69,7 @@ const HelpDropdownItem = () => {
   const { enabled, toggleHelp } = useHelp();
   return (
     <DropdownItem
-      data-testId="helpIcon"
+      data-testid="helpIcon"
       icon={<HelpIcon />}
       onClick={toggleHelp}
     >
