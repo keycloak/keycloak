@@ -110,8 +110,6 @@ public class DatabaseJGroupsCertificateProvider implements JGroupsCertificatePro
 
     @Override
     public void close() {
-        JGroupsCertificateProvider.super.close();
-        reloadExecutor.shutdown();
     }
 
     @Override
