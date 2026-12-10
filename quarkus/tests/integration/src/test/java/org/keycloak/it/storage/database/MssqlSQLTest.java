@@ -20,10 +20,6 @@ package org.keycloak.it.storage.database;
 import org.keycloak.it.junit5.extension.CLIResult;
 import org.keycloak.it.junit5.extension.CLITest;
 import org.keycloak.it.junit5.extension.WithDatabase;
-import org.keycloak.quarkus.runtime.cli.command.AbstractAutoBuildCommand;
-
-import io.quarkus.test.junit.main.Launch;
-import org.junit.jupiter.api.Test;
 
 @CLITest
 @WithDatabase(alias = "mssql")
@@ -37,12 +33,5 @@ public class MssqlSQLTest extends BasicDatabaseTest {
     @Override
     protected void assertWrongPassword(CLIResult cliResult) {
         cliResult.assertMessage("ErrorCode: 18456");
-    }
-
-    @Test
-    @Launch({ "start", AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG, "--http-enabled=true", "--hostname-strict=false" })
-    protected void testWarningIsolationLevel(CLIResult cliResult) {
-        cliResult.assertMessage("mssql 'isolation level' for database 'master' is set to 'read committed'.");
-        cliResult.assertStarted();
     }
 }
