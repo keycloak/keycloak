@@ -443,7 +443,7 @@ public class ServiceAccountTest extends AbstractKeycloakTest {
         AccessToken accessToken = oauth.verifyToken(response.getAccessToken());
 
         JWSHeader header = new JWSInput(response.getAccessToken()).getHeader();
-        assertEquals(expectedAccessAlg, header.getAlgorithm().name());
+        assertEquals(expectedAccessAlg, header.getRawAlgorithm());
         assertEquals("JWT", header.getType());
         assertNull(header.getContentType());
 

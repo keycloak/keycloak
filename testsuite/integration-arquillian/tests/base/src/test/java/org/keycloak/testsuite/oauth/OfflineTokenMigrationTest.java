@@ -72,7 +72,7 @@ public class OfflineTokenMigrationTest extends AbstractTestRealmKeycloakTest {
             try {
                 RefreshToken refreshToken = session.tokens().decode(oldOfflineToken, RefreshToken.class);
                 String sessionId = refreshToken.getSessionId();
-                String signatureAlgorithm = new JWSInput(oldOfflineToken).getHeader().getAlgorithm().toString();
+                String signatureAlgorithm = new JWSInput(oldOfflineToken).getHeader().getRawAlgorithm();
 
                 Map<String, String> asMap = JsonSerialization.readValue(JsonSerialization.writeValueAsString(refreshToken), Map.class);
                 asMap.remove(IDToken.SESSION_ID);

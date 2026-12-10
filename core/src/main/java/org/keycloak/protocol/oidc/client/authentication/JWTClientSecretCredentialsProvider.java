@@ -26,6 +26,8 @@ import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.common.util.Time;
 import org.keycloak.crypto.Algorithm;
 import org.keycloak.crypto.JavaAlgorithm;
+import org.keycloak.crypto.KeyWrapper;
+import org.keycloak.crypto.MacSignatureSignerContext;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.representations.JsonWebToken;
 import org.keycloak.representations.adapters.config.AdapterConfig;
@@ -110,15 +112,11 @@ public class JWTClientSecretCredentialsProvider implements ClientCredentialsProv
 
     public String createSignedRequestToken(String clientId, String realmInfoUrl, String algorithm) {
         JsonWebToken jwt = createRequestToken(clientId, realmInfoUrl);
-        String signedRequestToken = null;
-        if (Algorithm.HS512.equals(algorithm)) {
-            signedRequestToken = new JWSBuilder().jsonContent(jwt).hmac512(clientSecret);
-        } else if (Algorithm.HS384.equals(algorithm)) {
-            signedRequestToken = new JWSBuilder().jsonContent(jwt).hmac384(clientSecret);
-        } else {
-            signedRequestToken = new JWSBuilder().jsonContent(jwt).hmac256(clientSecret);
-        }
-        return signedRequestToken;
+        KeyWrapper keyWrapper = new KeyWrapper();
+        keyWrapper.setAlgorithm(algorithm);
+        keyWrapper.setSecretKey(clientSecret);
+        MacSignatureSignerContext signer = new MacSignatureSignerContext(keyWrapper);
+        return new JWSBuilder().jsonContent(jwt).sign(signer);
     }
 
     protected JsonWebToken createRequestToken(String clientId, String realmInfoUrl) {

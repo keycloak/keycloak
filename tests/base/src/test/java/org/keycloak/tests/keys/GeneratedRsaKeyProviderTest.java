@@ -24,8 +24,8 @@ import jakarta.ws.rs.core.Response;
 
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.common.util.PemUtils;
+import org.keycloak.crypto.KeyType;
 import org.keycloak.crypto.KeyUse;
-import org.keycloak.jose.jws.AlgorithmType;
 import org.keycloak.keys.GeneratedRsaEncKeyProviderFactory;
 import org.keycloak.keys.GeneratedRsaKeyProviderFactory;
 import org.keycloak.keys.KeyProvider;
@@ -90,7 +90,7 @@ public class GeneratedRsaKeyProviderTest {
         KeysMetadataRepresentation.KeyMetadataRepresentation key = keys.getKeys().get(0);
 
         assertEquals(id, key.getProviderId());
-        assertEquals(AlgorithmType.RSA.name(), key.getType());
+        assertEquals(KeyType.RSA, key.getType());
         assertEquals(priority, key.getProviderPriority());
         assertEquals(2048, ((RSAPublicKey) PemUtils.decodePublicKey(keys.getKeys().get(0).getPublicKey())).getModulus().bitLength());
         assertEquals(keyUse, key.getUse());
@@ -129,7 +129,7 @@ public class GeneratedRsaKeyProviderTest {
         KeysMetadataRepresentation.KeyMetadataRepresentation key = keys.getKeys().get(0);
 
         assertEquals(id, key.getProviderId());
-        assertEquals(AlgorithmType.RSA.name(), key.getType());
+        assertEquals(KeyType.RSA, key.getType());
         assertEquals(priority, key.getProviderPriority());
         assertEquals(4096, ((RSAPublicKey) PemUtils.decodePublicKey(keys.getKeys().get(0).getPublicKey())).getModulus().bitLength());
         assertEquals(keyUse, key.getUse());

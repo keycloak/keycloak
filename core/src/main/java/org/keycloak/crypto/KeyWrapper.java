@@ -43,6 +43,10 @@ public class KeyWrapper {
     private boolean isDefaultClientCertificate;
     private String curve;
 
+    public static KeyWrapperBuilder create() {
+        return new KeyWrapperBuilder();
+    }
+
     public String getProviderId() {
         return providerId;
     }

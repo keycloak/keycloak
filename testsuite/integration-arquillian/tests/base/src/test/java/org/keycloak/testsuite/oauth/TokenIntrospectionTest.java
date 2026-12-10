@@ -453,7 +453,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
             EventRepresentation loginEvent = EventAssertion.expectLoginSuccess(events.poll()).getEvent();
             AccessTokenResponse accessTokenResponse = oauth.doAccessTokenRequest(code);
 
-            assertEquals(jwaAlgorithm, new JWSInput(accessTokenResponse.getAccessToken()).getHeader().getAlgorithm().name());
+            assertEquals(jwaAlgorithm, new JWSInput(accessTokenResponse.getAccessToken()).getHeader().getRawAlgorithm());
 
             oauth.client("confidential-cli", "secret1");
             TokenMetadataRepresentation rep = oauth.doIntrospectionAccessTokenRequest(accessTokenResponse.getAccessToken()).asTokenMetadata();

@@ -49,7 +49,6 @@ import org.keycloak.crypto.KeyType;
 import org.keycloak.crypto.KeyUse;
 import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.jose.jwk.JWK;
-import org.keycloak.jose.jws.AlgorithmType;
 import org.keycloak.keys.Attributes;
 import org.keycloak.keys.DefaultKeyManager;
 import org.keycloak.keys.JavaKeystoreKeyProviderFactory;
@@ -98,6 +97,12 @@ import static org.junit.jupiter.api.Assertions.fail;
 @KeycloakIntegrationTest(config = JavaKeystoreKeyProviderTest.JavaKeystoreVaultConfig.class)
 public class JavaKeystoreKeyProviderTest {
 
+    public static final String RSA = "RSA";
+    public static final String ECDSA = "ECDSA";
+    public static final String AES = "AES";
+    public static final String HMAC = "HMAC";
+    public static final String EDDSA = "EDDSA";
+    public static final String MLDSA = "MLDSA";
     @InjectRealm
     ManagedRealm realm;
 
@@ -138,65 +143,65 @@ public class JavaKeystoreKeyProviderTest {
 
     @Test
     public void createJksRSA() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.JKS, AlgorithmType.RSA, Algorithm.RS256, false);
+        createSuccess(KeystoreUtil.KeystoreFormat.JKS, RSA, Algorithm.RS256, false);
     }
 
     @Test
     public void createPkcs12RSA() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, AlgorithmType.RSA, Algorithm.RS256, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, RSA, Algorithm.RS256, true);
     }
 
     @Test
     public void createBcfksRSA() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, AlgorithmType.RSA, Algorithm.RS256, false);
+        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, RSA, Algorithm.RS256, false);
     }
 
     @Test
     public void createJksECDSA() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.JKS, AlgorithmType.ECDSA, Algorithm.ES256, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.JKS, ECDSA, Algorithm.ES256, true);
     }
 
     @Test
     public void createPkcs12ECDSA() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, AlgorithmType.ECDSA, Algorithm.ES256, false);
+        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, ECDSA, Algorithm.ES256, false);
     }
 
     @Test
     public void createBcfksECDSA() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, AlgorithmType.ECDSA, Algorithm.ES256, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, ECDSA, Algorithm.ES256, true);
     }
 
     @Test
     public void createJksECDSAECDHES() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.JKS, AlgorithmType.ECDSA, Algorithm.ECDH_ES, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.JKS, ECDSA, Algorithm.ECDH_ES, true);
     }
 
     @Test
     public void createPkcs12ECDSAECDHESA192KW() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, AlgorithmType.ECDSA, Algorithm.ECDH_ES_A192KW, false);
+        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, ECDSA, Algorithm.ECDH_ES_A192KW, false);
     }
 
     @Test
     public void createBcfksECDSAECDHESA256KW() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, AlgorithmType.ECDSA, Algorithm.ECDH_ES_A256KW, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, ECDSA, Algorithm.ECDH_ES_A256KW, true);
     }
 
     @Test
     public void createBcfksAES() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, AlgorithmType.AES, Algorithm.AES, false);
+        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, AES, Algorithm.AES, false);
     }
 
     @Test
     public void createHMAC() throws Exception {
         // BC provider fails storing HMAC in BCFKS (although BCFIPS works)
-        createSuccess(cryptoHelper.isFips() ? KeystoreUtil.KeystoreFormat.BCFKS : KeystoreUtil.KeystoreFormat.PKCS12, AlgorithmType.HMAC, Algorithm.HS256, true);
+        createSuccess(cryptoHelper.isFips() ? KeystoreUtil.KeystoreFormat.BCFKS : KeystoreUtil.KeystoreFormat.PKCS12, HMAC, Algorithm.HS256, true);
     }
 
     @Test
     public void testKidDoesNotChangeOnComponentUpdate() throws Exception {
         KeystoreUtil.KeystoreFormat keystoreType = cryptoHelper.isFips() ? KeystoreUtil.KeystoreFormat.BCFKS : KeystoreUtil.KeystoreFormat.PKCS12;
         cryptoHelper.keystore().assumeKeystoreTypeSupported(keystoreType);
-        generateKeystore(keystoreType, AlgorithmType.HMAC, Algorithm.HS256);
+        generateKeystore(keystoreType, HMAC, Algorithm.HS256);
 
         // Record the KID assigned at creation time
         ComponentRepresentation rep = createRep(KeycloakModelUtils.generateId(), 100, Algorithm.HS256);
@@ -217,46 +222,46 @@ public class JavaKeystoreKeyProviderTest {
 
     @Test
     public void createJksEdDSA() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.JKS, AlgorithmType.EDDSA, Algorithm.EdDSA, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.JKS, EDDSA, Algorithm.EdDSA, true);
     }
 
     @Test
     public void createPkcs12EdDSA() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, AlgorithmType.EDDSA, Algorithm.EdDSA, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, EDDSA, Algorithm.EdDSA, true);
     }
 
     @Test
     public void createBcfksEdDSA() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, AlgorithmType.EDDSA, Algorithm.EdDSA, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, EDDSA, Algorithm.EdDSA, true);
     }
 
     @Test
     public void createPkcs12MlDsa44() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, AlgorithmType.MLDSA, Algorithm.ML_DSA_44, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, MLDSA, Algorithm.ML_DSA_44, true);
     }
 
     @Test
     public void createPkcs12MlDsa65() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, AlgorithmType.MLDSA, Algorithm.ML_DSA_65, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, MLDSA, Algorithm.ML_DSA_65, true);
     }
 
     @Test
     public void createJksMlDsa65() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.JKS, AlgorithmType.MLDSA, Algorithm.ML_DSA_65, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.JKS, MLDSA, Algorithm.ML_DSA_65, true);
     }
 
     @Test
     public void createBcFksMlDsa65() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, AlgorithmType.MLDSA, Algorithm.ML_DSA_65, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.BCFKS, MLDSA, Algorithm.ML_DSA_65, true);
     }
 
     @Test
     public void createPkcs12MlDsa87() throws Exception {
-        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, AlgorithmType.MLDSA, Algorithm.ML_DSA_87, true);
+        createSuccess(KeystoreUtil.KeystoreFormat.PKCS12, MLDSA, Algorithm.ML_DSA_87, true);
     }
 
-    private void createSuccess(KeystoreUtil.KeystoreFormat keystoreType, AlgorithmType algorithmType, String keyAlgorithm, boolean vault) throws Exception {
-        if (algorithmType.equals(AlgorithmType.MLDSA)) {
+    private void createSuccess(KeystoreUtil.KeystoreFormat keystoreType, String algorithmType, String keyAlgorithm, boolean vault) throws Exception {
+        if (algorithmType.equals(MLDSA)) {
             Assumptions.assumeFalse(cryptoHelper.isFips());
         }
 
@@ -284,14 +289,14 @@ public class JavaKeystoreKeyProviderTest {
         assertEquals(id, key.getProviderId());
         switch (algorithmType) {
             case RSA -> {
-                assertEquals(algorithmType.name(), key.getType());
+                assertEquals(KeyType.RSA, key.getType());
                 PublicKey exp = PemUtils.decodePublicKey(generatedKeystore.getCertificateInfo().getPublicKey(), KeyType.RSA);
                 PublicKey got = PemUtils.decodePublicKey(key.getPublicKey(), KeyType.RSA);
                 assertEquals(exp, got);
                 assertEquals(generatedKeystore.getCertificateInfo().getCertificate(), key.getCertificate());
             }
             case ECDSA -> {
-                assertEquals("EC", key.getType());
+                assertEquals(KeyType.EC, key.getType());
                 PublicKey exp = PemUtils.decodePublicKey(generatedKeystore.getCertificateInfo().getPublicKey(), KeyType.EC);
                 PublicKey got = PemUtils.decodePublicKey(key.getPublicKey(), KeyType.EC);
                 assertEquals(exp, got);
@@ -329,7 +334,7 @@ public class JavaKeystoreKeyProviderTest {
 
     @Test
     public void invalidKeystore() throws Exception {
-        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), AlgorithmType.RSA, Algorithm.RS256);
+        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), RSA, Algorithm.RS256);
         ComponentRepresentation rep = createRep("valid", System.currentTimeMillis(), keyAlgorithm);
         rep.getConfig().putSingle("keystore", "nosuchfile");
 
@@ -339,7 +344,7 @@ public class JavaKeystoreKeyProviderTest {
 
     @Test
     public void invalidKeystoreOutsideKeystoreDirectories() throws Exception {
-        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), AlgorithmType.RSA, Algorithm.RS256);
+        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), RSA, Algorithm.RS256);
         ComponentRepresentation rep = createRep("valid", System.currentTimeMillis(), keyAlgorithm);
         rep.getConfig().putSingle("keystore", "/invalid");
 
@@ -349,7 +354,7 @@ public class JavaKeystoreKeyProviderTest {
 
     @Test
     public void invalidKeystoreOutsideKeystoreDirectoriesRelative() throws Exception {
-        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), AlgorithmType.RSA, Algorithm.RS256);
+        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), RSA, Algorithm.RS256);
         ComponentRepresentation rep = createRep("valid", System.currentTimeMillis(), keyAlgorithm);
         rep.getConfig().putSingle("keystore", "../invalid");
 
@@ -359,7 +364,7 @@ public class JavaKeystoreKeyProviderTest {
 
     @Test
     public void invalidKeystorePassword() throws Exception {
-        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), AlgorithmType.RSA, Algorithm.RS256);
+        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), RSA, Algorithm.RS256);
         ComponentRepresentation rep = createRep("valid", System.currentTimeMillis(), keyAlgorithm);
         rep.getConfig().putSingle("keystore", "invalid");
 
@@ -369,7 +374,7 @@ public class JavaKeystoreKeyProviderTest {
 
     @Test
     public void invalidKeyAlias() throws Exception {
-        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), AlgorithmType.RSA, Algorithm.RS256);
+        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), RSA, Algorithm.RS256);
         ComponentRepresentation rep = createRep("valid", System.currentTimeMillis(), keyAlgorithm);
         rep.getConfig().putSingle("keyAlias", "invalid");
 
@@ -389,7 +394,7 @@ public class JavaKeystoreKeyProviderTest {
             keystoreType = Enum.valueOf(KeystoreUtil.KeystoreFormat.class, supportedKsTypes[1]);
             log.infof("Fallback to keystore type '%s' for the invalidKeyPassword() test", keystoreType);
         }
-        generateKeystore(keystoreType, AlgorithmType.RSA, Algorithm.RS256);
+        generateKeystore(keystoreType, RSA, Algorithm.RS256);
         ComponentRepresentation rep = createRep("valid", System.currentTimeMillis(), keyAlgorithm);
         rep.getConfig().putSingle("keyPassword", "invalid");
 
@@ -400,7 +405,7 @@ public class JavaKeystoreKeyProviderTest {
 
     @Test
     public void invalidKeyAlgorithmCreatedECButRegisteredRSA() throws Exception {
-        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), AlgorithmType.ECDSA, Algorithm.RS256);
+        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), ECDSA, Algorithm.RS256);
         ComponentRepresentation rep = createRep("valid", System.currentTimeMillis(), Algorithm.RS256);
 
         Response response = realm.admin().components().add(rep);
@@ -409,7 +414,7 @@ public class JavaKeystoreKeyProviderTest {
 
     @Test
     public void invalidKeyUsageForRS256() throws Exception {
-        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), AlgorithmType.RSA, Algorithm.RS256);
+        generateKeystore(cryptoHelper.keystore().getPreferredKeystoreType(), RSA, Algorithm.RS256);
         ComponentRepresentation rep = createRep("valid", System.currentTimeMillis(), Algorithm.RS256);
         rep.getConfig().putSingle(Attributes.KEY_USE, "enc");
 
@@ -439,7 +444,7 @@ public class JavaKeystoreKeyProviderTest {
 
         KeysMetadataRepresentation keys = realm.admin().keys().getKeyMetadata();
         KeysMetadataRepresentation.KeyMetadataRepresentation key = keys.getKeys().get(0);
-        assertEquals(AlgorithmType.RSA.name(), key.getType());
+        assertEquals(KeyType.RSA, key.getType());
         PublicKey exp = PemUtils.decodePublicKey(generatedKeystore.getCertificateInfo().getPublicKey(), KeyType.RSA);
         PublicKey got = PemUtils.decodePublicKey(key.getPublicKey(), KeyType.RSA);
         assertEquals(exp, got);
@@ -483,7 +488,7 @@ public class JavaKeystoreKeyProviderTest {
         return rep;
     }
 
-    private void generateKeystore(KeystoreUtil.KeystoreFormat keystoreType, AlgorithmType algorithmType, String keyAlgorithm) throws Exception {
+    private void generateKeystore(KeystoreUtil.KeystoreFormat keystoreType, String algorithmType, String keyAlgorithm) throws Exception {
         this.keyAlgorithm = keyAlgorithm;
         switch (algorithmType) {
             case RSA -> {

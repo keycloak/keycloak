@@ -18,26 +18,20 @@
 package org.keycloak;
 
 import java.nio.charset.StandardCharsets;
-import java.security.PublicKey;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import javax.crypto.SecretKey;
 
 import org.keycloak.common.VerificationException;
 import org.keycloak.crypto.SignatureVerifierContext;
 import org.keycloak.exceptions.TokenNotActiveException;
 import org.keycloak.exceptions.TokenSignatureInvalidException;
-import org.keycloak.jose.jws.AlgorithmType;
 import org.keycloak.jose.jws.JWSHeader;
 import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.jose.jws.JWSInputException;
-import org.keycloak.jose.jws.crypto.ECDSAProvider;
-import org.keycloak.jose.jws.crypto.HMACProvider;
-import org.keycloak.jose.jws.crypto.RSAProvider;
 import org.keycloak.representations.JsonWebToken;
 import org.keycloak.util.TokenUtil;
 
@@ -191,8 +185,6 @@ public class TokenVerifier<T extends JsonWebToken> {
 
     private String tokenString;
     private Class<? extends T> clazz;
-    private PublicKey publicKey;
-    private SecretKey secretKey;
     private String realmUrl;
     private List<String> expectedTokenType = Arrays.asList(TokenUtil.TOKEN_TYPE_BEARER, TokenUtil.TOKEN_TYPE_DPOP);
     private boolean checkTokenType = true;
@@ -306,26 +298,6 @@ public class TokenVerifier<T extends JsonWebToken> {
     }
 
     /**
-     * Sets the key for verification of RSA-based signature.
-     * @param publicKey
-     * @return
-     */
-    public TokenVerifier<T> publicKey(PublicKey publicKey) {
-        this.publicKey = publicKey;
-        return this;
-    }
-
-    /**
-     * Sets the key for verification of HMAC-based signature.
-     * @param secretKey
-     * @return
-     */
-    public TokenVerifier<T> secretKey(SecretKey secretKey) {
-        this.secretKey = secretKey;
-        return this;
-    }
-
-    /**
      * @deprecated This method is here only for backward compatibility with previous version of {@code TokenVerifier}.
      * @return This token verifier
      */
@@ -431,47 +403,17 @@ public class TokenVerifier<T extends JsonWebToken> {
     }
 
     public void verifySignature() throws VerificationException {
-        if (this.verifier != null) {
-            try {
-                if (!verifier.verify(jws.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), jws.getSignature())) {
-                    throw new TokenSignatureInvalidException(token, "Invalid token signature");
-                }
-            } catch (Exception e) {
-                throw new VerificationException(e);
+        if (this.verifier == null) {
+            throw new VerificationException("No signature verifier configured");
+        }
+        try {
+            if (!verifier.verify(jws.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), jws.getSignature())) {
+                throw new TokenSignatureInvalidException(token, "Invalid token signature");
             }
-        } else {
-            AlgorithmType algorithmType = getHeader().getAlgorithm().getType();
-            if (null == algorithmType) {
-                throw new VerificationException("Unknown or unsupported token algorithm");
-            }
-            switch (algorithmType) {
-                case RSA:
-                    if (publicKey == null) {
-                        throw new VerificationException("Public key not set");
-                    }
-                    if (!RSAProvider.verify(jws, publicKey)) {
-                        throw new TokenSignatureInvalidException(token, "Invalid token signature");
-                    }
-                    break;
-                case ECDSA:
-                    if (publicKey == null) {
-                        throw new VerificationException("Public key not set");
-                    }
-                    if (!ECDSAProvider.verify(jws, publicKey)) {
-                        throw new TokenSignatureInvalidException(token, "Invalid token signature");
-                    }
-                    break;
-                case HMAC:
-                    if (secretKey == null) {
-                        throw new VerificationException("Secret key not set");
-                    }
-                    if (!HMACProvider.verify(jws, secretKey)) {
-                        throw new TokenSignatureInvalidException(token, "Invalid token signature");
-                    }
-                    break;
-                default:
-                    throw new VerificationException("Unknown or unsupported token algorithm");
-            }
+        } catch (VerificationException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new VerificationException(e);
         }
     }
 

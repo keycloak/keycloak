@@ -89,7 +89,7 @@ public class InitialAccessTokenTest extends AbstractClientRegistrationTest {
         String token = response.getToken();
 
         JWSHeader header = new JWSInput(token).getHeader();
-        assertEquals(Constants.INTERNAL_SIGNATURE_ALGORITHM, header.getAlgorithm().name());
+        assertEquals(Constants.INTERNAL_SIGNATURE_ALGORITHM, header.getRawAlgorithm());
 
         OIDCClientRepresentation rep = new OIDCClientRepresentation();
         OIDCClientRepresentation created = reg.oidc().create(rep);

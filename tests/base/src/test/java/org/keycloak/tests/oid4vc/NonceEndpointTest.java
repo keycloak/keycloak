@@ -59,7 +59,7 @@ public class NonceEndpointTest extends OID4VCIssuerTestBase {
             TokenVerifier<JsonWebToken> verifier = TokenVerifier.create(cNonce, JsonWebToken.class);
 
             JWSHeader jwsHeader = verifier.getHeader();
-            Assertions.assertEquals(Algorithm.ES256, jwsHeader.getAlgorithm().name());
+            Assertions.assertEquals(Algorithm.ES256, jwsHeader.getRawAlgorithm());
             Assertions.assertNotNull(jwsHeader.getKeyId());
 
             JsonWebToken nonce = verifier.getToken();
