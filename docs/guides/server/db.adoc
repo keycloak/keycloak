@@ -447,13 +447,25 @@ Alternatively, update the MySQL or MariaDB configuration file (`my.cnf` / `my.in
 WARNING: Galera Cluster is not a supported database configuration for {project_name}. The guidance in this section is provided on a best-effort basis. Before reporting bugs, reproduce them with a supported database configuration first.
 
 Galera Cluster uses certification-based replication.
-The `transaction_isolation` setting configured by {project_name} has no practical effect on Galera, as Galera internally operates under its own Snapshot Isolation model regardless of the configured isolation level.
+{project_name} sets the transaction isolation level to `READ COMMITTED`, as described in <<mysql-mariadb-transaction-isolation-level>>.
+Do not override it with `REPEATABLE READ` on Galera.
+Under write-heavy load, `REPEATABLE READ` causes gap locks on some tables, which lead to deadlocks and certification failures.
 
 On a multi-writer Galera setup, concurrent write transactions on different nodes that modify the same row can trigger certification failures.
 {project_name} does not retry these operations, which causes the affected request to fail.
 In `stateless` mode, authentication sessions and login failure data are written directly to the database, increasing the likelihood of such conflicts under concurrent logins.
 
-To avoid certification failures, route all {project_name} write traffic to a single Galera node, using the remaining nodes as read replicas or failover targets.
+To avoid certification failures, send all {project_name} write traffic to a single Galera node.
+{project_name} does not mark its transactions as read-only, so it is not possible to route reads and writes to different nodes at the connection level.
+Instead, use the sequential failover mode of the MariaDB JDBC driver, which always connects to the first node in the list and moves to the next node only when a node fails:
+
+<@kc.start parameters="--db-url=jdbc:mariadb:sequential://db1,db2,db3/keycloak"/>
+
+With sequential failover, an existing connection to a failed node is moved to the next node in the list.
+There is no fail-back: a connection stays on the failover node until it is recycled due to `db-pool-max-lifetime`.
+New connections are opened to the first node again, so after a failover the setup is a multi-writer setup until all connections are recycled.
+To shorten this period, set a short `db-pool-max-lifetime`, for example `5m`.
+For details, see the https://mariadb.com/docs/connectors/mariadb-connector-j/failover-and-high-availability-with-mariadb-connector-j#failover-and-load-balancing-modes[MariaDB Connector/J documentation].
 
 Galera replication is asynchronous by default.
 A write committed on one node may not yet be visible on other nodes.
