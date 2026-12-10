@@ -134,9 +134,7 @@ export const AdvancedTab = ({ save, client }: AdvancedProps) => {
                   save={() => save()}
                   reset={() =>
                     resetFields([
-                      "exclude.session.state.from.auth.response",
                       "use.refresh.tokens",
-                      "token.response.type.bearer.lower-case",
                       "oauth2.jwt.authorization.grant.audience",
                       "standard.token.exchange.allowTokenExpirationAfterSubjectTokenExpiration",
                     ])

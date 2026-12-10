@@ -633,6 +633,18 @@ The obsolete `client_credentials.use_refresh_token` client attribute is ignored.
 After upgrading, clients that relied on the switch no longer receive a `refresh_token` in the token response.
 Update these clients to send a new `grant_type=client_credentials` request when the access token expires, instead of using the `refresh_token` grant.
 
+=== OIDC compatibility switches for the authorization response and the token type removed
+// https://github.com/keycloak/keycloak/issues/51936
+
+The *Exclude Session State From Authentication Response*, *Exclude Issuer From Authentication Response* and *Use lower-case bearer type in token responses* switches on clients, which were deprecated in {project_name} 26.8, are removed.
+The obsolete `exclude.session.state.from.auth.response`, `exclude.issuer.from.auth.response` and `token.response.type.bearer.lower-case` client attributes are ignored.
+
+After upgrading, successful authorization responses contain the `session_state` parameter.
+Authorization responses sent back to the client include the issuer as an `iss` parameter, or as a single `iss` claim in JWT-secured responses.
+Token responses for bearer access tokens use `Bearer` as the `token_type`, and newly issued bearer access tokens use `Bearer` in their `typ` claim.
+Token responses for DPoP-bound access tokens continue to use `DPoP` as the `token_type`.
+Update clients that relied on the switches to accept `session_state` in successful authorization responses, `iss` in authorization responses, and `Bearer` as the token type for bearer access tokens.
+
 === Authorization resource URI templates are now validated on every creation and import path
 // https://github.com/keycloak/keycloak/issues/55592
 
