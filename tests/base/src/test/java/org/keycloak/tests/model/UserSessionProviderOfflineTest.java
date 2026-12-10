@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.keycloak.common.util.Time;
+import org.keycloak.infinispan.util.InfinispanUtils;
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.Constants;
@@ -51,6 +52,7 @@ import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.remote.annotations.TestOnServer;
 
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -173,6 +175,9 @@ public class UserSessionProviderOfflineTest {
 
     @TestOnServer
     public void testOfflineClientSessionFromTransientSessionWithDifferentId(KeycloakSession session) {
+        // Remote Infinispan keeps offline sessions in the external cache instead of the database
+        Assumptions.assumeFalse(InfinispanUtils.isRemoteInfinispan());
+
         AtomicReference<String> userSessionId = new AtomicReference<>();
 
         KeycloakModelUtils.runJobInTransaction(session.getKeycloakSessionFactory(), session.getContext(), currentSession -> {
