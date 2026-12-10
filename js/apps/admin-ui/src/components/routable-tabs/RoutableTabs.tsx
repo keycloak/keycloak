@@ -1,10 +1,4 @@
-import {
-  Tab,
-  TabProps,
-  Tabs,
-  TabsComponent,
-  TabsProps,
-} from "@patternfly/react-core";
+import { Tab, TabProps, TabsComponent } from "@patternfly/react-core";
 import {
   Children,
   JSXElementConstructor,
@@ -26,19 +20,19 @@ import { PageHandler } from "../../page/PageHandler";
 import { TAB_PROVIDER } from "../../page/constants";
 import useIsFeatureEnabled, { Feature } from "../../utils/useIsFeatureEnabled";
 import { useTranslation } from "react-i18next";
+import { AdminTabs, AdminTabsProps } from "./AdminTabs";
 
 // TODO: Remove the custom 'children' props and type once the following issue has been resolved:
 // https://github.com/patternfly/patternfly-react/issues/6766
 type ChildElement = ReactElement<TabProps, JSXElementConstructor<TabProps>>;
 type Child = ChildElement | boolean | null | undefined;
 
-// TODO: Figure out why we need to omit 'ref' from the props.
 type RoutableTabsProps = {
   children: Child | Child[];
   defaultLocation?: Partial<Path>;
 } & Omit<
-  TabsProps,
-  "ref" | "activeKey" | "defaultActiveKey" | "component" | "children"
+  AdminTabsProps,
+  "activeKey" | "defaultActiveKey" | "component" | "children"
 >;
 
 export const RoutableTabs = ({
@@ -86,16 +80,11 @@ export const RoutableTabs = ({
     .pop();
 
   return (
-    <Tabs
+    <AdminTabs
       activeKey={
         exactMatch ?? nearestMatch ?? defaultLocation?.pathname ?? pathname
       }
       component={TabsComponent.nav}
-      inset={{
-        default: "insetNone",
-        xl: "insetLg",
-        "2xl": "inset2xl",
-      }}
       unmountOnExit
       mountOnEnter
       {...otherProps}
@@ -113,7 +102,7 @@ export const RoutableTabs = ({
             <PageHandler page={tab} providerType={TAB_PROVIDER} />
           </DynamicTab>
         ))}
-    </Tabs>
+    </AdminTabs>
   );
 };
 

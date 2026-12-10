@@ -6,13 +6,13 @@ import {
   ButtonVariant,
   PageSection,
   Tab,
-  Tabs,
   TabTitleText,
 } from "@patternfly/react-core";
 import { isEqual } from "lodash-es";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { AdminTabs } from "../../components/routable-tabs/AdminTabs";
 import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { FormAccess } from "../../components/form/FormAccess";
@@ -168,7 +168,7 @@ export const EventsTab = ({ realm }: EventsTabProps) => {
           onClose={() => setAddEventType(false)}
         />
       )}
-      <Tabs
+      <AdminTabs
         activeKey={activeTab}
         onSelect={(_, key) => setActiveTab(key as string)}
       >
@@ -236,7 +236,7 @@ export const EventsTab = ({ realm }: EventsTabProps) => {
             </FormAccess>
           </PageSection>
         </Tab>
-      </Tabs>
+      </AdminTabs>
     </>
   );
 };

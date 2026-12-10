@@ -1,7 +1,8 @@
-import { Tab, Tabs, TabTitleText } from "@patternfly/react-core";
+import { Tab, TabTitleText } from "@patternfly/react-core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
+import { AdminTabs } from "../../components/routable-tabs/AdminTabs";
 import { useRealm } from "../../context/realm-context/RealmContext";
 import { CibaPolicy } from "./CibaPolicy";
 import { OtpPolicy } from "./OtpPolicy";
@@ -24,12 +25,11 @@ export const Policies = () => {
   const { realmRepresentation: realm, refresh } = useRealm();
 
   return (
-    <Tabs
+    <AdminTabs
       activeKey={subTab}
       onSelect={(_, key) => setSubTab(key as string)}
       mountOnEnter
       unmountOnExit
-      isSubtab
       aria-label={t("policies")}
     >
       <Tab
@@ -77,6 +77,6 @@ export const Policies = () => {
       >
         <CibaPolicy realm={realm} realmUpdated={refresh} />
       </Tab>
-    </Tabs>
+    </AdminTabs>
   );
 };

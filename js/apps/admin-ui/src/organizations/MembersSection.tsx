@@ -1,6 +1,7 @@
-import { Tab, Tabs, TabTitleText } from "@patternfly/react-core";
+import { Tab, TabTitleText } from "@patternfly/react-core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AdminTabs } from "../components/routable-tabs/AdminTabs";
 import { Invitations } from "./Invitations";
 import { Members } from "./Members";
 
@@ -9,7 +10,7 @@ export const MembersSection = () => {
   const [activeTab, setActiveTab] = useState("members");
 
   return (
-    <Tabs
+    <AdminTabs
       activeKey={activeTab}
       onSelect={(_, key) => setActiveTab(key as string)}
     >
@@ -27,6 +28,6 @@ export const MembersSection = () => {
       >
         <Invitations />
       </Tab>
-    </Tabs>
+    </AdminTabs>
   );
 };

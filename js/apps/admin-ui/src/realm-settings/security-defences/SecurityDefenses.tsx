@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PageSection, Tab, Tabs, TabTitleText } from "@patternfly/react-core";
+import { PageSection, Tab, TabTitleText } from "@patternfly/react-core";
 
 import type RealmRepresentation from "@keycloak/keycloak-admin-client/lib/defs/realmRepresentation";
+import { AdminTabs } from "../../components/routable-tabs/AdminTabs";
 import { HeadersForm } from "./HeadersForm";
 import { BruteForceDetection } from "./BruteForceDetection";
 
@@ -15,7 +16,7 @@ export const SecurityDefenses = ({ realm, save }: SecurityDefensesProps) => {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState(10);
   return (
-    <Tabs
+    <AdminTabs
       activeKey={activeTab}
       onSelect={(_, key) => setActiveTab(key as number)}
     >
@@ -39,6 +40,6 @@ export const SecurityDefenses = ({ realm, save }: SecurityDefensesProps) => {
           <BruteForceDetection realm={realm} save={save} />
         </PageSection>
       </Tab>
-    </Tabs>
+    </AdminTabs>
   );
 };
