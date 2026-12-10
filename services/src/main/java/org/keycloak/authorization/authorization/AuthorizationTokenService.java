@@ -96,6 +96,7 @@ import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.services.managers.UserSessionManager;
 import org.keycloak.services.util.DefaultClientSessionContext;
+import org.keycloak.services.util.UserSessionUtil;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
 import org.keycloak.util.JsonSerialization;
@@ -368,7 +369,10 @@ public class AuthorizationTokenService {
             authSession.setClientNote(OIDCLoginProtocol.ISSUER, Urls.realmIssuer(keycloakSession.getContext().getUri().getBaseUri(), realm.getName()));
 
             AuthenticationManager.setClientScopesInSession(keycloakSession, authSession);
-            clientSessionCtx = TokenManager.attachAuthenticationSession(keycloakSession, userSessionModel, authSession, true);
+            UserSessionModel resourceServerSession = userSessionModel.getPersistenceState() == UserSessionModel.SessionPersistenceState.TRANSIENT
+                    ? userSessionModel
+                    : UserSessionUtil.createTransientUserSession(keycloakSession, userSessionModel, KeycloakModelUtils.generateId());
+            clientSessionCtx = TokenManager.attachAuthenticationSession(keycloakSession, resourceServerSession, authSession);
         } else {
             clientSessionCtx = DefaultClientSessionContext.fromClientSessionScopeParameter(clientSession, keycloakSession);
         }

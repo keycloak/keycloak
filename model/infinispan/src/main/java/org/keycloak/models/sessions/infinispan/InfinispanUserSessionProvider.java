@@ -792,7 +792,9 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
         offlineClientSession.setNote(AuthenticatedClientSessionModel.STARTED_AT_NOTE, String.valueOf(offlineClientSession.getTimestamp()));
         offlineClientSession.setNote(AuthenticatedClientSessionModel.USER_SESSION_STARTED_AT_NOTE, String.valueOf(offlineUserSession.getStarted()));
 
-        session.getProvider(UserSessionPersisterProvider.class).createClientSession(clientSession, true);
+        // Persist the imported session so the row is keyed by the offline user session, even when the source
+        // client session belongs to a transient user session with a different ID.
+        session.getProvider(UserSessionPersisterProvider.class).createClientSession(offlineClientSession, true);
 
         return offlineClientSession;
     }
