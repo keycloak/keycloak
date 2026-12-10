@@ -185,7 +185,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
         boolean create = model == null;
         validateUnknownFields(client);
         if (isBlank(client.getProtocol())) {
-            throw ProblemException.invalid("protocol", "protocol is required");
+            throw ProblemException.invalid("protocol", "is required");
         }
         BaseClientModelSchema schema = getSchema(client.getProtocol());
         if (create && context == PutClient.class && client.getUuid() != null && realm.getClientById(client.getUuid()) != null) {
@@ -194,7 +194,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
         if (!create && !Objects.equals(model.getProtocol(), client.getProtocol())) {
             // TODO: duplicates the validation logic, but needs to be done here because the class type is expected to match the protocol
             // an alternative would be to make the FieldResolver use the class, rather than the protocol to get the schema
-            throw ProblemException.invalid("protocol", "protocol cannot be changed for an existing client");
+            throw ProblemException.invalid("protocol", "cannot be changed for an existing client");
         }
         validator.validate(client, context, Default.class);
         var proposedRepresentation = getProposedOldRepresentation(realm, client, schema);
@@ -548,7 +548,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             RoleModel clientRole = model.getRole(roleName);
             RoleModel resolved = clientRole != null ? clientRole : realm.getRole(roleName);
             if (resolved == null) {
-                throw ProblemException.invalid("serviceAccountRoles", "Cannot assign role to the service account (field 'serviceAccountRoles') as it does not exist");
+                throw ProblemException.invalid("serviceAccountRoles", "Cannot assign role to the service account as it does not exist");
             }
             rolesToAdd.add(resolved);
         }

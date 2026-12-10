@@ -203,7 +203,7 @@ public class PutClientValidationTest extends AbstractClientValidationTest {
             var body = mapper.createParser(response.getEntity().getContent()).readValueAs(ProblemDetail.class);
             assertThat(body.type(), is(ProblemType.VALIDATION_FAILED.getType()));
             assertThat(body.detail(), is("Provided data is invalid"));
-            assertThat(body.violations(), hasViolation("uuid", "uuid is server-managed and must not be user-specified"));
+            assertThat(body.violations(), hasViolation("uuid", "must not be user-specified as it is server-managed"));
         }
 
         // Update the client with the same UUID (should succeed)

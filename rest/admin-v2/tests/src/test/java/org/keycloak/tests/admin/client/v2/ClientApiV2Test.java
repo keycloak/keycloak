@@ -737,7 +737,7 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
         setAuthHeader(request);
         try (var response = client.execute(request)) {
             assertEquals(400, response.getStatusLine().getStatusCode());
-            assertThat(EntityUtils.toString(response.getEntity()), containsString("sort direction must be asc or desc"));
+            assertThat(EntityUtils.toString(response.getEntity()), containsString("direction must be asc or desc"));
         }
     }
 
@@ -829,7 +829,7 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
 
         try (var response = getClientsApi().createClient(rep);) {
             assertEquals(400, response.getStatus());
-            assertThat(response.readEntity(String.class), containsString("Cannot assign role to the service account (field 'serviceAccountRoles') as it does not exist"));
+            assertThat(response.readEntity(String.class), containsString("Cannot assign role to the service account as it does not exist"));
         }
     }
 

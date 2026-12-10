@@ -57,7 +57,7 @@ public class DefaultClientsApi implements ClientsApi {
                 .map(DefaultClientsApi::parseSortField)
                 .collect(Collectors.toUnmodifiableList());
         if (parsedSortSegments.isEmpty()) {
-            throw ProblemException.invalid("sort", "sort must specify at least one field");
+            throw ProblemException.invalid("sort", "must specify at least one field");
         }
         return parsedSortSegments;
     }
@@ -66,7 +66,7 @@ public class DefaultClientsApi implements ClientsApi {
         String[] parts = segment.split("\\|", 2);
         String fieldName = parts[0].trim();
         if (fieldName.isEmpty()) {
-            throw ProblemException.invalid("sort", "sort must specify at least one field");
+            throw ProblemException.invalid("sort", "must specify at least one field");
         }
         SortOrder order = parts.length == 1 ? SortOrder.ASC : parseSortOrder(parts[1].trim());
         return new SortField(fieldName, order);
@@ -81,7 +81,7 @@ public class DefaultClientsApi implements ClientsApi {
                 return order;
             }
         }
-        throw ProblemException.invalid("sort", "sort direction must be asc or desc");
+        throw ProblemException.invalid("sort", "direction must be asc or desc");
     }
     
     @Override
@@ -90,19 +90,19 @@ public class DefaultClientsApi implements ClientsApi {
         try {
             offset = listOptions.getOffset();
         } catch (NumberFormatException e) {
-            throw ProblemException.invalid("offset", "offset must be an integer");
+            throw ProblemException.invalid("offset", "must be an integer");
         }
         Integer limit;
         try {
             limit = listOptions.getLimit();
         } catch (NumberFormatException e) {
-            throw ProblemException.invalid("limit", "limit must be an integer");
+            throw ProblemException.invalid("limit", "must be an integer");
         }
         if (offset != null && offset < 0) {
-            throw ProblemException.invalid("offset", "offset must be greater than or equal to 0");
+            throw ProblemException.invalid("offset", "must be greater than or equal to 0");
         }
         if (limit != null && limit < 1) {
-            throw ProblemException.invalid("limit", "limit must be greater than or equal to 1");
+            throw ProblemException.invalid("limit", "must be greater than or equal to 1");
         }
         int normalizedOffset = offset != null ? offset : 0;
         int normalizedLimit = limit != null ? limit : Constants.DEFAULT_MAX_RESULTS;
