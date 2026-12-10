@@ -122,12 +122,11 @@ supported by {project_name}, and provides flexibility to write any policy based 
 To create a new JavaScript-based policy, select *JavaScript* in the item list in the upper right corner of the policy listing.
 
 NOTE: By default, JavaScript Policies can not be uploaded to the server. You should prefer deploying your JS Policies directly to
-the server as described in link:{developerguide_jsproviders_link}[{developerguide_jsproviders_name}].
+the server as described in <@links.extensions id="providers" anchor="script-providers" title="JavaScript providers"/>.
 
 === Creating a JS policy from a deployed JAR file
 
-{project_name} allows you to deploy a JAR file in order to deploy scripts to the server. Please, take a look at link:{developerguide_jsproviders_link}[{developerguide_jsproviders_name}]
-for more details.
+{project_name} allows you to deploy a JAR file in order to deploy scripts to the server. Please, take a look at <@links.extensions id="providers" anchor="script-providers" title="JavaScript providers"/> for more details.
 
 Once you have your scripts deployed, you should be able to select the scripts you deployed from the list of available policy providers.
 

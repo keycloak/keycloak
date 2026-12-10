@@ -1,4 +1,4 @@
-import { fetchWithError } from "@keycloak/keycloak-admin-client";
+import { fetchWithError } from "../utils/fetchWithError";
 import type RealmRepresentation from "@keycloak/keycloak-admin-client/lib/defs/realmRepresentation";
 import { UserProfileConfig } from "@keycloak/keycloak-admin-client/lib/defs/userProfileMetadata";
 import { useAlerts, useEnvironment } from "@keycloak/keycloak-ui-shared";
@@ -284,6 +284,7 @@ export const RealmSettingsTabs = () => {
             ...getAuthorizationHeaders(await adminClient.getAccessToken()),
           },
         },
+        adminClient.getFetch(),
       );
       if (!response.ok) throw new Error(response.statusText);
       addAlert(t("realmSaveSuccess"), AlertVariant.success);

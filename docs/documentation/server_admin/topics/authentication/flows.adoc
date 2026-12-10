@@ -1,4 +1,4 @@
-[[_authentication-flows]]
+[[authentication-flows]]
 
 === Authentication flows
 

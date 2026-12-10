@@ -63,4 +63,11 @@ https://www.keycloak.org/authorization-services/services#discovering-endpoints-a
 # Authorization details type identifiers used in payloads.
 https://keycloak.org/auth-type/dynamic-oauth2-scope
 https://keycloak.org/auth-type/parameterized-oauth2-scope
+https://www.keycloak.org/guides#extensions
+https://www.keycloak.org/extensions/providers#script-providers
+https://www.keycloak.org/securing-apps/identity-brokering
+https://www.keycloak.org/securing-apps/identity-brokering#client-initiated-account-linking
+https://www.keycloak.org/securing-apps/identity-brokering#identity-brokering-apis-tokens
+https://www.keycloak.org/securing-apps/identity-brokering#identity-brokering-apis-client-policies
 https://www.keycloak.org/server/db#mysql-mariadb-transaction-isolation-level
+https://www.keycloak.org/extensions/user-storage-spi#storage-ids
