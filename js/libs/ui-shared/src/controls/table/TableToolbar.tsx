@@ -1,13 +1,16 @@
 import {
   Divider,
   InputGroup,
+  InputGroupItem,
   SearchInput,
   Toolbar,
   ToolbarContent,
   ToolbarItem,
 } from "@patternfly/react-core";
-import { KeyboardEvent, PropsWithChildren, ReactNode, useState } from "react";
+import { PropsWithChildren, ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+
+const toolbarInset = { default: "insetLg" } as const;
 
 type TableToolbarProps = {
   showDivider?: boolean;
@@ -46,31 +49,33 @@ export const TableToolbar = ({
     inputGroupOnEnter?.(term);
   };
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      onSearch(searchValue);
-    }
-  };
-
+  // Keep the table controls and content together inside a PageSection.
   return (
-    <>
-      <Toolbar data-testid="table-toolbar">
-        <ToolbarContent>
+    <div>
+      <Toolbar
+        data-testid="table-toolbar"
+        inset={toolbarInset}
+        className="pf-v6-u-pt-md"
+      >
+        <ToolbarContent alignItems="center">
           {inputGroupName && (
             <ToolbarItem>
               <InputGroup data-testid={inputGroupName}>
-                {searchTypeComponent}
+                {searchTypeComponent && (
+                  <InputGroupItem>{searchTypeComponent}</InputGroupItem>
+                )}
                 {inputGroupPlaceholder && (
-                  <SearchInput
-                    data-testid="table-search-input"
-                    placeholder={inputGroupPlaceholder}
-                    aria-label={t("search")}
-                    value={searchValue}
-                    onChange={(_, value) => setSearchValue(value)}
-                    onSearch={() => onSearch(searchValue)}
-                    onKeyDown={handleKeyDown}
-                    onClear={() => onSearch("")}
-                  />
+                  <InputGroupItem isFill>
+                    <SearchInput
+                      data-testid="table-search-input"
+                      placeholder={inputGroupPlaceholder}
+                      aria-label={t("search")}
+                      value={searchValue}
+                      onChange={(_, value) => setSearchValue(value)}
+                      onSearch={(_, value) => onSearch(value)}
+                      onClear={() => onSearch("")}
+                    />
+                  </InputGroupItem>
                 )}
               </InputGroup>
             </ToolbarItem>
@@ -79,13 +84,17 @@ export const TableToolbar = ({
         </ToolbarContent>
       </Toolbar>
       {subToolbar && (
-        <Toolbar>
+        <Toolbar inset={toolbarInset}>
           <ToolbarContent>{subToolbar}</ToolbarContent>
         </Toolbar>
       )}
       {showDivider && <Divider />}
       {children}
-      {toolbarItemFooter && <Toolbar>{toolbarItemFooter}</Toolbar>}
-    </>
+      {toolbarItemFooter && (
+        <Toolbar inset={toolbarInset}>
+          <ToolbarContent>{toolbarItemFooter}</ToolbarContent>
+        </Toolbar>
+      )}
+    </div>
   );
 };
