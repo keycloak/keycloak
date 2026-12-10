@@ -1313,3 +1313,11 @@ The deprecated `PUT /admin/realms/\{realm}/users/\{id}/reset-password-email` end
 The `resetPasswordEmail()` methods have also been removed from the Java admin client library.
 
 Use the `execute-actions-email` endpoint, or the `executeActionsEmail` methods of the Java admin client, with the `UPDATE_PASSWORD` required action instead.
+
+=== `PasswordHashProvider.encode(String, int)` method removed
+// https://github.com/keycloak/keycloak/issues/29529
+
+The method `String encode(String rawPassword, int iterations)` on the interface `org.keycloak.credential.hash.PasswordHashProvider` has been removed.
+It was deprecated since {project_name} 25.
+Use `encodedCredential(String rawPassword, int iterations)` instead.
+Custom password hash providers that override the removed method must remove the override.

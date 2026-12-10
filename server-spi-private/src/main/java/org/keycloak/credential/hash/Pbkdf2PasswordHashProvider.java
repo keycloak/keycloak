@@ -83,16 +83,6 @@ public class Pbkdf2PasswordHashProvider implements PasswordHashProvider {
     }
 
     @Override
-    public String encode(String rawPassword, int iterations) {
-        if (iterations == -1) {
-            iterations = defaultIterations;
-        }
-
-        byte[] salt = getSalt();
-        return encodedCredential(rawPassword, iterations, salt, derivedKeySize);
-    }
-
-    @Override
     public boolean verify(String rawPassword, PasswordCredentialModel credential) {
         return encodedCredential(rawPassword, credential.getPasswordCredentialData().getHashIterations(), credential.getPasswordSecretData().getSalt(), keySize(credential)).equals(credential.getPasswordSecretData().getValue());
     }
