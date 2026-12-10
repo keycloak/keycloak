@@ -31,6 +31,11 @@ export const ExtendedOAuth2Settings = () => {
           controller={{ defaultValue: "" }}
         />
         <SwitchField
+          field="config.passPrompt"
+          label="passPrompt"
+          defaultValue="true"
+        />
+        <SwitchField
           field="config.acceptsPromptNoneForwardFromClient"
           label="acceptsPromptNone"
         />
