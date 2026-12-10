@@ -23,6 +23,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -165,7 +167,41 @@ class AuthenticationProcessorClientAuthFailureTest {
         }
     }
 
+    @Test
+    void databaseFailureWhileLookingUpTheFlowIsServerError() {
+        AtomicBoolean rollbackOnly = new AtomicBoolean();
+        RecordingEventBuilder[] event = new RecordingEventBuilder[1];
+        AuthenticationProcessor processor = processor(rollbackOnly, event, new ModelException("Database operation failed",
+                new SQLException("connection closed", "08006")));
+        processor.setFlowId("client-flow");
+
+        Response response = processor.authenticateClient();
+
+        assertEquals(500, response.getStatus());
+        assertEquals(OAuthErrorException.SERVER_ERROR, ((OAuth2ErrorRepresentation) response.getEntity()).getError());
+        assertTrue(rollbackOnly.get());
+        assertEquals(Errors.SERVER_ERROR, event[0].error);
+    }
+
+    @Test
+    void otherFailureWhileLookingUpTheFlowPropagates() {
+        AtomicBoolean rollbackOnly = new AtomicBoolean();
+        RecordingEventBuilder[] event = new RecordingEventBuilder[1];
+        IllegalStateException failure = new IllegalStateException("unexpected");
+        AuthenticationProcessor processor = processor(rollbackOnly, event, failure);
+        processor.setFlowId("client-flow");
+
+        assertSame(failure, assertThrows(IllegalStateException.class, processor::authenticateClient));
+        assertFalse(rollbackOnly.get());
+    }
+
     private static AuthenticationProcessor processor(AtomicBoolean rollbackOnly, RecordingEventBuilder[] eventHolder) {
+        return processor(rollbackOnly, eventHolder, null);
+    }
+
+    /** @param flowLookupFailure thrown when the authentication flow is looked up, if not null */
+    private static AuthenticationProcessor processor(AtomicBoolean rollbackOnly, RecordingEventBuilder[] eventHolder,
+                                                     RuntimeException flowLookupFailure) {
         KeycloakTransactionManager tx = proxy(KeycloakTransactionManager.class, (p, m, a) -> {
             if (m.getName().equals("setRollbackOnly")) {
                 rollbackOnly.set(true);
@@ -179,8 +215,12 @@ class AuthenticationProcessorClientAuthFailureTest {
             case "getKeycloakSessionFactory" -> factory;
             default -> defaultValue(m.getReturnType());
         });
-        RealmModel realm = proxy(RealmModel.class, (p, m, a) ->
-                m.getReturnType() == Stream.class ? Stream.empty() : defaultValue(m.getReturnType()));
+        RealmModel realm = proxy(RealmModel.class, (p, m, a) -> {
+            if (flowLookupFailure != null && m.getName().equals("getAuthenticationFlowById")) {
+                throw flowLookupFailure;
+            }
+            return m.getReturnType() == Stream.class ? Stream.empty() : defaultValue(m.getReturnType());
+        });
 
         RecordingEventBuilder event = new RecordingEventBuilder(realm, session);
         eventHolder[0] = event;

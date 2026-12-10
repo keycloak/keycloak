@@ -979,7 +979,16 @@ public class AuthenticationProcessor {
 
     public Response authenticateClient() throws AuthenticationFlowException {
         logger.debug("AUTHENTICATE CLIENT");
-        AuthenticationFlow authenticationFlow = createFlowExecution(this.flowId, null);
+        AuthenticationFlow authenticationFlow;
+        try {
+            authenticationFlow = createFlowExecution(this.flowId, null);
+        } catch (RuntimeException e) {
+            // Looking up the flow needs the database. Other failures are left to propagate as before.
+            if (ClientAuthUtil.isDatabaseFailure(e)) {
+                return handleClientAuthException(e);
+            }
+            throw e;
+        }
         try {
             Response challenge = authenticationFlow.processFlow();
             if (challenge != null) return challenge;
