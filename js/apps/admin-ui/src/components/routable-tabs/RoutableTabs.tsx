@@ -103,11 +103,17 @@ export const RoutableTabs = ({
       onSelect={(event, eventKey) => {
         onSelect?.(event, eventKey);
 
-        if (typeof eventKey !== "string" || eventKey === decodeURI(pathname)) {
+        // Nav tabs render as anchors; always cancel the browser navigation so
+        // clicking the already-active tab does not reload the console.
+        if (typeof eventKey !== "string") {
+          return;
+        }
+        event.preventDefault();
+
+        if (eventKey === decodeURI(pathname)) {
           return;
         }
 
-        event.preventDefault();
         void navigate(eventKey);
       }}
     >
