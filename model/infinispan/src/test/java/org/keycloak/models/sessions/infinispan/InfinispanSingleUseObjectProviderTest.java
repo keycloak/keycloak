@@ -17,6 +17,7 @@ package org.keycloak.models.sessions.infinispan;
 
 import java.lang.reflect.Proxy;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,6 +58,25 @@ public class InfinispanSingleUseObjectProviderTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    public void successfulClaimDoesNotWaitForCleanup() {
+        CompletableFuture<Boolean> cleanup = new CompletableFuture<>();
+        Map<String, String> notes = Map.of("code", "value");
+        BasicCache<String, SingleUseObjectValueEntity> cache = cleanupCache(notes, cleanup, false);
+
+        assertEquals(notes, provider(cache).remove("key"));
+        assertFalse(cleanup.isDone());
+        cleanup.completeExceptionally(new IllegalStateException("topology changed"));
+    }
+
+    @Test
+    public void successfulClaimSurvivesCleanupSchedulingFailure() {
+        Map<String, String> notes = Map.of("code", "value");
+        BasicCache<String, SingleUseObjectValueEntity> cache = cleanupCache(notes, null, true);
+
+        assertEquals(notes, provider(cache).remove("key"));
     }
 
     @Test
@@ -141,9 +161,32 @@ public class InfinispanSingleUseObjectProviderTest {
                         return value.compareAndSet((SingleUseObjectValueEntity) args[1],
                                 (SingleUseObjectValueEntity) args[2]);
                     }
-                    if (method.getName().equals("remove") && args.length == 2) {
+                    if (method.getName().equals("removeAsync") && args.length == 2) {
                         // Model the false success of a conditional remove retried after another caller removed the entry.
-                        return value.get() == null || value.compareAndSet((SingleUseObjectValueEntity) args[1], null);
+                        return CompletableFuture.completedFuture(value.get() == null
+                                || value.compareAndSet((SingleUseObjectValueEntity) args[1], null));
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static BasicCache<String, SingleUseObjectValueEntity> cleanupCache(Map<String, String> notes,
+            CompletableFuture<Boolean> cleanup, boolean failToSchedule) {
+        var value = new SingleUseObjectValueEntity(notes);
+        return (BasicCache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
+                BasicCache.class.getClassLoader(), new Class<?>[] { BasicCache.class }, (ignored, method, args) -> {
+                    if (method.getName().equals("get")) {
+                        return value;
+                    }
+                    if (method.getName().equals("replace")) {
+                        return true;
+                    }
+                    if (method.getName().equals("removeAsync")) {
+                        if (failToSchedule) {
+                            throw new IllegalStateException("topology changed");
+                        }
+                        return cleanup;
                     }
                     throw new UnsupportedOperationException(method.getName());
                 });

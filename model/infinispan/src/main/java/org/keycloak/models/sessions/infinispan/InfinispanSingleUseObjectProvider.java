@@ -19,6 +19,7 @@ package org.keycloak.models.sessions.infinispan;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
 import org.keycloak.models.KeycloakSession;
@@ -28,6 +29,7 @@ import org.keycloak.models.session.RevokedTokenPersisterProvider;
 import org.keycloak.models.sessions.infinispan.entities.SingleUseObjectValueEntity;
 
 import org.infinispan.commons.api.BasicCache;
+import org.jboss.logging.Logger;
 
 /**
  * TODO: Check if Boolean can be used as single-use cache argument instead of SingleUseObjectValueEntity. With respect to other single-use cache use cases like "Revoke Refresh Token" .
@@ -38,6 +40,7 @@ import org.infinispan.commons.api.BasicCache;
  */
 public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvider {
 
+    private static final Logger LOG = Logger.getLogger(InfinispanSingleUseObjectProvider.class);
     private static final int MAX_INSERT_ATTEMPTS = 5;
 
     private final KeycloakSession session;
@@ -99,8 +102,19 @@ public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvide
         Map<String, String> result = singleUseObjectCache.replace(key, data, tombstone, tombstoneLifespanMillis, TimeUnit.MILLISECONDS)
                 ? data.getNotes() : null;
         if (result != null) {
-            // Ownership was decided by replace; the cleanup remove result is intentionally ignored.
-            singleUseObjectCache.remove(key, tombstone);
+            // Ownership was decided by replace. Cleanup is best effort; expiry removes any leftover marker.
+            CompletionStage<Boolean> cleanup;
+            try {
+                cleanup = singleUseObjectCache.removeAsync(key, tombstone);
+            } catch (RuntimeException error) {
+                LOG.warn("Failed to schedule cleanup of single-use object tombstone", error);
+                return result;
+            }
+            cleanup.whenComplete((removed, error) -> {
+                if (error != null) {
+                    LOG.warn("Failed to clean up single-use object tombstone", error);
+                }
+            });
         }
         return result;
     }
