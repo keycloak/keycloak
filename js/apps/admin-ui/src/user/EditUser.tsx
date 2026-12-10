@@ -390,14 +390,15 @@ export default function EditUser() {
                   <UserAttributes user={user} save={save} upConfig={upConfig} />
                 </Tab>
               )}
-              <Tab
-                data-testid="credentials"
-                isHidden={!user.access?.view}
-                title={<TabTitleText>{t("credentials")}</TabTitleText>}
-                {...credentialsTab}
-              >
-                <UserCredentials user={user} setUser={setUser} />
-              </Tab>
+              {user.access?.view && (
+                <Tab
+                  data-testid="credentials"
+                  title={<TabTitleText>{t("credentials")}</TabTitleText>}
+                  {...credentialsTab}
+                >
+                  <UserCredentials user={user} setUser={setUser} />
+                </Tab>
+              )}
               {showVerifiableCredentials && (
                 <Tab
                   data-testid="verifiable-credentials-tab"
@@ -409,14 +410,15 @@ export default function EditUser() {
                   <UserVerifiableCredentials user={user} />
                 </Tab>
               )}
-              <Tab
-                data-testid="role-mapping-tab"
-                isHidden={!user.access?.view}
-                title={<TabTitleText>{t("roleMapping")}</TabTitleText>}
-                {...roleMappingTab}
-              >
-                <UserRoleMapping id={user.id!} name={user.username!} />
-              </Tab>
+              {user.access?.view && (
+                <Tab
+                  data-testid="role-mapping-tab"
+                  title={<TabTitleText>{t("roleMapping")}</TabTitleText>}
+                  {...roleMappingTab}
+                >
+                  <UserRoleMapping id={user.id!} name={user.username!} />
+                </Tab>
+              )}
               {hasAccess("query-groups") && (
                 <Tab
                   data-testid="user-groups-tab"

@@ -26,34 +26,45 @@ export type TextAreaControlProps<
 export const TextAreaControl = <
   T extends FieldValues,
   P extends FieldPath<T> = FieldPath<T>,
->(
-  props: TextAreaControlProps<T, P>,
-) => {
-  const required = !!props.rules?.required;
-  const defaultValue = props.defaultValue ?? ("" as PathValue<T, P>);
-
+>({
+  name,
+  label,
+  labelIcon,
+  rules,
+  control,
+  shouldUnregister,
+  disabled,
+  exact,
+  defaultValue,
+  ...textAreaProps
+}: TextAreaControlProps<T, P>) => {
+  const required = !!rules?.required;
   const { field, fieldState } = useController({
-    ...props,
-    defaultValue,
+    name,
+    rules,
+    control,
+    shouldUnregister,
+    disabled,
+    exact,
+    defaultValue: defaultValue ?? ("" as PathValue<T, P>),
   });
 
   return (
     <FormLabel
       isRequired={required}
-      label={props.label}
-      labelIcon={props.labelIcon}
-      name={props.name}
+      label={label}
+      labelIcon={labelIcon}
+      name={name}
       error={fieldState.error}
     >
       <TextArea
         isRequired={required}
-        id={props.name}
-        data-testid={props.name}
+        id={name}
+        data-testid={name}
         validated={
           fieldState.error ? ValidatedOptions.error : ValidatedOptions.default
         }
-        isDisabled={props.isDisabled}
-        {...props}
+        {...textAreaProps}
         {...field}
       />
     </FormLabel>

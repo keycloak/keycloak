@@ -828,89 +828,88 @@ export default function DetailSettings() {
               sections={sections}
             />
           </Tab>
-          <Tab
-            id="mappers"
-            isHidden={
-              isSPIFFE ||
-              isKubernetes ||
-              isJWTAuthorizationGrant ||
-              isDefaultTrust
-            }
-            data-testid="mappers-tab"
-            title={<TabTitleText>{t("mappers")}</TabTitleText>}
-            {...mappersTab}
-          >
-            <KeycloakDataTable
-              emptyState={
-                <ListEmptyState
-                  message={t("noMappers")}
-                  instructions={t("noMappersInstructions")}
-                  primaryActionText={t("addMapper")}
-                  onPrimaryAction={() =>
-                    void navigate(
-                      toIdentityProviderAddMapper({
-                        realm,
-                        alias: alias!,
-                        providerId: provider.providerId!,
-                        tab: "mappers",
-                      }),
-                    )
+          {!isSPIFFE &&
+            !isKubernetes &&
+            !isJWTAuthorizationGrant &&
+            !isDefaultTrust && (
+              <Tab
+                id="mappers"
+                data-testid="mappers-tab"
+                title={<TabTitleText>{t("mappers")}</TabTitleText>}
+                {...mappersTab}
+              >
+                <KeycloakDataTable
+                  emptyState={
+                    <ListEmptyState
+                      message={t("noMappers")}
+                      instructions={t("noMappersInstructions")}
+                      primaryActionText={t("addMapper")}
+                      onPrimaryAction={() =>
+                        void navigate(
+                          toIdentityProviderAddMapper({
+                            realm,
+                            alias: alias!,
+                            providerId: provider.providerId!,
+                            tab: "mappers",
+                          }),
+                        )
+                      }
+                    />
                   }
+                  loader={loader}
+                  key={key}
+                  ariaLabelKey="mappersList"
+                  searchPlaceholderKey="searchForMapper"
+                  toolbarItem={
+                    <ToolbarItem>
+                      <Button
+                        id="add-mapper-button"
+                        component={(props) => (
+                          <Link
+                            {...props}
+                            to={toIdentityProviderAddMapper({
+                              realm,
+                              alias: alias!,
+                              providerId: provider.providerId!,
+                              tab: "mappers",
+                            })}
+                          />
+                        )}
+                        data-testid="addMapper"
+                      >
+                        {t("addMapper")}
+                      </Button>
+                    </ToolbarItem>
+                  }
+                  columns={[
+                    {
+                      name: "name",
+                      displayKey: "name",
+                      cellRenderer: (row) => (
+                        <MapperLink {...row} provider={provider} />
+                      ),
+                    },
+                    {
+                      name: "category",
+                      displayKey: "category",
+                    },
+                    {
+                      name: "type",
+                      displayKey: "type",
+                    },
+                  ]}
+                  actions={[
+                    {
+                      title: t("delete"),
+                      onRowClick: (mapper) => {
+                        setSelectedMapper(mapper);
+                        toggleDeleteMapperDialog();
+                      },
+                    } as Action<IdPWithMapperAttributes>,
+                  ]}
                 />
-              }
-              loader={loader}
-              key={key}
-              ariaLabelKey="mappersList"
-              searchPlaceholderKey="searchForMapper"
-              toolbarItem={
-                <ToolbarItem>
-                  <Button
-                    id="add-mapper-button"
-                    component={(props) => (
-                      <Link
-                        {...props}
-                        to={toIdentityProviderAddMapper({
-                          realm,
-                          alias: alias!,
-                          providerId: provider.providerId!,
-                          tab: "mappers",
-                        })}
-                      />
-                    )}
-                    data-testid="addMapper"
-                  >
-                    {t("addMapper")}
-                  </Button>
-                </ToolbarItem>
-              }
-              columns={[
-                {
-                  name: "name",
-                  displayKey: "name",
-                  cellRenderer: (row) => (
-                    <MapperLink {...row} provider={provider} />
-                  ),
-                },
-                {
-                  name: "category",
-                  displayKey: "category",
-                },
-                {
-                  name: "type",
-                  displayKey: "type",
-                },
-              ]}
-              actions={[
-                {
-                  title: t("delete"),
-                  onRowClick: (mapper) => {
-                    setSelectedMapper(mapper);
-                    toggleDeleteMapperDialog();
-                  },
-                } as Action<IdPWithMapperAttributes>,
-              ]}
-            />
-          </Tab>
+              </Tab>
+            )}
           {(provider.organizationLinks?.length ?? 0) > 0 && (
             <Tab
               id="organizations"
