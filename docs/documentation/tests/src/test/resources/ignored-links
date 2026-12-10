@@ -60,6 +60,9 @@ https://www.keycloak.org/guides#authorization-services
 https://www.keycloak.org/authorization-services/policies
 https://www.keycloak.org/authorization-services/services#obtaining-permissions
 https://www.keycloak.org/authorization-services/services#discovering-endpoints-and-metadata
+# Authorization details type identifiers used in payloads.
+https://keycloak.org/auth-type/dynamic-oauth2-scope
+https://keycloak.org/auth-type/parameterized-oauth2-scope
 https://www.keycloak.org/guides#extensions
 https://www.keycloak.org/extensions/providers#script-providers
 https://www.keycloak.org/securing-apps/identity-brokering
