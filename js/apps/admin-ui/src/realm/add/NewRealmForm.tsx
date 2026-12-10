@@ -11,7 +11,7 @@ import {
   ModalFooter,
   ModalHeader,
 } from "@patternfly/react-core";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -35,6 +35,7 @@ export default function NewRealmForm({ onClose }: NewRealmFormProps) {
   const { refresh, whoAmI } = useWhoAmI();
   const { addAlert, addError } = useAlerts();
   const [realm, setRealm] = useState<RealmRepresentation>();
+  const descriptionId = useId();
 
   const form = useForm<RealmRepresentation>({
     mode: "onChange",
@@ -70,8 +71,13 @@ export default function NewRealmForm({ onClose }: NewRealmFormProps) {
       onClose={onClose}
       isOpen
       aria-label={t("createRealm")}
+      aria-describedby={descriptionId}
     >
-      <ModalHeader title={t("createRealm")} description={t("realmExplain")} />
+      <ModalHeader
+        title={t("createRealm")}
+        description={t("realmExplain")}
+        descriptorId={descriptionId}
+      />
       <ModalBody>
         <FormProvider {...form}>
           <FormAccess

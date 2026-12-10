@@ -1,3 +1,9 @@
+.pf-v6-c-modal-box__description {
+  --pf-v6-c-modal-box__description--FontSize: var(
+    --pf-t--global--font--size--body--default
+  );
+}
+
 img.keycloak__pageheader_brand {
   height: 35px;
 }
