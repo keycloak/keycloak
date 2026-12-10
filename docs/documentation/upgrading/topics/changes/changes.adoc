@@ -1,6 +1,10 @@
 [[migration-changes]]
 == Migration Changes
 
+=== Migrating to 26.4.19
+
+include::changes-26_4_19.adoc[leveloffset=2]
+
 === Migrating to 26.4.17
 
 include::changes-26_4_17.adoc[leveloffset=2]
