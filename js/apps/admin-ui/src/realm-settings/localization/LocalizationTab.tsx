@@ -1,15 +1,10 @@
 import type RealmRepresentation from "@keycloak/keycloak-admin-client/lib/defs/realmRepresentation";
 import { SelectControl, SwitchControl } from "@keycloak/keycloak-ui-shared";
-import {
-  ActionGroup,
-  Button,
-  Tab,
-  TabTitleText,
-  Tabs,
-} from "@patternfly/react-core";
+import { ActionGroup, Button, Tab, TabTitleText } from "@patternfly/react-core";
 import { useMemo, useState } from "react";
 import { FormProvider, useFormContext, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { AdminTabs } from "../../components/routable-tabs/AdminTabs";
 import { FormAccess } from "../../components/form/FormAccess";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
 import { useWhoAmI } from "../../context/whoami/WhoAmI";
@@ -67,7 +62,7 @@ export const LocalizationTab = ({
   });
 
   return (
-    <Tabs
+    <AdminTabs
       activeKey={activeTab}
       onSelect={(_, key) => setActiveTab(key as number)}
     >
@@ -175,6 +170,6 @@ export const LocalizationTab = ({
           defaultLocales={[defaultLocales!]}
         />
       </Tab>
-    </Tabs>
+    </AdminTabs>
   );
 };
