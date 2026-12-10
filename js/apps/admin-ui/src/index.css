@@ -16,6 +16,10 @@ img.keycloak__pageheader_brand {
   max-width: 1024px;
 }
 
+form.keycloak__form {
+  --pf-v6-c-form__group--m-action--MarginBlockStart: 0;
+}
+
 input[type="checkbox"] {
   height: 20px;
   width: 20px;
