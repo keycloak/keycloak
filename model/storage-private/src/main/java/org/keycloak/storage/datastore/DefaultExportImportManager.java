@@ -89,6 +89,8 @@ import org.keycloak.models.utils.DefaultRequiredActions;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.ProtocolMapperValidationUtil;
 import org.keycloak.models.utils.RepresentationToModel;
+import org.keycloak.models.workflow.WorkflowProvider;
+import org.keycloak.models.workflow.WorkflowStepProvider;
 import org.keycloak.organization.OrganizationProvider;
 import org.keycloak.partialimport.PartialImportResults;
 import org.keycloak.protocol.LoginProtocol;
@@ -1326,6 +1328,15 @@ public class DefaultExportImportManager implements ExportImportManager {
     protected static void importComponents(RealmModel newRealm, MultivaluedHashMap<String, ComponentExportRepresentation> components, String parentId) {
         for (Map.Entry<String, List<ComponentExportRepresentation>> entry : components.entrySet()) {
             String providerType = entry.getKey();
+            if (WorkflowProvider.class.getName().equals(providerType)) {
+                if (!newRealm.getId().equals(parentId)) {
+                    throw new ModelException("Workflows must be top-level realm components");
+                }
+                continue;
+            }
+            if (WorkflowStepProvider.class.getName().equals(providerType)) {
+                throw new ModelException("Workflow steps must belong to a workflow");
+            }
             for (ComponentExportRepresentation compRep : entry.getValue()) {
                 if (RetiredClientRegistrationPolicies.isRetired(providerType, compRep.getProviderId())) {
                     continue;
