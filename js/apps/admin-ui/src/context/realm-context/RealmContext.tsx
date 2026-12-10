@@ -22,6 +22,14 @@ export const RealmContext = createNamedContext<RealmContextType | undefined>(
   undefined,
 );
 
+function decodePathSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 export const RealmContextProvider = ({ children }: PropsWithChildren) => {
   const { adminClient } = useAdminClient();
   const { environment } = useEnvironment();
@@ -32,9 +40,13 @@ export const RealmContextProvider = ({ children }: PropsWithChildren) => {
   const [realmRepresentation, setRealmRepresentation] =
     useState<RealmRepresentation>();
 
-  // BrowserRouter already decodes pathname once; do not decode again or
-  // realm names that contain percent-encoding (e.g. `%22-…`) are corrupted.
-  const realm = pathname.split("/")[1] || environment.realm;
+  // useLocation().pathname stays percent-encoded; decode the selected realm
+  // segment once so `%2522-test` resolves to the real `%22-test` realm name.
+  // Leave environment.realm unchanged when used as the fallback.
+  const encodedRealm = pathname.split("/")[1];
+  const realm = encodedRealm
+    ? decodePathSegment(encodedRealm)
+    : environment.realm;
 
   // Configure admin client to use selected realm when it changes.
   useEffect(() => {
