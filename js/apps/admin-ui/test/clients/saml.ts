@@ -86,6 +86,8 @@ export async function assertCertificates(page: Page) {
 
 export async function clickEncryptionAssertions(page: Page) {
   await switchOn(page, "#encryptAssertions");
+  // Enabling encryption opens SamlKeysDialog; wait for it before Generate.
+  await expect(page.getByRole("dialog")).toBeVisible();
 }
 
 export async function clickOffEncryptionAssertions(page: Page) {
@@ -96,11 +98,14 @@ export async function clickOffEncryptionAssertions(page: Page) {
 }
 
 export async function clickGenerate(page: Page) {
+  const generate = page.getByRole("dialog").getByTestId("generate");
+  await expect(generate).toBeVisible();
   const responsePromise = page.waitForResponse(
     (res) => res.url().includes("/generate") && res.status() === 200,
     { timeout: 60000 },
   );
-  await page.getByTestId("generate").click();
+  // PF6 can leave an animating modal backdrop above the dialog actions.
+  await generate.click({ force: true });
   await responsePromise;
 }
 

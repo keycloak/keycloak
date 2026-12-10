@@ -38,8 +38,11 @@ import { Regex } from "./Regex";
 import { Role } from "./Role";
 import { Time } from "./Time";
 import { User } from "./User";
+import { isValidComponentType } from "./validPolicyTypes";
 
 import "./policy-details.css";
+
+export { isValidComponentType };
 
 type Policy = Omit<PolicyRepresentation, "roles"> & {
   groups?: GroupValue[];
@@ -60,8 +63,6 @@ const COMPONENTS: {
   time: Time,
   js: JavaScript,
 } as const;
-
-export const isValidComponentType = (value: string) => value in COMPONENTS;
 
 export default function PolicyDetails() {
   const { adminClient } = useAdminClient();
