@@ -131,6 +131,7 @@ public class DatabaseContainer {
                         } finally {
                             mssqlLogger.setLevel(level);
                         }
+                        // DELAYED_DURABILITY is required for Keycloak's async commit feature
                         String sql = "CREATE DATABASE keycloak COLLATE Latin1_General_100_CI_AS_SC_UTF8; "
                                 + "ALTER DATABASE keycloak SET DELAYED_DURABILITY = ALLOWED;";
                         if (enableRcsi) {

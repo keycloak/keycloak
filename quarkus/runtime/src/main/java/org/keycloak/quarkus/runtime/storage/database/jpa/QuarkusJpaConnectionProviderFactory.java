@@ -449,7 +449,7 @@ public class QuarkusJpaConnectionProviderFactory extends AbstractJpaConnectionPr
                 }
             }
         } catch (SQLException e) {
-            logger.warnf(e, "Unable to validate %s 'isolation level' due to database exception", vendor);
+            throw new ServerStartupError(String.format("Unable to validate %s 'isolation level' due to database exception: %s", vendor, e.getMessage()));
         }
     }
 
