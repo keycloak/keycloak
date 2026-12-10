@@ -84,8 +84,9 @@ public class HttpUtilRedirectTest {
 
     @Test
     public void postSeeOtherIsNotFollowedWhenDisabled() throws IOException {
-        // The client's default strategy only follows redirects for GET and HEAD, so this guards against a later
-        // switch to a lax strategy or another client rather than against today's behaviour.
+        // The client's default strategy follows a 303 for any method, but never for a request whose body cannot
+        // be replayed, and the body is sent as a stream here. So this passes with or without redirects disabled
+        // and only guards against a change of that; the DELETE below is the case that depends on the flag.
         HeadersBodyStatus response = HttpUtil.doRequest("post", originUrl("/see-other"), withTokenAndBody(), true, false);
 
         assertEquals(303, response.getStatusCode());
@@ -93,8 +94,30 @@ public class HttpUtilRedirectTest {
     }
 
     @Test
+    public void deleteSeeOtherIsNotFollowedWhenDisabled() throws IOException {
+        // A DELETE has no body, so the default strategy would follow the 303 as a GET and copy the Authorization
+        // header to the other host. This fails if redirects are not disabled for the request.
+        HeadersBodyStatus response = HttpUtil.doRequest("delete", originUrl("/see-other"), new HeadersBody(withToken()), true, false);
+
+        assertEquals(303, response.getStatusCode());
+        assertFalse(otherWasCalled);
+        assertNull(authorizationSeenByOther.get());
+    }
+
+    @Test
+    public void postWithoutBodySeeOtherIsNotFollowedWhenDisabled() throws IOException {
+        // Like the DELETE: without a body there is nothing that cannot be replayed, so only the flag stops it.
+        HeadersBodyStatus response = HttpUtil.doRequest("post", originUrl("/see-other"), new HeadersBody(withToken()), true, false);
+
+        assertEquals(303, response.getStatusCode());
+        assertFalse(otherWasCalled);
+        assertNull(authorizationSeenByOther.get());
+    }
+
+    @Test
     public void putTemporaryRedirectIsNotFollowedWhenDisabled() throws IOException {
-        // Like the POST case, this only fails if the client starts following redirects for unsafe methods.
+        // The default strategy does not follow a 307 for a PUT, with or without a body, so this only fails if the
+        // client starts following redirects for unsafe methods.
         HeadersBodyStatus response = HttpUtil.doRequest("put", originUrl("/temporary"), withTokenAndBody(), true, false);
 
         assertEquals(307, response.getStatusCode());

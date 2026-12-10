@@ -245,6 +245,7 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
     }
 
     protected final String buildUrl(ConfigData configData, String body) {
+        verifyNoDotSegment("realm name", configData.getRealm());
         String path = descriptor.getPath()
                 .replace("{realmName}", HttpUtil.urlencode(configData.getRealm()))
                 .replace("{version}", API_VERSION);
@@ -254,6 +255,7 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
             if (id == null) {
                 id = extractIdFromBody(body);
             }
+            verifyNoDotSegment("identifier", id);
             path = path.replace(KcAdmV2DescriptorBuilder.ID_PATH_PARAM, HttpUtil.urlencode(id));
         }
 
@@ -292,6 +294,23 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
             throw new IllegalArgumentException("Refusing to send request to " + requestUrl
                     + " because it is outside the Admin API of the configured server, " + serverUrl + adminApiRoot
                     + ". The cached command descriptor may be invalid; refresh it with 'config openapi'.");
+        }
+    }
+
+    /**
+     * A realm name or an identifier is percent-encoded into the request path, where a server or a proxy in front
+     * of it may decode it again. One that reads as a {@code .} or {@code ..} path segment, such as the SAML client
+     * ID {@code https://sp.example.com/a/./metadata}, is refused like any other dot segment in the path (see
+     * {@link #containsDotSegment(String)}). It is refused here, so that the error names the value as the reason
+     * rather than the command descriptor. Control characters are not printed as they are, since the value may
+     * come from a file.
+     */
+    static void verifyNoDotSegment(String what, String value) {
+        if (value != null && containsDotSegment(HttpUtil.urlencode(value))) {
+            throw new IllegalArgumentException("Refusing to send the request because the " + what + " '"
+                    + value.replaceAll("\\p{Cntrl}", "?")
+                    + "' contains a path segment that reads as '.' or '..', which a server or a proxy in front of it"
+                    + " could resolve to a different path. Admin CLI v2 does not support this " + what + ".");
         }
     }
 

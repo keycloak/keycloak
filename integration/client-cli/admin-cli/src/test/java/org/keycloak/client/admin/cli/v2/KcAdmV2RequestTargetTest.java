@@ -1,8 +1,11 @@
 package org.keycloak.client.admin.cli.v2;
 
+import org.keycloak.client.cli.util.HttpUtil;
+
 import org.junit.Test;
 
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class KcAdmV2RequestTargetTest {
 
@@ -267,6 +270,40 @@ public class KcAdmV2RequestTargetTest {
         String server = "https://kc.example.com/auth";
         allowed(server, ADMIN_API + "/clients/v2/caf%C3%A9");
         allowed(server, "r\u00E9alm", "https://kc.example.com/auth/admin/api/r%C3%A9alm/clients/v2");
+    }
+
+    // The identifier and the realm name are percent-encoded into the path, so a dot segment in them is refused
+    // like one in the descriptor path. They are checked on their own first, for an error that names them.
+    @Test
+    public void rejectsIdentifiersThatReadAsDotSegments() {
+        for (String id : new String[] {
+                "https://sp.example.com/a/./metadata",
+                "https://sp.example.com/a/../metadata",
+                ".", "..", "a/..", "../a", "a\\..\\b", "..;x", "%2e%2e", "%252e%252e/a" }) {
+            IllegalArgumentException e = assertThrows(id, IllegalArgumentException.class,
+                    () -> KcAdmV2RequestExecutor.verifyNoDotSegment("identifier", id));
+            assertTrue(e.getMessage(), e.getMessage().contains("the identifier '" + id + "'"));
+            // the request itself would be refused as well, with the general error
+            rejected("https://kc.example.com/auth", ADMIN_API + "/clients/v2/"
+                    + HttpUtil.urlencode(id));
+        }
+    }
+
+    @Test
+    public void doesNotPrintControlCharactersOfARefusedIdentifier() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> KcAdmV2RequestExecutor.verifyNoDotSegment("identifier", "\u001b[2J\r\n/.."));
+
+        assertTrue(e.getMessage(), e.getMessage().contains("the identifier '?[2J??/..'"));
+    }
+
+    @Test
+    public void acceptsIdentifiersWithDotsThatAreNotDotSegments() {
+        for (String id : new String[] {
+                "https://sp.example.com/a/metadata", "https://sp.example.com/.well-known/saml", "my.client",
+                "...", "a..b", ".hidden", "urn:example:sp", "a/.b/c..", null }) {
+            KcAdmV2RequestExecutor.verifyNoDotSegment("identifier", id);
+        }
     }
 
     @Test

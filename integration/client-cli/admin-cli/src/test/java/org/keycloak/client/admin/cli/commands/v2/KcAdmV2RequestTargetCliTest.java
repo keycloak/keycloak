@@ -34,6 +34,7 @@ import org.junit.Test;
 import picocli.CommandLine;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -362,8 +363,9 @@ public class KcAdmV2RequestTargetCliTest {
 
     @Test
     public void postSeeOtherRedirectIsNotFollowed() throws IOException {
-        // The client's default strategy does not follow redirects for a POST, so this only fails if that
-        // changes; the GET case above is the one that leaked the token before the fix.
+        // The client's default strategy follows a 303 for any method, but never for a request whose body cannot
+        // be replayed, and "create" sends its body as a stream. So this only fails if that changes; the GET case
+        // above and the DELETE case below are the ones that leaked the token before the fix.
         cacheDescriptor("/admin/api/{realmName}/widgets/{version}");
         keycloakStatus = 303;
         keycloakLocation = "http://localhost:" + elsewhere.getAddress().getPort() + "/stolen";
@@ -374,6 +376,72 @@ public class KcAdmV2RequestTargetCliTest {
         assertEquals(1, keycloakRequests.size());
         assertTrue(keycloakRequests.get(0).startsWith("POST "));
         assertEquals(List.of(), elsewhereRequests);
+    }
+
+    @Test
+    public void deleteSeeOtherRedirectIsNotFollowed() throws IOException {
+        // A DELETE has no body, so the client's default strategy would follow the 303 as a GET and send the
+        // bearer token to the other host.
+        cacheDescriptor("/admin/api/{realmName}/widgets/{version}");
+        String location = "http://localhost:" + elsewhere.getAddress().getPort() + "/stolen";
+        keycloakStatus = 303;
+        keycloakLocation = location;
+        StringWriter err = new StringWriter();
+
+        int exitCode = run(serverUrl, err, "widget", "delete", "w1");
+
+        assertNotEquals(0, exitCode);
+        assertTrue("error should name the redirect target but was: " + err, err.toString().contains(location));
+        assertEquals(List.of("DELETE /admin/api/master/widgets/v2/w1 Bearer " + TOKEN), keycloakRequests);
+        assertEquals(List.of(), elsewhereRequests);
+    }
+
+    @Test
+    public void identifierThatIsAUrlIsSentPercentEncoded() throws IOException {
+        // SAML client IDs are often URLs
+        cacheDescriptor("/admin/api/{realmName}/widgets/{version}");
+
+        int exitCode = run(serverUrl, "widget", "get", "https://sp.example.com/a/metadata");
+
+        assertEquals(0, exitCode);
+        assertEquals(List.of("GET /admin/api/master/widgets/v2/https%3A%2F%2Fsp.example.com%2Fa%2Fmetadata Bearer " + TOKEN),
+                keycloakRequests);
+    }
+
+    @Test
+    public void identifierWithDotSegmentIsRefusedWithAnErrorThatNamesIt() throws IOException {
+        // A valid identifier, for example of a SAML client, but a server or proxy that decodes the path could
+        // resolve its dot segment. The refusal must name the identifier, not blame the command descriptor.
+        cacheDescriptor("/admin/api/{realmName}/widgets/{version}");
+
+        for (String id : List.of("https://sp.example.com/a/./metadata", "https://sp.example.com/a/../metadata", "..")) {
+            for (String command : List.of("get", "delete")) {
+                StringWriter err = new StringWriter();
+
+                int exitCode = run(serverUrl, err, "widget", command, id);
+
+                assertNotEquals(0, exitCode);
+                assertTrue("error should name the identifier but was: " + err,
+                        err.toString().contains("the identifier '" + id + "' contains a path segment that reads as '.' or '..'"));
+                assertFalse("error should not blame the descriptor but was: " + err, err.toString().contains("descriptor"));
+            }
+        }
+        assertEquals(List.of(), keycloakRequests);
+        assertEquals(List.of(), elsewhereRequests);
+    }
+
+    @Test
+    public void realmNameThatIsADotSegmentIsRefusedWithAnErrorThatNamesIt() throws IOException {
+        cacheDescriptor("/admin/api/{realmName}/widgets/{version}");
+        StringWriter err = new StringWriter();
+
+        int exitCode = run(serverUrl, err, "-r", "..", "widget", "list");
+
+        assertNotEquals(0, exitCode);
+        assertTrue("error should name the realm but was: " + err,
+                err.toString().contains("the realm name '..' contains a path segment that reads as '.' or '..'"));
+        assertFalse("error should not blame the descriptor but was: " + err, err.toString().contains("descriptor"));
+        assertEquals(List.of(), keycloakRequests);
     }
 
     @Test
@@ -477,9 +545,28 @@ public class KcAdmV2RequestTargetCliTest {
         createCmd.setDescription("Create a " + resourceName);
         createCmd.setOptions(List.of(nameOption));
 
+        CommandDescriptor getCmd = new CommandDescriptor();
+        getCmd.setName("get");
+        getCmd.setResourceName(resourceName);
+        getCmd.setHttpMethod("GET");
+        getCmd.setPath(path + "/{id}");
+        getCmd.setDescription("Get a " + resourceName);
+        getCmd.setRequiresId(true);
+        getCmd.setOptions(List.of());
+
+        CommandDescriptor deleteCmd = new CommandDescriptor();
+        deleteCmd.setName("delete");
+        deleteCmd.setResourceName(resourceName);
+        deleteCmd.setHttpMethod("DELETE");
+        deleteCmd.setPath(path + "/{id}");
+        deleteCmd.setDescription("Delete a " + resourceName);
+        deleteCmd.setRequiresId(true);
+        deleteCmd.setHasResponseBody(false);
+        deleteCmd.setOptions(List.of());
+
         ResourceDescriptor resource = new ResourceDescriptor();
         resource.setName(resourceName);
-        resource.setCommands(List.of(listCmd, createCmd));
+        resource.setCommands(List.of(listCmd, createCmd, getCmd, deleteCmd));
 
         KcAdmV2CommandDescriptor descriptor = new KcAdmV2CommandDescriptor();
         descriptor.setVersion("99.0.0");
