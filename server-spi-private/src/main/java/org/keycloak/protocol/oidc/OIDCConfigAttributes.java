@@ -41,9 +41,6 @@ public final class OIDCConfigAttributes {
 
     public static final String USE_JWKS_STRING = "use.jwks.string";
 
-    public static final String EXCLUDE_SESSION_STATE_FROM_AUTH_RESPONSE = "exclude.session.state.from.auth.response";
-    public static final String EXCLUDE_ISSUER_FROM_AUTH_RESPONSE = "exclude.issuer.from.auth.response";
-
     public static final String USE_MTLS_HOK_TOKEN = "tls.client.certificate.bound.access.tokens";
 
     public static final String DPOP_BOUND_ACCESS_TOKENS = "dpop.bound.access.tokens";
@@ -75,8 +72,6 @@ public final class OIDCConfigAttributes {
     public static final String LOGOUT_CONFIRMATION_ENABLED = "logout.confirmation.enabled";
 
     public static final String USE_REFRESH_TOKEN = "use.refresh.tokens";
-
-    public static final String USE_LOWER_CASE_IN_TOKEN_RESPONSE = "token.response.type.bearer.lower-case";
 
     public static final String USE_RFC9068_ACCESS_TOKEN_HEADER_TYPE = "access.token.header.type.rfc9068";
 
