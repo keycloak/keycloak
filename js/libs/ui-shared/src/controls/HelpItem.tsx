@@ -1,4 +1,9 @@
-import { Button, Icon, Popover } from "@patternfly/react-core";
+import {
+  Button,
+  FormGroupLabelHelp,
+  Icon,
+  Popover,
+} from "@patternfly/react-core";
 import { HelpIcon, ExclamationTriangleIcon } from "@patternfly/react-icons";
 import { ReactNode } from "react";
 import { useHelp } from "../context/HelpContext";
@@ -41,21 +46,27 @@ export const HelpItem = ({
 
   return (
     <Popover bodyContent={helpText}>
-      <Button
-        variant="plain"
-        data-testid={`help-label-${fieldLabelId}`}
-        aria-label={fieldLabelId}
-        onClick={(e) => e.preventDefault()}
-        className="pf-v6-c-form__group-label-help"
-        icon={
-          <Icon
-            isInline={noVerticalAlign}
-            status={isRecommendation ? "warning" : undefined}
-          >
-            <IconComponent />
-          </Icon>
-        }
-      />
+      {isRecommendation ? (
+        <Button
+          variant="plain"
+          size="sm"
+          data-testid={`help-label-${fieldLabelId}`}
+          aria-label={fieldLabelId}
+          onClick={(e) => e.preventDefault()}
+          className="pf-v6-c-form__group-label-help"
+          icon={
+            <Icon isInline={noVerticalAlign} status="warning">
+              <ExclamationTriangleIcon />
+            </Icon>
+          }
+        />
+      ) : (
+        <FormGroupLabelHelp
+          data-testid={`help-label-${fieldLabelId}`}
+          aria-label={fieldLabelId}
+          onClick={(e) => e.preventDefault()}
+        />
+      )}
     </Popover>
   );
 };
