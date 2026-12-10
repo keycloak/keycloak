@@ -1095,6 +1095,14 @@ With `ifResourceExists=FAIL`, such a request now fails.
 With `ifResourceExists=OVERWRITE`, it fails as well, because the partial import does not overwrite organizations.
 To import the other resources of the file with these policies, remove the organizations from the file.
 
+=== Login restarts in the original browser after the email is verified in another browser
+// https://github.com/keycloak/keycloak/issues/55287
+
+When a user registers and then verifies their email in a different browser, the browser used for the registration now restarts the login within the client's original authorization request, with the username filled in and a message that the email is verified.
+Previously, when the client started the registration with the registrations endpoint or `prompt=create`, that browser showed an error page with the message `Restart login cookie not found`.
+When the registration started from the login page, the restarted login said that the login attempt timed out.
+To skip asking for the username again in that login, enable *Continue as registered user* in the configuration of the *Verify Email* required action.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 
