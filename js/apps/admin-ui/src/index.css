@@ -4,6 +4,10 @@
   );
 }
 
+label.pf-v6-c-switch {
+  --pf-v6-c-switch--FontSize: var(--pf-t--global--font--size--body--lg);
+}
+
 img.keycloak__pageheader_brand {
   height: 35px;
 }
