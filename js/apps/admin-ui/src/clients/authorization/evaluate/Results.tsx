@@ -85,10 +85,7 @@ export const Results = ({ evaluateResult, refresh, back }: ResultProps) => {
   const noFilteredData = filteredResources.length === 0;
 
   return (
-    <PageSection
-      hasBodyWrapper={false}
-      style={{ paddingBottom: "var(--pf-t--global--spacer--4xl)" }}
-    >
+    <PageSection hasBodyWrapper={false}>
       <Toolbar>
         <ToolbarGroup className="providers-toolbar">
           <ToolbarItem>

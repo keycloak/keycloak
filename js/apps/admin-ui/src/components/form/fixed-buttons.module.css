@@ -1,3 +1,7 @@
+form:has(.buttonGroup) {
+  padding-block-end: var(--pf-t--global--spacer--4xl);
+}
+
 .buttonGroup {
   position: fixed;
   bottom: 0px;
