@@ -106,18 +106,14 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
 
     protected final PersisterLastSessionRefreshStore persisterLastSessionRefreshStore;
 
-    protected final SessionFunction<UserSessionEntity> offlineSessionCacheEntryLifespanAdjuster;
 
-    protected final SessionFunction<AuthenticatedClientSessionEntity> offlineClientSessionCacheEntryLifespanAdjuster;
 
     public InfinispanUserSessionProvider(KeycloakSession session,
                                          PersisterLastSessionRefreshStore persisterLastSessionRefreshStore,
                                          UserSessionInfinispanChangelogBasedTransaction<String, UserSessionEntity> sessionTx,
                                          UserSessionInfinispanChangelogBasedTransaction<String, UserSessionEntity> offlineSessionTx,
                                          UserSessionInfinispanChangelogBasedTransaction<EmbeddedClientSessionKey, AuthenticatedClientSessionEntity> clientSessionTx,
-                                         UserSessionInfinispanChangelogBasedTransaction<EmbeddedClientSessionKey, AuthenticatedClientSessionEntity> offlineClientSessionTx,
-                                         SessionFunction<UserSessionEntity> offlineSessionCacheEntryLifespanAdjuster,
-                                         SessionFunction<AuthenticatedClientSessionEntity> offlineClientSessionCacheEntryLifespanAdjuster) {
+                                         UserSessionInfinispanChangelogBasedTransaction<EmbeddedClientSessionKey, AuthenticatedClientSessionEntity> offlineClientSessionTx) {
         this.session = session;
 
         this.sessionTx = sessionTx;
@@ -128,8 +124,6 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
         this.clusterEventsSenderTx = new SessionEventsSenderTransaction(session);
 
         this.persisterLastSessionRefreshStore = persisterLastSessionRefreshStore;
-        this.offlineSessionCacheEntryLifespanAdjuster = offlineSessionCacheEntryLifespanAdjuster;
-        this.offlineClientSessionCacheEntryLifespanAdjuster = offlineClientSessionCacheEntryLifespanAdjuster;
 
         session.getTransactionManager().enlistAfterCompletion(clusterEventsSenderTx);
     }
@@ -286,7 +280,7 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
 
         var userSessionEntityToImport = UserSessionEntity.createFromModel(persistentUserSession);
 
-        long lifespan = offlineSessionCacheEntryLifespanAdjuster.apply(realm, null, userSessionEntityToImport);
+        long lifespan = SessionTimeouts.getOfflineSessionLifespanMs(realm, null, userSessionEntityToImport);
         long maxIdle = SessionTimeouts.getOfflineSessionMaxIdleMs(realm, null, userSessionEntityToImport);
 
         if (lifespan == SessionTimeouts.ENTRY_EXPIRED_FLAG || maxIdle == SessionTimeouts.ENTRY_EXPIRED_FLAG) {
@@ -308,7 +302,7 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
         log.debugf("Attempting to import the client-sessions for user-session with sessionId=%s offline=true", sessionId);
 
         var clientSessionsById = computeClientSessionsToImport(persistentUserSession, userSessionEntityToImport);
-        getClientSessionTransaction(true).importSessionsConcurrently(realm, clientSessionsById, offlineClientSessionCacheEntryLifespanAdjuster, SessionTimeouts::getOfflineClientSessionMaxIdleMs);
+        getClientSessionTransaction(true).importSessionsConcurrently(realm, clientSessionsById, SessionTimeouts::getOfflineClientSessionLifespanMs, SessionTimeouts::getOfflineClientSessionMaxIdleMs);
 
         return userSessionEntityToImport;
     }
@@ -861,7 +855,7 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
         boolean importWithExpiration = sessionsById.size() == 1;
         if (importWithExpiration) {
             importSessionsWithExpiration(sessionsById, cache,
-                    offline ? offlineSessionCacheEntryLifespanAdjuster : SessionTimeouts::getUserSessionLifespanMs,
+                    offline ? SessionTimeouts::getOfflineSessionLifespanMs : SessionTimeouts::getUserSessionLifespanMs,
                     offline ? SessionTimeouts::getOfflineSessionMaxIdleMs : SessionTimeouts::getUserSessionMaxIdleMs);
         } else {
             Retry.executeWithBackoff((int iteration) -> cache.putAll(sessionsById), 10, 10);
@@ -872,7 +866,7 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
 
         if (importWithExpiration) {
             importSessionsWithExpiration(clientSessionsById, clientSessCache,
-                    offline ? offlineClientSessionCacheEntryLifespanAdjuster : SessionTimeouts::getClientSessionLifespanMs,
+                    offline ? SessionTimeouts::getOfflineClientSessionLifespanMs : SessionTimeouts::getClientSessionLifespanMs,
                     offline ? SessionTimeouts::getOfflineClientSessionMaxIdleMs : SessionTimeouts::getClientSessionMaxIdleMs);
         } else {
             Retry.executeWithBackoff((int iteration) -> clientSessCache.putAll(clientSessionsById), 10, 10);
@@ -922,7 +916,7 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
 
         if (checkExpiration) {
             if (SessionTimeouts.getOfflineClientSessionMaxIdleMs(sessionToImportInto.getRealm(), clientSession.getClient(), entity) == SessionTimeouts.ENTRY_EXPIRED_FLAG
-                    || offlineClientSessionCacheEntryLifespanAdjuster.apply(sessionToImportInto.getRealm(), clientSession.getClient(), entity) == SessionTimeouts.ENTRY_EXPIRED_FLAG) {
+                    || SessionTimeouts.getOfflineClientSessionLifespanMs(sessionToImportInto.getRealm(), clientSession.getClient(), entity) == SessionTimeouts.ENTRY_EXPIRED_FLAG) {
                 return null;
             }
         }
