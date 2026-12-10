@@ -1094,7 +1094,7 @@ jobs:
     strategy:
       matrix:
         old-version: [24.0.4]
-        database: [postgres, mysql, oracle, mssql, mariadb]
+        database: [postgres, mysql, oracle, mssql, mariadb, galera]
       fail-fast: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
