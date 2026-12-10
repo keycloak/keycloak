@@ -7,9 +7,7 @@ import {
   ButtonVariant,
   InputGroup,
   InputGroupItem,
-  PageSection,
   TextInput,
-  Toolbar,
   ToolbarGroup,
   ToolbarItem,
 } from "@patternfly/react-core";
@@ -17,9 +15,10 @@ import { SearchIcon } from "@patternfly/react-icons";
 import { KeyboardEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { DraggableTable } from "../../authentication/components/DraggableTable";
-import { useAlerts } from "@keycloak/keycloak-ui-shared";
+import { TableToolbar, useAlerts } from "@keycloak/keycloak-ui-shared";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { useRealm } from "../../context/realm-context/RealmContext";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
@@ -158,46 +157,49 @@ export const KeysProvidersTab = ({
         />
       )}
       <DeleteConfirm />
-      <PageSection hasBodyWrapper={false} padding={{ default: "noPadding" }}>
-        <Toolbar>
-          <ToolbarGroup className="providers-toolbar">
-            <ToolbarItem>
-              <InputGroup>
-                <InputGroupItem isFill>
-                  <TextInput
-                    name={"inputGroupName"}
-                    id={"inputGroupName"}
-                    data-testid="provider-search-input"
-                    type="search"
-                    aria-label={t("search")}
-                    placeholder={t("search")}
-                    onChange={(_event, value: string) =>
-                      handleInputChange(value)
-                    }
-                    onKeyDown={handleKeyDown}
-                  />
-                </InputGroupItem>
-                <InputGroupItem>
-                  <Button
-                    icon={<SearchIcon />}
-                    variant={ButtonVariant.control}
-                    aria-label={t("search")}
-                    onClick={onSearch}
-                  ></Button>
-                </InputGroupItem>
-              </InputGroup>
-            </ToolbarItem>
-            <ToolbarItem>
-              <Button
-                data-testid="addProviderDropdown"
-                className="add-provider-dropdown"
-                onClick={() => toggleProviderOpen()}
-              >
-                {t("addProvider")}
-              </Button>
-            </ToolbarItem>
-          </ToolbarGroup>
-        </Toolbar>
+      <AdminPageContent>
+        <TableToolbar
+          showDivider={false}
+          toolbarItem={
+            <ToolbarGroup>
+              <ToolbarItem>
+                <InputGroup>
+                  <InputGroupItem isFill>
+                    <TextInput
+                      name={"inputGroupName"}
+                      id={"inputGroupName"}
+                      data-testid="provider-search-input"
+                      type="search"
+                      aria-label={t("search")}
+                      placeholder={t("search")}
+                      onChange={(_event, value: string) =>
+                        handleInputChange(value)
+                      }
+                      onKeyDown={handleKeyDown}
+                    />
+                  </InputGroupItem>
+                  <InputGroupItem>
+                    <Button
+                      icon={<SearchIcon />}
+                      variant={ButtonVariant.control}
+                      aria-label={t("search")}
+                      onClick={onSearch}
+                    ></Button>
+                  </InputGroupItem>
+                </InputGroup>
+              </ToolbarItem>
+              <ToolbarItem>
+                <Button
+                  data-testid="addProviderDropdown"
+                  className="add-provider-dropdown"
+                  onClick={() => toggleProviderOpen()}
+                >
+                  {t("addProvider")}
+                </Button>
+              </ToolbarItem>
+            </ToolbarGroup>
+          }
+        />
         <DraggableTable
           variant="compact"
           className="kc-draggable-table"
@@ -272,7 +274,7 @@ export const KeysProvidersTab = ({
             },
           ]}
         />
-      </PageSection>
+      </AdminPageContent>
     </>
   );
 };

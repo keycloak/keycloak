@@ -6,12 +6,13 @@ import {
   SelectVariant,
   useFetch,
 } from "@keycloak/keycloak-ui-shared";
-import { PageSection, SelectOption } from "@patternfly/react-core";
+import { SelectOption } from "@patternfly/react-core";
 import { FilterIcon } from "@patternfly/react-icons";
 import { cellWidth } from "@patternfly/react-table";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { KeycloakSpinner } from "@keycloak/keycloak-ui-shared";
 import { ListEmptyState } from "@keycloak/keycloak-ui-shared";
@@ -114,7 +115,7 @@ export const KeysListTab = ({ realmComponents }: KeysListTabProps) => {
   }
 
   return (
-    <PageSection hasBodyWrapper={false} padding={{ default: "noPadding" }}>
+    <AdminPageContent>
       <KeycloakDataTable
         isNotCompact
         className="kc-keys-list"
@@ -187,6 +188,6 @@ export const KeysListTab = ({ realmComponents }: KeysListTabProps) => {
           />
         }
       />
-    </PageSection>
+    </AdminPageContent>
   );
 };

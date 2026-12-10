@@ -1,13 +1,9 @@
 import type { UserProfileGroup } from "@keycloak/keycloak-admin-client/lib/defs/userProfileMetadata";
-import {
-  Button,
-  ButtonVariant,
-  PageSection,
-  ToolbarItem,
-} from "@patternfly/react-core";
+import { Button, ButtonVariant, ToolbarItem } from "@patternfly/react-core";
 import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { ListEmptyState } from "@keycloak/keycloak-ui-shared";
 import { Action, KeycloakDataTable } from "@keycloak/keycloak-ui-shared";
@@ -122,7 +118,7 @@ export const AttributesGroupTab = ({
   }
 
   return (
-    <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+    <AdminPageContent>
       <DeleteConfirm />
       <KeycloakDataTable
         key={key}
@@ -184,6 +180,6 @@ export const AttributesGroupTab = ({
           />
         }
       />
-    </PageSection>
+    </AdminPageContent>
   );
 };
