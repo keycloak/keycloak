@@ -150,12 +150,22 @@ export default function PermissionConfigurationDetails() {
 
   const save = async (permission: PolicyRepresentation) => {
     try {
-      const newPermission = {
+      // Groups "extend to children" is the only config this form edits. Always
+      // send an explicit true/false when the switch was shown so updates can
+      // clear a previously enabled value; omit config for other resource types.
+      const extendChildren = permission.config?.extendChildren;
+      const newPermission: PolicyRepresentation = {
         ...permission,
+        config: undefined,
         policies: permission.policies?.map((policy: any) => policy.id),
         scopes: permission.scopes?.map((scope: any) => scope.name),
         resourceType: resourceType,
       };
+      if (extendChildren !== undefined) {
+        newPermission.config = {
+          extendChildren: extendChildren === "true" ? "true" : "false",
+        };
+      }
 
       if (permissionId) {
         await adminClient.clients.updatePermission(

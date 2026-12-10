@@ -49,7 +49,7 @@ const switchTheme = (theme: ThemeType) => {
       "pf-v5-theme-dark",
     );
   } else {
-    // Generated login CSS still emits .pf-v5-theme-dark; toggle both.
+    // Generated theme-styles.css emits both dark selectors; toggle both.
     document.documentElement.classList.add(
       "pf-v6-theme-dark",
       "pf-v5-theme-dark",

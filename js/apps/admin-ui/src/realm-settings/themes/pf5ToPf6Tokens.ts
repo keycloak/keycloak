@@ -10,8 +10,9 @@
  * PF5 palette shade used in the light theme (e.g. nav/header). Dark mode is
  * applied separately by writing `styles.dark` under `.pf-v6-theme-dark`.
  *
- * Login preview uses only PF6 tokens. Quick Theme JAR export may still emit PF5
- * variables via `pf5VarsToPf5Css` for compatibility with older custom themes.
+ * Login/admin previews and JAR export use PF6 tokens via `pf5VarsToPf6Css`.
+ * JAR export may still emit PF5 variables via `pf5VarsToPf5Css` for compatibility
+ * with older custom themes that still reference `--pf-v5-global--*`.
  *
  * @see https://www.patternfly.org/foundations-and-styles/design-tokens/develop/
  * @see https://www.patternfly.org/foundations-and-styles/colors/
@@ -80,7 +81,7 @@ export function pf5VarsToPf6Css(obj?: object): string {
     .join("\n");
 }
 
-/** Emit PF5 variables for Admin/Account theme CSS that still consumes `--pf-v5-global--*`. */
+/** Emit PF5 variables for older custom themes that still consume `--pf-v5-global--*`. */
 export function pf5VarsToPf5Css(obj?: object): string {
   return Object.entries(obj || {})
     .map(([key, value]) => `--pf-v5-global--${key}: ${value};`)
