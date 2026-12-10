@@ -1,6 +1,6 @@
-import { PageSection } from "@patternfly/react-core";
 import { useAdminClient } from "../admin-client";
 import { RolesList } from "../components/roles-list/RolesList";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useAccess } from "../context/access/Access";
 import { useRealm } from "../context/realm-context/RealmContext";
@@ -31,22 +31,24 @@ export default function RealmRolesSection() {
   };
 
   return (
-    <>
-      <ViewHeader
-        titleKey="titleRoles"
-        subKey="roleExplain"
-        helpUrl={helpUrls.realmRolesUrl}
-      />
-      <PageSection hasBodyWrapper={false} padding={{ default: "noPadding" }}>
-        <RolesList
-          loader={loader}
-          toCreate={toAddRole({ realm })}
-          toDetail={(roleId) =>
-            toRealmRole({ realm, id: roleId, tab: "details" })
-          }
-          isReadOnly={!isManager}
+    <AdminPage
+      header={
+        <ViewHeader
+          divider={false}
+          titleKey="titleRoles"
+          subKey="roleExplain"
+          helpUrl={helpUrls.realmRolesUrl}
         />
-      </PageSection>
-    </>
+      }
+    >
+      <RolesList
+        loader={loader}
+        toCreate={toAddRole({ realm })}
+        toDetail={(roleId) =>
+          toRealmRole({ realm, id: roleId, tab: "details" })
+        }
+        isReadOnly={!isManager}
+      />
+    </AdminPage>
   );
 }

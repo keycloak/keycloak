@@ -12,7 +12,6 @@ import {
   AlertVariant,
   Button,
   ButtonVariant,
-  PageSection,
   ToolbarItem,
 } from "@patternfly/react-core";
 import {
@@ -27,6 +26,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { useRealm } from "../../context/realm-context/RealmContext";
@@ -142,7 +142,7 @@ export const PermissionsConfigurationTab = ({
   const noData = permissions.length === 0;
   const searching = Object.keys(search).length !== 0;
   return (
-    <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+    <AdminPageContent>
       <DeleteConfirm />
       {(!noData || searching) && (
         <>
@@ -354,6 +354,6 @@ export const PermissionsConfigurationTab = ({
           instructions={t("noPermissionSearchResultsInstructions")}
         />
       )}
-    </PageSection>
+    </AdminPageContent>
   );
 };

@@ -1,16 +1,13 @@
 import UserSessionRepresentation from "@keycloak/keycloak-admin-client/lib/defs/userSessionRepresentation";
 import { KeycloakSelect } from "@keycloak/keycloak-ui-shared";
-import {
-  DropdownItem,
-  PageSection,
-  SelectOption,
-} from "@patternfly/react-core";
+import { DropdownItem, SelectOption } from "@patternfly/react-core";
 import { FilterIcon } from "@patternfly/react-icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAdminClient } from "../admin-client";
 import { useAlerts } from "@keycloak/keycloak-ui-shared";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { fetchAdminUI } from "../context/auth/admin-ui-endpoint";
 import { useRealm } from "../context/realm-context/RealmContext";
@@ -109,31 +106,35 @@ export default function SessionsSection() {
   return (
     <>
       <LogoutConfirm />
-      <ViewHeader
-        dropdownItems={[
-          <DropdownItem
-            key="toggle-modal"
-            data-testid="revocation"
-            component="button"
-            onClick={() => handleRevocationModalToggle()}
-          >
-            {t("revocation")}
-          </DropdownItem>,
-          <DropdownItem
-            key="delete-role"
-            data-testid="logout-all"
-            component="button"
-            isDisabled={noSessions}
-            onClick={toggleLogoutDialog}
-          >
-            {t("signOutAllActiveSessions")}
-          </DropdownItem>,
-        ]}
-        titleKey="titleSessions"
-        subKey="sessionExplain"
-        helpUrl={helpUrls.sessionsUrl}
-      />
-      <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+      <AdminPage
+        header={
+          <ViewHeader
+            divider={false}
+            dropdownItems={[
+              <DropdownItem
+                key="toggle-modal"
+                data-testid="revocation"
+                component="button"
+                onClick={() => handleRevocationModalToggle()}
+              >
+                {t("revocation")}
+              </DropdownItem>,
+              <DropdownItem
+                key="delete-role"
+                data-testid="logout-all"
+                component="button"
+                isDisabled={noSessions}
+                onClick={toggleLogoutDialog}
+              >
+                {t("signOutAllActiveSessions")}
+              </DropdownItem>,
+            ]}
+            titleKey="titleSessions"
+            subKey="sessionExplain"
+            helpUrl={helpUrls.sessionsUrl}
+          />
+        }
+      >
         {revocationModalOpen && (
           <RevocationModal
             handleModalToggle={handleRevocationModalToggle}
@@ -157,7 +158,7 @@ export default function SessionsSection() {
             />
           }
         />
-      </PageSection>
+      </AdminPage>
     </>
   );
 }

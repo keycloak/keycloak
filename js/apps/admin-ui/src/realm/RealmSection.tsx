@@ -12,7 +12,6 @@ import {
   DropdownItem,
   DropdownList,
   MenuToggle,
-  PageSection,
   Tooltip,
   ToolbarItem,
 } from "@patternfly/react-core";
@@ -23,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { useAdminClient } from "../admin-client";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { fetchAdminUI } from "../context/auth/admin-ui-endpoint";
 import { useRealm } from "../context/realm-context/RealmContext";
@@ -195,8 +195,9 @@ export default function RealmSection() {
           }}
         />
       )}
-      <ViewHeader titleKey="manageRealms" divider={false} />
-      <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+      <AdminPage
+        header={<ViewHeader divider={false} titleKey="manageRealms" />}
+      >
         <KeycloakDataTable
           key={key}
           loader={loader}
@@ -260,7 +261,7 @@ export default function RealmSection() {
             },
           ]}
         />
-      </PageSection>
+      </AdminPage>
     </>
   );
 }

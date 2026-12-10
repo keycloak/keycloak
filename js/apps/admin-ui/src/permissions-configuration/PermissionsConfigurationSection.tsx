@@ -1,14 +1,10 @@
 import type ClientRepresentation from "@keycloak/keycloak-admin-client/lib/defs/clientRepresentation";
 import { useAlerts, useFetch } from "@keycloak/keycloak-ui-shared";
-import {
-  AlertVariant,
-  PageSection,
-  Tab,
-  TabTitleText,
-} from "@patternfly/react-core";
+import { AlertVariant, Tab, TabTitleText } from "@patternfly/react-core";
 import { useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { AdminPageContent } from "../components/page/AdminPage";
 import { useAdminClient } from "../admin-client";
 import { AuthorizationPolicies } from "../clients/authorization/Policies";
 import { FormFields, SaveOptions } from "../clients/ClientDetails";
@@ -151,7 +147,7 @@ export default function PermissionsConfigurationSection() {
             })}
           </>
         </ConfirmDialogModal>
-        <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+        <AdminPageContent>
           <FormProvider {...form}>
             <ViewHeader
               titleKey={t("permissions")}
@@ -202,7 +198,7 @@ export default function PermissionsConfigurationSection() {
               )}
             </RoutableTabs>
           </FormProvider>
-        </PageSection>
+        </AdminPageContent>
       </>
     )
   );

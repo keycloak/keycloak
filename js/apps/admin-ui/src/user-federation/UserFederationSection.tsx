@@ -12,7 +12,6 @@ import {
   GalleryItem,
   Icon,
   MenuToggle,
-  PageSection,
   Split,
   SplitItem,
   Content,
@@ -26,6 +25,7 @@ import { useAdminClient } from "../admin-client";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
 import { ClickableCard } from "../components/keycloak-card/ClickableCard";
 import { KeycloakCard } from "../components/keycloak-card/KeycloakCard";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useRealm } from "../context/realm-context/RealmContext";
 import { useServerInfo } from "../context/server-info/ServerInfoProvider";
@@ -182,12 +182,21 @@ export default function UserFederationSection() {
           components={userFederations.filter((p) => p.config?.enabled)}
         />
       )}
-      <ViewHeader
-        titleKey="userFederation"
-        subKey="userFederationExplain"
-        helpUrl={helpUrls.userFederationUrl}
-      />
-      <PageSection hasBodyWrapper={false} variant="secondary">
+      <AdminPage
+        header={
+          <ViewHeader
+            divider={false}
+            titleKey="userFederation"
+            subKey="userFederationExplain"
+            helpUrl={helpUrls.userFederationUrl}
+          />
+        }
+        contentProps={{
+          hasBodyWrapper: false,
+          variant: "secondary",
+          padding: { default: "padding" },
+        }}
+      >
         {hasFederations ? (
           <>
             <Split hasGutter className="keycloak__user-federation__actions">
@@ -263,7 +272,7 @@ export default function UserFederationSection() {
             </Gallery>
           </>
         )}
-      </PageSection>
+      </AdminPage>
     </>
   );
 }

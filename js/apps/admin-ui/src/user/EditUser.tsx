@@ -15,7 +15,6 @@ import {
   Label,
   PageSection,
   Tab,
-  Tabs,
   TabTitleText,
   Tooltip,
 } from "@patternfly/react-core";
@@ -25,6 +24,8 @@ import { useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../components/page/AdminPage";
+import { AdminTabs } from "../components/routable-tabs/AdminTabs";
 import { useAdminClient } from "../admin-client";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
 import { KeyValueType } from "../components/key-value-form/key-value-convert";
@@ -359,14 +360,10 @@ export default function EditUser() {
         isEnabled={user.enabled}
       />
 
-      <PageSection hasBodyWrapper={false} className="pf-v6-u-p-0">
+      <AdminPageContent>
         <UserProfileProvider>
           <FormProvider {...form}>
-            <RoutableTabs
-              isBox
-              mountOnEnter
-              defaultLocation={toTab("settings")}
-            >
+            <RoutableTabs mountOnEnter defaultLocation={toTab("settings")}>
               <Tab
                 data-testid="user-details-tab"
                 title={<TabTitleText>{t("details")}</TabTitleText>}
@@ -467,7 +464,7 @@ export default function EditUser() {
                   title={<TabTitleText>{t("events")}</TabTitleText>}
                   {...eventsTab}
                 >
-                  <Tabs
+                  <AdminTabs
                     activeKey={activeEventsTab}
                     onSelect={(_, key) => setActiveEventsTab(key as string)}
                   >
@@ -483,7 +480,7 @@ export default function EditUser() {
                     >
                       <AdminEvents resourcePath={`users/${user.id}*`} />
                     </Tab>
-                  </Tabs>
+                  </AdminTabs>
                 </Tab>
               )}
               {isFeatureEnabled(Feature.Workflows) && (
@@ -498,7 +495,7 @@ export default function EditUser() {
             </RoutableTabs>
           </FormProvider>
         </UserProfileProvider>
-      </PageSection>
+      </AdminPageContent>
     </>
   );
 }

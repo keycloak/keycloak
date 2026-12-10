@@ -1,8 +1,9 @@
-import { Button, PageSection, Popover } from "@patternfly/react-core";
+import { Button, Popover } from "@patternfly/react-core";
 import { QuestionCircleIcon } from "@patternfly/react-icons";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useHelp } from "@keycloak/keycloak-ui-shared";
+import { AdminPageContent } from "../components/page/AdminPage";
 import { useAdminClient } from "../admin-client";
 import type { ClientRoleParams } from "../clients/routes/ClientRole";
 import { ListEmptyState } from "@keycloak/keycloak-ui-shared";
@@ -48,7 +49,7 @@ export const UsersInRoleTab = () => {
   const { enabled } = useHelp();
 
   return (
-    <PageSection hasBodyWrapper={false} data-testid="users-page">
+    <AdminPageContent data-testid="users-page">
       <KeycloakDataTable
         isPaginated
         loader={loader}
@@ -143,6 +144,6 @@ export const UsersInRoleTab = () => {
           },
         ]}
       />
-    </PageSection>
+    </AdminPageContent>
   );
 };
