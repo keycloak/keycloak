@@ -13,104 +13,15 @@ runs:
       name: Integration test setup
       uses: ./.github/actions/integration-test-setup
 
-    - name: Start two-node Galera cluster
-      if: inputs.db == 'galera'
-      shell: bash
-      run: |
-        set -euxo pipefail
-
-        docker network create kc-galera
-
-        COMMON_ARGS=(
-          "--wsrep-on=ON"
-          "--wsrep-provider=/usr/lib/galera/libgalera_smm.so"
-          "--wsrep-cluster-name=keycloak-galera-ci"
-          "--wsrep-cluster-address=gcomm://galera-1,galera-2"
-          "--binlog-format=ROW"
-          "--default-storage-engine=InnoDB"
-          "--innodb-autoinc-lock-mode=2"
-          "--wsrep-sync-wait=1"
-        )
-
-        docker run -d --name galera-1 --network kc-galera \
-          -p 3307:3306 \
-          -e MARIADB_ROOT_PASSWORD=keycloak \
-          -e MARIADB_DATABASE=keycloak \
-          -e MARIADB_USER=keycloak \
-          -e MARIADB_PASSWORD=keycloak \
-          mirror.gcr.io/mariadb:11.8 \
-          "${COMMON_ARGS[@]}" \
-          --wsrep-node-name=galera-1 \
-          --wsrep-node-address=galera-1 \
-          --wsrep-new-cluster
-
-        docker run -d --name galera-2 --network kc-galera \
-          -p 3308:3306 \
-          -e MARIADB_ROOT_PASSWORD=keycloak \
-          -e MARIADB_DATABASE=keycloak \
-          -e MARIADB_USER=keycloak \
-          -e MARIADB_PASSWORD=keycloak \
-          mirror.gcr.io/mariadb:11.8 \
-          "${COMMON_ARGS[@]}" \
-          --wsrep-node-name=galera-2 \
-          --wsrep-node-address=galera-2
-
-        for i in {1..120}; do
-          if docker exec galera-1 mariadb-admin ping -h127.0.0.1 -uroot -pkeycloak --silent \
-            && docker exec galera-2 mariadb-admin ping -h127.0.0.1 -uroot -pkeycloak --silent; then
-            break
-          fi
-          sleep 2
-        done
-
-        docker exec galera-1 mariadb -uroot -pkeycloak -e "SHOW STATUS LIKE 'wsrep_cluster_size';"
-        docker exec galera-2 mariadb -uroot -pkeycloak -e "SHOW STATUS LIKE 'wsrep_cluster_size';"
-
     - name: Run new base tests
       shell: bash
       run: |
-        if [ "${{ inputs.db }}" = "galera" ]; then
-          KC_TEST_DATABASE=remote \
-          KC_TEST_DATABASE_VENDOR=mariadb \
-          KC_TEST_DATABASE_USER=keycloak \
-          KC_TEST_DATABASE_PASSWORD=keycloak \
-          KC_TEST_DATABASE_URL='jdbc:mariadb:sequential://127.0.0.1:3307,127.0.0.1:3308/keycloak' \
-          KC_TEST_DATABASE_DRIVER=org.mariadb.jdbc.Driver \
-          KC_TEST_DATABASE_DRIVER_ARTIFACT=org.mariadb.jdbc:mariadb-java-client \
-          KC_TEST_DATABASE_REUSE=true \
-          TESTCONTAINERS_REUSE_ENABLE=true \
-          ./mvnw package -f tests/pom.xml -Dtest=DatabaseTestSuite -Dkc.test.server.start.timeout=360
-        else
-          KC_TEST_DATABASE=${{ inputs.db }} KC_TEST_DATABASE_REUSE=true TESTCONTAINERS_REUSE_ENABLE=true ./mvnw package -f tests/pom.xml -Dtest=DatabaseTestSuite -Dkc.test.server.start.timeout=360
-        fi
+        KC_TEST_DATABASE=${{ inputs.db }} KC_TEST_DATABASE_REUSE=true TESTCONTAINERS_REUSE_ENABLE=true ./mvnw package -f tests/pom.xml -Dtest=DatabaseTestSuite -Dkc.test.server.start.timeout=360
 
     - name: Run stateless tests
       shell: bash
       run: |
-        if [ "${{ inputs.db }}" = "galera" ]; then
-          KC_TEST_DATABASE=remote \
-          KC_TEST_DATABASE_VENDOR=mariadb \
-          KC_TEST_DATABASE_USER=keycloak \
-          KC_TEST_DATABASE_PASSWORD=keycloak \
-          KC_TEST_DATABASE_URL='jdbc:mariadb:sequential://127.0.0.1:3307,127.0.0.1:3308/keycloak' \
-          KC_TEST_DATABASE_DRIVER=org.mariadb.jdbc.Driver \
-          KC_TEST_DATABASE_DRIVER_ARTIFACT=org.mariadb.jdbc:mariadb-java-client \
-          KC_TEST_DATABASE_REUSE=true \
-          TESTCONTAINERS_REUSE_ENABLE=true \
-          ./mvnw package -f tests/pom.xml -Dtest=StatelessTestSuite -Dkc.test.server.start.timeout=360
-        else
-          KC_TEST_DATABASE=${{ inputs.db }} KC_TEST_DATABASE_REUSE=true TESTCONTAINERS_REUSE_ENABLE=true ./mvnw package -f tests/pom.xml -Dtest=StatelessTestSuite -Dkc.test.server.start.timeout=360
-        fi
-
-    - name: Stop two-node Galera cluster
-      if: always() && inputs.db == 'galera'
-      shell: bash
-      run: |
-        set +e
-        docker logs galera-1 | tail -n 200
-        docker logs galera-2 | tail -n 200
-        docker rm -f galera-1 galera-2
-        docker network rm kc-galera
+        KC_TEST_DATABASE=${{ inputs.db }} KC_TEST_DATABASE_REUSE=true TESTCONTAINERS_REUSE_ENABLE=true ./mvnw package -f tests/pom.xml -Dtest=StatelessTestSuite -Dkc.test.server.start.timeout=360
 
     - uses: ./.github/actions/upload-flaky-tests
       name: Upload flaky tests

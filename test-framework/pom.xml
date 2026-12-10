@@ -100,6 +100,7 @@
         <module>junit5-config</module>
         <module>test-containers</module>
         <module>db-edb</module>
+        <module>db-galera</module>
         <module>db-mariadb</module>
         <module>db-mssql</module>
         <module>db-mysql</module>
