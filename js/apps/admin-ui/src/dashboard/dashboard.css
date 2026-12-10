@@ -6,7 +6,6 @@
   height: 100%;
 }
 
-.keycloak__dashboard_welcome_tab {
-  max-width: 38%;
-  margin-top: var(--pf-t--global--spacer--md);
+.keycloak__dashboard_welcome_text {
+  max-inline-size: 65ch;
 }
