@@ -1,6 +1,7 @@
 import Resource from "./resource.js";
 import type { KeycloakAdminClient } from "../client.js";
 import WorkflowRepresentation from "../defs/workflowRepresentation.js";
+import type { PaginationQuery, SearchQuery } from "./users.js";
 
 export class Workflows extends Resource<{ realm?: string }> {
   constructor(client: KeycloakAdminClient) {
@@ -13,7 +14,10 @@ export class Workflows extends Resource<{ realm?: string }> {
     });
   }
 
-  find = this.makeRequest({
+  public find = this.makeRequest<
+    PaginationQuery & SearchQuery & { realm?: string; exact?: boolean },
+    WorkflowRepresentation[]
+  >({
     method: "GET",
     path: "/",
   });

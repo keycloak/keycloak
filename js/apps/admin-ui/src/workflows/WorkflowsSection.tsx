@@ -36,16 +36,8 @@ export default function WorkflowsSection() {
   const [selectedWorkflow, setSelectedWorkflow] =
     useState<WorkflowRepresentation>();
 
-  const loader = async () => {
-    const workflows = await adminClient.workflows.find();
-    return workflows.sort(
-      (a: WorkflowRepresentation, b: WorkflowRepresentation) => {
-        const nameA = a.name ?? "";
-        const nameB = b.name ?? "";
-        return nameA.localeCompare(nameB);
-      },
-    );
-  };
+  const loader = (first?: number, max?: number) =>
+    adminClient.workflows.find({ first, max });
 
   const toggleEnabled = async (workflow: WorkflowRepresentation) => {
     const enabled = !(workflow.enabled ?? true);
@@ -158,6 +150,7 @@ export default function WorkflowsSection() {
             } as Action<WorkflowRepresentation>,
           ]}
           loader={loader}
+          isPaginated
           ariaLabelKey="workflows"
           emptyState={
             <ListEmptyState
