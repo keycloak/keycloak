@@ -202,7 +202,7 @@ public class AdminConsole {
      */
     @Path("whoami")
     @GET
-    @Produces(MediaType.TEXT_HTML)
+    @Produces(MediaType.TEXT_HTML_UTF_8)
     @NoCache
     public Response whoAmIConsole() throws IOException, FreeMarkerException {
         return getMainPageForPath("whoami");
@@ -371,7 +371,8 @@ public class AdminConsole {
             // Note that these should be removed from the template of the Administration Console as well.
             map.put("authServerUrl", serverBaseUrl); // Superseded by 'serverBaseUrl', remove in the future.
             map.put("authUrl", adminBaseUrl); // Superseded by 'adminBaseUrl', remove in the future.
-            map.put("consoleBaseUrl", Urls.adminConsoleRoot(adminBaseUri, realm.getName()).getPath());
+            // Keep the path percent-encoded so it matches browser location.pathname (e.g. realms named `%22-…`).
+            map.put("consoleBaseUrl", Urls.adminConsoleRoot(adminBaseUri, realm.getName()).getRawPath());
             map.put("resourceUrl", Urls.themeRoot(adminBaseUri).getPath() + "/admin/" + theme.getName());
             map.put("resourceCommonUrl", Urls.themeRoot(adminBaseUri).getPath() + "/common/keycloak");
             map.put("masterRealm", Config.getAdminRealm());
@@ -428,7 +429,7 @@ public class AdminConsole {
      */
     @GET
     @Path("messages.json")
-    @Produces(MediaType.TEXT_HTML)
+    @Produces(MediaType.TEXT_HTML_UTF_8)
     @NoCache
     public Response messagesJsonConsole() throws IOException, FreeMarkerException {
         return getMainPageForPath("messages.json");
