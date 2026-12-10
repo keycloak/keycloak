@@ -33,11 +33,13 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserManager;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
+import org.keycloak.models.session.UserSessionPersisterProvider;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.services.managers.ClientManager;
 import org.keycloak.services.managers.RealmManager;
 import org.keycloak.services.managers.UserSessionManager;
+import org.keycloak.services.util.UserSessionUtil;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.injection.LifeCycle;
@@ -166,6 +168,42 @@ public class UserSessionProviderOfflineTest {
 
             Set<ClientModel> clients = sessionManager.findClientsWithOfflineToken(realm, user1);
             Assertions.assertEquals(0, clients.size());
+        });
+    }
+
+    @TestOnServer
+    public void testOfflineClientSessionFromTransientSessionWithDifferentId(KeycloakSession session) {
+        AtomicReference<String> userSessionId = new AtomicReference<>();
+
+        KeycloakModelUtils.runJobInTransaction(session.getKeycloakSessionFactory(), session.getContext(), currentSession -> {
+            RealmModel realm = currentSession.getContext().getRealm();
+            UserModel user1 = currentSession.users().getUserByUsername(realm, "user1");
+            ClientModel testApp = realm.getClientByClientId("test-app");
+
+            UserSessionModel userSession = currentSession.sessions().createUserSession(null, realm, user1, "user1", "127.0.0.1", "form", true, null, null, UserSessionModel.SessionPersistenceState.PERSISTENT);
+            userSessionId.set(userSession.getId());
+
+            // The client session belongs to a transient session whose ID differs from the offline user session
+            UserSessionModel transientSession = UserSessionUtil.createTransientUserSession(currentSession, userSession, KeycloakModelUtils.generateId());
+            AuthenticatedClientSessionModel clientSession = createClientSession(currentSession, testApp, transientSession, "http://redirect", "state");
+
+            UserSessionModel offlineUserSession = currentSession.sessions().createOfflineUserSession(userSession);
+            currentSession.sessions().createOfflineClientSession(clientSession, offlineUserSession);
+        });
+
+        KeycloakModelUtils.runJobInTransaction(session.getKeycloakSessionFactory(), session.getContext(), currentSession -> {
+            RealmModel realm = currentSession.getContext().getRealm();
+            UserModel user1 = currentSession.users().getUserByUsername(realm, "user1");
+            ClientModel testApp = realm.getClientByClientId("test-app");
+
+            // Read the database directly, as the cache still holds the imported session
+            UserSessionModel persisted = currentSession.getProvider(UserSessionPersisterProvider.class)
+                    .loadUserSessionsStream(realm, user1, true, 0, 10)
+                    .filter(s -> s.getId().equals(userSessionId.get()))
+                    .findFirst()
+                    .orElse(null);
+            Assertions.assertNotNull(persisted);
+            Assertions.assertEquals(Set.of(testApp.getId()), persisted.getAuthenticatedClientSessions().keySet());
         });
     }
 
