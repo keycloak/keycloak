@@ -1,0 +1,23 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Managing users and groups through SCIM"
+priority=140
+summary="Manage users and groups through the SCIM protocol for cross-domain identity management.">
+
+[[_managing_scim]]
+
+<#include "partials/scim/intro.adoc">
+<#include "partials/scim/enabling-scim.adoc">
+<#include "partials/scim/accessing-endpoints.adoc">
+<#include "partials/scim/admin-resource-protection.adoc">
+<#include "partials/scim/understanding-scim-endpoints.adoc">
+<#include "partials/scim/accessing-service-config.adoc">
+<#include "partials/scim/managing-users.adoc">
+<#include "partials/scim/managing-groups.adoc">
+<#include "partials/scim/filtering-resources.adoc">
+<#include "partials/scim/mapping-attributes.adoc">
+<#include "partials/scim/managing-schema-extensions.adoc">
+
+</@tmpl.guide>

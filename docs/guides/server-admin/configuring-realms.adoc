@@ -1,0 +1,38 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Configuring realms"
+priority=30
+summary="Configure realms including email, themes, SSL, login settings, and keys.">
+
+[[_configuring-realms]]
+Once you have an administrative account for the Admin Console, you can configure realms. A realm is a space where you manage objects, including users, applications, roles, and groups.  A user belongs to and logs into a realm.   One {project_name} deployment can define, store, and manage as many realms as there is space for in the database.
+
+<#include "partials/configuring-realms/proc-using-admin-console.adoc">
+
+<#include "partials/configuring-realms/master.adoc">
+
+<#include "partials/configuring-realms/proc-creating-a-realm.adoc">
+
+<#include "partials/configuring-realms/ssl.adoc">
+
+<#include "partials/configuring-realms/email.adoc">
+
+<#include "partials/configuring-realms/themes.adoc">
+
+<#include "partials/configuring-realms/proc-configuring-internationalization.adoc">
+
+<#include "partials/configuring-realms/login-settings.adoc">
+
+<#include "partials/configuring-realms/forgot-password.adoc">
+
+<#include "partials/configuring-realms/remember-me.adoc">
+
+<#include "partials/configuring-realms/acr-to-loa-mapping.adoc">
+
+<#include "partials/configuring-realms/update-email-workflow.adoc">
+
+<#include "partials/configuring-realms/keys.adoc">
+
+</@tmpl.guide>

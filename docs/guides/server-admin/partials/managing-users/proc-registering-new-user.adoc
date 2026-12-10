@@ -1,0 +1,18 @@
+//
+// con-user-registration.adoc
+
+=== Registering as a new user
+
+As a new user, you must complete a registration form to log in for the first time. You add profile information and a password to register.
+
+.Registration form
+image::registration-form.png[]
+
+.Prerequisite
+* User registration is enabled.
+
+.Procedure
+. Click the *Register* link on the login page. The registration page is displayed.
+. Enter the user profile information.
+. Enter the new password.
+. Click *Register*.

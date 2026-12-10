@@ -11,7 +11,6 @@ public class Guides {
 
         List<String> g = new LinkedList<>();
         g.add("release_notes");
-        g.add("server_admin");
         g.add("upgrading");
 
         guides = g.toArray(new String[g.size()]);

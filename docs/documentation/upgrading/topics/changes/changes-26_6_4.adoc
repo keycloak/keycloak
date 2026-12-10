@@ -17,7 +17,7 @@ When a keystore is created or updated, the `keystore` configuration option is ch
 
 If you are using a Java Keystore file to provide keys for a realm, please copy the keystore inside the appropriate realm folder and update the `java-keystore` provider configuration accordingly.
 
-For more information, see link:{adminguide_link}#realm_keys[Configuring realm keys] chapter in the {adminguide_name}.
+For more information, see link:{adminguide_base_link}/configuring-realms#realm_keys[Configuring realm keys] chapter in the {adminguide_name}.
 
 == Notable changes
 

@@ -10,12 +10,12 @@ endif::[]
 
 The following are a few highlights of this feature;
 
-* Fine-grained control over the attributes that users and administrators can manage so that you can prevent unexpected attributes and values from being set. 
+* Fine-grained control over the attributes that users and administrators can manage so that you can prevent unexpected attributes and values from being set.
 * Ability to specify what user attributes are managed and should be displayed on the forms to regular users or administrators.
-* Dynamic forms - Previously, the forms where users created or updated their profiles, contain four basic attributes like username, email, first name and last name. The addition of any 
+* Dynamic forms - Previously, the forms where users created or updated their profiles, contain four basic attributes like username, email, first name and last name. The addition of any
 attributes (or removing some default attributes) required you to create a custom theme. Now custom themes may not be needed because users see exactly the requested attributes based on the requirement of the particular deployment.
 
-* Validations - Ability to specify validators for the user attributes including built-in validators that you can use to specify a maximum or minimum length, a specific regex, or limiting a  
+* Validations - Ability to specify validators for the user attributes including built-in validators that you can use to specify a maximum or minimum length, a specific regex, or limiting a
 particular attribute to be a URL or number.
 
 * Annotations - Ability to specify that particular attribute should be rendered for instance as a text area, an HTML select with specified options, or calendar or many other options. You can also bind JavaScript code to a specific field to change how an attribute is rendered and customize its behavior.
@@ -43,11 +43,11 @@ We would like to give huge thanks to the awesome Keycloak community as lots of i
 
 endif::[]
 
-For more details about user profile capabilities, see the link:{adminguide_link}#user-profile[{adminguide_name}].
+For more details about user profile capabilities, see the link:{adminguide_base_link}/managing-users#user-profile[{adminguide_name}].
 
 == Breaking changes to the User Profile SPI
 
-In this release, changes to the User Profile SPI might impact existing implementations based on this SPI. For more details, see the 
+In this release, changes to the User Profile SPI might impact existing implementations based on this SPI. For more details, see the
 link:{upgradingguide_link}[{upgradingguide_name}].
 
 == Changes to Freemarker templates to render pages based on the user profile and realm
@@ -128,7 +128,7 @@ it has impact on performance. It is possible to stick to the old behaviour by ad
 
 == Lightweight access tokens support
 
-This release contains support for Lightweight access tokens. As a result, you can have smaller access tokens for specified clients. These tokens have only a few 
+This release contains support for Lightweight access tokens. As a result, you can have smaller access tokens for specified clients. These tokens have only a few
 claims, which is why they are smaller. Note that lightweight access token is still JWT signed by the realm key by default and still contains some very basic claims.
 
 This release introduces an *Add to lightweight access token* flag that is available on some OIDC protocol mappers. Use this flag to specify if a particular claim should be added to a lightweight
@@ -165,7 +165,7 @@ endif::[]
 
 == Client policy executor for secure redirect URIs
 
-A new client policy executor `secure-redirect-uris-enforcer` is introduced. Use it to restrict which redirect URIs can be used by the clients. For instance, 
+A new client policy executor `secure-redirect-uris-enforcer` is introduced. Use it to restrict which redirect URIs can be used by the clients. For instance,
 you can specify that client redirect URIs cannot have wildcards, should be just from specific domain, must be OAuth 2.1 compliant, and so on.
 ifeval::[{project_community}==true]
 Thanks to https://github.com/lexcao[Lex Cao] and https://github.com/tnorimat[Takashi Norimatsu] for the contribution.
@@ -323,7 +323,7 @@ link:{upgradingguide_link}[{upgradingguide_name}].
 To reduce memory requirements, we introduced a configuration option to shorten lifespan for offline sessions imported into the Infinispan caches. Currently, the offline session lifespan override is disabled by default.
 
 For more details, see the
-link:{adminguide_link}#offline-access[{adminguide_name}].
+link:{adminguide_base_link}/managing-sessions#offline-access[{adminguide_name}].
 
 = Infinispan metrics use labels for cache manager and cache names
 

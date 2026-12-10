@@ -1,0 +1,19 @@
+//
+// server_admin/topics/users.adoc
+
+== Creating users
+
+You create users in the realm where you intend to have applications needed by those users. Avoid creating users in the master realm, which is only intended for creating other realms.
+
+.Prerequisite
+* You are in a realm other than the master realm.
+
+.Procedure
+. Click *Users* in the menu.
+. Click *Add User*.
+. Enter the details for the new user.
+
++
+NOTE: *Username* is the only required field.
++
+. Click *Save*. After saving the details, the *Management* page for the new user is displayed.

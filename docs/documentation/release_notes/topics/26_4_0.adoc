@@ -18,7 +18,7 @@ Read on to learn more about each new feature. If you are upgrading from a previo
 
 Passkeys are now seamlessly integrated in the {project_name} login forms using both conditional and modal UIs. To activate the integration in the realm, go to *Authentication*, *Policies*, *Webauthn Passwordless Policy* and switch *Enable Passkeys* to enabled.
 
-For more information, see link:{adminguide_link}#passkeys_server_administration_guide[Passkeys].
+For more information, see link:{adminguide_base_link}/authentication#passkeys[Passkeys].
 
 == FAPI 2 Final (supported)
 
@@ -47,7 +47,7 @@ Thanks to
 https://github.com/tnorimat[Takashi Norimatsu] and https://github.com/dteleguin[Dmitry Telegin] for their contributions to the DPoP feature.
 endif::[]
 
-For more information, see the link:{adminguide_link}#dpop-bound-tokens[DPoP section] in the documentation.
+For more information, see the link:{adminguide_base_link}/managing-clients#dpop-bound-tokens[DPoP section] in the documentation.
 
 == FIPS 140-2 mode now supports EdDSA
 
@@ -77,7 +77,7 @@ endif::[]
 The SAML clients can now be configured to automatically download the signing and encrypting certificates from the SP entity metadata descriptor endpoint. In order to use this new feature, in the client *Settings* tab, section *Signature and Encryption*, configure the *Metadata descriptor URL* option (the URL where the SP metadata information with the certificates is published) and activate *Use metadata descriptor URL*. The certificates will be automatically downloaded and cached in the `public-key-storage` SPI from that URL.
 This also allows for seamless rotation of certificates.
 
-For more information, see link:{adminguide_link}#_client-saml-configuration[Creating a SAML client] in the {adminguide_name}.
+For more information, see link:{adminguide_base_link}/managing-clients#_client-saml-configuration[Creating a SAML client] in the {adminguide_name}.
 
 == Serving as an authorization server in MCP
 
@@ -93,7 +93,7 @@ The latest MCP specification 2025-06-18 additionally requires support for resour
 
 Users can now update their email addresses in a more secure and consistent flow. Accounts are forced to both re-authenticate and verify their emails before any account updates.
 
-For more information, see link:{adminguide_link}#_update-email-workflow[Update Email Workflow].
+For more information, see link:{adminguide_base_link}/configuring-realms#_update-email-workflow[Update Email Workflow].
 
 == Optional email domain for organizations
 
@@ -110,7 +110,7 @@ When no domain is specified, organization members will not be validated against 
 You can now control which identity providers appear in the Account Console based on different options using
 the `Show in Account console` setting. You can choose to show only those linked with a user or hide them completely.
 
-For more information, see link:{adminguide_link}#_general-idp-config[General configuration].
+For more information, see link:{adminguide_base_link}/identity-brokering#_general-idp-config[General configuration].
 
 == Enforce recovery codes setup after setting up OTP
 
@@ -123,7 +123,7 @@ endif::[]
 
 The *Conditional - credential* is a new authenticator that checks if a specific credential type has been used (or not used) during the authentication process. This condition is related to the Passkeys feature. It is added by {project_name} to the default browser flow to skip 2FA in case a passkey was used to log in as the primary credential.
 
-For more information about conditional flows, see link:{adminguide_link}#conditions-in-conditional-flows[Conditions in conditional flows].
+For more information about conditional flows, see link:{adminguide_base_link}/authentication#conditions-in-conditional-flows[Conditions in conditional flows].
 
 ifeval::[{project_community}==true]
 == Translations managed by Weblate

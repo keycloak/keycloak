@@ -1,0 +1,57 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+<#import "/templates/features.adoc" as features>
+
+<@tmpl.guide
+title="Managing OpenID Connect and SAML Clients"
+priority=150
+summary="Create and configure OpenID Connect and SAML clients, protocol mappers, client scopes, and client policies.">
+
+Clients are entities that can request authentication of a user. Clients come in two forms.
+The first type of client is an application that wants
+to participate in single sign-on. These clients just want {project_name} to provide security for them. The other type
+of client is one that is requesting an access token so that it can invoke other services on behalf of the authenticated user.
+This section discusses various aspects around configuring clients and various ways to do it.
+
+[[oidc_clients]]
+== Managing OpenID Connect clients
+
+<@links.serveradmin id="sso-protocols" anchor="con-oidc" title="OpenID Connect"/> is the recommended protocol to secure applications. It was designed from the ground up to be web friendly and it works best with HTML5/JavaScript applications.
+
+<#include "partials/managing-clients/oidc/proc-creating-oidc-client.adoc">
+
+<#include "partials/managing-clients/oidc/con-basic-settings.adoc">
+
+<#include "partials/managing-clients/oidc/con-advanced-settings.adoc">
+
+<#include "partials/managing-clients/oidc/con-confidential-client-credentials.adoc">
+
+<#include "partials/managing-clients/oidc/con-dpop.adoc">
+
+<#include "partials/managing-clients/oidc/con-secret-rotation.adoc">
+
+<#include "partials/managing-clients/oidc/proc-secret-rotation.adoc">
+
+<#include "partials/managing-clients/oidc/proc-using-a-service-account.adoc">
+
+<#include "partials/managing-clients/oidc/con-token-role-mappings.adoc">
+
+<#include "partials/managing-clients/oidc/con-audience.adoc">
+
+<#include "partials/managing-clients/saml/proc-creating-saml-client.adoc">
+
+<#include "partials/managing-clients/saml/idp-initiated-login.adoc">
+
+<#include "partials/managing-clients/saml/proc-using-an-entity-descriptor.adoc">
+
+<#include "partials/managing-clients/con-client-links.adoc">
+
+<#include "partials/managing-clients/con-protocol-mappers.adoc">
+
+<#include "partials/managing-clients/proc-generating-client-adapter-config.adoc">
+
+<#include "partials/managing-clients/con-client-scopes.adoc">
+
+<#include "partials/managing-clients/client-policies.adoc">
+
+</@tmpl.guide>

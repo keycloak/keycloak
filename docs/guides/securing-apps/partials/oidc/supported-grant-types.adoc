@@ -115,5 +115,5 @@ The Client Notification Endpoint can be configured in the {project_name} Admin C
 
 For more details, see https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html[OpenID Connect Client Initiated Backchannel Authentication Flow specification].
 
-Also refer to other places of {project_name} documentation such as <<_backchannel_authentication_endpoint,Backchannel Authentication Endpoint of this guide>> and link:{adminguide_link}#_client_initiated_backchannel_authentication_grant[Client Initiated Backchannel Authentication Grant section] of {adminguide_name}.
+Also refer to other places of {project_name} documentation such as <<_backchannel_authentication_endpoint,Backchannel Authentication Endpoint of this guide>> and <@links.serveradmin id="sso-protocols" anchor="_client_initiated_backchannel_authentication_grant" title="Client Initiated Backchannel Authentication Grant section"/> of {adminguide_name}.
 For the details about FAPI CIBA compliance, see the <<_fapi-support,FAPI section of this guide>>.

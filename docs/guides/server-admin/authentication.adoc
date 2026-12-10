@@ -1,0 +1,36 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Configuring authentication"
+priority=80
+summary="Configure password policies, OTP, authentication flows, Kerberos, WebAuthn, and passkeys.">
+
+This chapter covers several authentication topics. These topics include:
+
+* Enforcing strict password and One Time Password (OTP) policies.
+* Managing different credential types.
+* Logging in with Kerberos.
+* Disabling and enabling built-in credential types.
+
+<#include "partials/authentication/password-policies.adoc">
+
+<#include "partials/authentication/otp-policies.adoc">
+
+<#include "partials/authentication/flows.adoc">
+
+<#include "partials/authentication/kerberos.adoc">
+
+<#include "partials/authentication/x509.adoc">
+
+<#include "partials/authentication/webauthn.adoc">
+
+<#include "partials/authentication/passkeys.adoc">
+
+<#include "partials/authentication/recovery-codes.adoc">
+
+<#include "partials/authentication/conditions.adoc">
+
+<#include "partials/authentication/authentication-sessions.adoc">
+
+</@tmpl.guide>
