@@ -1,3 +1,14 @@
+.pf-v6-c-table > tbody > tr > :is(td, th) {
+  vertical-align: middle;
+}
+
+@media (min-width: 48rem) {
+  .pf-v6-c-data-list.pf-m-grid-md .pf-v6-c-data-list__item-row,
+  .pf-v6-c-data-list.pf-m-grid-md .pf-v6-c-data-list__item-content {
+    align-items: center;
+  }
+}
+
 .pf-v6-c-modal-box__description {
   --pf-v6-c-modal-box__description--FontSize: var(
     --pf-t--global--font--size--body--default

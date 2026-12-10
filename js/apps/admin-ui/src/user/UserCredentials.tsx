@@ -456,7 +456,6 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
               </Tr>
             </Thead>
             <Tbody
-              style={{ verticalAlign: "middle" }}
               ref={bodyRef}
               onDragOver={onDragOver}
               onDrop={onDragOver}
@@ -568,7 +567,7 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
                 <Th aria-hidden="true" />
               </Tr>
             </Thead>
-            <Tbody style={{ verticalAlign: "middle" }}>
+            <Tbody>
               {credentialTypes.map((credential) => (
                 <Tr key={credential.type}>
                   <Td dataLabel={t("type")}>

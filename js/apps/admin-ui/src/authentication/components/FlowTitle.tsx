@@ -62,9 +62,13 @@ export const FlowTitle = ({
   return (
     <div data-testid={title}>
       <span data-id={id} id={`title-id-${id}`}>
-        <Label icon={<FlowIcon type={type} />} color={mapTypeToColor(type)}>
+        <Label
+          className="pf-v6-u-mr-sm"
+          icon={<FlowIcon type={type} />}
+          color={mapTypeToColor(type)}
+        >
           {t(type)}
-        </Label>{" "}
+        </Label>
         {title}{" "}
         {helpText && <HelpItem helpText={helpText} fieldLabelId={id!} />}
       </span>
