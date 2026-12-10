@@ -29,7 +29,6 @@ import org.keycloak.models.OfflineUserSessionModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
-import org.keycloak.models.sessions.infinispan.changes.SessionEntityWrapper;
 
 import org.infinispan.protostream.annotations.ProtoFactory;
 import org.infinispan.protostream.annotations.ProtoField;
@@ -228,31 +227,6 @@ public class UserSessionEntity extends SessionEntity {
     public String toString() {
         return String.format("UserSessionEntity [id=%s, realm=%s, lastSessionRefresh=%d, clients=%s]", getId(), getRealmId(), getLastSessionRefresh(),
           clientSessions);
-    }
-
-    @Override
-    public SessionEntityWrapper mergeRemoteEntityWithLocalEntity(SessionEntityWrapper localEntityWrapper) {
-        int lsrRemote = getLastSessionRefresh();
-
-        SessionEntityWrapper entityWrapper;
-        if (localEntityWrapper == null) {
-            entityWrapper = new SessionEntityWrapper<>(this);
-        } else {
-            UserSessionEntity localUserSession = (UserSessionEntity) localEntityWrapper.getEntity();
-
-            // local lastSessionRefresh should always contain the bigger
-            if (lsrRemote < localUserSession.getLastSessionRefresh()) {
-                setLastSessionRefresh(localUserSession.getLastSessionRefresh());
-            }
-
-            entityWrapper = new SessionEntityWrapper<>(localEntityWrapper.getLocalMetadata(), this);
-        }
-
-        entityWrapper.putLocalMetadataNoteInt(LAST_SESSION_REFRESH_REMOTE, lsrRemote);
-
-        logger.debugf("Updating session entity '%s'. lastSessionRefresh=%d, lastSessionRefreshRemote=%d", getId(), getLastSessionRefresh(), lsrRemote);
-
-        return entityWrapper;
     }
 
     public static UserSessionEntity create(String id, RealmModel realm, UserModel user, String loginUsername, String ipAddress, String authMethod, boolean rememberMe, String brokerSessionId, String brokerUserId) {
