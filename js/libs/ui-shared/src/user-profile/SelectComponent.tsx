@@ -76,13 +76,7 @@ export const SelectComponent = (props: UserProfileFieldProps) => {
           <KeycloakSelect
             toggleId={attribute.name}
             onToggle={(b) => setOpen(b)}
-            onClear={() => {
-              if (isMultiValue) {
-                setFilter("");
-              } else {
-                setValue("", field);
-              }
-            }}
+            onClear={() => field.onChange(isMultiValue ? [] : "")}
             onSelect={(value) => {
               const option = value.toString();
               setValue(option, field);
