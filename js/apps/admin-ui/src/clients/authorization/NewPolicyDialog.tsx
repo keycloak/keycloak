@@ -10,7 +10,7 @@ import {
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 
 import type PolicyProviderRepresentation from "@keycloak/keycloak-admin-client/lib/defs/policyProviderRepresentation";
-import { isValidComponentType } from "./policy/PolicyDetails";
+import { isValidComponentType } from "./policy/validPolicyTypes";
 import { useMemo } from "react";
 import useLocaleSort, { mapByKey } from "../../utils/useLocaleSort";
 
