@@ -15,7 +15,7 @@
   ~ See the License for the specific language governing permissions and
   ~ limitations under the License.
   -->
-<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
 
     <!--
         NOTE that there was an older version of this file containing a bug.
@@ -25,7 +25,6 @@
     -->
     
     <changeSet author="keycloak" id="3.2.0-fix">
-        <validCheckSum>7:550300617e3b59e8af3a6294df8248a3</validCheckSum>
         <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
             <changeSetExecuted id="3.2.0" author="keycloak" changeLogFile="META-INF/jpa-changelog-3.2.0.xml"/>
             <not>
@@ -37,7 +36,6 @@
     </changeSet>
 
     <changeSet author="keycloak" id="3.2.0-fix-with-keycloak-5416">
-        <validCheckSum>7:e3a9482b8931481dc2772a5c07c44f17</validCheckSum>
         <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
             <changeSetExecuted id="3.2.0" author="keycloak" changeLogFile="META-INF/jpa-changelog-3.2.0.xml"/>
             <dbms type="mssql"/>
@@ -51,7 +49,6 @@
     </changeSet>
     
     <changeSet author="hmlnarik" id="3.2.0-fix-offline-sessions">
-        <validCheckSum>7:72b07d85a2677cb257edb02b408f332d</validCheckSum>
         <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
             <not>
                 <changeSetExecuted id="3.2.0-fixed" author="keycloak" changeLogFile="META-INF/jpa-changelog-3.2.0.xml"/>
@@ -61,11 +58,10 @@
             </not>
         </preConditions>
         
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.RemoveDuplicateOfflineSessions" />
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.RemoveDuplicateOfflineSessionsTask" />
     </changeSet>
 
     <changeSet author="keycloak" id="3.2.0-fixed">
-        <validCheckSum>7:a72a7858967bd414835d19e04d880312</validCheckSum>
         <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
             <not>
                 <changeSetExecuted id="3.2.0" author="keycloak" changeLogFile="META-INF/jpa-changelog-3.2.0.xml"/>
