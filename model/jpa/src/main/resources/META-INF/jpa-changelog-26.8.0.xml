@@ -15,7 +15,7 @@
   ~ * See the License for the specific language governing permissions and
   ~ * limitations under the License.
   -->
-<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
 
     <changeSet author="keycloak" id="26.8.0-auth-session-auth-user-id-index">
         <!-- Index used when invalidating a user's in-progress authentication sessions on credential reset
@@ -69,7 +69,7 @@
          - When the creating changeset has already run but the index is absent (for example its creation was deferred
            by CustomCreateIndexChange because the table is above the row-count threshold), the drop is skipped, both
            when updating automatically and when generating a script.
-         ChangeSetPersistedPrecondition queries the persisted history instead of using changeSetExecuted: that
+         changeSetPersisted queries the persisted history instead of using changeSetExecuted: that
          precondition reads Liquibase's in-memory history, which is also updated for changesets that are only written
          to the script. -->
 
@@ -78,11 +78,7 @@
             <or>
                 <indexExists tableName="OFFLINE_USER_SESSION" indexName="IDX_USER_SESSION_EXPIRATION_CREATED"/>
                 <not>
-                    <customPrecondition className="org.keycloak.connections.jpa.updater.liquibase.custom.ChangeSetPersistedPrecondition">
-                        <param name="id" value="26.5.0-add-sess-refresh-idx"/>
-                        <param name="author" value="keycloak"/>
-                        <param name="file" value="META-INF/jpa-changelog-26.5.0.xml"/>
-                    </customPrecondition>
+                    <changeSetPersisted id="26.5.0-add-sess-refresh-idx" author="keycloak" changeLogFile="META-INF/jpa-changelog-26.5.0.xml"/>
                 </not>
             </or>
         </preConditions>
@@ -94,11 +90,7 @@
             <or>
                 <indexExists tableName="OFFLINE_USER_SESSION" indexName="IDX_USER_SESSION_EXPIRATION_LAST_REFRESH"/>
                 <not>
-                    <customPrecondition className="org.keycloak.connections.jpa.updater.liquibase.custom.ChangeSetPersistedPrecondition">
-                        <param name="id" value="26.5.0-add-sess-create-idx"/>
-                        <param name="author" value="keycloak"/>
-                        <param name="file" value="META-INF/jpa-changelog-26.5.0.xml"/>
-                    </customPrecondition>
+                    <changeSetPersisted id="26.5.0-add-sess-create-idx" author="keycloak" changeLogFile="META-INF/jpa-changelog-26.5.0.xml"/>
                 </not>
             </or>
         </preConditions>
@@ -143,11 +135,7 @@
             <or>
                 <indexExists tableName="OFFLINE_CLIENT_SESSION" indexName="IDX_OFFLINE_CSS_BY_USER_SESSION_AND_OFFLINE"/>
                 <not>
-                    <customPrecondition className="org.keycloak.connections.jpa.updater.liquibase.custom.ChangeSetPersistedPrecondition">
-                        <param name="id" value="26.6.0-44424-index-css-user-session-and-offline"/>
-                        <param name="author" value="keycloak"/>
-                        <param name="file" value="META-INF/jpa-changelog-26.6.0.xml"/>
-                    </customPrecondition>
+                    <changeSetPersisted id="26.6.0-44424-index-css-user-session-and-offline" author="keycloak" changeLogFile="META-INF/jpa-changelog-26.6.0.xml"/>
                 </not>
             </or>
         </preConditions>
@@ -164,11 +152,7 @@
                 <or>
                     <indexExists tableName="OFFLINE_USER_SESSION" indexName="IDX_OFFLINE_USS_BY_BROKER_SESSION_ID"/>
                     <not>
-                        <customPrecondition className="org.keycloak.connections.jpa.updater.liquibase.custom.ChangeSetPersistedPrecondition">
-                            <param name="id" value="25.0.0-28265-index-2-not-mysql"/>
-                            <param name="author" value="keycloak"/>
-                            <param name="file" value="META-INF/jpa-changelog-25.0.0.xml"/>
-                        </customPrecondition>
+                        <changeSetPersisted id="25.0.0-28265-index-2-not-mysql" author="keycloak" changeLogFile="META-INF/jpa-changelog-25.0.0.xml"/>
                     </not>
                 </or>
             </and>
@@ -245,11 +229,7 @@
             <or>
                 <indexExists tableName="ROOT_AUTH_SESSION" indexName="IDX_ROOT_AUTH_SESSION_REALM"/>
                 <not>
-                    <customPrecondition className="org.keycloak.connections.jpa.updater.liquibase.custom.ChangeSetPersistedPrecondition">
-                        <param name="id" value="26.7.0-persistent-auth-session-root-index"/>
-                        <param name="author" value="keycloak"/>
-                        <param name="file" value="META-INF/jpa-changelog-26.7.0.xml"/>
-                    </customPrecondition>
+                    <changeSetPersisted id="26.7.0-persistent-auth-session-root-index" author="keycloak" changeLogFile="META-INF/jpa-changelog-26.7.0.xml"/>
                 </not>
             </or>
         </preConditions>
@@ -290,7 +270,7 @@
         <preConditions onFail="MARK_RAN" onSqlOutput="IGNORE">
             <columnExists tableName="ORG_DOMAIN" columnName="REALM_ID"/>
         </preConditions>
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_8_0_PopulateOrgDomainRealmId"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate26_8_0_PopulateOrgDomainRealmIdTask"/>
     </changeSet>
 
     <!-- Make REALM_ID NOT NULL + add unique constraint and index.
@@ -375,7 +355,7 @@
 
     <!-- Populate ORG_IDENTITY_PROVIDER + ORG_DOMAIN.IDP_ID routing -->
     <changeSet author="keycloak" id="26.8.0-org-idp-and-domain-routing-migration">
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_8_0_DomainIdpRoutingMigration"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate26_8_0_DomainIdpRoutingMigrationTask"/>
     </changeSet>
 
     <!-- Add FK from ORG_DOMAIN.IDP_ID to IDENTITY_PROVIDER -->
@@ -403,7 +383,7 @@
         <preConditions onFail="MARK_RAN" onSqlOutput="IGNORE">
             <columnExists tableName="IDENTITY_PROVIDER" columnName="ORGANIZATION_ID"/>
         </preConditions>
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_8_0_IdpMapperOrganizationId"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate26_8_0_IdpMapperOrganizationIdTask"/>
     </changeSet>
 
     <!-- Drop IDENTITY_PROVIDER.ORGANIZATION_ID column and related indexes.
@@ -437,7 +417,7 @@
                 <columnExists tableName="ORG" columnName="GROUP_ID"/>
             </and>
         </preConditions>
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_8_0_BackfillGroupOrgId"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate26_8_0_BackfillGroupOrgIdTask"/>
     </changeSet>
 
     <!-- Liquibase creates BLOB as a MySQL/MariaDB BLOB, which is limited to 65,535 bytes. Use LONGBLOB for larger events.

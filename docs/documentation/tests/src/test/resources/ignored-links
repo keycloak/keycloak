@@ -71,3 +71,5 @@ https://www.keycloak.org/securing-apps/identity-brokering#identity-brokering-api
 https://www.keycloak.org/securing-apps/identity-brokering#identity-brokering-apis-client-policies
 https://www.keycloak.org/server/db#mysql-mariadb-transaction-isolation-level
 https://www.keycloak.org/extensions/user-storage-spi#storage-ids
+# Not yet published
+https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd

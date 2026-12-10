@@ -15,10 +15,10 @@
   ~ * See the License for the specific language governing permissions and
   ~ * limitations under the License.
   -->
-<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
 
     <changeSet author="keycloak" id="26.2.6-39866-duplicate">
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_2_6_RemoveDuplicateMigrationModelVersion"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate26_2_6_RemoveDuplicateMigrationModelVersionTask"/>
     </changeSet>
 
     <changeSet author="keycloak" id="26.2.6-39866-uk">
@@ -26,7 +26,7 @@
     </changeSet>
 
     <changeSet author="keycloak" id="26.2.6-40088-duplicate">
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_2_6_RemoveDuplicateMigrationModelTime"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate26_2_6_RemoveDuplicateMigrationModelTimeTask"/>
     </changeSet>
 
     <changeSet author="keycloak" id="26.2.6-40088-uk">

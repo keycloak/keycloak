@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
+    <changeSet author="author" id="custom-fail-cs">
+        <sql>INSERT INTO ROLLBACK_TABLE (ID) VALUES ('row-1')</sql>
+        <sql>INSERT INTO NON_EXISTENT_TABLE VALUES ('err')</sql>
+    </changeSet>
+</databaseChangeLog>
