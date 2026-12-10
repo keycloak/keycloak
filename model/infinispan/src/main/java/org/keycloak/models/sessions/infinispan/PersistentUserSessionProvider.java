@@ -17,7 +17,6 @@
 
 package org.keycloak.models.sessions.infinispan;
 
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -126,11 +125,6 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
     @Override
     public PersisterLastSessionRefreshStore getPersisterLastSessionRefreshStore() {
         throw new IllegalStateException("PersisterLastSessionRefreshStore is not supported in PersistentUserSessionProvider");
-    }
-
-    @Override
-    public KeycloakSession getKeycloakSession() {
-        return session;
     }
 
     @Override
@@ -317,22 +311,6 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
         // TODO: consider returning a list as it is not guaranteed to be unique, and might be active for different users
         return this.getUserSessionsStream(realm, UserSessionPredicate.create(realm.getId()).brokerSessionId(brokerSessionId), false)
                 .findFirst().orElse(null);
-    }
-
-    @Override
-    public Stream<UserSessionModel> getUserSessionsStream(RealmModel realm, ClientModel client) {
-        return getUserSessionsStream(realm, client, -1, -1);
-    }
-
-    @Override
-    public Stream<UserSessionModel> getUserSessionsStream(RealmModel realm, ClientModel client, Integer firstResult, Integer maxResults) {
-        return getUserSessionsStream(realm, client, firstResult, maxResults, false);
-    }
-
-    protected Stream<UserSessionModel> getUserSessionsStream(final RealmModel realm, ClientModel client, Integer firstResult, Integer maxResults, final boolean offline) {
-        UserSessionPredicate predicate = UserSessionPredicate.create(realm.getId()).client(client.getId());
-
-        return paginatedStream(getUserSessionsStream(realm, predicate, offline), firstResult, maxResults);
     }
 
     @Override
@@ -609,19 +587,6 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
     @Override
     public long getOfflineSessionsCount(RealmModel realm, ClientModel client) {
         return getUserSessionsCount(realm, client, true);
-    }
-
-    @Override
-    public Stream<UserSessionModel> getOfflineUserSessionsStream(RealmModel realm, ClientModel client, Integer first, Integer max) {
-        return getUserSessionsStream(realm, client, first, max, true);
-    }
-
-    @Override
-    public void importUserSessions(Collection<UserSessionModel> persistentUserSessions, boolean offline) {
-        if (persistentUserSessions == null || persistentUserSessions.isEmpty()) {
-            return;
-        }
-        persistentUserSessions.forEach(userSessionModel -> importUserSession(userSessionModel, offline));
     }
 
     /**

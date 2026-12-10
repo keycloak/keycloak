@@ -1334,6 +1334,21 @@ These methods were deprecated in favor of keyed methods that support refresh tok
 The removed methods were default no-op implementations that returned `null` or `0` and had no production callers.
 Custom implementations of `AuthenticatedClientSessionModel` that override these methods must remove the overrides and use the keyed replacement methods instead.
 
+=== Deprecated methods removed from `UserSessionProvider`
+// https://github.com/keycloak/keycloak/issues/55362
+
+The following deprecated methods have been removed from the `UserSessionProvider` interface:
+
+* `getKeycloakSession()`
+* `getClientSession(UserSessionModel, ClientModel, UUID, boolean)` and `getClientSession(UserSessionModel, ClientModel, String, boolean)` - use `getClientSession(UserSessionModel, ClientModel, boolean)` instead
+* `createUserSession(RealmModel, UserModel, String, String, String, boolean, String, String)` - use `createUserSession(String, RealmModel, UserModel, String, String, String, boolean, String, String, UserSessionModel.SessionPersistenceState)` instead, passing `null` as the id to have it generated and `UserSessionModel.SessionPersistenceState.PERSISTENT` as the persistence state to get the previous behavior
+* `importUserSessions(Collection<UserSessionModel>, boolean)` - preloading of offline sessions was removed in {project_name} 25
+* `getUserSessionsStream(RealmModel, ClientModel)` and `getUserSessionsStream(RealmModel, ClientModel, Integer, Integer)` - use `readOnlyStreamUserSessions(RealmModel, ClientModel, int, int)` instead
+* `getOfflineUserSessionsStream(RealmModel, ClientModel, Integer, Integer)` - use `readOnlyStreamOfflineUserSessions(RealmModel, ClientModel, int, int)` instead
+* `removeAllExpired()` and `removeExpired(RealmModel)` - removed without replacement, as the providers purge expired entries themselves
+
+Custom implementations of `UserSessionProvider` must remove the overrides of these methods and implement `readOnlyStreamUserSessions(RealmModel, ClientModel, int, int)` and `readOnlyStreamOfflineUserSessions(RealmModel, ClientModel, int, int)`, which are now abstract. Callers must switch to the replacements.
+
 === Cluster scheduled task `ClearExpiredUserSessions` removed
 // https://github.com/keycloak/keycloak/issues/55362
 
