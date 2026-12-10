@@ -46,7 +46,7 @@ given user account. When multiple email values are submitted, only the first val
 
 | `password`
 | password credential
-| Sets the password of the user. Write-only, never returned. See <<_scim_setting_password_,Setting a password>>.
+| Sets the password of the user. Write-only, never returned. See <<_scim_setting_password,Setting a password>>.
 |===
 
 Additional name sub-attributes (`name.middleName`, `name.honorificPrefix`, `name.honorificSuffix`) can be mapped
@@ -337,7 +337,7 @@ NOTE: The `and` operator is not supported for any multivalued attributes because
 
 All other comparison operators are not supported.
 
-[[_scim_setting_password_]]
+[[_scim_setting_password]]
 == Setting a password
 
 The `password` attribute sets the password credential of the user, as the reset password endpoint of the Admin REST
@@ -359,7 +359,7 @@ curl -X PATCH http://localhost:8080/realms/myrealm/scim/v2/Users/{id} \
       {
         "op": "replace",
         "path": "password",
-        "value": "{new-password}"
+        "value": "Sup3r-secret-example"
       }
     ]
   }'

@@ -34,7 +34,7 @@ Requests that do not specify a YAML media type continue to use JSON.
 The SCIM `/Users` endpoint now supports the `password` attribute of the core user schema, and the Service Provider
 Configuration reports `changePassword` as supported. A provisioning client can set the password of a user when it
 creates the user, with a full replace and with a `PATCH` operation. The password policy of the realm applies, and the
-password is never returned. For more details, see the link:{adminguide_link}#_scim_setting_password_[{adminguide_name}].
+password is never returned. For more details, see the link:{adminguide_link}#_scim_setting_password[{adminguide_name}].
 
 = Security and Standards
 

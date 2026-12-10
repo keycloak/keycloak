@@ -65,7 +65,7 @@ capabilities defined by RFC 7644 are *not* supported in this release:
   requests such as `If-Match` are not honored.
 
 The `patch`, `filter` and `changePassword` capabilities are supported. For setting passwords, see
-<<_scim_setting_password_,Setting a password>>. List and search requests return at most `100` results per request
+<<_scim_setting_password,Setting a password>>. List and search requests return at most `100` results per request
 (`filter.maxResults`); use pagination to retrieve additional results. See <<_scim_filtering_resources,Filtering resources>>.
 
 Future releases may allow customization of certain capabilities, such as supported authentication schemes or maximum filter results.
