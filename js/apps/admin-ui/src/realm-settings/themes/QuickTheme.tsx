@@ -24,6 +24,63 @@ type QuickThemeProps = {
   theme?: "light" | "dark";
 };
 
+/** Build a filesystem-safe theme id without ReDoS-prone regex collapses. */
+export function sanitizeThemeName(themeName: string | undefined): string {
+  const normalized = (themeName ?? "quick-theme")
+    .trim()
+    .toLowerCase()
+    .normalize("NFKD");
+
+  let result = "";
+  let lastWasDash = false;
+
+  for (const char of normalized) {
+    const code = char.charCodeAt(0);
+    // Skip combining marks left after NFKD (accents).
+    if (code >= 0x0300 && code <= 0x036f) {
+      continue;
+    }
+
+    const isAlnum =
+      (code >= 97 && code <= 122) || // a-z
+      (code >= 48 && code <= 57); // 0-9
+    const isDotOrUnderscore = char === "." || char === "_";
+
+    if (isAlnum || isDotOrUnderscore) {
+      result += char;
+      lastWasDash = false;
+      continue;
+    }
+
+    // Unsupported characters and '-' become a single '-' (collapse runs).
+    if (!lastWasDash) {
+      result += "-";
+      lastWasDash = true;
+    }
+  }
+
+  // Trim leading/trailing '-', '.', '_'
+  let start = 0;
+  let end = result.length;
+  while (
+    start < end &&
+    (result[start] === "-" || result[start] === "." || result[start] === "_")
+  ) {
+    start += 1;
+  }
+  while (
+    end > start &&
+    (result[end - 1] === "-" ||
+      result[end - 1] === "." ||
+      result[end - 1] === "_")
+  ) {
+    end -= 1;
+  }
+
+  result = result.slice(start, end);
+  return result || "quick-theme";
+}
+
 export const QuickTheme = ({ realm, theme }: QuickThemeProps) => {
   const { environment } = useEnvironment<Environment>();
 
@@ -42,18 +99,7 @@ export const QuickTheme = ({ realm, theme }: QuickThemeProps) => {
       typeof bgimage !== "string" &&
       "img/bgimage" + bgimage.name.substring(bgimage.name.lastIndexOf("."));
 
-    // Split/join avoids a polynomial `/-+/` collapse on long runs of separators.
-    const themeNameClean =
-      (realm.themeName ?? "quick-theme")
-        .trim()
-        .toLowerCase()
-        .normalize("NFKD") // decompose accents
-        .replace(/[\u0300-\u036f]/g, "") // remove accents
-        .split(/[^a-z0-9._-]+/)
-        .filter(Boolean)
-        .join("-")
-        .replace(/^[-._]+/, "")
-        .replace(/[-._]+$/, "") || "quick-theme";
+    const themeNameClean = sanitizeThemeName(realm.themeName);
 
     if (favicon) {
       zip.file(
