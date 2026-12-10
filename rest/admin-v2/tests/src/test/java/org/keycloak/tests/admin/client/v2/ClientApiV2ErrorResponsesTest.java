@@ -189,14 +189,14 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
         String body = "{\"protocol\":\"openid-connect\",\"clientId\":\"different-id\"}";
         ResponseData res = execute("PUT", CLIENTS_URL + "/" + SEED_CLIENT_ID, true, "application/json", "application/json", body);
 
-        assertViolation(res, "clientId", "Field 'clientId' in payload does not match the provided 'clientId'");
+        assertViolation(res, "clientId", "does not match the clientId in the request path");
     }
 
     @Test
     public void unsupportedProtocolReturns400WithViolation() throws Exception {
         String noProto = "{\"clientId\":\"no-proto-client\"}";
         assertViolation(execute("POST", CLIENTS_URL, true, "application/json", "application/json", noProto),
-                "protocol", "protocol is required");
+                "protocol", "is required");
 
         String badProto = "{\"protocol\":\"unsupported\",\"clientId\":\"bad-proto-client\"}";
         assertViolation(execute("POST", CLIENTS_URL, true, "application/json", "application/json", badProto),
@@ -206,20 +206,20 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
     @Test
     public void invalidPaginationReturns400() throws Exception {
         assertViolation(execute("GET", CLIENTS_URL + "?offset=abc", true, null, null, null),
-                "offset", "offset must be an integer");
+                "offset", "must be an integer");
         assertViolation(execute("GET", CLIENTS_URL + "?limit=abc", true, null, null, null),
-                "limit", "limit must be an integer");
+                "limit", "must be an integer");
 
         assertViolation(execute("GET", CLIENTS_URL + "?offset=-1", true, null, null, null),
-                "offset", "offset must be greater than or equal to 0");
+                "offset", "must be greater than or equal to 0");
         assertViolation(execute("GET", CLIENTS_URL + "?limit=0", true, null, null, null),
-                "limit", "limit must be greater than or equal to 1");
+                "limit", "must be greater than or equal to 1");
     }
 
     @Test
     public void invalidSortReturns400() throws Exception {
         assertViolation(execute("GET", CLIENTS_URL + "?sort=clientId%7Cinvalid", true, null, null, null),
-                "sort", "sort direction must be asc or desc");
+                "sort", "direction must be asc or desc");
         assertViolation(execute("GET", CLIENTS_URL + "?sort=unsupportedField", true, null, null, null),
                 "sort", "unsupportedField is not a sortable field");
     }

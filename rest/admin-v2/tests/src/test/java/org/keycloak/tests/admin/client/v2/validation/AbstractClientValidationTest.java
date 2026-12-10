@@ -196,7 +196,7 @@ public abstract class AbstractClientValidationTest extends AbstractClientApiV2Te
                 case HttpPut.METHOD_NAME, HttpPatch.METHOD_NAME -> {
                     var body = mapper.createParser(response.getEntity().getContent()).readValueAs(ProblemDetail.class);
                     assertThat(body.type(), is(ProblemType.VALIDATION_FAILED.getType()));
-                    assertThat(body.violations(), hasViolation("clientId", "Field 'clientId' in payload does not match the provided 'clientId'"));
+                    assertThat(body.violations(), hasViolation("clientId", "does not match the clientId in the request path"));
                 }
                 default -> {
                     var body = mapper.createParser(response.getEntity().getContent()).readValueAs(ProblemDetail.class);
@@ -266,7 +266,7 @@ public abstract class AbstractClientValidationTest extends AbstractClientApiV2Te
                 case HttpPatch.METHOD_NAME -> assertThat(response.getStatusLine().getStatusCode(), is(200));
                 case HttpPost.METHOD_NAME, HttpPut.METHOD_NAME -> {
                     assertThat(response.getStatusLine().getStatusCode(), is(400));
-                    assertThat(responseBody, containsString("protocol is required"));
+                    assertThat(responseBody, containsString("is required"));
                 }
             }
         }
@@ -291,11 +291,11 @@ public abstract class AbstractClientValidationTest extends AbstractClientApiV2Te
             var responseBody = EntityUtils.toString(response.getEntity());
             assertThat(responseBody, notNullValue());
             if (protocol.isBlank()) {
-                assertThat(responseBody, containsString("protocol is required"));
+                assertThat(responseBody, containsString("is required"));
             } else {
                 assertThat(responseBody, anyOf(
                         containsString("unsupported client protocol"),
-                        containsString("protocol cannot be changed for an existing client")));
+                        containsString("cannot be changed for an existing client")));
             }
         }
     }
@@ -1259,7 +1259,7 @@ public abstract class AbstractClientValidationTest extends AbstractClientApiV2Te
             assertThat(response.getStatusLine().getStatusCode(), is(400));
             var body = mapper.createParser(response.getEntity().getContent()).readValueAs(ProblemDetail.class);
             assertThat(body.type(), is(ProblemType.VALIDATION_FAILED.getType()));
-            assertThat(body.violations(), hasViolation("clientId", "Field 'clientId' in payload does not match the provided 'clientId'"));
+            assertThat(body.violations(), hasViolation("clientId", "does not match the clientId in the request path"));
         }
     }
 
@@ -1283,10 +1283,10 @@ public abstract class AbstractClientValidationTest extends AbstractClientApiV2Te
             assertThat(response.getStatusLine().getStatusCode(), is(400));
             var body = EntityUtils.toString(response.getEntity());
             switch (getHttpMethod()){
-                case HttpPut.METHOD_NAME -> assertThat(body, CoreMatchers.containsString("protocol cannot be changed for an existing client"));
+                case HttpPut.METHOD_NAME -> assertThat(body, CoreMatchers.containsString("cannot be changed for an existing client"));
                 case HttpPatch.METHOD_NAME -> assertThat(body, anyOf(
                         CoreMatchers.containsString("Invalid value for protocol"),
-                        CoreMatchers.containsString("protocol cannot be changed for an existing client")));
+                        CoreMatchers.containsString("cannot be changed for an existing client")));
             }
         }
 

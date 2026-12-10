@@ -24,14 +24,14 @@ public class DefaultClientsApiTest {
     void invalidSortFormat() {
         ProblemException exception = assertThrows(ProblemException.class, () -> DefaultClientsApi.getSortFields("|desc"));
         assertEquals(ProblemType.VALIDATION_FAILED, exception.getType());
-        assertEquals("sort must specify at least one field", exception.getMessage());
+        assertEquals("must specify at least one field", exception.getMessage());
     }
 
     @Test
     void invalidSortDirectionThrowsBadRequest() {
         ProblemException exception = assertThrows(ProblemException.class, () -> DefaultClientsApi.getSortFields("foo|what"));
         assertEquals(ProblemType.VALIDATION_FAILED, exception.getType());
-        assertEquals("sort direction must be asc or desc", exception.getMessage());
+        assertEquals("direction must be asc or desc", exception.getMessage());
     }
 
 }

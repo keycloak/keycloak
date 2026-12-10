@@ -160,7 +160,7 @@ public class DefaultClientApi implements ClientApi {
             return;
         }
         if (!Objects.equals(pathId, payloadId)) {
-            throw ProblemException.invalid("clientId", "Field 'clientId' in payload does not match the provided 'clientId'");
+            throw ProblemException.invalid("clientId", "does not match the clientId in the request path");
         }
     }
 

@@ -467,8 +467,8 @@ public class ValidationAnnotationScannerTest {
         assertEquals(2, descriptions.size());
         assertTrue(descriptions.containsKey("uuid"));
         assertTrue(descriptions.containsKey("protocol"));
-        assertEquals("uuid is server-managed and must not be user-specified", descriptions.get("uuid"));
-        assertEquals("protocol is server-managed and must not be user-specified", descriptions.get("protocol"));
+        assertEquals("must not be user-specified as it is server-managed", descriptions.get("uuid"));
+        assertEquals("must not be user-specified as it is server-managed", descriptions.get("protocol"));
     }
 
     @Test
@@ -479,9 +479,9 @@ public class ValidationAnnotationScannerTest {
 
         assertNotNull(descriptions);
         assertEquals(3, descriptions.size());
-        assertEquals("uuid is server-managed and must not be user-specified", descriptions.get("uuid"));
-        assertEquals("createdTimestamp is server-managed and must not be user-specified", descriptions.get("createdTimestamp"));
-        assertEquals("protocol cannot be changed for an existing client", descriptions.get("protocol"));
+        assertEquals("must not be user-specified as it is server-managed", descriptions.get("uuid"));
+        assertEquals("must not be user-specified as it is server-managed", descriptions.get("createdTimestamp"));
+        assertEquals("cannot be changed for an existing client", descriptions.get("protocol"));
     }
 
     private Index createIndex(Class<?>... classes) throws IOException {
@@ -593,10 +593,10 @@ public class ValidationAnnotationScannerTest {
 
     @ServerManagedFieldUnmodified(
             affectedFieldNames = {"uuid", "createdTimestamp"},
-            message = "{0} is server-managed and must not be user-specified")
+            message = "must not be user-specified as it is server-managed")
     @ServerManagedFieldUnmodified(
             affectedFieldNames = {"protocol"},
-            message = "protocol cannot be changed for an existing client")
+            message = "cannot be changed for an existing client")
     @SuppressWarnings("unused")
     public static class TestWithRepeatableServerManagedFieldUnmodified {
         private String uuid;

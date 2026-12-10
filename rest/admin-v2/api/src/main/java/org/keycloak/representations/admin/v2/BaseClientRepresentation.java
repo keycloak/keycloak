@@ -37,7 +37,7 @@ import org.hibernate.validator.constraints.URL;
 //protocol is technically not server managed, but we can reuse the existing validation
 @ServerManagedFieldUnmodified( 
         affectedFieldNames = {"protocol"},
-        message = "protocol cannot be changed for an existing client",
+        message = "cannot be changed for an existing client",
         groups = {PutClient.class, PatchClient.class})
 @ValidRedirectUris
 public class BaseClientRepresentation extends BaseRepresentation {
