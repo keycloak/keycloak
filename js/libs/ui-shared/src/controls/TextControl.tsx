@@ -37,6 +37,11 @@ export const TextControl = <
   props: TextControlProps<T, P>,
 ) => {
   const { labelIcon, helperText, ...rest } = props;
+  const helperTextId = `${props.name}-helper`;
+  const describedBy =
+    [rest["aria-describedby"], helperText ? helperTextId : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
   const required = !!getRuleValue(props.rules?.required);
   const defaultValue = props.defaultValue ?? ("" as PathValue<T, P>);
 
@@ -63,11 +68,12 @@ export const TextControl = <
         isDisabled={props.isDisabled}
         {...rest}
         {...field}
+        aria-describedby={describedBy}
       />
       {helperText && (
         <FormHelperText>
           <HelperText>
-            <HelperTextItem>{helperText}</HelperTextItem>
+            <HelperTextItem id={helperTextId}>{helperText}</HelperTextItem>
           </HelperText>
         </FormHelperText>
       )}

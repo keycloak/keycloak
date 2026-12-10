@@ -1,4 +1,7 @@
 import {
+  FormHelperText,
+  HelperText,
+  HelperTextItem,
   TextArea,
   TextAreaProps,
   ValidatedOptions,
@@ -21,6 +24,7 @@ export type TextAreaControlProps<
     label: string;
     labelIcon?: string;
     isDisabled?: boolean;
+    helperText?: string;
   };
 
 export const TextAreaControl = <
@@ -29,6 +33,12 @@ export const TextAreaControl = <
 >(
   props: TextAreaControlProps<T, P>,
 ) => {
+  const { helperText, ...rest } = props;
+  const helperTextId = `${props.name}-helper`;
+  const describedBy =
+    [rest["aria-describedby"], helperText ? helperTextId : undefined]
+      .filter(Boolean)
+      .join(" ") || undefined;
   const required = !!props.rules?.required;
   const defaultValue = props.defaultValue ?? ("" as PathValue<T, P>);
 
@@ -53,9 +63,17 @@ export const TextAreaControl = <
           fieldState.error ? ValidatedOptions.error : ValidatedOptions.default
         }
         isDisabled={props.isDisabled}
-        {...props}
+        {...rest}
         {...field}
+        aria-describedby={describedBy}
       />
+      {helperText && (
+        <FormHelperText>
+          <HelperText>
+            <HelperTextItem id={helperTextId}>{helperText}</HelperTextItem>
+          </HelperText>
+        </FormHelperText>
+      )}
     </FormLabel>
   );
 };
