@@ -228,7 +228,7 @@ public class AuthZenResource {
                 yield subjectClient != null ? new ClientModelIdentity(session, subjectClient) : null;
             }
         };
-        if (identity != null && request.subject().properties() != null && !request.subject().properties().isEmpty()) {
+        if (request.subject().properties() != null && !request.subject().properties().isEmpty()) {
             identity = withSubjectProperties(identity, request.subject().properties());
         }
         return identity;
@@ -264,6 +264,10 @@ public class AuthZenResource {
     }
 
     private static Identity withSubjectProperties(Identity delegate, Map<String, Object> properties) {
+        if (delegate == null) {
+            return null;
+        }
+
         Map<String, Collection<String>> extra = new HashMap<>();
         convertValues(properties, extra);
 
