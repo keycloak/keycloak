@@ -46,6 +46,7 @@ import org.keycloak.events.Details;
 import org.keycloak.events.EventType;
 import org.keycloak.jose.jws.JWSHeader;
 import org.keycloak.models.Constants;
+import org.keycloak.models.RealmModel;
 import org.keycloak.models.oid4vci.CredentialScopeModel;
 import org.keycloak.protocol.oid4vc.issuance.OID4VCIssuerEndpoint;
 import org.keycloak.protocol.oid4vc.issuance.credentialoffer.CredentialOfferState;
@@ -1896,19 +1897,14 @@ public class OID4VCJWTIssuerEndpointTest extends OID4VCIssuerEndpointTest {
             String expectedFormat,
             String expectedTyp
     ) {
-        String originalTyp = clientScope.getAttributes().remove(CredentialScopeModel.VC_BUILD_CONFIG_TOKEN_JWS_TYPE);
-        testRealm.admin().clientScopes().get(clientScope.getId()).update(clientScope);
+        String originalTyp = clientScope.getAttributes().get(CredentialScopeModel.VC_BUILD_CONFIG_TOKEN_JWS_TYPE);
+        setStoredTokenJwsType(clientScope.getId(), null);
 
         try {
             String actualTyp = issueCredentialAndGetTyp(clientScope, expectedFormat);
             assertEquals(expectedTyp, actualTyp, "Expected typ default for format " + expectedFormat);
         } finally {
-            if (originalTyp == null) {
-                clientScope.getAttributes().remove(CredentialScopeModel.VC_BUILD_CONFIG_TOKEN_JWS_TYPE);
-            } else {
-                clientScope.getAttributes().put(CredentialScopeModel.VC_BUILD_CONFIG_TOKEN_JWS_TYPE, originalTyp);
-            }
-            testRealm.admin().clientScopes().get(clientScope.getId()).update(clientScope);
+            setStoredTokenJwsType(clientScope.getId(), originalTyp);
         }
     }
 
@@ -1918,20 +1914,31 @@ public class OID4VCJWTIssuerEndpointTest extends OID4VCIssuerEndpointTest {
             String expectedTyp
     ) {
         String originalTyp = clientScope.getAttributes().get(CredentialScopeModel.VC_BUILD_CONFIG_TOKEN_JWS_TYPE);
-        clientScope.getAttributes().put(CredentialScopeModel.VC_BUILD_CONFIG_TOKEN_JWS_TYPE, " ");
-        testRealm.admin().clientScopes().get(clientScope.getId()).update(clientScope);
+        setStoredTokenJwsType(clientScope.getId(), " ");
 
         try {
             String actualTyp = issueCredentialAndGetTyp(clientScope, expectedFormat);
             assertEquals(expectedTyp, actualTyp, "Expected typ default for format " + expectedFormat);
         } finally {
-            if (originalTyp == null) {
-                clientScope.getAttributes().remove(CredentialScopeModel.VC_BUILD_CONFIG_TOKEN_JWS_TYPE);
-            } else {
-                clientScope.getAttributes().put(CredentialScopeModel.VC_BUILD_CONFIG_TOKEN_JWS_TYPE, originalTyp);
-            }
-            testRealm.admin().clientScopes().get(clientScope.getId()).update(clientScope);
+            setStoredTokenJwsType(clientScope.getId(), originalTyp);
         }
+    }
+
+    /**
+     * Writes the token JWS type straight onto the stored scope. An update that omits the attribute keeps the stored
+     * one, so clearing it requires writing the model rather than submitting a representation.
+     */
+    private void setStoredTokenJwsType(String scopeId, String tokenJwsType) {
+        String realmName = testRealm.getName();
+        runOnServer.run(session -> {
+            RealmModel realm = session.realms().getRealmByName(realmName);
+            session.getContext().setRealm(realm);
+            if (tokenJwsType == null) {
+                realm.getClientScopeById(scopeId).removeAttribute(CredentialScopeModel.VC_BUILD_CONFIG_TOKEN_JWS_TYPE);
+            } else {
+                realm.getClientScopeById(scopeId).setAttribute(CredentialScopeModel.VC_BUILD_CONFIG_TOKEN_JWS_TYPE, tokenJwsType);
+            }
+        });
     }
 
     private String issueCredentialAndGetTyp(ClientScopeRepresentation clientScope, String expectedFormat) {

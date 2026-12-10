@@ -44,6 +44,7 @@ import org.keycloak.representations.idm.ClientScopeRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.util.ApiUtil;
+import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.util.JsonSerialization;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -729,6 +730,7 @@ public class OID4VCClientScopeTest extends OID4VCIssuerTestBase {
      * above the stored idle timeout is rejected just like a full update.
      */
     @Test
+    @DatabaseTest
     public void testPartialUpdateKeepsStoredOID4VCAttributes() {
         CredentialScopeRepresentation scope = new CredentialScopeRepresentation("test-partial-update-idle");
         scope.setExpiryInSeconds(63072000); // 2 years, not the default
