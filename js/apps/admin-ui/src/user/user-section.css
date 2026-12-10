@@ -103,10 +103,6 @@ article.pf-v6-c-card.pf-m-plain.kc-available-idps > div > div > h1 {
   text-align: center;
 }
 
-.keycloak__user-credentials__reset-form {
-  --pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth: 13rem;
-}
-
 .pf-v6-c-card__header.kc-form-panel__header {
   padding-bottom: 0;
 }

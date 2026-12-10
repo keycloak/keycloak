@@ -2,7 +2,7 @@
   --pf-v6-c-description-list--m-horizontal__term--width: 30ch;
 }
 
-.keycloak__events_search__form {
+.pf-v6-c-form.keycloak__events_search__form {
   --pf-v6-c-form--m-horizontal__group-control--md--GridColumnWidth: 24rem;
   margin: 0 var(--pf-t--global--spacer--lg) var(--pf-t--global--spacer--lg)
     var(--pf-t--global--spacer--lg);

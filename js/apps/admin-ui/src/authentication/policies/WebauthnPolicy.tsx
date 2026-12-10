@@ -33,7 +33,6 @@ import { convertFormValuesToObject, convertToFormValues } from "../../util";
 import useIsFeatureEnabled, { Feature } from "../../utils/useIsFeatureEnabled";
 
 import { useAdminClient } from "../../admin-client";
-import "./webauthn-policy.css";
 
 const ATTESTATION_PREFERENCE = [
   "not specified",
@@ -177,7 +176,6 @@ export const WebauthnPolicy = ({
         role="manage-realm"
         isHorizontal
         onSubmit={handleSubmit(onSubmit)}
-        className="keycloak__webauthn_policies_authentication__form"
       >
         <FormProvider {...form}>
           {isPasswordLess && isFeatureEnabled(Feature.Passkeys) && (

@@ -1,5 +1,10 @@
-.keycloak__discovery-settings__metadata .pf-v6-c-expandable-section__toggle {
-  margin-left: var(--pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth);
+@media (min-width: 48rem) {
+  .keycloak__discovery-settings__metadata .pf-v6-c-expandable-section__toggle {
+    margin-inline-start: calc(
+      var(--pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth) +
+        var(--pf-v6-c-form--m-horizontal__group-label--md--GridColumnGap)
+    );
+  }
 }
 
 input#kc-role {

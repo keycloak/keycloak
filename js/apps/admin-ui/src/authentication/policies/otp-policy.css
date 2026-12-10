@@ -7,9 +7,3 @@
   display: inline-grid;
   padding-right: var(--pf-t--global--spacer--lg);
 }
-
-@media (min-width: 768px) {
-  .keycloak__otp_policies_authentication__form .pf-v6-c-form__group {
-    --pf-v6-c-form--m-horizontal__group-label--md--GridColumnWidth: 11rem;
-  }
-}
