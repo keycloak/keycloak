@@ -517,10 +517,7 @@ public class UsersResource {
      * users on the list endpoint, so the count is {@code 0}.
      */
     private int countUsers(Map<String, String> parameters, UserPermissionEvaluator userPermissionEvaluator) {
-        if (userPermissionEvaluator.canView()) {
-            return session.users().getUsersCount(realm, parameters);
-        }
-        if (AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(realm)) {
+        if (userPermissionEvaluator.canView() || AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(realm)) {
             return session.users().getUsersCount(realm, parameters);
         }
         if (Profile.isFeatureEnabled(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ)) {
