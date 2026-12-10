@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -70,6 +71,7 @@ import org.keycloak.common.ClientConnection;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Base64Url;
 import org.keycloak.common.util.ObjectUtil;
+import org.keycloak.common.util.StringSerialization;
 import org.keycloak.common.util.Time;
 import org.keycloak.dom.saml.v2.protocol.StatusResponseType;
 import org.keycloak.events.Details;
@@ -77,6 +79,7 @@ import org.keycloak.events.Errors;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.events.EventType;
 import org.keycloak.http.HttpRequest;
+import org.keycloak.jose.jws.crypto.HashUtils;
 import org.keycloak.locale.LocaleSelectorProvider;
 import org.keycloak.models.AccountRoles;
 import org.keycloak.models.AuthenticatedClientSessionModel;
@@ -746,6 +749,12 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
 
         session.getContext().setClient(client);
 
+        if (identityProviderConfig.isTransientUsers() && context.getTransientUserOwner() == null) {
+            // Providers without an issuer can be repointed under the same registration.
+            String config = JsonSerialization.valueAsString(new TreeMap<>(identityProviderConfig.getConfig()));
+            String namespace = HashUtils.sha256UrlEncodedHash(config, StandardCharsets.UTF_8);
+            context.setTransientUserOwner(StringSerialization.serialize(identityProviderConfig.getProviderId(), namespace), context.getId());
+        }
         context.getIdp().preprocessFederatedIdentity(session, realmModel, context);
         KeycloakSessionFactory sessionFactory = session.getKeycloakSessionFactory();
         session.identityProviders().getMappersByAliasStream(context.getIdpConfig().getAlias()).forEach(mapper -> {
@@ -1097,6 +1106,11 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
 
 
     private Response finishBrokerAuthentication(BrokeredIdentityContext context, UserModel federatedUser, AuthenticationSessionModel authSession, String providerAlias) {
+        String owner = context.getTransientUserOwner();
+        if (LightweightUserAdapter.isLightweightUser(federatedUser) && (owner == null || !owner.equals(LightweightUserAdapter.getBrokerOwner(federatedUser)))) {
+            event.error(Errors.DIFFERENT_USER_AUTHENTICATED);
+            throw new ErrorPageException(session, authSession, Response.Status.BAD_REQUEST, Messages.DIFFERENT_USER_AUTHENTICATED, federatedUser.getUsername());
+        }
         authSession.setAuthNote(AuthenticationProcessor.BROKER_SESSION_ID, context.getBrokerSessionId());
         authSession.setAuthNote(AuthenticationProcessor.BROKER_USER_ID, context.getBrokerUserId());
 

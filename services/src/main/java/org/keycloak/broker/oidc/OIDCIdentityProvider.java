@@ -367,6 +367,7 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
                 throw new IdentityBrokerException("Mismatch between the subject in the id_token and the subject from the user_info endpoint");
             }
 
+            identity.setTransientUserOwner(idToken.getIssuer(), idToken.getSubject());
             filterByClaims(idToken.getOtherClaims());
 
             if (!getConfig().isDisableNonce()) {

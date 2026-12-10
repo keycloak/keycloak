@@ -775,6 +775,16 @@ Reading an `Event` from JSON fails for a custom event type that is not registere
 Notable changes may include internal behavior changes that prevent common misconfigurations, bugs that are fixed, or changes to simplify running {project_name}.
 It also lists significant changes to internal APIs.
 
+=== Sign in again when using transient broker users
+
+Transient user sessions are created when users sign in through an identity provider with *Do Not Store Users* enabled.
+{project_name} keeps the user information for the duration of the session without creating a local user account.
+For sessions created before the upgrade, {project_name} cannot verify which upstream account started the session.
+End those sessions and upgrade all nodes before allowing transient broker logins again.
+
+With `transient-users` enabled, users may need to restart login from the application if the initial login window expires or another login request creates the session first.
+If an identity provider has no issuer identifier, transient users must sign out before signing in again after its configuration changes.
+
 === Cache transport certificate uses RSA 3072 bits
 
 The automatically generated certificate that secures the communication between {project_name} nodes now uses a 3072-bit RSA key instead of a 2048-bit RSA key.

@@ -59,6 +59,7 @@ import org.keycloak.broker.provider.UserAuthenticationIdentityProvider;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.common.Profile;
 import org.keycloak.common.VerificationException;
+import org.keycloak.common.util.StringSerialization;
 import org.keycloak.common.util.Time;
 import org.keycloak.crypto.KeyUse;
 import org.keycloak.dom.saml.v2.assertion.AssertionType;
@@ -677,6 +678,11 @@ public class SAMLEndpoint {
                 }
 
                 BrokeredIdentityContext identity = new BrokeredIdentityContext(principal, config);
+                if (config.isTransientUsers()) {
+                    SamlPrincipalType type = config.getPrincipalType();
+                    String subject = type == SamlPrincipalType.SUBJECT ? subjectNameID.serializeAsString() : principal;
+                    identity.setTransientUserOwner(assertionIssuer, StringSerialization.serialize(type, config.getPrincipalAttribute(), subject));
+                }
                 identity.getContextData().put(SAML_LOGIN_RESPONSE, responseType);
                 identity.getContextData().put(SAML_ASSERTION, assertion);
                 identity.setAuthenticationSession(authSession);

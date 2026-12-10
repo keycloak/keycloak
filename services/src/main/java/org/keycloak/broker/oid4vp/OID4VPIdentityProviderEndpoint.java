@@ -46,6 +46,7 @@ import org.keycloak.OID4VCConstants;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.UserAuthenticationIdentityProvider.AuthenticationCallback;
 import org.keycloak.common.VerificationException;
+import org.keycloak.common.util.StringSerialization;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventBuilder;
@@ -554,6 +555,10 @@ public class OID4VPIdentityProviderEndpoint {
         String federatedUserId = principalClaims.get(OID4VCConstants.CLAIM_NAME_VCT).asText() + "#" + subject;
 
         BrokeredIdentityContext context = new BrokeredIdentityContext(federatedUserId, provider.getConfig());
+        if (provider.getConfig().isTransientUsers()) {
+            context.setTransientUserOwner(principalClaims.path(OID4VCConstants.CLAIM_NAME_ISSUER).asText(""),
+                    StringSerialization.serialize(principalClaims.get(OID4VCConstants.CLAIM_NAME_VCT).asText(), principal.claim(), subject));
+        }
         context.setIdp(provider);
         context.setUsername(subject);
         context.setModelUsername(subject);

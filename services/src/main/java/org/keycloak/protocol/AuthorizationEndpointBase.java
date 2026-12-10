@@ -154,6 +154,8 @@ public abstract class AuthorizationEndpointBase {
                     return processor.redirectToFlow();
                 }
                 return processor.authenticate();
+            } catch (ErrorPageException e) {
+                return e.getResponse();
             } catch (Exception e) {
                 return processor.handleBrowserException(e);
             }

@@ -30,6 +30,7 @@ import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.IdentityProviderDataMarshaller;
 import org.keycloak.broker.provider.UserAuthenticationIdentityProvider;
 import org.keycloak.common.util.Base64Url;
+import org.keycloak.common.util.StringSerialization;
 import org.keycloak.common.util.reflections.Reflections;
 import org.keycloak.models.Constants;
 import org.keycloak.models.IdentityProviderModel;
@@ -301,6 +302,11 @@ public class SerializedBrokeredIdentityContext implements UpdateProfileContext {
             }
         }
 
+        String owner = ctx.getTransientUserOwner();
+        if (idpConfig.isTransientUsers() != (owner != null) || owner != null &&
+                !idpConfig.getInternalId().equals(StringSerialization.deserialize(owner).next(String.class))) {
+            throw new ModelException("Transient identity provider changed during login");
+        }
         ctx.setAuthenticationSession(authSession);
         return ctx;
     }

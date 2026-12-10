@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import org.keycloak.common.util.StringSerialization;
 import org.keycloak.models.Constants;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.UserSessionModel;
@@ -38,6 +39,8 @@ import org.keycloak.sessions.AuthenticationSessionModel;
  * @author Pedro Igor
  */
 public class BrokeredIdentityContext {
+
+    public static final String TRANSIENT_USER_OWNER = "keycloak.transientUserOwner";
 
     private String id;
     private String legacyId;
@@ -74,6 +77,21 @@ public class BrokeredIdentityContext {
         }
 
         this.idpConfig = idpConfig;
+    }
+
+    /** Bind the verified subject before identity-provider mappers can change the local account ID. */
+    public void setTransientUserOwner(String issuer, String subject) {
+        if (idpConfig.isTransientUsers()) {
+            if (issuer == null || issuer.isBlank() || subject == null || subject.isBlank()) {
+                throw new IdentityBrokerException("Missing transient user identity");
+            }
+            contextData.put(TRANSIENT_USER_OWNER, StringSerialization.serialize(
+                    Objects.requireNonNull(idpConfig.getInternalId()), issuer, subject));
+        }
+    }
+
+    public String getTransientUserOwner() {
+        return (String) contextData.get(TRANSIENT_USER_OWNER);
     }
 
     public String getId() {
@@ -194,6 +212,9 @@ public class BrokeredIdentityContext {
     }
 
     public void setSessionNote(String key, String value) {
+        if (Constants.SESSION_NOTE_LIGHTWEIGHT_USER.equals(key)) {
+            throw new IdentityBrokerException("Reserved user session note: " + key);
+        }
         if(authenticationSession != null) {
             authenticationSession.setUserSessionNote(key, value);
         }

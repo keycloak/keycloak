@@ -97,7 +97,8 @@ public class IdpCreateUserIfUniqueAuthenticator extends AbstractIdpAuthenticator
             logger.debugf("Transient brokering requested. Recording user details for account '%s' and from identity provider '%s' .",
                     username, broker.getAlias());
 
-            federatedUser = new LightweightUserAdapter(session, context.getAuthenticationSession().getParentSession().getId());
+            federatedUser = new LightweightUserAdapter(session, realm, context.getAuthenticationSession().getParentSession().getId(),
+                    brokerContext.getTransientUserOwner());
             federatedUser.setUsername(username);
         } else if (duplication == null) {
             // A user that does not exist yet can never be the user of a session that is still valid (eg. on prompt=login).
