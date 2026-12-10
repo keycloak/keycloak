@@ -31,14 +31,11 @@ import org.keycloak.services.clientpolicy.context.AuthorizationRequestParameters
 import org.keycloak.services.clientpolicy.context.ImplicitHybridTokenResponse;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import org.jboss.logging.Logger;
 
 /**
  * @author <a href="mailto:ggrazian@redhat.com">Giuseppe Graziano/a>
  */
 public class GrantTypeCondition extends AbstractClientPolicyConditionProvider<GrantTypeCondition.Configuration> {
-
-    private static final Logger logger = Logger.getLogger(GrantTypeCondition.class);
 
     public GrantTypeCondition(KeycloakSession session) {
         super(session);
@@ -130,20 +127,22 @@ public class GrantTypeCondition extends AbstractClientPolicyConditionProvider<Gr
     private boolean isGrantMatchingResponseType(String responseType) {
         if (responseType == null) return false;
         try {
-            OIDCResponseType parsedResponseType = OIDCResponseType.parse(responseType);
-            if (parsedResponseType.hasResponseType(OIDCResponseType.CODE)) {
-                return isGrantMatching(OAuth2Constants.AUTHORIZATION_CODE);
-            }
-            else if (parsedResponseType.isImplicitFlow()) {
-                return isGrantMatching(OAuth2Constants.IMPLICIT);
-            }
-            else if (parsedResponseType.isImplicitOrHybridFlow()) {
-                return isGrantMatching(OAuth2Constants.AUTHORIZATION_CODE) || isGrantMatching(OAuth2Constants.IMPLICIT);
-            }
-            else {
-                return false;
-            }
+            return isGrantMatchingResponseType(OIDCResponseType.parse(responseType));
         } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private boolean isGrantMatchingResponseType(OIDCResponseType parsedResponseType) {
+        if (parsedResponseType == null) return false;
+        if (parsedResponseType.isImplicitFlow()) {
+            return isGrantMatching(OAuth2Constants.IMPLICIT);
+        } else if (parsedResponseType.isImplicitOrHybridFlow()) {
+            // hybrid, the response carries a code and a front channel token
+            return isGrantMatching(OAuth2Constants.AUTHORIZATION_CODE) || isGrantMatching(OAuth2Constants.IMPLICIT);
+        } else if (parsedResponseType.hasResponseType(OIDCResponseType.CODE)) {
+            return isGrantMatching(OAuth2Constants.AUTHORIZATION_CODE);
+        } else {
             return false;
         }
     }

@@ -84,7 +84,7 @@ Entries in `messages_zh_Hant.properties` take precedence over entries in `messag
 
 [role="_additional-resources"]
 .Additional resources
-* For details on how the current locale is selected, see {developerguide_link}#_locale_selector[Locale Selector].
+* For details on how the current locale is selected, see <@links.uicustomization id="themes" anchor="locale-selector" title="Locale Selector"/>.
 
 == Overriding localized text for an entire realm
 

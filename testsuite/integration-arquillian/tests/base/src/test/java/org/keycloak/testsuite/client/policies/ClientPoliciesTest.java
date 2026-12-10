@@ -1516,6 +1516,17 @@ public class ClientPoliciesTest extends AbstractClientPoliciesTest {
         assertEquals("Exception thrown intentionally", queryParams.getFirst("error_description"));
         revertToBuiltinPolicies();
 
+        // Implicit flow and hybrid flow
+        configureClientPolicyToBlockGrantTypes(ClientPolicyEvent.AUTHORIZATION_REQUEST, List.of(OAuth2Constants.IMPLICIT));
+        for (String responseType : List.of("token", "code token", "code id_token", "code id_token token")) {
+            oauth.responseType(responseType);
+            oauth.loginForm().nonce("grant-type-condition-nonce").open();
+            MultivaluedHashMap<String, String> fragmentParams = UriUtils.decodeQueryString(new URL(Objects.requireNonNull(driver.getCurrentUrl())).getRef());
+            assertEquals(ClientPolicyEvent.AUTHORIZATION_REQUEST.toString(), fragmentParams.getFirst("error"));
+            assertEquals("Exception thrown intentionally", fragmentParams.getFirst("error_description"));
+        }
+        revertToBuiltinPolicies();
+
         //password
         AccessTokenResponse response = oauth.doPasswordGrantRequest(TEST_USER_NAME, TEST_USER_PASSWORD);
         assertEquals(Response.Status.OK.getStatusCode(), response.getStatusCode());

@@ -251,28 +251,14 @@ public interface ClientModel extends ClientScopeModel, RoleContainerModel, Proto
     /**
      * <p>Returns a {@link ClientScopeModel} associated with this client.
      *
-     * <p>This method is used as a fallback in order to let clients to resolve a {@code scope} dynamically which is not listed as default or optional scope when calling {@link #getClientScopes(boolean)}.
-     *
-     * @param scope the scope name
-     * @return the client scope
-     * @deprecated Use {@link #getParameterizedClientScope(String)} instead as the feature was renamed
-     */
-    @Deprecated(forRemoval = true)
-    default ClientScopeModel getDynamicClientScope(String scope) {
-        return null;
-    }
-
-    /**
-     * <p>Returns a {@link ClientScopeModel} associated with this client.
-     *
      * <p>This method is used as a fallback in order to let clients to resolve a {@code scope} which is not listed
      * as default or optional scope when calling {@link #getClientScopes(boolean)}.
      *
      * @param scope the scope name
-     * @return the client scope
+     * @return the client scope, or {@code null} if the scope cannot be resolved
      */
     default ClientScopeModel getParameterizedClientScope(String scope) {
-        return getDynamicClientScope(scope);
+        return null;
     }
 
     /**

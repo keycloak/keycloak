@@ -68,7 +68,7 @@ If you are using any of these capabilities:
 * Script Authenticator (Authentication Execution)
 * JavaScript Policies
 
-You should consider reading this https://www.keycloak.org/docs/latest/server_development/#_script_providers[documentation] in order to understand how to still rely
+You should consider reading this link:{developerguide_jsproviders_link}[documentation] in order to understand how to still rely
 on these capabilities but deploying your scripts to the server rather than managing them through the management interfaces.
 
 = Session limits

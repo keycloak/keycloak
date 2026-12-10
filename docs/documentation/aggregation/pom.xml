@@ -30,12 +30,6 @@
         </dependency>
         <dependency>
             <groupId>org.keycloak.documentation</groupId>
-            <artifactId>server-development</artifactId>
-            <version>${project.version}</version>
-            <type>pom</type>
-        </dependency>
-        <dependency>
-            <groupId>org.keycloak.documentation</groupId>
             <artifactId>release-notes</artifactId>
             <version>${project.version}</version>
             <type>pom</type>
@@ -92,22 +86,6 @@
                             <resources>
                                 <resource>
                                     <directory>../server_admin/target/generated-docs</directory>
-                                    <include>**/**</include>
-                                </resource>
-                            </resources>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>copy-server_development</id>
-                        <phase>process-resources</phase>
-                        <goals>
-                            <goal>copy-resources</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.build.outputDirectory}/server_development/</outputDirectory>
-                            <resources>
-                                <resource>
-                                    <directory>../server_development/target/generated-docs</directory>
                                     <include>**/**</include>
                                 </resource>
                             </resources>

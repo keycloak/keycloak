@@ -29,6 +29,7 @@ import org.keycloak.authorization.model.PermissionTicket;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.model.Scope;
+import org.keycloak.authorization.permission.Permissions;
 import org.keycloak.authorization.store.ResourceStore;
 import org.keycloak.authorization.store.ScopeStore;
 import org.keycloak.authorization.store.StoreFactory;
@@ -130,7 +131,9 @@ public class PermissionTicketAwareDecisionResultCollector extends DecisionPermis
                         for (String scopeName : scopes) {
                             Scope scope = scopeStore.findByName(rs, scopeName);
                             if (scope == null) scope = scopeStore.findById(rs, scopeName);
-                            if (scope != null) createTicketIfNotExists(sf, rs, resource, scope, identityId);
+                            if (scope != null && Permissions.resolveScopes(resource, rs, Set.of(scope), authz).contains(scope)) {
+                                createTicketIfNotExists(sf, rs, resource, scope, identityId);
+                            }
                         }
                     }
                 }

@@ -46,14 +46,6 @@ public interface ClientScopeModel extends ProtocolMapperContainerModel, ScopeCon
         return Profile.isFeatureEnabled(Profile.Feature.PARAMETERIZED_SCOPES) && scope.isParameterizedScope();
     }
 
-    /**
-     * @deprecated Use {@link #isParameterizedScope(ClientScopeModel)} instead.
-     */
-    @Deprecated
-    static boolean isDynamicScope(ClientScopeModel scope) {
-        return isParameterizedScope(scope);
-    }
-
     interface ClientScopeRemovedEvent extends ProviderEvent {
         ClientScopeModel getClientScope();
 
@@ -99,12 +91,6 @@ public interface ClientScopeModel extends ProtocolMapperContainerModel, ScopeCon
     String ALLOW_USER_DATA_ACCESS = "parameterized.scope.allow.user.data";
     String IS_ALWAYS_CONSENT = "always.display.consent";
 
-    /** @deprecated Use {@link #IS_PARAMETERIZED_SCOPE} instead. */
-    @Deprecated
-    String IS_DYNAMIC_SCOPE = IS_PARAMETERIZED_SCOPE;
-    /** @deprecated Use {@link #PARAMETERIZED_SCOPE_REGEXP} instead. */
-    @Deprecated
-    String DYNAMIC_SCOPE_REGEXP = PARAMETERIZED_SCOPE_REGEXP;
     String INCLUDE_IN_OPENID_PROVIDER_METADATA = "include.in.openid.provider.metadata";
 
     default boolean isDisplayOnConsentScreen() {
@@ -202,24 +188,6 @@ public interface ClientScopeModel extends ProtocolMapperContainerModel, ScopeCon
         }
         String value = requestScope.substring(prefix.length()).trim();
         return Optional.of(value).filter(v -> !v.isEmpty());
-    }
-
-    /** @deprecated Use {@link #isParameterizedScope()} instead. */
-    @Deprecated
-    default boolean isDynamicScope() {
-        return isParameterizedScope();
-    }
-
-    /** @deprecated Use {@link #setIsParameterizedScope(boolean)} instead. */
-    @Deprecated
-    default void setIsDynamicScope(boolean isDynamicScope) {
-        setIsParameterizedScope(isDynamicScope);
-    }
-
-    /** @deprecated Use {@link #getParameterizedScopeRegexp()} instead. */
-    @Deprecated
-    default String getDynamicScopeRegexp() {
-        return getParameterizedScopeRegexp();
     }
 
     default boolean isIncludeInOpenIDProviderMetadata() {

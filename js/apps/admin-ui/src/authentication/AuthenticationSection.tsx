@@ -1,4 +1,4 @@
-import { fetchWithError } from "@keycloak/keycloak-admin-client";
+import { fetchWithError } from "../utils/fetchWithError";
 import {
   KeycloakDataTable,
   ListEmptyState,
@@ -88,6 +88,7 @@ export default function AuthenticationSection() {
         method: "GET",
         headers: getAuthorizationHeaders(await adminClient.getAccessToken()),
       },
+      adminClient.getFetch(),
     );
     const flows = await flowsRequest.json();
 
