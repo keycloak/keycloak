@@ -156,7 +156,7 @@ You can use only a https://github.com/keycloak/keycloak/blob/main/quarkus/runtim
 Quarkus options may also be specified as environment variables, or via a Java Keystore.
 
 However {project_name} cannot distinguish at startup what quarkus options are build vs runtime. If you are running unoptimized, a change in the raw value from the quarkus.properties will trigger a re-build.
-If you have set auto-build to `false`, changes to those values are ignored.
+If you have set `auto-build` to `false`, changes to build time Quarkus properties require another `build`; runtime Quarkus properties are still read at startup.
 
 === Using special characters in values
 
