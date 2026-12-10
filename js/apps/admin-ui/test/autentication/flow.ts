@@ -169,10 +169,13 @@ export async function dragExecutionAboveExecution(
     .filter({ hasText: targetExecution })
     .first();
   const getDragHandle = (row: Locator) =>
-    row.getByRole("button", { name: /draggable row/i }).first();
+    row.getByRole("button", { name: /draggable row/i });
   const sourceHandle = getDragHandle(sourceRow);
   const targetHandle = getDragHandle(targetRow);
 
+  await expect(page.getByTestId("flow-order-stable")).toBeVisible({
+    timeout: 5_000,
+  });
   await expect(sourceRow).toBeVisible({ timeout: 5_000 });
   await expect(targetRow).toBeVisible({ timeout: 5_000 });
   await expect(sourceHandle).toBeVisible({ timeout: 5_000 });
@@ -303,6 +306,12 @@ export async function dragExecutionAboveExecution(
 
   if (!moved) {
     moved = await waitForMove();
+  }
+
+  if (moved) {
+    await expect(page.getByTestId("flow-order-stable")).toBeVisible({
+      timeout: 15_000,
+    });
   }
 
   return moved;
