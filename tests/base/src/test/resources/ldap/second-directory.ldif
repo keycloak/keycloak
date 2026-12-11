@@ -1,0 +1,10 @@
+dn: dc=other,dc=org
+objectclass: dcObject
+objectclass: organization
+o: Other
+dc: other
+
+dn: ou=People,dc=other,dc=org
+objectclass: top
+objectclass: organizationalUnit
+ou: People
