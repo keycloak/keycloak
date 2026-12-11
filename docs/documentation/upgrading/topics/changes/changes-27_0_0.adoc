@@ -1321,3 +1321,13 @@ The method `String encode(String rawPassword, int iterations)` on the interface 
 It was deprecated since {project_name} 25.
 Use `encodedCredential(String rawPassword, int iterations)` instead.
 Custom password hash providers that override the removed method must remove the override.
+
+=== Empty tags in user event metrics replaced with `none` or `unknown`
+// https://github.com/keycloak/keycloak/issues/45582
+
+User event metrics (`keycloak_user_events_total`) now use the value `none` for tags that previously had an empty value, for example `idp=""` and `error=""`.
+Tags that already used the value `unknown` keep it.
+Empty label values are not allowed by the https://prometheus.io/docs/specs/prw/remote_write_spec/#labels[Prometheus Remote-Write specification] and are rejected by some monitoring systems.
+
+Update dashboards, alerts, and queries that match empty values, for example `idp=""`, to match `idp="none"` instead.
+Successful events now have `error="none"`, so rely on the `event` tag and the specific error values to tell successful and failed events apart.

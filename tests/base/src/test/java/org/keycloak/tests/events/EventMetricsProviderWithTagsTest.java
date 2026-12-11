@@ -98,10 +98,10 @@ public class EventMetricsProviderWithTagsTest {
         runOnServer.run(session -> {
             MatcherAssert.assertThat("Two metrics recorded",
                     Metrics.globalRegistry.find("keycloak.user").meters().size(), Matchers.equalTo(2));
-            MatcherAssert.assertThat("Error event with non-existent IDP should have empty idp tag",
-                    Metrics.globalRegistry.counter("keycloak.user", "event", "login", "error", "ERROR", "realm", realmName, "client.id", CLIENT_ID, "idp", "").count() == 1);
+            MatcherAssert.assertThat("Error event with non-existent IDP should have unknown idp tag",
+                    Metrics.globalRegistry.counter("keycloak.user", "event", "login", "error", "ERROR", "realm", realmName, "client.id", CLIENT_ID, "idp", "unknown").count() == 1);
             MatcherAssert.assertThat("Searching for refresh with unknown client",
-                    Metrics.globalRegistry.counter("keycloak.user", "event", "refresh_token", "error", "client_not_found", "realm", realmName, "client.id", "none", "idp", "").count() == 1);
+                    Metrics.globalRegistry.counter("keycloak.user", "event", "refresh_token", "error", "client_not_found", "realm", realmName, "client.id", "unknown", "idp", "none").count() == 1);
         });
     }
 
@@ -135,7 +135,7 @@ public class EventMetricsProviderWithTagsTest {
 
         runOnServer.run(session -> {
             MatcherAssert.assertThat("Successful event with real IDP should have idp tag",
-                    Metrics.globalRegistry.counter("keycloak.user", "event", "login", "error", "",
+                    Metrics.globalRegistry.counter("keycloak.user", "event", "login", "error", "none",
                             "realm", realmName, "client.id", CLIENT_ID, "idp", REAL_IDP_ALIAS).count(),
                     Matchers.equalTo(1.0));
 
@@ -144,9 +144,9 @@ public class EventMetricsProviderWithTagsTest {
                             "realm", realmName, "client.id", CLIENT_ID, "idp", REAL_IDP_ALIAS).count(),
                     Matchers.equalTo(1.0));
 
-            MatcherAssert.assertThat("Error event with fake IDP should have empty idp tag",
+            MatcherAssert.assertThat("Error event with fake IDP should have unknown idp tag",
                     Metrics.globalRegistry.counter("keycloak.user", "event", "login", "error", "identity_provider_not_found",
-                            "realm", realmName, "client.id", CLIENT_ID, "idp", "").count(),
+                            "realm", realmName, "client.id", CLIENT_ID, "idp", "unknown").count(),
                     Matchers.equalTo(1.0));
 
             boolean attackerIdpPresent = Metrics.globalRegistry.find("keycloak.user").meters().stream()
