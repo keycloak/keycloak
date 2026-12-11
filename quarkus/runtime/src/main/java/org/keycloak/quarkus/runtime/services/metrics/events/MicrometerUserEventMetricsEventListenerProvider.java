@@ -32,6 +32,7 @@ import org.keycloak.events.EventType;
 import org.keycloak.events.admin.AdminEvent;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.utils.StringUtil;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Meter;
@@ -47,6 +48,8 @@ public class MicrometerUserEventMetricsEventListenerProvider implements EventLis
     static final String CLIENT_ID_TAG = "client.id";
     static final String ERROR_TAG = "error";
     private static final String EVENT_TAG = "event";
+    private static final String UNKNOWN_TAG_VALUE = "unknown";
+    private static final String NONE_TAG_VALUE = "none";
 
     private final KeycloakSession session;
     private final boolean withIdp;
@@ -133,6 +136,7 @@ public class MicrometerUserEventMetricsEventListenerProvider implements EventLis
                     session.getContext().setRealm(realmSetInContext);
                 }
             }
+            return UNKNOWN_TAG_VALUE;
         }
         return null;
     }
@@ -140,19 +144,19 @@ public class MicrometerUserEventMetricsEventListenerProvider implements EventLis
 
     private String getClientId(Event event) {
         // Don't use the clientId as a tag value of the event CLIENT_NOT_FOUND as it would lead to a metrics cardinality explosion
-        return Errors.CLIENT_NOT_FOUND.equals(event.getError()) ? "unknown" : event.getClientId();
+        return Errors.CLIENT_NOT_FOUND.equals(event.getError()) ? UNKNOWN_TAG_VALUE : event.getClientId();
     }
 
     private String getError(Event event) {
         String error = event.getError();
         if (error == null && event.getType().name().endsWith("_ERROR")) {
-            error = "unknown";
+            error = UNKNOWN_TAG_VALUE;
         }
         return error;
     }
 
     private void addTag(List<Tag> tags, String tagName, String value) {
-        tags.add(Tag.of(tagName, value != null ? value : ""));
+        tags.add(Tag.of(tagName, StringUtil.isBlank(value) ? NONE_TAG_VALUE : value));
     }
 
     public static String format(EventType type) {

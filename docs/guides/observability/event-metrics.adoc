@@ -46,6 +46,12 @@ Once that limit is reached, {project_name} logs a warning once and no metrics wi
 Existing metrics will still count events.
 To change the limit, use the SPI options of the `micrometer-user-event-metrics` provider.
 
+== Tags without a value
+
+Tags that have no value for an event, for example `idp` for a login without an identity provider, are set to `none`.
+The value `unknown` is used when a value exists but must not be exposed, for example the `client.id` of a client that was not found or an `idp` that does not exist.
+This keeps the metrics compliant with the https://prometheus.io/docs/specs/prw/remote_write_spec/#labels[Prometheus Remote-Write specification], which does not allow empty label values.
+
 See <@links.observability id="metrics-for-troubleshooting-keycloak"/> for a description of the metrics collected.
 
 </@tmpl.guide>
