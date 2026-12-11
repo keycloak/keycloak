@@ -17,9 +17,14 @@
 
 package org.keycloak.it.cli.dist;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -177,11 +182,23 @@ public class LoggingDistTest {
     }
 
     @Test
-    @Launch({"start-dev", "--log=syslog"})
-    void syslogHandler(CLIResult cliResult) {
-        cliResult.assertNoStartupMessage("org.keycloak");
-        cliResult.assertNoStartupMessage("Listening on:");
-        cliResult.assertError("Error writing to TCP stream");
+    void syslogHandler(KeycloakRunner runner) throws IOException {
+        try (var receiver = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            var result = runner.run("start-dev", "--log=syslog", "--log-syslog-protocol=tcp", "--log-syslog-counting-framing=false",
+                    "--log-syslog-endpoint=127.0.0.1:" + receiver.getLocalPort());
+            result.assertStartedDevMode();
+            result.assertNoStartupMessage("org.keycloak");
+            result.assertNoStartupMessage("Listening on:");
+
+            receiver.setSoTimeout(5_000);
+            try (var connection = receiver.accept()) {
+                connection.setSoTimeout(5_000);
+                try (var messages = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                    assertTrue(messages.lines().anyMatch(line -> line.contains("Listening on:")),
+                            "The syslog receiver should get the Keycloak startup message");
+                }
+            }
+        }
     }
 
     @Test

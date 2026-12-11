@@ -1210,9 +1210,10 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
         em.createNamedQuery("deleteClientScopeClientMappingByClient")
                 .setParameter("clientId", clientEntity.getId())
                 .executeUpdate();
-        em.remove(clientEntity);  // i have no idea why, but this needs to come before deleteScopeMapping
-
         try {
+            // Flush any pending attribute inserts while their client is still managed.
+            em.flush();
+            em.remove(clientEntity);
             em.flush();
         } catch (RuntimeException e) {
             logger.errorv("Unable to delete client entity: {0} from realm {1}", client.getClientId(), realm.getName());
