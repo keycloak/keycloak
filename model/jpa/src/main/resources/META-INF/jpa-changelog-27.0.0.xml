@@ -66,4 +66,18 @@
         <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_WorkflowStateResourceTypeBackfill"/>
     </changeSet>
 
+    <!-- Sessions created before 26.5 have no value in REMEMBER_ME. The expiration queries filter on it, and 26.8.4 migrates
+         it from the session data. Remaining NULL values are treated as sessions without remember me. Offline sessions
+         expire the same way with and without remember me. The SQL Server check avoids rebuilding indexes on REMEMBER_ME. -->
+    <changeSet author="keycloak" id="27.0.0-55986-remember-me-null-to-false">
+        <update tableName="OFFLINE_USER_SESSION">
+            <column name="REMEMBER_ME" valueBoolean="false"/>
+            <where>REMEMBER_ME IS NULL</where>
+        </update>
+        <addNotNullConstraint tableName="OFFLINE_USER_SESSION" columnName="REMEMBER_ME" columnDataType="BOOLEAN"/>
+        <modifySql dbms="mssql">
+            <regExpReplace replace="(?i) ALTER COLUMN (.+) BIT NOT NULL$" with=" WITH CHECK ADD CONSTRAINT CK_OFFLINE_US_REMEMBER_ME CHECK ($1 IS NOT NULL)"/>
+        </modifySql>
+    </changeSet>
+
 </databaseChangeLog>

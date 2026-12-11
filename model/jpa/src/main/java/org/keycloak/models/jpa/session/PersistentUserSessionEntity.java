@@ -63,14 +63,6 @@ import org.hibernate.annotations.DynamicUpdate;
         @NamedQuery(name="findUserSessionsByExternalClientId", query="SELECT sess FROM PersistentUserSessionEntity sess INNER JOIN PersistentClientSessionEntity clientSess " +
                 " ON sess.userSessionId = clientSess.userSessionId AND clientSess.clientStorageProvider = :clientStorageProvider AND sess.offline = clientSess.offline AND clientSess.externalClientId = :externalClientId WHERE sess.offline = :offline " +
                 " AND sess.realmId = :realmId AND sess.lastSessionRefresh >= :lastSessionRefresh ORDER BY sess.userSessionId"),
-        @NamedQuery(name = "findUserSessionAndDataWithNullRememberMe",
-                query = "SELECT sess.userSessionId, sess.userId, sess.data" +
-                        " FROM PersistentUserSessionEntity sess" +
-                        " WHERE sess.realmId = :realmId AND sess.offline = :offline AND sess.rememberMe IS NULL"),
-        @NamedQuery(name = "updateUserSessionRememberMeColumn",
-                query = "UPDATE PersistentUserSessionEntity sess" +
-                        " SET sess.rememberMe = :rememberMe" +
-                        " WHERE sess.offline = :offline AND sess.userSessionId IN (:userSessionIds)"),
         @NamedQuery(name = "findExpiredOfflineUserSessionsLastRefresh",
                 query = "SELECT sess.userSessionId, sess.userId, sess.lastSessionRefresh" +
                         " FROM PersistentUserSessionEntity sess" +
