@@ -71,6 +71,14 @@ public class IdentityProviderIssuerTest extends AbstractIdentityProviderTest {
         // JWTAuthorizationGrant idp - OIDC idp: not allowed
         testCreateIdentityProviderDuplicateNotAllowed(JWTAuthorizationGrantIdentityProviderFactory.PROVIDER_ID, OIDCIdentityProviderFactory.PROVIDER_ID, issuer, true, false);
 
+        // JWTAuthorizationGrant idp with client assertions - Kubernetes idp: not allowed, both are client assertion providers
+        testCreateIdentityProviderDuplicateNotAllowed(JWTAuthorizationGrantIdentityProviderFactory.PROVIDER_ID, KubernetesIdentityProviderFactory.PROVIDER_ID, issuer, false, true);
+        testCreateIdentityProviderDuplicateNotAllowed(KubernetesIdentityProviderFactory.PROVIDER_ID, JWTAuthorizationGrantIdentityProviderFactory.PROVIDER_ID, issuer, false, true);
+
+        // JWTAuthorizationGrant idp with client assertions - OIDC idp client assertions: not allowed
+        testCreateIdentityProviderDuplicateNotAllowed(JWTAuthorizationGrantIdentityProviderFactory.PROVIDER_ID, OIDCIdentityProviderFactory.PROVIDER_ID, issuer, false, true);
+        testCreateIdentityProviderDuplicateNotAllowed(OIDCIdentityProviderFactory.PROVIDER_ID, JWTAuthorizationGrantIdentityProviderFactory.PROVIDER_ID, issuer, false, true);
+
         // Kubernetes idp - OIDC idp client assertions: not allowed
         testCreateIdentityProviderDuplicateNotAllowed(KubernetesIdentityProviderFactory.PROVIDER_ID, OIDCIdentityProviderFactory.PROVIDER_ID, issuer, false, true);
 
@@ -139,6 +147,31 @@ public class IdentityProviderIssuerTest extends AbstractIdentityProviderTest {
         idp1Rep.getConfig().put("jwtAuthorizationGrantEnabled", Boolean.TRUE.toString());
         idp1Rep.getConfig().put("supportsClientAssertions", Boolean.FALSE.toString());
         idp2.update(idp2Rep);
+    }
+
+    @Test
+    public void testEnableClientAssertionsOnJWTAuthorizationGrantWithDuplicateIssuer() {
+        String issuer = "http://localhost:8080";
+
+        // without client assertions the JWT Authorization Grant idp can share the issuer with a client assertion idp
+        testCreateIdentityProviderDuplicateAllowedNoCleanUp(JWTAuthorizationGrantIdentityProviderFactory.PROVIDER_ID, KubernetesIdentityProviderFactory.PROVIDER_ID,
+                issuer, false, false, true);
+
+        IdentityProviderResource idp1 = managedRealm.admin().identityProviders().get("idp1");
+        IdentityProviderRepresentation idp1Rep = idp1.toRepresentation();
+        idp1Rep.getConfig().put("supportsClientAssertions", Boolean.TRUE.toString());
+        BadRequestException e = Assertions.assertThrows(BadRequestException.class, () -> idp1.update(idp1Rep));
+        assertEquals("Issuer URL already used for IDP 'idp2', Issuer must be unique if the idp supports JWT Authorization Grant or Federated Client Authentication",
+                e.getResponse().readEntity(ErrorRepresentation.class).getErrorMessage());
+
+        // once the Kubernetes idp is disabled, client assertions can be enabled
+        IdentityProviderResource idp2 = managedRealm.admin().identityProviders().get("idp2");
+        IdentityProviderRepresentation idp2Rep = idp2.toRepresentation();
+        idp2Rep.setEnabled(false);
+        idp2.update(idp2Rep);
+
+        idp1.update(idp1Rep);
+        assertEquals(Boolean.TRUE.toString(), idp1.toRepresentation().getConfig().get("supportsClientAssertions"));
     }
 
     public void testCreateIdentityProviderDuplicateNotAllowed(String providerId1, String providerId2, String issuer) {

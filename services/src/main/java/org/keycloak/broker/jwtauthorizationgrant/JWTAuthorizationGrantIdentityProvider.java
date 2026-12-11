@@ -4,14 +4,19 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import org.keycloak.authentication.ClientAuthenticationFlowContext;
+import org.keycloak.authentication.authenticators.client.FederatedJWTClientValidator;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
+import org.keycloak.broker.provider.ClientAssertionIdentityProvider;
 import org.keycloak.broker.provider.IdentityBrokerException;
 import org.keycloak.broker.provider.JWTAuthorizationGrantProvider;
+import org.keycloak.common.Profile;
 import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.crypto.SignatureProvider;
 import org.keycloak.jose.jws.JWSHeader;
 import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.keys.loader.PublicKeyStorageManager;
+import org.keycloak.models.IdentityProviderType;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.protocol.oidc.JWTAuthorizationGrantValidationContext;
@@ -21,7 +26,7 @@ import org.keycloak.utils.StringUtil;
 
 import org.jboss.logging.Logger;
 
-public class JWTAuthorizationGrantIdentityProvider implements JWTAuthorizationGrantProvider<JWTAuthorizationGrantIdentityProviderConfig> {
+public class JWTAuthorizationGrantIdentityProvider implements JWTAuthorizationGrantProvider<JWTAuthorizationGrantIdentityProviderConfig>, ClientAssertionIdentityProvider<JWTAuthorizationGrantIdentityProviderConfig> {
     private static final Logger LOGGER = Logger.getLogger(JWTAuthorizationGrantIdentityProvider.class);
 
     private final KeycloakSession session;
@@ -46,6 +51,32 @@ public class JWTAuthorizationGrantIdentityProvider implements JWTAuthorizationGr
         }
         user.setUsername(username);
         return user;
+    }
+
+    @Override
+    public boolean isType(KeycloakSession session, IdentityProviderType type) {
+        if (type == IdentityProviderType.CLIENT_ASSERTION) {
+            JWTAuthorizationGrantIdentityProviderConfig idpConfig = getConfig();
+            return idpConfig != null && idpConfig.isSupportsClientAssertions();
+        }
+        return JWTAuthorizationGrantProvider.super.isType(session, type);
+    }
+
+    @Override
+    public boolean verifyClientAssertion(ClientAuthenticationFlowContext context) throws Exception {
+        JWTAuthorizationGrantIdentityProviderConfig idpConfig = getConfig();
+        if (!Profile.isFeatureEnabled(Profile.Feature.CLIENT_AUTH_FEDERATED) || idpConfig == null || !idpConfig.isSupportsClientAssertions()) {
+            return false;
+        }
+
+        FederatedJWTClientValidator validator = new FederatedJWTClientValidator(context, v -> verifySignature(v.getJws()),
+                idpConfig.getIssuer(), getAllowedClockSkew(), idpConfig.isSupportsClientAssertionReuse());
+
+        if (idpConfig.getFederatedClientAssertionMaxExpiration() != 0) {
+            validator.setMaximumExpirationTime(idpConfig.getFederatedClientAssertionMaxExpiration());
+        }
+
+        return validator.validate();
     }
 
     @Override
@@ -98,6 +129,11 @@ public class JWTAuthorizationGrantIdentityProvider implements JWTAuthorizationGr
             if (publicKey == null) {
                 LOGGER.debugf("Failed to verify token, key not found for algorithm %s", alg);
                 return false;
+            }
+
+            if (publicKey.getAlgorithm() == null) {
+                // "alg" is optional in a JWK, use the one from the token header instead of the default of the key type
+                publicKey.setAlgorithm(alg);
             }
 
             SignatureProvider signatureProvider = session.getProvider(SignatureProvider.class, alg);
