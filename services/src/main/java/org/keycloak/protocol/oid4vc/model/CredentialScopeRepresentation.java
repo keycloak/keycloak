@@ -34,13 +34,13 @@ import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_ISSUER_DID;
 import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_KEY_ATTESTATION_REQUIRED;
 import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_KEY_ATTESTATION_REQUIRED_KEY_STORAGE;
 import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_KEY_ATTESTATION_REQUIRED_USER_AUTH;
+import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS;
 import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_REFRESH_INTERVAL_IN_SECONDS;
 import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_SD_JWT_NUMBER_OF_DECOYS;
 import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_SD_JWT_NUMBER_OF_DECOYS_DEFAULT;
 import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_SIGNING_ALG;
 import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_SIGNING_KEY_ID;
 import static org.keycloak.models.oid4vci.CredentialScopeModel.VC_SUPPORTED_TYPES;
-import static org.keycloak.models.oid4vci.CredentialScopeModel.getDefaultTokenJwsTypeForFormat;
 
 /**
  * An extension of {@link ClientScopeRepresentation} which and adds additional functionality for OID4VCI
@@ -55,7 +55,6 @@ public class CredentialScopeRepresentation extends ClientScopeRepresentation {
         setFormat(VC_FORMAT_DEFAULT);
         setBuildConfigHashAlgorithm(VC_BUILD_CONFIG_HASH_ALGORITHM_DEFAULT);
         setBuildConfigSdJwtVisibleClaims(VC_BUILD_CONFIG_SD_JWT_VISIBLE_CLAIMS_DEFAULT);
-        setBuildConfigTokenJwsType(getDefaultTokenJwsTypeForFormat(VC_FORMAT_DEFAULT));
         setSdJwtNumberOfDecoys(VC_SD_JWT_NUMBER_OF_DECOYS_DEFAULT);
         setExpiryInSeconds(VC_EXPIRY_IN_SECONDS_DEFAULT);
     }
@@ -133,6 +132,18 @@ public class CredentialScopeRepresentation extends ClientScopeRepresentation {
 
     public CredentialScopeRepresentation setRefreshIntervalInSeconds(Integer refreshIntervalInSeconds) {
         return setAttribute(VC_REFRESH_INTERVAL_IN_SECONDS, Optional.ofNullable(refreshIntervalInSeconds)
+                .map(String::valueOf)
+                .orElse(null));
+    }
+
+    public Integer getRefreshIdleTimeoutInSeconds() {
+        return Optional.ofNullable(getAttribute(VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS))
+                .map(Integer::parseInt)
+                .orElse(null);
+    }
+
+    public CredentialScopeRepresentation setRefreshIdleTimeoutInSeconds(Integer refreshIdleTimeoutInSeconds) {
+        return setAttribute(VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS, Optional.ofNullable(refreshIdleTimeoutInSeconds)
                 .map(String::valueOf)
                 .orElse(null));
     }

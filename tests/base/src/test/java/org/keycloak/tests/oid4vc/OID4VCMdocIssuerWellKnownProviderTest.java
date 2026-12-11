@@ -24,6 +24,7 @@ import org.keycloak.crypto.Algorithm;
 import org.keycloak.crypto.KeyStatus;
 import org.keycloak.crypto.KeyUse;
 import org.keycloak.mdoc.MdocAlgorithm;
+import org.keycloak.models.RealmModel;
 import org.keycloak.models.oid4vci.CredentialScopeModel;
 import org.keycloak.protocol.oid4vc.issuance.mappers.OID4VCMapper;
 import org.keycloak.protocol.oid4vc.model.CredentialIssuer;
@@ -125,8 +126,16 @@ public class OID4VCMdocIssuerWellKnownProviderTest extends OID4VCMdocTestBase {
     @Test
     void testMdocCredentialConfigurationUsesScopeNameAsDoctypeFallback() {
         CredentialScopeRepresentation scope = createMdocCredentialScope("mdoc-doctype-fallback-scope", "mdoc-doctype-fallback-config");
-        scope.setVct(null);
-        updateCredentialScope(scope);
+
+        // An update that omits the VCT keeps the stored one, so clear the attribute on the stored scope to
+        // represent a scope that has no document type configured.
+        String scopeId = scope.getId();
+        String realmName = testRealm.getName();
+        runOnServer.run(session -> {
+            RealmModel realm = session.realms().getRealmByName(realmName);
+            session.getContext().setRealm(realm);
+            realm.getClientScopeById(scopeId).removeAttribute(CredentialScopeModel.VCT);
+        });
 
         CredentialIssuer credentialIssuer = oauth.oid4vc().doIssuerMetadataRequest().getMetadata();
         SupportedCredentialConfiguration supportedConfig =

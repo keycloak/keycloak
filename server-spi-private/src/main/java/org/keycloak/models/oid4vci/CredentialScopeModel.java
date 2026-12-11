@@ -169,6 +169,17 @@ public class CredentialScopeModel implements ClientScopeModel {
     public static final Integer VC_REFRESH_INTERVAL_IN_SECONDS_DEFAULT = 604800; // 7 days in seconds
 
     /**
+     * The idle timeout in seconds of the refresh token issued for this credential configuration. The token expires
+     * when unused for this long and every refresh restarts the window. If not set, defaults to
+     * VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS_DEFAULT (30 days) or twice the refresh interval if that is longer, capped at
+     * the credential lifetime. The slack above the refresh interval is required because the refresh token is issued
+     * before the credential, so a window equal to the interval expires before the credential does.
+     */
+    public static final String VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS = "vc.refresh_idle_timeout_in_seconds";
+
+    public static final Integer VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS_DEFAULT = 2592000; // 30 days in seconds
+
+    /**
      * the actual object that is represented by this scope
      */
     private final ClientScopeModel clientScope;
@@ -232,6 +243,21 @@ public class CredentialScopeModel implements ClientScopeModel {
 
     public void setRefreshIntervalInSeconds(Integer refreshIntervalInSeconds) {
         clientScope.setAttribute(VC_REFRESH_INTERVAL_IN_SECONDS, String.valueOf(refreshIntervalInSeconds));
+    }
+
+    public Integer getRefreshIdleTimeoutInSeconds() {
+        return Optional.ofNullable(clientScope.getAttribute(VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS))
+                .map(Integer::parseInt)
+                .orElseGet(() -> {
+                    long withSlack = Math.max(
+                            (long) VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS_DEFAULT,
+                            2L * getRefreshIntervalInSeconds());
+                    return (int) Math.min(getExpiryInSeconds(), withSlack);
+                });
+    }
+
+    public void setRefreshIdleTimeoutInSeconds(Integer refreshIdleTimeoutInSeconds) {
+        clientScope.setAttribute(VC_REFRESH_IDLE_TIMEOUT_IN_SECONDS, String.valueOf(refreshIdleTimeoutInSeconds));
     }
 
     public Integer getSdJwtNumberOfDecoys() {
