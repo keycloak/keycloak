@@ -4,6 +4,10 @@
 Breaking changes are identified as those that might require changes for existing users to their configurations or applications.
 In minor or patch releases, {project_name} will only introduce breaking changes to fix bugs.
 
+=== SSF notification attributes reserved from user self-service
+
+The built-in User Profile no longer accepts `ssf.notify.*` or `ssf.notifyRemovedAt.*` attributes from user self-service. These attributes are also excluded from self-service responses and implicit deletion, even when SSF is disabled, unmanaged attributes are enabled, or the attributes are explicitly declared in the realm's User Profile. Existing values are preserved during upgrade. Older values do not identify their source. If you suspect they were changed through self-service, compare them with trusted subscription records. Administrators and authorized SSF operations retain access.
+
 === OpenJDK 17 support removed
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.

@@ -19,13 +19,39 @@ package org.keycloak.utils;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 /**
  *
  * @author rmartinc
  */
 public class StringUtilTest {
+
+    @Test
+    public void testStartsWithIgnoreCase() {
+        // given
+        String value = "HtTp://example.com";
+
+        // when
+        boolean matches = StringUtil.startsWithIgnoreCase(value, "http://");
+
+        // then
+        assertTrue(matches);
+    }
+
+    @Test
+    public void testStartsWithIgnoreCaseRejectsInteriorMatch() {
+        // given
+        String value = "prefix-http://example.com";
+
+        // when
+        boolean matches = StringUtil.startsWithIgnoreCase(value, "http://");
+
+        // then
+        assertFalse(matches);
+    }
 
     @Test
     public void testSanitize() {

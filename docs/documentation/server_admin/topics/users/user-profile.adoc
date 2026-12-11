@@ -99,6 +99,8 @@ For that, click on the `Realm Settings` at the left side menu, click on the `Gen
 These policies give you a fine-grained control over how the server will handle unmanaged attributes.
 You can choose to completely disable or only support unmanaged attributes when managing users through the administrative context.
 
+The built-in User Profile reserves attributes matching `ssf.notify.*` and `ssf.notifyRemovedAt.*` for Shared Signals Framework (SSF) operations. User self-service cannot set, read, or implicitly delete these attributes, even when SSF is disabled, unmanaged attributes are enabled, or the attributes are explicitly declared in the User Profile. Administrators and authorized SSF operations can manage them.
+
 When unmanaged attributes are enabled (even if partially) you can manage them from the administration console at the `Attributes` tab in the User Details UI.
 If the policy is set to `Disabled` this tab is not available.
 

@@ -94,6 +94,9 @@ public class DefaultAttributes extends HashMap<String, List<String>> implements 
 
     @Override
     public boolean isReadOnly(String name) {
+        if (isSsfSubscriptionAttributeRestricted(name)) {
+            return true;
+        }
         if (isReadableOrWritableDuringRegistration(name)) {
             return false;
         }
@@ -347,6 +350,7 @@ public class DefaultAttributes extends HashMap<String, List<String>> implements 
         }
 
         metadatas.putAll(getUserStorageProviderMetadata(profileMetadata));
+        metadatas.keySet().removeIf(this::isSsfSubscriptionAttributeRestricted);
 
         return metadatas;
     }
@@ -400,6 +404,10 @@ public class DefaultAttributes extends HashMap<String, List<String>> implements 
         if (attributes != null) {
             for (Map.Entry<String, ?> entry : attributes.entrySet()) {
                 String name = entry.getKey();
+
+                if (isSsfSubscriptionAttributeRestricted(name)) {
+                    continue;
+                }
 
                 if (!isSupportedAttribute(name)) {
                     if (!isManagedAttribute(name) && isAllowUnmanagedAttribute()) {
@@ -464,6 +472,16 @@ public class DefaultAttributes extends HashMap<String, List<String>> implements 
             return name.substring(Constants.USER_ATTRIBUTES_PREFIX.length());
         }
         return name;
+    }
+
+    private boolean isSsfSubscriptionAttributeRestricted(String name) {
+        return !context.isAdminContext() && isSsfSubscriptionAttribute(name);
+    }
+
+    private static boolean isSsfSubscriptionAttribute(String name) {
+        String normalizedName = normalizeAttributeName(name);
+        return StringUtil.startsWithIgnoreCase(normalizedName, Constants.SSF_NOTIFY_ATTRIBUTE_PREFIX)
+                || StringUtil.startsWithIgnoreCase(normalizedName, Constants.SSF_NOTIFY_REMOVED_AT_ATTRIBUTE_PREFIX);
     }
 
     /**
