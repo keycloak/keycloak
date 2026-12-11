@@ -96,6 +96,30 @@ test.describe.serial("Realm settings general tab tests", () => {
     await assertDisplayName(page, name);
   });
 
+  test("Keep a realm attribute that was set after the page was loaded", async ({
+    page,
+  }) => {
+    await expect(page.getByTestId("displayName")).toBeVisible();
+
+    const realm = await adminClient.getRealm(realmName);
+    await adminClient.updateRealm(realmName, {
+      ...realm,
+      attributes: { ...realm!.attributes, "custom.attribute": "custom-value" },
+    });
+
+    await switchOn(page, "#userManagedAccessAllowed");
+    await clickSaveRealm(page);
+    await assertNotificationMessage(page, "Realm successfully updated");
+
+    const updatedRealm = await adminClient.getRealm(realmName);
+    expect(updatedRealm?.userManagedAccessAllowed).toBe(true);
+    expect(updatedRealm?.attributes?.["custom.attribute"]).toBe("custom-value");
+
+    await switchOff(page, "#userManagedAccessAllowed");
+    await clickSaveRealm(page);
+    await assertNotificationMessage(page, "Realm successfully updated");
+  });
+
   test("Modify front end URL", async ({ page }) => {
     const frontendUrl = "www.example.com";
     await goToRealmSettings(page);

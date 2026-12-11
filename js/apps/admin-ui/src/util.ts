@@ -146,6 +146,30 @@ export function convertFormValuesToObject<T extends Record<string, any>, G = T>(
   return result;
 }
 
+/**
+ * Applies the attribute changes a form made to the attributes currently stored on the server.
+ * Keys that the form left unchanged keep their current server value, so attributes that were set
+ * after the form was loaded are not removed. Keys that the form removed are removed.
+ *
+ * @param loaded the attributes the form was loaded with
+ * @param submitted the attributes the form submits
+ * @param current the attributes currently stored on the server
+ */
+export function mergeAttributes(
+  loaded: Record<string, any> = {},
+  submitted: Record<string, any> = {},
+  current: Record<string, any> = {},
+): Record<string, any> {
+  const result = { ...current };
+  Object.keys(loaded)
+    .filter((key) => !Object.hasOwn(submitted, key))
+    .forEach((key) => delete result[key]);
+  Object.entries(submitted)
+    .filter(([key, value]) => loaded[key] !== value)
+    .forEach(([key, value]) => (result[key] = value));
+  return result;
+}
+
 export const emptyFormatter =
   (): IFormatter => (data?: IFormatterValueType) => {
     return data ? data : "—";
