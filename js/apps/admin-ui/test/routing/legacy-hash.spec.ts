@@ -9,6 +9,9 @@ test.describe("Legacy hash routes", () => {
   }) => {
     await login(page);
 
+    // Leave the console document first. A same-path goto that only changes the
+    // hash does not remount the app, so migrateLegacyHashRoute would not run.
+    await page.goto("about:blank");
     await page.goto(`${SERVER_URL}/admin/master/console/#/master/clients`);
 
     await expect(page).toHaveURL(
