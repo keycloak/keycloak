@@ -41,6 +41,7 @@ import javax.naming.ldap.StartTlsRequest;
 import javax.naming.ldap.StartTlsResponse;
 import javax.net.SocketFactory;
 import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
@@ -54,6 +55,7 @@ import org.apache.directory.server.protocol.shared.transport.Transport;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,10 +67,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * declares its own protocols, which silently caps LDAPS at TLS 1.2 and rules out any TLS 1.3 only
  * feature. StartTLS is configured separately by {@link TLS13StartTlsHandler} and is asserted here so a
  * change to one path cannot regress the other unnoticed.
+ * <p>
+ * It also covers hybrid post-quantum key exchange, which TLS 1.3 is a precondition for. Those assertions
+ * run only where the runtime supports the group, never on a Java version, because the JEP 527 backports
+ * landed in different update releases.
  */
 public class LDAPEmbeddedServerTlsTest {
 
     private static final String STORE_PASSWORD = "embedded-ldap-test";
+
+    /** The only hybrid group enabled by default in the JDKs that carry JEP 527 or one of its backports. */
+    private static final String HYBRID_GROUP = "X25519MLKEM768";
 
     // From the default LDIF the embedded server imports.
     private static final String USER_DN = "uid=jbrown,ou=People,dc=keycloak,dc=org";
@@ -170,14 +179,83 @@ public class LDAPEmbeddedServerTlsTest {
         }
     }
 
-    private static String ldapsHandshake(String... enabledProtocols) throws Exception {
-        try (SSLSocket socket = (SSLSocket) trustAllContext().getSocketFactory().createSocket("localhost", port(true))) {
-            if (enabledProtocols.length > 0) {
-                socket.setEnabledProtocols(enabledProtocols);
+    /**
+     * The embedded server is the stand-in for a real directory server in the LDAP federation tests, so it
+     * has to be able to complete a post-quantum handshake. Offering {@value #HYBRID_GROUP} and nothing else
+     * makes the handshake itself the evidence that the group was negotiated: TLS 1.3 cannot select a group
+     * the client never offered, and a HelloRetryRequest has nothing to fall back to. That matters because
+     * the JDK exposes no API for reading back the negotiated group, and a handshake that is merely allowed
+     * to downgrade proves nothing.
+     */
+    @Test
+    @EnabledIf("isHybridKeyExchangeSupported")
+    public void ldapsNegotiatesAHybridGroup() throws Exception {
+        assertEquals("TLSv1.3", ldapsHandshake(new String[] { "TLSv1.3" }, new String[] { HYBRID_GROUP }));
+    }
+
+    /**
+     * StartTLS reaches the same JSSE engine over a separate ApacheDS code path, through the API
+     * {@code LDAPContextManager.startTLS()} uses, so it is asserted independently of LDAPS.
+     */
+    @Test
+    @EnabledIf("isHybridKeyExchangeSupported")
+    public void startTlsNegotiatesAHybridGroup() throws Exception {
+        Hashtable<String, Object> env = new Hashtable<>();
+        env.put(Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(Context.PROVIDER_URL, "ldap://localhost:" + port(false));
+
+        LdapContext context = new InitialLdapContext(env, null);
+        try {
+            StartTlsResponse startTls = (StartTlsResponse) context.extendedOperation(new StartTlsRequest());
+            startTls.setHostnameVerifier((hostname, session) -> true);
+            try {
+                SSLSocketFactory factory = new ConstrainedSocketFactory(new String[] { "TLSv1.3" },
+                        new String[] { HYBRID_GROUP });
+                assertEquals("TLSv1.3", startTls.negotiate(factory).getProtocol());
+            } finally {
+                startTls.close();
             }
+        } finally {
+            context.close();
+        }
+    }
+
+    /**
+     * Whether this JVM offers {@value #HYBRID_GROUP} by default. Both ends of these tests run in it, so one
+     * probe gates client and server alike. A JDK without the group silently drops it from
+     * {@code SSLParameters.setNamedGroups} (JDK-8389911) and falls back to a classical group, which would
+     * make the assertions above vacuous rather than failing.
+     */
+    static boolean isHybridKeyExchangeSupported() {
+        try {
+            String[] groups = SSLContext.getDefault().getDefaultSSLParameters().getNamedGroups();
+            return groups != null && List.of(groups).contains(HYBRID_GROUP);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static String ldapsHandshake(String... enabledProtocols) throws Exception {
+        return ldapsHandshake(enabledProtocols, null);
+    }
+
+    private static String ldapsHandshake(String[] enabledProtocols, String[] namedGroups) throws Exception {
+        try (SSLSocket socket = (SSLSocket) trustAllContext().getSocketFactory().createSocket("localhost", port(true))) {
+            configure(socket, enabledProtocols, namedGroups);
             socket.startHandshake();
             return socket.getSession().getProtocol();
         }
+    }
+
+    private static void configure(SSLSocket socket, String[] enabledProtocols, String[] namedGroups) {
+        SSLParameters parameters = socket.getSSLParameters();
+        if (enabledProtocols != null && enabledProtocols.length > 0) {
+            parameters.setProtocols(enabledProtocols);
+        }
+        if (namedGroups != null) {
+            parameters.setNamedGroups(namedGroups);
+        }
+        socket.setSSLParameters(parameters);
     }
 
     private static int port(boolean ssl) {
@@ -248,6 +326,64 @@ public class LDAPEmbeddedServerTlsTest {
 
         private static Socket record(Socket socket) {
             createdSocket = (SSLSocket) socket;
+            return socket;
+        }
+    }
+
+    /**
+     * Applies TLS protocols and named groups to every socket it creates. {@code StartTlsResponse.negotiate()}
+     * takes a factory rather than a socket, so this is the only way to constrain what the StartTLS
+     * ClientHello offers.
+     */
+    private static final class ConstrainedSocketFactory extends SSLSocketFactory {
+
+        private final SSLSocketFactory delegate;
+        private final String[] enabledProtocols;
+        private final String[] namedGroups;
+
+        private ConstrainedSocketFactory(String[] enabledProtocols, String[] namedGroups) throws Exception {
+            this.delegate = trustAllContext().getSocketFactory();
+            this.enabledProtocols = enabledProtocols;
+            this.namedGroups = namedGroups;
+        }
+
+        @Override
+        public String[] getDefaultCipherSuites() {
+            return delegate.getDefaultCipherSuites();
+        }
+
+        @Override
+        public String[] getSupportedCipherSuites() {
+            return delegate.getSupportedCipherSuites();
+        }
+
+        @Override
+        public Socket createSocket(Socket socket, String host, int port, boolean autoClose) throws IOException {
+            return constrain(delegate.createSocket(socket, host, port, autoClose));
+        }
+
+        @Override
+        public Socket createSocket(String host, int port) throws IOException {
+            return constrain(delegate.createSocket(host, port));
+        }
+
+        @Override
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
+            return constrain(delegate.createSocket(host, port, localHost, localPort));
+        }
+
+        @Override
+        public Socket createSocket(InetAddress host, int port) throws IOException {
+            return constrain(delegate.createSocket(host, port));
+        }
+
+        @Override
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+            return constrain(delegate.createSocket(address, port, localAddress, localPort));
+        }
+
+        private Socket constrain(Socket socket) {
+            configure((SSLSocket) socket, enabledProtocols, namedGroups);
             return socket;
         }
     }
