@@ -610,7 +610,9 @@ export default function DetailSettings() {
             <Divider />
             <OIDCAuthentication create={false} />
           </Form>
-          <UserProfileClaimsSettings />
+          <Form isHorizontal className="pf-v6-u-py-lg">
+            <UserProfileClaimsSettings />
+          </Form>
           <ExtendedOAuth2Settings />
         </>
       ),
