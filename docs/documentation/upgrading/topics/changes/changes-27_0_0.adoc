@@ -1286,8 +1286,13 @@ Use the `execute-actions-email` endpoint, or the `executeActionsEmail` methods o
 === GSS Credential Delegation Session Note and associated Built-in Mapper Removed
 // https://github.com/keycloak/keycloak/issues/52952
 
-GSS credential delegation is a feature that allows applications to reuse Kerberos tickets with other secured services. In previous versions, {project_name} saved the Kerberos credentials delegated by the context initiator to the context acceptor in a user session note, allowing them to be forwarded to the application via a protocol mapper. This deprecated behavior has now been completely removed.
+GSS credential delegation is a feature that allows applications to reuse Kerberos tickets with other secured services.
+In previous versions, {project_name} saved delegated Kerberos credentials in a user session note, allowing them to be forwarded to the application via a protocol mapper.
+{project_name} no longer saves these credentials during authentication.
 
-Additionally, the built-in OIDC user session note mapper (`gss delegation credential`) has been removed. Existing installations configured with this mapper will no longer map any values to the claim.
+Additionally, the built-in OIDC user session note mapper template (`gss delegation credential`) has been removed.
+Existing configured mappers remain and can still emit credentials stored in persistent sessions created before the upgrade.
+Remove those mappers to stop emitting the claim, or invalidate affected sessions to remove the stored credentials.
 
-Delegated Kerberos credentials are no longer accessible within {project_name}. If your application requires access to subsequent services, you must migrate to standard OIDC access token patterns.
+Applications can no longer obtain delegated Kerberos credentials from new sessions.
+If your application requires access to subsequent services, you must migrate to standard OIDC access token patterns.
