@@ -64,6 +64,7 @@ import org.keycloak.quarkus.runtime.logging.KeycloakLogFilter;
 import org.keycloak.quarkus.runtime.services.MisdirectedFilter;
 import org.keycloak.quarkus.runtime.services.RejectNonNormalizedPathFilter;
 import org.keycloak.quarkus.runtime.storage.database.liquibase.FastServiceLocator;
+import org.keycloak.quarkus.runtime.tls.HybridKeyExchange;
 import org.keycloak.representations.userprofile.config.UPConfig;
 import org.keycloak.theme.ClasspathThemeProviderFactory;
 import org.keycloak.truststore.TruststoreBuilder;
@@ -335,6 +336,14 @@ public class KeycloakRecorder {
         } catch (Exception cause) {
             throw new RuntimeException("Unexpected error when configuring the crypto provider: " + cryptoProvider, cause);
         }
+    }
+
+    public void configureTlsHybridKeyExchange() {
+        HybridKeyExchange.configure();
+    }
+
+    public void verifyTlsHybridKeyExchange() {
+        HybridKeyExchange.verify();
     }
 
     public void configureProtoStreamSchemas(List<SerializationContextInitializer> schemas) {
