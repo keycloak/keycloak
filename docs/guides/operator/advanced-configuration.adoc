@@ -138,7 +138,10 @@ Similarly ConfigMap References are used by options such as the `configMapFile`.
 
 When specifying a Secret or ConfigMap Reference, make sure that a Secret or ConfigMap containing the referenced keys is present in the same namespace as the CR referencing it.
 
-The operator will poll approximately every minute for changes to referenced Secrets or ConfigMaps. When a meaningful change is detected, the Operator performs a rolling restart of the {project_name} Deployment to pick up the changes.
+The operator will poll approximately every minute for changes to referenced Secrets or ConfigMaps.
+When a change is detected, the Operator performs a rolling restart of the {project_name} Deployment to pick up the changes.
+For a ConfigMap, a change to its data is a meaningful change.
+For a Secret, any update to the Secret is a meaningful change, including updates that only modify its metadata such as labels or annotations, as the Operator tracks the Secret by its resource version.
 
 === Unsupported features
 

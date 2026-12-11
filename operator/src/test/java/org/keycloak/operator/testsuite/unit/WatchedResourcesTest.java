@@ -33,6 +33,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 @QuarkusTest
 public class WatchedResourcesTest {
@@ -49,17 +50,30 @@ public class WatchedResourcesTest {
     @Test
     public void testHashing() {
         assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", Utils.hash(List.of()));
-        assertEquals("b5655bfe4d4e130f5023a76a5de0906cf84eb5895bda5d44642673f9eb4024bf", Utils.hash(List.of(newSecret(Map.of("a", "b")), newSecret(Map.of("c", "d")))));
         assertEquals("d526224334e65c71095be909b2d14c52f1589abb84a3c76fbe79dd75d7132fbb",
                 Utils.hash(List.of(new ConfigMapBuilder().withNewMetadata().withName("x")
                         .withAnnotations(Map.of(UUID.randomUUID().toString(), UUID.randomUUID().toString()))
                         .endMetadata().withData(Map.of("a", "b")).build())));
     }
 
-    private Secret newSecret(Map<String, String> data) {
-        return new SecretBuilder().withNewMetadata().withName(UUID.randomUUID().toString())
-                .withLabels(Map.of(UUID.randomUUID().toString(), UUID.randomUUID().toString())).endMetadata()
-                .withData(data).build();
+    @Test
+    public void testSecretHashIsNotDerivedFromData() {
+        // the digest is published in resources that may be readable without access to the secret,
+        // so it must be the same for different data and only depend on the identity and resourceVersion
+        assertEquals(Utils.hash(List.of(newSecret("s", "1", Map.of("a", "b")))),
+                Utils.hash(List.of(newSecret("s", "1", Map.of("a", "c")))));
+    }
+
+    @Test
+    public void testSecretHashChangesWithResourceVersion() {
+        Secret secret = newSecret("s", "1", Map.of("a", "b"));
+        assertNotEquals(Utils.hash(List.of(secret)), Utils.hash(List.of(newSecret("s", "2", Map.of("a", "b")))));
+        assertNotEquals(Utils.hash(List.of(secret)), Utils.hash(List.of(newSecret("t", "1", Map.of("a", "b")))));
+    }
+
+    private Secret newSecret(String name, String resourceVersion, Map<String, String> data) {
+        return new SecretBuilder().withNewMetadata().withName(name).withResourceVersion(resourceVersion)
+                .endMetadata().withData(data).build();
     }
 
 }
