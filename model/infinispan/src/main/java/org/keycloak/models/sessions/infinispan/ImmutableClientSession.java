@@ -71,6 +71,12 @@ record ImmutableClientSession(
     }
 
     @Override
+    public void recordRefreshTokenUse(String reuseId, String presentedTokenId, long presentedIssuedAt,
+                                      String issuedTokenId, long issuedAt, int maxReuse, String attemptId) {
+        readOnly();
+    }
+
+    @Override
     public UserSessionModel getUserSession() {
         return userSessionModel;
     }

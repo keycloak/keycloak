@@ -40,6 +40,35 @@ class RetryTest {
         Assertions.assertEquals(retryCount, i.get());
     }
 
+    @Test
+    void shouldNotRetryTerminalFailure() {
+        AtomicInteger attempts = new AtomicInteger();
+        TerminalFailure failure = new TerminalFailure();
+
+        Assertions.assertSame(failure, Assertions.assertThrows(TerminalFailure.class,
+                () -> Retry.executeWithBackoff(iteration -> {
+                    attempts.incrementAndGet();
+                    throw failure;
+                }, 10, 1)));
+        Assertions.assertEquals(1, attempts.get());
+    }
+
+    private static final class TerminalFailure extends RuntimeException implements NonRetryableException {
+    }
+
+    @Test
+    void shouldNotRetryTerminalFailureWithTimeout() {
+        AtomicInteger attempts = new AtomicInteger();
+        TerminalFailure failure = new TerminalFailure();
+
+        Assertions.assertSame(failure, Assertions.assertThrows(TerminalFailure.class,
+                () -> Retry.executeWithBackoff(iteration -> {
+                    attempts.incrementAndGet();
+                    throw failure;
+                }, Duration.ofSeconds(10), 1)));
+        Assertions.assertEquals(1, attempts.get());
+    }
+
     @Disabled("Disabled because it is slow. Run manually when needed.")
     @Test
     void shouldWaitExactlyTenSeconds() {

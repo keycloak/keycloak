@@ -65,6 +65,25 @@ public class AuthenticatedClientSessionAdapter implements AuthenticatedClientSes
         clientSessionManager.addChange(cacheKey, task);
     }
 
+    @Override
+    public void recordRefreshTokenUse(String reuseId, String presentedTokenId, long presentedIssuedAt,
+                                      String issuedTokenId, long issuedAt, int maxReuse, String attemptId) {
+        var command = new org.keycloak.models.utils.RefreshTokenUseCommand(reuseId, presentedTokenId, presentedIssuedAt,
+                issuedTokenId, issuedAt, maxReuse, attemptId);
+        ClientSessionUpdateTask task = new ClientSessionUpdateTask() {
+            @Override
+            public void runUpdate(AuthenticatedClientSessionEntity entity) {
+                command.apply(entity.getNotes());
+            }
+
+            @Override
+            public boolean isOffline() {
+                return offline;
+            }
+        };
+        update(task);
+    }
+
     /**
      * Detaches the client session from its user session.
      * <p>

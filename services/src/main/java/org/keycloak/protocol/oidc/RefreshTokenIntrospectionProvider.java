@@ -71,7 +71,7 @@ public class RefreshTokenIntrospectionProvider extends AccessTokenIntrospectionP
         AuthenticatedClientSessionModel clientSession = userSession.getAuthenticatedClientSessionByClient(client.getId());
 
         try {
-            tokenManager.validateTokenReuse(session, realm, token, clientSession, false);
+            tokenManager.validateTokenReuse(realm, token, clientSession);
             return true;
         } catch (
                 OAuthErrorException e) {

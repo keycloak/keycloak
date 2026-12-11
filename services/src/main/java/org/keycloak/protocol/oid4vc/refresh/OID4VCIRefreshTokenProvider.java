@@ -1,6 +1,8 @@
 package org.keycloak.protocol.oid4vc.refresh;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -13,21 +15,25 @@ import jakarta.ws.rs.core.UriInfo;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.common.ClientConnection;
+import org.keycloak.common.util.Retry;
 import org.keycloak.common.util.Time;
 import org.keycloak.events.Details;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.jose.jws.crypto.HashUtils;
+import org.keycloak.models.AbstractKeycloakTransaction;
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientSessionContext;
 import org.keycloak.models.Constants;
 import org.keycloak.models.IssuedVerifiableCredentialModel;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.SingleUseObjectProvider;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
 import org.keycloak.models.oid4vci.CredentialScopeModel;
+import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.protocol.oid4vc.model.OID4VCAuthorizationDetail;
 import org.keycloak.protocol.oid4vc.utils.CredentialScopeUtils;
 import org.keycloak.protocol.oid4vc.utils.OID4VCUtil;
@@ -73,6 +79,57 @@ public class OID4VCIRefreshTokenProvider extends AbstractRefreshTokenProvider im
 
     public OID4VCIRefreshTokenProvider(KeycloakSession session) {
         super(session);
+    }
+
+    @Override
+    public TokenManager.AccessTokenResponseBuilder refreshAccessToken(RefreshTokenContext ctx) throws OAuthErrorException {
+        if (ctx.grantContext().getRealm().isRevokeRefreshToken()) {
+            // The rotation record is read from the single-use store after this call.
+            acquireRotationLock(ctx.oldRefreshToken());
+        }
+        return super.refreshAccessToken(ctx);
+    }
+
+    @Override
+    public void lockForRevocation(RefreshToken refreshToken) {
+        if (session.getContext().getRealm().isRevokeRefreshToken()) {
+            acquireRotationLock(refreshToken);
+        }
+    }
+
+    private void acquireRotationLock(RefreshToken refreshToken) {
+        // Every refresh uses a new transient client session. Keep the single-use rotation record's
+        // read-modify-write atomic by locking on its family key, not on the transient session id.
+        String lockId = "refreshLock:" + getRotationKey(session.getContext().getRealm(), refreshToken);
+        Retry.executeWithBackoff((int iteration) -> {
+            // A timed-out put can leave a stale lock behind. The retry window exceeds its lifespan.
+            if (!session.singleUseObjects().putIfAbsent(lockId, 15)) {
+                throw new RuntimeException("Unable to acquire serialization lock for token refresh " + lockId);
+            }
+
+            session.sessions();
+            KeycloakSessionFactory factory = session.getKeycloakSessionFactory();
+            session.getTransactionManager().enlistAfterCompletion(new AbstractKeycloakTransaction() {
+                @Override
+                protected void commitImpl() {
+                    removeRotationLock(factory, lockId);
+                }
+
+                @Override
+                protected void rollbackImpl() {
+                    removeRotationLock(factory, lockId);
+                }
+            });
+        }, Duration.of(30, ChronoUnit.SECONDS), 10);
+    }
+
+    private void removeRotationLock(KeycloakSessionFactory factory, String lockId) {
+        try {
+            KeycloakModelUtils.runJobInTransaction(factory, s -> s.singleUseObjects().remove(lockId));
+        } catch (Exception e) {
+            // The lock expires even if this best-effort cleanup fails.
+            logger.warn("Unable to clear entry for " + lockId, e);
+        }
     }
 
     @Override
@@ -229,9 +286,8 @@ public class OID4VCIRefreshTokenProvider extends AbstractRefreshTokenProvider im
             record.put(NOTE_LAST_REFRESH, String.valueOf(newRefreshToken.getIat()));
             lifespanSource = newRefreshToken;
         }
-        // Completes the read-modify-write started in validateTokenReuseForRefresh. It is atomic because
-        // getRefreshTokenLockId() keys the refresh lock on the same family key as the record, and that lock is only
-        // released once this transaction has committed.
+        // Completes the read-modify-write started in validateTokenReuseForRefresh. The family lock is released
+        // only after this transaction has committed.
         storeRotationRecord(session.singleUseObjects(), key, lifespanSource, record);
     }
 
@@ -284,15 +340,10 @@ public class OID4VCIRefreshTokenProvider extends AbstractRefreshTokenProvider im
         return OID4VCIRefreshTokenProviderFactory.PROVIDER_ID;
     }
 
-    /**
-     * Every OID4VCI refresh mints a fresh transient session, and {@link OID4VCITokenPostProcessor} clears the session
-     * id on the tokens produced from it. The inherited session scoped lock id would therefore differ between a token
-     * and its rotated child, even though both contend on the same rotation record. Key the lock on the family instead,
-     * exactly as the record itself is keyed.
-     */
     @Override
-    protected String getRefreshTokenLockId(RealmModel realm, RefreshToken refreshToken, TokenManager tokenManager) {
-        return "refreshLock:" + getRotationKey(realm, refreshToken);
+    protected void recordRefreshTokenUse(RealmModel realm, RefreshToken presentedToken, AuthenticatedClientSessionModel clientSession,
+                                         TokenManager.AccessTokenResponseBuilder responseBuilder, TokenManager tokenManager) {
+        // OID4VCI keeps its rotation record in the single-use object store instead of the transient client session.
     }
 
     /**

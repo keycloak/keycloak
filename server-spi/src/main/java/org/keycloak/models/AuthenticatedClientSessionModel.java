@@ -31,10 +31,6 @@ public interface AuthenticatedClientSessionModel extends CommonClientSessionMode
     final String STARTED_AT_NOTE = "startedAt";
     final String USER_SESSION_STARTED_AT_NOTE = "userSessionStartedAt";
     final String USER_SESSION_REMEMBER_ME_NOTE = "userSessionRememberMe";
-    final String REFRESH_TOKEN_PREFIX = "refreshTokenPrefix";
-    final String REFRESH_TOKEN_USE_PREFIX = "refreshTokenUsePrefix";
-    final String REFRESH_TOKEN_LAST_REFRESH_PREFIX = "refreshTokenLastRefreshPrefix";
-    final String REFRESH_TOKEN_LATEST_GENERATED_PREFIX = "refreshTokenLatestGeneratedPrefix";
 
     String getId();
 
@@ -80,43 +76,22 @@ public interface AuthenticatedClientSessionModel extends CommonClientSessionMode
     UserSessionModel getUserSession();
 
     /**
-     * Returns the last refresh token that was successfully used for a token refresh.
+     * Stages one refresh-token use for this client session. The store must confirm the use against its current
+     * state when the transaction commits; that confirmation may reject a use accepted by the preliminary check.
+     * Replaying the same attempt against the store must not consume another use.
+     *
+     * @param reuseId identifies the refresh-token family within this client session
+     * @param presentedTokenId ID of the refresh token presented by the client
+     * @param presentedIssuedAt issue time of the presented token, in seconds since the epoch
+     * @param issuedTokenId ID of the replacement refresh token, or {@code null} if none was issued
+     * @param issuedAt issue time of the replacement token, in seconds since the epoch; ignored when no token was issued
+     * @param maxReuse number of additional uses permitted after the first successful use
+     * @param attemptId unique ID for this refresh attempt, stable across store retries
+     * @throws RefreshTokenReuseException if the store rejects the use as a replay
      */
-    default String getRefreshToken(String reuseId) {
-        return getNote(REFRESH_TOKEN_PREFIX + reuseId);
-    }
-    /**
-     * Sets the last refresh token that was successfully used for a token refresh.
-     */
-    default void setRefreshToken(String reuseId, String refreshTokenId) {
-        setNote(REFRESH_TOKEN_PREFIX + reuseId, refreshTokenId);
-    }
-    default int getRefreshTokenUseCount(String reuseId) {
-        String count = getNote(REFRESH_TOKEN_USE_PREFIX + reuseId);
-        return count == null ? 0 : Integer.parseInt(count);
-    }
-    default void setRefreshTokenUseCount(String reuseId, int refreshTokenUseCount) {
-        setNote(REFRESH_TOKEN_USE_PREFIX + reuseId, String.valueOf(refreshTokenUseCount));
-    }
-    default int getRefreshTokenLastRefresh(String reuseId) {
-        String timestamp = getNote(REFRESH_TOKEN_LAST_REFRESH_PREFIX + reuseId);
-        return timestamp == null ? 0 : Integer.parseInt(timestamp);
-    }
-    default void setRefreshTokenLastRefresh(String reuseId, int refreshTokenLastRefresh) {
-        setNote(REFRESH_TOKEN_LAST_REFRESH_PREFIX + reuseId, String.valueOf(refreshTokenLastRefresh));
-    }
-    /**
-     * Returns the latest generated refresh token, i.e. the newest token issued as a result of a token refresh.
-     */
-    default String getLatestGeneratedRefreshToken(String reuseId) {
-        return getNote(REFRESH_TOKEN_LATEST_GENERATED_PREFIX + reuseId);
-    }
-
-    /**
-     * Sets the latest generated refresh token, i.e. the newest token issued as a result of a token refresh.
-     */
-    default void setLatestGeneratedRefreshToken(String reuseId, String refreshTokenId) {
-        setNote(REFRESH_TOKEN_LATEST_GENERATED_PREFIX + reuseId, refreshTokenId);
+    default void recordRefreshTokenUse(String reuseId, String presentedTokenId, long presentedIssuedAt,
+                                       String issuedTokenId, long issuedAt, int maxReuse, String attemptId) {
+        throw new UnsupportedOperationException("Refresh-token use is not supported by this client session");
     }
 
     String getNote(String name);

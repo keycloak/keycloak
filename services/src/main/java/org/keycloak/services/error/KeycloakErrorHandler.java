@@ -66,6 +66,10 @@ public class KeycloakErrorHandler implements ExceptionMapper<Throwable> {
         KeycloakTransaction tx = session.getTransactionManager();
         tx.setRollbackOnly();
 
+        if (throwable instanceof WebApplicationException webException && webException.getResponse().hasEntity()) {
+            return webException.getResponse();
+        }
+
         Response.Status responseStatus = getResponseStatus(throwable);
         boolean isServerError = responseStatus.getFamily().equals(Response.Status.Family.SERVER_ERROR);
 

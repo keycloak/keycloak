@@ -1,7 +1,5 @@
 package org.keycloak.protocol.oidc.refresh;
 
-import java.time.Duration;
-import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -19,17 +17,14 @@ import org.keycloak.TokenVerifier;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.common.Profile;
 import org.keycloak.common.VerificationException;
-import org.keycloak.common.util.Retry;
 import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.events.Details;
 import org.keycloak.events.EventBuilder;
-import org.keycloak.models.AbstractKeycloakTransaction;
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientSessionContext;
 import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
-import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
@@ -67,11 +62,8 @@ public abstract class AbstractRefreshTokenProvider implements RefreshTokenProvid
         ClientModel authorizedClient = ctx.grantContext().getClient();
         String scopeParameter = ctx.scopeParameter();
 
-        if (realm.isRevokeRefreshToken()) {
-            // If refresh tokens are revoked, we need to serialize all requests to avoid wrong conclusions.
-            // This needs to be called before we load the user session from the database or the cache
-            createTemporaryExclusiveLockForTokenRefreshOperation(session, realm, oldRefreshToken, tokenManager);
-        }
+        // Rotation is confirmed by the client-session store at commit. DB-backed cache imports must use
+        // the loading-marker/CAS protection in #56053 before this path can be used without the old lock.
 
         event.session(oldRefreshToken.getSessionState())
                 .detail(Details.REFRESH_TOKEN_ID, oldRefreshToken.getId())
@@ -186,6 +178,8 @@ public abstract class AbstractRefreshTokenProvider implements RefreshTokenProvid
 
         afterRefreshTokenGenerated(ctx, responseBuilder);
 
+        recordRefreshTokenUse(realm, oldRefreshToken, clientSession, responseBuilder, tokenManager);
+
         return responseBuilder;
     }
 
@@ -231,61 +225,6 @@ public abstract class AbstractRefreshTokenProvider implements RefreshTokenProvid
     }
 
     /**
-     * Id of the lock which serializes the refreshes contending on the same rotation state. It has to be derived from
-     * the same identity that the rotation state itself is keyed by, otherwise the read-modify-write of that state is
-     * not atomic.
-     * <p>
-     * By default that is the user session plus the reuse id, as every token of a refresh token family shares the user
-     * session which holds the rotation state.
-     */
-    protected String getRefreshTokenLockId(RealmModel realm, RefreshToken refreshToken, TokenManager tokenManager) {
-        return "refreshLock:" + refreshToken.getSessionId() + ":" + tokenManager.getReuseIdKey(refreshToken);
-    }
-
-    private void createTemporaryExclusiveLockForTokenRefreshOperation(KeycloakSession session, RealmModel realm, RefreshToken refreshToken, TokenManager tokenManager) {
-        String lockId = getRefreshTokenLockId(realm, refreshToken, tokenManager);
-        Retry.executeWithBackoff((int iteration) -> {
-            // This assumes that 15 seconds is the maximum time this operation will take.
-            // When this operation fails with a ISPN000427, it might leave a stale entry in the cache.
-            // Until we have additional APIs to identify it is our own entry that is there, we wait until it expires
-            // to then retry. Lifespan (15s) < Retry timeout (30s)
-            if (!session.singleUseObjects().putIfAbsent(lockId, 15)) {
-                throw new RuntimeException("Unable to acquire serialization lock for token refresh " + lockId);
-            }
-
-            // Trigger the session provider, to ensure that it enlists first for enlistAfterCompletion
-            session.sessions();
-
-            KeycloakSessionFactory factory = session.getKeycloakSessionFactory();
-            session.getTransactionManager().enlistAfterCompletion(new AbstractKeycloakTransaction() {
-                @Override
-                protected void commitImpl() {
-                    try {
-                        KeycloakModelUtils.runJobInTransaction(factory, s -> s.singleUseObjects().remove(lockId));
-                    } catch (Exception e) {
-                        // If it fails, the entry will need to expire.
-                        // The call was still successful overall, so do not propagate the error.
-                        logger.warn("Unable to clear entry for " + lockId, e);
-                    }
-                }
-
-                @Override
-                protected void rollbackImpl() {
-                    try {
-                        KeycloakModelUtils.runJobInTransaction(factory, s -> s.singleUseObjects().remove(lockId));
-                    } catch (Exception e) {
-                        // If it fails, the entry will need to expire.
-                        // The original error will be propagated as usual.
-                        logger.warn("Unable to clear entry for " + lockId, e);
-                    }
-                }
-            });
-        // 30s allow for waiting after a ISPN000427 failure for any existing stale entry to expire after 15 seconds.
-        // The remote timeout for any ISPN000427 failure is 5 seconds, so that is also within the limit.
-        }, Duration.of(30, ChronoUnit.SECONDS), 10);
-    }
-
-    /**
      * Store information to identify early token refreshes of clients which stress the IAM system.
      */
     private void storeRefreshTimingInformation(EventBuilder event, RefreshToken refreshToken, AccessToken newToken) {
@@ -300,31 +239,38 @@ public abstract class AbstractRefreshTokenProvider implements RefreshTokenProvid
         if (realm.isRevokeRefreshToken()) {
             AuthenticatedClientSessionModel clientSession = validation.clientSessionCtx.getClientSession();
             try {
-                tokenManager.validateTokenReuse(session, realm, refreshToken, clientSession, true);
-                String key = tokenManager.getReuseIdKey(refreshToken);
-                int currentCount = clientSession.getRefreshTokenUseCount(key);
-                clientSession.setRefreshTokenUseCount(key, currentCount + 1);
+                tokenManager.validateTokenReuse(realm, refreshToken, clientSession);
             } catch (OAuthErrorException oee) {
                 if (logger.isDebugEnabled()) {
                     logger.debugf("Failed validation of refresh token %s due it was used before. Realm: %s, client: %s, user: %s, user session: %s. Will detach client session from user session",
                             refreshToken.getId(), realm.getName(), clientSession.getClient().getClientId(), clientSession.getUserSession().getUser().getUsername(), clientSession.getUserSession().getId());
                 }
-                // Detach must persist even when the error response rolls back the main tx.
-                KeycloakModelUtils.enlistAfterRollback(session, ctx -> {
-                    AuthenticatedClientSessionModel cs = ctx.findClientSession(clientSession);
-                    if (cs != null) cs.detachFromUserSession();
-                });
+                detachClientSessionAfterRollback(clientSession);
                 throw oee;
             }
         }
     }
 
-    @Override
-    public void lockForRevocation(RefreshToken refreshToken) {
-        RealmModel realm = session.getContext().getRealm();
+    protected void recordRefreshTokenUse(RealmModel realm, RefreshToken presentedToken, AuthenticatedClientSessionModel clientSession,
+                                         TokenManager.AccessTokenResponseBuilder responseBuilder, TokenManager tokenManager) {
         if (!realm.isRevokeRefreshToken()) {
             return;
         }
-        createTemporaryExclusiveLockForTokenRefreshOperation(session, realm, refreshToken, new TokenManager());
+        RefreshToken issuedToken = responseBuilder.getRefreshToken();
+        detachClientSessionAfterRollback(clientSession);
+        clientSession.recordRefreshTokenUse(tokenManager.getReuseIdKey(presentedToken), presentedToken.getId(), presentedToken.getIat(),
+                issuedToken == null ? null : issuedToken.getId(), issuedToken == null ? 0 : issuedToken.getIat(),
+                realm.getRefreshTokenMaxReuse(), KeycloakModelUtils.generateId());
     }
+
+    private void detachClientSessionAfterRollback(AuthenticatedClientSessionModel clientSession) {
+        // The callback is enlisted after the session store, so a failed authoritative update removes the client session.
+        KeycloakModelUtils.enlistAfterRollback(session, lookup -> {
+            AuthenticatedClientSessionModel current = lookup.findClientSession(clientSession);
+            if (current != null) {
+                current.detachFromUserSession();
+            }
+        });
+    }
+
 }
