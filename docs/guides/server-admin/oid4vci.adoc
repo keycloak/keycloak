@@ -664,6 +664,7 @@ https://localhost:8443/.well-known/openid-credential-issuer/realms/oid4vc-vci
 ----
 +
 A successful response returns a JSON object containing details such as:
+
 - **Supported claims**
 - **Credential formats**
 - **Issuer metadata**

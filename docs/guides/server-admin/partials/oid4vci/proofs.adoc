@@ -484,6 +484,6 @@ Additional working examples on how to setup and use proofs can be seen from the 
 
 === Related Configuration
 
-- <<oid4vci, OID4VCI Configuration>> - General OID4VCI setup
+- <@links.serveradmin id="oid4vci" title="OID4VCI Configuration" /> - General OID4VCI setup
 - <@links.serveradmin id="configuring-realms" anchor="proc-creating-a-realm" title="Creating a Realm"/> - Realm creation
 - <@links.serveradmin id="configuring-realms" anchor="realm_keys" title="Managing Realm Keys"/> - Key management

@@ -1,4 +1,5 @@
 
+[#authenticating-members]
 ==  Authenticating members
 When you enable organizations for a realm, user authentication is changed. If the user is recognized to be
 authenticating in the context of an organization, the authentication flow changes on a per-organization basis.
