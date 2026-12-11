@@ -60,7 +60,7 @@ public class MetricsDistTest {
 
     @Test
     @Launch({ "start-dev", "--metrics-enabled=true" })
-    void testMetricsEndpoint(CLIResult cliResult) {
+    void testMetricsEndpoint(CLIResult cliResult, KeycloakRunner runner) {
         // See https://github.com/keycloak/keycloak/issues/36927
         cliResult.assertNoStartupMessage("A MeterFilter is being configured after a Meter has been registered to this registry.");
 
@@ -120,6 +120,20 @@ public class MetricsDistTest {
 
         when().get("/health").then()
                 .statusCode(404);
+
+        // Requests rejected by RejectNonNormalizedPathFilter must use a fixed URI tag, not the raw path
+        runner.setRequestPort(8080);
+        given().urlEncodingEnabled(false)
+                .when().get("/a;b").then().statusCode(400);
+        given().urlEncodingEnabled(false)
+                .when().get("/a;c").then().statusCode(400);
+
+        runner.setRequestPort(9000);
+        when().get("/metrics").then()
+                .statusCode(200)
+                .body(containsString("uri=\"/rejected-invalid-path-character\""))
+                .body(not(containsString("uri=\"/a;b\"")))
+                .body(not(containsString("uri=\"/a;c\"")));
     }
 
     @Test
