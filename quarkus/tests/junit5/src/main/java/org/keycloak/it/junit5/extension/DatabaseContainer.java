@@ -24,6 +24,7 @@ import org.keycloak.it.utils.RawKeycloakDistribution;
 
 import org.jboss.logmanager.Level;
 import org.jboss.logmanager.LogManager;
+import org.testcontainers.containers.Container;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.JdbcDatabaseContainer;
 import org.testcontainers.mariadb.MariaDBContainer;
@@ -60,7 +61,11 @@ public class DatabaseContainer {
     }
 
     private String getJdbcUrl() {
-        return ((JdbcDatabaseContainer<?>)container).getJdbcUrl();
+        String url = ((JdbcDatabaseContainer<?>) container).getJdbcUrl();
+        if (container instanceof MSSQLServerContainer) {
+            url += ";databaseName=keycloak";
+        }
+        return url;
     }
 
     String getUsername() {
@@ -84,7 +89,6 @@ public class DatabaseContainer {
 
     private JdbcDatabaseContainer<?> configureJdbcContainer(JdbcDatabaseContainer<?> jdbcDatabaseContainer) {
         if (jdbcDatabaseContainer instanceof MSSQLServerContainer) {
-            jdbcDatabaseContainer.withEnv("MSSQL_COLLATION", "Latin1_General_100_CI_AS_SC_UTF8");
             return jdbcDatabaseContainer;
         }
 
@@ -113,11 +117,12 @@ public class DatabaseContainer {
                 DockerImageName MYSQL = DockerImageName.parse(MYSQL_IMAGE).asCompatibleSubstituteFor("mysql");
                 return configureJdbcContainer(new MySQLContainer(MYSQL));
             case "mssql":
+            case "mssql-no-rcsi":
                 DockerImageName MSSQL = DockerImageName.parse(MSSQL_IMAGE).asCompatibleSubstituteFor("sqlserver");
+                boolean enableRcsi = "mssql".equals(alias);
                 return configureJdbcContainer(new MSSQLServerContainer(MSSQL) {
                     @Override
                     public void start() {
-                        // avoid WARNING [com.microsoft.sqlserver.jdbc.internals.SQLServerConnection] (main) ConnectionID:32 ClientConnectionId: Prelogin error ...
                         Logger mssqlLogger = LogManager.getLogManager().getLogger("com.microsoft.sqlserver.jdbc.internals.SQLServerConnection");
                         java.util.logging.Level level = mssqlLogger.getLevel();
                         try {
@@ -125,6 +130,27 @@ public class DatabaseContainer {
                             super.start();
                         } finally {
                             mssqlLogger.setLevel(level);
+                        }
+                        // DELAYED_DURABILITY is required for Keycloak's async commit feature
+                        String sql = "CREATE DATABASE keycloak COLLATE Latin1_General_100_CI_AS_SC_UTF8; "
+                                + "ALTER DATABASE keycloak SET DELAYED_DURABILITY = ALLOWED;";
+                        if (enableRcsi) {
+                            sql += " ALTER DATABASE keycloak SET READ_COMMITTED_SNAPSHOT ON;";
+                        }
+                        execSqlCmd(sql);
+                    }
+
+                    private void execSqlCmd(String sql) {
+                        try {
+                            Container.ExecResult result = execInContainer(
+                                    "/opt/mssql-tools18/bin/sqlcmd", "-U", "sa", "-P", getPassword(), "-No", "-Q", sql);
+                            if (result.getExitCode() != 0) {
+                                throw new RuntimeException("sqlcmd failed (exit " + result.getExitCode() + "): " + result.getStderr());
+                            }
+                        } catch (RuntimeException e) {
+                            throw e;
+                        } catch (Exception e) {
+                            throw new RuntimeException("Failed to execute: " + sql, e);
                         }
                     }
                 });

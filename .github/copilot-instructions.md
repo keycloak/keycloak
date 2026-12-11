@@ -15,9 +15,10 @@
 
 ## How to work efficiently
 1. Scope your change first (avoid broad refactors; keep unrelated files untouched).
-2. Prefer targeted Maven module builds/tests over full-repo runs (full runs can take hours).
-3. Mirror CI commands/profiles when possible to avoid local-vs-CI drift.
-4. For Java formatting checks, run Spotless from repo root.
+2. Prefer using any tools available from the IDE to build and run tests when possible.
+3. Prefer targeted Maven module builds/tests over full-repo runs (full runs can take hours).
+4. Mirror CI commands/profiles when possible to avoid local-vs-CI drift.
+5. For Java formatting checks, run Spotless from repo root.
 
 ## High-value commands
 
