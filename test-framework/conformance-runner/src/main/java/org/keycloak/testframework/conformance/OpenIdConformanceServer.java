@@ -17,6 +17,9 @@
 
 package org.keycloak.testframework.conformance;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
@@ -26,13 +29,16 @@ import java.security.cert.X509Certificate;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 
 import org.keycloak.testframework.conformance.runner.ConformanceApiClient;
 import org.keycloak.testframework.logging.JBossContainerLogConsumer;
 import org.keycloak.testframework.util.ContainerImages;
+import org.keycloak.testframework.util.HttpServerUtil;
 
+import com.sun.net.httpserver.HttpServer;
 import org.jboss.logging.Logger;
 import org.testcontainers.Testcontainers;
 import org.testcontainers.containers.GenericContainer;
@@ -62,6 +68,7 @@ public final class OpenIdConformanceServer implements AutoCloseable {
     private final GenericContainer<?> mongo;
     private final GenericContainer<?> server;
     private final GenericContainer<?> nginx;
+    private final HttpServer fixtureServer;
     private final ConformanceApiClient client;
     private final URI baseUri;
     private final X509Certificate nginxCertificate;
@@ -69,11 +76,13 @@ public final class OpenIdConformanceServer implements AutoCloseable {
     private SuiteTunnel tunnel;
 
     private OpenIdConformanceServer(Network network, GenericContainer<?> mongo, GenericContainer<?> server,
-                                    GenericContainer<?> nginx, URI baseUri, SSLContext sslContext, X509Certificate nginxCertificate) {
+                                    GenericContainer<?> nginx, HttpServer fixtureServer, URI baseUri,
+                                    SSLContext sslContext, X509Certificate nginxCertificate) {
         this.network = network;
         this.mongo = mongo;
         this.server = server;
         this.nginx = nginx;
+        this.fixtureServer = fixtureServer;
         this.baseUri = baseUri;
         this.nginxCertificate = nginxCertificate;
         this.client = new ConformanceApiClient(baseUri, sslContext);
@@ -85,8 +94,6 @@ public final class OpenIdConformanceServer implements AutoCloseable {
      */
     public static synchronized OpenIdConformanceServer instance() {
         if (instance == null) {
-            // Must be exposed before the containers start so they can reach Keycloak on the Docker host
-            Testcontainers.exposeHostPorts(KEYCLOAK_BASE_URI.getPort());
             instance = start();
         }
         return instance;
@@ -128,7 +135,10 @@ public final class OpenIdConformanceServer implements AutoCloseable {
                 .withLogConsumer(new JBossContainerLogConsumer(Logger.getLogger("managed.conformance.nginx")))
                 .waitingFor(Wait.forListeningPort().withStartupTimeout(Duration.ofMinutes(2)));
 
+        HttpServer fixtureServer = startFixtureServer();
         try {
+            // Expose both host ports before any container starts.
+            Testcontainers.exposeHostPorts(KEYCLOAK_BASE_URI.getPort(), fixtureServer.getAddress().getPort());
             mongo.start();
             server.start();
             nginx.start();
@@ -137,10 +147,11 @@ public final class OpenIdConformanceServer implements AutoCloseable {
             X509Certificate nginxCertificate = nginxCertificate(nginx);
             SSLContext sslContext = sslContextTrusting(nginxCertificate);
             OpenIdConformanceServer suite =
-                    new OpenIdConformanceServer(network, mongo, server, nginx, baseUri, sslContext, nginxCertificate);
+                    new OpenIdConformanceServer(network, mongo, server, nginx, fixtureServer, baseUri, sslContext, nginxCertificate);
             suite.client().waitUntilAvailable(Duration.ofMinutes(4));
             return suite;
         } catch (RuntimeException e) {
+            fixtureServer.stop(0);
             List.of(nginx, server, mongo).forEach(GenericContainer::stop);
             network.close();
             throw e;
@@ -149,6 +160,25 @@ public final class OpenIdConformanceServer implements AutoCloseable {
 
     public ConformanceApiClient client() {
         return client;
+    }
+
+    private static HttpServer startFixtureServer() {
+        try {
+            HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.start();
+            return server;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to start the conformance fixture HTTP server", e);
+        }
+    }
+
+    public URI fixtureUri(String path) {
+        return URI.create("http://" + KEYCLOAK_BASE_URI.getHost() + ":" + fixtureServer.getAddress().getPort() + path);
+    }
+
+    public void serveFixture(String path, String contentType, byte[] content) {
+        Map<String, List<String>> headers = Map.of("Content-Type", List.of(contentType));
+        fixtureServer.createContext(path, exchange -> HttpServerUtil.sendResponse(exchange, 200, headers, content));
     }
 
     // The suite's nginx TLS certificate, so a client can trust it without disabling verification.
@@ -194,6 +224,7 @@ public final class OpenIdConformanceServer implements AutoCloseable {
 
     @Override
     public void close() {
+        fixtureServer.stop(0);
         synchronized (this) {
             if (tunnel != null) {
                 tunnel.close();
