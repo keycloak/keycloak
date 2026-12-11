@@ -17,7 +17,7 @@ export const FormPanel = ({
   const id = useId();
 
   return (
-    <Card id={scrollId || id} className={className} isFlat tabIndex={-1}>
+    <Card id={scrollId || id} className={className}>
       <CardHeader className="kc-form-panel__header">
         <CardTitle tabIndex={0}>
           <FormTitle title={title} />
