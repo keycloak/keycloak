@@ -39,6 +39,13 @@ A subgroup can still override an inherited permission with a permission of its o
 
 For more details, see link:{adminguide_link}#_extending-group-permissions-to-subgroups[Extending group permissions to subgroups] in the {adminguide_name}.
 
+== SCIM endpoint per organization
+
+Each organization now has its own SCIM endpoint at `/realms/\{realm}/scim/organizations/\{alias}/v2`.
+Users created through it become members of the organization, and only members of the organization are visible.
+Access is granted by the permission to view or manage the organization, so a provisioning client can be restricted to a single organization with fine-grained admin permissions.
+For more details, see the link:{adminguide_link}#_scim_managing_organizations_[Managing organization members] documentation.
+
 = Security and Standards
 
 == Post-quantum WebAuthn signatures (experimental)

@@ -1,0 +1,59 @@
+[id="scim-managing-organizations_{context}"]
+
+[[_scim_managing_organizations_]]
+= Managing organization members
+[role="_abstract"]
+
+When <<_managing_organizations,organizations>> are enabled for the realm, each organization has its own SCIM endpoint.
+It manages only the members of that organization, so an identity provider that provisions users for one tenant cannot
+reach users of the realm or of other organizations.
+
+The endpoint is available at:
+
+[source,bash]
+----
+/realms/{realm}/scim/organizations/{alias}/v2
+----
+
+where `\{alias}` is the alias of the organization, encoded as a URL path segment. The endpoint supports the `/Users`
+resource and the discovery endpoints `/ServiceProviderConfig`, `/ResourceTypes`, and `/Schemas`. Organizations whose alias
+contains a semicolon (`;`) cannot use the endpoint, because {project_name} rejects request paths with semicolons. Neither
+can organizations whose alias is `.` or `..`, because URL normalization removes these path segments.
+
+== Behavior
+
+* Creating a user creates the user in the realm and adds it as an unmanaged member of the organization.
+* Listing, searching, and filtering return only members of the organization. Other users are reported as not found
+  (`404`).
+* Updating a user changes the user in the realm. A user who is also a member of another organization keeps that
+  membership.
+* Deleting a user removes the user from the realm. If the user is also a member of another organization, the user is
+  only removed from this organization.
+
+== Granting access to an organization
+
+Access to an organization endpoint is granted by the permission to view or manage the organization, not by the
+permission to view or manage the users of the realm:
+
+[cols="1,2",options="header"]
+|===
+| Operation | Required permission
+| Read members, discovery endpoints
+| `view` on the organization
+| Create members
+| `manage` on the organization
+| Update and delete members
+| `view` and `manage` on the organization
+|===
+
+With fine-grained admin permissions, the `manage` scope on an organization does not include `view`. Grant both scopes
+to a client that updates or deletes members.
+
+The `view-organizations` and `manage-organizations` roles from the `realm-management` client grant these permissions
+for every organization in the realm. To restrict a client to a single organization, enable
+<<fine_grained_permissions,fine-grained admin permissions>> for the realm and create a permission for the `Organizations`
+resource type that grants the `view` and `manage` scopes on that organization to the service account of the client.
+Do not assign the `view-users`, `manage-users`, `view-organizations`, or `manage-organizations` roles to such a client,
+otherwise it can also use the realm endpoint or the endpoints of other organizations.
+
+The client still needs the SCIM audience in its access token, as described in <<_scim_accessing_endpoints_,Accessing the SCIM endpoints>>.
