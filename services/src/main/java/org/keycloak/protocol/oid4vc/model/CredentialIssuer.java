@@ -22,9 +22,13 @@ import java.util.Map;
 
 import org.keycloak.json.RawJsonValue;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonRawValue;
+import com.fasterxml.jackson.annotation.JsonSetter;
 
 /**
  * Represents a credentials issuer according to the OID4VCI Credentials Issuer Metadata
@@ -181,7 +185,6 @@ public class CredentialIssuer {
         @JsonProperty("format")
         private String format;
 
-        @JsonProperty("data")
         private RawJsonValue data;
 
         public String getFormat() {
@@ -193,13 +196,26 @@ public class CredentialIssuer {
             return this;
         }
 
+        @JsonIgnore
         public RawJsonValue getData() {
             return data;
         }
 
+        @JsonIgnore
         public IssuerInfo setData(RawJsonValue data) {
             this.data = data;
             return this;
+        }
+
+        @JsonGetter("data")
+        @JsonRawValue
+        public String getDataJson() {
+            return data == null ? null : data.toString();
+        }
+
+        @JsonSetter("data")
+        public void setDataJson(Object value) {
+            setData(RawJsonValue.of(value));
         }
     }
 

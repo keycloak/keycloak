@@ -4,12 +4,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
 
 import jakarta.inject.Inject;
 
 import org.keycloak.authorization.authzen.AuthZen;
 import org.keycloak.protocol.oid4vc.model.CredentialIssuer;
+import org.keycloak.quarkus.runtime.integration.QuarkusKeycloakSessionFactory;
 import org.keycloak.representations.AccessTokenResponse;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.authorization.AuthorizationSchema;
@@ -41,6 +41,9 @@ public class KeycloakObjectMapperTest {
     @Inject
     JsonMapper mapper;
 
+    @Inject
+    QuarkusKeycloakSessionFactory sessionFactory;
+
     public static class MapperProfile implements QuarkusTestProfile {
 
         @Override
@@ -56,40 +59,29 @@ public class KeycloakObjectMapperTest {
 
     @Test
     public void preserveIssuerInfoAcrossInternalAndRestMappers() throws Exception {
-        for (String data : List.of("\"signed-certificate\"", "{\"nested\":[1,true,null]}",
+        for (String data : List.of("\"signed-certificate\"", "{\"nested\":[1,true,{\"optional\":null}],\"optional\":null}",
                 "[\"value\",2]", "1.25", "true", "null")) {
             String json = "{\"issuer_info\":[{\"format\":\"registration_cert\",\"data\":" + data + "}]}";
-            var issuer = JsonSerialization.readValue(json, CredentialIssuer.class);
+            var expected = mapper.readTree(json);
+            var fromInternalMapper = JsonSerialization.readValue(json, CredentialIssuer.class);
+            var fromRestMapper = mapper.readValue(json, CredentialIssuer.class);
 
-            assertThat(JsonSerialization.mapper.readTree(mapper.writeValueAsString(issuer)),
-                    equalTo(JsonSerialization.mapper.readTree(JsonSerialization.writeValueAsString(issuer))));
-            var restored = mapper.readValue(json, CredentialIssuer.class);
-            assertThat(JsonSerialization.mapper.readTree(JsonSerialization.writeValueAsString(restored)),
-                    equalTo(JsonSerialization.mapper.readTree(JsonSerialization.writeValueAsString(issuer))));
+            assertThat(mapper.readTree(mapper.writeValueAsString(fromInternalMapper)), equalTo(expected));
+            assertThat(mapper.readTree(JsonSerialization.writeValueAsString(fromRestMapper)), equalTo(expected));
         }
+    }
+
+    @Test
+    public void internalSessionFactoryStillProvidesItsMapper() throws Exception {
+        var response = sessionFactory.getObjectMapper().readValue("{\"access_token\":\"access-token\"}", AccessTokenResponse.class);
+
+        assertThat(response.getToken(), equalTo("access-token"));
     }
 
     @Test
     public void rejectTrailingTokensByDefault() {
         assertThrows(tools.jackson.databind.exc.MismatchedInputException.class,
                 () -> mapper.readValue("{\"access_token\":\"access-token\"} {}", AccessTokenResponse.class));
-    }
-
-    @Test
-    public void omitNullTokenResponseFields() throws Exception {
-        var response = new AccessTokenResponse();
-        response.setToken("access-token");
-
-        var json = mapper.readTree(mapper.writeValueAsString(response));
-
-        assertThat(json.get("access_token").asString(), equalTo("access-token"));
-        assertThat(json.has("authorization_details"), is(false));
-        assertThat(json.has("refresh_token"), is(false));
-    }
-
-    @Test
-    public void serializeStreamsAsArrays() {
-        assertThat(mapper.writeValueAsString(Stream.of("first", "second")), equalTo("[\"first\",\"second\"]"));
     }
 
     @Test

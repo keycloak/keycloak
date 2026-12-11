@@ -26,6 +26,7 @@ public class KeycloakObjectMapperCustomizer implements JsonMapperBuilderCustomiz
         builder.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .enable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .disable(EnumFeature.READ_ENUMS_USING_TO_STRING, EnumFeature.WRITE_ENUMS_USING_TO_STRING)
+                .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
                 // Workflow steps expose immutable properties through their getters.
                 .enable(MapperFeature.ALLOW_FINAL_FIELDS_AS_MUTATORS)
                 .annotationIntrospector(new KeycloakAnnotationIntrospector3())

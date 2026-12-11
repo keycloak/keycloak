@@ -22,6 +22,12 @@ Annotations in `com.fasterxml.jackson.annotation`, such as `JsonProperty`, keep 
 
 For details, see the https://github.com/FasterXML/jackson/blob/main/jackson3/MIGRATING_TO_JACKSON_3.md[Jackson 3 migration guide].
 
+=== REST endpoints reject extra content in JSON request bodies
+
+By default, REST endpoints that accept JSON now reject request bodies with extra content after the first JSON value.
+Send a single JSON value per request body.
+Whitespace after the value is allowed.
+
 === Policy-selected authentication flows enforce assurance for SSO
 
 This change affects realms with client policies that use the `auth-flow-enforcer` executor.

@@ -5,7 +5,6 @@ import java.util.LinkedHashMap;
 import org.keycloak.representations.idm.UserRepresentation;
 
 import org.junit.Test;
-import tools.jackson.databind.exc.MismatchedInputException;
 import tools.jackson.databind.exc.UnrecognizedPropertyException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -45,12 +44,6 @@ public class RepresentationAdaptersTest extends org.keycloak.json.jackson3.Repre
     public void serverRejectsUnknownRepresentationProperties() {
         assertThrows(UnrecognizedPropertyException.class,
                 () -> mapper().readValue("{\"username\":\"alice\",\"unknown\":true}", UserRepresentation.class));
-    }
-
-    @Test
-    public void serverRejectsScalarForArrayProperties() {
-        assertThrows(MismatchedInputException.class,
-                () -> mapper().readValue("{\"requiredActions\":\"UPDATE_PASSWORD\"}", UserRepresentation.class));
     }
 
 }

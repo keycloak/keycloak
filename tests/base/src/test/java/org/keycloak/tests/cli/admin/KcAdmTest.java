@@ -678,6 +678,16 @@ public class KcAdmTest extends AbstractAdmCliTest {
     }
 
     @Test
+    void testCsvFormatWithoutFields() {
+        String realmId = adminClient.realm("master").toRepresentation().getId();
+        execute("config credentials --server " + serverUrl + " --realm master --user admin --password admin");
+        KcAdmExec exec = execute("get realms/master --format csv");
+
+        assertExitCodeAndStreamSizes(exec, 0, 1, 0);
+        Assertions.assertTrue(exec.stdoutString().startsWith("\"" + realmId + "\",\"master\","), exec.stdoutString());
+    }
+
+    @Test
     void testCompressedCsv() {
         execute("config credentials --server " + serverUrl + " --realm master --user admin --password admin");
         KcAdmExec exec = execute("get realms/master --format csv --compressed");

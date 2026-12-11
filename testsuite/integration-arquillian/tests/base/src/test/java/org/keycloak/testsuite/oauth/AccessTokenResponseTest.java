@@ -1,6 +1,5 @@
 package org.keycloak.testsuite.oauth;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +15,7 @@ import org.keycloak.testsuite.AbstractKeycloakTest;
 import org.keycloak.testsuite.AssertEvents;
 import org.keycloak.testsuite.util.ClientManager;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+import org.keycloak.util.JsonSerialization;
 
 import org.junit.Before;
 import org.junit.Rule;
@@ -26,6 +26,10 @@ import static org.keycloak.testsuite.AbstractAdminTest.loadJson;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class AccessTokenResponseTest extends AbstractKeycloakTest {
+
+    private static final String JSON_CLAIM = """
+            {"nested":[1,true,{"optional":null}],"optional":null}
+            """;
 
     @Rule
     public AssertEvents events = new AssertEvents(this);
@@ -63,9 +67,19 @@ public class AccessTokenResponseTest extends AbstractKeycloakTest {
         config.put(OIDCAttributeMapperHelper.INCLUDE_IN_ACCESS_TOKEN_RESPONSE, "true");
         customClaimHardcodedMapper.setConfig(config);
 
+        ProtocolMapperRepresentation jsonClaimMapper = new ProtocolMapperRepresentation();
+        jsonClaimMapper.setName("custom-json-claim-mapper");
+        jsonClaimMapper.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
+        jsonClaimMapper.setProtocolMapper(HardcodedClaim.PROVIDER_ID);
+        jsonClaimMapper.setConfig(Map.of(
+                OIDCAttributeMapperHelper.TOKEN_CLAIM_NAME, "custom_json_claim",
+                OIDCAttributeMapperHelper.JSON_TYPE, "JSON",
+                HardcodedClaim.CLAIM_VALUE, JSON_CLAIM,
+                OIDCAttributeMapperHelper.INCLUDE_IN_ACCESS_TOKEN_RESPONSE, "true"));
+
         realm.getClients().stream().filter(clientRepresentation -> "test-app".equals(clientRepresentation.getClientId()))
                 .forEach(clientRepresentation -> {
-                    clientRepresentation.setProtocolMappers(Collections.singletonList(customClaimHardcodedMapper));
+                    clientRepresentation.setProtocolMappers(List.of(customClaimHardcodedMapper, jsonClaimMapper));
                     clientRepresentation.setFullScopeAllowed(false);
                 });
 
@@ -73,7 +87,7 @@ public class AccessTokenResponseTest extends AbstractKeycloakTest {
     }
 
     @Test
-    public void accessTokenRequest() {
+    public void accessTokenRequest() throws Exception {
         oauth.doLogin("test-user@localhost", "password");
 
         String code = oauth.parseLoginResponse().getCode();
@@ -82,5 +96,7 @@ public class AccessTokenResponseTest extends AbstractKeycloakTest {
         assertEquals(200, response.getStatusCode());
 
         assertEquals("custom_claim", response.getOtherClaims().get("custom_hardcoded_claim"));
+        assertEquals(JsonSerialization.plainMapper.readTree(JSON_CLAIM),
+                JsonSerialization.plainMapper.valueToTree(response.getOtherClaims().get("custom_json_claim")));
     }
 }
