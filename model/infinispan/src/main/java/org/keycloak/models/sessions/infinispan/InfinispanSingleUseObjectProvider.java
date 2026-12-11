@@ -19,6 +19,7 @@ package org.keycloak.models.sessions.infinispan;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
 import org.keycloak.models.KeycloakSession;
@@ -28,6 +29,7 @@ import org.keycloak.models.session.RevokedTokenPersisterProvider;
 import org.keycloak.models.sessions.infinispan.entities.SingleUseObjectValueEntity;
 
 import org.infinispan.commons.api.BasicCache;
+import org.jboss.logging.Logger;
 
 /**
  * TODO: Check if Boolean can be used as single-use cache argument instead of SingleUseObjectValueEntity. With respect to other single-use cache use cases like "Revoke Refresh Token" .
@@ -38,16 +40,21 @@ import org.infinispan.commons.api.BasicCache;
  */
 public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvider {
 
+    private static final Logger LOG = Logger.getLogger(InfinispanSingleUseObjectProvider.class);
+    private static final int MAX_INSERT_ATTEMPTS = 5;
+
     private final KeycloakSession session;
     private final BasicCache<String, SingleUseObjectValueEntity> singleUseObjectCache;
     private final boolean persistRevokedTokens;
     private final InfinispanKeycloakTransaction tx;
+    private final long tombstoneLifespanMillis;
 
-    public InfinispanSingleUseObjectProvider(KeycloakSession session, BasicCache<String, SingleUseObjectValueEntity> singleUseObjectCache, boolean persistRevokedTokens, InfinispanKeycloakTransaction tx) {
+    public InfinispanSingleUseObjectProvider(KeycloakSession session, BasicCache<String, SingleUseObjectValueEntity> singleUseObjectCache, boolean persistRevokedTokens, InfinispanKeycloakTransaction tx, long tombstoneLifespanMillis) {
         this.session = session;
         this.singleUseObjectCache = singleUseObjectCache;
         this.persistRevokedTokens = persistRevokedTokens;
         this.tx = tx;
+        this.tombstoneLifespanMillis = tombstoneLifespanMillis;
     }
 
     @Override
@@ -74,7 +81,8 @@ public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvide
         }
 
         SingleUseObjectValueEntity singleUseObjectValueEntity = tx.get(singleUseObjectCache, key);
-        return singleUseObjectValueEntity != null ? singleUseObjectValueEntity.getNotes() : null;
+        return singleUseObjectValueEntity != null && !singleUseObjectValueEntity.isTombstone()
+                ? singleUseObjectValueEntity.getNotes() : null;
     }
 
     @Override
@@ -84,14 +92,31 @@ public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvide
            throw new ModelException("Revoked tokens can't be removed");
         }
 
-        // Using a get-before-remove allows us to return the value even in cases when a state transfer happens in Infinispan
-        // where it might not return the value in all cases.
-        // This workaround can be removed once https://github.com/infinispan/infinispan/issues/16703 is implemented.
         var data = singleUseObjectCache.get(key);
-        if (data == null) {
+        if (data == null || data.isTombstone()) {
             return null;
         }
-        return singleUseObjectCache.remove(key, data) ? data.getNotes() : null;
+        // The UUID makes this claim distinguishable from another caller's claim on retry.
+        // Expiry bounds retention if cleanup is interrupted.
+        var tombstone = SingleUseObjectValueEntity.tombstone();
+        Map<String, String> result = singleUseObjectCache.replace(key, data, tombstone, tombstoneLifespanMillis, TimeUnit.MILLISECONDS)
+                ? data.getNotes() : null;
+        if (result != null) {
+            // Ownership was decided by replace. Cleanup is best effort; expiry removes any leftover marker.
+            CompletionStage<Boolean> cleanup;
+            try {
+                cleanup = singleUseObjectCache.removeAsync(key, tombstone);
+            } catch (RuntimeException error) {
+                LOG.warn("Failed to schedule cleanup of single-use object tombstone", error);
+                return result;
+            }
+            cleanup.whenComplete((removed, error) -> {
+                if (error != null) {
+                    LOG.warn("Failed to clean up single-use object tombstone", error);
+                }
+            });
+        }
+        return result;
     }
 
     @Override
@@ -101,7 +126,9 @@ public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvide
             throw new ModelException("Revoked tokens can't be replaced");
         }
 
-        return singleUseObjectCache.replace(key, new SingleUseObjectValueEntity(notes)) != null;
+        var data = singleUseObjectCache.get(key);
+        return data != null && !data.isTombstone()
+                && singleUseObjectCache.replace(key, data, new SingleUseObjectValueEntity(notes));
     }
 
     @Override
@@ -111,17 +138,33 @@ public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvide
             throw new IllegalArgumentException("lifespanInSeconds must be positive");
         }
         SingleUseObjectValueEntity tokenValue = new SingleUseObjectValueEntity(null);
-        SingleUseObjectValueEntity existing = singleUseObjectCache.putIfAbsent(key, tokenValue, lifespanInSeconds, TimeUnit.SECONDS);
+        boolean inserted = false;
+        for (int attempt = 0; attempt < MAX_INSERT_ATTEMPTS; attempt++) {
+            SingleUseObjectValueEntity existing = singleUseObjectCache.putIfAbsent(key, tokenValue, lifespanInSeconds, TimeUnit.SECONDS);
+            if (existing == null) {
+                inserted = true;
+                break;
+            }
+            if (!existing.isTombstone()) {
+                break;
+            }
+            if (singleUseObjectCache.replace(key, existing, tokenValue, lifespanInSeconds, TimeUnit.SECONDS)) {
+                inserted = true;
+                break;
+            }
+            // The marker changed while replacing it. Retry to distinguish an absent key from a live value.
+        }
         if (persistRevokedTokens && key.endsWith(REVOKED_KEY)) {
             session.getProvider(RevokedTokenPersisterProvider.class).revokeToken(key.substring(0, key.length() - REVOKED_KEY.length()), lifespanInSeconds);
         }
-        return existing == null;
+        return inserted;
     }
 
     @Override
     public boolean contains(String key) {
         Objects.requireNonNull(key);
-        return singleUseObjectCache.containsKey(key);
+        var data = singleUseObjectCache.get(key);
+        return data != null && !data.isTombstone();
     }
 
     @Override

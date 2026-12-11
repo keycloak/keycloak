@@ -78,6 +78,7 @@ public class InfinispanSingleUseObjectProviderFactory implements SingleUseObject
     public static final String LOADED = "loaded" + SingleUseObjectProvider.REVOKED_KEY;
 
     protected Cache<String, SingleUseObjectValueEntity> singleUseObjectCache;
+    private long tombstoneLifespanMillis;
 
     private volatile boolean initialized;
     private boolean persistRevokedTokens;
@@ -99,7 +100,8 @@ public class InfinispanSingleUseObjectProviderFactory implements SingleUseObject
     @Override
     public InfinispanSingleUseObjectProvider create(KeycloakSession session) {
         initialize(session);
-        return new InfinispanSingleUseObjectProvider(session, singleUseObjectCache, persistRevokedTokens, createTransaction(session));
+        return new InfinispanSingleUseObjectProvider(session, singleUseObjectCache, persistRevokedTokens,
+                createTransaction(session), tombstoneLifespanMillis);
     }
 
     @Override
@@ -133,6 +135,8 @@ public class InfinispanSingleUseObjectProviderFactory implements SingleUseObject
                 InfinispanConnectionProvider connections = session.getProvider(InfinispanConnectionProvider.class);
                 singleUseObjectCache = connections.getCache(ACTION_TOKEN_CACHE);
             }
+            // Bound marker retention if immediate cleanup is interrupted during a topology change.
+            tombstoneLifespanMillis = singleUseObjectCache.getCacheConfiguration().clustering().stateTransfer().timeout();
             if (persistRevokedTokens) {
                 reloadExecutor = session.getProvider(ExecutorsProvider.class).getExecutor(RELOAD_EXECUTOR_TASK);
             }

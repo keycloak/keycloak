@@ -34,6 +34,9 @@ import org.jboss.logging.Logger;
 
 public class RemoteInfinispanSingleUseObjectProvider implements SingleUseObjectProvider {
 
+    private static final long TOMBSTONE_LIFESPAN_SECONDS = 60;
+    private static final int MAX_INSERT_ATTEMPTS = 5;
+
     private final static Logger logger = Logger.getLogger(MethodHandles.lookup().lookupClass());
     public static final SingleUseObjectValueEntity REVOKED_TOKEN_VALUE = new SingleUseObjectValueEntity(Collections.emptyMap());
 
@@ -69,16 +72,16 @@ public class RemoteInfinispanSingleUseObjectProvider implements SingleUseObjectP
     public Map<String, String> remove(String key) {
         Objects.requireNonNull(key);
         try {
-            // Using a get-before-remove allows us to return the value even in cases when a state transfer happens in Infinispan
-            // where it might not return the value in all cases.
-            // This workaround can be removed once https://github.com/infinispan/infinispan/issues/16703 is implemented.
             var data = transaction.getCache().getWithMetadata(key);
-            if (data == null) {
+            if (data == null || data.getValue().isTombstone()) {
                 return null;
             }
-            return transaction.getCache().removeWithVersion(key, data.getVersion()) ?
-                    unwrap(data.getValue()) :
-                    null;
+            // Hot Rod's removeWithVersion uses a conditional remove internally; a topology retry can report
+            // success for another caller's removal. A unique non-null replacement identifies this claim.
+            var tombstone = SingleUseObjectValueEntity.tombstone();
+            return transaction.getCache().replaceWithVersion(key, tombstone, data.getVersion(),
+                    TOMBSTONE_LIFESPAN_SECONDS, TimeUnit.SECONDS, 0, TimeUnit.SECONDS)
+                    ? data.getValue().getNotes() : null;
         } catch (HotRodClientException re) {
             // No need to retry. The hotrod (remoteCache) has some retries in itself in case of some random network error happened.
             // In case of lock conflict, we don't want to retry anyway as there was likely an attempt to remove the code from different place.
@@ -90,7 +93,9 @@ public class RemoteInfinispanSingleUseObjectProvider implements SingleUseObjectP
     @Override
     public boolean replace(String key, Map<String, String> notes) {
         Objects.requireNonNull(key);
-        return withReturnValue().replace(key, wrap(notes)) != null;
+        var data = transaction.getCache().getWithMetadata(key);
+        return data != null && !data.getValue().isTombstone()
+                && transaction.getCache().replaceWithVersion(key, wrap(notes), data.getVersion());
     }
 
     @Override
@@ -100,7 +105,31 @@ public class RemoteInfinispanSingleUseObjectProvider implements SingleUseObjectP
             throw new IllegalArgumentException("lifespanInSeconds must be positive");
         }
         try {
-            boolean result = withReturnValue().putIfAbsent(key, wrap(null), lifespanInSeconds, TimeUnit.SECONDS) == null;
+            var tokenValue = wrap(null);
+            boolean result = false;
+            for (int attempt = 0; attempt < MAX_INSERT_ATTEMPTS; attempt++) {
+                var existing = withReturnValue().putIfAbsent(key, tokenValue, lifespanInSeconds, TimeUnit.SECONDS);
+                if (existing == null) {
+                    result = true;
+                    break;
+                }
+                if (!existing.isTombstone()) {
+                    break;
+                }
+                var data = transaction.getCache().getWithMetadata(key);
+                if (data == null) {
+                    continue;
+                }
+                if (!data.getValue().isTombstone()) {
+                    break;
+                }
+                if (transaction.getCache().replaceWithVersion(key, tokenValue, data.getVersion(),
+                        lifespanInSeconds, TimeUnit.SECONDS, 0, TimeUnit.SECONDS)) {
+                    result = true;
+                    break;
+                }
+                // The marker changed while replacing it. Retry to distinguish an absent key from a live value.
+            }
             if (key.endsWith(REVOKED_KEY)) {
                 revokeToken(key, lifespanInSeconds);
             }
@@ -116,7 +145,8 @@ public class RemoteInfinispanSingleUseObjectProvider implements SingleUseObjectP
     @Override
     public boolean contains(String key) {
         Objects.requireNonNull(key);
-        return transaction.getCache().containsKey(key);
+        var data = transaction.getCache().get(key);
+        return data != null && !data.isTombstone();
     }
 
     @Override
@@ -135,7 +165,7 @@ public class RemoteInfinispanSingleUseObjectProvider implements SingleUseObjectP
     }
 
     private static Map<String, String> unwrap(SingleUseObjectValueEntity entity) {
-        return entity == null ? null : entity.getNotes();
+        return entity == null || entity.isTombstone() ? null : entity.getNotes();
     }
 
     private static SingleUseObjectValueEntity wrap(Map<String, String> notes) {
