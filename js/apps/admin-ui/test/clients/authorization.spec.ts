@@ -32,10 +32,13 @@ import {
   clickNextPage,
   createAuthorizationScope,
   createPermission,
+  assertDeletePolicyKeptDependents,
+  assertDeletePolicyRemovedDependents,
   createPolicy,
   createResource,
   deletePolicy,
   expandEvaluateResource,
+  openDeletePolicyDialog,
   fillForm,
   getEvaluateResourceKeyInput,
   getEvaluateResourceKeyOptions,
@@ -671,5 +674,86 @@ test.describe.serial("Client authorization evaluate permission scopes", () => {
       granted: "invoice:read",
       denied: "-",
     });
+  });
+});
+
+test.describe.serial("Client authorization policy delete dependents", () => {
+  const clientId = `client-authz-policy-delete-${crypto.randomUUID()}`;
+  const username = `policy-delete-user-${crypto.randomUUID()}`;
+
+  test.beforeAll(async () => {
+    await adminClient.createClient({
+      protocol: "openid-connect",
+      clientId,
+      publicClient: false,
+      authorizationServicesEnabled: true,
+      serviceAccountsEnabled: true,
+      standardFlowEnabled: true,
+    });
+    const user = await adminClient.createUser({ username, enabled: true });
+
+    const policyA = await adminClient.createAuthzPolicy(clientId, {
+      name: "Policy A",
+      type: "user",
+      logic: Logic.POSITIVE,
+      users: [user.id!],
+    });
+    const policyB = await adminClient.createAuthzPolicy(clientId, {
+      name: "Policy B",
+      type: "user",
+      logic: Logic.POSITIVE,
+      users: [user.id!],
+    });
+    await adminClient.createAuthzPolicy(clientId, {
+      name: "First",
+      type: "aggregate",
+      logic: Logic.POSITIVE,
+      policies: [policyA.id!],
+    });
+    await adminClient.createAuthzPolicy(clientId, {
+      name: "Second",
+      type: "aggregate",
+      logic: Logic.POSITIVE,
+      policies: [policyA.id!, policyB.id!],
+    });
+  });
+
+  test.afterAll(async () => {
+    await adminClient.deleteClient(clientId);
+    await adminClient.deleteUser(username);
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await login(page);
+    await goToClients(page);
+    await searchItem(page, "Search for client", clientId);
+    await clickTableRowItem(page, clientId);
+    await goToAuthorizationTab(page);
+    await goToPoliciesSubTab(page);
+  });
+
+  test("Should distinguish dependents that will be removed from those that remain", async ({
+    page,
+  }) => {
+    await openDeletePolicyDialog(page, "Policy A");
+
+    await assertDeletePolicyRemovedDependents(page, ["First"]);
+    await assertDeletePolicyKeptDependents(page, ["Second"]);
+    await expect(
+      page.getByTestId("delete-policy-removed-alert").getByText("Second", {
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByTestId("delete-policy-kept-alert").getByText("First", {
+        exact: true,
+      }),
+    ).toHaveCount(0);
+
+    await confirmModal(page);
+    await assertNotificationMessage(page, "The Policy successfully deleted");
+    await assertRowExists(page, "First", false);
+    await assertRowExists(page, "Second");
+    await assertRowExists(page, "Policy B");
   });
 });
