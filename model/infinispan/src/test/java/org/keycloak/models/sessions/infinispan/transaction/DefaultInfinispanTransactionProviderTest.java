@@ -6,6 +6,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.keycloak.models.RefreshTokenReuseException;
+
 import org.infinispan.commons.util.concurrent.AggregateCompletionStage;
 import org.infinispan.commons.util.concurrent.CompletionStages;
 import org.junit.Test;
@@ -48,6 +50,17 @@ public class DefaultInfinispanTransactionProviderTest {
 
         assertSame(databaseFailure, thrown);
         assertSame(cacheFailure, thrown.getSuppressed()[0].getCause());
+    }
+
+    @Test
+    public void cacheReplayFailureIsPropagatedDirectly() {
+        RefreshTokenReuseException replay = new RefreshTokenReuseException();
+        AggregateCompletionStage<Void> stage = CompletionStages.aggregateCompletionStage();
+        stage.dependsOn(CompletableFuture.failedFuture(replay));
+
+        assertSame(replay, assertThrows(RefreshTokenReuseException.class,
+                () -> DefaultInfinispanTransactionProvider.commitDatabaseAndPublishCacheUpdates(
+                        () -> { }, List.of(), List.of(), stage)));
     }
 
     @Test

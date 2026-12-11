@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import org.keycloak.common.util.NonRetryableException;
 import org.keycloak.common.util.Retry;
 import org.keycloak.models.KeycloakTransaction;
 import org.keycloak.models.sessions.infinispan.changes.remote.remover.ConditionalRemover;
@@ -245,8 +246,14 @@ public class RemoteChangeLogTransaction<K, V, T extends Updater<K, V>, R extends
         if (throwable == null) {
             return onSuccessAction.onSuccess(result, updater, expiration);
         }
+        Throwable failure = CompletableFutures.extractException(throwable);
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof NonRetryableException) {
+                return CompletableFuture.failedFuture(cause);
+            }
+        }
         if (retry >= sharedState.maxRetries()) {
-            return CompletableFuture.failedFuture(CompletableFutures.extractException(throwable));
+            return CompletableFuture.failedFuture(failure);
         }
         return backOffAndExecuteWithRetries(operation, onSuccessAction, updater, expiration, retry + 1);
     }

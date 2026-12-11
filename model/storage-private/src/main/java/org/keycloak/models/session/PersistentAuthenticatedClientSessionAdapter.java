@@ -229,6 +229,13 @@ public class PersistentAuthenticatedClientSessionAdapter implements Authenticate
     }
 
     @Override
+    public void recordRefreshTokenUse(String reuseId, String presentedTokenId, long presentedIssuedAt,
+                                      String issuedTokenId, long issuedAt, int maxReuse, String attemptId) {
+        new org.keycloak.models.utils.RefreshTokenUseCommand(reuseId, presentedTokenId, presentedIssuedAt,
+                issuedTokenId, issuedAt, maxReuse, attemptId).apply(getNotes());
+    }
+
+    @Override
     public void removeNote(String name) {
         PersistentClientSessionData entity = getData();
         if (entity.getNotes() != null) {

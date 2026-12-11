@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
+import org.keycloak.common.util.NonRetryableException;
 import org.keycloak.common.util.Retry;
 import org.keycloak.models.AbstractKeycloakTransaction;
 import org.keycloak.models.KeycloakSession;
@@ -75,7 +76,7 @@ public class DefaultInfinispanTransactionProvider extends AbstractKeycloakTransa
             try {
                 transaction.asyncCommit(stage, databaseWrites);
             } catch (RuntimeException e) {
-                schedulingFailure = e;
+                schedulingFailure = unwrapNonRetryable(e);
                 break;
             }
         }
@@ -154,7 +155,7 @@ public class DefaultInfinispanTransactionProvider extends AbstractKeycloakTransa
         try {
             databaseWrite.run();
         } catch (RuntimeException e) {
-            failure = e;
+            failure = unwrapNonRetryable(e);
         }
         boolean databaseCommitted = failure == null;
 
@@ -176,7 +177,7 @@ public class DefaultInfinispanTransactionProvider extends AbstractKeycloakTransa
             }
         }
 
-        // Drain every started cache write before reporting a failure.
+        // Drain every started cache write before failure callbacks can remove a client session.
         try {
             CompletionStages.join(stage.freeze());
         } catch (RuntimeException cacheFailure) {
@@ -188,11 +189,25 @@ public class DefaultInfinispanTransactionProvider extends AbstractKeycloakTransa
     }
 
     private static RuntimeException combineFailures(RuntimeException first, RuntimeException next) {
+        next = unwrapNonRetryable(next);
         if (first == null || first == next) {
+            return next;
+        }
+        if (next instanceof NonRetryableException && !(first instanceof NonRetryableException)) {
+            next.addSuppressed(first);
             return next;
         }
         first.addSuppressed(next);
         return first;
+    }
+
+    private static RuntimeException unwrapNonRetryable(RuntimeException failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof RuntimeException runtime && cause instanceof NonRetryableException) {
+                return runtime;
+            }
+        }
+        return failure;
     }
 
     private static class DatabaseWrites implements KeycloakSessionTask, Consumer<DatabaseUpdate> {

@@ -42,6 +42,9 @@ public class Retry {
                 runnable.run();
                 return iteration;
             } catch (RuntimeException | AssertionError e) {
+                if (e instanceof NonRetryableException) {
+                    throw e;
+                }
                 attemptsCount--;
                 iteration++;
                 if (attemptsCount > 0) {
@@ -89,6 +92,10 @@ public class Retry {
                 return iteration;
             } catch (RuntimeException | AssertionError e) {
 
+                if (e instanceof NonRetryableException) {
+                    throw e;
+                }
+
                 if (throwableCallback != null) {
                     throwableCallback.handleThrowable(iteration, e);
                 }
@@ -125,6 +132,10 @@ public class Retry {
                 runnable.run(iteration);
                 return iteration;
             } catch (RuntimeException | AssertionError e) {
+
+                if (e instanceof NonRetryableException) {
+                    throw e;
+                }
 
                 if (throwableCallback != null) {
                     throwableCallback.handleThrowable(iteration, e);
@@ -174,6 +185,9 @@ public class Retry {
             try {
                 return supplier.get(iteration);
             } catch (Exception | AssertionError e) {
+                if (e instanceof NonRetryableException) {
+                    throw e;
+                }
                 attemptsCount--;
                 iteration++;
                 if (attemptsCount > 0) {
