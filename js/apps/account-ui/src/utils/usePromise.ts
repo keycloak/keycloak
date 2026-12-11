@@ -39,9 +39,10 @@ export type PromiseResolvedFn<T> = (value: T) => void;
  * usePromise((signal) => fetch(`/api/products/${id}`, { signal }).then((res) => res.json()), setProduct, [id]);
  * ```
  *
- * When an ErrorBoundaryProvider is present, failures are reported through it.
- * Without a provider, failures are rethrown during render so KeycloakProvider-only
- * consumers keep working.
+ * When an ErrorBoundaryFallback is mounted under the provider, failures are
+ * reported through `showBoundary`. Otherwise failures are rethrown during render
+ * (and the provider rethrows when no fallback is installed) so hosts without a
+ * Keycloak fallback still see the error.
  *
  * @param factory Function that creates the Promise.
  * @param callback Function that gets called with the value of the Promise when it resolves.
@@ -89,7 +90,7 @@ export function usePromise<T>(
     return () => controller.abort();
   }, deps);
 
-  // Rethrow when no error boundary is present (library / quickstart consumers).
+  // Rethrow when no provider is present (or the provider rethrows without a fallback).
   if (error) {
     throw error;
   }
