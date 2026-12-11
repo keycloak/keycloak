@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 const NestedTabsContext = createContext(false);
 
 // TabsProps declares a DOM ref, but Tabs expects a ref to the component.
-export type AdminTabsProps = Omit<TabsProps, "ref" | "isSubtab">;
+export type AdminTabsProps = Omit<TabsProps, "ref" | "isBox" | "isSubtab">;
 
 /** Aligns tabs with the page insets and applies PatternFly subtab styling to nested tab lists. */
 export const AdminTabs = ({
@@ -20,6 +20,7 @@ export const AdminTabs = ({
       <div>
         <Tabs
           {...props}
+          isBox={!isSubtab}
           isSubtab={isSubtab}
           usePageInsets={usePageInsets}
           tabListAriaLabel={tabListAriaLabel ?? props["aria-label"]}
