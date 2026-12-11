@@ -23,6 +23,7 @@ export const SingleSelect = ({
   className,
   isDisabled,
   children,
+  ["data-testid"]: dataTestId,
   ...props
 }: SingleSelectProps) => {
   const ref = useRef<HTMLElement>();
@@ -72,6 +73,7 @@ export const SingleSelect = ({
           icon={toggleIcon}
           isDisabled={isDisabled}
           isFullWidth
+          data-testid={dataTestId}
         >
           {childArray.find((c) => c.props.value === selections)?.props
             .children ||
