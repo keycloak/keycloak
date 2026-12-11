@@ -360,17 +360,15 @@ public class UserInfoEndpoint {
             }
             event.detail(Details.SIGNATURE_REQUIRED, "true");
             event.detail(Details.SIGNATURE_ALGORITHM, cfg.getUserInfoSignedResponseAlg());
-        } else if (cfg.isUserInfoEncryptionRequired()) {
+        } else {
             try {
-                responseBuilder = Response.ok(jweFromContent(JsonSerialization.writeValueAsString(claims), null))
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JWT);
+                String json = JsonSerialization.writeValueAsString(claims);
+                responseBuilder = cfg.isUserInfoEncryptionRequired()
+                        ? Response.ok(jweFromContent(json, null), MediaType.APPLICATION_JWT)
+                        : Response.ok(json, MediaType.APPLICATION_JSON);
             } catch (RuntimeException | IOException ex) {
                 throw error.status(Response.Status.INTERNAL_SERVER_ERROR).build();
             }
-
-            event.detail(Details.SIGNATURE_REQUIRED, "false");
-        } else {
-            responseBuilder = Response.ok(claims).header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON);
 
             event.detail(Details.SIGNATURE_REQUIRED, "false");
         }

@@ -20,10 +20,15 @@ package org.keycloak.protocol.oid4vc.model;
 import java.util.List;
 import java.util.Map;
 
+import org.keycloak.json.RawJsonValue;
+
+import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.annotation.JsonRawValue;
+import com.fasterxml.jackson.annotation.JsonSetter;
 
 /**
  * Represents a credentials issuer according to the OID4VCI Credentials Issuer Metadata
@@ -180,8 +185,7 @@ public class CredentialIssuer {
         @JsonProperty("format")
         private String format;
 
-        @JsonProperty("data")
-        private JsonNode data;
+        private RawJsonValue data;
 
         public String getFormat() {
             return format;
@@ -192,13 +196,26 @@ public class CredentialIssuer {
             return this;
         }
 
-        public JsonNode getData() {
+        @JsonIgnore
+        public RawJsonValue getData() {
             return data;
         }
 
-        public IssuerInfo setData(JsonNode data) {
+        @JsonIgnore
+        public IssuerInfo setData(RawJsonValue data) {
             this.data = data;
             return this;
+        }
+
+        @JsonGetter("data")
+        @JsonRawValue
+        public String getDataJson() {
+            return data == null ? null : data.toString();
+        }
+
+        @JsonSetter("data")
+        public void setDataJson(Object value) {
+            setData(RawJsonValue.of(value));
         }
     }
 

@@ -39,6 +39,8 @@ import org.keycloak.services.ServicesLogger;
 import org.keycloak.util.JsonSerialization;
 import org.keycloak.utils.JsonUtils;
 
+import com.fasterxml.jackson.annotation.JsonRawValue;
+import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jboss.logging.Logger;
@@ -338,16 +340,33 @@ public class OIDCAttributeMapperHelper {
     }
 
     public static void mapClaim(IDToken token, ProtocolMapperModel mappingModel, Object attributeValue) {
-        mapClaim(token, mappingModel, attributeValue, tokenPropertySetters, token.getOtherClaims());
+        mapClaim(token, mappingModel, mapAttributeValue(mappingModel, attributeValue), tokenPropertySetters, token.getOtherClaims());
     }
 
     public static void mapClaim(AccessTokenResponse token, ProtocolMapperModel mappingModel, Object attributeValue) {
-        mapClaim(token, mappingModel, attributeValue, responsePropertySetters, token.getOtherClaims());
+        Object value = mapAttributeValue(mappingModel, attributeValue);
+        mapClaim(token, mappingModel, toResponseClaimValue(value), responsePropertySetters, token.getOtherClaims());
+    }
+
+    private static Object toResponseClaimValue(Object value) {
+        return switch (value) {
+            case JsonNode node -> new JsonResponseClaim(node);
+            case List<?> values -> values.stream().map(OIDCAttributeMapperHelper::toResponseClaimValue)
+                    .collect(Collectors.toCollection(ArrayList::new));
+            case null, default -> value;
+        };
+    }
+
+    private record JsonResponseClaim(JsonNode node) {
+        @JsonValue
+        @JsonRawValue
+        public String json() {
+            return node.toString();
+        }
     }
 
     private static <T> void mapClaim(T token, ProtocolMapperModel mappingModel, Object attributeValue,
                                      Map<String, PropertySetter<T>> setters, Map<String, Object> jsonObject) {
-        attributeValue = mapAttributeValue(mappingModel, attributeValue);
         if (attributeValue == null) {
             return;
         }

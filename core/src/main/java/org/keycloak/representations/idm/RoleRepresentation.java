@@ -106,6 +106,11 @@ public class RoleRepresentation {
         return scopeParamRequired;
     }
 
+    @Deprecated
+    public void setScopeParamRequired(Boolean scopeParamRequired) {
+        this.scopeParamRequired = scopeParamRequired;
+    }
+
     public Composites getComposites() {
         return composites;
     }

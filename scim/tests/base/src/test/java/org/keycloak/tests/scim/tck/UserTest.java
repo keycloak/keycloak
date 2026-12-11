@@ -70,6 +70,7 @@ import org.keycloak.util.JsonSerialization;
 import org.keycloak.validate.validators.LengthValidator;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.node.NullNode;
 import org.apache.http.client.HttpClient;
 import org.apache.http.entity.ContentType;
 import org.apache.http.entity.StringEntity;
@@ -991,6 +992,18 @@ public class UserTest extends AbstractScimTest {
         assertNotNull(actual.getEnterpriseUser().getManager());
         assertEquals("567", actual.getEnterpriseUser().getManager().getValue());
         assertEquals("Amanda", actual.getFirstName());
+    }
+
+    @Test
+    public void testPatchReplaceAttributeWithNull() {
+        User user = client.users().create(createUser());
+        assertNotNull(user.getFirstName());
+
+        var operation = new PatchRequest.PatchOperation("replace", "name.givenName", null);
+        operation.setValue(NullNode.getInstance());
+        client.users().patch(user.getId(), new PatchRequest(List.of(operation)));
+
+        assertNull(client.users().get(user.getId()).getFirstName());
     }
 
     @Test
