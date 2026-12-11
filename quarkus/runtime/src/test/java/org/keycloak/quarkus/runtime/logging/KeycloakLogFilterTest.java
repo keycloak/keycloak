@@ -53,6 +53,11 @@ public class KeycloakLogFilterTest {
         assertEquals(sorted, actual);
     }
 
+    @Test(expected = UnsupportedOperationException.class)
+    public void defaultUnsupportedHibernatePropertiesAreUnmodifiable() {
+        KeycloakLogFilter.collectAllDefaultUnsupportedHibernateProperties().add("some.property");
+    }
+
     @Before
     public void prepareKeycloakLogFilter() {
         keycloakLogFilter = new KeycloakLogFilter() {

@@ -19,6 +19,7 @@ package org.keycloak.quarkus.runtime.logging;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -105,7 +106,7 @@ public abstract class KeycloakLogFilter implements Filter {
                     }
                     return p.substring(QUARKUS_HIBERNATE_ORM_UNSUPPORTED_PROPERTIES_PREFIX.length());
                 })
-                .collect(Collectors.toCollection(TreeSet::new));
+                .collect(Collectors.collectingAndThen(Collectors.toCollection(TreeSet::new), Collections::unmodifiableSortedSet));
     }
 
     public static void setKeycloakDefaultUnsupportedProperties(Set<String> keycloakDefaultUnsupportedProperties) {
