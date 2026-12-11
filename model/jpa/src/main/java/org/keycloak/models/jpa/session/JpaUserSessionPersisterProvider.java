@@ -75,13 +75,15 @@ public class JpaUserSessionPersisterProvider implements UserSessionPersisterProv
     private final KeycloakSession session;
     private final EntityManager em;
     private final int expirationBatch;
+    private final boolean pessimisticLocking;
     private final Set<PersistentUserSessionEntity.Key> userSessionNotInDatabaseCache = new HashSet<>();
     private final Set<PersistentClientSessionEntity.Key> clientSessionNotInDatabaseCache = new HashSet<>();
 
-    public JpaUserSessionPersisterProvider(KeycloakSession session, EntityManager em, int expirationBatch) {
+    public JpaUserSessionPersisterProvider(KeycloakSession session, EntityManager em, int expirationBatch, boolean pessimisticLocking) {
         this.session = session;
         this.em = em;
         this.expirationBatch = expirationBatch;
+        this.pessimisticLocking = pessimisticLocking;
     }
 
     @Override
@@ -357,6 +359,9 @@ public class JpaUserSessionPersisterProvider implements UserSessionPersisterProv
     }
 
     public boolean lockUserSession(RealmModel realm, String userSessionId, boolean offline, boolean isDelete) {
+        if (!pessimisticLocking) {
+            return false;
+        }
         String offlineStr = offlineToString(offline);
         PersistentUserSessionEntity entity = em.find(PersistentUserSessionEntity.class, new PersistentUserSessionEntity.Key(userSessionId, offlineStr));
         if (entity == null) {
@@ -497,6 +502,9 @@ public class JpaUserSessionPersisterProvider implements UserSessionPersisterProv
 
     @Override
     public boolean lockClientSession(RealmModel realm, String userSessionId, String clientId, boolean offline, boolean isDelete) {
+        if (!pessimisticLocking) {
+            return false;
+        }
         PersistentClientSessionEntity.Key key = getClientSessionKey(clientId, userSessionId, offline);
 
         PersistentClientSessionEntity entity = em.find(PersistentClientSessionEntity.class, key);
