@@ -39,10 +39,11 @@ export const ProviderPicker = ({ groups, onSelect }: ProviderPickerProps) => {
             {title}
           </Title>
           <Divider className="pf-v6-u-mb-md" />
-          <Gallery hasGutter>
+          <Gallery hasGutter minWidths={{ default: "min(100%, 12.5rem)" }}>
             {providers.map(({ id, name, icon }) => (
               <ClickableCard
                 key={id}
+                className="pf-v6-u-justify-content-center"
                 data-testid={`${id}-card`}
                 onClick={() => onSelect(id)}
               >
@@ -59,7 +60,7 @@ export const ProviderPicker = ({ groups, onSelect }: ProviderPickerProps) => {
                     >
                       {icon}
                     </span>
-                    <span>{name}</span>
+                    <span className="pf-v6-u-font-size-sm">{name}</span>
                   </Flex>
                 </CardTitle>
               </ClickableCard>
