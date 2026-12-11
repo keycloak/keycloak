@@ -31,7 +31,6 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.protocol.ClientInstallationProvider;
 import org.keycloak.protocol.saml.SamlClient;
 import org.keycloak.protocol.saml.SamlProtocol;
-import org.keycloak.representations.idm.ComponentRepresentation;
 import org.keycloak.services.resources.RealmsResource;
 
 /**
@@ -59,11 +58,7 @@ public class KeycloakSamlClientInstallation implements ClientInstallationProvide
             if (samlClient.requiresClientSignature()) {
                 buffer.append("            <Key signing=\"true\">\n");
                 buffer.append("                <PrivateKeyPem>\n");
-                if (samlClient.getClientSigningPrivateKey() == null) {
-                    buffer.append("                    PRIVATE KEY NOT STORED ON SERVER - REPLACE WITH YOUR OWN PRIVATE KEY\n");
-                } else {
-                    buffer.append("                    ").append(includeSecrets ? samlClient.getClientSigningPrivateKey() : ComponentRepresentation.SECRET_VALUE).append("\n");
-                }
+                buffer.append("                    PRIVATE KEY NOT STORED ON SERVER - REPLACE WITH YOUR OWN PRIVATE KEY\n");
                 buffer.append("                </PrivateKeyPem>\n");
                 buffer.append("                <CertificatePem>\n");
                 if (samlClient.getClientSigningCertificate() == null) {
@@ -77,11 +72,7 @@ public class KeycloakSamlClientInstallation implements ClientInstallationProvide
             if (samlClient.requiresEncryption()) {
                 buffer.append("            <Key encryption=\"true\">\n");
                 buffer.append("                <PrivateKeyPem>\n");
-                if (samlClient.getClientEncryptingPrivateKey() == null) {
-                    buffer.append("                    PRIVATE KEY NOT STORED ON SERVER - REPLACE WITH YOUR OWN PRIVATE KEY\n");
-                } else {
-                    buffer.append("                    ").append(includeSecrets ? samlClient.getClientEncryptingPrivateKey() : ComponentRepresentation.SECRET_VALUE).append("\n");
-                }
+                buffer.append("                    PRIVATE KEY NOT STORED ON SERVER - REPLACE WITH YOUR OWN PRIVATE KEY\n");
                 buffer.append("                </PrivateKeyPem>\n");
                 buffer.append("            </Key>\n");
 

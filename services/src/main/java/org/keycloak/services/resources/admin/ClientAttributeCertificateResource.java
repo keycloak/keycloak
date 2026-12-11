@@ -17,38 +17,25 @@
 
 package org.keycloak.services.resources.admin;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.security.KeyStore;
-import java.security.PrivateKey;
-import java.security.cert.Certificate;
-import java.security.cert.X509Certificate;
-import java.util.Calendar;
-import java.util.Set;
-import java.util.stream.Collectors;
+import java.security.interfaces.RSAPublicKey;
 
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.NotAcceptableException;
-import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
-import org.keycloak.common.crypto.CryptoIntegration;
-import org.keycloak.common.util.KeystoreUtil.KeystoreFormat;
 import org.keycloak.common.util.PemUtils;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
 import org.keycloak.models.ClientModel;
-import org.keycloak.models.KeyManager;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
-import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
-import org.keycloak.representations.KeyStoreConfig;
+import org.keycloak.protocol.saml.SamlProtocol;
 import org.keycloak.representations.idm.CertificateRepresentation;
 import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.resources.KeycloakOpenAPI;
@@ -57,7 +44,6 @@ import org.keycloak.services.util.CertificateInfoHelper;
 
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.extensions.Extension;
-import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.NoCache;
@@ -106,39 +92,7 @@ public class ClientAttributeCertificateResource {
     }
 
     /**
-     * Generate a new certificate with new key pair
-     *
-     * @deprecated Clients should generate their own key pairs and upload only the public key/certificate.
-     *
-     * @return
-     */
-    @Deprecated
-    @POST
-    @NoCache
-    @Path("generate")
-    @Produces(MediaType.APPLICATION_JSON)
-    @Tag(name = KeycloakOpenAPI.Admin.Tags.CLIENT_ATTRIBUTE_CERTIFICATE)
-    @Operation(summary = "Generate a new certificate with new key pair", deprecated = true)
-    public CertificateRepresentation generate() {
-        auth.clients().requireConfigure(client);
-        logger.warnf("Endpoint for generating key pair for a client is deprecated. Clients should generate their own key pairs and upload only the public key/certificate.");
-
-        CertificateRepresentation info = KeycloakModelUtils.generateKeyPairCertificate(client.getClientId());
-        CertificateRepresentation infoForStorage = new CertificateRepresentation();
-        infoForStorage.setCertificate(info.getCertificate());
-        CertificateInfoHelper.updateClientModelCertificateInfo(client, infoForStorage, attributePrefix);
-
-        CertificateRepresentation sanitized = new CertificateRepresentation();
-        sanitized.setCertificate(info.getCertificate());
-        adminEvent.operation(OperationType.ACTION).resourcePath(session.getContext().getUri()).representation(sanitized).success();
-
-        return info;
-    }
-
-    /**
      * Upload only certificate, not private key
-     *
-     * @deprecated Use {@link #uploadJksCertificate()} instead.
      *
      * @return
      * @throws IOException
@@ -190,6 +144,19 @@ public class ClientAttributeCertificateResource {
     }
 
     private void updateCertFromRequest(CertificateRepresentation info) {
+        if (SamlProtocol.LOGIN_PROTOCOL.equals(client.getProtocol())
+                && ("saml.signing".equals(attributePrefix) || "saml.encryption".equals(attributePrefix))) {
+            if (info.getCertificate() == null) {
+                throw new ErrorResponseException("certificate-not-found", "SAML clients require an X.509 certificate", Response.Status.BAD_REQUEST);
+            }
+            if ("saml.encryption".equals(attributePrefix)) {
+                var publicKey = PemUtils.decodeCertificate(info.getCertificate()).getPublicKey();
+                if (!(publicKey instanceof RSAPublicKey) || !"RSA".equals(publicKey.getAlgorithm())) {
+                    throw new ErrorResponseException("invalid-encryption-certificate",
+                            "SAML assertion encryption requires a certificate with an RSA public key", Response.Status.BAD_REQUEST);
+                }
+            }
+        }
         if (OIDCLoginProtocol.LOGIN_PROTOCOL.equals(client.getProtocol()) && info.getJwks() != null) {
             CertificateInfoHelper.updateClientModelJwksString(client, attributePrefix, info.getJwks(), session.getKeycloakSessionFactory());
         } else {
@@ -205,150 +172,5 @@ public class ClientAttributeCertificateResource {
         sanitized.setKid(info.getKid());
         sanitized.setJwks(info.getJwks() != null ? CertificateInfoHelper.stripPrivateKeyParams(session.getKeycloakSessionFactory(), info.getJwks()) : null);
         adminEvent.operation(OperationType.ACTION).resourcePath(session.getContext().getUri()).representation(sanitized).success();
-    }
-
-    /**
-     * Get a keystore file for the client, containing the public certificate
-     *
-     * @param config Keystore configuration as JSON
-     * @return
-     *
-     * @deprecated Clients should manage their own private keys.
-     */
-    @Deprecated
-    @POST
-    @NoCache
-    @Path("/download")
-    @Produces(MediaType.APPLICATION_OCTET_STREAM)
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Tag(name = KeycloakOpenAPI.Admin.Tags.CLIENT_ATTRIBUTE_CERTIFICATE)
-    @Operation( summary = "Get a keystore file for the client, containing the public certificate", deprecated = true)
-    public byte[] getKeystore(@Parameter(description = "Keystore configuration as JSON") final KeyStoreConfig config) {
-        auth.clients().requireView(client);
-        logger.warnf("Endpoint for downloading keystore for a client is deprecated.");
-
-        checkKeystoreFormat(config);
-
-        CertificateRepresentation info = CertificateInfoHelper.getCertificateFromClient(client, attributePrefix, session.getKeycloakSessionFactory());
-        String certPem = info.getCertificate();
-
-        if (certPem == null) {
-            throw new NotFoundException("keypair not generated for client");
-        }
-        if (config.getStorePassword() == null) {
-            throw new ErrorResponseException("password-missing", "Need to specify a store password for jks download", Response.Status.BAD_REQUEST);
-        }
-
-        return getKeystore(config, null, certPem);
-    }
-
-    /**
-     * Generate a new keypair and certificate, and get the private key file
-     *
-     * Generates a keypair and certificate and serves the private key in a specified keystore format.
-     * Only generated public certificate is saved in Keycloak DB - the private key is not.
-     *
-     * @param config Keystore configuration as JSON
-     * @return
-     *
-     * @deprecated Clients should generate their own key pairs and upload only the  public key/certificate.
-     */
-    @Deprecated
-    @POST
-    @NoCache
-    @Path("/generate-and-download")
-    @Produces(MediaType.APPLICATION_OCTET_STREAM)
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Tag(name = KeycloakOpenAPI.Admin.Tags.CLIENT_ATTRIBUTE_CERTIFICATE)
-    @Operation( summary =
-            "Generate a new keypair and certificate, and get the private key file\n" +
-                    "\n" +
-                    "Generates a keypair and certificate and serves the private key in a specified keystore format.\n" +
-                    "Only generated public certificate is saved in Keycloak DB - the private key is not.", deprecated = true)
-    public byte[] generateAndGetKeystore(@Parameter(description = "Keystore configuration as JSON") final KeyStoreConfig config) {
-        auth.clients().requireConfigure(client);
-        logger.warnf("Endpoint for generating and downloading keystore for a client is deprecated.");
-
-        checkKeystoreFormat(config);
-        if (config.getKeyPassword() == null) {
-            throw new ErrorResponseException("password-missing", "Need to specify a key password for jks generation and download", Response.Status.BAD_REQUEST);
-        }
-        if (config.getStorePassword() == null) {
-            throw new ErrorResponseException("password-missing", "Need to specify a store password for jks generation and download", Response.Status.BAD_REQUEST);
-        }
-
-        int keySize = config.getKeySize() != null && config.getKeySize() > 0
-                ? config.getKeySize()
-                : KeycloakModelUtils.DEFAULT_RSA_KEY_SIZE;
-        int validity = config.getValidity() != null && config.getValidity() > 0
-                ? config.getValidity()
-                : KeycloakModelUtils.DEFAULT_CERTIFICATE_VALIDITY_YEARS;
-        Calendar calendar = Calendar.getInstance();
-        calendar.add(Calendar.YEAR, validity);
-        CertificateRepresentation info = KeycloakModelUtils.generateKeyPairCertificate(client.getClientId(), keySize, calendar);
-        byte[] rtn = getKeystore(config, info.getPrivateKey(), info.getCertificate());
-
-        info.setPrivateKey(null);
-
-        CertificateInfoHelper.updateClientModelCertificateInfo(client, info, attributePrefix);
-
-        adminEvent.operation(OperationType.ACTION).resourcePath(session.getContext().getUri()).representation(info).success();
-        return rtn;
-    }
-
-    private byte[] getKeystore(KeyStoreConfig config, String privatePem, String certPem) {
-        try {
-            String format = config.getFormat();
-            KeyStore keyStore = CryptoIntegration.getProvider().getKeyStore(KeystoreFormat.valueOf(format));
-            keyStore.load(null, null);
-            String keyAlias = config.getKeyAlias();
-            if (keyAlias == null) keyAlias = client.getClientId();
-            if (privatePem != null) {
-                PrivateKey privateKey = PemUtils.decodePrivateKey(privatePem);
-                X509Certificate clientCert = PemUtils.decodeCertificate(certPem);
-
-
-                Certificate[] chain =  {clientCert};
-
-                keyStore.setKeyEntry(keyAlias, privateKey, config.getKeyPassword().trim().toCharArray(), chain);
-            } else {
-                X509Certificate clientCert = PemUtils.decodeCertificate(certPem);
-                keyStore.setCertificateEntry(keyAlias, clientCert);
-            }
-
-
-            if (config.isRealmCertificate() == null || config.isRealmCertificate().booleanValue()) {
-                KeyManager keys = session.keys();
-                String kid = keys.getActiveRsaKey(realm).getKid();
-                Certificate certificate = keys.getRsaCertificate(realm, kid);
-                String certificateAlias = config.getRealmAlias();
-                if (certificateAlias == null) certificateAlias = realm.getName();
-                keyStore.setCertificateEntry(certificateAlias, certificate);
-
-            }
-            ByteArrayOutputStream stream = new ByteArrayOutputStream();
-            keyStore.store(stream, config.getStorePassword().trim().toCharArray());
-            stream.flush();
-            stream.close();
-            byte[] rtn = stream.toByteArray();
-            return rtn;
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    private void checkKeystoreFormat(KeyStoreConfig config) throws NotAcceptableException {
-        if (config.getFormat() != null) {
-            Set<KeystoreFormat> supportedKeystoreFormats = CryptoIntegration.getProvider().getSupportedKeyStoreTypes()
-                    .collect(Collectors.toSet());
-            try {
-                KeystoreFormat format = Enum.valueOf(KeystoreFormat.class, config.getFormat().toUpperCase());
-                if (config.getFormat() != null && !supportedKeystoreFormats.contains(format)) {
-                    throw new NotAcceptableException("Not supported keystore format. Supported keystore formats: " + supportedKeystoreFormats);
-                }
-            } catch (IllegalArgumentException iae) {
-                throw new NotAcceptableException("Not supported keystore format. Supported keystore formats: " + supportedKeystoreFormats);
-            }
-        }
     }
 }

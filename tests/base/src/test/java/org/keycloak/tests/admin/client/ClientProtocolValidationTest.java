@@ -17,6 +17,8 @@
 
 package org.keycloak.tests.admin.client;
 
+import java.util.Map;
+
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.Response;
 
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -79,6 +82,38 @@ public class ClientProtocolValidationTest {
 
         // Cleanup
         realm.admin().clients().get(clientId).remove();
+    }
+
+    @Test
+    public void testCreateSamlClientDoesNotStorePrivateKeys() {
+        ClientRepresentation clientRep = new ClientRepresentation();
+        clientRep.setClientId("test-saml-client-private-keys");
+        clientRep.setProtocol(SamlProtocol.LOGIN_PROTOCOL);
+        clientRep.setAttributes(Map.of(
+                "saml.signing.private.key", "signing-private-key",
+                "saml.encryption.private.key", "encryption-private-key",
+                "custom.private.key", "custom-private-key",
+                "custom.notprivate.key", "not-a-private-key-suffix"));
+
+        String clientId = ApiUtil.getCreatedId(realm.admin().clients().create(clientRep));
+        try {
+            ClientRepresentation stored = realm.admin().clients().get(clientId).toRepresentation();
+            assertFalse(stored.getAttributes().containsKey("saml.signing.private.key"));
+            assertFalse(stored.getAttributes().containsKey("saml.encryption.private.key"));
+            assertFalse(stored.getAttributes().containsKey("custom.private.key"));
+            assertEquals("not-a-private-key-suffix", stored.getAttributes().get("custom.notprivate.key"));
+
+            stored.setAttributes(Map.of(
+                    "custom.private.key", "custom-private-key",
+                    "custom.notprivate.key", "updated-not-a-private-key-suffix"));
+            realm.admin().clients().get(clientId).update(stored);
+
+            stored = realm.admin().clients().get(clientId).toRepresentation();
+            assertFalse(stored.getAttributes().containsKey("custom.private.key"));
+            assertEquals("updated-not-a-private-key-suffix", stored.getAttributes().get("custom.notprivate.key"));
+        } finally {
+            realm.admin().clients().get(clientId).remove();
+        }
     }
 
     @Test
