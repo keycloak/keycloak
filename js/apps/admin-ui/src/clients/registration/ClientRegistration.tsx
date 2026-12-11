@@ -33,10 +33,12 @@ export const ClientRegistration = () => {
         data-testid="anonymous"
         title={
           <TabTitleText>
-            {t("anonymousAccessPolicies")}
+            {t("anonymousAccessPolicies")}{" "}
             <HelpItem
+              fieldLabelId=""
               helpText={t("anonymousAccessPoliciesHelp")}
-              fieldLabelId="anonymous-access-policies-help"
+              noVerticalAlign={false}
+              unWrap
             />
           </TabTitleText>
         }
@@ -48,10 +50,12 @@ export const ClientRegistration = () => {
         data-testid="authenticated"
         title={
           <TabTitleText>
-            {t("authenticatedAccessPolicies")}
+            {t("authenticatedAccessPolicies")}{" "}
             <HelpItem
+              fieldLabelId=""
               helpText={t("authenticatedAccessPoliciesHelp")}
-              fieldLabelId="authenticated-access-policies-help"
+              noVerticalAlign={false}
+              unWrap
             />
           </TabTitleText>
         }
