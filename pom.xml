@@ -182,9 +182,9 @@
         <!-- OID4VCI + OID4VP Conformance Container Images -->
         <mongodb.version>6.0.13</mongodb.version>
         <mongodb.container>mongo:${mongodb.version}</mongodb.container>
-        <conformance.version>release-v5.3.0</conformance.version>
+        <conformance.version>release-v5.3.5</conformance.version>
         <conformance.container>registry.gitlab.com/openid/conformance-suite:${conformance.version}</conformance.container>
-        <nginx.version>release-v5.3.0</nginx.version>
+        <nginx.version>release-v5.3.5</nginx.version>
         <nginx.container>registry.gitlab.com/openid/conformance-suite/nginx:${nginx.version}</nginx.container>
 
         <!-- Test -->
@@ -229,7 +229,7 @@
         <plugin.antrun.version>1.8</plugin.antrun.version>
         <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
         <checkerframework.version>4.4.0</checkerframework.version>
-        <checkerframework.processors>org.checkerframework.checker.resourceleak.ResourceLeakChecker</checkerframework.processors>
+        <checkerframework.processors>org.checkerframework.checker.resourceleak.ResourceLeakChecker,org.checkerframework.checker.formatter.FormatterChecker</checkerframework.processors>
         <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
 
         <!-- Surefire Settings -->

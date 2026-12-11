@@ -52,8 +52,6 @@ import org.keycloak.models.sessions.infinispan.transaction.InfinispanTransaction
 import org.keycloak.provider.ProviderFactory;
 import org.keycloak.provider.Spi;
 import org.keycloak.sessions.AuthenticationSessionSpi;
-import org.keycloak.sessions.StickySessionEncoderProviderFactory;
-import org.keycloak.sessions.StickySessionEncoderSpi;
 import org.keycloak.spi.infinispan.CacheEmbeddedConfigProviderFactory;
 import org.keycloak.spi.infinispan.CacheEmbeddedConfigProviderSpi;
 import org.keycloak.spi.infinispan.JGroupsCertificateProviderFactory;
@@ -80,7 +78,6 @@ public class Infinispan extends KeycloakModelParameters {
             .add(CachedStoreFactorySpi.class)
             .add(CacheUserProviderSpi.class)
             .add(InfinispanConnectionSpi.class)
-            .add(StickySessionEncoderSpi.class)
             .add(UserSessionPersisterSpi.class)
             .add(SingleUseObjectSpi.class)
             .add(PublicKeyStorageSpi.class)
@@ -103,7 +100,6 @@ public class Infinispan extends KeycloakModelParameters {
             .add(InfinispanUserSessionProviderFactory.class)
             .add(InfinispanUserLoginFailureProviderFactory.class)
             .add(InfinispanSingleUseObjectProviderFactory.class)
-            .add(StickySessionEncoderProviderFactory.class)
             .add(TimerProviderFactory.class)
             .add(InfinispanPublicKeyStorageProviderFactory.class)
             .add(InfinispanCachePublicKeyProviderFactory.class)

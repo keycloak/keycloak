@@ -134,9 +134,7 @@ export const AdvancedTab = ({ save, client }: AdvancedProps) => {
                   save={() => save()}
                   reset={() =>
                     resetFields([
-                      "exclude.session.state.from.auth.response",
                       "use.refresh.tokens",
-                      "token.response.type.bearer.lower-case",
                       "oauth2.jwt.authorization.grant.audience",
                       "standard.token.exchange.allowTokenExpirationAfterSubjectTokenExpiration",
                     ])
@@ -195,7 +193,6 @@ export const AdvancedTab = ({ save, client }: AdvancedProps) => {
                       "tls.client.certificate.bound.access.tokens",
                       "require.pushed.authorization.requests",
                       "client.use.lightweight.access.token.enabled",
-                      "client.introspection.response.allow.jwt.claim.enabled",
                       "pkce.code.challenge.method",
                       "acr.loa.map",
                       "default.acr.values",

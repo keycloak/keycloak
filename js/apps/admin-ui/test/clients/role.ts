@@ -29,11 +29,17 @@ export async function fillRoleData(page: Page, name: string, description = "") {
   if (!isDisabled) {
     await nameInput.fill(name);
   }
-  await getDescription(page).fill(description);
+  const descriptionField = getDescription(page);
+  await expect(descriptionField).toBeEditable();
+  await descriptionField.fill(description);
+  await expect(descriptionField).toHaveValue(description);
 }
 
 export async function assertDescriptionValue(page: Page, value: string) {
-  await expect(getDescription(page)).toHaveValue(value);
+  // After save the form may remount from the server response; poll until it settles.
+  await expect
+    .poll(async () => getDescription(page).inputValue(), { timeout: 15_000 })
+    .toBe(value);
 }
 
 export async function goToAssociatedRolesTab(page: Page) {

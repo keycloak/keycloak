@@ -73,7 +73,9 @@ import org.keycloak.dom.saml.v2.protocol.ArtifactResponseType;
 import org.keycloak.dom.saml.v2.protocol.LogoutRequestType;
 import org.keycloak.dom.saml.v2.protocol.RequestAbstractType;
 import org.keycloak.dom.saml.v2.protocol.ResponseType;
+import org.keycloak.dom.saml.v2.protocol.StatusCodeType;
 import org.keycloak.dom.saml.v2.protocol.StatusResponseType;
+import org.keycloak.dom.saml.v2.protocol.StatusType;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventBuilder;
@@ -569,6 +571,9 @@ public class SAMLEndpoint {
                     String statusMessage = responseType.getStatus() == null || responseType.getStatus().getStatusMessage() == null ? Messages.IDENTITY_PROVIDER_UNEXPECTED_ERROR : responseType.getStatus().getStatusMessage();
                     if (Constants.AUTHENTICATION_EXPIRED_MESSAGE.equals(statusMessage)) {
                         return callback.retryLogin(provider, authSession);
+                    } else if (isInvalidNameIdPolicyResponse(responseType)) {
+                        logger.errorf("Identity provider '%s' rejected the authentication request with an InvalidNameIDPolicy status; verify the NameID policy format configured for this identity provider", config.getAlias());
+                        return callback.error(config, Errors.IDENTITY_PROVIDER_LOGIN_FAILURE, Messages.IDENTITY_PROVIDER_INVALID_NAMEID_POLICY);
                     } else {
                         return callback.error(config, Errors.IDENTITY_PROVIDER_LOGIN_FAILURE, statusMessage);
                     }
@@ -795,6 +800,15 @@ public class SAMLEndpoint {
               && responseType.getStatus().getStatusCode() != null
               && responseType.getStatus().getStatusCode().getValue() != null
               && Objects.equals(responseType.getStatus().getStatusCode().getValue().toString(), JBossSAMLURIConstants.STATUS_SUCCESS.get());
+        }
+
+        protected final boolean isInvalidNameIdPolicyResponse(ResponseType responseType) {
+            StatusType status = responseType == null ? null : responseType.getStatus();
+            StatusCodeType topLevel = status == null ? null : status.getStatusCode();
+            StatusCodeType secondLevel = topLevel == null ? null : topLevel.getStatusCode();
+            return secondLevel != null
+              && secondLevel.getValue() != null
+              && Objects.equals(secondLevel.getValue().toString(), JBossSAMLURIConstants.STATUS_INVALID_NAMEIDPOLICY.get());
         }
 
 

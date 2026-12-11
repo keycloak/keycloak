@@ -17,7 +17,6 @@
 
 package org.keycloak.operator.testsuite.integration;
 
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -26,7 +25,6 @@ import jakarta.inject.Inject;
 
 import org.keycloak.operator.Config;
 import org.keycloak.operator.Constants;
-import org.keycloak.operator.Utils;
 import org.keycloak.operator.controllers.KeycloakClientBaseController;
 import org.keycloak.operator.controllers.KeycloakOIDCClientController;
 import org.keycloak.operator.controllers.KeycloakSAMLClientController;
@@ -50,7 +48,7 @@ import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.SecretBuilder;
 import io.fabric8.kubernetes.api.model.SecretKeySelector;
-import io.fabric8.kubernetes.api.model.ServiceBuilder;
+import io.fabric8.kubernetes.client.LocalPortForward;
 import io.quarkus.test.junit.QuarkusTest;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
@@ -70,8 +68,6 @@ public class KeycloakClientTest extends BaseOperatorTest {
     private static final String CLIENT_SECRET = "client-secret";
     private static final String CLIENT_TRUSTSTORE_SECRET = "example-mtls-truststore-secret";
     private static final String CLIENT_TLS_SECRET = "example-mtls-secret";
-
-    private static final String NODEPORT_SERVICE = "nodeport-service";
 
     @Inject
     Config config;
@@ -94,7 +90,10 @@ public class KeycloakClientTest extends BaseOperatorTest {
 
     @AfterEach
     public void afterEach() {
-        k8sclient.services().withName(NODEPORT_SERVICE).delete();
+        if (operatorDeployment == OperatorDeployment.local) {
+            CDI.current().select(KeycloakOIDCClientController.class).get().setAddressOverride(null);
+            CDI.current().select(KeycloakSAMLClientController.class).get().setAddressOverride(null);
+        }
         k8sclient.secrets().withName(CLIENT_SECRET).delete();
         k8sclient.secrets().withName(CLIENT_TRUSTSTORE_SECRET).delete();
         k8sclient.secrets().withName(CLIENT_TLS_SECRET).delete();
@@ -102,121 +101,121 @@ public class KeycloakClientTest extends BaseOperatorTest {
 
     @DisabledIfApiServerTest
     @Test
-    public void testBasicSamlClientCreationAndDeletionHttp() throws InterruptedException {
+    public void testBasicSamlClientCreationAndDeletionHttp() throws Exception {
         var kc = getTestDeployment(false);
         deployKeycloakWithAdminApiV2(false, kc);
-        String addressOverride = createNodePort(false, kc);
-        var deploymentName = kc.getMetadata().getName();
+        try (var pf = createPortForward(false, kc)) {
+            String addressOverride = "127.0.0.1:" + pf.getLocalPort();
+            var deploymentName = kc.getMetadata().getName();
 
-        String clientName = "saml-client";
-        KeycloakSAMLClient client = new KeycloakSAMLClientBuilder().withNewMetadata().withName(clientName)
-                .endMetadata().withNewSpec().withRealm("master").withKeycloakCRName(deploymentName).withNewClient()
-                .withEnabled(true).endClient().endSpec().build();
+            String clientName = "saml-client";
+            KeycloakSAMLClient client = new KeycloakSAMLClientBuilder().withNewMetadata().withName(clientName)
+                    .endMetadata().withNewSpec().withRealm("master").withKeycloakCRName(deploymentName).withNewClient()
+                    .withEnabled(true).endClient().endSpec().build();
 
-        K8sUtils.set(k8sclient, client);
+            K8sUtils.set(k8sclient, client);
 
-        Awaitility.await().ignoreExceptions()
-                .until(() -> k8sclient.resource(client).get().getStatus().getConditions().stream()
-                        .noneMatch(c -> Boolean.TRUE.equals(c.getStatus())
-                                && KeycloakClientStatusCondition.HAS_ERRORS.equals(c.getType())));
+            Awaitility.await().ignoreExceptions()
+                    .until(() -> k8sclient.resource(client).get().getStatus().getConditions().stream()
+                            .noneMatch(c -> Boolean.TRUE.equals(c.getStatus())
+                                    && KeycloakClientStatusCondition.HAS_ERRORS.equals(c.getType())));
 
-        try (var adminClient = KeycloakClientBaseController.getAdminClient(k8sclient, kc, addressOverride)) {
-            Awaitility.await().until(() -> adminClient.realm("master").clients().findAll().stream().anyMatch(cr -> cr.getClientId().equals(clientName)));
+            try (var adminClient = KeycloakClientBaseController.getAdminClient(k8sclient, kc, addressOverride)) {
+                Awaitility.await().until(() -> adminClient.realm("master").clients().findAll().stream().anyMatch(cr -> cr.getClientId().equals(clientName)));
 
-            KeycloakClientStatus status = k8sclient.resource(client).get().getStatus();
-            String clientUuid = adminClient.realm("master").clients().findByClientId(clientName).get(0).getId();
-            assertThat(status.getUuid(), is(clientUuid));
+                KeycloakClientStatus status = k8sclient.resource(client).get().getStatus();
+                String clientUuid = adminClient.realm("master").clients().findByClientId(clientName).get(0).getId();
+                assertThat(status.getUuid(), is(clientUuid));
 
-            k8sclient.resource(client).withTimeout(10, TimeUnit.SECONDS).delete();
+                k8sclient.resource(client).withTimeout(10, TimeUnit.SECONDS).delete();
 
-            Awaitility.await().until(() -> adminClient.realm("master").clients().findAll().stream().noneMatch(cr -> cr.getClientId().equals(clientName)));
+                Awaitility.await().until(() -> adminClient.realm("master").clients().findAll().stream().noneMatch(cr -> cr.getClientId().equals(clientName)));
+            }
+
+            assertNull(k8sclient.resource(client).get());
         }
-
-        assertNull(k8sclient.resource(client).get());
     }
 
     @Test
     @DisabledIfApiServerTest
-    public void testBasicOIDCClientCreationAndDeletionHttp() throws InterruptedException {
+    public void testBasicOIDCClientCreationAndDeletionHttp() throws Exception {
         helpTestBasicOIDCClientCreationAndDeletion(false, true);
     }
 
     @Test
     @DisabledIfApiServerTest
-    public void testBasicOIDCClientCreationAndDeletionHttps() throws InterruptedException {
+    public void testBasicOIDCClientCreationAndDeletionHttps() throws Exception {
         helpTestBasicOIDCClientCreationAndDeletion(true, false);
     }
 
-    public void helpTestBasicOIDCClientCreationAndDeletion(boolean https, boolean missingSecret) throws InterruptedException {
+    public void helpTestBasicOIDCClientCreationAndDeletion(boolean https, boolean missingSecret) throws Exception {
         var kc = getTestDeployment(false);
         deployKeycloakWithAdminApiV2(https, kc);
-        String addressOverride = createNodePort(https, kc);
-        var deploymentName = kc.getMetadata().getName();
+        try (var pf = createPortForward(https, kc)) {
+            String addressOverride = "127.0.0.1:" + pf.getLocalPort();
+            var deploymentName = kc.getMetadata().getName();
 
-        AuthWithSecretRef auth = new AuthWithSecretRef();
-        auth.setMethod("client-jwt");
-        auth.setSecretRef(new SecretKeySelector("secret", CLIENT_SECRET, null));
-        String clientName = "test-client";
-        KeycloakOIDCClient client = new KeycloakOIDCClientBuilder().withNewMetadata().withName(clientName)
-                .endMetadata().withNewSpec().withRealm("master").withKeycloakCRName(deploymentName).withNewClient()
-                .withAuth(auth)
-                .withEnabled(true).endClient().endSpec().build();
-        
-        if (!missingSecret) { // try with missing annotation instead
-            K8sUtils.set(k8sclient, new SecretBuilder().withNewMetadata().withName(CLIENT_SECRET).endMetadata()
-                    .addToStringData("secret", "1234567890").build());
-        }
+            AuthWithSecretRef auth = new AuthWithSecretRef();
+            auth.setMethod("client-jwt");
+            auth.setSecretRef(new SecretKeySelector("secret", CLIENT_SECRET, null));
+            String clientName = "test-client";
+            KeycloakOIDCClient client = new KeycloakOIDCClientBuilder().withNewMetadata().withName(clientName)
+                    .endMetadata().withNewSpec().withRealm("master").withKeycloakCRName(deploymentName).withNewClient()
+                    .withAuth(auth)
+                    .withEnabled(true).endClient().endSpec().build();
 
-        K8sUtils.set(k8sclient, client);
+            if (!missingSecret) { // try with missing annotation instead
+                K8sUtils.set(k8sclient, new SecretBuilder().withNewMetadata().withName(CLIENT_SECRET).endMetadata()
+                        .addToStringData("secret", "1234567890").build());
+            }
 
-        Awaitility.await().ignoreExceptions()
-                .until(() -> Optional.ofNullable(k8sclient.resource(client).get().getStatus()).filter(s -> s.getConditions().stream()
-                        .anyMatch(c -> Boolean.TRUE.equals(c.getStatus())
-                                && KeycloakClientStatusCondition.HAS_ERRORS.equals(c.getType())
-                                && c.getMessage().contains(CLIENT_SECRET))).isPresent());
+            K8sUtils.set(k8sclient, client);
 
-        K8sUtils.set(k8sclient, new SecretBuilder().withNewMetadata().withName(CLIENT_SECRET).addToLabels(Constants.KEYCLOAK_KIND_ANNOTATION, HasMetadata.getKind(KeycloakOIDCClient.class)).endMetadata()
-                .addToStringData("secret", "1234567890").build());
+            Awaitility.await().ignoreExceptions()
+                    .until(() -> Optional.ofNullable(k8sclient.resource(client).get().getStatus()).filter(s -> s.getConditions().stream()
+                            .anyMatch(c -> Boolean.TRUE.equals(c.getStatus())
+                                    && KeycloakClientStatusCondition.HAS_ERRORS.equals(c.getType())
+                                    && c.getMessage().contains(CLIENT_SECRET))).isPresent());
 
-        Awaitility.await()
-                .until(() -> k8sclient.resource(client).get().getStatus().getConditions().stream()
-                        .noneMatch(c -> Boolean.TRUE.equals(c.getStatus())
-                                && KeycloakClientStatusCondition.HAS_ERRORS.equals(c.getType())));
-        
-        try (var adminClient = KeycloakClientBaseController.getAdminClient(k8sclient, kc, addressOverride)) {
-            Awaitility.await().until(() -> adminClient.realm("master").clients().findAll().stream().anyMatch(cr -> cr.getClientId().equals(clientName)));
-
-            KeycloakClientStatus status = k8sclient.resource(client).get().getStatus();
-            String clientUuid = adminClient.realm("master").clients().findByClientId(clientName).get(0).getId();
-            assertThat(status.getUuid(), is(clientUuid));
-            
-            K8sUtils.set(k8sclient, new SecretBuilder().withNewMetadata().withName(CLIENT_SECRET).endMetadata()
+            K8sUtils.set(k8sclient, new SecretBuilder().withNewMetadata().withName(CLIENT_SECRET).addToLabels(Constants.KEYCLOAK_KIND_ANNOTATION, HasMetadata.getKind(KeycloakOIDCClient.class)).endMetadata()
                     .addToStringData("secret", "1234567890").build());
 
-            k8sclient.resource(client).withTimeout(10, TimeUnit.SECONDS).delete();
+            Awaitility.await()
+                    .until(() -> k8sclient.resource(client).get().getStatus().getConditions().stream()
+                            .noneMatch(c -> Boolean.TRUE.equals(c.getStatus())
+                                    && KeycloakClientStatusCondition.HAS_ERRORS.equals(c.getType())));
 
-            Awaitility.await().until(() -> adminClient.realm("master").clients().findAll().stream().noneMatch(cr -> cr.getClientId().equals(clientName)));
+            try (var adminClient = KeycloakClientBaseController.getAdminClient(k8sclient, kc, addressOverride)) {
+                Awaitility.await().until(() -> adminClient.realm("master").clients().findAll().stream().anyMatch(cr -> cr.getClientId().equals(clientName)));
+
+                KeycloakClientStatus status = k8sclient.resource(client).get().getStatus();
+                String clientUuid = adminClient.realm("master").clients().findByClientId(clientName).get(0).getId();
+                assertThat(status.getUuid(), is(clientUuid));
+
+                K8sUtils.set(k8sclient, new SecretBuilder().withNewMetadata().withName(CLIENT_SECRET).endMetadata()
+                        .addToStringData("secret", "1234567890").build());
+
+                k8sclient.resource(client).withTimeout(10, TimeUnit.SECONDS).delete();
+
+                Awaitility.await().until(() -> adminClient.realm("master").clients().findAll().stream().noneMatch(cr -> cr.getClientId().equals(clientName)));
+            }
+
+            assertNull(k8sclient.resource(client).get());
         }
-
-        assertNull(k8sclient.resource(client).get());
     }
 
-    private String createNodePort(boolean https, Keycloak kc) {
-        Map<String, String> labels = Utils.allInstanceLabels(kc);
-        labels.put("app.kubernetes.io/component", "server");
+    private LocalPortForward createPortForward(boolean https, Keycloak kc) {
+        LocalPortForward pf = k8sclient.pods()
+                .inNamespace(kc.getMetadata().getNamespace())
+                .withName(kc.getMetadata().getName() + "-0")
+                .portForward(https ? Constants.KEYCLOAK_HTTPS_PORT : Constants.KEYCLOAK_HTTP_PORT);
 
-        var nodeport = new ServiceBuilder().withNewMetadata().withName(NODEPORT_SERVICE).endMetadata().withNewSpec()
-                .withType("NodePort").addToSelector(labels).addNewPort().withPort(https?Constants.KEYCLOAK_HTTPS_PORT:Constants.KEYCLOAK_HTTP_PORT)
-                .endPort().endSpec().build();
-        nodeport = k8sclient.resource(nodeport).serverSideApply();
-        int port = nodeport.getSpec().getPorts().get(0).getNodePort();
-
-        String addressOverride = kubernetesIp + ":" + port;
+        String addressOverride = "127.0.0.1:" + pf.getLocalPort();
         if (operatorDeployment == OperatorDeployment.local) {
             CDI.current().select(KeycloakOIDCClientController.class).get().setAddressOverride(addressOverride);
             CDI.current().select(KeycloakSAMLClientController.class).get().setAddressOverride(addressOverride);
         }
-        return addressOverride;
+        return pf;
     }
 
     private void deployKeycloakWithAdminApiV2(boolean https, Keycloak kc) {

@@ -7,6 +7,7 @@ import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.common.util.Time;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.representations.JsonWebToken;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
@@ -46,7 +47,7 @@ public class TokenInputValidationTest {
         String noneToken = new JWSBuilder().jsonContent(createDefaultToken()).none();
         IntrospectionResponse response = oauth.doIntrospectionAccessTokenRequest(noneToken);
 
-        assertFalse(response.asJsonNode().get("active").asBoolean());
+        assertFalse(response.asJsonNode().get(TokenMetadataRepresentation.ACTIVE).asBoolean());
     }
 
     private JsonWebToken createDefaultToken() {

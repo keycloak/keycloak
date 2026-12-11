@@ -24,7 +24,7 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.cert.Certificate;
 
-import org.keycloak.RSATokenVerifier;
+import org.keycloak.TokenVerifier;
 import org.keycloak.common.util.CertificateUtils;
 import org.keycloak.common.util.KeyUtils;
 import org.keycloak.common.util.PemUtils;
@@ -179,7 +179,12 @@ public class CryptoPerfTest {
                     .jsonContent(token)
                     .rsa256(keyPair.getPrivate());
             //System.out.print("encoded size: " + encoded.length());
-            token = RSATokenVerifier.verifyToken(encoded, keyPair.getPublic(), "http://localhost:8080/auth/realm");
+            token = TokenVerifier.create(encoded, AccessToken.class)
+                    .withDefaultChecks()
+                    .publicKey(keyPair.getPublic())
+                    .realmUrl("http://localhost:8080/auth/realm")
+                    .verify()
+                    .getToken();
             Assert.assertTrue(token.getResourceAccess("service").getRoles().contains("admin"));
             Assert.assertEquals("CN=Client", token.getSubject());
         } catch (Exception e) {

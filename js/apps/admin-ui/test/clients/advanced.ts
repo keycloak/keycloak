@@ -65,23 +65,6 @@ export async function revertFineGrain(page: Page) {
   await page.getByTestId("fineGrainRevert").click();
 }
 
-const excludeSessionStateSwitch =
-  "#excludeSessionStateFromAuthenticationResponse-switch";
-
-export async function switchOffExcludeSessionStateSwitch(page: Page) {
-  await switchOff(page, excludeSessionStateSwitch);
-}
-
-export async function assertOnExcludeSessionStateSwitch(page: Page) {
-  await expect(page.locator(excludeSessionStateSwitch)).toBeChecked();
-}
-
-export async function clickAllCompatibilitySwitch(page: Page) {
-  await switchOn(page, excludeSessionStateSwitch);
-  await switchOff(page, "#useRefreshTokens");
-  await switchOn(page, "#useLowerCaseBearerType");
-}
-
 export async function saveCompatibility(page: Page) {
   await page.getByTestId("OIDCCompatabilitySave").click();
 }

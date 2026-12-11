@@ -38,6 +38,21 @@ public class WaitUtils {
         return this;
     }
 
+    /**
+     * Waits until the current URL contains the given fragment, for example after a submit or a click
+     * that returns before the browser has navigated.
+     */
+    public WaitUtils waitForUrlContaining(String fragment, String message) {
+        try {
+            createDefaultWait()
+                    .ignoring(WebDriverException.class)
+                    .until(d -> d.getCurrentUrl() != null && d.getCurrentUrl().contains(fragment));
+        } catch (TimeoutException e) {
+            Assertions.fail(message + " (expected URL containing '" + fragment + "', but URL was '" + managed.getCurrentUrl() + "' after timeout)");
+        }
+        return this;
+    }
+
     public WaitUtils waitForOAuthCallback() {
         waitForOAuthCallback(webdriver1 -> {
             // match whole parameter names, as the login page URL contains "session_code="

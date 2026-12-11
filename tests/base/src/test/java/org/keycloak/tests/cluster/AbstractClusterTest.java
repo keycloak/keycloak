@@ -54,14 +54,8 @@ public abstract class AbstractClusterTest {
         logFailoverSetup();
     }
 
-    // Assume that route like "node6" will have corresponding backend container route index 6
-    protected void setCurrentFailNodeForRoute(String nodeName) {
-        String route = nodeName.substring(nodeName.lastIndexOf('.') + 1);
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("node(\\d+)").matcher(route);
-        if (!matcher.find()) {
-            throw new IllegalArgumentException("Unable to parse node number from route: " + route);
-        }
-        currentFailNodeIndex = Integer.parseInt(matcher.group(1)) - 1;
+    protected void setCurrentFailNodeIndex(int index) {
+        currentFailNodeIndex = index;
     }
 
     protected ContainerInfo getCurrentFailNode() {
@@ -95,16 +89,21 @@ public abstract class AbstractClusterTest {
 
     public void failback() {
         log.info("Bringing all backend nodes online");
+        boolean restarted = false;
         for (int i = 0; i < getClusterSize(); i++) {
             if (!loadBalancer.isNodeRunning(i)) {
                 loadBalancer.startNode(i);
+                restarted = true;
             }
             unavailableNodes.remove(i);
         }
         if (getClusterSize() > 0) {
             loadBalancer.node(0);
         }
-        pause(REBALANCE_WAIT);
+        // Only wait for rebalance when a node was actually restarted.
+        if (restarted) {
+            pause(REBALANCE_WAIT);
+        }
     }
 
     protected ContainerInfo frontendNode() {

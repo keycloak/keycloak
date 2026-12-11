@@ -39,7 +39,6 @@ import org.keycloak.models.utils.SessionExpiration;
 import org.keycloak.protocol.RestartLoginCookie;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
-import org.keycloak.sessions.StickySessionEncoderProvider;
 
 import org.jboss.logging.Logger;
 
@@ -77,42 +76,31 @@ public class AuthenticationSessionManager {
     }
 
     public RootAuthenticationSessionModel getCurrentRootAuthenticationSession(RealmModel realm) {
-        AuthSessionCookie authSession = getAuthSessionCookies(realm);
-        if (authSession == null) {
-            return null;
-        }
-
-        reEncodeAuthSessionCookie(authSession);
-        return authSession.rootSession();
+        RootAuthenticationSessionModel rootSession = getAuthSessionFromCookie(realm);
+        return rootSession;
     }
 
     /**
      * @return The current authentication session if it exists, otherwise returns {@code null}.
      */
     public AuthenticationSessionModel getCurrentAuthenticationSession(RealmModel realm, ClientModel client, String tabId) {
-        AuthSessionCookie rootAuth = getAuthSessionCookies(realm);
+        RootAuthenticationSessionModel rootAuth = getAuthSessionFromCookie(realm);
         if (rootAuth == null) {
             return null;
         }
 
-        AuthenticationSessionModel authSession = rootAuth.rootSession().getAuthenticationSession(client, tabId);
-        if (authSession != null) {
-            reEncodeAuthSessionCookie(rootAuth);
-        }
-        return authSession;
+        return rootAuth.getAuthenticationSession(client, tabId);
     }
 
     /**
      * @param authSessionId decoded authSessionId (without route info attached)
      */
     public void setAuthSessionCookie(String authSessionId) {
-        StickySessionEncoderProvider encoder = session.getProvider(StickySessionEncoderProvider.class);
         String signedAuthSessionId = signAndEncodeToBase64AuthSessionId(authSessionId);
-        String encodedWithRoute = encoder.encodeSessionId(signedAuthSessionId, authSessionId);
 
-        session.getProvider(CookieProvider.class).set(CookieType.AUTH_SESSION_ID, encodedWithRoute);
+        session.getProvider(CookieProvider.class).set(CookieType.AUTH_SESSION_ID, signedAuthSessionId);
 
-        log.debugf("Set AUTH_SESSION_ID cookie with value %s", encodedWithRoute);
+        log.debugf("Set AUTH_SESSION_ID cookie with value %s", signedAuthSessionId);
     }
 
     /**
@@ -124,12 +112,6 @@ public class AuthenticationSessionManager {
         session.getProvider(CookieProvider.class).set(CookieType.AUTH_SESSION_ID_HASH, authSessionIdHash);
 
         log.debugf("Set KC_AUTH_SESSION_HASH cookie with value %s", authSessionIdHash);
-    }
-
-    private void reEncodeAuthSessionCookie(AuthSessionCookie authSessionCookie) {
-        if (authSessionCookie.routeChanged()) {
-            setAuthSessionCookie(authSessionCookie.sessionId());
-        }
     }
 
     public String decodeBase64AndValidateSignature(String encodedBase64AuthSessionId) {
@@ -144,7 +126,7 @@ public class AuthenticationSessionManager {
             String signature = decodedAuthSessionId.substring(dotIndex + 1);
             return validateAuthSessionIdSignature(authSessionId, signature);
         } catch (Exception e) {
-            log.errorf("Error decoding auth session id with value: %s", encodedBase64AuthSessionId, e);
+            log.errorf(e, "Error decoding auth session id with value: %s", encodedBase64AuthSessionId);
         }
         return null;
     }
@@ -166,7 +148,7 @@ public class AuthenticationSessionManager {
             session.setAttribute(authSessionId, signature);
             return authSessionId;
         } catch (Exception e) {
-            log.errorf("Signature validation failed for auth session id: %s", authSessionId, e);
+            log.errorf(e, "Signature validation failed for auth session id: %s", authSessionId);
         }
         return null;
     }
@@ -185,36 +167,32 @@ public class AuthenticationSessionManager {
     }
 
     /**
-     * @return the value of the AUTH_SESSION_ID cookie. It is assumed that values could be encoded with signature and with route added (EG. "NWUxNjFlMDAtZDQyNi00ZWE2LTk4ZTktNTJlYjk4NDRlMmQ3L.node1" )
+     * Reads the AUTH_SESSION_ID cookie, strips an optional legacy route suffix,
+     * validates the signature, and returns the root authentication session if it exists.
      */
-    AuthSessionCookie getAuthSessionCookies(RealmModel realm) {
-        String oldEncodedId = session.getProvider(CookieProvider.class).get(CookieType.AUTH_SESSION_ID);
-        if (oldEncodedId == null || oldEncodedId.isEmpty()) {
+    RootAuthenticationSessionModel getAuthSessionFromCookie(RealmModel realm) {
+        String cookieValue = session.getProvider(CookieProvider.class).get(CookieType.AUTH_SESSION_ID);
+        if (cookieValue == null || cookieValue.isEmpty()) {
             return null;
         }
 
-        StickySessionEncoderProvider routeEncoder = session.getProvider(StickySessionEncoderProvider.class);
-        // in case the id is encoded with a route when running in a cluster
-        var sessionIdAndRoute = routeEncoder.decodeSessionIdAndRoute(oldEncodedId);
+        String encodedSessionId = stripLegacyRouteSuffix(cookieValue);
 
-        String decodedAuthSessionId = decodeBase64AndValidateSignature(sessionIdAndRoute.sessionId());
-        if(decodedAuthSessionId == null) {
+        String decodedAuthSessionId = decodeBase64AndValidateSignature(encodedSessionId);
+        if (decodedAuthSessionId == null) {
             return null;
         }
 
-        // we can't blindly trust the cookie and assume it is valid and referencing a valid root auth session
-        // but make sure the root authentication session actually exists
-        // without this check there is a risk of resolving user sessions from invalid root authentication sessions as they share the same id
-        RootAuthenticationSessionModel rootAuthenticationSession = session.authenticationSessions().getRootAuthenticationSession(realm, decodedAuthSessionId);
-        if (rootAuthenticationSession == null) {
-            return null;
-        }
-        String newRoute = routeEncoder.sessionIdRoute(decodedAuthSessionId);
-        boolean routeChanged = !sessionIdAndRoute.isSameRoute(newRoute);
-        if (routeChanged) {
-            log.debugf("Route changed. Will update authentication session cookie. Old: '%s', New: '%s'", sessionIdAndRoute.route(), newRoute);
-        }
-        return new AuthSessionCookie(rootAuthenticationSession, routeChanged);
+        return session.authenticationSessions().getRootAuthenticationSession(realm, decodedAuthSessionId);
+    }
+
+    /**
+     * Strips the legacy route suffix (e.g. ".node1") from the cookie value if present.
+     * Prior versions of Keycloak encoded the owning node ID as {@code <signed-session-id>.<route>}.
+     */
+    private static String stripLegacyRouteSuffix(String cookieValue) {
+        int dotIndex = cookieValue.indexOf('.');
+        return dotIndex == -1 ? cookieValue : cookieValue.substring(0, dotIndex);
     }
 
     public void removeAuthenticationSession(RealmModel realm, AuthenticationSessionModel authSession, boolean expireRestartCookie) {
@@ -295,7 +273,7 @@ public class AuthenticationSessionManager {
     }
 
     public UserSessionModel getUserSessionFromAuthenticationCookie(RealmModel realm) {
-        AuthSessionCookie rootAuth = getAuthSessionCookies(realm);
+        RootAuthenticationSessionModel rootAuth = getAuthSessionFromCookie(realm);
 
         if (rootAuth == null) {
             // ideally, we should not rely on auth session id to retrieve user sessions
@@ -306,12 +284,7 @@ public class AuthenticationSessionManager {
         }
 
         // This will remove userSession "locally" if it doesn't exist on remoteCache
-        UserSessionModel userSession = getUserSessionProvider().getUserSession(realm, rootAuth.sessionId());
-
-        if (userSession != null) {
-            reEncodeAuthSessionCookie(rootAuth);
-        }
-        return userSession;
+        return getUserSessionProvider().getUserSession(realm, rootAuth.getId());
     }
 
     private UserSessionModel getUserSessionFromIdentityCookie(RealmModel realm) {
@@ -331,11 +304,4 @@ public class AuthenticationSessionManager {
         return session.sessions();
     }
 
-    record AuthSessionCookie(RootAuthenticationSessionModel rootSession, boolean routeChanged) {
-
-        public String sessionId() {
-            return rootSession.getId();
-        }
-
-    }
 }

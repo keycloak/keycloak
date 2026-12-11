@@ -6,7 +6,6 @@ import java.util.List;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
-import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.broker.oidc.OIDCIdentityProviderConfig;
 import org.keycloak.common.util.PemUtils;
 import org.keycloak.common.util.Time;
@@ -30,10 +29,8 @@ import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.services.managers.UserConsentManager;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.oauth.OAuthIdentityProvider;
-import org.keycloak.testframework.realm.ManagedClient;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
-import org.keycloak.tests.utils.admin.AdminApiUtil;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 import org.keycloak.util.JsonSerialization;
 
@@ -386,9 +383,7 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
     @Test
     public void testCustomAudiences() throws Exception {
         // set attribute for custom audiences
-        ClientResource clientResource = AdminApiUtil.findClientByClientId(realm.admin(), "test-app");
-        ManagedClient client = new ManagedClient(clientResource.toRepresentation(), clientResource);
-        client.updateWithCleanup(c -> c.attribute(OIDCConfigAttributes.JWT_AUTHORIZATION_GRANT_AUDIENCE,
+        realm.updateClientWithCleanup("test-app", c -> c.attribute(OIDCConfigAttributes.JWT_AUTHORIZATION_GRANT_AUDIENCE,
                 String.format("[{\"key\":\"%s\",\"value\":\"allowed-aud1\"},{\"key\":\"%s\",\"value\":\"allowed-aud2\"}]", IDP_ALIAS, IDP_ALIAS)));
 
         // test normal issuer audience is not valid
@@ -494,6 +489,25 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
         assertSuccess("test-app", response);
 
         response = oAuthClient.jwtAuthorizationGrantRequest(jwtValidSig).send();
+        assertFailure("Token reuse detected", response, events.poll());
+    }
+
+    @Test
+    public void testInvalidAudienceDoesNotConsumeJti() {
+        String jwt = getIdentityProvider().encodeToken(createAuthorizationGrantToken("basic-user-id", "allowed-aud1", IDP_ISSUER));
+
+        // First request with an audience not allowed for the client should fail
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("Invalid token audience", response, events.poll());
+
+        // Allow the audience and send the same assertion again
+        realm.updateClientWithCleanup("test-app", c -> c.attribute(OIDCConfigAttributes.JWT_AUTHORIZATION_GRANT_AUDIENCE,
+                String.format("[{\"key\":\"%s\",\"value\":\"allowed-aud1\"}]", IDP_ALIAS)));
+
+        response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertSuccess("test-app", response);
+
+        response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
         assertFailure("Token reuse detected", response, events.poll());
     }
 

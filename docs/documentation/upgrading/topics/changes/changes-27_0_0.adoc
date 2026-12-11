@@ -8,6 +8,12 @@ In minor or patch releases, {project_name} will only introduce breaking changes 
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.
 
+=== Policy-selected authentication flows enforce assurance for SSO
+
+This change affects realms with client policies that use the `auth-flow-enforcer` executor.
+Existing SSO sessions must now meet its configured authentication level, even when the client does not request an ACR.
+If the selected flow does not record an authentication level that can be reused for SSO, users may need to authenticate again on a later sign-in, even if they previously completed the flow.
+
 === Authorization policies with deleted references
 
 Role policies with a missing required role and negative role, group, user, client, or client scope policies with unresolved references now evaluate as invalid.
@@ -37,6 +43,28 @@ Existing client scope assignments are not removed by this change.
 Administrators should review dynamically registered clients for unintended scope assignments and remove them through the Admin Console or Admin REST API.
 All nodes handling client registration requests must be upgraded for the check to apply consistently.
 
+=== READ COMMITTED transaction isolation for all databases
+// https://github.com/keycloak/keycloak/issues/54133
+
+{project_name} now explicitly sets the JDBC transaction isolation level to `READ COMMITTED` for all supported databases and refuses to start if the effective isolation level differs.
+This was already the default for PostgreSQL, Oracle, and SQL Server; for MySQL, MariaDB, and TiDB it was only applied when the `stateless` feature was enabled.
+The change prevents gap-lock deadlocks and stale-snapshot conflicts (MariaDB `innodb_snapshot_isolation`) that occur under `REPEATABLE READ`.
+
+No action is required for PostgreSQL, Oracle, or SQL Server users because they already use `READ COMMITTED`.
+MySQL and MariaDB users must verify that `binlog_format` is set to `ROW` or `MIXED`, not `STATEMENT`, because statement-based replication is incompatible with `READ COMMITTED`.
+
+=== MS SQL Server requires READ_COMMITTED_SNAPSHOT isolation level
+// https://github.com/keycloak/keycloak/issues/55788
+
+{project_name} now requires the `READ_COMMITTED_SNAPSHOT` isolation level on MS SQL Server and refuses to start without it.
+The previous release logged a warning; this release makes the check mandatory to prevent deadlocks under high load.
+Enable it before upgrading by executing:
+
+[source,sql]
+----
+ALTER DATABASE [your-database-name] SET READ_COMMITTED_SNAPSHOT ON;
+----
+
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
 
@@ -49,23 +77,15 @@ When a redirect URI is rejected, {project_name} displays an error page instead o
 Review affected client configurations and use literal loopback addresses where appropriate, or ensure that legitimate hostnames satisfy the configured scheme and permitted-domain rules.
 Existing registrations are not automatically rewritten or removed.
 
-=== Client registration policies restrict default roles and full scope (CVE-2026-109081)
+=== Client registration policies restrict full scope (CVE-2026-109081)
 // https://github.com/keycloak/keycloak/issues/54702
 
 The built-in OpenID Connect Dynamic Client Registration endpoint does not accept `defaultRoles` or `fullScopeAllowed`.
 Use the Admin REST API to update the realm's default-role composite or to set `fullScopeAllowed` on a client.
-Keep the client registration policies in place when making these changes through the Admin REST API.
 
-The policies still apply to custom registration providers that expose these fields:
-
-* A *Default Roles Disabled* client registration policy is added to both the anonymous and authenticated client registration policies (including during migration of existing realms).
-While this policy is present, create or update requests that would add, change, or remove roles in the realm `default-roles-<realm>` composite through `defaultRoles` are rejected with HTTP `403 Forbidden`.
-* The existing *Full Scope Disabled* policy (`scope`) is also added to the authenticated client registration policies (it was already present for anonymous registration).
-The policy disables full scope on newly registered clients, including those registered through the built-in endpoint.
-For custom providers that expose `fullScopeAllowed`, updates that try to enable it are rejected with HTTP `403 Forbidden`.
-
-This migration installs a new client registration policy provider that earlier nodes do not know.
-A rolling upgrade is therefore not supported for this change; shut down the cluster and upgrade all nodes together (or use a recreate update) so that older nodes never process Dynamic Client Registration requests against the new policy components.
+The existing *Full Scope Disabled* policy (`scope`) is also added to the authenticated client registration policies (it was already present for anonymous registration), including during migration of existing realms.
+The policy runs during dynamic client registration and disables full scope on newly registered clients.
+It does not apply to the Admin REST API: a caller with client-management permission can still change `fullScopeAllowed` on a client.
 
 === PAR metadata omitted when PAR is disabled
 
@@ -88,6 +108,23 @@ Relative URLs, embedded `data:` logos, and web origin markers `+`, `*`, and `nul
 General validation also preserves the legacy web origin literals `${authAdminUrl}`, `${authBaseUrl}`, and `file://`. These values remain subject to the host, HTTPS, and pattern restrictions of any enabled client policies.
 Trusted Hosts resolves relative logo URLs against the {project_name} frontend URL and checks that host against its allowlist. The client's root URL does not determine where the browser loads a logo.
 The pattern executor continues to match literal configured values, including markers and relative URLs, and respects an explicit field selection. Sector identifier URLs in pairwise protocol mappers remain subject to their separate validation.
+
+=== Secure client URI executors validate the stored client on update
+// https://github.com/keycloak/keycloak/issues/53952
+
+The *Secure Client URIs* and *Secure Client URIs Pattern* executors now validate the client state that the update produces, instead of the submitted representation alone.
+A URI field that the update payload does not carry keeps its stored value, so that value is checked again.
+
+A partial update therefore fails when the client still holds a non-compliant URI, even when the update does not touch that field.
+This situation occurs for clients registered before the policy was enabled.
+Correct those URIs, or submit them with compliant values in the same update, before updating such clients.
+
+A field submitted with an empty value is cleared and is no longer checked, so an update can remove a non-compliant URI.
+
+Web origins follow the same fallback as persistence.
+A client that holds no web origin of its own has the origins of its redirect URIs persisted, so those derived origins are now validated too, both on registration and on update.
+A request that only sets redirect URIs can therefore be rejected by a policy that selects `webOrigins`.
+Apart from those derived origins, client registration is unchanged, because no stored client exists to merge with.
 
 === Login theme moved to `keycloak.v3` and PatternFly 6
 // https://github.com/keycloak/keycloak/issues/52342
@@ -464,8 +501,16 @@ The outer `ClientRegistration` methods `create(ClientRepresentation)`, `get(Stri
 Use `reg.oidc()` with `OIDCClientRepresentation` for OIDC registration, or the Admin REST API for {project_name} Client Representations.
 The Admin REST API requires an administrator access token with appropriate client-management permissions and does not accept initial access tokens or registration access tokens.
 
-Client registration policies that still apply to OIDC remain available, including protocol-mapper filtering after client creation.
-The default-roles policy is retained for existing realm components and custom registration providers; OIDC metadata does not expose `defaultRoles`.
+=== Client registration policies not applicable to OpenID Connect removed
+// https://github.com/keycloak/keycloak/issues/55463
+
+The *Default Roles Disabled* (`default-roles`) and *Allowed Protocol Mapper Types* (`allowed-protocol-mappers`) client registration policies have been removed.
+The OpenID Connect registration endpoint is the only built-in client registration provider.
+It does not accept `defaultRoles` or client protocol mappers, so these policies no longer have any effect.
+Existing policy components of these types are deleted from the anonymous and authenticated client registration policies when the realm is migrated, and they are skipped when a realm is imported from a JSON file.
+No action is required.
+
+The *Full Scope Disabled* policy and the other client registration policies are not affected.
 
 === Kerberos password authentication accepts only allowed realms
 // https://github.com/keycloak/keycloak/issues/54271
@@ -588,6 +633,18 @@ The obsolete `client_credentials.use_refresh_token` client attribute is ignored.
 After upgrading, clients that relied on the switch no longer receive a `refresh_token` in the token response.
 Update these clients to send a new `grant_type=client_credentials` request when the access token expires, instead of using the `refresh_token` grant.
 
+=== OIDC compatibility switches for the authorization response and the token type removed
+// https://github.com/keycloak/keycloak/issues/51936
+
+The *Exclude Session State From Authentication Response*, *Exclude Issuer From Authentication Response* and *Use lower-case bearer type in token responses* switches on clients, which were deprecated in {project_name} 26.8, are removed.
+The obsolete `exclude.session.state.from.auth.response`, `exclude.issuer.from.auth.response` and `token.response.type.bearer.lower-case` client attributes are ignored.
+
+After upgrading, successful authorization responses contain the `session_state` parameter.
+Authorization responses sent back to the client include the issuer as an `iss` parameter, or as a single `iss` claim in JWT-secured responses.
+Token responses for bearer access tokens use `Bearer` as the `token_type`, and newly issued bearer access tokens use `Bearer` in their `typ` claim.
+Token responses for DPoP-bound access tokens continue to use `DPoP` as the `token_type`.
+Update clients that relied on the switches to accept `session_state` in successful authorization responses, `iss` in authorization responses, and `Bearer` as the token type for bearer access tokens.
+
 === Authorization resource URI templates are now validated on every creation and import path
 // https://github.com/keycloak/keycloak/issues/55592
 
@@ -628,17 +685,59 @@ It has been deprecated since {project_name} 24.0.3.
 
 To remove a credential of the current user, use the `delete_credential` application-initiated action, for example by adding `kc_action=delete_credential:<credentialId>` to the login URL.
 
+=== Attribute ownership in custom LDAP mappers
+
+When *Import Users* is enabled for a read-only LDAP provider, User Profile permissions apply to attributes stored only in {project_name}.
+Previously, the read-only provider blocked most attribute writes even if no mapper declared the attribute.
+If you maintain a custom LDAP mapper, return every attribute it manages from `getUserAttributes()` to keep those attributes read-only. The base implementation returns an empty set.
+Override `managesUserAttribute(String)` if the mapper recognizes names beyond exact matches, and use `getSearchableUserAttributes()` to exclude attributes that cannot be searched in LDAP.
+
+=== Deprecated dynamic scope APIs and authorization details type removed
+// https://github.com/keycloak/keycloak/issues/50499
+// https://github.com/keycloak/keycloak/issues/49568
+
+Dynamic scopes were renamed to parameterized scopes in {project_name} 26.7.
+The deprecated dynamic scope Java APIs have been removed.
+Update custom providers to use the corresponding parameterized scope methods and constants.
+In authorization details payloads, replace `https://keycloak.org/auth-type/dynamic-oauth2-scope` with `https://keycloak.org/auth-type/parameterized-oauth2-scope`.
+
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
 
 Notable changes may include internal behavior changes that prevent common misconfigurations, bugs that are fixed, or changes to simplify running {project_name}.
 It also lists significant changes to internal APIs.
 
+=== Cache transport certificate uses RSA 3072 bits
+
+The automatically generated certificate that secures the communication between {project_name} nodes now uses a 3072-bit RSA key instead of a 2048-bit RSA key.
+It is signed using RSASSA-PSS instead of RSASSA-PKCS1-v1_5.
+This aligns with recommendations such as BSI TR-02102-2, which asks for RSA keys of at least 3000 bits.
+
+When a node starts and the certificate stored in the database was generated with a different key, the node first joins the cluster with the stored certificate.
+After it has joined, it generates a new certificate, stores it, and notifies the other nodes to reload it.
+If the stored certificate is expired or unusable, the node generates a new certificate on startup instead.
+
+To keep the previous key size, set the SPI option `+spi-jgroups-mtls--default--key-size=2048+`.
+To use an ECDSA key instead, set `+spi-jgroups-mtls--default--algorithm=ECDSA+`, and optionally `+spi-jgroups-mtls--default--curve+`.
+Configure the same values on all nodes.
+For more information, check the link:https://www.keycloak.org/server/caching#_securing_transport_stacks[Securing Transport Stacks] in the distributed caches guide.
+
 === Existing AES key sizes are recorded during migration
 
 When upgrading, existing `aes-generated` key providers without an explicit `secretSize` are updated to record the size of their stored key, including databases already running 26.8.x.
 This ensures the Admin Console displays the actual key size and saving a provider without changes preserves its key and key ID.
 Providers with an explicitly configured size are preserved.
+
+=== Admin and Account Consoles use DPoP-bound tokens when advertised
+// https://github.com/keycloak/keycloak/issues/42813
+// https://github.com/keycloak/keycloak/issues/42814
+
+The Admin Console and Account Console now initialize `keycloak-js` with DPoP in `auto` mode and send authenticated API requests through `keycloak.fetch`.
+When the server advertises DPoP support, console access tokens are DPoP-bound and must be presented with a DPoP proof.
+Plain `Authorization: Bearer` requests that reuse the console token without a proof are rejected.
+
+If you maintain console extensions or custom themes that call `fetch` with `keycloak.token` directly, switch those calls to `keycloak.fetch` (or an equivalent that attaches a DPoP proof) so they keep working when DPoP is active.
+When the server does not advertise DPoP, the consoles continue to use Bearer tokens as before.
 
 === SAML assertions with a OneTimeUse condition are no longer replayable
 // https://github.com/keycloak/keycloak/issues/46325
@@ -653,6 +752,13 @@ Assertions without the condition are not affected.
 The new *OneTimeUse maximum age* setting of the SAML identity provider defaults to 1 hour (3,600 seconds).
 Assertions with a `OneTimeUse` condition that are older than this are rejected.
 Increase the setting if users need more time to complete a login with such an assertion.
+
+=== Valid characters for identifiers
+// https://github.com/keycloak/keycloak/issues/46736
+
+Identifiers like realm names, client IDs, client scope names, identity provider aliases and authentication flow aliases can no longer contain ASCII control characters.
+The character range 0x00-0x1F is no longer allowed, which includes characters such as tab (0x09), line feed (0x0A), carriage return (0x0D) and escape (0x1B).
+Update your existing identifiers before upgrading.
 
 === `secure-redirect-uris-enforcer` now always validates post-logout redirect URIs
 // https://github.com/keycloak/keycloak/issues/50982
@@ -1018,6 +1124,16 @@ These objects are not removed automatically, and they only occupy disk space.
 If you want to reclaim this space, run https://www.postgresql.org/docs/current/vacuumlo.html[`vacuumlo`] against the {project_name} database after the upgrade.
 Run it only if {project_name} is the only application that uses this database, as `vacuumlo` removes all large objects that are not referenced by the database tables.
 
+=== Partial import reads the organizations of the file
+// https://github.com/keycloak/keycloak/issues/54343
+
+The partial import now imports the organizations of the file, without their members, when organizations are enabled for the realm.
+Previously, the organizations of the file were ignored.
+A request that sends a whole exported realm to the `partialImport` endpoint is affected when the file contains an organization that already exists in the realm.
+With `ifResourceExists=FAIL`, such a request now fails.
+With `ifResourceExists=OVERWRITE`, it fails as well, because the partial import does not overwrite organizations.
+To import the other resources of the file with these policies, remove the organizations from the file.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 
@@ -1059,6 +1175,18 @@ The default implementations of the following methods were removed, and the metho
 The removed default implementations were not atomic, and a credential that was changed concurrently could be overwritten.
 Custom implementations of these interfaces must implement the methods.
 They must replace the credential only if the stored credential still has the content of `oldCred`, return `false` otherwise, and perform the comparison and the update atomically, for example by locking the stored credential.
+
+=== Route in `AUTH_SESSION_ID` cookie and `StickySessionEncoderProvider` SPI removed
+// https://github.com/keycloak/keycloak/issues/48699
+
+{project_name} no longer appends a route suffix to the `AUTH_SESSION_ID` cookie.
+The `StickySessionEncoderProvider` SPI, its implementations, and the configuration options `+spi-sticky-session-encoder--infinispan--should-attach-route+` and `+spi-sticky-session-encoder--remote--should-attach-route+` have been removed.
+
+No commonly used reverse proxy could natively parse the cookie format for routing decisions.
+Proxies should instead use their own built-in session affinity mechanisms such as source IP hashing or proxy-generated cookies.
+
+If you had `+--spi-sticky-session-encoder--infinispan--should-attach-route+` or `+--spi-sticky-session-encoder--remote--should-attach-route+` in your configuration, remove those options.
+If you have a custom `StickySessionEncoderProvider` implementation, remove it.
 
 === Offline session cache entry lifespan override options removed
 // https://github.com/keycloak/keycloak/issues/40981
@@ -1163,3 +1291,25 @@ The *Passkeys Conditional UI Authenticator* and its associated feature `passkeys
 This authenticator was an early implementation of passkeys support. It was deprecated in previous versions once passkeys were integrated directly into the default login pages, and it was maintained only for backward compatibility.
 
 If you are still using this authenticator, migrate to the default link:{adminguide_link}#passkeys_server_administration_guide[Passkeys] integration in {project_name}.
+
+=== `RSATokenVerifier` class removed
+// https://github.com/keycloak/keycloak/issues/52953
+
+The `RSATokenVerifier` class in the `keycloak-core` module has been removed.
+It was deprecated since Keycloak 4.5.0 and was a thin wrapper around `TokenVerifier`.
+Use `TokenVerifier` directly instead.
+
+=== Introspection endpoint `jwt` extension removed
+// https://github.com/keycloak/keycloak/issues/51062
+
+The token introspection endpoint no longer supports `Accept: application/jwt` or returning a signed access token in the `jwt` claim.
+The *Support JWT claim in Introspection Response* client setting has been removed.
+Use `Accept: application/json` for introspection and link:{securing_apps_token_exchange_link}[Token Exchange] if you need to exchange a lightweight access token for a regular access token.
+
+=== Reset password email endpoint removed from Admin REST API
+// https://github.com/keycloak/keycloak/issues/49244
+
+The deprecated `PUT /admin/realms/\{realm}/users/\{id}/reset-password-email` endpoint has been removed.
+The `resetPasswordEmail()` methods have also been removed from the Java admin client library.
+
+Use the `execute-actions-email` endpoint, or the `executeActionsEmail` methods of the Java admin client, with the `UPDATE_PASSWORD` required action instead.

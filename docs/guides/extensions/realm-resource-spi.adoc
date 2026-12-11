@@ -1,0 +1,30 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Realm Resource SPI"
+summary="Implement custom REST endpoints.">
+
+This is a very powerful extension, which allows you to deploy your own REST endpoints to the {project_name} server. It enables all kinds of extensions, for example
+the possibility to trigger functionality on the {project_name} server, which is not available through the default set of built-in {project_name} REST endpoints.
+
+To add a custom REST endpoint, you need to implement the `RealmResourceProviderFactory` and `RealmResourceProvider` interfaces. `RealmResourceProvider` has one important method:
+
+[source,java]
+----
+Object getResource();
+----
+
+Use this method to return an object, which acts as a https://github.com/jax-rs[JAX-RS Resource].
+Your JAX-RS resource is only recognized by the server and registered as a valid endpoint if it includes the following configuration:
+- adding an empty file named `beans.xml` under `META-INF`
+- annotating the JAX-RS class with the annotation `jakarta.ws.rs.ext.Provider`.
+
+For details on how to package and deploy a custom provider, refer to the <@links.extensions id="providers"/> chapter.
+
+NOTE: While it is possible to install other JAX-RS components via the providers extension mechanism, such as filters and interceptors, these are not officially supported.
+
+NOTE: To align with Keycloak's built-in transaction per request lifecycle, you should use only blocking, synchronous endpoints. Examples of asynchronous endpoints include
+the usage of `AsyncResponse`, or returning `CompletableFuture` or `CompletionStage`.
+
+</@tmpl.guide>

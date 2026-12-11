@@ -1,4 +1,4 @@
-import { fetchWithError } from "@keycloak/keycloak-admin-client";
+import { fetchWithError } from "../utils/fetchWithError";
 import {
   KeycloakDataTable,
   ListEmptyState,
@@ -88,6 +88,7 @@ export default function AuthenticationSection() {
         method: "GET",
         headers: getAuthorizationHeaders(await adminClient.getAccessToken()),
       },
+      adminClient.getFetch(),
     );
     const flows = await flowsRequest.json();
 
@@ -101,12 +102,12 @@ export default function AuthenticationSection() {
     );
   };
 
-  const useTab = (tab: AuthenticationTab) =>
-    useRoutableTab(toAuthentication({ realm: realmName, tab }));
+  const tab = (tab: AuthenticationTab) =>
+    toAuthentication({ realm: realmName, tab });
 
-  const flowsTab = useTab("flows");
-  const requiredActionsTab = useTab("required-actions");
-  const policiesTab = useTab("policies");
+  const flowsTab = useRoutableTab(tab("flows"));
+  const requiredActionsTab = useRoutableTab(tab("required-actions"));
+  const policiesTab = useRoutableTab(tab("policies"));
 
   const [toggleDeleteDialog, DeleteConfirm] = useConfirmDialog({
     titleKey: "deleteConfirmFlow",

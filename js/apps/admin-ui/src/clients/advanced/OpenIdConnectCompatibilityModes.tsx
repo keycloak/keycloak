@@ -28,7 +28,7 @@ export const OpenIdConnectCompatibilityModes = ({
       "attributes.standard.token.exchange.enabled",
     ),
   );
-  const useRefreshTokens = watch(
+  const refreshTokensEnabled = watch(
     convertAttributeNameToForm<FormFields>("attributes.use.refresh.tokens"),
     "true",
   );
@@ -49,64 +49,6 @@ export const OpenIdConnectCompatibilityModes = ({
       fineGrainedAccess={hasConfigureAccess}
       isHorizontal
     >
-      <FormGroup
-        label={t("excludeSessionStateFromAuthenticationResponse")}
-        fieldId="excludeSessionStateFromAuthenticationResponse"
-        hasNoPaddingTop
-        labelIcon={
-          <HelpItem
-            helpText={t("excludeSessionStateFromAuthenticationResponseHelp")}
-            fieldLabelId="excludeSessionStateFromAuthenticationResponse"
-          />
-        }
-      >
-        <Controller
-          name={convertAttributeNameToForm<FormFields>(
-            "attributes.exclude.session.state.from.auth.response",
-          )}
-          defaultValue=""
-          control={control}
-          render={({ field }) => (
-            <Switch
-              id="excludeSessionStateFromAuthenticationResponse-switch"
-              label={t("on")}
-              labelOff={t("off")}
-              isChecked={field.value === "true"}
-              onChange={(_event, value) => field.onChange(value.toString())}
-              aria-label={t("excludeSessionStateFromAuthenticationResponse")}
-            />
-          )}
-        />
-      </FormGroup>
-      <FormGroup
-        label={t("excludeIssuerFromAuthenticationResponse")}
-        fieldId="excludeIssuerFromAuthenticationResponse"
-        hasNoPaddingTop
-        labelIcon={
-          <HelpItem
-            helpText={t("excludeIssuerFromAuthenticationResponseHelp")}
-            fieldLabelId="excludeIssuerFromAuthenticationResponse"
-          />
-        }
-      >
-        <Controller
-          name={convertAttributeNameToForm<FormFields>(
-            "attributes.exclude.issuer.from.auth.response",
-          )}
-          defaultValue=""
-          control={control}
-          render={({ field }) => (
-            <Switch
-              id="excludeIssuerFromAuthenticationResponse-switch"
-              label={t("on")}
-              labelOff={t("off")}
-              isChecked={field.value === "true"}
-              onChange={(_event, value) => field.onChange(value.toString())}
-              aria-label={t("excludeIssuerFromAuthenticationResponse")}
-            />
-          )}
-        />
-      </FormGroup>
       <FormGroup
         label={t("useRefreshTokens")}
         fieldId="useRefreshTokens"
@@ -132,35 +74,6 @@ export const OpenIdConnectCompatibilityModes = ({
               isChecked={field.value === "true"}
               onChange={(_event, value) => field.onChange(value.toString())}
               aria-label={t("useRefreshTokens")}
-            />
-          )}
-        />
-      </FormGroup>
-      <FormGroup
-        label={t("useLowerCaseBearerType")}
-        fieldId="useLowerCaseBearerType"
-        hasNoPaddingTop
-        labelIcon={
-          <HelpItem
-            helpText={t("useLowerCaseBearerTypeHelp")}
-            fieldLabelId="useLowerCaseBearerType"
-          />
-        }
-      >
-        <Controller
-          name={convertAttributeNameToForm<FormFields>(
-            "attributes.token.response.type.bearer.lower-case",
-          )}
-          defaultValue="false"
-          control={control}
-          render={({ field }) => (
-            <Switch
-              id="useLowerCaseBearerType"
-              label={t("on")}
-              labelOff={t("off")}
-              isChecked={field.value === "true"}
-              onChange={(_event, value) => field.onChange(value.toString())}
-              aria-label={t("useLowerCaseBearerType")}
             />
           )}
         />
@@ -271,7 +184,7 @@ export const OpenIdConnectCompatibilityModes = ({
             }}
             isDisabled={
               tokenExchangeEnabled?.toString() !== "true" ||
-              useRefreshTokens?.toString() !== "true"
+              refreshTokensEnabled?.toString() !== "true"
             }
             options={[
               { key: "", value: t("choose") },

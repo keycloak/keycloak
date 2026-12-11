@@ -76,5 +76,9 @@ public class MaxClientsClientRegistrationPolicyFactory extends AbstractClientReg
     public void validateConfiguration(KeycloakSession session, RealmModel realm, ComponentModel config) throws ComponentValidationException {
         ConfigurationValidationHelper.check(config)
                 .checkInt(MAX_CLIENTS_PROPERTY, true);
+
+        if (config.get(MAX_CLIENTS, DEFAULT_MAX_CLIENTS) < 0) {
+            throw new ComponentValidationException("''{0}'' should not be a negative number", MAX_CLIENTS_PROPERTY.getLabel());
+        }
     }
 }

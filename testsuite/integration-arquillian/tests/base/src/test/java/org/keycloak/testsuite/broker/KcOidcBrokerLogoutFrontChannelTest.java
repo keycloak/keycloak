@@ -7,6 +7,7 @@ import org.keycloak.TokenVerifier;
 import org.keycloak.common.VerificationException;
 import org.keycloak.models.IdentityProviderSyncMode;
 import org.keycloak.representations.IDToken;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testsuite.AssertEvents;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 import org.keycloak.testsuite.util.oauth.IntrospectionResponse;
@@ -112,7 +113,7 @@ public class KcOidcBrokerLogoutFrontChannelTest extends AbstractKcOidcBrokerLogo
         // the offline session should be maintained
         IntrospectionResponse introspectionResponse = oauth.doIntrospectionAccessTokenRequest(response.getAccessToken());
         assertEquals(200, introspectionResponse.getStatusCode());
-        assertTrue(introspectionResponse.asJsonNode().get("active").asBoolean());
+        assertTrue(introspectionResponse.asJsonNode().get(TokenMetadataRepresentation.ACTIVE).asBoolean());
 
         // the external IdP online session should be also maintained, re-authenticate
         driver.navigate().to(getLoginUrl(getConsumerRoot(), bc.consumerRealmName(), "broker-app"));

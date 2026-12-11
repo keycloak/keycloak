@@ -21,18 +21,15 @@ package org.keycloak.testsuite.federation.ldap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
 import org.keycloak.models.LDAPConstants;
-import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.storage.ldap.idm.model.LDAPObject;
 import org.keycloak.testframework.events.EventAssertion;
-import org.keycloak.testframework.remote.providers.runonserver.RunOnServerException;
 import org.keycloak.testsuite.AssertEvents;
 import org.keycloak.testsuite.arquillian.annotation.EnableVault;
 import org.keycloak.testsuite.pages.LoginPage;
@@ -43,7 +40,6 @@ import org.keycloak.testsuite.util.LDAPTestUtils;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
 import org.jboss.arquillian.graphene.page.Page;
-import org.junit.Assume;
 import org.junit.FixMethodOrder;
 import org.junit.Rule;
 import org.junit.Test;
@@ -110,34 +106,26 @@ public class LDAPUserLoginTest extends AbstractLDAPTest {
 
     @Override
     protected void afterImportTestRealm() {
-        try {
-            getTestingClient().server().run(session -> {
-                LDAPTestContext ctx = LDAPTestContext.init(session);
-                RealmModel appRealm = ctx.getRealm();
+        getTestingClient().server().run(session -> {
+            LDAPTestContext ctx = LDAPTestContext.init(session);
+            RealmModel appRealm = ctx.getRealm();
 
-                // Delete all LDAP users
-                LDAPTestUtils.removeAllLDAPUsers(ctx.getLdapProvider(), appRealm);
-                // Add some new LDAP users for testing
-                LDAPObject john = LDAPTestUtils.addLDAPUser
-                (
-                    ctx.getLdapProvider(),
-                    appRealm,
-                    DEFAULT_TEST_USERS.get("VALID_USER_NAME"),
-                    DEFAULT_TEST_USERS.get("VALID_USER_FIRST_NAME"),
-                    DEFAULT_TEST_USERS.get("VALID_USER_LAST_NAME"),
-                    DEFAULT_TEST_USERS.get("VALID_USER_EMAIL"),
-                    DEFAULT_TEST_USERS.get("VALID_USER_STREET"),
-                    DEFAULT_TEST_USERS.get("VALID_USER_POSTAL_CODE")
-                );
-                LDAPTestUtils.updateLDAPPassword(ctx.getLdapProvider(), john, DEFAULT_TEST_USERS.get("VALID_USER_PASSWORD"));
-            });
-        } catch (RunOnServerException ex) {
-            Assume.assumeFalse("Work around JDK-8214440",
-                 ex.getCause() instanceof ModelException
-              && ex.getCause().getCause() instanceof ModelException
-              && ex.getCause().getCause().getCause() instanceof javax.naming.AuthenticationException
-              && Objects.equals(ex.getCause().getCause().getCause().getMessage(), "Could not negotiate TLS"));
-        }
+            // Delete all LDAP users
+            LDAPTestUtils.removeAllLDAPUsers(ctx.getLdapProvider(), appRealm);
+            // Add some new LDAP users for testing
+            LDAPObject john = LDAPTestUtils.addLDAPUser
+            (
+                ctx.getLdapProvider(),
+                appRealm,
+                DEFAULT_TEST_USERS.get("VALID_USER_NAME"),
+                DEFAULT_TEST_USERS.get("VALID_USER_FIRST_NAME"),
+                DEFAULT_TEST_USERS.get("VALID_USER_LAST_NAME"),
+                DEFAULT_TEST_USERS.get("VALID_USER_EMAIL"),
+                DEFAULT_TEST_USERS.get("VALID_USER_STREET"),
+                DEFAULT_TEST_USERS.get("VALID_USER_POSTAL_CODE")
+            );
+            LDAPTestUtils.updateLDAPPassword(ctx.getLdapProvider(), john, DEFAULT_TEST_USERS.get("VALID_USER_PASSWORD"));
+        });
     }
 
     @Page

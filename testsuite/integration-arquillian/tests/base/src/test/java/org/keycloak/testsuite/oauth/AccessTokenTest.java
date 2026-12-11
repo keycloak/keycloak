@@ -79,6 +79,7 @@ import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.RoleBuilder;
@@ -326,12 +327,14 @@ public class AccessTokenTest extends AbstractKeycloakTest {
     }
 
     @Test
-    public void testTokenResponseUsingLowerCaseType() throws Exception {
+    public void testLegacyLowerCaseBearerAttributeIsIgnored() throws Exception {
+        // obsolete attribute must be ignored
+        String legacyAttribute = "token.response.type.bearer.lower-case";
         ClientsResource clients = realmsResouce().realm("test").clients();
         ClientRepresentation client = clients.findByClientId(oauth.getClientId()).get(0);
+        String previousValue = client.getAttributes().get(legacyAttribute);
 
-        OIDCAdvancedConfigWrapper.fromClientRepresentation(client).setUseLowerCaseInTokenResponse(true);
-
+        client.getAttributes().put(legacyAttribute, "true");
         clients.get(client.getId()).update(client);
 
         try {
@@ -340,9 +343,17 @@ public class AccessTokenTest extends AbstractKeycloakTest {
             String code = oauth.parseLoginResponse().getCode();
             AccessTokenResponse response = oauth.doAccessTokenRequest(code);
 
-            assertEquals(TokenUtil.TOKEN_TYPE_BEARER.toLowerCase(), response.getTokenType());
+            assertEquals(200, response.getStatusCode());
+            assertEquals(TokenUtil.TOKEN_TYPE_BEARER, response.getTokenType());
+            assertEquals(TokenUtil.TOKEN_TYPE_BEARER, oauth.verifyToken(response.getAccessToken()).getType());
+
+            response = oauth.doRefreshTokenRequest(response.getRefreshToken());
+
+            assertEquals(200, response.getStatusCode());
+            assertEquals(TokenUtil.TOKEN_TYPE_BEARER, response.getTokenType());
+            assertEquals(TokenUtil.TOKEN_TYPE_BEARER, oauth.verifyToken(response.getAccessToken()).getType());
         } finally {
-            OIDCAdvancedConfigWrapper.fromClientRepresentation(client).setUseLowerCaseInTokenResponse(false);
+            client.getAttributes().put(legacyAttribute, previousValue == null ? "" : previousValue);
             clients.get(client.getId()).update(client);
         }
     }
@@ -565,7 +576,7 @@ public class AccessTokenTest extends AbstractKeycloakTest {
 
             // Check that tokenIntrospection can be invoked
             JsonNode jsonNode = oauth.doIntrospectionAccessTokenRequest(accessToken).asJsonNode();
-            Assertions.assertEquals(true, jsonNode.get("active").asBoolean());
+            Assertions.assertEquals(true, jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
             Assertions.assertEquals("test-user@localhost", jsonNode.get("email").asText());
 
             events.clear();
@@ -590,7 +601,7 @@ public class AccessTokenTest extends AbstractKeycloakTest {
 
             // Check that tokenIntrospection can't be invoked with invalidated accessToken
             jsonNode = oauth.doIntrospectionAccessTokenRequest(accessToken).asJsonNode();
-            Assertions.assertEquals(false, jsonNode.get("active").asBoolean());
+            Assertions.assertEquals(false, jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
             Assertions.assertNull(jsonNode.get("email"));
 
             events.clear();

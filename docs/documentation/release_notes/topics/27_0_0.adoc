@@ -29,6 +29,16 @@ Use the `application/yaml` media type in the `Content-Type` and `Accept` headers
 To partially update a client, send a YAML JSON Merge Patch with the `application/merge-patch+yaml` content type.
 Requests that do not specify a YAML media type continue to use JSON.
 
+== Delegate the administration of a group hierarchy with fine-grained admin permissions
+// https://github.com/keycloak/keycloak/issues/43865
+
+Until now, a fine-grained admin permission for a group applied only to that group, so a delegated administrator could not manage the subgroups of a group without a full administrator granting a permission on each of them, including every newly created subgroup.
+
+A permission for specific groups can now be extended to all their subgroups, including subgroups created later, by enabling the new *Extend to children* option.
+A subgroup can still override an inherited permission with a permission of its own.
+
+For more details, see link:{adminguide_link}#_extending-group-permissions-to-subgroups[Extending group permissions to subgroups] in the {adminguide_name}.
+
 = Security and Standards
 
 == Post-quantum WebAuthn signatures (experimental)
@@ -39,6 +49,16 @@ Using these algorithms requires a compatible browser, authenticator, and server 
 The default signature algorithms remain unchanged.
 
 For requirements, see link:{adminguide_link}#_webauthn-pqc[Post-quantum signature algorithms] in the {adminguide_name}.
+
+== Post-quantum hybrid key exchange for TLS (experimental)
+
+{project_name} introduces experimental support for preferring post-quantum hybrid key exchange groups, such as `X25519MLKEM768`, in TLS connections.
+Enable it with `--features=tls-hybrid-key-exchange`.
+It applies to the HTTPS listener, the management interface, and all outgoing TLS connections, for example to identity providers, databases, LDAP, and SMTP servers.
+Classical key exchange stays available for peers that do not support hybrid groups.
+A Java runtime supporting hybrid key exchange is required, for example OpenJDK 25.0.5 or later.
+
+For more details, see the https://www.keycloak.org/server/post-quantum-cryptography[Using post-quantum cryptography] guide.
 
 == PAR discovery respects the feature flag
 
@@ -55,6 +75,14 @@ See the upgrading guide for details.
 == Credential ID in credential update events
 
 The `UPDATE_CREDENTIAL` events emitted by built-in required actions now carry the `credential_id` detail when a credential was created or updated in the {project_name} credential store, as the `REMOVE_CREDENTIAL` event already did. The detail is omitted when an external user-storage provider handles the update because there is no {project_name} credential ID to report.
+
+== Stronger certificate for cache transport between nodes
+// https://github.com/keycloak/keycloak/issues/54496
+
+The automatically generated certificate that secures the communication between {project_name} nodes now uses a 3072-bit RSA key and is signed using RSASSA-PSS, aligning with recommendations such as BSI TR-02102-2.
+Using the new provider options `key-size`, `algorithm` and `curve` of the `jgroups-mtls` SPI, administrators can choose a different RSA key size or switch to ECDSA.
+When the stored certificate no longer matches the configuration, a node regenerates it after it has joined the cluster.
+See the upgrading guide and the caching guide for details.
 
 = Themes
 

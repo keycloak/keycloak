@@ -77,6 +77,10 @@ public class LoadBalancer {
         server.startNode(index);
     }
 
+    public boolean isStateless() {
+        return server.isStateless();
+    }
+
     public void nextNode() {
         node((currentNodeIndex + 1) % nodeCount());
     }

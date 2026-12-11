@@ -81,7 +81,7 @@ For the MIT Kerberos example above, we exported keytab to the `/tmp/http.keytab`
 
 ===== Enabling SPNEGO processing
 
-By default, {project_name} disables SPNEGO protocol support. To enable it, go to the <<_authentication-flows, browser flow>> and enable *Kerberos*.
+By default, {project_name} disables SPNEGO protocol support. To enable it, go to the <<authentication-flows, browser flow>> and enable *Kerberos*.
 
 .Browser flow
 image:images/browser-flow.png[Browser Flow]

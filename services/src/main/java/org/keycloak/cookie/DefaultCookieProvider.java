@@ -96,7 +96,7 @@ public class DefaultCookieProvider implements CookieProvider {
                 warning.append(" Please review whether this direct HTTP usage is expected.");
             }
 
-            logger.warnf(warning.toString());
+            logger.warn(warning.toString());
         }
     }
 

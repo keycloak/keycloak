@@ -75,6 +75,10 @@ languages:
       - wadahiro
       - tnorimat
       - k-tamura
+  ka:
+    name: Georgian
+    maintainers:
+      - NorwayFun
   nl:
     name: Dutch
     maintainers:

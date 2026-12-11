@@ -1572,14 +1572,6 @@
            }
         }
      },
-     "stickySessionEncoder":{
-        "internal":true,
-        "providers":{
-           "infinispan":{
-              "order":0
-           }
-        }
-     },
      "storage":{
         "internal":false,
         "providers":{

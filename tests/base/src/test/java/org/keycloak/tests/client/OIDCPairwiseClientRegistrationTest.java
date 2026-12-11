@@ -42,6 +42,7 @@ import org.keycloak.representations.idm.ClientInitialAccessPresentation;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.oidc.OIDCClientRepresentation;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.oauth.SectorIdentifierRedirectUrisProvider;
@@ -444,7 +445,7 @@ public class OIDCPairwiseClientRegistrationTest extends AbstractClientRegistrati
         AccessTokenResponse accessTokenResponse = login(pairwiseClient, managedUser.getEmail(), managedUser.getPassword());
 
         JsonNode jsonNode = oauth.client(pairwiseClient.getClientId(), pairwiseClient.getClientSecret()).doIntrospectionAccessTokenRequest(accessTokenResponse.getAccessToken()).asJsonNode();
-        Assertions.assertEquals(true, jsonNode.get("active").asBoolean());
+        Assertions.assertEquals(true, jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         Assertions.assertEquals(managedUser.getEmail(), jsonNode.get("email").asText());
     }
 

@@ -33,6 +33,7 @@ import org.keycloak.protocol.oidc.AccessTokenIntrospectionProvider;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.AccessToken.Authorization;
 import org.keycloak.representations.idm.authorization.Permission;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.util.JsonSerialization;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -86,11 +87,11 @@ public class RPTIntrospectionProvider extends AccessTokenIntrospectionProvider<A
 
                     tokenMetadata.putPOJO("permissions", permissions);
                 }
-                tokenMetadata.put("active", true);
+                tokenMetadata.put(TokenMetadataRepresentation.ACTIVE, true);
                 eventBuilder.success();
             } else {
                 tokenMetadata = JsonSerialization.createObjectNode();
-                tokenMetadata.put("active", false);
+                tokenMetadata.put(TokenMetadataRepresentation.ACTIVE, false);
             }
 
             return Response.ok(JsonSerialization.writeValueAsBytes(tokenMetadata)).type(MediaType.APPLICATION_JSON_TYPE).build();
