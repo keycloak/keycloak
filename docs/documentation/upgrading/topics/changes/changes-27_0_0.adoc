@@ -32,6 +32,16 @@ The *Test connection* action checks `SMTPUTF8` whenever *Allow UTF-8* is enabled
 Configure an SMTP server or relay that advertises `SMTPUTF8` if you need to send email with internationalized addresses.
 If all email addresses are ASCII-only, you can disable *Allow UTF-8* instead.
 
+=== Empty tags in user event metrics replaced with `none` or `unknown`
+// https://github.com/keycloak/keycloak/issues/45582
+
+User event metrics (`keycloak_user_events_total`) now use `none` for tags that have no value for an event, for example `error` on successful events or `idp` when no identity provider was used.
+An `idp` alias that does not exist now uses `unknown` instead of an empty value; tags that already used `unknown` keep it.
+Empty label values are not allowed by the https://prometheus.io/docs/specs/prw/remote_write_spec/#labels[Prometheus Remote-Write specification] and are rejected by some monitoring systems.
+
+Update dashboards, alerts, and queries that match empty values: replace `error=""` with `error="none"`, and use `idp=~"none|unknown"` to retain both cases previously matched by `idp=""`.
+Successful events now have `error="none"`, so rely on the `event` tag and the specific error values to tell successful and failed events apart.
+
 === Client scope policy checks legacy client templates
 // https://github.com/keycloak/keycloak/issues/54456
 
@@ -1321,13 +1331,3 @@ The method `String encode(String rawPassword, int iterations)` on the interface 
 It was deprecated since {project_name} 25.
 Use `encodedCredential(String rawPassword, int iterations)` instead.
 Custom password hash providers that override the removed method must remove the override.
-
-=== Empty tags in user event metrics replaced with `none` or `unknown`
-// https://github.com/keycloak/keycloak/issues/45582
-
-User event metrics (`keycloak_user_events_total`) now use `none` for tags that have no value for an event, for example `error` on successful events or `idp` when no identity provider was used.
-An `idp` alias that does not exist now uses `unknown` instead of an empty value; tags that already used `unknown` keep it.
-Empty label values are not allowed by the https://prometheus.io/docs/specs/prw/remote_write_spec/#labels[Prometheus Remote-Write specification] and are rejected by some monitoring systems.
-
-Update dashboards, alerts, and queries that match empty values: replace `error=""` with `error="none"`, and use `idp=~"none|unknown"` to retain both cases previously matched by `idp=""`.
-Successful events now have `error="none"`, so rely on the `event` tag and the specific error values to tell successful and failed events apart.
