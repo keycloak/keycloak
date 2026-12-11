@@ -44,7 +44,7 @@ import org.junit.jupiter.api.Test;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.AUTHORIZATION_CACHE_NAME;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.CLIENT_SESSION_CACHE_NAME;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.CLUSTERED_CACHE_NUM_OWNERS;
-import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.LOGIN_FAILURE_CACHE_NAME;
+
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.OFFLINE_CLIENT_SESSION_CACHE_NAME;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.OFFLINE_USER_SESSION_CACHE_NAME;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.REALM_CACHE_NAME;
@@ -199,9 +199,7 @@ public class ClusterConfigKeepAliveDistTest {
     }
 
     private static @NonNull Stream<String> streamOfCacheNames() {
-        return Arrays.stream(CLUSTERED_CACHE_NUM_OWNERS)
-                // The login failure cache is disabled by default since login-failures:v2
-                .filter(Predicate.not(LOGIN_FAILURE_CACHE_NAME::equals));
+        return Arrays.stream(CLUSTERED_CACHE_NUM_OWNERS);
     }
 
     private void doNumOwnerTest(KeycloakRunner runner, boolean volatileSessions) {

@@ -27,7 +27,7 @@ import org.junit.Assert;
 
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.ACTION_TOKEN_CACHE;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.AUTHENTICATION_SESSIONS_CACHE_NAME;
-import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.LOGIN_FAILURE_CACHE_NAME;
+
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.WORK_CACHE_NAME;
 
 import static org.infinispan.test.TestingUtil.blockUntilViewsReceived;
@@ -93,7 +93,7 @@ public class PartitionManager {
     private static void waitForNoRebalanceInClusteredCaches(List<EmbeddedCacheManager> cacheManagers) {
         var cacheNameList = Profile.isFeatureEnabled(Profile.Feature.STATELESS) ?
                 List.of(WORK_CACHE_NAME) :
-                List.of(WORK_CACHE_NAME, AUTHENTICATION_SESSIONS_CACHE_NAME, ACTION_TOKEN_CACHE, LOGIN_FAILURE_CACHE_NAME);
+                List.of(WORK_CACHE_NAME, AUTHENTICATION_SESSIONS_CACHE_NAME, ACTION_TOKEN_CACHE);
         for (var cacheName : cacheNameList) {
             var caches = cacheManagers.stream()
                     .map(cm -> cm.getCache(cacheName))

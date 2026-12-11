@@ -21,8 +21,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.keycloak.cluster.infinispan.DatabaseAwareClusterProviderFactory;
 import org.keycloak.cluster.infinispan.InfinispanClusterProviderFactory;
-import org.keycloak.common.Profile;
-import org.keycloak.common.profile.PropertiesProfileConfigResolver;
 import org.keycloak.connections.infinispan.InfinispanConnectionProviderFactory;
 import org.keycloak.connections.infinispan.InfinispanConnectionSpi;
 import org.keycloak.infinispan.util.InfinispanUtils;
@@ -31,7 +29,6 @@ import org.keycloak.keys.infinispan.InfinispanCachePublicKeyProviderFactory;
 import org.keycloak.keys.infinispan.InfinispanPublicKeyStorageProviderFactory;
 import org.keycloak.models.RevokedTokenSpi;
 import org.keycloak.models.SingleUseObjectSpi;
-import org.keycloak.models.UserLoginFailureSpi;
 import org.keycloak.models.UserSessionSpi;
 import org.keycloak.models.cache.CachePublicKeyProviderSpi;
 import org.keycloak.models.cache.CacheRealmProviderSpi;
@@ -45,7 +42,6 @@ import org.keycloak.models.session.UserSessionPersisterSpi;
 import org.keycloak.models.sessions.infinispan.InfinispanAuthenticationSessionProviderFactory;
 import org.keycloak.models.sessions.infinispan.InfinispanRevokedTokenProviderFactory;
 import org.keycloak.models.sessions.infinispan.InfinispanSingleUseObjectProviderFactory;
-import org.keycloak.models.sessions.infinispan.InfinispanUserLoginFailureProviderFactory;
 import org.keycloak.models.sessions.infinispan.InfinispanUserSessionProviderFactory;
 import org.keycloak.models.sessions.infinispan.transaction.InfinispanTransactionProviderFactory;
 import org.keycloak.models.sessions.infinispan.transaction.InfinispanTransactionSpi;
@@ -98,7 +94,6 @@ public class Infinispan extends KeycloakModelParameters {
             .add(InfinispanConnectionProviderFactory.class)
             .add(InfinispanUserCacheProviderFactory.class)
             .add(InfinispanUserSessionProviderFactory.class)
-            .add(InfinispanUserLoginFailureProviderFactory.class)
             .add(InfinispanSingleUseObjectProviderFactory.class)
             .add(TimerProviderFactory.class)
             .add(InfinispanPublicKeyStorageProviderFactory.class)
@@ -116,9 +111,6 @@ public class Infinispan extends KeycloakModelParameters {
         cf.spi("connectionsInfinispan")
                 .provider("default")
                 .config("useKeycloakTimeService", "true")
-                .spi(UserLoginFailureSpi.NAME)
-                .provider(InfinispanUtils.EMBEDDED_PROVIDER_ID)
-                .config("stalledTimeoutInSeconds", "10")
                 .spi(UserSessionSpi.NAME)
                 .provider(InfinispanUtils.EMBEDDED_PROVIDER_ID)
                 .config("sessionPreloadStalledTimeoutInSeconds", "10");
@@ -131,6 +123,5 @@ public class Infinispan extends KeycloakModelParameters {
 
     public Infinispan() {
         super(ALLOWED_SPIS, ALLOWED_FACTORIES);
-        System.getProperties().put(PropertiesProfileConfigResolver.getPropertyKey(Profile.Feature.LOGIN_FAILURES_V1), "enabled");
     }
 }
