@@ -33,6 +33,7 @@ import java.util.stream.Stream;
 
 import org.keycloak.component.ComponentModel;
 import org.keycloak.models.GroupModel;
+import org.keycloak.models.ModelDuplicateException;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
@@ -321,14 +322,13 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
             updateAttributesOfKCGroup(kcGroup, ldapGroups.get(kcGroup.getName()));
             syncResult.increaseUpdated();
         } else {
-            kcGroup = createKcGroup(realm, groupTreeEntry.getGroupName(), kcParent);
+            kcGroup = createKcGroupOrGetExisting(realm, groupTreeEntry.getGroupName(), kcParent, ldapGroups.get(groupName));
             if (kcGroup.getParent() == null) {
                 logger.debugf("Imported top-level group '%s' from LDAP", kcGroup.getName());
             } else {
                 logger.debugf("Imported group '%s' from LDAP as child of group '%s'", kcGroup.getName(), kcGroup.getParent().getName());
             }
 
-            updateAttributesOfKCGroup(kcGroup, ldapGroups.get(kcGroup.getName()));
             syncResult.increaseAdded();
         }
 
@@ -403,8 +403,7 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
                 String groupNameAttr = config.getGroupNameLdapAttribute();
                 String groupName = ldapGroup.getAttributeAsString(groupNameAttr);
 
-                kcGroup = createKcGroup(realm, groupName, null);
-                updateAttributesOfKCGroup(kcGroup, ldapGroup);
+                kcGroup = createKcGroupOrGetExisting(realm, groupName, null, ldapGroup);
             }
 
             // Could theoretically happen on some LDAP servers if 'memberof' style is used and 'memberof' attribute of user references non-existing group
@@ -852,6 +851,50 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
             parentGroup = getKcGroupsPathGroup(realm);
         }
         return realm.createGroup(ldapGroupName, parentGroup);
+    }
+
+    /**
+     * Creates the KC group together with its attributes in its own transaction, so the group is either complete or not
+     * there at all, and a concurrent insert of the same group by another node or thread does not leave the caller's
+     * transaction rollback-only. If the group already exists, the existing one is returned.
+     */
+    private GroupModel createKcGroupOrGetExisting(RealmModel realm, String ldapGroupName, GroupModel parentGroup, LDAPObject ldapGroup) {
+        GroupModel parent = parentGroup == null ? getKcGroupsPathGroup(realm) : parentGroup;
+        String parentId = parent == null ? null : parent.getId();
+        boolean parentVisible;
+        try {
+            parentVisible = KeycloakModelUtils.runJobInTransactionWithResult(ldapProvider.getSession().getKeycloakSessionFactory(), session -> {
+                RealmModel innerTransactionRealm = session.realms().getRealm(realm.getId());
+                session.getContext().setRealm(innerTransactionRealm);
+                GroupModel innerTransactionParent = parentId == null ? null : session.groups().getGroupById(innerTransactionRealm, parentId);
+                // Insert only if this transaction sees the parent and no group with the same name, so it never waits on
+                // uncommitted changes of the caller's transaction
+                if (parentId != null && innerTransactionParent == null) {
+                    return false;
+                }
+                if (session.groups().getGroupByName(innerTransactionRealm, innerTransactionParent, ldapGroupName) == null) {
+                    GroupModel group = innerTransactionRealm.createGroup(ldapGroupName, innerTransactionParent);
+                    updateAttributesOfKCGroup(group, ldapGroup);
+                }
+                return true;
+            });
+        } catch (ModelDuplicateException e) {
+            logger.debugf("Group '%s' was already created by another node or thread, using the existing one", ldapGroupName);
+            parentVisible = true;
+        }
+        GroupModel group = getSession().groups().getGroupByName(realm, parent, ldapGroupName);
+        if (group != null) {
+            return group;
+        }
+        if (parentVisible) {
+            // The group is committed, but this transaction can't see it, for example under REPEATABLE READ. Fail this
+            // request only. A retry starts a new transaction that sees the complete group.
+            throw new ModelDuplicateException("Group '" + ldapGroupName + "' was created in another transaction that this one can't see yet");
+        }
+        // The parent is new in the caller's transaction, so no other transaction can be creating this group under it
+        group = createKcGroup(realm, ldapGroupName, parentGroup);
+        updateAttributesOfKCGroup(group, ldapGroup);
+        return group;
     }
 
     /**
