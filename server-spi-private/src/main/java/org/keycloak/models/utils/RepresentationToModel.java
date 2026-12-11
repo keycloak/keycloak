@@ -436,11 +436,6 @@ public class RepresentationToModel {
             MigrationUtils.updateProtocolMappers(client);
         }
 
-        if (resourceRep.getClientTemplate() != null) {
-            String clientTemplateName = KeycloakModelUtils.convertClientScopeName(resourceRep.getClientTemplate());
-            addClientScopeToClient(realm, client, clientTemplateName, true);
-        }
-
         updateClientScopes(resourceRep, client);
 
         client.updateClient();

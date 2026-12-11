@@ -66,15 +66,6 @@ public class ClientRepresentation {
     protected Map<String, Integer> registeredNodes;
     protected List<ProtocolMapperRepresentation> protocolMappers;
 
-    @Deprecated
-    protected String clientTemplate;
-    @Deprecated
-    private Boolean useTemplateConfig;
-    @Deprecated
-    private Boolean useTemplateScope;
-    @Deprecated
-    private Boolean useTemplateMappers;
-
     protected List<String> defaultClientScopes;
     protected List<String> optionalClientScopes;
 
@@ -375,26 +366,6 @@ public class ClientRepresentation {
 
     public void setProtocolMappers(List<ProtocolMapperRepresentation> protocolMappers) {
         this.protocolMappers = protocolMappers;
-    }
-
-    @Deprecated
-    public String getClientTemplate() {
-        return clientTemplate;
-    }
-
-    @Deprecated
-    public Boolean isUseTemplateConfig() {
-        return useTemplateConfig;
-    }
-
-    @Deprecated
-    public Boolean isUseTemplateScope() {
-        return useTemplateScope;
-    }
-
-    @Deprecated
-    public Boolean isUseTemplateMappers() {
-        return useTemplateMappers;
     }
 
     public List<String> getDefaultClientScopes() {

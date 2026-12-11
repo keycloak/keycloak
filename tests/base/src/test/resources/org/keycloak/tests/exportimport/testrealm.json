@@ -273,7 +273,7 @@
             "clientId": "OtherApp",
             "name": "Other Application",
             "enabled": true,
-            "clientTemplate": "foo scope",
+            "defaultClientScopes": ["foo_scope"],
             "standardFlowEnabled": false,
             "directAccessGrantsEnabled": false,
             "serviceAccountsEnabled": true,
