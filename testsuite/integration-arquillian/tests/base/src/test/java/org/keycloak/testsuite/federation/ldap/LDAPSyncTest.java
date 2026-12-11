@@ -66,6 +66,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.runners.MethodSorters;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 
 /**
@@ -729,5 +730,26 @@ public class LDAPSyncTest extends AbstractLDAPTest {
             mapperModel.getConfig().putSingle(UserAttributeLDAPStorageMapper.LDAP_ATTRIBUTE, ctx.getLdapProvider().getLdapIdentityStore().getConfig().getUsernameLdapAttribute());
             ctx.getRealm().updateComponent(mapperModel);
         });
+    }
+
+    @Test
+    public void test10LDAPSyncWithNonPositiveBatchSize() {
+        var ldapComponent = managedRealm.admin().components().component(ldapModelId);
+        ComponentRepresentation original = ldapComponent.toRepresentation();
+
+        try {
+            for (String batchSize : List.of("0", "-1")) {
+                ComponentRepresentation ldapConfig = ldapComponent.toRepresentation();
+                ldapConfig.getConfig().putSingle(LDAPConstants.PAGINATION, "true");
+                ldapConfig.getConfig().putSingle(LDAPConstants.BATCH_SIZE_FOR_SYNC, batchSize);
+                ldapComponent.update(ldapConfig);
+
+                SynchronizationResultRepresentation result = managedRealm.admin().userStorage().syncUsers(ldapModelId, "triggerFullSync");
+                assertThat(result.getFailed(), is(0));
+                assertThat(result.getAdded() + result.getUpdated(), greaterThan(0));
+            }
+        } finally {
+            ldapComponent.update(original);
+        }
     }
 }
