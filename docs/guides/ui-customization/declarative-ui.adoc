@@ -143,7 +143,7 @@ The built-in Account Console logo comes from theme properties (`properties.logo`
 Package the providers in a JAR with the ServiceLoader descriptors and copy the JAR to the `providers/` directory of the {project_name} server.
 If you start the server with `--optimized`, run `bin/kc.[sh|bat] build` first so the provider registry picks up the new JAR, then restart the server.
 Otherwise a normal restart is enough for {project_name} to discover the providers.
-For details on packaging providers, see the link:{server_providers}[Service Provider Interfaces] chapter in the {developerguide_name}.
+For details on packaging providers, see <@links.extensions id="providers"/>.
 
 The Declarative UI SPI is enabled by default.
 To disable it, start the server with:
