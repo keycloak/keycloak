@@ -535,6 +535,25 @@
             </properties>
         </profile>
         <profile>
+            <id>db-galera</id>
+            <properties>
+                <keycloak.storage.connections.vendor>mariadb</keycloak.storage.connections.vendor>
+                <keycloak.connectionsJpa.driver>org.mariadb.jdbc.Driver</keycloak.connectionsJpa.driver>
+                <keycloak.connectionsJpa.database>keycloak</keycloak.connectionsJpa.database>
+                <keycloak.connectionsJpa.user>keycloak</keycloak.connectionsJpa.user>
+                <keycloak.connectionsJpa.password>keycloak</keycloak.connectionsJpa.password>
+                <keycloak.connectionsJpa.url>jdbc:mariadb://${auth.server.db.host}:${docker.database.port}/${keycloak.connectionsJpa.database}</keycloak.connectionsJpa.url>
+                <jdbc.mvn.groupId>org.mariadb.jdbc</jdbc.mvn.groupId>
+                <jdbc.mvn.artifactId>mariadb-java-client</jdbc.mvn.artifactId>
+                <jdbc.mvn.version>${mariadb-jdbc.version}</jdbc.mvn.version>
+                <docker.database.image>${mariadb.container}</docker.database.image>
+                <docker.database.port>3306</docker.database.port>
+                <docker.database.skip>false</docker.database.skip>
+                <docker.database.cmd>--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --wsrep-on=ON --wsrep-provider=/usr/lib/galera/libgalera_smm.so --wsrep-cluster-name=keycloak-galera --wsrep-cluster-address=gcomm:// --wsrep-new-cluster --binlog-format=ROW --default-storage-engine=InnoDB --innodb-autoinc-lock-mode=2 --wsrep-sync-wait=1</docker.database.cmd>
+                <docker.database.wait-for-log-regex>(?si)Ready for start up.*ready [^\n]{0,30}connections</docker.database.wait-for-log-regex>
+            </properties>
+        </profile>
+        <profile>
             <id>db-mssql</id>
             <properties>
                 <docker.database.image>${mssql.container}</docker.database.image>
