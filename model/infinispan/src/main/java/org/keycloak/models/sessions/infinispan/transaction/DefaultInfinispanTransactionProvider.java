@@ -45,6 +45,7 @@ public class DefaultInfinispanTransactionProvider extends AbstractKeycloakTransa
     private static final int UPDATE_BASE_INTERVAL_MILLIS = 1;
 
     private final List<NonBlockingTransaction> transactionList = new ArrayList<>(4);
+    private final List<NonBlockingTransaction> preparedTransactions = new ArrayList<>(2);
     private final KeycloakSession session;
 
     public DefaultInfinispanTransactionProvider(KeycloakSession session) {
@@ -59,6 +60,7 @@ public class DefaultInfinispanTransactionProvider extends AbstractKeycloakTransa
     @Override
     public void close() {
         transactionList.clear();
+        preparedTransactions.clear();
     }
 
     @Override
@@ -66,15 +68,29 @@ public class DefaultInfinispanTransactionProvider extends AbstractKeycloakTransa
         final AggregateCompletionStage<Void> stage = CompletionStages.aggregateCompletionStage();
         final DatabaseWrites databaseWrites = new DatabaseWrites();
 
-        // sends all the cache requests and queues any pending database writes.
-        transactionList.forEach(transaction -> transaction.asyncCommit(stage, databaseWrites));
+        // Volatile cache writes start now; persistent cache writes are deferred until the database commits.
+        // This does not prevent in-place mutation of cached entities; #53251 addresses that separately.
+        RuntimeException schedulingFailure = null;
+        for (NonBlockingTransaction transaction : transactionList) {
+            try {
+                transaction.asyncCommit(stage, databaseWrites);
+            } catch (RuntimeException e) {
+                schedulingFailure = e;
+                break;
+            }
+        }
 
-        // all the cache requests has been sent
-        // apply the database changes in a blocking fashion, and in a single transaction.
-        commitDatabaseUpdates(databaseWrites);
-
-        // finally, wait for the completion of the cache updates.
-        CompletionStages.join(stage.freeze());
+        try {
+            RuntimeException failure = schedulingFailure;
+            commitDatabaseAndPublishCacheUpdates(() -> {
+                if (failure != null) {
+                    throw failure;
+                }
+                commitDatabaseUpdates(databaseWrites);
+            }, transactionList, preparedTransactions, stage);
+        } finally {
+            preparedTransactions.clear();
+        }
     }
 
     /**
@@ -104,14 +120,13 @@ public class DefaultInfinispanTransactionProvider extends AbstractKeycloakTransa
         final AggregateCompletionStage<Void> stage = CompletionStages.aggregateCompletionStage();
         final DatabaseWrites databaseWrites = new DatabaseWrites();
 
-        // sends all the cache requests and queues any pending database writes.
+        // The database writes participate in the current JTA transaction. Publish their cache changes only
+        // from the after-completion phase, once that transaction has committed.
         dbTransactions.forEach(transaction -> transaction.asyncCommit(stage, databaseWrites));
-        transactionList.removeAll(dbTransactions);
-
         databaseWrites.run(session);
-
-        // finally, wait for the completion of the cache updates.
         CompletionStages.join(stage.freeze());
+        transactionList.removeAll(dbTransactions);
+        preparedTransactions.addAll(dbTransactions);
 
     }
 
@@ -119,6 +134,8 @@ public class DefaultInfinispanTransactionProvider extends AbstractKeycloakTransa
     protected void rollbackImpl() {
         final AggregateCompletionStage<Void> stage = CompletionStages.aggregateCompletionStage();
         transactionList.forEach(transaction -> transaction.asyncRollback(stage));
+        preparedTransactions.forEach(transaction -> transaction.asyncRollback(stage));
+        preparedTransactions.clear();
         CompletionStages.join(stage.freeze());
     }
 
@@ -129,6 +146,53 @@ public class DefaultInfinispanTransactionProvider extends AbstractKeycloakTransa
         Retry.executeWithBackoff(
                 iteration -> KeycloakModelUtils.runJobInTransaction(session.getKeycloakSessionFactory(), databaseWrites),
                 UPDATE_TIMEOUT, UPDATE_BASE_INTERVAL_MILLIS);
+    }
+
+    static void commitDatabaseAndPublishCacheUpdates(Runnable databaseWrite, List<NonBlockingTransaction> currentTransactions,
+                                                     List<NonBlockingTransaction> preparedTransactions, AggregateCompletionStage<Void> stage) {
+        RuntimeException failure = null;
+        try {
+            databaseWrite.run();
+        } catch (RuntimeException e) {
+            failure = e;
+        }
+        boolean databaseCommitted = failure == null;
+
+        // Prepared writes have already committed in the main JTA transaction, even if a separate write failed.
+        for (NonBlockingTransaction transaction : preparedTransactions) {
+            try {
+                transaction.asyncPostDatabaseCommit(stage);
+            } catch (RuntimeException e) {
+                failure = combineFailures(failure, e);
+            }
+        }
+        if (databaseCommitted) {
+            for (NonBlockingTransaction transaction : currentTransactions) {
+                try {
+                    transaction.asyncPostDatabaseCommit(stage);
+                } catch (RuntimeException e) {
+                    failure = combineFailures(failure, e);
+                }
+            }
+        }
+
+        // Drain every started cache write before reporting a failure.
+        try {
+            CompletionStages.join(stage.freeze());
+        } catch (RuntimeException cacheFailure) {
+            failure = combineFailures(failure, cacheFailure);
+        }
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    private static RuntimeException combineFailures(RuntimeException first, RuntimeException next) {
+        if (first == null || first == next) {
+            return next;
+        }
+        first.addSuppressed(next);
+        return first;
     }
 
     private static class DatabaseWrites implements KeycloakSessionTask, Consumer<DatabaseUpdate> {
