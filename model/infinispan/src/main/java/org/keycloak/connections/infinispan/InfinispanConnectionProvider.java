@@ -109,7 +109,6 @@ public interface InfinispanConnectionProvider extends Provider {
             CLIENT_SESSION_CACHE_NAME,
             OFFLINE_USER_SESSION_CACHE_NAME,
             OFFLINE_CLIENT_SESSION_CACHE_NAME,
-            LOGIN_FAILURE_CACHE_NAME,
             AUTHENTICATION_SESSIONS_CACHE_NAME,
             ACTION_TOKEN_CACHE,
             WORK_CACHE_NAME
@@ -136,7 +135,6 @@ public interface InfinispanConnectionProvider extends Provider {
     String[] CLUSTERED_CACHE_NUM_OWNERS = new String[]{
             USER_SESSION_CACHE_NAME,
             CLIENT_SESSION_CACHE_NAME,
-            LOGIN_FAILURE_CACHE_NAME,
             AUTHENTICATION_SESSIONS_CACHE_NAME,
             ACTION_TOKEN_CACHE,
     };

@@ -43,7 +43,6 @@ The following table gives an overview of the specific caches {project_name} uses
 |clientSessions|Distributed|Cache persisted client session data
 |offlineSessions|Distributed|Cache persisted offline user session data
 |offlineClientSessions|Distributed|Cache persisted offline client session data
-|loginFailures|Distributed|keep track of failed logins, fraud detection
 |actionTokens|Distributed|Caches action Tokens
 |===
 
@@ -88,12 +87,8 @@ to the node where their sessions were initially created. By doing that, you are 
 CPU, memory, and network utilization.
 
 .Password brute force detection
-Login failure data for brute force detection is stored in the database by default.
-Deployments using the `multi-site` or `clusterless` features continue to store login failures in the external Infinispan `loginFailures` cache.
-The embedded `loginFailures` distributed cache is available as a fallback when the deprecated `login-failures:v1` feature is explicitly enabled, but this mode will be removed in a future release.
-When switching between storage modes (for example, from database to external Infinispan or vice versa), stale login failure entries may remain in the previous store.
-These entries are not cleaned up automatically and can resurface if the deployment reverts to the previous storage mode.
-Administrators should manually remove stale login failure data from the previous store after switching.
+Login failure data for brute force detection is stored in the database.
+Deployments using the `multi-site` or `clusterless` features store login failures in the external Infinispan `loginFailures` cache instead.
 
 .Action tokens
 Action tokens are used for scenarios when a user needs to confirm an action asynchronously, for example in the emails sent by the forgot password flow.
@@ -155,7 +150,7 @@ cache. To specify an upper bound of on a cache, you must provide the following c
 `--cache-embedded-$\{CACHE_NAME}-max-count=`, with `$\{CACHE_NAME}` replaced with the name of the cache you would like to
 apply the upper bound to. For example, to apply an upper-bound of `1000` to the `sessions` cache you would configure
 `--cache-embedded-sessions-max-count=1000`. An upper bound can not be defined on the following caches:
-`actionToken`, `authenticationSessions`, `loginFailures`, `work`.
+`actionToken`, `authenticationSessions`, `work`.
 
 When volatile user sessions are in use, limits on the `sessions` and `clientSessions` caches are ignored; only the offline session cache limits remain supported in that mode.
 

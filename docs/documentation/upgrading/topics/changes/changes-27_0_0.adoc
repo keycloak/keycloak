@@ -1152,6 +1152,16 @@ The `invite-user` and `invite-existing-user` admin client overloads that do not 
 
 End of Life features have been previously deprecated and are removed in this release.
 
+=== In-memory login failures (`login-failures:v1`) removed
+// https://github.com/keycloak/keycloak/issues/52129
+
+The `login-failures:v1` feature and its embedded Infinispan login failure provider have been removed.
+Login failures are now always stored in the database (`login-failures:v2`).
+The embedded `loginFailures` cache is no longer created for single-site deployments.
+
+If you had `--features=login-failures:v1` in your configuration, remove it before upgrading.
+Multi-site deployments that use an external Infinispan server are not affected; they continue to use the remote login failure provider.
+
 === Cache stack CLI option removed
 // https://github.com/keycloak/keycloak/issues/53461
 

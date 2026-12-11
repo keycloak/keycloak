@@ -73,10 +73,6 @@ public class AttackDetectionResourceTest {
         assertBruteForce(detection.bruteForceUserStatus(testUser.getId()), 0, 0, false, false);
 
         // Wait for each failure to be processed before sending the next request for the same user.
-        // DefaultBlockingBruteForceProtector blocks concurrent logins for the same user,
-        // and the blocked request won't increment the failure counter.
-        // These waits can be removed once brute force processing is synchronous and login-failures V1 is removed
-        // https://github.com/keycloak/keycloak/pull/52128
         oauthClient.doPasswordGrantRequest(testUser.getUsername(), "invalid");
         awaitNumFailures(detection, testUser.getId(), 1);
 
