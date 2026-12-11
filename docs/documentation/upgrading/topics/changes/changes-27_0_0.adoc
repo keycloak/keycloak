@@ -17,8 +17,9 @@ If the selected flow does not record an authentication level that can be reused 
 === Handling of remember-me sessions from 26.4 and earlier
 // https://github.com/keycloak/keycloak/issues/55986
 
-If you have updated to 26.8.4 or 26.6.11 or later, then remember-me settings for legacy sessions are preserved.
-If not, the migration to 27.0.0 discards the remember-me setting of any remaining legacy sessions, and those sessions will time out like any other regular session.
+To preserve remember-me settings for legacy sessions, run 26.8.4 or 26.6.11 (or a later patch release containing the migration) and allow its periodic session-expiration task to finish migrating all realms before updating to 27.0.0.
+Before proceeding, verify that no rows with `REMEMBER_ME IS NULL` remain in `OFFLINE_USER_SESSION`.
+Otherwise, the migration to 27.0.0 discards the remember-me setting of any remaining legacy sessions, and those sessions will time out like any other regular session.
 
 The migration updates the remaining values in the `OFFLINE_USER_SESSION` table in a single statement.
 For PostgreSQL databases already updated to 26.5 or later, you can run the following statement before migrating to 27.0.
