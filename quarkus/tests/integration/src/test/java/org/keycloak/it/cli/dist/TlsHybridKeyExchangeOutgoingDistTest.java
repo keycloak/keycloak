@@ -113,6 +113,17 @@ public class TlsHybridKeyExchangeOutgoingDistTest {
         }
     }
 
+    @Test
+    @Launch({"start-dev", FEATURE})
+    void ldapStartTls() throws Exception {
+        try (FakeTlsServer server = new FakeTlsServer(Preamble.LDAP_STARTTLS)) {
+            admin().body(Map.of("action", "testConnection", "connectionUrl", "ldap://" + server.getHost() + ":" + server.getPort(),
+                            "useTruststoreSpi", "always", "authType", "none", "connectionTimeout", "5000", "startTls", "true"))
+                    .post(ADMIN_URL + "/testLDAPConnection");
+            assertHybridPreferred(server.awaitHandshake(CONNECT_TIMEOUT));
+        }
+    }
+
     /**
      * Makes sure the assertions can fail, as the Java runtime can prefer a hybrid group by default.
      */
