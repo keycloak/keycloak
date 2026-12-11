@@ -1115,6 +1115,17 @@ A deleted client is registered again from its client metadata document on its ne
 
 A new index over the table `USER_ATTRIBUTE` has been added to increase the performance for lowercase search queries.
 
+=== Listing sessions of a realm or client reads them in batches
+// https://github.com/keycloak/keycloak/issues/38813
+
+The *Sessions* tab of a realm or client in the Admin Console now reads sessions from the database in batches ordered by their ID, and stops when it has the requested page.
+Previously, it read all sessions of the realm or client to show the first page, which could exhaust the memory of {project_name} for realms with many sessions.
+
+To support this, the `OFFLINE_USER_SESSION` table now has an index `IDX_OFFLINE_USS_BY_REALM_AND_ID` on the columns `REALM_ID`, `OFFLINE_FLAG` and `USER_SESSION_ID`.
+
+If the table contains more than 300,000 entries, {project_name} skips the index creation during the automatic schema migration. However, the SQL statement appears on the console during migration so you can apply it manually after {project_name} startup.
+For details on configuring a different limit, see link:{upgradingguide_link}#_migrate_db[Migrating the database].
+
 === Cleaning up unused large objects on PostgreSQL for multi-cluster deployments
 // https://github.com/keycloak/keycloak/issues/55605
 
