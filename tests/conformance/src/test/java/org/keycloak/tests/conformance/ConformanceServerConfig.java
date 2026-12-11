@@ -28,12 +28,12 @@ import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 
 /**
- * Keycloak server configuration for the OpenID provider conformance tests (OpenID Connect). They share it so the
- * server is not restarted between them; the settings one plan needs do not affect the others:
+ * Keycloak server configuration for the OpenID provider conformance tests (OpenID Connect, OpenID Connect logout).
+ * They share it so the server is not restarted between them; the settings one plan needs do not affect the others:
  * <ul>
  * <li>the BCP195 TLS restriction FAPI requires</li>
  * <li>trust in the suite's TLS certificate for the requests Keycloak sends to the suite, e.g. for the jwks_uri of a
- * dynamically registered client.
+ * dynamically registered client or back-channel logout.
  * Keycloak reaches the suite on the Docker host, whose name the self-signed certificate does not cover, hence no
  * hostname verification. This is acceptable for a test server only.</li>
  * <li>the requests Keycloak sends to the URLs the suite publishes on its container internal host, e.g. the jwks_uri,
