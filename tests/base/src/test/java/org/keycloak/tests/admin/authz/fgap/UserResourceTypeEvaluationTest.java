@@ -18,6 +18,7 @@
 package org.keycloak.tests.admin.authz.fgap;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import jakarta.ws.rs.BadRequestException;
@@ -29,9 +30,15 @@ import org.keycloak.OAuth2Constants;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.KeycloakBuilder;
 import org.keycloak.admin.client.resource.UsersResource;
+import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.authorization.model.Resource;
+import org.keycloak.authorization.model.ResourceServer;
+import org.keycloak.authorization.store.ResourceStore;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.Constants;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.RealmModel;
 import org.keycloak.models.credential.OTPCredentialModel;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.GroupRepresentation;
@@ -48,6 +55,9 @@ import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ManagedUser;
 import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testframework.remote.providers.runonserver.RunOnServer;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakUrls;
 import org.keycloak.testframework.util.ApiUtil;
 
@@ -88,6 +98,9 @@ public class UserResourceTypeEvaluationTest extends AbstractPermissionTest {
 
     @InjectKeycloakUrls
     KeycloakUrls keycloakUrls;
+
+    @InjectRunOnServer(permittedPackages = "org.keycloak.tests")
+    RunOnServerClient runOnServer;
 
     private final String usersType = AdminPermissionsSchema.USERS.getType();
 
@@ -1224,6 +1237,32 @@ public class UserResourceTypeEvaluationTest extends AbstractPermissionTest {
                 .build()) {
             representation = keycloak.realm(realm.getName()).users().get(userAlice.getId()).toRepresentation();
             assertThat(representation, notNullValue());
+        }
+    }
+
+    @Test
+    public void testViewUserDeniedWhenUsersResourceTypeResourceMissing() {
+        runOnServer.run(new DeleteResourceTypeResource(realm.getName(), AdminPermissionsSchema.USERS_RESOURCE_TYPE));
+
+        try {
+            realmAdminClient.realm(realm.getName()).users().get(userAlice.getId()).toRepresentation();
+            fail("Expected Exception wasn't thrown.");
+        } catch (ForbiddenException expected) {
+        }
+    }
+
+    private record DeleteResourceTypeResource(String realmName, String resourceType) implements RunOnServer {
+
+        @Override
+        public void run(KeycloakSession session) {
+            RealmModel realmModel = session.realms().getRealmByName(realmName);
+            session.getContext().setRealm(realmModel);
+            AuthorizationProvider authorization = session.getProvider(AuthorizationProvider.class);
+            ResourceStore resourceStore = authorization.getStoreFactory().getResourceStore();
+            ResourceServer resourceServer = authorization.getStoreFactory().getResourceServerStore()
+                    .findByClient(realmModel.getAdminPermissionsClient());
+            Resource resource = Objects.requireNonNull(resourceStore.findByName(resourceServer, resourceType));
+            resourceStore.delete(resource.getId());
         }
     }
 }
