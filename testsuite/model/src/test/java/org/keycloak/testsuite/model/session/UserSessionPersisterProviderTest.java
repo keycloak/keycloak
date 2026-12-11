@@ -811,6 +811,45 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
     }
 
     @Test
+    public void testReadOnlyStreamsReadSessionsInBatches() {
+        // more sessions than one batch of the read-only streams, so that pages span a batch boundary
+        int sessionCount = 250;
+        inComittedTransaction(session -> {
+            RealmModel realm = session.realms().getRealm(realmId);
+            session.getContext().setRealm(realm);
+            UserModel user = session.users().getUserByUsername(realm, "user1");
+            ClientModel testApp = realm.getClientByClientId("test-app");
+
+            for (int i = 0; i < sessionCount; i++) {
+                UserSessionModel userSession = session.sessions().createUserSession(null, realm, user, "user1", "127.0.0.1", "form", true, null, null, UserSessionModel.SessionPersistenceState.PERSISTENT);
+                createClientSession(session, realmId, testApp, userSession, "http://redirect", "state");
+                persistUserSession(session, userSession, true);
+            }
+            return null;
+        });
+
+        withRealm(realmId, (session, realm) -> {
+            UserSessionPersisterProvider persister = session.getProvider(UserSessionPersisterProvider.class);
+            ClientModel testApp = realm.getClientByClientId("test-app");
+
+            List<String> realmSessionIds = persister.readOnlyUserSessionStream(realm, true).map(UserSessionModel::getId).toList();
+            assertEquals(sessionCount, realmSessionIds.size());
+            assertEquals(sessionCount, new HashSet<>(realmSessionIds).size());
+            assertEquals(realmSessionIds.subList(90, 120),
+                    persister.readOnlyUserSessionStream(realm, true).skip(90).limit(30).map(UserSessionModel::getId).toList());
+
+            assertEquals(realmSessionIds,
+                    persister.readOnlyUserSessionStream(realm, testApp, true, -1, -1).map(UserSessionModel::getId).toList());
+            assertEquals(realmSessionIds.subList(90, 120),
+                    persister.readOnlyUserSessionStream(realm, testApp, true, 90, 30).map(UserSessionModel::getId).toList());
+
+            persister.readOnlyUserSessionStream(realm, true).forEach(userSession ->
+                    assertTrue(userSession.getAuthenticatedClientSessions().containsKey(testApp.getId())));
+            return null;
+        });
+    }
+
+    @Test
     public void testConcurrentSessionCreation() {
         String userSessionId = withRealm(realmId, (session, realm) -> {
             UserModel user = session.users().getUserByUsername(realm, "user1");
