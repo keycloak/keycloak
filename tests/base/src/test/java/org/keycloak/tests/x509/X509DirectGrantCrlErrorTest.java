@@ -12,6 +12,8 @@ import org.keycloak.testframework.annotations.InjectHttpServer;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.annotations.TestSetup;
 import org.keycloak.testframework.conditions.DisabledForServers;
+import org.keycloak.testframework.https.InjectCertificates;
+import org.keycloak.testframework.https.ManagedCertificates;
 import org.keycloak.tests.client.AbstractMutualTLSClientTest;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
@@ -30,6 +32,9 @@ public class X509DirectGrantCrlErrorTest extends AbstractX509AuthenticationTest 
 
     private static Path unparsableCrl;
     private static Path staleCrl;
+
+    @InjectCertificates(config = X509CertificatesEnabled.class)
+    ManagedCertificates managedCertificates;
 
     @InjectHttpServer
     HttpServer httpServer;
