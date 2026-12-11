@@ -17,9 +17,7 @@ The migration path depends on the legacy token exchange scenario:
 * **Internal-internal exchange**: Follow <<_migration-internal-internal,Migrating internal-internal Token Exchange V1 to V2>> below.
 * **Internal-external exchange**: Follow <<_migration-internal-external,Migrating internal-external Token Exchange V1>> below.
 * **External-internal exchange**: Follow <<_migration-external-internal,Migrating external-internal Token Exchange V1>> below.
-* **Subject impersonation**: V2 does not support the `requested_subject` parameter. For a separate flow based on user consent, see the preview delegation feature in <@links.securingapps id="token-exchange" anchor="_token-exchange-delegation" />.
-
-Delegation is not a direct replacement for `requested_subject`. It requires the `token-exchange-delegation` and `parameterized-scopes` features, FGAP V2 delegation permissions, user consent, and an `actor_token` in the exchange request. Follow the complete delegation flow in the linked documentation.
+* **Subject impersonation and delegation**: Follow <<_migration-subject-impersonation,Migrating Token Exchange V1 subject impersonation to delegation>> below.
 
 [[_migration-internal-internal]]
 == Migrating internal-internal Token Exchange V1 to V2
@@ -702,5 +700,60 @@ Check the migrated configuration in a test realm:
 * [ ] Assertions with an invalid signature, an unaccepted audience, or an invalid expiration are rejected.
 * [ ] The application handles assertion reuse according to the configured provider's rules.
 * [ ] The application handles the absence of a refresh token.
+
+[[_migration-subject-impersonation]]
+== Migrating Token Exchange V1 subject impersonation to delegation
+
+This chapter covers applications that used the `requested_subject` parameter to obtain a token for another user before upgrading to {project_name} 27.
+Standard Token Exchange V2 does not support selecting another user through `requested_subject`.
+The preview token exchange delegation feature supports related use cases when a user authorizes an actor to act on their behalf.
+It changes the authorization flow and token semantics, so it is not a direct replacement for a V1 impersonation request.
+
+For the existing setup procedures, request examples, and validation rules, see the *Token exchange delegation* chapter in <@links.securingapps id="token-exchange" />.
+
+=== Decide whether delegation fits the application
+
+For an administrator acting on behalf of a user, follow link:https://www.keycloak.org/securing-apps/token-exchange#_admin_delegation[Admin delegation].
+For an application acting on behalf of a user, follow link:https://www.keycloak.org/securing-apps/token-exchange#_client-delegation[Client delegation].
+
+The legacy link:https://www.keycloak.org/securing-apps/token-exchange#_direct_naked_impersonation[Direct Naked Impersonation] flow has no equivalent in the delegation flow.
+A client cannot obtain a delegated user token using only its credentials and the target user's username or ID.
+Client credentials can obtain the actor's service account token, but the exchange still requires the user's subject token authorizing that actor.
+If the application cannot obtain that authorization and subject token, redesign its authentication flow before migrating.
+
+=== Review the changes to authorization and token handling
+
+[cols="2,3", options="header"]
+|===
+|Previous V1 behavior |Migration consideration
+
+|`requested_subject` selected the user to impersonate.
+|The user being acted for is identified by the `subject_token`. That token must authorize the actor through `may_act`; a username or user ID is insufficient.
+
+|When supplied, the V1 `subject_token` represented the user whose permissions allowed impersonation.
+|That user's role in a delegation request is the actor, represented by `actor_token`. The delegation `subject_token` belongs to the user being acted for. Removing `requested_subject` from the old request does not perform this change.
+
+|Impersonation was authorized through admin roles or legacy fine-grained admin permissions.
+|The delegation client scopes check FGAP V2 delegation permissions and require user consent. Impersonation permissions do not grant access to those scopes.
+
+|V1 could return a refresh token for an impersonation request.
+|Delegated tokens are access tokens issued in a transient session, without a refresh token. Review token renewal and session handling against the delegated exchange's response behavior.
+|===
+
+The delegated access token includes an `act` claim built from the subject token's `may_act` claim.
+Review resource servers that need to identify the actor as well as the user represented by `sub`.
+
+=== Follow the existing delegation procedures
+
+Use the following sections of <@links.securingapps id="token-exchange" /> for the implementation steps:
+
+* *Enabling delegation* and *Granting delegation permission*: Feature activation, client consent requirements, and FGAP V2 permissions.
+* *Admin delegation* or *Client delegation*: Actor-specific configuration and obtaining the subject's authorization.
+* *Performing the delegated exchange*: Client authentication, the two-token request, audience checks, and the response format.
+* *Restricting the `may_act` claim with a client policy*: Additional validation of claims produced by protocol mappers.
+* *Troubleshooting*: Diagnosing missing delegation claims and failed exchange requests.
+
+When validating the migration, verify that the returned token identifies the intended user and actor, and that the application's required scopes and audiences are present.
+Check that the application handles a subject token without delegation authorization instead of falling back to a V1 `requested_subject` request.
 
 </@tmpl.guide>
