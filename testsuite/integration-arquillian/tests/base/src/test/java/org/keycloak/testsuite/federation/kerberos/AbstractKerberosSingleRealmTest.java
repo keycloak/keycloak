@@ -27,14 +27,12 @@ import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.common.constants.KerberosConstants;
-import org.keycloak.common.util.KerberosSerializationUtils;
 import org.keycloak.events.Details;
 import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.ProtocolMapperModel;
 import org.keycloak.models.utils.ModelToRepresentation;
 import org.keycloak.protocol.oidc.mappers.UserSessionNoteMapper;
 import org.keycloak.representations.AccessToken;
-import org.keycloak.representations.UserInfo;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.storage.UserStorageProvider;
@@ -45,9 +43,6 @@ import org.keycloak.testsuite.util.TestAppHelper;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
 import org.ietf.jgss.GSSContext;
-import org.ietf.jgss.GSSCredential;
-import org.junit.Assume;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.jupiter.api.Assertions;
 
@@ -241,56 +236,5 @@ public abstract class AbstractKerberosSingleRealmTest extends AbstractKerberosTe
         String codeUrl = spnegoResponse.getLocation().toString();
 
         assertAuthenticationSuccess(codeUrl);
-    }
-
-
-    @Ignore("Credential delegation not supported: embedded Kerby KDC lacks FORWARDED flag (DIRKRB-458), " +
-            "and invokeLdap hardcodes localhost — needs rework for external KDCs")
-    @Test
-    public void credentialDelegationTest() throws Exception {
-        Assume.assumeTrue("Ignoring test as the embedded server is not started", getKerberosRule().isStartEmbeddedLdapServer());
-        // Add kerberos delegation credential mapper
-        ProtocolMapperModel protocolMapper = UserSessionNoteMapper.createClaimMapper(KerberosConstants.GSS_DELEGATION_CREDENTIAL_DISPLAY_NAME,
-                KerberosConstants.GSS_DELEGATION_CREDENTIAL,
-                KerberosConstants.GSS_DELEGATION_CREDENTIAL, "String",
-                true, false, true, true);
-        ProtocolMapperRepresentation protocolMapperRep = ModelToRepresentation.toRepresentation(protocolMapper);
-        ClientResource clientResource = findClientByClientId(testRealmResource(), "kerberos-app");
-        Response response = clientResource.getProtocolMappers().createMapper(protocolMapperRep);
-        String protocolMapperId = ApiUtil.getCreatedId(response);
-        response.close();
-
-        // SPNEGO login
-        AccessTokenResponse tokenResponse = assertSuccessfulSpnegoLogin("hnelson", "hnelson", "secret");
-        AccessToken token = oauth.verifyToken(tokenResponse.getAccessToken());
-
-        // Assert kerberos ticket in the accessToken can be re-used to authenticate against other 3rd party kerberos service (ApacheDS Server in this case)
-        String serializedGssCredential = (String) token.getOtherClaims().get(KerberosConstants.GSS_DELEGATION_CREDENTIAL);
-        Assertions.assertNotNull(serializedGssCredential);
-        GSSCredential gssCredential = KerberosSerializationUtils.deserializeCredential(serializedGssCredential);
-        String ldapResponse = invokeLdap(gssCredential, token.getPreferredUsername());
-        Assertions.assertEquals("Horatio Nelson", ldapResponse);
-
-        // Assert kerberos ticket also in userinfo endpoint
-        UserInfo userInfo = oauth.doUserInfoRequest(tokenResponse.getAccessToken()).getUserInfo();
-        Assertions.assertEquals(serializedGssCredential, userInfo.getOtherClaims().get(KerberosConstants.GSS_DELEGATION_CREDENTIAL));
-        // Clear USER_INFO_REQUEST event
-        events.poll();
-
-        // Logout
-        oauth.logoutForm().idTokenHint(tokenResponse.getIdToken()).open();
-        events.poll();
-
-        // Remove protocolMapper
-        clientResource.getProtocolMappers().delete(protocolMapperId);
-
-        // Login and assert delegated credential not anymore
-        tokenResponse = assertSuccessfulSpnegoLogin("hnelson", "hnelson", "secret");
-        token = oauth.verifyToken(tokenResponse.getAccessToken());
-        Assertions.assertFalse(token.getOtherClaims().containsKey(KerberosConstants.GSS_DELEGATION_CREDENTIAL));
-        userInfo = oauth.doUserInfoRequest(tokenResponse.getAccessToken()).getUserInfo();
-        Assertions.assertFalse(userInfo.getOtherClaims().containsKey(KerberosConstants.GSS_DELEGATION_CREDENTIAL));
-
-        events.clear();
     }
 }

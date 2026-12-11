@@ -214,7 +214,7 @@
                     "clientId": "OtherApp",
                     "grantedRealmRoles": [ "admin" ],
                     "grantedProtocolMappers": {
-                        "openid-connect": [ "gss delegation credential" ]
+                        "openid-connect": [ "auth time" ]
                     }
                 }
             ]
@@ -284,15 +284,15 @@
             },
             "protocolMappers" : [
                 {
-                    "name" : "gss delegation credential",
+                    "name" : "auth time",
                     "protocol" : "openid-connect",
                     "protocolMapper" : "oidc-usersessionmodel-note-mapper",
                     "consentRequired" : true,
-                    "consentText" : "gss delegation credential",
+                    "consentText" : "auth time",
                     "config" : {
-                        "user.session.note" : "gss_delegation_credential",
+                        "user.session.note" : "AUTH_TIME",
                         "access.token.claim" : "true",
-                        "claim.name" : "gss_delegation_credential",
+                        "claim.name" : "auth_time",
                         "Claim JSON Type" : "String"
                     }
                 }
@@ -637,15 +637,15 @@
             "protocol" : "openid-connect",
             "protocolMappers" : [
                 {
-                    "name" : "gss delegation credential",
+                    "name" : "auth time",
                     "protocol" : "openid-connect",
                     "protocolMapper" : "oidc-usersessionmodel-note-mapper",
                     "consentRequired" : true,
-                    "consentText" : "gss delegation credential",
+                    "consentText" : "auth time",
                     "config" : {
-                        "user.session.note" : "gss_delegation_credential",
+                        "user.session.note" : "AUTH_TIME",
                         "access.token.claim" : "true",
-                        "claim.name" : "gss_delegation_credential",
+                        "claim.name" : "auth_time",
                         "Claim JSON Type" : "String"
                     }
                 }

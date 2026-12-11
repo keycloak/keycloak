@@ -532,7 +532,7 @@ The same applied to the SAML *User Session Note* mapper, which copied the note i
 Both mappers now refuse to read the session notes that hold identity provider tokens: `FEDERATED_ACCESS_TOKEN`, `FEDERATED_REFRESH_TOKEN`, `FEDERATED_TOKEN_EXPIRATION`, and `FEDERATED_ID_TOKEN`, together with the per-provider forms such as `FEDERATED_ACCESS_TOKEN:my-idp`.
 They also refuse to read `keycloak.userModel`, which holds the serialized user model when the experimental transient-users feature is used.
 This internal representation includes user attributes, role and group identifiers, and consent data, and must not be copied wholesale to application tokens.
-The documented Kerberos GSS credential delegation mapper and ordinary application session notes remain supported.
+Ordinary application session notes remain supported.
 
 Creating or updating a client with such a mapper is rejected with a `400 Bad Request`, and so is importing a realm that contains one.
 A mapper that already exists, because it was configured before upgrading, is retained but no longer produces a claim or an attribute, and {project_name} logs a warning naming the mapper and the client.
@@ -1282,3 +1282,17 @@ The deprecated `PUT /admin/realms/\{realm}/users/\{id}/reset-password-email` end
 The `resetPasswordEmail()` methods have also been removed from the Java admin client library.
 
 Use the `execute-actions-email` endpoint, or the `executeActionsEmail` methods of the Java admin client, with the `UPDATE_PASSWORD` required action instead.
+
+=== GSS Credential Delegation Session Note and associated Built-in Mapper Removed
+// https://github.com/keycloak/keycloak/issues/52952
+
+GSS credential delegation is a feature that allows applications to reuse Kerberos tickets with other secured services.
+In previous versions, {project_name} saved delegated Kerberos credentials in a user session note, allowing them to be forwarded to the application via a protocol mapper.
+{project_name} no longer saves these credentials during authentication.
+
+Additionally, the built-in OIDC user session note mapper template (`gss delegation credential`) has been removed.
+Existing configured mappers remain and can still emit credentials stored in persistent sessions created before the upgrade.
+Remove those mappers to stop emitting the claim, or invalidate affected sessions to remove the stored credentials.
+
+Applications can no longer obtain delegated Kerberos credentials from new sessions.
+If your application requires access to subsequent services, you must migrate to standard OIDC access token patterns.
