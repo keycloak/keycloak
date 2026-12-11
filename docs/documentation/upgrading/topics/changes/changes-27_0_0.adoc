@@ -1134,6 +1134,16 @@ With `ifResourceExists=FAIL`, such a request now fails.
 With `ifResourceExists=OVERWRITE`, it fails as well, because the partial import does not overwrite organizations.
 To import the other resources of the file with these policies, remove the organizations from the file.
 
+=== Updating an authentication execution without a priority keeps its priority
+// https://github.com/keycloak/keycloak/issues/55932
+
+The Admin REST API endpoint `PUT /admin/realms/\{realm}/authentication/flows/\{flowAlias}/executions` no longer changes the priority of an execution when the request does not contain `priority`.
+Since version 25.0.0, such a request reset the priority to `0`, which moved the execution to the front of its flow.
+To change the priority of an execution, send the new value in the request.
+
+The `getPriority()` and `setPriority()` methods of `AuthenticationExecutionInfoRepresentation` now use `Integer` instead of `int`.
+The value is `null` when a representation is created without a priority.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 
