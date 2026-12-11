@@ -49,7 +49,9 @@ public class KeycloakErrorHandler implements ExceptionMapper<Throwable> {
 
     private static final Logger logger = Logger.getLogger(KeycloakErrorHandler.class);
 
-    private static final Pattern realmNamePattern = Pattern.compile(".*/realms/([^/]+).*");
+    // Only realm-scoped resources carry a realm name; a "realms" segment elsewhere in the path
+    // (e.g. /js/realms/foo) must not trigger a realm lookup for an unmatched request.
+    private static final Pattern realmNamePattern = Pattern.compile("/?(?:admin/)?realms/([^/]+)(?:/.*)?");
 
     public static final String UNCAUGHT_SERVER_ERROR_TEXT = "Uncaught server error";
     public static final String ERROR_RESPONSE_TEXT = "Error response {0}";
@@ -113,7 +115,9 @@ public class KeycloakErrorHandler implements ExceptionMapper<Throwable> {
             return Response.status(responseStatus).type(MediaType.TEXT_HTML_UTF_8_TYPE).entity(content).build();
         } catch (Throwable t) {
             logger.error("Failed to create error page", t);
-            return Response.serverError().build();
+            // Keep the original status (e.g. 404 for an unmatched path) instead of masking it as a 500
+            // when the themed error page cannot be rendered, for example without an active transaction.
+            return Response.status(responseStatus).build();
         }
     }
 
@@ -159,13 +163,15 @@ public class KeycloakErrorHandler implements ExceptionMapper<Throwable> {
         return "unknown_error";
     }
 
+    static String extractRealmName(String path) {
+        Matcher m = realmNamePattern.matcher(path);
+        return m.matches() ? m.group(1) : null;
+    }
+
     private static RealmModel resolveRealm(KeycloakSession session) {
         String path = session.getContext().getUri().getPath();
-        Matcher m = realmNamePattern.matcher(path);
-        String realmName;
-        if(m.matches()) {
-            realmName = m.group(1);
-        } else {
+        String realmName = extractRealmName(path);
+        if (realmName == null) {
             realmName = Config.getAdminRealm();
         }
 
