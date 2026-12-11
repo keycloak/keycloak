@@ -17,7 +17,9 @@
 
 package org.keycloak.protocol.oidc.par.endpoints;
 
+import jakarta.ws.rs.NotSupportedException;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.core.Response;
 
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
@@ -25,7 +27,10 @@ import org.keycloak.events.EventBuilder;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.protocol.oidc.ext.OIDCExtProvider;
 import org.keycloak.protocol.oidc.ext.OIDCExtProviderFactory;
+import org.keycloak.protocol.oidc.utils.ContentTypeValidationUtil;
 import org.keycloak.provider.EnvironmentDependentProviderFactory;
+
+import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 
 public class ParRootEndpoint implements OIDCExtProvider, OIDCExtProviderFactory, EnvironmentDependentProviderFactory {
 
@@ -41,6 +46,11 @@ public class ParRootEndpoint implements OIDCExtProvider, OIDCExtProviderFactory,
 
     public ParRootEndpoint(KeycloakSession session) {
         this.session = session;
+    }
+
+    @ServerExceptionMapper(NotSupportedException.class)
+    Response handleNotSupportedException() {
+        return ContentTypeValidationUtil.invalidContentTypeResponse();
     }
 
     @Path("/request")

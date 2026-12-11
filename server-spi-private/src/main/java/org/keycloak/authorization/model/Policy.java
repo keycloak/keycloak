@@ -205,9 +205,9 @@ public interface Policy {
     }
 
     default void setResourceType(String resourceType) {
-        Map<String, String> config = getConfig();
-
-        if (config != null) {
+        if (resourceType == null) {
+            removeConfig("defaultResourceType");
+        } else {
             putConfig("defaultResourceType", resourceType);
         }
     }

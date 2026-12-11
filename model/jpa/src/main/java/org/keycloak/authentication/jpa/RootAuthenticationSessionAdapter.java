@@ -166,9 +166,15 @@ class RootAuthenticationSessionAdapter implements RootAuthenticationSessionModel
 
     @Override
     public void removeAuthenticationSessionByTabId(String tabId) {
-        var removed = entity.getAuthenticationSessions().remove(tabId);
+        var entityManager = session.getProvider(JpaConnectionProvider.class).getEntityManager();
+        var authenticationSessions = entity.getAuthenticationSessions();
+        if (authenticationSessions.size() == 1 && authenticationSessions.containsKey(tabId) && entityManager.contains(entity)) {
+            // Complete any pending child inserts before removing their root with the last tab.
+            entityManager.flush();
+        }
+        var removed = authenticationSessions.remove(tabId);
         if (removed != null) {
-            session.getProvider(JpaConnectionProvider.class).getEntityManager().remove(removed);
+            entityManager.remove(removed);
         }
         if (adapters != null) {
             adapters.remove(tabId);

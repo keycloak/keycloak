@@ -1911,10 +1911,15 @@ public class RealmAdapter implements StorageProviderRealmModel, JpaModel<RealmEn
                         config.putAll(reqAction.getConfig());
                     }
                     if (model != null && model.getConfig() != null) {
-                        // only apply explicitly listed config properties
+                        // Only update properties declared by the factory.
                         for (ProviderConfigProperty configProperty : factory.getConfigMetadata()) {
-                            String value = model.getConfig().get(configProperty.getName());
-                            config.put(configProperty.getName(), value);
+                            String name = configProperty.getName();
+                            String value = model.getConfig().get(name);
+                            if (value == null) {
+                                config.remove(name);
+                            } else {
+                                config.put(name, value);
+                            }
                         }
                     }
                     reqAction.setConfig(config);

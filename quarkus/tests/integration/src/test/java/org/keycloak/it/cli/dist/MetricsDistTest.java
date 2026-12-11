@@ -76,7 +76,8 @@ public class MetricsDistTest {
                 .body(containsString("TYPE http_server_requests_seconds summary"))
 
                 // JVM metrics
-                .body(containsString("TYPE jvm_info counter"))
+                .body(containsString("TYPE jvm counter"))
+                .body(containsString("jvm_total{"))
                 .body(containsString("TYPE jvm_memory_committed_bytes gauge"))
                 .body(containsString("TYPE jvm_memory_used_bytes gauge"))
                 .body(containsString("TYPE jvm_gc_pause_seconds_max gauge"))

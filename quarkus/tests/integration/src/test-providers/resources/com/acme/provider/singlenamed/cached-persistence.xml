@@ -8,6 +8,7 @@
             <property name="hibernate.dialect" value="org.hibernate.dialect.H2Dialect" />
             <property name="hibernate.cache.use_second_level_cache" value="true" />
             <property name="hibernate.cache.use_query_cache" value="true" />
+            <property name="hibernate.session_factory_observer" value="com.acme.provider.singlenamed.SingleNamedPuTestProvider$CacheDisabledObserver" />
         </properties>
     </persistence-unit>
 </persistence>

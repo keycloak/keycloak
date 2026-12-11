@@ -1,8 +1,11 @@
 package org.keycloak.tests.oauth;
 
+import java.io.IOException;
 import java.util.stream.Stream;
 
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuthErrorException;
 import org.keycloak.models.OAuth2DeviceConfig;
@@ -27,6 +30,9 @@ import org.keycloak.testsuite.util.oauth.UserInfoResponse;
 import org.keycloak.testsuite.util.oauth.ciba.AuthenticationRequestAcknowledgement;
 import org.keycloak.testsuite.util.oauth.device.DeviceAuthorizationResponse;
 
+import org.apache.http.client.methods.HttpPost;
+import org.apache.http.entity.ContentType;
+import org.apache.http.entity.StringEntity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -140,6 +146,18 @@ class MalformedContentTypeTest {
                 .header("Content-Type", contentType)
                 .send();
         assertOAuthInvalidRequest(response);
+    }
+
+    @Test
+    void cibaCallbackEndpointIncompatibleType() throws IOException {
+        HttpPost request = new HttpPost(oauth.getEndpoints().getBackchannelAuthenticationCallback());
+        request.setHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON);
+        request.setEntity(new StringEntity("{}", ContentType.TEXT_PLAIN));
+
+        try (var response = oauth.httpClient().get().execute(request)) {
+            assertEquals(Response.Status.UNSUPPORTED_MEDIA_TYPE.getStatusCode(), response.getStatusLine().getStatusCode());
+            assertEquals(MediaType.APPLICATION_JSON, ContentType.get(response.getEntity()).getMimeType());
+        }
     }
 
     @Test
