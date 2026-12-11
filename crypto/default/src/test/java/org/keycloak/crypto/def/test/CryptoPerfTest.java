@@ -33,6 +33,10 @@ import org.keycloak.component.ComponentValidationException;
 import org.keycloak.credential.hash.Pbkdf2PasswordHashProvider;
 import org.keycloak.credential.hash.Pbkdf2Sha256PasswordHashProviderFactory;
 import org.keycloak.credential.hash.Pbkdf2Sha512PasswordHashProviderFactory;
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.AsymmetricSignatureSignerContext;
+import org.keycloak.crypto.AsymmetricSignatureVerifierContext;
+import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.rule.CryptoInitRule;
@@ -175,13 +179,17 @@ public class CryptoPerfTest {
                     .issuer("http://localhost:8080/auth/realm")
                     .addAccess("service").addRole("admin");
 
+            KeyWrapper signingKey = KeyWrapper.create().algorithm(Algorithm.RS256).privateKey(keyPair.getPrivate()).build();
+
             String encoded = new JWSBuilder()
                     .jsonContent(token)
-                    .rsa256(keyPair.getPrivate());
-            //System.out.print("encoded size: " + encoded.length());
+                    .sign(new AsymmetricSignatureSignerContext(signingKey));
+
+            KeyWrapper verifyKey = KeyWrapper.create().algorithm(Algorithm.RS256).publicKey(keyPair.getPublic()).build();
+
             token = TokenVerifier.create(encoded, AccessToken.class)
                     .withDefaultChecks()
-                    .publicKey(keyPair.getPublic())
+                    .verifierContext(new AsymmetricSignatureVerifierContext(verifyKey))
                     .realmUrl("http://localhost:8080/auth/realm")
                     .verify()
                     .getToken();

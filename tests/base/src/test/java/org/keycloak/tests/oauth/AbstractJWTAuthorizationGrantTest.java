@@ -10,6 +10,7 @@ import org.keycloak.broker.oidc.OIDCIdentityProviderConfig;
 import org.keycloak.common.util.PemUtils;
 import org.keycloak.common.util.Time;
 import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.MacSignatureSignerContext;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
@@ -422,7 +423,11 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
     @Test
     public void testHS256AlgorithmConfusion() {
         JsonWebToken token = createDefaultAuthorizationGrantToken();
-        String encodedToken = new JWSBuilder().type("JWT").jsonContent(token).hmac256(identityProvider.getKeys().getKeyWrapper().getPublicKey().getEncoded());
+        MacSignatureSignerContext signerContext = new MacSignatureSignerContext(
+                org.keycloak.crypto.KeyWrapper.create().algorithm(Algorithm.HS256)
+                        .secretKey(new javax.crypto.spec.SecretKeySpec(identityProvider.getKeys().getKeyWrapper().getPublicKey().getEncoded(), "HmacSHA256"))
+                        .build());
+        String encodedToken = new JWSBuilder().type("JWT").jsonContent(token).sign(signerContext);
 
         AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(encodedToken).send();
         assertFailure("Invalid signature algorithm", response, events.poll());
@@ -438,7 +443,11 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
         });
 
         JsonWebToken token = createDefaultAuthorizationGrantToken();
-        String encodedToken = new JWSBuilder().type("JWT").jsonContent(token).hmac256(identityProvider.getKeys().getKeyWrapper().getPublicKey().getEncoded());
+        MacSignatureSignerContext signerContext = new MacSignatureSignerContext(
+                org.keycloak.crypto.KeyWrapper.create().algorithm(Algorithm.HS256)
+                        .secretKey(new javax.crypto.spec.SecretKeySpec(identityProvider.getKeys().getKeyWrapper().getPublicKey().getEncoded(), "HmacSHA256"))
+                        .build());
+        String encodedToken = new JWSBuilder().type("JWT").jsonContent(token).sign(signerContext);
 
         AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(encodedToken).send();
         assertFailure("Invalid signature algorithm", response, events.poll());
@@ -461,7 +470,11 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
         });
 
         JsonWebToken token = createDefaultAuthorizationGrantToken();
-        String encodedToken = new JWSBuilder().type("JWT").jsonContent(token).hmac256(identityProvider.getKeys().getKeyWrapper().getPublicKey().getEncoded());
+        MacSignatureSignerContext signerContext = new MacSignatureSignerContext(
+                org.keycloak.crypto.KeyWrapper.create().algorithm(Algorithm.HS256)
+                        .secretKey(new javax.crypto.spec.SecretKeySpec(identityProvider.getKeys().getKeyWrapper().getPublicKey().getEncoded(), "HmacSHA256"))
+                        .build());
+        String encodedToken = new JWSBuilder().type("JWT").jsonContent(token).sign(signerContext);
 
         AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(encodedToken).send();
         assertFailure("Invalid signature algorithm", response, events.poll());

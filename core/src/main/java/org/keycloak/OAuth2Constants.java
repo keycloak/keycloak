@@ -17,9 +17,7 @@
 
 package org.keycloak;
 
-import org.keycloak.jose.jws.Algorithm;
-
-import static org.keycloak.jose.jws.Algorithm.PS256;
+import org.keycloak.crypto.Algorithm;
 
 /**
  * @author <a href="mailto:sthorger@redhat.com">Stian Thorgersen</a>
@@ -174,7 +172,7 @@ public interface OAuth2Constants {
     // DPoP - https://datatracker.ietf.org/doc/html/rfc9449
     String DPOP_HTTP_HEADER = "DPoP";
     String DPOP_NONCE_HEADER = "DPoP-Nonce";
-    Algorithm DPOP_DEFAULT_ALGORITHM = PS256;
+    String DPOP_DEFAULT_ALGORITHM = Algorithm.PS256;
     String DPOP_JWT_HEADER_TYPE = "dpop+jwt";
     String ALGS_ATTRIBUTE = "algs";
 

@@ -20,8 +20,8 @@ import java.util.function.BiConsumer;
 
 import org.keycloak.Token;
 import org.keycloak.TokenCategory;
+import org.keycloak.crypto.Algorithm;
 import org.keycloak.jose.JOSE;
-import org.keycloak.jose.jws.Algorithm;
 import org.keycloak.representations.LogoutToken;
 
 public interface TokenManager {
@@ -29,7 +29,7 @@ public interface TokenManager {
     BiConsumer<JOSE, ClientModel> DEFAULT_VALIDATOR = (jwt, client) -> {
         String rawAlgorithm = jwt.getHeader().getRawAlgorithm();
 
-        if (rawAlgorithm.equalsIgnoreCase(Algorithm.none.name())) {
+        if (Algorithm.none.equalsIgnoreCase(rawAlgorithm)) {
             throw new RuntimeException("Algorithm none not supported");
         }
     };

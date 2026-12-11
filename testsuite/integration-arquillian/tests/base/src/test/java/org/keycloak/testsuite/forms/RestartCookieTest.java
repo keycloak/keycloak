@@ -34,6 +34,7 @@ import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.crypto.Algorithm;
 import org.keycloak.crypto.KeyUse;
 import org.keycloak.crypto.KeyWrapper;
+import org.keycloak.crypto.MacSignatureSignerContext;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
@@ -251,10 +252,11 @@ public class RestartCookieTest extends AbstractTestRealmKeycloakTest {
 
             KeyManager.ActiveHmacKey activeKey = session.keys().getActiveHmacKey(realm);
 
+            KeyWrapper keyWrapper = KeyWrapper.create().algorithm(Algorithm.HS256).secretKey(activeKey.getSecretKey()).build();
             String encodedToken = new JWSBuilder()
                     .kid(activeKey.getKid())
                     .content(cookieVal.getBytes(StandardCharsets.UTF_8))
-                    .hmac256(activeKey.getSecretKey());
+                    .sign(new MacSignatureSignerContext(keyWrapper));
 
             return encodedToken;
         });
@@ -283,10 +285,11 @@ public class RestartCookieTest extends AbstractTestRealmKeycloakTest {
             KeyManager.ActiveHmacKey activeKey = session.keys().getActiveHmacKey(realm);
 
             // There was no KID in the token in Keycloak 1.9.8
+            KeyWrapper keyWrapper = KeyWrapper.create().algorithm(Algorithm.HS256).secretKey(activeKey.getSecretKey()).build();
             String encodedToken = new JWSBuilder()
                     //.kid(activeKey.getKid())
                     .content(cookieVal.getBytes(StandardCharsets.UTF_8))
-                    .hmac256(activeKey.getSecretKey());
+                    .sign(new MacSignatureSignerContext(keyWrapper));
 
             return encodedToken;
         });

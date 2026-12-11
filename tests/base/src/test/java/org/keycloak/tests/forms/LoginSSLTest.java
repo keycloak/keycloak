@@ -89,7 +89,7 @@ public class LoginSSLTest {
         String keycloakIdentity = Objects.requireNonNull(driver.driver().manage().getCookieNamed("KEYCLOAK_IDENTITY")).getValue();
 
         // Check identity cookie is signed with HS256
-        String algorithm = new JWSInput(keycloakIdentity).getHeader().getAlgorithm().name();
+        String algorithm = new JWSInput(keycloakIdentity).getHeader().getRawAlgorithm();
         assertEquals(Constants.INTERNAL_SIGNATURE_ALGORITHM, algorithm);
 
         // Change realm signature algorithm
@@ -101,7 +101,7 @@ public class LoginSSLTest {
         keycloakIdentity = Objects.requireNonNull(driver.driver().manage().getCookieNamed("KEYCLOAK_IDENTITY")).getValue();
 
         // Check identity cookie is still signed with HS256
-        algorithm = new JWSInput(keycloakIdentity).getHeader().getAlgorithm().name();
+        algorithm = new JWSInput(keycloakIdentity).getHeader().getRawAlgorithm();
         assertEquals(Constants.INTERNAL_SIGNATURE_ALGORITHM, algorithm);
 
         // Check identity cookie still works

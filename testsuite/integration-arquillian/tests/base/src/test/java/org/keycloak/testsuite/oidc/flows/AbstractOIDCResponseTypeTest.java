@@ -227,7 +227,7 @@ public abstract class AbstractOIDCResponseTypeTest extends AbstractTestRealmKeyc
     }
 
     private void verifySignatureAlgorithm(JWSHeader header, String expectedAlgorithm) {
-        assertEquals(expectedAlgorithm, header.getAlgorithm().name());
+        assertEquals(expectedAlgorithm, header.getRawAlgorithm());
     }
 
     @Test

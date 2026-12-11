@@ -5,11 +5,12 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.AsymmetricSignatureVerifierContext;
+import org.keycloak.crypto.KeyWrapper;
+import org.keycloak.crypto.MacSignatureVerifierContext;
 import org.keycloak.jose.jwk.JWK;
 import org.keycloak.jose.jwk.JWKParser;
 import org.keycloak.jose.jws.JWSInput;
-import org.keycloak.jose.jws.crypto.HMACProvider;
-import org.keycloak.jose.jws.crypto.RSAProvider;
 import org.keycloak.testframework.annotations.InjectHttpClient;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.oauth.JwksProvider;
@@ -40,7 +41,7 @@ public class OIDCClientApplicationProviderTest {
     @Test
     public void testConfig() throws Exception {
         JWSInput request = new JWSInput(provider.createRequest(Map.of("redirect_uri", "http://localhost/callback")));
-        Assertions.assertEquals(Algorithm.RS256, request.getHeader().getAlgorithm().name());
+        Assertions.assertEquals(Algorithm.RS256, request.getHeader().getRawAlgorithm());
         Assertions.assertEquals(Map.of(
                 "client_id", "configured-client",
                 "response_type", "code",
@@ -57,9 +58,11 @@ public class OIDCClientApplicationProviderTest {
         Assertions.assertEquals(Algorithm.RS256, key.getAlgorithm());
 
         JWSInput request = new JWSInput(provider.createRequest(Map.of("state", "signed")));
-        Assertions.assertEquals(Algorithm.RS256, request.getHeader().getAlgorithm().name());
+        Assertions.assertEquals(Algorithm.RS256, request.getHeader().getRawAlgorithm());
         Assertions.assertEquals(key.getKeyId(), request.getHeader().getKeyId());
-        Assertions.assertTrue(RSAProvider.verify(request, JWKParser.create(key).toPublicKey()));
+        KeyWrapper verifyKey = KeyWrapper.create().algorithm(Algorithm.RS256).publicKey(JWKParser.create(key).toPublicKey()).build();
+        Assertions.assertTrue(new AsymmetricSignatureVerifierContext(verifyKey)
+                .verify(request.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), request.getSignature()));
         Assertions.assertEquals("signed", request.readJsonContent(Map.class).get("state"));
         Assertions.assertNull(provider.getOidcRequest());
     }
@@ -93,7 +96,7 @@ public class OIDCClientApplicationProviderTest {
     public void testUnsignedRequest() throws Exception {
         Map<String, Object> claims = Map.of("state", "deliberately-incomplete");
         JWSInput request = new JWSInput(provider.signRequestObject(claims, "none"));
-        Assertions.assertEquals("none", request.getHeader().getAlgorithm().name());
+        Assertions.assertEquals("none", request.getHeader().getRawAlgorithm());
         Assertions.assertEquals(claims, request.readJsonContent(Map.class));
     }
 
@@ -138,8 +141,10 @@ public class OIDCClientApplicationProviderTest {
         JWSInput request = new JWSInput(provider.getOidcRequest());
         Assertions.assertEquals(initialKeyId, restoredKey.getKeyId());
         Assertions.assertEquals(initialKeyId, request.getHeader().getKeyId());
-        Assertions.assertEquals(Algorithm.RS256, request.getHeader().getAlgorithm().name());
-        Assertions.assertTrue(RSAProvider.verify(request, JWKParser.create(restoredKey).toPublicKey()));
+        Assertions.assertEquals(Algorithm.RS256, request.getHeader().getRawAlgorithm());
+        KeyWrapper restoredVerifyKey = KeyWrapper.create().algorithm(Algorithm.RS256).publicKey(JWKParser.create(restoredKey).toPublicKey()).build();
+        Assertions.assertTrue(new AsymmetricSignatureVerifierContext(restoredVerifyKey)
+                .verify(request.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), request.getSignature()));
     }
 
     @Test
@@ -162,10 +167,16 @@ public class OIDCClientApplicationProviderTest {
         Map<String, Object> claims = Map.of("state", "symmetric");
         String encodedRequest = provider.signRequestObject(claims, algorithm, secret);
         JWSInput request = new JWSInput(encodedRequest);
-        Assertions.assertEquals(algorithm, request.getHeader().getAlgorithm().name());
+        Assertions.assertEquals(algorithm, request.getHeader().getRawAlgorithm());
         Assertions.assertEquals(claims, request.readJsonContent(Map.class));
-        Assertions.assertTrue(HMACProvider.verify(request, secret.getBytes(StandardCharsets.UTF_8)));
-        Assertions.assertFalse(HMACProvider.verify(request, "wrong-secret".getBytes(StandardCharsets.UTF_8)));
+        javax.crypto.SecretKey secretKey = new javax.crypto.spec.SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        KeyWrapper hmacKey = KeyWrapper.create().algorithm(algorithm).secretKey(secretKey).build();
+        Assertions.assertTrue(new MacSignatureVerifierContext(hmacKey)
+                .verify(request.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), request.getSignature()));
+        javax.crypto.SecretKey wrongKey = new javax.crypto.spec.SecretKeySpec("wrong-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        KeyWrapper wrongHmacKey = KeyWrapper.create().algorithm(algorithm).secretKey(wrongKey).build();
+        Assertions.assertFalse(new MacSignatureVerifierContext(wrongHmacKey)
+                .verify(request.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), request.getSignature()));
         Assertions.assertNull(provider.getOidcRequest());
 
         provider.setOidcRequest(claims, algorithm, secret);

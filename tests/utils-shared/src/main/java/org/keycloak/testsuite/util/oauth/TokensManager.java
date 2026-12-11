@@ -21,7 +21,7 @@ public class TokensManager {
         try {
             TokenVerifier<T> verifier = TokenVerifier.create(token, clazz);
             String kid = verifier.getHeader().getKeyId();
-            String algorithm = verifier.getHeader().getAlgorithm().name();
+            String algorithm = verifier.getHeader().getRawAlgorithm();
             KeyWrapper key = keyManager.getPublicKey(algorithm, kid);
             AsymmetricSignatureVerifierContext verifierContext;
             switch (algorithm) {

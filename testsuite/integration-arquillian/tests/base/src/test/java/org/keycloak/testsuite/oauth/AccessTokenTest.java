@@ -264,19 +264,19 @@ public class AccessTokenTest extends AbstractKeycloakTest {
                 .findFirst().orElseThrow(() -> new AssertionError("Was not able to find key with usage SIG in the 'test' realm keys"));
 
         JWSHeader header = new JWSInput(response.getAccessToken()).getHeader();
-        assertEquals("RS256", header.getAlgorithm().name());
+        assertEquals("RS256", header.getRawAlgorithm());
         assertEquals("JWT", header.getType());
         assertEquals(expectedKid, header.getKeyId());
         assertNull(header.getContentType());
 
         header = new JWSInput(response.getIdToken()).getHeader();
-        assertEquals("RS256", header.getAlgorithm().name());
+        assertEquals("RS256", header.getRawAlgorithm());
         assertEquals("JWT", header.getType());
         assertEquals(expectedKid, header.getKeyId());
         assertNull(header.getContentType());
 
         header = new JWSInput(response.getRefreshToken()).getHeader();
-        assertEquals(Constants.INTERNAL_SIGNATURE_ALGORITHM, header.getAlgorithm().name());
+        assertEquals(Constants.INTERNAL_SIGNATURE_ALGORITHM, header.getRawAlgorithm());
         assertEquals("JWT", header.getType());
         assertNull(header.getContentType());
 
@@ -1572,7 +1572,7 @@ public class AccessTokenTest extends AbstractKeycloakTest {
     }
 
     private void verifySignatureAlgorithm(JWSHeader header, String expectedAlgorithm) {
-        assertEquals(expectedAlgorithm, header.getAlgorithm().name());
+        assertEquals(expectedAlgorithm, header.getRawAlgorithm());
     }
 
     // KEYCLOAK-16009

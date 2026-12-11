@@ -17,7 +17,6 @@
 
 package org.keycloak.tests.oid4vc.issuance.signing;
 
-import java.security.PublicKey;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -155,7 +154,6 @@ public class JwtCredentialSignerTest extends OID4VCTest {
         TokenVerifier<JsonWebToken> verifier = TokenVerifier
                 .create(jwtCredential, JsonWebToken.class)
                 .verifierContext(verifierContext);
-        verifier.publicKey((PublicKey) keyWrapper.getPublicKey());
         try {
             verifier.verify();
         } catch (VerificationException e) {

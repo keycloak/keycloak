@@ -18,7 +18,6 @@ import org.keycloak.crypto.KeyUse;
 import org.keycloak.jose.jwk.ECPublicJWK;
 import org.keycloak.jose.jwk.JWK;
 import org.keycloak.jose.jwk.JWKBuilder;
-import org.keycloak.jose.jws.Algorithm;
 import org.keycloak.jose.jws.JWSHeader;
 import org.keycloak.json.RawJsonValue;
 import org.keycloak.models.utils.MapperTypeSerializer;
@@ -487,11 +486,11 @@ public final class ClientPoliciesUtil {
     }
 
     public static String generateSignedDPoPProof(String jti, String htm, String htu, Long iat, String algorithm, JWSHeader jwsHeader, PrivateKey privateKey, String accessToken, DPoPGenerator dpopGenerator) throws IOException {
-        if (algorithm.equals(jwsHeader.getAlgorithm().toString())) {
+        if (algorithm.equals(jwsHeader.getRawAlgorithm())) {
             return dpopGenerator.generateSignedDPoPProof(jti, htm, htu, iat, jwsHeader, privateKey, accessToken);
         } else {
             // Ability to test failure scenarios when different algorithms are used for the JWSHeader and for the actual key
-            JWSHeader updatedHeader = new JWSHeader(Algorithm.valueOf(algorithm), jwsHeader.getType(), jwsHeader.getKeyId(), jwsHeader.getKey());
+            JWSHeader updatedHeader = new JWSHeader(algorithm, jwsHeader.getType(), jwsHeader.getKeyId(), jwsHeader.getKey());
             String dpop = dpopGenerator.generateSignedDPoPProof(jti, htm, htu, iat, updatedHeader, privateKey, accessToken);
             String dpopOrigHeader = Base64Url.encode(JsonSerialization.writeValueAsBytes(jwsHeader));
             // Replace header with the original algorithm

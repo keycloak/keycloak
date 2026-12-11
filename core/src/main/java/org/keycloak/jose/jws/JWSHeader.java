@@ -43,7 +43,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class JWSHeader implements JOSEHeader {
     @JsonProperty("alg")
-    private Algorithm algorithm;
+    private String algorithm;
 
     @JsonProperty("typ")
     private String type;
@@ -65,31 +65,23 @@ public class JWSHeader implements JOSEHeader {
     public JWSHeader() {
     }
 
-    public JWSHeader(Algorithm algorithm, String type, String contentType) {
+    public JWSHeader(String algorithm, String type, String contentType) {
         this.algorithm = algorithm;
         this.type = type;
         this.contentType = contentType;
     }
 
-    public JWSHeader(Algorithm algorithm, String type, String keyId, JWK key) {
+    public JWSHeader(String algorithm, String type, String keyId, JWK key) {
         this.algorithm = algorithm;
         this.type = type;
         this.keyId = keyId;
         this.key = key;
     }
 
-    public Algorithm getAlgorithm() {
-        return algorithm;
-    }
-
-    public void setAlgorithm(Algorithm algorithm) {
-        this.algorithm = algorithm;
-    }
-
     @JsonIgnore
     @Override
     public String getRawAlgorithm() {
-        return getAlgorithm().name();
+        return algorithm;
     }
 
     public String getType() {
