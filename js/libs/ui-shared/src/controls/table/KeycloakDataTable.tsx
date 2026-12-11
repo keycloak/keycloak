@@ -88,12 +88,15 @@ const CellRenderer = ({
   index,
   actions,
   actionResolver,
-}: CellRendererProps) => {
+  columnLabels,
+}: CellRendererProps & { columnLabels: string[] }) => {
   const items = actions || actionResolver?.(row, {});
   return (
     <>
       {row.cells!.map((c, i) => (
-        <Td key={`cell-${i}`}>{(isRow(c) ? c.title : c) as ReactNode}</Td>
+        <Td key={`cell-${i}`} dataLabel={columnLabels[i]} modifier="breakWord">
+          {(isRow(c) ? c.title : c) as ReactNode}
+        </Td>
       ))}
       {items && items.length > 0 && !row.disableActions && (
         <Td isActionCell>
@@ -125,6 +128,9 @@ function DataTable<T>({
   ...props
 }: DataTableProps<T>) {
   const { t } = useTranslation();
+  const columnLabels = columns.map((column) =>
+    t(column.displayKey || column.name),
+  );
   const [selectedRows, setSelectedRows] = useState<T[]>(selected || []);
   const [expandedRows, setExpandedRows] = useState<boolean[]>([]);
 
@@ -229,13 +235,15 @@ function DataTable<T>({
               }
             />
           )}
-          {columns.map((column) => (
+          {columns.map((column, index) => (
             <Th
-              screenReaderText={t("expandRow")}
+              screenReaderText={
+                columnLabels[index] ? undefined : t("expandRow")
+              }
               key={column.displayKey || column.name}
               className={column.transforms?.[0]().className}
             >
-              {t(column.displayKey || column.name)}
+              {columnLabels[index]}
             </Th>
           ))}
         </Tr>
@@ -261,6 +269,7 @@ function DataTable<T>({
               )}
               <CellRenderer
                 row={row}
+                columnLabels={columnLabels}
                 index={index}
                 actions={actions}
                 actionResolver={actionResolver}
@@ -292,6 +301,7 @@ function DataTable<T>({
                 />
                 <CellRenderer
                   row={row}
+                  columnLabels={columnLabels}
                   index={index}
                   actions={actions}
                   actionResolver={actionResolver}
@@ -355,11 +365,13 @@ export type DataListProps<T> = Omit<
   isPaginated?: boolean;
   ariaLabelKey: string;
   searchPlaceholderKey?: string;
+  searchBy?: keyof T;
   columns: Field<T>[];
   actions?: Action<T>[];
   actionResolver?: IActionsResolver;
   searchTypeComponent?: ReactNode;
   toolbarItem?: ReactNode;
+  compactToolbar?: boolean;
   subToolbar?: ReactNode;
   emptyState?: ReactNode;
   icon?: ComponentClass<SVGIconProps>;
@@ -382,7 +394,8 @@ export type DataListProps<T> = Omit<
  * @param {DataListProps} props - The properties.
  * @param {string} props.ariaLabelKey - The aria label key i18n key to lookup the label
  * @param {string} props.searchPlaceholderKey - The i18n key to lookup the placeholder for the search box
- * @param {boolean} props.isPaginated - if true, the loader will be called with first, max and search and a pager will be added in the header
+ * @param {boolean} props.isPaginated - if true, the loader handles pagination and search
+ * @param {boolean} props.compactToolbar - use a single top pager without a refresh button or divider
  * @param {(first?: number, max?: number, search?: string) => Promise<T[]>} props.loader - loader function that will fetch the data to display first, max and search are only applicable when isPaginated = true
  * @param {Field<T>} props.columns - definition of the columns
  * @param {Field<T>} props.detailColumns - definition of the columns expandable columns
@@ -394,6 +407,7 @@ export type DataListProps<T> = Omit<
 export function KeycloakDataTable<T>({
   ariaLabelKey,
   searchPlaceholderKey,
+  searchBy,
   isPaginated = false,
   onSelect,
   canSelectAll = false,
@@ -407,6 +421,7 @@ export function KeycloakDataTable<T>({
   actionResolver,
   searchTypeComponent,
   toolbarItem,
+  compactToolbar = false,
   subToolbar,
   emptyState,
   icon,
@@ -428,6 +443,7 @@ export function KeycloakDataTable<T>({
   const [max, setMax] = useState(defaultPageSize);
   const [first, setFirst] = useState(0);
   const [search, setSearch] = useState<string>("");
+  const [searchInput, setSearchInput] = useState("");
 
   const [key, setKey] = useState(0);
   const prevKey = useRef<number>();
@@ -439,6 +455,7 @@ export function KeycloakDataTable<T>({
   // offset is carried over and applied to the new results, which makes the table
   // come up empty even when there are matches on the first page.
   const onSearchChange = (value: string) => {
+    setSearchInput(value);
     if (value === search) {
       return;
     }
@@ -511,23 +528,26 @@ export function KeycloakDataTable<T>({
     return "";
   };
 
-  const filteredData = useMemo<(Row<T> | SubRow<T>)[] | undefined>(
-    () =>
-      search === "" || isPaginated
-        ? undefined
-        : convertToColumns(unPaginatedData || [])
-            .filter((row) =>
-              row.cells.some(
-                (cell) =>
-                  cell &&
-                  getNodeText(cell)
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-              ),
-            )
-            .slice(first, first + max + 1),
-    [search, first, max],
-  );
+  const filteredData = useMemo<(Row<T> | SubRow<T>)[] | undefined>(() => {
+    if (search === "" || isPaginated) {
+      return undefined;
+    }
+
+    const term = search.toLowerCase();
+    return convertToColumns(unPaginatedData || [])
+      .filter((row) => {
+        if (searchBy !== undefined) {
+          const value = row.data[searchBy];
+          return (
+            typeof value === "string" && value.toLowerCase().includes(term)
+          );
+        }
+        return row.cells.some(
+          (cell) => cell && getNodeText(cell).toLowerCase().includes(term),
+        );
+      })
+      .slice(first, first + max + 1);
+  }, [search, first, max, isPaginated, searchBy, unPaginatedData]);
 
   useFetch(
     async () => {
@@ -597,7 +617,6 @@ export function KeycloakDataTable<T>({
   // if we use detail columns there are twice the number of rows
   const maxRows = detailColumns ? max * 2 : max;
   const rowLength = detailColumns ? (data?.length || 0) / 2 : data?.length || 0;
-
   return (
     <>
       {(!noData || searching) && (
@@ -606,6 +625,7 @@ export function KeycloakDataTable<T>({
           count={rowLength}
           first={first}
           max={max}
+          compactToolbar={compactToolbar}
           onNextClick={setFirst}
           onPreviousClick={setFirst}
           onPerPageSelect={(first, max) => {
@@ -616,18 +636,29 @@ export function KeycloakDataTable<T>({
           inputGroupName={
             searchPlaceholderKey ? `${ariaLabelKey}input` : undefined
           }
+          inputGroupValue={searchInput}
+          inputGroupOnChange={setSearchInput}
           inputGroupOnEnter={onSearchChange}
           inputGroupPlaceholder={t(searchPlaceholderKey || "")}
           searchTypeComponent={searchTypeComponent}
           toolbarItem={
-            <>
-              {toolbarItem} <ToolbarItem variant="separator" />{" "}
-              <ToolbarItem>
-                <Button variant="link" onClick={refresh} data-testid="refresh">
-                  <SyncAltIcon /> {t("refresh")}
-                </Button>
-              </ToolbarItem>
-            </>
+            compactToolbar ? (
+              toolbarItem
+            ) : (
+              <>
+                {toolbarItem} <ToolbarItem variant="separator" />{" "}
+                <ToolbarItem>
+                  <Button
+                    icon={<SyncAltIcon />}
+                    variant="link"
+                    onClick={refresh}
+                    data-testid="refresh"
+                  >
+                    {t("refresh")}
+                  </Button>
+                </ToolbarItem>
+              </>
+            )
           }
           subToolbar={subToolbar}
         >

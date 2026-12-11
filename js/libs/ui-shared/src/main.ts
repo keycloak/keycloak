@@ -23,6 +23,7 @@ export {
   type FormErrorTextProps,
 } from "./controls/FormErrorText";
 export { HelpItem } from "./controls/HelpItem";
+export { LoadingSpinner } from "./controls/LoadingSpinner";
 export { NumberControl } from "./controls/NumberControl";
 export { PasswordControl } from "./controls/PasswordControl";
 export { PasswordInput } from "./controls/PasswordInput";
@@ -50,6 +51,10 @@ export {
 } from "./controls/FileUploadControl";
 export { IconMapper } from "./icons/IconMapper";
 export { FormPanel } from "./scroll-form/FormPanel";
+export {
+  FormSectionStack,
+  TitledFormSection,
+} from "./scroll-form/FormSections";
 export { ScrollForm, mainPageContentId } from "./scroll-form/ScrollForm";
 export {
   FormSubmitButton,
@@ -94,7 +99,6 @@ export { PaginatingTableToolbar } from "./controls/table/PaginatingTableToolbar"
 export { TableToolbar } from "./controls/table/TableToolbar";
 export { ListEmptyState } from "./controls/table/ListEmptyState";
 export { KeycloakSpinner } from "./controls/KeycloakSpinner";
-export { LoadingSpinner } from "./controls/LoadingSpinner";
 export { useFetch } from "./utils/useFetch";
 export {
   useErrorBoundary,

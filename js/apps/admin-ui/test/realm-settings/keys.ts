@@ -19,5 +19,5 @@ export async function assertPriority(page: Page, priority: string) {
 }
 
 export async function switchToFilter(page: Page, filter = "Active keys") {
-  await selectItem(page, page.getByTestId("keysListinput"), filter);
+  await selectItem(page, page.getByTestId("filter-type-select"), filter);
 }

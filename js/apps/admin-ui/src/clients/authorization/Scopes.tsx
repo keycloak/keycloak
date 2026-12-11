@@ -5,12 +5,7 @@ import {
   PaginatingTableToolbar,
   useFetch,
 } from "@keycloak/keycloak-ui-shared";
-import {
-  Button,
-  DescriptionList,
-  PageSection,
-  ToolbarItem,
-} from "@patternfly/react-core";
+import { Button, DescriptionList, ToolbarItem } from "@patternfly/react-core";
 import {
   ExpandableRowContent,
   Table,
@@ -23,6 +18,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { KeycloakSpinner } from "@keycloak/keycloak-ui-shared";
 import { useRealm } from "../../context/realm-context/RealmContext";
@@ -151,7 +147,7 @@ export const AuthorizationScopes = ({
   const noData = scopes.length === 0;
   const searching = search !== "";
   return (
-    <PageSection variant="light" className="pf-v5-u-p-0">
+    <AdminPageContent>
       <DeleteScopeDialog
         clientId={clientId}
         open={deleteDialog}
@@ -213,7 +209,10 @@ export const AuthorizationScopes = ({
                         },
                       }}
                     />
-                    <Td data-testid={`name-column-${scope.name}`}>
+                    <Td
+                      dataLabel={t("name")}
+                      data-testid={`name-column-${scope.name}`}
+                    >
                       <Link
                         to={toScopeDetails({
                           realm,
@@ -224,8 +223,8 @@ export const AuthorizationScopes = ({
                         {scope.name}
                       </Link>
                     </Td>
-                    <Td>{scope.displayName}</Td>
-                    <Td width={10}>
+                    <Td dataLabel={t("displayName")}>{scope.displayName}</Td>
+                    <Td width={10} dataLabel={t("action")}>
                       <Button
                         variant="link"
                         component={(props) => (
@@ -327,6 +326,6 @@ export const AuthorizationScopes = ({
           instructions={t("noSearchResultsInstructions")}
         />
       )}
-    </PageSection>
+    </AdminPageContent>
   );
 };

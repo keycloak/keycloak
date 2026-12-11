@@ -38,8 +38,11 @@ import { Regex } from "./Regex";
 import { Role } from "./Role";
 import { Time } from "./Time";
 import { User } from "./User";
+import { isValidComponentType } from "./validPolicyTypes";
 
 import "./policy-details.css";
+
+export { isValidComponentType };
 
 type Policy = Omit<PolicyRepresentation, "roles"> & {
   groups?: GroupValue[];
@@ -60,8 +63,6 @@ const COMPONENTS: {
   time: Time,
   js: JavaScript,
 } as const;
-
-export const isValidComponentType = (value: string) => value in COMPONENTS;
 
 export default function PolicyDetails() {
   const { adminClient } = useAdminClient();
@@ -242,7 +243,7 @@ export default function PolicyDetails() {
             : undefined
         }
       />
-      <PageSection variant="light">
+      <PageSection hasBodyWrapper={false}>
         <FormAccess
           isHorizontal
           onSubmit={handleSubmit((policy) => onSubmitPolicy(policy))}
@@ -254,11 +255,11 @@ export default function PolicyDetails() {
             <LogicSelector isDisabled={isDisabled} />
           </FormProvider>
           <ActionGroup>
-            <div className="pf-v5-u-mt-md">
+            <div className="pf-v6-u-mt-md">
               <Button
                 isDisabled={isDisabled}
                 variant={ButtonVariant.primary}
-                className="pf-v5-u-mr-md"
+                className="pf-v6-u-mr-md"
                 type="submit"
                 data-testid="save"
               >

@@ -1,10 +1,15 @@
 import type { AccessType } from "@keycloak/keycloak-admin-client/lib/defs/whoAmIRepresentation";
 import {
+  FormSectionStack,
+  TitledFormSection,
+} from "@keycloak/keycloak-ui-shared";
+import {
   ActionGroup,
   ClipboardCopy,
   Form,
   FormGroup,
   FormProps,
+  FormSection,
   Grid,
   GridItem,
   Stack,
@@ -22,7 +27,6 @@ import {
 import { Controller } from "react-hook-form";
 
 import { useAccess } from "../../context/access/Access";
-import { FixedButtonsGroup } from "./FixedButtonGroup";
 
 export type FormAccessProps = FormProps & {
   /**
@@ -90,22 +94,19 @@ export const FormAccess = ({
           element.props.children,
           newProps,
         );
-        switch (child.type) {
-          case FixedButtonsGroup:
-            return cloneElement(child, {
-              isActive: !newProps.isDisabled,
-              children,
-            } as any);
-          case TextArea:
-            return cloneElement(child, {
-              readOnly: newProps.isDisabled,
-              children,
-            } as any);
+        if (child.type === TextArea) {
+          return cloneElement(child, {
+            readOnly: newProps.isDisabled,
+            children,
+          } as any);
         }
 
         return cloneElement(
           child,
           child.type === FormGroup ||
+            child.type === FormSection ||
+            child.type === FormSectionStack ||
+            child.type === TitledFormSection ||
             child.type === GridItem ||
             child.type === Grid ||
             child.type === ActionGroup ||

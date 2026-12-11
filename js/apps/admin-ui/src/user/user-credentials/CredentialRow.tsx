@@ -65,20 +65,24 @@ export const CredentialRow = ({
         />
       )}
 
-      <Td>{children}</Td>
-      <Td>{formatDate(new Date(credential.createdDate!))}</Td>
-      <Td>
-        <Button
-          className="kc-showData-btn"
-          variant="link"
-          data-testid="showDataBtn"
-          onClick={toggleShow}
-        >
-          {t("showDataBtn")}
-        </Button>
+      <Td dataLabel={t("userLabel")}>{children}</Td>
+      <Td dataLabel={t("createdAt")}>
+        {formatDate(new Date(credential.createdDate!))}
+      </Td>
+      <Td dataLabel={t("data")}>
+        <span>
+          <Button
+            isInline
+            variant="link"
+            data-testid="showDataBtn"
+            onClick={toggleShow}
+          >
+            {t("showDataBtn")}
+          </Button>
+        </span>
       </Td>
       {credential.type === "password" ? (
-        <Td isActionCell>
+        <Td dataLabel={t("action")}>
           <Button
             variant="secondary"
             data-testid="resetPasswordBtn"
@@ -88,7 +92,7 @@ export const CredentialRow = ({
           </Button>
         </Td>
       ) : (
-        <Td />
+        <Td visibility={["hidden", "visibleOnMd"]} />
       )}
       <Td isActionCell>
         <Dropdown

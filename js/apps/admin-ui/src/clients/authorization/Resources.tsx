@@ -10,7 +10,6 @@ import {
   Alert,
   AlertVariant,
   Button,
-  PageSection,
   ToolbarItem,
 } from "@patternfly/react-core";
 import {
@@ -26,6 +25,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { KeycloakSpinner } from "@keycloak/keycloak-ui-shared";
@@ -114,11 +114,11 @@ export const AuthorizationResources = ({
             isInline
             isPlain
             title={t("deleteResourceWarning")}
-            className="pf-v5-u-pt-lg"
+            className="pf-v6-u-pt-lg"
           >
-            <p className="pf-v5-u-pt-xs">
+            <p className="pf-v6-u-pt-xs">
               {permissions.map((permission) => (
-                <strong key={permission.id} className="pf-v5-u-pr-md">
+                <strong key={permission.id} className="pf-v6-u-pr-md">
                   {permission.name}
                 </strong>
               ))}
@@ -156,7 +156,7 @@ export const AuthorizationResources = ({
   const noData = resources.length === 0;
   const searching = Object.keys(search).length !== 0;
   return (
-    <PageSection variant="light" className="pf-v5-u-p-0">
+    <AdminPageContent>
       <DeleteConfirm />
       {(!noData || searching) && (
         <PaginatingTableToolbar
@@ -234,7 +234,10 @@ export const AuthorizationResources = ({
                         },
                       }}
                     />
-                    <Td data-testid={`name-column-${resource.name}`}>
+                    <Td
+                      dataLabel={t("name")}
+                      data-testid={`name-column-${resource.name}`}
+                    >
                       <TableText wrapModifier="truncate">
                         <Link
                           to={toResourceDetails({
@@ -247,27 +250,27 @@ export const AuthorizationResources = ({
                         </Link>
                       </TableText>
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("displayName")}>
                       <TableText wrapModifier="truncate">
                         {resource.displayName}
                       </TableText>
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("type")}>
                       <TableText wrapModifier="truncate">
                         {resource.type}
                       </TableText>
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("owner")}>
                       <TableText wrapModifier="truncate">
                         {resource.owner?.name}
                       </TableText>
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("uris")}>
                       <UriRenderer row={resource} />
                     </Td>
                     {!isDisabled && (
                       <>
-                        <Td width={10}>
+                        <Td width={10} dataLabel={t("action")}>
                           <Button
                             variant="link"
                             component={(props) => (
@@ -345,6 +348,6 @@ export const AuthorizationResources = ({
           }
         />
       )}
-    </PageSection>
+    </AdminPageContent>
   );
 };

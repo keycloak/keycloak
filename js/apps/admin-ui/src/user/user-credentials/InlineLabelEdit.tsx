@@ -3,7 +3,9 @@ import {
   AlertVariant,
   Button,
   Form,
-  FormGroup,
+  Flex,
+  InputGroup,
+  InputGroupItem,
   TextInput,
 } from "@patternfly/react-core";
 import { CheckIcon, PencilAltIcon, TimesIcon } from "@patternfly/react-icons";
@@ -52,57 +54,54 @@ export const InlineLabelEdit = ({
     }
   };
 
+  if (!isEditable) {
+    return (
+      <Flex
+        alignItems={{ default: "alignItemsCenter" }}
+        gap={{ default: "gapXs" }}
+      >
+        {credential.userLabel}
+        <Button
+          aria-label={t("editUserLabel")}
+          variant="plain"
+          onClick={toggle}
+          data-testid="editUserLabelBtn"
+          icon={<PencilAltIcon />}
+        />
+      </Flex>
+    );
+  }
+
   return (
-    <Form
-      isHorizontal
-      className="kc-form-userLabel"
-      onSubmit={handleSubmit(saveUserLabel)}
-    >
-      <FormGroup fieldId="kc-userLabel" className="kc-userLabel-row">
-        <div className="kc-form-group-userLabel">
-          {isEditable ? (
-            <>
-              <TextInput
-                data-testid="userLabelFld"
-                defaultValue={credential.userLabel}
-                className="kc-userLabel"
-                aria-label={t("userLabel")}
-                {...register("userLabel")}
-              />
-              <div className="kc-userLabel-actionBtns">
-                <Button
-                  data-testid="editUserLabelAcceptBtn"
-                  variant="link"
-                  className="kc-editUserLabelAcceptBtn"
-                  aria-label={t("acceptBtn")}
-                  type="submit"
-                  icon={<CheckIcon />}
-                />
-                <Button
-                  data-testid="editUserLabelCancelBtn"
-                  variant="link"
-                  className="kc-editUserLabel-cancelBtn"
-                  aria-label={t("cancelBtn")}
-                  onClick={toggle}
-                  icon={<TimesIcon />}
-                />
-              </div>
-            </>
-          ) : (
-            <>
-              {credential.userLabel}
-              <Button
-                aria-label={t("editUserLabel")}
-                variant="link"
-                className="kc-editUserLabel-btn"
-                onClick={toggle}
-                data-testid="editUserLabelBtn"
-                icon={<PencilAltIcon />}
-              />
-            </>
-          )}
-        </div>
-      </FormGroup>
+    <Form onSubmit={handleSubmit(saveUserLabel)}>
+      <InputGroup>
+        <InputGroupItem isFill>
+          <TextInput
+            data-testid="userLabelFld"
+            defaultValue={credential.userLabel}
+            aria-label={t("userLabel")}
+            {...register("userLabel")}
+          />
+        </InputGroupItem>
+        <InputGroupItem>
+          <Button
+            data-testid="editUserLabelAcceptBtn"
+            variant="plain"
+            aria-label={t("acceptBtn")}
+            type="submit"
+            icon={<CheckIcon />}
+          />
+        </InputGroupItem>
+        <InputGroupItem>
+          <Button
+            data-testid="editUserLabelCancelBtn"
+            variant="plain"
+            aria-label={t("cancelBtn")}
+            onClick={toggle}
+            icon={<TimesIcon />}
+          />
+        </InputGroupItem>
+      </InputGroup>
     </Form>
   );
 };

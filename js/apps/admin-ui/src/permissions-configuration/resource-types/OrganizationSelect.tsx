@@ -74,7 +74,7 @@ export const OrganizationSelect = ({
   return (
     <FormGroup
       label={t(label!)}
-      labelIcon={
+      labelHelp={
         <HelpItem helpText={t(helpText!)} fieldLabelId="organizations" />
       }
       fieldId="organizations"
@@ -136,8 +136,8 @@ export const OrganizationSelect = ({
           <Tbody>
             {organizations.map((organization) => (
               <Tr key={organization.id}>
-                <Td>{organization.name}</Td>
-                <Td>
+                <Td dataLabel={t("organizations")}>{organization.name}</Td>
+                <Td isActionCell>
                   <Button
                     variant="link"
                     className="keycloak__client-authorization__policy-row-remove"

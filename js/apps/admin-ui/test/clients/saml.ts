@@ -68,7 +68,16 @@ export async function goToClientSettingsTab(page: Page) {
   await page.getByTestId("clientSettingsTab").click();
 }
 
+async function waitForOpenModalBackdropCleared(page: Page) {
+  // PF6 exit animations keep `.pf-v6-c-backdrop.pf-m-show` briefly; clicks on
+  // switches fail while it intercepts pointer events.
+  await expect(page.locator(".pf-v6-c-backdrop.pf-m-show")).toHaveCount(0, {
+    timeout: 15_000,
+  });
+}
+
 export async function clickClientSignature(page: Page) {
+  await waitForOpenModalBackdropCleared(page);
   const clientSignatureSwitch = page.locator("#clientSignature");
   await expect(clientSignatureSwitch).toBeChecked();
   await clickSwitch(page, clientSignatureSwitch);
@@ -85,22 +94,35 @@ export async function assertCertificates(page: Page) {
 }
 
 export async function clickEncryptionAssertions(page: Page) {
+  await waitForOpenModalBackdropCleared(page);
   await switchOn(page, "#encryptAssertions");
+  // Enabling encryption opens SamlKeysDialog; wait for Generate specifically so
+  // we do not match a leftover/animating dialog without that action.
+  await expect(
+    page.getByRole("dialog").getByTestId("generate").filter({ visible: true }),
+  ).toBeVisible({ timeout: 15_000 });
 }
 
 export async function clickOffEncryptionAssertions(page: Page) {
   // Toggling this switch can require confirmation in a modal before state flips.
+  await waitForOpenModalBackdropCleared(page);
   const encryptAssertionsSwitch = page.locator("#encryptAssertions");
   await expect(encryptAssertionsSwitch).toBeChecked();
   await clickSwitch(page, encryptAssertionsSwitch);
 }
 
 export async function clickGenerate(page: Page) {
+  const generate = page
+    .getByRole("dialog")
+    .getByTestId("generate")
+    .filter({ visible: true });
+  await expect(generate).toBeVisible({ timeout: 15_000 });
   const responsePromise = page.waitForResponse(
     (res) => res.url().includes("/generate") && res.status() === 200,
     { timeout: 60000 },
   );
-  await page.getByTestId("generate").click();
+  // PF6 can leave an animating modal backdrop above the dialog actions.
+  await generate.click({ force: true });
   await responsePromise;
 }
 

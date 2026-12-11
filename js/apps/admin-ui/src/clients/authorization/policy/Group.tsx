@@ -65,7 +65,7 @@ export const Group = () => {
       />
       <FormGroup
         label={t("groups")}
-        labelIcon={
+        labelHelp={
           <HelpItem helpText={t("policyGroupsHelp")} fieldLabelId="groups" />
         }
         fieldId="groups"
@@ -123,7 +123,7 @@ export const Group = () => {
             <Tbody>
               {selectedGroups.map((group, index) => (
                 <Tr key={group.id ?? group.unresolvedPath}>
-                  <Td>
+                  <Td dataLabel={t("groups")}>
                     {group.path ?? (
                       <MissingPolicyReference
                         id={group.id ?? group.unresolvedPath}
@@ -131,7 +131,7 @@ export const Group = () => {
                       />
                     )}
                   </Td>
-                  <Td>
+                  <Td dataLabel={t("extendToChildren")}>
                     <Controller
                       name={`groups.${index}.extendChildren`}
                       defaultValue={false}
@@ -148,7 +148,7 @@ export const Group = () => {
                       )}
                     />
                   </Td>
-                  <Td>
+                  <Td isActionCell>
                     <Button
                       variant="link"
                       className="keycloak__client-authorization__policy-row-remove"

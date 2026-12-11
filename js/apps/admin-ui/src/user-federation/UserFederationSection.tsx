@@ -2,18 +2,16 @@ import type ComponentRepresentation from "@keycloak/keycloak-admin-client/lib/de
 import { useAlerts, useFetch } from "@keycloak/keycloak-ui-shared";
 import {
   AlertVariant,
+  Button,
   ButtonVariant,
-  CardTitle,
+  Dropdown,
   DropdownItem,
+  DropdownList,
   Gallery,
   GalleryItem,
-  Icon,
-  PageSection,
+  MenuToggle,
   Split,
   SplitItem,
-  Text,
-  TextContent,
-  TextVariants,
 } from "@patternfly/react-core";
 import { DatabaseIcon } from "@patternfly/react-icons";
 import { useMemo, useState } from "react";
@@ -21,13 +19,15 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useAdminClient } from "../admin-client";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
-import { ClickableCard } from "../components/keycloak-card/ClickableCard";
+import { ProviderPicker } from "../components/keycloak-card/ProviderPicker";
 import { KeycloakCard } from "../components/keycloak-card/KeycloakCard";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useRealm } from "../context/realm-context/RealmContext";
 import { useServerInfo } from "../context/server-info/ServerInfoProvider";
 import helpUrls from "../help-urls";
 import { toUpperCase } from "../util";
+import useToggle from "../utils/useToggle";
 import { ManagePriorityDialog } from "./ManagePriorityDialog";
 import { toCustomUserFederation } from "./routes/CustomUserFederation";
 import { toNewCustomUserFederation } from "./routes/NewCustomUserFederation";
@@ -50,6 +50,7 @@ export default function UserFederationSection() {
   const navigate = useNavigate();
 
   const [manageDisplayDialog, setManageDisplayDialog] = useState(false);
+  const [isAddProviderOpen, toggleAddProvider] = useToggle();
 
   const providers =
     useServerInfo().componentTypes?.[
@@ -88,12 +89,6 @@ export default function UserFederationSection() {
       )),
     [],
   );
-
-  const lowerButtonProps = {
-    variant: "link",
-    onClick: () => setManageDisplayDialog(true),
-    lowerButtonTitle: t("managePriorities"),
-  };
 
   let cards;
 
@@ -172,6 +167,8 @@ export default function UserFederationSection() {
     ));
   }
 
+  const hasFederations = !!userFederations && userFederations.length > 0;
+
   return (
     <>
       <DeleteConfirm />
@@ -181,64 +178,75 @@ export default function UserFederationSection() {
           components={userFederations.filter((p) => p.config?.enabled)}
         />
       )}
-      <ViewHeader
-        titleKey="userFederation"
-        subKey="userFederationExplain"
-        helpUrl={helpUrls.userFederationUrl}
-        {...(userFederations && userFederations.length > 0
-          ? {
-              lowerDropdownItems: ufAddProviderDropdownItems,
-              lowerDropdownMenuTitle: "addNewProvider",
-              lowerButton: lowerButtonProps,
-            }
-          : {})}
-      />
-      <PageSection>
-        {userFederations && userFederations.length > 0 ? (
-          <Gallery hasGutter>{cards}</Gallery>
-        ) : (
+      <AdminPage
+        header={
+          <ViewHeader
+            divider={false}
+            titleKey="userFederation"
+            subKey="userFederationExplain"
+            helpUrl={helpUrls.userFederationUrl}
+          />
+        }
+        contentProps={{
+          hasBodyWrapper: false,
+          variant: "secondary",
+          padding: { default: "padding" },
+        }}
+      >
+        {hasFederations ? (
           <>
-            <TextContent>
-              <Text component={TextVariants.p}>{t("getStarted")}</Text>
-            </TextContent>
-            <TextContent>
-              <Text className="pf-v5-u-mt-lg" component={TextVariants.h2}>
-                {t("add-providers")}
-              </Text>
-            </TextContent>
-            <hr className="pf-v5-u-mb-lg" />
-            <Gallery hasGutter>
-              {providers.map((p) => (
-                <ClickableCard
-                  key={p.id}
-                  onClick={() =>
-                    void navigate(
-                      toNewCustomUserFederation({ realm, providerId: p.id! }),
-                    )
-                  }
-                  data-testid={`${p.id}-card`}
+            <Split hasGutter className="keycloak__user-federation__actions">
+              <SplitItem>
+                <Dropdown
+                  onOpenChange={toggleAddProvider}
+                  toggle={(ref) => (
+                    <MenuToggle
+                      ref={ref}
+                      onClick={toggleAddProvider}
+                      variant="primary"
+                      id="ufToggleId"
+                    >
+                      {t("addNewProvider")}
+                    </MenuToggle>
+                  )}
+                  isOpen={isAddProviderOpen}
                 >
-                  <CardTitle>
-                    <Split hasGutter>
-                      <SplitItem>
-                        <Icon size="lg">
-                          <DatabaseIcon />
-                        </Icon>
-                      </SplitItem>
-                      <SplitItem isFilled>
-                        {t("addProvider", {
-                          provider: toUpperCase(p.id!),
-                          count: 4,
-                        })}
-                      </SplitItem>
-                    </Split>
-                  </CardTitle>
-                </ClickableCard>
-              ))}
-            </Gallery>
+                  <DropdownList>{ufAddProviderDropdownItems}</DropdownList>
+                </Dropdown>
+              </SplitItem>
+              <SplitItem>
+                <Button
+                  variant="link"
+                  onClick={() => setManageDisplayDialog(true)}
+                  data-testid="viewHeader-lower-btn"
+                >
+                  {t("managePriorities")}
+                </Button>
+              </SplitItem>
+            </Split>
+            <Gallery hasGutter>{cards}</Gallery>
           </>
+        ) : (
+          <ProviderPicker
+            groups={[
+              {
+                title: t("add-providers"),
+                providers: providers.map(({ id }) => ({
+                  id,
+                  name: t("addProvider", {
+                    provider: toUpperCase(id),
+                    count: 4,
+                  }),
+                  icon: <DatabaseIcon />,
+                })),
+              },
+            ]}
+            onSelect={(providerId) =>
+              void navigate(toNewCustomUserFederation({ realm, providerId }))
+            }
+          />
         )}
-      </PageSection>
+      </AdminPage>
     </>
   );
 }

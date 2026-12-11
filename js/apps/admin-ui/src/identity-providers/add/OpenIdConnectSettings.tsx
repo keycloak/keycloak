@@ -1,7 +1,11 @@
-import { FormGroup, Title } from "@patternfly/react-core";
+import { FormGroup } from "@patternfly/react-core";
 import { useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { FormErrorText, HelpItem } from "@keycloak/keycloak-ui-shared";
+import {
+  FormErrorText,
+  HelpItem,
+  TitledFormSection,
+} from "@keycloak/keycloak-ui-shared";
 import { useAdminClient } from "../../admin-client";
 import { JsonFileUpload } from "../../components/json-file-upload/JsonFileUpload";
 import { DiscoveryEndpointField } from "../component/DiscoveryEndpointField";
@@ -55,18 +59,14 @@ export const OpenIdConnectSettings = ({
   };
 
   return (
-    <>
-      <Title headingLevel="h2" size="xl" className="kc-form-panel__title">
-        {isOIDC ? t("oidcSettings") : t("oAuthSettings")}
-      </Title>
-
+    <TitledFormSection title={isOIDC ? t("oidcSettings") : t("oAuthSettings")}>
       <DiscoveryEndpointField
         id="oidc"
         fileUpload={
           <FormGroup
             label={t("importConfig")}
             fieldId="kc-import-config"
-            labelIcon={
+            labelHelp={
               <HelpItem
                 helpText={t("importConfigHelp")}
                 fieldLabelId="importConfig"
@@ -93,6 +93,6 @@ export const OpenIdConnectSettings = ({
           <DiscoverySettings readOnly={readonly} isOIDC={isOIDC} />
         )}
       </DiscoveryEndpointField>
-    </>
+    </TitledFormSection>
   );
 };

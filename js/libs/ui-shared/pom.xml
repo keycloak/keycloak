@@ -11,8 +11,8 @@
 
     <artifactId>keycloak-ui-shared</artifactId>
 
-    <name>Keycloak UI shared components</name>
-    <description>A JavaScript package containing shared components for the Keycloak UI.</description>
+    <name>Keycloak UI shared components (PatternFly 6)</name>
+    <description>A JavaScript package containing shared PatternFly 6 components for the Keycloak Account UI.</description>
     <packaging>pom</packaging>
 
     <profiles>

@@ -4,7 +4,7 @@ import {
   SelectList,
   SelectOptionProps,
 } from "@patternfly/react-core";
-import { Children, useRef, useState } from "react";
+import { Children, useRef } from "react";
 import { KeycloakSelectProps, propertyToString } from "./KeycloakSelect";
 
 type SingleSelectProps = Omit<KeycloakSelectProps, "variant">;
@@ -23,13 +23,12 @@ export const SingleSelect = ({
   className,
   isDisabled,
   children,
+  ["data-testid"]: dataTestId,
   ...props
 }: SingleSelectProps) => {
-  const [open, setOpen] = useState(false);
   const ref = useRef<HTMLElement>();
   const toggle = () => {
-    setOpen(!open);
-    onToggle(!open);
+    onToggle(!isOpen);
   };
 
   const append = () => {
@@ -55,8 +54,8 @@ export const SingleSelect = ({
       }}
       {...props}
       onClick={toggle}
-      onOpenChange={(isOpen) => {
-        if (isOpen !== open) toggle();
+      onOpenChange={(nextOpen) => {
+        if (nextOpen !== isOpen) onToggle(nextOpen);
       }}
       selected={selections}
       onSelect={(_, value) => {
@@ -74,6 +73,7 @@ export const SingleSelect = ({
           icon={toggleIcon}
           isDisabled={isDisabled}
           isFullWidth
+          data-testid={dataTestId}
         >
           {childArray.find((c) => c.props.value === selections)?.props
             .children ||

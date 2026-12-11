@@ -32,7 +32,7 @@ async function logSwitchDebug(switchElement: Locator, messageParts: string[]) {
 }
 
 export async function assertRequiredFieldError(page: Page, field: string) {
-  await expect(page.getByTestId(field + "-helper")).toHaveText(/required/i);
+  await expect(page.getByTestId(field + "-helper")).toContainText(/required/i);
 }
 
 export async function assertFieldError(
@@ -40,7 +40,7 @@ export async function assertFieldError(
   field: string,
   text: string,
 ) {
-  await expect(page.getByTestId(field + "-helper")).toHaveText(text);
+  await expect(page.getByTestId(field + "-helper")).toContainText(text);
 }
 
 /**
@@ -52,7 +52,7 @@ export async function assertFieldError(
  *
  * Use this for all {@link KeycloakSelect} dropdowns — including
  * `typeaheadMulti` variants — because `TypeaheadSelect`'s `onClick={toggle}`
- * on the PF5 `Select` wrapper closes the dropdown on every click.
+ * on the PF6 `Select` wrapper closes the dropdown on every click.
  *
  * Use {@link selectMultiItem} only for dropdowns that genuinely stay open after
  * selection: `SelectControl` (which calls `event.stopPropagation()` in
@@ -104,14 +104,21 @@ export async function selectMultiItem(
     "selectMultiItem: dropdown closed after selection — " +
       "use selectItem() for single-select dropdowns",
   ).toHaveAttribute("aria-expanded", "true");
-  // Click the toggle to close instead of pressing Escape, which could bubble
-  // up and close a parent modal dialog if focus is not on the typeahead input.
-  await element.click();
+  // Close via the filter input instead of clicking the MenuToggle/combobox root.
+  // That root wraps selected chips; a center click can hit a chip remove button
+  // (stopPropagation), leaving aria-expanded "true". Escape is avoided because
+  // it can bubble and close a parent modal.
+  const filterInput = element.locator("input");
+  if ((await filterInput.count()) > 0) {
+    await filterInput.first().click();
+  } else {
+    await element.click();
+  }
   await expect(expandable).not.toHaveAttribute("aria-expanded", "true");
 }
 
 // The field element may be a combobox input (has aria-expanded itself) or a
-// container div wrapping a PF5 MenuToggle (aria-expanded is on a child button).
+// container div wrapping a PF6 MenuToggle (aria-expanded is on a child button).
 // Use .first() so the union never resolves to two elements (e.g. a MenuToggle
 // wrapper that itself has aria-expanded AND contains a child with it).
 function findExpandable(element: Locator): Locator {

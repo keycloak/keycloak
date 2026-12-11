@@ -20,6 +20,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../components/page/AdminPage";
 import { useAdminClient } from "../admin-client";
 import {
   AllClientScopes,
@@ -240,15 +241,15 @@ export default function EditClientScope() {
         divider={false}
       />
 
-      <PageSection variant="light" className="pf-v5-u-p-0">
-        <RoutableTabs isBox mountOnEnter unmountOnExit>
+      <AdminPageContent>
+        <RoutableTabs mountOnEnter unmountOnExit>
           <Tab
             id="settings"
             data-testid="settings"
             title={<TabTitleText>{t("settings")}</TabTitleText>}
             {...settingsTab}
           >
-            <PageSection variant="light">
+            <PageSection hasBodyWrapper={false}>
               <ScopeForm save={onSubmit} clientScope={clientScope} />
             </PageSection>
           </Tab>
@@ -279,7 +280,7 @@ export default function EditClientScope() {
             {...scopeTab}
           >
             {enabled && (
-              <PageSection>
+              <PageSection hasBodyWrapper={false}>
                 <Alert
                   variant="info"
                   isInline
@@ -306,7 +307,7 @@ export default function EditClientScope() {
               </Tab>
             )}
         </RoutableTabs>
-      </PageSection>
+      </AdminPageContent>
     </>
   );
 }

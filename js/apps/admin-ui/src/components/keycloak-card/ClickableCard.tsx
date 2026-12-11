@@ -19,9 +19,9 @@ export const ClickableCard = ({
   return (
     <Card id={id} isClickable onKeyDown={onKeyDown} onClick={onClick} {...rest}>
       <CardHeader
+        className="pf-v6-u-px-sm"
         selectableActions={{
           onClickAction: onClick,
-          selectableActionId: `input-${id}`,
           selectableActionAriaLabelledby: id,
         }}
       >
