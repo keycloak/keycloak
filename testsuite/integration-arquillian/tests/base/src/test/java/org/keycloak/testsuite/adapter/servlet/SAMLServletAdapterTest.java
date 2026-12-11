@@ -125,7 +125,6 @@ import org.keycloak.saml.processing.core.util.XMLSignatureUtil;
 import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.services.resources.RealmsResource;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
-
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testsuite.adapter.page.AdapterLogoutPage;
 import org.keycloak.testsuite.adapter.page.BadAssertionSalesPostSig;
