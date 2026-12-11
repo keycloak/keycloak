@@ -181,7 +181,7 @@ public class WebAuthnErrorMessagesTest extends AbstractWebAuthnVirtualTest {
         webAuthnLoginPage.clickAuthenticate();
 
         webAuthnErrorPage.assertCurrent();
-        assertErrorEvent(WebAuthnConstants.AUTH_ERR_LABEL, Messages.WEBAUTHN_ERROR_API_GET, Errors.INVALID_USER_CREDENTIALS);
+        assertErrorEvent(WebAuthnConstants.AUTH_ERR_LABEL, Messages.WEBAUTHN_ERROR_API_GET, Errors.NOT_ALLOWED);
     }
 
     /**
