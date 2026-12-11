@@ -34,10 +34,16 @@ function parseImports(importBody) {
     .map((s) => s.trim())
     .filter(Boolean)
     .map((entry) => {
-      const match = entry.match(/^(\w+)$/);
-      return match ? { name: match[1], raw: entry } : null;
-    })
-    .filter(Boolean);
+      // Preserve type-only and aliased bindings, e.g. `type ModalProps` or `Select as PfSelect`.
+      const match = entry.match(/^(type\s+)?(\w+)(?:\s+as\s+(\w+))?$/);
+      if (!match) {
+        throw new Error(`Unsupported import specifier: ${entry}`);
+      }
+      return {
+        name: match[2],
+        raw: entry.replace(/\s+/g, " ").trim(),
+      };
+    });
 }
 
 function formatImport(symbols) {
@@ -57,15 +63,12 @@ async function processFile(filePath) {
   }
 
   let modalSymbols = [];
-  let otherDeprecatedSymbols = [];
 
   for (const match of deprecatedMatches) {
     const symbols = parseImports(match[1]);
     for (const sym of symbols) {
       if (MODAL_SYMBOLS.has(sym.name)) {
-        modalSymbols.push(sym.name);
-      } else {
-        otherDeprecatedSymbols.push(sym);
+        modalSymbols.push(sym);
       }
     }
   }
@@ -79,10 +82,14 @@ async function processFile(filePath) {
     return false;
   }
 
-  const existingCore = parseImports(coreMatch[1]).map((s) => s.name);
-  const mergedCore = [...new Set([...existingCore, ...modalSymbols])].sort((a, b) =>
-    a.localeCompare(b),
-  );
+  const existingCore = parseImports(coreMatch[1]);
+  const existingNames = new Set(existingCore.map((s) => s.name));
+  const mergedCore = [
+    ...existingCore,
+    ...modalSymbols.filter((s) => !existingNames.has(s.name)),
+  ]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((s) => s.raw);
 
   content = content.replace(CORE_IMPORT_RE, formatImport(mergedCore));
 
