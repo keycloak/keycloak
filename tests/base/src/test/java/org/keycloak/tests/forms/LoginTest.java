@@ -1143,16 +1143,24 @@ public class LoginTest {
 
     @Test
     public void testTamperedCookieWithRouteSuffixIsRejected() {
-        // "dGFtcGVyZWQ" is Base64Url for "tampered" — has no valid signature
-        String tamperedCookie = "dGFtcGVyZWQ.node1";
-        // After stripping route suffix, decoding should fail because there is no valid signature
-        String withoutRoute = tamperedCookie.substring(0, tamperedCookie.indexOf('.'));
+        oauth.openLoginForm();
+        Cookie original = driver.driver().manage().getCookieNamed(CookieType.AUTH_SESSION_ID.getName());
+        assertNotNull(original);
 
-        runOnServer.run(session -> {
-            AuthenticationSessionManager manager = new AuthenticationSessionManager(session);
-            String decoded = manager.decodeBase64AndValidateSignature(withoutRoute);
-            assertNull(decoded, "Tampered cookie should not decode successfully");
-        });
+        // Corrupt the signature: decode, flip one character, re-encode, then append a route suffix
+        String signedValue = new String(Base64Url.decode(original.getValue()), StandardCharsets.UTF_8);
+        int signatureStart = signedValue.lastIndexOf('.') + 1;
+        char replacement = signedValue.charAt(signatureStart) == 'A' ? 'B' : 'A';
+        String tamperedValue = Base64Url.encode((signedValue.substring(0, signatureStart)
+                + replacement + signedValue.substring(signatureStart + 1)).getBytes(StandardCharsets.UTF_8)) + ".node1";
+
+        driver.cookies().deleteAll();
+        driver.driver().manage().addCookie(new Cookie(original.getName(), tamperedValue,
+                original.getDomain(), original.getPath(), original.getExpiry(), original.isSecure(), original.isHttpOnly()));
+
+        loginPage.fillLogin("test-user@localhost", getPassword("test-user@localhost"));
+        loginPage.submit();
+        errorPage.assertCurrent();
     }
 
     @Test
