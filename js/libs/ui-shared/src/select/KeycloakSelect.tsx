@@ -36,6 +36,7 @@ export type KeycloakSelectProps<> = Omit<
   chipGroupProps?: Omit<LabelGroupProps, "children" | "ref">;
   chipGroupComponent?: React.ReactNode;
   footer?: React.ReactNode;
+  "data-testid"?: string;
 };
 export const KeycloakSelect = ({
   variant = SelectVariant.single,
