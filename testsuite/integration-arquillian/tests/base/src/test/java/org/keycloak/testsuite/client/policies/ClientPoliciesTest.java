@@ -1162,7 +1162,7 @@ public class ClientPoliciesTest extends AbstractClientPoliciesTest {
                     .clientId(null)
                     .userId(null);
 
-            revertToBuiltinProfiles();
+            revertToBuiltinPolicies();
             successfulLoginAndLogout(clientBetaId, "secretBeta");
         } catch (Exception e) {
             fail();

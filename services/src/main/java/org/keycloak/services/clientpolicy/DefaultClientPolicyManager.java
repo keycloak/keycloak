@@ -22,6 +22,7 @@ import java.util.List;
 
 import org.keycloak.common.Profile;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.representations.idm.ClientPoliciesRepresentation;
 import org.keycloak.representations.idm.ClientProfilesRepresentation;
@@ -189,22 +190,26 @@ public class DefaultClientPolicyManager implements ClientPolicyManager {
     public void updateRealmModelFromRepresentation(RealmModel realm, RealmRepresentation rep) {
         logger.tracev("LOAD PROFILE POLICIES ON IMPORTED REALM :: realm = {0}", realm.getName());
 
+        ClientPoliciesRepresentation clientPolicies = rep.getParsedClientPolicies();
+
         if (rep.getParsedClientProfiles() != null) {
             try {
-                updateClientProfiles(realm, rep.getParsedClientProfiles());
+                // Policies that come with the representation replace the realm's policies right after this and are
+                // validated against the new profiles, so a profile they no longer use may be renamed or removed here.
+                updateClientProfiles(realm, rep.getParsedClientProfiles(), clientPolicies == null);
             } catch (ClientPolicyException e) {
                 logger.warnv("VALIDATE SERIALIZE IMPORTED REALM PROFILES FAILED :: error = {0}, error detail = {1}", e.getError(), e.getErrorDetail());
-                throw new RuntimeException("Failed to update client profiles", e);
+                // ModelException keeps the validation message, which the realm admin API returns as 400
+                throw new ModelException(e.getError(), e);
             }
         }
 
-        ClientPoliciesRepresentation clientPolicies = rep.getParsedClientPolicies();
         if (clientPolicies != null) {
             try {
                 updateClientPolicies(realm, clientPolicies);
             } catch (ClientPolicyException e) {
                 logger.warnv("VALIDATE SERIALIZE IMPORTED REALM POLICIES FAILED :: error = {0}, error detail = {1}", e.getError(), e.getErrorDetail());
-                throw new RuntimeException("Failed to update client policies", e);
+                throw new ModelException(e.getError(), e);
             }
         } else {
             setupClientPoliciesOnCreatedRealm(realm);
@@ -213,12 +218,19 @@ public class DefaultClientPolicyManager implements ClientPolicyManager {
 
     @Override
     public void updateClientProfiles(RealmModel realm, ClientProfilesRepresentation clientProfiles) throws ClientPolicyException {
+        updateClientProfiles(realm, clientProfiles, true);
+    }
+
+    private void updateClientProfiles(RealmModel realm, ClientProfilesRepresentation clientProfiles, boolean checkProfilesUsedByPolicies) throws ClientPolicyException {
         try {
             if (clientProfiles == null) {
                 throw new ClientPolicyException("Passing null clientProfiles not allowed");
             }
             ClientProfilesRepresentation validatedProfilesRep = ClientPoliciesUtil.getValidatedClientProfilesForUpdate(session, realm, clientProfiles,
                     ClientPoliciesUtil.getGlobalClientProfiles(session));
+            if (checkProfilesUsedByPolicies) {
+                ClientPoliciesUtil.validateProfilesUsedByPolicies(session, realm, validatedProfilesRep);
+            }
             String validatedJsonString = ClientPoliciesUtil.convertClientProfilesRepresentationToJson(validatedProfilesRep);
             ClientPoliciesUtil.setClientProfilesJsonString(realm, validatedJsonString);
             logger.tracev("UPDATE PROFILES :: realm = {0}, validated and modified PUT = {1}", realm.getName(), validatedJsonString);
