@@ -49,6 +49,8 @@ import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
+import org.keycloak.testframework.remote.timeoffset.InjectTimeOffSet;
+import org.keycloak.testframework.remote.timeoffset.TimeOffSet;
 import org.keycloak.testframework.ui.annotations.InjectPage;
 import org.keycloak.testframework.ui.annotations.InjectWebDriver;
 import org.keycloak.testframework.ui.page.IdpConfirmLinkPage;
@@ -116,6 +118,9 @@ public class OrganizationPostBrokerMembershipTest {
 
     @InjectMailServer
     MailServer mail;
+
+    @InjectTimeOffSet(enableForCaches = true)
+    TimeOffSet timeOffSet;
 
     @InjectPage
     VerifyEmailPage verifyEmailPage;
@@ -191,6 +196,7 @@ public class OrganizationPostBrokerMembershipTest {
         providerUser.setEmail(changedEmail);
         providerRealm.admin().users().get(providerUser.getId()).update(providerUser);
 
+        timeOffSet.set(40);
         retryBrokerLoginAndLinkAccount(user);
 
         verifyEmailPage.assertCurrent();
