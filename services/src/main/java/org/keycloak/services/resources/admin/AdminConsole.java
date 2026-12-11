@@ -310,12 +310,12 @@ public class AdminConsole {
     /**
      * Logout from the admin console.
      *
-     * <p>Uses a reserved path so a selected realm named {@code logout} can use the SPA deep link
-     * {@code .../console/logout} without signing the administrator out.
+     * <p>A selected realm named {@code logout} cannot use {@code .../console/logout} as a deep link
+     * to its dashboard root; that path remains the logout helper.
      *
      * @return
      */
-    @Path("_logout")
+    @Path("logout")
     @GET
     @NoCache
     public Response logout() {
@@ -416,14 +416,13 @@ public class AdminConsole {
     }
 
     /**
-     * Serves the admin console SPA for a selected realm named {@code index.html}.
-     * The old static {@code index.html} redirect is no longer used with browser routing.
+     * Redirect legacy {@code .../console/index.html} bookmarks to the console root.
      */
     @GET
     @Path("{indexhtml: index.html}") // this expression is a hack to get around jaxdoclet generation bug.  Doesn't like index.html
     @NoCache
-    public Response getIndexHtml() throws IOException, FreeMarkerException {
-        return getMainPageForPath("index.html");
+    public Response getIndexHtmlRedirect() {
+        return Response.status(302).location(session.getContext().getUri(UrlType.ADMIN).getRequestUriBuilder().path("../").build()).build();
     }
 
     /**
@@ -454,11 +453,14 @@ public class AdminConsole {
 
     /**
      * Prefer the SPA HTML response only when {@code text/html} appears before
-     * {@code application/json} in the Accept list. Wildcard Accept entries are skipped so a plain
-     * wildcard Accept keeps JSON.
+     * {@code application/json} in the Accept list. Wildcard Accept entries and zero-quality
+     * ranges are skipped so a plain wildcard Accept and explicit {@code q=0} exclusions keep JSON.
      */
     static boolean prefersHtmlOverJson(List<jakarta.ws.rs.core.MediaType> accepts) {
         for (jakarta.ws.rs.core.MediaType mediaType : accepts) {
+            if (qualityOf(mediaType) <= 0f) {
+                continue;
+            }
             if (mediaType.isWildcardType() && mediaType.isWildcardSubtype()) {
                 continue;
             }
@@ -471,6 +473,18 @@ public class AdminConsole {
             }
         }
         return false;
+    }
+
+    private static float qualityOf(jakarta.ws.rs.core.MediaType mediaType) {
+        String quality = mediaType.getParameters().get("q");
+        if (quality == null || quality.isBlank()) {
+            return 1f;
+        }
+        try {
+            return Float.parseFloat(quality);
+        } catch (NumberFormatException ignored) {
+            return 1f;
+        }
     }
 
 }
