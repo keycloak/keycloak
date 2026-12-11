@@ -5,6 +5,16 @@ set -o pipefail
 echo "Executing federation-sssd-setup.sh to prepare SSSD and PAM"
 quarkus/dist/src/main/content/bin/federation-sssd-setup.sh
 
+# Verbose SSSD logs to analyze intermittent "pam_authenticate failed : System error" (see #56026)
+echo "Enabling SSSD debug logging"
+for section in sssd nss pam; do
+  if ! sed -n "/^\[$section\]/,/^\[/p" /etc/sssd/sssd.conf | grep -q '^debug_level'; then
+    sed -i "/^\[$section\]/a debug_level = 6" /etc/sssd/sssd.conf
+  fi
+done
+sed -i '/^\[domain\//a debug_level = 6' /etc/sssd/sssd.conf
+systemctl restart sssd
+
 if [[ "true" == "$1" ]]; then
   echo "Adding users and groups for the test"
 
@@ -48,3 +58,15 @@ echo "Building quarkus keyclok server with SSSD integration"
 
 echo "Executing SSSD tests"
 ./mvnw -f testsuite/integration-arquillian/tests/other/sssd/pom.xml test -Psssd-testing -Pauth-server-quarkus
+result=$?
+
+if [ $result -ne 0 ]; then
+  echo "SSSD tests failed, dumping SSSD logs"
+  for f in /var/log/sssd/*.log; do
+    echo "::group::$f"
+    tail -n 2000 "$f"
+    echo "::endgroup::"
+  done
+fi
+
+exit $result
