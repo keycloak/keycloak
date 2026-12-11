@@ -1,8 +1,18 @@
-<#macro server id anchor="">link:{links_server_${id}_url}<#if anchor != "">#${anchor}</#if>[{links_server_${id}_name}]</#macro>
-<#macro operator id anchor="">link:{links_operator_${id}_url}<#if anchor != "">#${anchor}</#if>[{links_operator_${id}_name}]</#macro>
-<#macro ha id anchor="">link:{links_high-availability_${id}_url}<#if anchor != "">#${anchor}</#if>[{links_high-availability_${id}_name}]</#macro>
-<#macro securingapps id anchor="">link:{links_securing-apps_${id}_url}<#if anchor != "">#${anchor}</#if>[{links_securing-apps_${id}_name}]</#macro>
-<#macro gettingstarted id anchor="">link:{links_getting-started_${id}_url}<#if anchor != "">#${anchor}</#if>[{links_getting-started_${id}_name}]</#macro>
-<#macro observability id anchor="">link:{links_observability_${id}_url}<#if anchor != "">#${anchor}</#if>[{links_observability_${id}_name}]</#macro>
-<#macro uicustomization id anchor="">link:{links_ui-customization_${id}_url}<#if anchor != "">#${anchor}</#if>[{links_ui-customization_${id}_name}]</#macro>
-<#macro adminapi id anchor="">link:{links_admin-api_${id}_url}<#if anchor != "">#${anchor}</#if>[{links_admin-api_${id}_name}]</#macro>
+<#macro server id anchor="" title="">link:{links_server_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_server_${id}_name}</#if>]</#macro>
+<#macro migration id anchor="" title="">link:{links_migration_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_migration_${id}_name}</#if>]</#macro>
+<#macro server_link page anchor="" title="">link:{adminguide_link}<#if page != "">${page}/</#if><#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>Server Administration Guide</#if>]</#macro>
+<#macro operator id anchor="" title="">link:{links_operator_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_operator_${id}_name}</#if>]</#macro>
+<#macro ha id anchor="" title="">link:{links_high-availability_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_high-availability_${id}_name}</#if>]</#macro>
+<#macro securingapps id="" anchor="" title="">
+<#if id != "">link:{links_securing-apps_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_securing-apps_${id}_name}</#if>]<#else>link:{securing_apps_link}[<#if title != "">${title}<#else>Securing Applications and Services Guide</#if>]</#if>
+</#macro>
+<#macro gettingstarted id="" anchor="" title="">
+<#if id != "">link:{links_getting-started_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_getting-started_${id}_name}</#if>]<#else>link:https://www.keycloak.org/guides#getting-started[<#if title != "">${title}<#else>Getting Started Guide</#if>]</#if>
+</#macro>
+<#macro observability id anchor="" title="">link:{links_observability_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_observability_${id}_name}</#if>]</#macro>
+<#macro uicustomization id anchor="" title="">link:{links_ui-customization_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_ui-customization_${id}_name}</#if>]</#macro>
+<#macro adminapi id anchor="" title="">link:{links_admin-api_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_admin-api_${id}_name}</#if>]</#macro>
+<#macro authorizationservices id anchor="" title="">link:{links_authorization-services_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_authorization-services_${id}_name}</#if>]</#macro>
+<#macro extensions id="" anchor="" title="">
+<#if id != "">link:{links_extensions_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_extensions_${id}_name}</#if>]<#else>link:https://www.keycloak.org/guides#extensions[<#if title != "">${title}<#else>Extensions Guide</#if>]</#if>
+</#macro>

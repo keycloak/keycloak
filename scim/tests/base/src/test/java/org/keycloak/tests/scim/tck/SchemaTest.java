@@ -121,6 +121,9 @@ public class SchemaTest extends AbstractScimTest {
         assertAttribute(findAttribute(schema, "profileUrl"), "string", false, false, false, "readWrite", "none");
         assertAttribute(findAttribute(schema, "active"), "boolean", false, false, false, "readWrite", "none");
         assertAttribute(findAttribute(schema, "groups"), "complex", true, false, false, "readWrite", "none");
+        assertEquals("default", findAttribute(schema, "emails").getReturned());
+        assertEquals("request", findAttribute(schema, "groups").getReturned());
+        assertNull(findAttribute(schema, "userName").getSubAttributes());
 
         // Verify name sub-attributes
         Schema.Attribute name = findAttribute(schema, "name");
@@ -137,6 +140,9 @@ public class SchemaTest extends AbstractScimTest {
         for (Schema.Attribute subAttr : name.getSubAttributes()) {
             assertSubAttribute(subAttr, "string", false, "readWrite");
         }
+
+        assertMultiValuedComplexSubAttributes(findAttribute(schema, "emails"), "readWrite", false, null);
+        assertMultiValuedComplexSubAttributes(findAttribute(schema, "groups"), "immutable", true, List.of("Group"));
     }
 
     @Test
@@ -158,6 +164,9 @@ public class SchemaTest extends AbstractScimTest {
         assertAttribute(findAttribute(schema, "displayName"), "string", false, false, false, "readWrite", "none");
         assertAttribute(findAttribute(schema, "externalId"), "string", false, false, true, "immutable", "none");
         assertAttribute(findAttribute(schema, "members"), "complex", true, false, false, "readWrite", "none");
+        assertEquals("request", findAttribute(schema, "members").getReturned());
+
+        assertMultiValuedComplexSubAttributes(findAttribute(schema, "members"), "immutable", true, List.of("User"));
     }
 
     @Test
@@ -340,5 +349,23 @@ public class SchemaTest extends AbstractScimTest {
         assertEquals(type, subAttribute.getType(), subAttribute.getName() + " sub-attribute type");
         assertEquals(multiValued, subAttribute.getMultiValued(), subAttribute.getName() + " sub-attribute multiValued");
         assertEquals(mutability, subAttribute.getMutability(), subAttribute.getName() + " sub-attribute mutability");
+    }
+
+    private void assertMultiValuedComplexSubAttributes(Schema.Attribute attribute, String valueMutability,
+                                                       boolean valueRequired, List<String> referenceTypes) {
+        assertNotNull(attribute);
+        assertNotNull(attribute.getSubAttributes());
+
+        Map<String, Schema.Attribute> subAttributes = attribute.getSubAttributes().stream()
+                .collect(Collectors.toMap(Schema.Attribute::getName, subAttribute -> subAttribute));
+
+        assertEquals(5, subAttributes.size());
+        assertSubAttribute(subAttributes.get("value"), "string", false, valueMutability);
+        assertEquals(valueRequired, subAttributes.get("value").getRequired());
+        assertSubAttribute(subAttributes.get("display"), "string", false, "readOnly");
+        assertSubAttribute(subAttributes.get("type"), "string", false, "readOnly");
+        assertSubAttribute(subAttributes.get("primary"), "boolean", false, "readOnly");
+        assertSubAttribute(subAttributes.get("$ref"), "reference", false, "readOnly");
+        assertEquals(referenceTypes, subAttributes.get("$ref").getReferenceTypes());
     }
 }

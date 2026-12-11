@@ -23,7 +23,7 @@ package org.keycloak.testsuite.model;
  */
 public enum SocialProvider {
 	
-	FACEBOOK("Facebook"), GITHUB("Github"), GOOGLE("Google"), TWITTER("Twitter");
+	FACEBOOK("Facebook"), GITHUB("Github"), GOOGLE("Google");
 	
 	private String name;
 

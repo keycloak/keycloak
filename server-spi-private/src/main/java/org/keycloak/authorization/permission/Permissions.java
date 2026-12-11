@@ -138,7 +138,7 @@ public final class Permissions {
             return populateTypedScopes(resource, resourceServer, authorization);
         }
         return populateTypedScopes(resource, resourceServer, resource.getScopes(), authorization).stream()
-                .filter(scope -> requestedScopes.contains(scope)).collect(Collectors.toSet());
+                .filter(requestedScopes::contains).collect(Collectors.toSet());
     }
 
     private static Set<Scope> populateTypedScopes(Resource resource,

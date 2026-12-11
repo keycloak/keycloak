@@ -176,7 +176,7 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
     }
 
     public static final String ACCESS_DENIED = "access_denied";
-    protected static ObjectMapper mapper = new ObjectMapper();
+    protected static ObjectMapper mapper = JsonSerialization.plainMapper;
 
     public static final String OAUTH2_PARAMETER_ACCESS_TOKEN = "access_token";
     public static final String OAUTH2_PARAMETER_SCOPE = "scope";
@@ -770,7 +770,7 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
                     context.setToken(response);
                 }
             } catch (IOException e) {
-                logger.debugf("Can't store expiration date in JSON token", e);
+                logger.debugf(e, "Can't store expiration date in JSON token");
             }
         } else {
             context.getContextData().put(FEDERATED_TOKEN_EXPIRATION, 0L);

@@ -67,6 +67,7 @@ export {
 } from "./user-profile/utils";
 export type { UserFormFields } from "./user-profile/utils";
 export { createNamedContext } from "./utils/createNamedContext";
+export { createKeycloakFetch } from "./utils/createKeycloakFetch";
 export {
   getErrorDescription,
   getErrorMessage,
@@ -93,6 +94,7 @@ export { PaginatingTableToolbar } from "./controls/table/PaginatingTableToolbar"
 export { TableToolbar } from "./controls/table/TableToolbar";
 export { ListEmptyState } from "./controls/table/ListEmptyState";
 export { KeycloakSpinner } from "./controls/KeycloakSpinner";
+export { LoadingSpinner } from "./controls/LoadingSpinner";
 export { useFetch } from "./utils/useFetch";
 export {
   useErrorBoundary,

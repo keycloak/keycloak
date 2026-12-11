@@ -17,28 +17,32 @@
 
 package org.keycloak.connections.jpa.dialect;
 
+import java.util.stream.Collectors;
+
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.sql.ast.OracleSqlAstTranslator;
 import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.sql.ast.Clause;
 import org.hibernate.sql.ast.SqlAstTranslator;
 import org.hibernate.sql.ast.SqlAstTranslatorFactory;
 import org.hibernate.sql.ast.spi.StandardSqlAstTranslatorFactory;
 import org.hibernate.sql.ast.tree.Statement;
+import org.hibernate.sql.ast.tree.expression.ColumnReference;
 import org.hibernate.sql.ast.tree.insert.ConflictClause;
 import org.hibernate.sql.ast.tree.insert.InsertSelectStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 
 /**
- * Fixes Hibernate's Oracle dialect to correctly handle HQL {@code insert ... on conflict (...) do nothing}, which it
- * would otherwise render as a plain INSERT that silently drops the conflict clause.
+ * Makes HQL {@code insert ... on conflict (...) do nothing} safe for concurrent inserts of the same key on Oracle.
  * <p>
- * It renders an INSERT with the {@code IGNORE_ROW_ON_DUPKEY_INDEX} hint, so that a duplicate key is skipped and
- * counted as 0 rows. Unlike a MERGE, this also holds when a concurrent transaction inserts the same key. The conflict
- * columns must match a unique index. {@code do update} clauses are still rendered as MERGE, which fails with a unique
- * constraint violation in that case.
+ * Hibernate emulates the statement with a MERGE, which fails with a unique constraint violation when a concurrent
+ * transaction inserts the same key. This dialect renders an INSERT with the {@code IGNORE_ROW_ON_DUPKEY_INDEX} hint
+ * instead, so that a duplicate key is skipped and counted as 0 rows. The conflict columns must match a unique index.
+ * {@code do update} clauses are still rendered as MERGE by Hibernate, which fails with a unique constraint violation
+ * in that case.
  * <p>
- * See <a href="https://hibernate.atlassian.net/browse/HHH-20826">HHH-20826</a> for the upstream tracker.
+ * Remove once <a href="https://hibernate.atlassian.net/browse/HHH-21039">HHH-21039</a> is fixed.
  */
 public class KeycloakOracleDialect extends OracleDialect {
 
@@ -60,29 +64,32 @@ public class KeycloakOracleDialect extends OracleDialect {
                     @Override
                     protected void visitInsertStatementOnly(InsertSelectStatement statement) {
                         ConflictClause conflictClause = statement.getConflictClause();
-                        if (conflictClause != null && !conflictClause.isDoNothing()
-                                && !conflictClause.getConstraintColumnNames().isEmpty()) {
-                            visitInsertStatementEmulateMerge(statement);
-                        } else {
+                        if (conflictClause == null || !conflictClause.isDoNothing()
+                                || conflictClause.getConstraintColumnNames().isEmpty()) {
                             super.visitInsertStatementOnly(statement);
+                            return;
                         }
-                    }
 
-                    @Override
-                    protected void renderInsertCommand(InsertSelectStatement statement) {
-                        ConflictClause conflictClause = statement.getConflictClause();
-                        if (conflictClause != null && conflictClause.isDoNothing()
-                                && !conflictClause.getConstraintColumnNames().isEmpty()) {
-                            // The hint names the table as it appears in the statement, without a schema
-                            String table = statement.getTargetTable().getTableExpression();
-                            appendSql("insert /*+ IGNORE_ROW_ON_DUPKEY_INDEX(");
-                            appendSql(table.substring(table.lastIndexOf('.') + 1));
-                            appendSql('(');
-                            appendSql(String.join(",", conflictClause.getConstraintColumnNames()));
-                            appendSql(")) */ into ");
-                        } else {
-                            super.renderInsertCommand(statement);
-                        }
+                        // Hibernate would emulate this with a MERGE, so render the INSERT here the same way as
+                        // AbstractSqlAstTranslator#visitInsertStatementOnly does, with the hint added.
+                        getClauseStack().push(Clause.INSERT);
+                        // The hint names the table as it appears in the statement, without a schema
+                        String table = statement.getTargetTable().getTableExpression();
+                        appendSql("insert /*+ IGNORE_ROW_ON_DUPKEY_INDEX(");
+                        appendSql(table.substring(table.lastIndexOf('.') + 1));
+                        appendSql('(');
+                        appendSql(String.join(",", conflictClause.getConstraintColumnNames()));
+                        appendSql(")) */ into ");
+                        renderDmlTargetTableExpression(statement.getTargetTable());
+                        appendSql('(');
+                        appendSql(statement.getTargetColumns().stream()
+                                .map(ColumnReference::getColumnExpression)
+                                .collect(Collectors.joining(",")));
+                        appendSql(") ");
+                        getClauseStack().pop();
+
+                        visitInsertSource(statement);
+                        visitReturningColumns(statement.getReturningColumns());
                     }
                 };
             }

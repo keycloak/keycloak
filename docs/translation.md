@@ -128,8 +128,8 @@ Community translations live in parallel `-community` directories.
 - Translations: `js/apps/admin-ui/maven-resources-community/theme/keycloak.v2/admin/messages/messages_<lang>.properties`
 
 **Account UI** (the React-based account console):
-- English: `js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties`
-- Translations: `js/apps/account-ui/maven-resources-community/theme/keycloak.v3/account/messages/messages_<lang>.properties`
+- English: `js/apps/account-ui/maven-resources/theme/keycloak.v4/account/messages/messages_en.properties`
+- Translations: `js/apps/account-ui/maven-resources-community/theme/keycloak.v4/account/messages/messages_<lang>.properties`
 
 **Login** (login, registration, and related pages):
 - English: `themes/src/main/resources/theme/base/login/messages/messages_en.properties`
@@ -165,5 +165,4 @@ the [localization platform discussion](https://github.com/keycloak/keycloak/disc
     - on GitHub:
       - Comment on discussion thread, that the language has been enabled
       - Update [the language maintainers file](../.github/language-maintainers.yml) with the GitHub handles of the language mainatainers to enable notifications on updated files on GitHub.
-      - If it is a language that wasn't translated before, update the `theme.properties` files to include the new language.
 - Weblate synchronizes daily, so it may take up to 24 hours after enabling the language before you can start your first translations

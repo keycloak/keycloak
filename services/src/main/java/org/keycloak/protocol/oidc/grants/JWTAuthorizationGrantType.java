@@ -141,6 +141,13 @@ public class JWTAuthorizationGrantType extends OAuth2GrantTypeBase {
                 throw new RuntimeException("Error validating JWT with identity provider");
             }
 
+            // Validate audience
+            List<String> validAudiences = oidcClient.getJWTAuthorizationGrantAudience().get(identityProviderModel.getAlias());
+            if (validAudiences == null) {
+                validAudiences = jwtAuthorizationGrantProvider.getAllowedAudienceForJWTGrant();
+            }
+            authorizationGrantContext.validateTokenAudience(validAudiences, false);
+
             authorizationGrantContext.validateTokenActive(jwtAuthorizationGrantProvider.getAllowedClockSkew(), jwtAuthorizationGrantProvider.getMaxAllowedExpiration(), jwtAuthorizationGrantProvider.isAssertionReuseAllowed());
 
             //user must exist in keycloak
@@ -176,13 +183,6 @@ public class JWTAuthorizationGrantType extends OAuth2GrantTypeBase {
                 event.error(cpe.getError());
                 throw new CorsErrorResponseException(cors, cpe.getError(), cpe.getErrorDetail(), cpe.getErrorStatus());
             }
-
-            // Validate audience if not validated previously by client policies
-            List<String> validAudiences = oidcClient.getJWTAuthorizationGrantAudience().get(identityProviderModel.getAlias());
-            if (validAudiences == null) {
-                validAudiences = jwtAuthorizationGrantProvider.getAllowedAudienceForJWTGrant();
-            }
-            authorizationGrantContext.validateTokenAudience(validAudiences, false);
 
             RootAuthenticationSessionModel rootAuthSession = new AuthenticationSessionManager(session).createAuthenticationSession(realm, false);
             AuthenticationSessionModel authSession = createSessionModel(rootAuthSession, user, client, scopeParam);

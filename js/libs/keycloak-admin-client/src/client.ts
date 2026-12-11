@@ -20,6 +20,7 @@ import { WhoAmI } from "./resources/whoAmI.js";
 import { Credentials, getToken, Settings } from "./utils/auth.js";
 import { defaultBaseUrl, defaultRealm } from "./utils/constants.js";
 import { DecodedToken, decodeToken } from "./utils/decode.js";
+import type { DpopAwareFetch, FetchLike } from "./utils/fetchWithError.js";
 
 export type RequestOptions = Omit<RequestInit, "signal">;
 
@@ -27,7 +28,8 @@ export interface TokenProvider {
   getAccessToken: () => Promise<string | undefined>;
 }
 
-export interface ConnectionConfig {
+/** Connection fields shared by construct and {@link KeycloakAdminClient.setConfig}. */
+export interface ConnectionConfigBase {
   baseUrl?: string;
   realmName?: string;
   requestOptions?: RequestOptions;
@@ -41,9 +43,28 @@ export interface ConnectionConfig {
   enableExperimentalApis?: boolean;
 }
 
+/**
+ * Connection options for {@link KeycloakAdminClient}.
+ * When constructing `KeycloakAdminClient<DpopAwareFetch>`, `fetch` is required at the
+ * call site (constructor overload) so clients cannot fall back to global `fetch`.
+ */
+export type ConnectionConfig<F extends FetchLike = FetchLike> =
+  ConnectionConfigBase & {
+    /**
+     * Custom fetch implementation used for Admin REST calls.
+     * Pass `createKeycloakFetch(keycloak)` (or `asDpopAwareFetch(keycloak.fetch)`)
+     * to attach DPoP proofs.
+     */
+    fetch?: F;
+  };
+
+/** Partial connection update; omitted `fetch` keeps the previous value. */
+export type ConnectionConfigUpdate<F extends FetchLike = FetchLike> =
+  ConnectionConfigBase & { fetch?: F };
+
 const MIN_VALIDITY = 5; // in seconds
 
-export class KeycloakAdminClient {
+export class KeycloakAdminClient<F extends FetchLike = FetchLike> {
   // Resources
   public users: Users;
   public userStorageProvider: UserStorageProvider;
@@ -79,8 +100,16 @@ export class KeycloakAdminClient {
   #accessTokenDecoded?: DecodedToken;
   #refreshTokenDecoded?: DecodedToken;
   #credentials?: Credentials;
+  #fetch?: F;
 
-  constructor(connectionConfig?: ConnectionConfig) {
+  // Tuple args make `fetch` required at the call site when F is DpopAwareFetch
+  // (`new KeycloakAdminClient<DpopAwareFetch>()` without fetch is a type error).
+  constructor(
+    ...args: F extends DpopAwareFetch
+      ? [connectionConfig: ConnectionConfigBase & { fetch: F }]
+      : [connectionConfig?: ConnectionConfig<F>]
+  ) {
+    const connectionConfig = args[0];
     this.baseUrl = connectionConfig?.baseUrl || defaultBaseUrl;
     this.realmName = connectionConfig?.realmName || defaultRealm;
     this.timeout = connectionConfig?.timeout;
@@ -88,26 +117,33 @@ export class KeycloakAdminClient {
       connectionConfig?.enableExperimentalApis ?? false;
     this.#requestOptions = connectionConfig?.requestOptions;
     this.#globalRequestArgOptions = connectionConfig?.requestArgOptions;
+    // Resolve the default at request time so later global fetch stubs still apply.
+    // Cast: the constructor arg tuple is a conditional on F, so TS widens `.fetch`
+    // to FetchLike | DpopAwareFetch inside the body even though each branch is F.
+    this.#fetch = connectionConfig?.fetch as F | undefined;
+
+    // Resources still take the default KeycloakAdminClient type parameter.
+    const client = this as KeycloakAdminClient;
 
     // Initialize resources
-    this.users = new Users(this);
-    this.userStorageProvider = new UserStorageProvider(this);
-    this.groups = new Groups(this);
-    this.roles = new Roles(this);
-    this.organizations = new Organizations(this);
-    this.workflows = new Workflows(this);
-    this.clients = new Clients(this);
-    this.realms = new Realms(this);
-    this.clientScopes = new ClientScopes(this);
-    this.clientPolicies = new ClientPolicies(this);
-    this.identityProviders = new IdentityProviders(this);
-    this.components = new Components(this);
-    this.authenticationManagement = new AuthenticationManagement(this);
-    this.serverInfo = new ServerInfo(this);
-    this.whoAmI = new WhoAmI(this);
-    this.attackDetection = new AttackDetection(this);
-    this.cache = new Cache(this);
-    this.ssf = new Ssf(this);
+    this.users = new Users(client);
+    this.userStorageProvider = new UserStorageProvider(client);
+    this.groups = new Groups(client);
+    this.roles = new Roles(client);
+    this.organizations = new Organizations(client);
+    this.workflows = new Workflows(client);
+    this.clients = new Clients(client);
+    this.realms = new Realms(client);
+    this.clientScopes = new ClientScopes(client);
+    this.clientPolicies = new ClientPolicies(client);
+    this.identityProviders = new IdentityProviders(client);
+    this.components = new Components(client);
+    this.authenticationManagement = new AuthenticationManagement(client);
+    this.serverInfo = new ServerInfo(client);
+    this.whoAmI = new WhoAmI(client);
+    this.attackDetection = new AttackDetection(client);
+    this.cache = new Cache(client);
+    this.ssf = new Ssf(client);
   }
 
   public async auth(credentials: Credentials) {
@@ -211,13 +247,24 @@ export class KeycloakAdminClient {
     return this.#requestOptions;
   }
 
+  public getFetch(): F {
+    // When F is the default FetchLike, falling back to global fetch is correct.
+    // Console clients construct with a DpopAwareFetch and always pass it here.
+    return (this.#fetch ?? fetch) as F;
+  }
+
   public getGlobalRequestArgOptions():
     | Pick<RequestArgs, "catchNotFound">
     | undefined {
     return this.#globalRequestArgOptions;
   }
 
-  public setConfig(connectionConfig: ConnectionConfig) {
+  /**
+   * Updates connection settings. Omitted `requestOptions` and `fetch` keep their
+   * previous values; pass a new value to replace them. Neither can be cleared
+   * through this method once set.
+   */
+  public setConfig(connectionConfig: ConnectionConfigUpdate<F>) {
     if (
       typeof connectionConfig.baseUrl === "string" &&
       connectionConfig.baseUrl
@@ -231,6 +278,11 @@ export class KeycloakAdminClient {
     ) {
       this.realmName = connectionConfig.realmName;
     }
-    this.#requestOptions = connectionConfig.requestOptions;
+    if (connectionConfig.requestOptions !== undefined) {
+      this.#requestOptions = connectionConfig.requestOptions;
+    }
+    if (connectionConfig.fetch !== undefined) {
+      this.#fetch = connectionConfig.fetch;
+    }
   }
 }

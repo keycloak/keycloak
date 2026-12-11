@@ -1,5 +1,11 @@
 = User interface
 
+== Account Console upgraded to PatternFly 6
+
+The built-in Account Console theme is now `keycloak.v4`, based on PatternFly 6. The previous `keycloak.v3` Account Console theme has been removed.
+
+Realms that explicitly used `keycloak`, `keycloak.v2`, or `keycloak.v3` as the account theme are migrated to `keycloak.v4` during upgrade. If you maintain a custom Account Console theme based on `keycloak.v3`, see the link:{upgradingguide_link}[{upgradingguide_name}] for migration steps.
+
 == Login v1 theme removed
 
 The legacy Login v1 theme based on PatternFly 3/4 has been deprecated for a long time and has been removed for this release.
@@ -12,6 +18,26 @@ The service account user ID is now included directly in the client representatio
 This removes the need for a separate API call to discover the service account user, simplifying client administration and role mapping workflows.
 The dedicated `GET /admin/realms/\{realm}/clients/\{id}/service-account-user` endpoint has been removed.
 See the upgrading guide for migration details.
+
+== Manage clients as YAML with Admin API v2 (experimental)
+// https://github.com/keycloak/keycloak/issues/43294
+
+Declarative tools and GitOps workflows typically keep resource definitions in YAML, which required converting them to JSON before they could be sent to the Admin API v2.
+
+The client endpoints of the Admin API v2 now accept and return YAML in addition to JSON, and the OpenAPI specification describes the new media types.
+Use the `application/yaml` media type in the `Content-Type` and `Accept` headers to read, create, and replace clients.
+To partially update a client, send a YAML JSON Merge Patch with the `application/merge-patch+yaml` content type.
+Requests that do not specify a YAML media type continue to use JSON.
+
+== Delegate the administration of a group hierarchy with fine-grained admin permissions
+// https://github.com/keycloak/keycloak/issues/43865
+
+Until now, a fine-grained admin permission for a group applied only to that group, so a delegated administrator could not manage the subgroups of a group without a full administrator granting a permission on each of them, including every newly created subgroup.
+
+A permission for specific groups can now be extended to all their subgroups, including subgroups created later, by enabling the new *Extend to children* option.
+A subgroup can still override an inherited permission with a permission of its own.
+
+For more details, see link:{adminguide_link}#_extending-group-permissions-to-subgroups[Extending group permissions to subgroups] in the {adminguide_name}.
 
 = Security and Standards
 
@@ -39,6 +65,14 @@ See the upgrading guide for details.
 == Credential ID in credential update events
 
 The `UPDATE_CREDENTIAL` events emitted by built-in required actions now carry the `credential_id` detail when a credential was created or updated in the {project_name} credential store, as the `REMOVE_CREDENTIAL` event already did. The detail is omitted when an external user-storage provider handles the update because there is no {project_name} credential ID to report.
+
+== Stronger certificate for cache transport between nodes
+// https://github.com/keycloak/keycloak/issues/54496
+
+The automatically generated certificate that secures the communication between {project_name} nodes now uses a 3072-bit RSA key and is signed using RSASSA-PSS, aligning with recommendations such as BSI TR-02102-2.
+Using the new provider options `key-size`, `algorithm` and `curve` of the `jgroups-mtls` SPI, administrators can choose a different RSA key size or switch to ECDSA.
+When the stored certificate no longer matches the configuration, a node regenerates it after it has joined the cluster.
+See the upgrading guide and the caching guide for details.
 
 = Themes
 

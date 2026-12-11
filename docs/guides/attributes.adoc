@@ -11,9 +11,6 @@
 :archivebasename: keycloak
 :authorizationguide_name: Authorization Services Guide
 :authorizationguide_name_short: Authorization Services
-:authorizationguide_link: {project_doc_base_url}/authorization_services/
-:developerguide_name: Server Developer Guide
-:developerguide_link: {project_doc_base_url}/server_development/
 :section: guide
 :sections: guides
 :archivedownloadurl: https://github.com/keycloak/keycloak/releases/download/{version}/keycloak-{version}.zip
@@ -31,19 +28,43 @@
 :adminguide_link: {project_doc_base_url}/server_admin/
 :adminguide_vault: {adminguide_link}#_vault-key-resolvers
 :adminguide_user_locale: {adminguide_link}#_user_locale_selection
+:adminguide_clientpolicies_name: Client Policies
+:adminguide_clientpolicies_link: {adminguide_link}#client_policies
+:adminguide_readonlyuserattributes_name: Read-only user attributes
+:adminguide_readonlyuserattributes_link: {adminguide_link}#read_only_user_attributes
+:adminguide_passwordpolicies_name: Password Policies
+:adminguide_passwordpolicies_link: {adminguide_link}#password-policies
+:adminguide_webauthn_link: {adminguide_link}#webauthn_server_administration_guide
+:adminguide_authenticationflows_link: {adminguide_link}#authentication-flows
+:adminguide_userprofile_link: {adminguide_link}#user-profile
+:adminguide_identitybroker_link: {adminguide_link}#identity_broker
+:adminguide_aia_link: {adminguide_link}#con-aia_server_administration_guide
 :quickstartRepo_link: https://github.com/keycloak/keycloak-quickstarts
 :quickstartRepo_name: Keycloak Quickstarts Repository
 :quickstartRepo_dir: keycloak-quickstarts
 :securing_apps_link: https://www.keycloak.org/guides#securing-apps
 :upgrading_guide_link: {project_doc_base_url}/upgrading/
 :migrate_db: {upgrading_guide_link}#_migrate_db
-:developerguide_userstoragespi_link: {developerguide_link}#_user-storage-spi
-:developerguide_userstoragespi_name: User Storage SPI
 :kc_js_path: /js
 :kc_realms_path: /realms
+:kc_admins_path: /admin
+:kc_base_path:
 :kubernetes: Kubernetes
 :keycloak_benchmark_link: https://www.keycloak.org/keycloak-benchmark/
 :keycloak_benchmark_name: Keycloak Benchmark Project
 :ui_customization_guide_name: UI Customization Guide
 :ui_customization_guide_link: {project_doc_base_url}/ui-customization/
-:server_providers: {developerguide_link}#_providers
+:apidocs_link: https://www.keycloak.org/docs-api/{version}/javadocs/
+:apidocs_name: API Documentation
+
+:saml_adapter_xsd_urn@: https://www.keycloak.org/schema/keycloak_saml_adapter_1_10.xsd
+:project_versionMvn@: {version}
+
+// Fallbacks for links to guides that are not part of this repository
+:links_securing-apps_policy-enforcer_name@: Java policy enforcer
+:links_securing-apps_policy-enforcer_url@: https://www.keycloak.org/securing-apps/policy-enforcer
+:links_securing-apps_javascript-adapter_name@: JavaScript adapter
+:links_securing-apps_javascript-adapter_url@: https://www.keycloak.org/securing-apps/javascript-adapter
+
+// Fallbacks for links to other guides, generated during the build
+include::guide-links.adoc[opts=optional]

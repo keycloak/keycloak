@@ -1,4 +1,3 @@
-import { Spinner } from "@patternfly/react-core";
 import Keycloak from "keycloak-js";
 import {
   PropsWithChildren,
@@ -11,12 +10,31 @@ import {
   useState,
 } from "react";
 import { AlertProvider } from "../alerts/Alerts";
+import { LoadingSpinner } from "../controls/LoadingSpinner";
 import { stripForeignAuthResponse } from "../utils/stripForeignAuthResponse";
 import { ErrorPage } from "./ErrorPage";
 import { Help } from "./HelpContext";
 import { BaseEnvironment } from "./environment";
 
 const ACTION_UPDATE = "action-update";
+
+/**
+ * keycloak-js restores the application hash with `history.replaceState` after an
+ * OAuth callback. That does not fire `popstate`, and React Router's hash history
+ * listens only to `popstate`, so hash-based routers keep the pre-callback
+ * location. Notify the router without rewriting the URL or pushing history.
+ * Remove once https://github.com/keycloak/keycloak-js/issues/388 is fixed.
+ */
+function syncHashAfterReplaceState() {
+  const { hash } = window.location;
+  if (hash.length <= 1) {
+    return;
+  }
+
+  window.dispatchEvent(
+    new PopStateEvent("popstate", { state: window.history.state }),
+  );
+}
 
 export type ActionUpdate = {
   status: "success" | "cancelled" | "error";
@@ -125,10 +143,17 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
         pkceMethod: "S256",
         responseMode: "query",
         scope: environment.scope,
+        dpopConfig: { mode: "auto" },
       });
 
     init()
-      .then(() => setInit(true))
+      .then(() => {
+        // keycloak-js restores the application hash via history.replaceState after
+        // login, which does not emit popstate. Notify hash-based routers
+        // (Admin Console createHashRouter) so they observe deep links.
+        syncHashAfterReplaceState();
+        setInit(true);
+      })
       .catch((error) => setError(error));
 
     calledOnce.current = true;
@@ -152,7 +177,7 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
   }
 
   if (!init) {
-    return <Spinner />;
+    return <LoadingSpinner />;
   }
 
   return (

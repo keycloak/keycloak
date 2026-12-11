@@ -42,7 +42,7 @@ import org.keycloak.services.clientpolicy.context.DynamicClientUpdateContext;
 import org.keycloak.services.clientpolicy.executor.SamlSecureClientUrisExecutor;
 import org.keycloak.services.clientpolicy.executor.SecureClientUrisExecutor;
 import org.keycloak.services.clientpolicy.executor.SecureClientUrisPatternExecutor;
-import org.keycloak.services.clientregistration.DefaultClientRegistrationContext;
+import org.keycloak.services.clientregistration.oidc.OIDCClientRegistrationContext;
 import org.keycloak.services.clientregistration.policy.ClientRegistrationPolicyException;
 import org.keycloak.services.clientregistration.policy.impl.TrustedHostClientRegistrationPolicy;
 import org.keycloak.services.clientregistration.policy.impl.TrustedHostClientRegistrationPolicyFactory;
@@ -143,8 +143,8 @@ public class ClientUriPolicyTest {
         assertThrows(ClientPolicyException.class, () -> executor.executeOnEvent(new AdminClientUpdatedContext(null, model, null)));
     }
 
-    private ClientModel clientModel(ClientRepresentation representation) {
-        return (ClientModel) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{ClientModel.class},
+    static ClientModel clientModel(ClientRepresentation representation) {
+        return (ClientModel) Proxy.newProxyInstance(ClientUriPolicyTest.class.getClassLoader(), new Class<?>[]{ClientModel.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getProtocol" -> representation.getProtocol();
                     case "getRootUrl" -> representation.getRootUrl();
@@ -160,14 +160,14 @@ public class ClientUriPolicyTest {
     @Test
     public void trustedHostAcceptsTrustedUri() {
         ClientRepresentation client = client(TRUSTED);
-        DefaultClientRegistrationContext context = new DefaultClientRegistrationContext(null, client, null);
+        OIDCClientRegistrationContext context = new OIDCClientRegistrationContext(null, client, null, null);
         trustedHostPolicy().beforeRegister(context);
         trustedHostPolicy().beforeUpdate(context, null);
     }
 
     @Test
     public void trustedHostsAppliesItsFieldScopeOnCreateAndUpdate() {
-        DefaultClientRegistrationContext context = new DefaultClientRegistrationContext(null, client(UNTRUSTED), null);
+        OIDCClientRegistrationContext context = new OIDCClientRegistrationContext(null, client(UNTRUSTED), null, null);
         assertTrustedHostViolation(() -> trustedHostPolicy().beforeRegister(context));
         assertTrustedHostViolation(() -> trustedHostPolicy().beforeUpdate(context, null));
     }
@@ -217,7 +217,7 @@ public class ClientUriPolicyTest {
         ClientRepresentation proposed = client(TRUSTED);
         proposed.setProtocol(null);
         ClientModel target = existingClient(protocol);
-        DefaultClientRegistrationContext registration = new DefaultClientRegistrationContext(null, proposed, null);
+        OIDCClientRegistrationContext registration = new OIDCClientRegistrationContext(null, proposed, null, null);
         trustedHostPolicy().beforeUpdate(registration, target);
         for (ClientCRUDContext context : List.of(new AdminClientUpdateContext(proposed, target, null),
                 new DynamicClientUpdateContext(registration, target, null, null))) {
@@ -232,7 +232,7 @@ public class ClientUriPolicyTest {
         ClientRepresentation proposed = client(UNTRUSTED);
         proposed.setProtocol(null);
         ClientModel target = existingClient(protocol);
-        DefaultClientRegistrationContext registration = new DefaultClientRegistrationContext(null, proposed, null);
+        OIDCClientRegistrationContext registration = new OIDCClientRegistrationContext(null, proposed, null, null);
         assertTrustedHostViolation(() -> trustedHostPolicy().beforeUpdate(registration, target));
         for (ClientCRUDContext context : List.of(new AdminClientUpdateContext(proposed, target, null),
                 new DynamicClientUpdateContext(registration, target, null, null))) {
@@ -248,7 +248,7 @@ public class ClientUriPolicyTest {
     public void protocolChangesPreservePolicyScope() {
         ClientRepresentation proposed = client(UNTRUSTED);
         ClientModel target = existingClient(SamlProtocol.LOGIN_PROTOCOL.equals(protocol) ? "openid-connect" : SamlProtocol.LOGIN_PROTOCOL);
-        DefaultClientRegistrationContext registration = new DefaultClientRegistrationContext(null, proposed, null);
+        OIDCClientRegistrationContext registration = new OIDCClientRegistrationContext(null, proposed, null, null);
         assertTrustedHostViolation(() -> trustedHostPolicy().beforeUpdate(registration, target));
         for (ClientCRUDContext context : List.of(new AdminClientUpdateContext(proposed, target, null),
                 new DynamicClientUpdateContext(registration, target, null, null))) {
@@ -267,7 +267,7 @@ public class ClientUriPolicyTest {
             ClientRepresentation proposed = client(UNTRUSTED);
             proposed.setProtocol(proposedProtocol);
             ClientModel target = existingClient(otherProtocol);
-            DefaultClientRegistrationContext registration = new DefaultClientRegistrationContext(null, proposed, null);
+            OIDCClientRegistrationContext registration = new OIDCClientRegistrationContext(null, proposed, null, null);
             assertTrustedHostViolation(() -> trustedHostPolicy().beforeRegister(registration));
             assertTrustedHostViolation(() -> trustedHostPolicy().beforeUpdate(registration, target));
             for (ClientCRUDContext context : List.of(new AdminClientRegisterContext(proposed, null),
@@ -283,6 +283,44 @@ public class ClientUriPolicyTest {
         }
     }
 
+    @Test
+    public void partialUpdatesRevalidateUrisKeptByTheStoredClient() {
+        for (ClientCRUDContext context : updateContexts(partialUpdate(), clientModel(client("http://localhost/callback")))) {
+            assertSecureUriViolation(() -> new SecureClientUrisExecutor(null).executeOnEvent(context));
+        }
+        for (ClientCRUDContext context : updateContexts(partialUpdate(), clientModel(client(UNTRUSTED)))) {
+            assertThrows(ClientPolicyException.class, () -> patternPolicy(List.of(field)).executeOnEvent(context));
+        }
+    }
+
+    @Test
+    public void partialUpdatesReplacingStoredUrisAreAccepted() throws Exception {
+        for (ClientCRUDContext context : updateContexts(proposedUpdate(TRUSTED), clientModel(client("http://localhost/callback")))) {
+            new SecureClientUrisExecutor(null).executeOnEvent(context);
+        }
+        for (ClientCRUDContext context : updateContexts(proposedUpdate(TRUSTED), clientModel(client(UNTRUSTED)))) {
+            patternPolicy(List.of(field)).executeOnEvent(context);
+        }
+    }
+
+    private List<ClientCRUDContext> updateContexts(ClientRepresentation proposed, ClientModel stored) {
+        OIDCClientRegistrationContext registration = new OIDCClientRegistrationContext(null, proposed, null, null);
+        return List.of(new AdminClientUpdateContext(proposed, stored, null),
+                new DynamicClientUpdateContext(registration, stored, null, null));
+    }
+
+    private ClientRepresentation partialUpdate() {
+        ClientRepresentation proposed = new ClientRepresentation();
+        proposed.setDescription("updated description");
+        return proposed;
+    }
+
+    private ClientRepresentation proposedUpdate(String uri) {
+        ClientRepresentation proposed = client(uri);
+        proposed.setProtocol(null);
+        return proposed;
+    }
+
     private void assertTrustedHostViolation(ThrowingRunnable action) {
         assertThrows(ClientRegistrationPolicyException.class, action);
     }
@@ -291,14 +329,11 @@ public class ClientUriPolicyTest {
         assertThrows(ClientPolicyException.class, action);
     }
 
+    /** An existing client that holds no URI of its own, so an update is judged on the proposed values alone. */
     static ClientModel existingClient(String protocol) {
-        return (ClientModel) Proxy.newProxyInstance(ClientUriPolicyTest.class.getClassLoader(), new Class<?>[]{ClientModel.class},
-                (proxy, method, args) -> {
-                    if (method.getName().equals("getProtocol")) {
-                        return protocol;
-                    }
-                    throw new UnsupportedOperationException(method.getName());
-                });
+        ClientRepresentation stored = new ClientRepresentation();
+        stored.setProtocol(protocol);
+        return clientModel(stored);
     }
 
     private ClientRepresentation client(String uri) {
@@ -318,7 +353,8 @@ public class ClientUriPolicyTest {
     static SecureClientUrisPatternExecutor patternPolicy(List<String> fields) {
         SecureClientUrisPatternExecutor executor = new SecureClientUrisPatternExecutor(null);
         SecureClientUrisPatternExecutor.Configuration configuration = new SecureClientUrisPatternExecutor.Configuration();
-        configuration.setAllowedPatterns(List.of("https://localhost/.*"));
+        // the bare origin is allowed as well: it is what a client without web origins of its own gets persisted
+        configuration.setAllowedPatterns(List.of("https://localhost", "https://localhost/.*"));
         configuration.setClientUriFields(fields);
         executor.setupConfiguration(configuration);
         return executor;

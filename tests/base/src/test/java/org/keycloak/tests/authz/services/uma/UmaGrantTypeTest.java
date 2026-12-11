@@ -1,16 +1,24 @@
 package org.keycloak.tests.authz.services.uma;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.keycloak.authorization.client.AuthzClient;
+import org.keycloak.authorization.client.Configuration;
+import org.keycloak.authorization.client.util.HttpResponseException;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.AccessToken.Authorization;
+import org.keycloak.representations.idm.authorization.AuthorizationRequest;
+import org.keycloak.representations.idm.authorization.PermissionRequest;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourcePermissionRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
 import org.keycloak.testframework.annotations.InjectClient;
+import org.keycloak.testframework.annotations.InjectHttpClient;
+import org.keycloak.testframework.annotations.InjectKeycloakUrls;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -20,8 +28,11 @@ import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.ManagedClient;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.ManagedUser;
+import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testframework.realm.UserConfig;
 import org.keycloak.testframework.remote.timeoffset.InjectTimeOffSet;
 import org.keycloak.testframework.remote.timeoffset.TimeOffSet;
+import org.keycloak.testframework.server.KeycloakUrls;
 import org.keycloak.tests.authz.services.Authz;
 import org.keycloak.tests.authz.services.Permission;
 import org.keycloak.tests.authz.services.config.DefaultAuthzServicesServerConfig;
@@ -29,12 +40,15 @@ import org.keycloak.tests.authz.services.config.DefaultResourceServerConfig;
 import org.keycloak.tests.common.BasicUserConfig;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
+import org.apache.http.client.HttpClient;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @KeycloakIntegrationTest(config = DefaultAuthzServicesServerConfig.class)
@@ -46,17 +60,77 @@ public class UmaGrantTypeTest {
     @InjectUser(config = BasicUserConfig.class)
     ManagedUser user;
 
+    @InjectUser(config = ResourceOwnerUserConfig.class, ref = "resource-owner")
+    ManagedUser resourceOwner;
+
     @InjectClient(config = DefaultResourceServerConfig.class, ref = "resource-server-foo")
     ManagedClient rs1;
 
     @InjectClient(config = DefaultResourceServerConfig.class, ref = "resource-server-bar")
     ManagedClient rs2;
 
+    @InjectClient(config = DefaultResourceServerConfig.class, ref = "requesting-client")
+    ManagedClient requestingClient;
+
     @InjectOAuthClient
     OAuthClient oauth;
 
+    @InjectHttpClient
+    HttpClient httpClient;
+
+    @InjectKeycloakUrls
+    KeycloakUrls keycloakUrls;
+
     @InjectTimeOffSet
     TimeOffSet timeOffSet;
+
+    @Test
+    public void testOnlyAssociatedOrInheritedScopesCreatePermissionTickets() {
+        ResourceRepresentation targetResource = new ResourceRepresentation();
+        targetResource.setName("owner-document");
+        targetResource.setOwner(resourceOwner.getId());
+        targetResource.setOwnerManagedAccess(true);
+        targetResource.setType("document");
+        targetResource.addScope("read");
+        ResourceRepresentation target = Authz.create(rs1, targetResource);
+
+        ResourceRepresentation scopeCatalog = new ResourceRepresentation();
+        scopeCatalog.setName("scope-catalog");
+        scopeCatalog.setType("document");
+        scopeCatalog.addScope("share");
+        Authz.create(rs1, scopeCatalog);
+
+        ResourceRepresentation unrelatedScope = new ResourceRepresentation();
+        unrelatedScope.setName("unrelated-scope-catalog");
+        unrelatedScope.addScope("write");
+        Authz.create(rs1, unrelatedScope);
+
+        String ticket = authzClient(rs1).protection().permission()
+                .create(new PermissionRequest(target.getId(), "read"))
+                .getTicket();
+
+        String requesterToken = oauth.client(requestingClient.getClientId(), requestingClient.getSecret())
+                .doPasswordGrantRequest(user.getUsername(), user.getPassword())
+                .getAccessToken();
+        assertNotNull(requesterToken);
+
+        AuthorizationRequest authorizationRequest = new AuthorizationRequest(ticket);
+        authorizationRequest.setScope("share write");
+        authorizationRequest.setSubmitRequest(true);
+
+        RuntimeException exception = assertThrows(RuntimeException.class,
+                () -> authzClient(requestingClient).authorization(requesterToken).authorize(authorizationRequest));
+        HttpResponseException error = assertInstanceOf(HttpResponseException.class, exception.getCause());
+        assertEquals(403, error.getStatusCode());
+
+        var permissionTickets = authzClient(rs1).protection().permission();
+        assertTrue(permissionTickets.find(target.getId(), "write", null, user.getId(), false, true, null, null).isEmpty(),
+                "an unassociated scope must not create a pending permission ticket");
+        assertEquals(1, permissionTickets.find(target.getId(), "share", null, user.getId(), false, true, null, null).size(),
+                "a scope inherited from the resource type should create a pending permission ticket");
+        assertEquals(1, permissionTickets.find(target.getId(), "read", null, user.getId(), false, true, null, null).size(),
+                "a scope associated directly with the resource should create a pending permission ticket");
+    }
 
     /**
      * A resource whose URI uses an extension-suffix wildcard must not capture a request for an unrelated path that
@@ -164,6 +238,22 @@ public class UmaGrantTypeTest {
                 "[" + uri + "] should have resolved to [" + expectedResource + "] but resolved to " + resources);
         assertFalse(resources.contains(unexpectedResource),
                 "[" + uri + "] must not resolve to [" + unexpectedResource + "], resolved to " + resources);
+    }
+
+    private AuthzClient authzClient(ManagedClient client) {
+        return AuthzClient.create(new Configuration(keycloakUrls.getBase(), managedRealm.getName(), client.getClientId(),
+                Map.of("secret", client.getSecret()), httpClient));
+    }
+
+    public static class ResourceOwnerUserConfig implements UserConfig {
+
+        @Override
+        public UserBuilder configure(UserBuilder user) {
+            return user.username("resource-owner")
+                    .password("password")
+                    .email("resource-owner@localhost")
+                    .name("Resource", "Owner");
+        }
     }
 
     @Test

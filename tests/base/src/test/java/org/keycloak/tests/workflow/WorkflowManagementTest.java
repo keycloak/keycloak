@@ -18,6 +18,7 @@
 package org.keycloak.tests.workflow;
 
 import java.io.IOException;
+import java.io.Serializable;
 import java.time.Duration;
 import java.util.List;
 
@@ -44,11 +45,13 @@ import org.keycloak.models.workflow.SetUserAttributeStepProviderFactory;
 import org.keycloak.models.workflow.WorkflowProvider;
 import org.keycloak.models.workflow.WorkflowStateProvider;
 import org.keycloak.models.workflow.WorkflowStateProvider.ScheduledStep;
+import org.keycloak.models.workflow.client.DisableClientStepProviderFactory;
 import org.keycloak.models.workflow.conditions.IdentityProviderWorkflowConditionFactory;
 import org.keycloak.models.workflow.conditions.RoleWorkflowConditionFactory;
 import org.keycloak.models.workflow.events.UserAuthenticatedWorkflowEventFactory;
 import org.keycloak.models.workflow.events.UserCreatedWorkflowEventFactory;
 import org.keycloak.representations.idm.AdminEventRepresentation;
+import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ComponentRepresentation;
 import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
@@ -71,6 +74,7 @@ import org.keycloak.testframework.realm.UserConfig;
 import org.keycloak.testframework.remote.providers.runonserver.RunOnServer;
 import org.keycloak.testframework.server.KeycloakUrls;
 import org.keycloak.testframework.util.ApiUtil;
+import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.tests.workflow.config.WorkflowsBlockingServerConfig;
 
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
@@ -751,6 +755,202 @@ public class WorkflowManagementTest extends AbstractWorkflowTest {
             List<ScheduledStep> steps = stateProvider.getScheduledStepsByWorkflow(wfIdA).toList();
             assertThat("Workflow state for the surviving realm should not be affected by the removal of another realm",
                     steps, hasSize(1));
+        });
+    }
+
+    /**
+     * Sets up a workflow for alice in the managed realm, plus a second realm with a client whose id is
+     * forced to collide with alice's user id and an unrelated control client, both with a pending
+     * workflow step. Used to exercise realm-isolation of workflow state across a resource id collision.
+     */
+    private record CrossRealmCollisionFixture(String realmBName, String realmBId, String workflowIdA, String workflowIdB, String controlClientId) implements Serializable {}
+
+    private CrossRealmCollisionFixture createCrossRealmCollisionFixture(String realmBName) {
+        WorkflowsResource workflowsRealmA = managedRealm.admin().workflows();
+        String workflowIdA;
+        try (Response response = workflowsRealmA.create(WorkflowRepresentation.withName("realm-a-user-workflow")
+                .withSteps(
+                        WorkflowStepRepresentation.create().of(DisableUserStepProviderFactory.ID)
+                                .after(Duration.ofDays(5))
+                                .build())
+                .build())) {
+            workflowIdA = ApiUtil.getCreatedId(response);
+        }
+        workflowsRealmA.workflow(workflowIdA).activate(ResourceType.USERS.name(), userAlice.getId());
+
+        RealmRepresentation realmBRep = new RealmRepresentation();
+        realmBRep.setRealm(realmBName);
+        realmBRep.setEnabled(true);
+        bootstrapAdmin.realms().create(realmBRep);
+
+        RealmResource realmB = bootstrapAdmin.realm(realmBName);
+        String realmBId = realmB.toRepresentation().getId();
+
+        ClientRepresentation collidingClient = new ClientRepresentation();
+        collidingClient.setId(userAlice.getId());
+        collidingClient.setClientId("colliding-client");
+        collidingClient.setEnabled(true);
+        realmB.clients().create(collidingClient).close();
+
+        String controlClientId;
+        ClientRepresentation controlClient = new ClientRepresentation();
+        controlClient.setClientId("control-client");
+        controlClient.setEnabled(true);
+        try (Response response = realmB.clients().create(controlClient)) {
+            controlClientId = ApiUtil.getCreatedId(response);
+        }
+
+        String workflowIdB;
+        try (Response response = realmB.workflows().create(WorkflowRepresentation.withName("realm-b-client-workflow")
+                .withSteps(
+                        WorkflowStepRepresentation.create().of(DisableClientStepProviderFactory.ID)
+                                .after(Duration.ofDays(5))
+                                .build())
+                .build())) {
+            workflowIdB = ApiUtil.getCreatedId(response);
+        }
+        realmB.workflows().workflow(workflowIdB).activate(ResourceType.CLIENTS.name(), userAlice.getId());
+        realmB.workflows().workflow(workflowIdB).activate(ResourceType.CLIENTS.name(), controlClientId);
+
+        return new CrossRealmCollisionFixture(realmBName, realmBId, workflowIdA, workflowIdB, controlClientId);
+    }
+
+    @Test
+    @DatabaseTest
+    public void testUserRemovalOnlyDeletesOwnRealmWorkflowState() {
+        CrossRealmCollisionFixture fixture = createCrossRealmCollisionFixture("realm-b-cross-realm-state-test");
+
+        try {
+            // verify state exists in both realms before the removal
+            runOnServer.run((RunOnServer) session -> {
+                WorkflowStateProvider stateProvider = session.getKeycloakSessionFactory()
+                        .getProviderFactory(WorkflowStateProvider.class).create(session);
+                assertThat(stateProvider.getScheduledStepsByWorkflow(fixture.workflowIdA()).toList(), hasSize(1));
+                assertThat(stateProvider.getScheduledStepsByWorkflow(fixture.workflowIdB()).toList(), hasSize(2));
+            });
+
+            // delete alice from the managed realm; her id collides with the realm B client id
+            managedRealm.admin().users().delete(userAlice.getId()).close();
+
+            // legitimate same-realm cleanup must still happen
+            runOnServer.run((RunOnServer) session -> {
+                WorkflowStateProvider stateProvider = session.getKeycloakSessionFactory()
+                        .getProviderFactory(WorkflowStateProvider.class).create(session);
+                assertThat("alice's own workflow state should be removed",
+                        stateProvider.getScheduledStepsByWorkflow(fixture.workflowIdA()).toList(), hasSize(0));
+            });
+
+            // realm B's state for both the colliding client and the control client must remain intact
+            runOnServer.run((RunOnServer) session -> {
+                WorkflowStateProvider stateProvider = session.getKeycloakSessionFactory()
+                        .getProviderFactory(WorkflowStateProvider.class).create(session);
+                assertThat("realm A user deletion must not remove colliding realm B client state",
+                        stateProvider.getScheduledStepsByWorkflow(fixture.workflowIdB()).toList(), hasSize(2));
+            });
+        } finally {
+            try { bootstrapAdmin.realm(fixture.realmBName()).remove(); } catch (Exception ignored) {}
+        }
+    }
+
+    @Test
+    @DatabaseTest
+    public void testGetScheduledStepsByResourceIsScopedToRealm() {
+        CrossRealmCollisionFixture fixture = createCrossRealmCollisionFixture("realm-b-read-scope-test");
+
+        try {
+            String realmAId = managedRealm.getId();
+            String collidingId = userAlice.getId();
+
+            runOnServer.run((RunOnServer) session -> {
+                WorkflowStateProvider stateProvider = session.getKeycloakSessionFactory()
+                        .getProviderFactory(WorkflowStateProvider.class).create(session);
+
+                List<ScheduledStep> stepsInRealmA = stateProvider.getScheduledStepsByResource(collidingId, realmAId).toList();
+                assertThat("only realm A's own workflow state for the colliding id should be returned",
+                        stepsInRealmA, hasSize(1));
+                assertThat(stepsInRealmA.get(0).workflowId(), is(fixture.workflowIdA()));
+
+                List<ScheduledStep> stepsInRealmB = stateProvider.getScheduledStepsByResource(collidingId, fixture.realmBId()).toList();
+                assertThat("only realm B's own workflow state for the colliding id should be returned",
+                        stepsInRealmB, hasSize(1));
+                assertThat(stepsInRealmB.get(0).workflowId(), is(fixture.workflowIdB()));
+            });
+        } finally {
+            try { bootstrapAdmin.realm(fixture.realmBName()).remove(); } catch (Exception ignored) {}
+        }
+    }
+
+    /**
+     * Sets up a user workflow for alice and a client workflow for a client whose id is forced to collide
+     * with alice's user id, both in the managed realm. Used to exercise resource-type isolation of
+     * workflow state cleanup when a user and a client share the same id within the same realm.
+     */
+    private record SameRealmCollisionFixture(String workflowIdUsers, String workflowIdClients, String collidingClientId) implements Serializable {}
+
+    private SameRealmCollisionFixture createSameRealmCollisionFixture() {
+        WorkflowsResource workflows = managedRealm.admin().workflows();
+
+        String workflowIdUsers;
+        try (Response response = workflows.create(WorkflowRepresentation.withName("same-realm-user-workflow")
+                .withSteps(
+                        WorkflowStepRepresentation.create().of(DisableUserStepProviderFactory.ID)
+                                .after(Duration.ofDays(5))
+                                .build())
+                .build())) {
+            workflowIdUsers = ApiUtil.getCreatedId(response);
+        }
+        workflows.workflow(workflowIdUsers).activate(ResourceType.USERS.name(), userAlice.getId());
+
+        ClientRepresentation collidingClient = new ClientRepresentation();
+        collidingClient.setId(userAlice.getId());
+        collidingClient.setClientId("same-realm-colliding-client");
+        collidingClient.setEnabled(true);
+        managedRealm.admin().clients().create(collidingClient).close();
+
+        String workflowIdClients;
+        try (Response response = workflows.create(WorkflowRepresentation.withName("same-realm-client-workflow")
+                .withSteps(
+                        WorkflowStepRepresentation.create().of(DisableClientStepProviderFactory.ID)
+                                .after(Duration.ofDays(5))
+                                .build())
+                .build())) {
+            workflowIdClients = ApiUtil.getCreatedId(response);
+        }
+        workflows.workflow(workflowIdClients).activate(ResourceType.CLIENTS.name(), userAlice.getId());
+
+        return new SameRealmCollisionFixture(workflowIdUsers, workflowIdClients, userAlice.getId());
+    }
+
+    @Test
+    @DatabaseTest
+    public void testClientRemovalOnlyDeletesOwnResourceTypeWorkflowState() {
+        SameRealmCollisionFixture fixture = createSameRealmCollisionFixture();
+
+        // verify state exists for both the user and the colliding client before the removal
+        runOnServer.run((RunOnServer) session -> {
+            WorkflowStateProvider stateProvider = session.getKeycloakSessionFactory()
+                    .getProviderFactory(WorkflowStateProvider.class).create(session);
+            assertThat(stateProvider.getScheduledStepsByWorkflow(fixture.workflowIdUsers()).toList(), hasSize(1));
+            assertThat(stateProvider.getScheduledStepsByWorkflow(fixture.workflowIdClients()).toList(), hasSize(1));
+        });
+
+        // delete the client; its id collides with alice's user id in the same realm
+        managedRealm.admin().clients().delete(fixture.collidingClientId()).close();
+
+        // the client's own workflow state must be removed
+        runOnServer.run((RunOnServer) session -> {
+            WorkflowStateProvider stateProvider = session.getKeycloakSessionFactory()
+                    .getProviderFactory(WorkflowStateProvider.class).create(session);
+            assertThat("the removed client's workflow state should be removed",
+                    stateProvider.getScheduledStepsByWorkflow(fixture.workflowIdClients()).toList(), hasSize(0));
+        });
+
+        // alice's own workflow state, of a different resource type, must remain intact
+        runOnServer.run((RunOnServer) session -> {
+            WorkflowStateProvider stateProvider = session.getKeycloakSessionFactory()
+                    .getProviderFactory(WorkflowStateProvider.class).create(session);
+            assertThat("client removal must not remove the colliding user's workflow state",
+                    stateProvider.getScheduledStepsByWorkflow(fixture.workflowIdUsers()).toList(), hasSize(1));
         });
     }
 

@@ -42,7 +42,6 @@ import org.junit.jupiter.api.Test;
  */
 public abstract class AbstractMutualTLSClientTest {
 
-    private static final String CLIENT_ID = "confidential-x509";
     private static final String DISABLED_CLIENT_ID = "confidential-disabled-x509";
     private static final String EXACT_SUBJECT_DN_CLIENT_ID = "confidential-subjectdn-x509";
 
@@ -72,7 +71,7 @@ public abstract class AbstractMutualTLSClientTest {
     @Test
     public void testSuccessfulClientInvocationWithProperCertificate() throws Exception {
         //when
-        AccessTokenResponse token = loginAndGetAccessTokenResponse(CLIENT_ID, this::newCloseableHttpClient);
+        AccessTokenResponse token = loginAndGetAccessTokenResponse(EXACT_SUBJECT_DN_CLIENT_ID, this::newCloseableHttpClient);
 
         //then
         assertTokenObtained(token);
@@ -111,8 +110,8 @@ public abstract class AbstractMutualTLSClientTest {
         //given//when
         AccessTokenResponse token;
         try (CloseableHttpClient client = this.newCloseableHttpClient()) {
-            login(CLIENT_ID);
-            token = getAccessTokenResponseWithQueryParams(CLIENT_ID, client);
+            login(EXACT_SUBJECT_DN_CLIENT_ID);
+            token = getAccessTokenResponseWithQueryParams(EXACT_SUBJECT_DN_CLIENT_ID, client);
         }
 
         //then
@@ -132,7 +131,7 @@ public abstract class AbstractMutualTLSClientTest {
     @Test
     public void testFailedClientInvocationWithoutCertificateCertificate() throws Exception {
         //when
-        AccessTokenResponse token = loginAndGetAccessTokenResponse(CLIENT_ID,
+        AccessTokenResponse token = loginAndGetAccessTokenResponse(EXACT_SUBJECT_DN_CLIENT_ID,
                 () -> newCloseableHttpClient(getManagedCertificates().createClientSSLContext(null, "keycloak-truststore.bcfks", false)));
 
         //then
@@ -156,23 +155,21 @@ public abstract class AbstractMutualTLSClientTest {
     }
 
     @Test
-    public void testBackwarsCompatilityAndUpdateNotAllowed() throws Exception {
+    public void testFailedClientInvocationWithNoCASubjectDN() throws Exception {
         ClientResource client = AdminApiUtil.findClientByClientId(managedRealm.admin(), EXACT_SUBJECT_DN_CLIENT_ID);
         ClientRepresentation clientRep = client.toRepresentation();
         String clientId = clientRep.getId();
 
-        // update without CA Subject DN is allowed at server side for the moment
         clientRep.getAttributes().put(X509ClientAuthenticator.ATTR_CA_SUBJECT_DN, "");
         client.update(clientRep);
-
-        clientRep.getAttributes().put(X509ClientAuthenticator.ATTR_SUBJECT_DN, DEFAULT_KEYSTORE_SUBJECT_DN);
+        clientRep.getAttributes().put(X509ClientAuthenticator.ATTR_CA_SUBJECT_DN, CA_CERTIFICATE_SUBJECT_DN);
         managedRealm.cleanup().add(r -> r.clients().get(clientId).update(clientRep));
 
         //when
         AccessTokenResponse token = loginAndGetAccessTokenResponse(EXACT_SUBJECT_DN_CLIENT_ID, this::newCloseableHttpClient);
 
         //then
-        assertTokenObtained(token);
+        assertTokenNotObtained(token);
     }
 
     @Test
@@ -313,19 +310,11 @@ public abstract class AbstractMutualTLSClientTest {
 
         @Override
         public RealmBuilder configure(RealmBuilder realm) {
-            realm.clients(ClientBuilder.create(CLIENT_ID)
-                    .serviceAccountsEnabled(true)
-                    .authenticatorType(X509ClientAuthenticator.PROVIDER_ID)
-                    .redirectUris("*")
-                    .attribute(X509ClientAuthenticator.ATTR_SUBJECT_DN, "(.*?)(?:$)")
-                    .attribute(X509ClientAuthenticator.ATTR_CA_SUBJECT_DN, CA_CERTIFICATE_SUBJECT_DN));
-
             realm.clients(ClientBuilder.create(EXACT_SUBJECT_DN_CLIENT_ID)
                     .serviceAccountsEnabled(true)
                     .authenticatorType(X509ClientAuthenticator.PROVIDER_ID)
                     .redirectUris("*")
                     .attribute(X509ClientAuthenticator.ATTR_SUBJECT_DN, DEFAULT_KEYSTORE_SUBJECT_DN)
-                    .attribute(X509ClientAuthenticator.ATTR_ALLOW_REGEX_PATTERN_COMPARISON, Boolean.FALSE.toString())
                     .attribute(X509ClientAuthenticator.ATTR_CA_SUBJECT_DN, CA_CERTIFICATE_SUBJECT_DN));
 
             realm.clients(ClientBuilder.create(ISSUER_SUBJECT_DN_CLIENT_ID)
@@ -333,14 +322,13 @@ public abstract class AbstractMutualTLSClientTest {
                     .authenticatorType(X509ClientAuthenticator.PROVIDER_ID)
                     .redirectUris("*")
                     .attribute(X509ClientAuthenticator.ATTR_SUBJECT_DN, ISSUER_CERTIFICATE_SUBJECT_DN)
-                    .attribute(X509ClientAuthenticator.ATTR_ALLOW_REGEX_PATTERN_COMPARISON, Boolean.FALSE.toString())
                     .attribute(X509ClientAuthenticator.ATTR_CA_SUBJECT_DN, CA_CERTIFICATE_SUBJECT_DN));
 
             realm.clients(ClientBuilder.create(DISABLED_CLIENT_ID)
                     .serviceAccountsEnabled(true)
                     .authenticatorType(X509ClientAuthenticator.PROVIDER_ID)
                     .redirectUris("*")
-                    .attribute(X509ClientAuthenticator.ATTR_SUBJECT_DN, "(.*?)(?:$)")
+                    .attribute(X509ClientAuthenticator.ATTR_SUBJECT_DN, ISSUER_CERTIFICATE_SUBJECT_DN)
                     .attribute(X509ClientAuthenticator.ATTR_CA_SUBJECT_DN, CA_CERTIFICATE_SUBJECT_DN));
 
             realm.clients(ClientBuilder.create(OBB_SUBJECT_DN_CLIENT_ID)
@@ -348,7 +336,6 @@ public abstract class AbstractMutualTLSClientTest {
                     .authenticatorType(X509ClientAuthenticator.PROVIDER_ID)
                     .redirectUris("*")
                     .attribute(X509ClientAuthenticator.ATTR_SUBJECT_DN, ISSUER_CERTIFICATE_SUBJECT_DN)
-                    .attribute(X509ClientAuthenticator.ATTR_ALLOW_REGEX_PATTERN_COMPARISON, Boolean.FALSE.toString())
                     .attribute(X509ClientAuthenticator.ATTR_CA_SUBJECT_DN, CA_CERTIFICATE_SUBJECT_DN));
 
             realm.users(UserBuilder.create(USER)

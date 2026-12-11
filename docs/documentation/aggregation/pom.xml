@@ -24,19 +24,7 @@
         </dependency>
         <dependency>
             <groupId>org.keycloak.documentation</groupId>
-            <artifactId>authorization-services</artifactId>
-            <version>${project.version}</version>
-            <type>pom</type>
-        </dependency>
-        <dependency>
-            <groupId>org.keycloak.documentation</groupId>
             <artifactId>server-admin</artifactId>
-            <version>${project.version}</version>
-            <type>pom</type>
-        </dependency>
-        <dependency>
-            <groupId>org.keycloak.documentation</groupId>
-            <artifactId>server-development</artifactId>
             <version>${project.version}</version>
             <type>pom</type>
         </dependency>
@@ -72,22 +60,6 @@
                         </configuration>
                     </execution>
                     <execution>
-                        <id>copy-authorization_services</id>
-                        <phase>process-resources</phase>
-                        <goals>
-                            <goal>copy-resources</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.build.outputDirectory}/authorization_services/</outputDirectory>
-                            <resources>
-                                <resource>
-                                    <directory>../authorization_services/target/generated-docs</directory>
-                                    <include>**/**</include>
-                                </resource>
-                            </resources>
-                        </configuration>
-                    </execution>
-                    <execution>
                         <id>copy-getting_started</id>
                         <phase>process-resources</phase>
                         <goals>
@@ -114,22 +86,6 @@
                             <resources>
                                 <resource>
                                     <directory>../server_admin/target/generated-docs</directory>
-                                    <include>**/**</include>
-                                </resource>
-                            </resources>
-                        </configuration>
-                    </execution>
-                    <execution>
-                        <id>copy-server_development</id>
-                        <phase>process-resources</phase>
-                        <goals>
-                            <goal>copy-resources</goal>
-                        </goals>
-                        <configuration>
-                            <outputDirectory>${project.build.outputDirectory}/server_development/</outputDirectory>
-                            <resources>
-                                <resource>
-                                    <directory>../server_development/target/generated-docs</directory>
                                     <include>**/**</include>
                                 </resource>
                             </resources>

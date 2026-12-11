@@ -22,7 +22,6 @@
                         <#switch p.providerId>
                             <#case "github">
                             <#case "instagram">
-                            <#case "twitter">
                                 <#if darkMode>
                                     <picture>
                                         <source srcset="${url.resourcesPath}/img/social/${p.providerId}-light.svg" media="(prefers-color-scheme: dark)">

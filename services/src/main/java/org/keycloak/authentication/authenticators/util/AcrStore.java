@@ -19,6 +19,7 @@
 package org.keycloak.authentication.authenticators.util;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,7 +76,7 @@ public class AcrStore {
         int requestedLoaByClient = requiredLoa == null ? getRequestedLevelOfAuthenticationByClientConfig() : Integer.parseInt(requiredLoa);
         int requestedLoaByKcAction = getRequestedLevelOfAuthenticationByKcAction(executionModel);
         logger.tracef("Level requested by client: %d, level requested by kc_action parameter: %d", requestedLoaByClient, requestedLoaByKcAction);
-        return Math.max(requestedLoaByClient, requestedLoaByKcAction);
+        return Collections.max(List.of(requestedLoaByClient, requestedLoaByKcAction, getAuthFlowLevel(executionModel)));
     }
 
     private int getRequestedLevelOfAuthenticationByClientConfig() {
@@ -235,21 +236,22 @@ public class AcrStore {
      * @param completedFlow top level flow which completed the authentication
      */
     public void setAuthFlowLevelAuthenticatedToCurrentRequest(AuthenticationFlowModel completedFlow) {
+        int authFlowLoa = getAuthFlowLevel(completedFlow);
+        if (getLevelOfAuthenticationFromCurrentAuthentication() < authFlowLoa) {
+            setLevelAuthenticatedToCurrentRequest(authFlowLoa);
+        }
+    }
+
+    private int getAuthFlowLevel(AuthenticationFlowModel flow) {
         // Prefer the client notes; fall back to the auth notes for logins started on an older server.
         String authFlowLoaNote = authSession.getClientNote(Constants.AUTHENTICATION_FLOW_LEVEL_OF_AUTHENTICATION);
         if (authFlowLoaNote == null) {
             authFlowLoaNote = authSession.getAuthNote(Constants.AUTHENTICATION_FLOW_LEVEL_OF_AUTHENTICATION);
         }
-        if (authFlowLoaNote == null) {
-            return;
+        if (authFlowLoaNote == null || !flow.getAlias().equals(AuthenticationFlowResolver.getRequestedFlowAlias(authSession))) {
+            return NO_LOA;
         }
-        if (!completedFlow.getAlias().equals(AuthenticationFlowResolver.getRequestedFlowAlias(authSession))) {
-            return;
-        }
-        int authFlowLoa = Integer.parseInt(authFlowLoaNote);
-        if (getLevelOfAuthenticationFromCurrentAuthentication() < authFlowLoa) {
-            setLevelAuthenticatedToCurrentRequest(authFlowLoa);
-        }
+        return Integer.parseInt(authFlowLoaNote);
     }
 
     private void setLevelAuthenticatedToMap(int level) {

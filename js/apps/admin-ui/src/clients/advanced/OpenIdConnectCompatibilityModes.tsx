@@ -28,7 +28,7 @@ export const OpenIdConnectCompatibilityModes = ({
       "attributes.standard.token.exchange.enabled",
     ),
   );
-  const useRefreshTokens = watch(
+  const refreshTokensEnabled = watch(
     convertAttributeNameToForm<FormFields>("attributes.use.refresh.tokens"),
     "true",
   );
@@ -132,35 +132,6 @@ export const OpenIdConnectCompatibilityModes = ({
               isChecked={field.value === "true"}
               onChange={(_event, value) => field.onChange(value.toString())}
               aria-label={t("useRefreshTokens")}
-            />
-          )}
-        />
-      </FormGroup>
-      <FormGroup
-        label={t("useRefreshTokenForClientCredentialsGrant")}
-        fieldId="useRefreshTokenForClientCredentialsGrant"
-        hasNoPaddingTop
-        labelIcon={
-          <HelpItem
-            helpText={t("useRefreshTokenForClientCredentialsGrantHelp")}
-            fieldLabelId="useRefreshTokenForClientCredentialsGrant"
-          />
-        }
-      >
-        <Controller
-          name={convertAttributeNameToForm<FormFields>(
-            "attributes.client_credentials.use_refresh_token",
-          )}
-          defaultValue="false"
-          control={control}
-          render={({ field }) => (
-            <Switch
-              id="useRefreshTokenForClientCredentialsGrant"
-              label={t("on")}
-              labelOff={t("off")}
-              isChecked={field.value === "true"}
-              onChange={(_event, value) => field.onChange(value.toString())}
-              aria-label={t("useRefreshTokenForClientCredentialsGrant")}
             />
           )}
         />
@@ -300,7 +271,7 @@ export const OpenIdConnectCompatibilityModes = ({
             }}
             isDisabled={
               tokenExchangeEnabled?.toString() !== "true" ||
-              useRefreshTokens?.toString() !== "true"
+              refreshTokensEnabled?.toString() !== "true"
             }
             options={[
               { key: "", value: t("choose") },

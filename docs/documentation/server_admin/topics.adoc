@@ -88,8 +88,6 @@ include::topics/identity-broker/social/paypal.adoc[]
 
 include::topics/identity-broker/social/stack-overflow.adoc[]
 
-include::topics/identity-broker/social/twitter.adoc[]
-
 include::topics/identity-broker/oidc.adoc[]
 
 include::topics/identity-broker/oauth2.adoc[]
@@ -163,6 +161,8 @@ include::topics/threat/validate-user-attributes.adoc[]
 include::topics/threat/clickjacking.adoc[]
 
 include::topics/threat/ssl.adoc[]
+
+include::topics/threat/cookie-injection.adoc[]
 
 include::topics/threat/csrf.adoc[]
 

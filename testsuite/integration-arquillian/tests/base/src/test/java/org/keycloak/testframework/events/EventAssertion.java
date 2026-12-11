@@ -2,7 +2,6 @@ package org.keycloak.testframework.events;
 
 import java.util.Set;
 
-import org.keycloak.OAuth2Constants;
 import org.keycloak.authentication.authenticators.client.ClientIdAndSecretAuthenticator;
 import org.keycloak.events.Details;
 import org.keycloak.events.EventType;
@@ -143,20 +142,6 @@ public class EventAssertion {
                 .hasCodeId()
                 .hasRedirectUri()
                 .details(Details.REGISTER_METHOD, "form");
-    }
-
-    /**
-     * Assert an expected CLIENT_LOGIN event
-     *
-     * @param event the event to assert
-     * @return
-     */
-    public static EventAssertion expectClientLoginSuccess(EventRepresentation event) {
-        return assertSuccess(event)
-                .type(EventType.CLIENT_LOGIN)
-                .hasSessionId()
-                .details(Details.CLIENT_AUTH_METHOD, ClientIdAndSecretAuthenticator.PROVIDER_ID)
-                .details(Details.GRANT_TYPE, OAuth2Constants.CLIENT_CREDENTIALS);
     }
 
     /**

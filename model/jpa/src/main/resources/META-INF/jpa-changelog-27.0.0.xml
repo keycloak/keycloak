@@ -21,6 +21,10 @@
         <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_LoginThemes"/>
     </changeSet>
 
+    <changeSet author="keycloak" id="27.0.0-52344-account-themes">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_AccountThemes"/>
+    </changeSet>
+
     <changeSet author="keycloak" id="27.0.0-54458-oidc-single-issuer">
         <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_OidcIssuerMigration"/>
     </changeSet>
@@ -43,6 +47,23 @@
             <!-- MySQL requires functional key parts to be wrapped in parentheses -->
             <replace replace="LOWER(VALUE)" with="(LOWER(VALUE))"/>
         </modifySql>
+    </changeSet>
+
+    <!-- On PostgreSQL BLOB is created as oid, which leaves an orphaned large object for every deleted row. Use bytea instead.
+         Existing events are kept by reading their content from the large objects.
+         Large objects already orphaned can be removed with vacuumlo. -->
+    <changeSet author="keycloak" id="27.0.0-cluster-event-bytea">
+        <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_ClusterEventDataToBytea"/>
+    </changeSet>
+
+    <!-- Backfill RESOURCE_TYPE for rows scheduled before it was populated, so that resource-type-scoped
+         cleanup (e.g. on user/client removal) still finds and removes them. Rows whose workflow no longer
+         exists are left untouched; they are already unreachable through the workflow's own realm. -->
+    <changeSet author="keycloak" id="27.0.0-55603-workflow-state-resource-type-backfill">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_WorkflowStateResourceTypeBackfill"/>
     </changeSet>
 
 </databaseChangeLog>

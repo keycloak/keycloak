@@ -224,6 +224,8 @@ public class Messages {
 
     public static final String IDENTITY_PROVIDER_INVALID_RESPONSE = "identityProviderInvalidResponseMessage";
 
+    public static final String IDENTITY_PROVIDER_INVALID_NAMEID_POLICY = "identityProviderInvalidNameIDPolicyMessage";
+
     public static final String IDENTITY_PROVIDER_INVALID_SIGNATURE = "identityProviderInvalidSignatureMessage";
 
     public static final String IDENTITY_PROVIDER_NOT_FOUND = "identityProviderNotFoundMessage";

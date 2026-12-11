@@ -20,7 +20,7 @@ import {
   fillRealmName,
   goToRealmSection,
   getTextArea,
-  assertTextAreaContains,
+  assertTextAreaValue,
 } from "./realm.ts";
 
 const testRealmName = `Test-realm-${uuid()}`;
@@ -122,13 +122,17 @@ test.describe.serial("Realm tests", () => {
   });
 
   test("should disable preview if json very long", async ({ page }) => {
+    // Wait for the validation error to render before filling the textarea,
+    // preventing a race where React's re-render overwrites the filled value.
     await page.getByTestId("create").click();
-    await getTextArea(page).fill("{}");
-    await assertTextAreaContains(page, "{}");
+    await assertRequiredFieldError(page, "realm");
+    const editor = getTextArea(page);
+    await editor.fill("{}");
+    await assertTextAreaValue(page, "{}");
 
     const s = '"attribute-name": "attribute-value",';
-    await getTextArea(page).fill(`{${s.repeat(3000)}"final":"value"}`);
-    await assertTextAreaContains(
+    await editor.fill(`{${s.repeat(3000)}"final":"value"}`);
+    await assertTextAreaValue(
       page,
       "Preview disabled because content is too long.",
     );

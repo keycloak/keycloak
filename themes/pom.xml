@@ -67,6 +67,27 @@
                         <directory>src/main/resources-community</directory>
                     </resource>
                 </resources>
+                <plugins>
+                    <plugin>
+                        <groupId>org.keycloak</groupId>
+                        <artifactId>theme-verifier-maven-plugin</artifactId>
+                        <version>${project.version}</version>
+                        <executions>
+                            <execution>
+                                <id>generate-locales</id>
+                                <goals>
+                                    <goal>generate-locales</goal>
+                                </goals>
+                                <configuration>
+                                    <additionalResourceDirectories>
+                                        <directory>${project.basedir}/../js/apps/admin-ui/maven-resources-community</directory>
+                                        <directory>${project.basedir}/../js/apps/account-ui/maven-resources-community</directory>
+                                    </additionalResourceDirectories>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
             </build>
         </profile>
     </profiles>

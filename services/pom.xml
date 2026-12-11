@@ -33,7 +33,7 @@
     <properties>
         <version.swagger.doclet>1.1.2</version.swagger.doclet>
         <!-- Keep the JBoss Logging processor active next to the Checker Framework one in the checkerframework profile. -->
-        <checkerframework.processors>org.checkerframework.checker.resourceleak.ResourceLeakChecker,org.jboss.logging.processor.apt.LoggingToolsProcessor</checkerframework.processors>
+        <checkerframework.processors>org.checkerframework.checker.resourceleak.ResourceLeakChecker,org.checkerframework.checker.formatter.FormatterChecker,org.jboss.logging.processor.apt.LoggingToolsProcessor</checkerframework.processors>
     </properties>
 
     <dependencies>
@@ -78,10 +78,6 @@
             <groupId>org.keycloak</groupId>
             <artifactId>keycloak-server-spi-private</artifactId>
             <scope>provided</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.twitter4j</groupId>
-            <artifactId>twitter4j-core</artifactId>
         </dependency>
         <dependency>
             <groupId>org.jboss.logging</groupId>

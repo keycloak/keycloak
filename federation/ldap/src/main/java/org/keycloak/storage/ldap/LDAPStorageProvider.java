@@ -228,7 +228,8 @@ public class LDAPStorageProvider implements UserStorageProvider,
         switch (editMode) {
             case READ_ONLY:
                 if (model.isImportEnabled()) {
-                    proxied = new ReadonlyLDAPUserModelDelegate(local);
+                    List<LDAPStorageMapper> mappers = getMappers(realm).toList();
+                    proxied = new ReadonlyLDAPUserModelDelegate(local, readOnlyAttributes(realm, mappers, getMappedUserAttributes(mappers)));
                 } else {
                     proxied = new ReadOnlyUserModelDelegate(local);
                 }
@@ -409,7 +410,7 @@ public class LDAPStorageProvider implements UserStorageProvider,
         }
         return StreamsUtil.paginatedStream(
                 // search users but not force import returning null as they were returned before by the DB
-                result.map(ldapObject -> importUserFromLDAP(session, realm, ldapObject, ImportType.NOT_FORCED_RETURN_NULL))
+                result.map(ldapObject -> importUserForSearch(realm, ldapObject))
                         .filter(Objects::nonNull),
                 firstResult, maxResults);
     }
@@ -535,16 +536,16 @@ public class LDAPStorageProvider implements UserStorageProvider,
 
     /**
      * Searches LDAP using logical conjunction of params. It uses the LDAP mappers
-     * (method <em>getUserAttributes</em>) to control what attributes are
+     * (method <em>getSearchableUserAttributes</em>) to control what attributes are
      * managed by the ldap server. If one attribute is not defined by the
      * mappers then empty stream is returned (the attribute is not mapped
      * into ldap, therefore no ldap user can have the specified value).
      */
     private Stream<LDAPObject> searchLDAPByAttributes(RealmModel realm, Map<String, String> attributes, Integer firstResult, Integer maxResults) {
-        // get the attributes that are managed by the configured ldap mappers
+        // get attributes backed by LDAP and supported in search conditions
         Set<String> managedAttrs = realm.getComponentsStream(model.getId(), LDAPStorageMapper.class.getName())
                 .map(mapperManager::getMapper)
-                .map(LDAPStorageMapper::getUserAttributes)
+                .map(LDAPStorageMapper::getSearchableUserAttributes)
                 .flatMap(Set::stream)
                 .collect(Collectors.toSet());
 
@@ -613,7 +614,7 @@ public class LDAPStorageProvider implements UserStorageProvider,
      *
      * This method serves for {@code search} param of {@link org.keycloak.services.resources.admin.UsersResource#getUsers}
      */
-    private Stream<LDAPObject> searchLDAP(RealmModel realm, String search, Integer firstResult, Integer maxResults) {
+    protected Stream<LDAPObject> searchLDAP(RealmModel realm, String search, Integer firstResult, Integer maxResults) {
 
         try (LDAPQuery ldapQuery = LDAPUtils.createQueryForUserSearch(this, realm)) {
             LDAPQueryConditionsBuilder conditionsBuilder = new LDAPQueryConditionsBuilder();
@@ -1134,8 +1135,41 @@ public class LDAPStorageProvider implements UserStorageProvider,
         }
     }
 
+    protected UserModel importUserForSearch(RealmModel realm, LDAPObject ldapObject) {
+        UserModel user = importUserFromLDAP(session, realm, ldapObject, ImportType.NOT_FORCED_RETURN_NULL);
+        return user != null ? user : findConcurrentlyImportedUser(realm, ldapObject);
+    }
+
+    protected UserModel getLocalUserByUsername(RealmModel realm, String username) {
+        return UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, username);
+    }
+
+    /**
+     * The search filters out the LDAP entries that already have a local user, so an entry that reaches the import
+     * had no local user with that username at that time. If the import still reports an existing user, another
+     * request imported the same LDAP user in between and the DB search could not have returned it. Return that
+     * user so the search does not drop it.
+     * <p>
+     * Known separate case, not handled here: if the LDAP entry was renamed while the local user still has the old
+     * username, the DB search does not match it, the lookup by the new username finds nothing and the user is still
+     * dropped from the result.
+     */
+    private UserModel findConcurrentlyImportedUser(RealmModel realm, LDAPObject ldapObject) {
+        if (!model.isImportEnabled()) {
+            return null;
+        }
+        String username = LDAPUtils.getUsername(ldapObject, ldapIdentityStore.getConfig());
+        UserModel local = getLocalUserByUsername(realm, username);
+        if (local == null || !ldapObject.getUuid().equals(local.getFirstAttribute(LDAPConstants.LDAP_ID))
+                || !model.getId().equals(local.getFederationLink())) {
+            return null;
+        }
+        logger.debugf("Returning LDAP user '%s' in the search result, it was imported by another request in the meantime", username);
+        return proxy(realm, local, ldapObject, false);
+    }
+
     private Predicate<LDAPObject> filterLocalUsers(RealmModel realm) {
-        return ldapObject -> UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, LDAPUtils.getUsername(ldapObject, LDAPStorageProvider.this.ldapIdentityStore.getConfig())) == null;
+        return ldapObject -> getLocalUserByUsername(realm, LDAPUtils.getUsername(ldapObject, LDAPStorageProvider.this.ldapIdentityStore.getConfig())) == null;
     }
 
     /**
@@ -1233,12 +1267,8 @@ public class LDAPStorageProvider implements UserStorageProvider,
                 .count();
         RealmModel realm = session.getContext().getRealm();
         // 1 - get configured attributes from LDAP mappers and add them to the user profile (if they not already present)
-        List<String> attributes = realm.getComponentsStream(model.getId(), LDAPStorageMapper.class.getName())
-                .sorted(ldapMappersComparator.sortAsc())
-                .flatMap(mapperModel -> {
-                    LDAPStorageMapper ldapMapper = mapperManager.getMapper(mapperModel);
-                    return ldapMapper.getUserAttributes().stream();
-                }).toList();
+        List<LDAPStorageMapper> mappers = getMappers(realm).toList();
+        List<String> attributes = getMappedUserAttributes(mappers);
 
         List<AttributeMetadata> metadatas = new ArrayList<>();
 
@@ -1269,14 +1299,46 @@ public class LDAPStorageProvider implements UserStorageProvider,
             }
         }
 
-        // 3 - make all attributes read-only for LDAP users in case that LDAP itself is read-only
+        // 3 - protect LDAP-owned attributes, leaving local attributes subject to User Profile permissions
         if (getEditMode() == EditMode.READ_ONLY) {
+            Predicate<String> readOnly = model.isImportEnabled() ? readOnlyAttributes(realm, mappers, attributes)
+                    : name -> !INTERNAL_ATTRIBUTES.contains(name);
             Stream.concat(metadata.getAttributes().stream(), metadatas.stream())
-                    .filter((m) -> !INTERNAL_ATTRIBUTES.contains(m.getName()))
+                    .filter(m -> readOnly.test(m.getName()))
                     .forEach(attrMetadata -> attrMetadata.addWriteCondition(AttributeMetadata.ALWAYS_FALSE));
         }
 
         return metadatas;
+    }
+
+    private Stream<LDAPStorageMapper> getMappers(RealmModel realm) {
+        return realm.getComponentsStream(model.getId(), LDAPStorageMapper.class.getName())
+                .sorted(ldapMappersComparator.sortAsc())
+                .map(mapperManager::getMapper);
+    }
+
+    private List<String> getMappedUserAttributes(List<LDAPStorageMapper> mappers) {
+        return mappers.stream()
+                .flatMap(mapper -> mapper.getUserAttributes().stream())
+                .distinct()
+                .toList();
+    }
+
+    private Predicate<String> readOnlyAttributes(RealmModel realm, List<LDAPStorageMapper> mappers, List<String> mappedAttributes) {
+        Set<String> attributes = new HashSet<>(List.of(UserModel.USERNAME, LDAPConstants.LDAP_ID, LDAPConstants.LDAP_ENTRY_DN,
+                KerberosConstants.KERBEROS_PRINCIPAL));
+        // A mapper-supplied verification status must stay tied to the same email address.
+        if (realm.isRegistrationEmailAsUsername()
+                || mappers.stream().anyMatch(mapper -> mapper.managesUserAttribute(UserModel.EMAIL_VERIFIED))) {
+            attributes.add(UserModel.EMAIL);
+        }
+        // Mappers can populate built-in properties using a differently cased name.
+        for (String property : List.of(UserModel.FIRST_NAME, UserModel.LAST_NAME, UserModel.EMAIL)) {
+            if (mappedAttributes.stream().anyMatch(property::equalsIgnoreCase)) {
+                attributes.add(property);
+            }
+        }
+        return name -> attributes.contains(name) || mappers.stream().anyMatch(mapper -> mapper.managesUserAttribute(name));
     }
 
     @Override

@@ -21,7 +21,7 @@ import io.quarkiverse.operatorsdk.annotations.SharedCSVMetadata;
 
 @CSVMetadata(
     version = "KCOP_NEXT",
-    name = "keycloak-operator",
+    bundleName = "keycloak-operator",
     replaces = "keycloak-operator.KCOP_PREVIOUS",
     displayName = "Keycloak Operator",
     provider = @CSVMetadata.Provider(

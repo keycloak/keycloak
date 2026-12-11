@@ -244,7 +244,8 @@ public class JPAResourceStore implements ResourceStore {
         query.setParameter("ownerId", ownerId);
 
         try {
-            return new ResourceAdapter(query.getSingleResult(), entityManager, provider.getStoreFactory());
+            ResourceEntity resource = query.getSingleResult();
+            return provider.getStoreFactory().getResourceStore().findById(resourceServer, resource.getId());
         } catch (NoResultException ex) {
             return null;
         }

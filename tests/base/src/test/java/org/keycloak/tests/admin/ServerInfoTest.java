@@ -65,7 +65,7 @@ public class ServerInfoTest {
 
         assertNotNull(info.getThemes());
         assertNotNull(info.getThemes().get("account"));
-        Assert.assertNames(info.getThemes().get("account"), "keycloak.v3");
+        Assert.assertNames(info.getThemes().get("account"), "keycloak.v4");
         Assert.assertNames(info.getThemes().get("admin"), "keycloak.v2");
         Assert.assertNames(info.getThemes().get("email"), "keycloak");
         Assert.assertNames(info.getThemes().get("login"), "keycloak.v3");
@@ -102,5 +102,15 @@ public class ServerInfoTest {
         Map<String, ProviderRepresentation> jpaProviders = info.getProviders().get("connectionsJpa").getProviders();
         ProviderRepresentation jpaProvider = jpaProviders.values().iterator().next();
         Assertions.assertNotNull(jpaProvider.getOperationalInfo());
+
+        // Caches that the features in use do not define, such as loginFailures with
+        // login-failures:v2, are not reported, so no cache reads as FAILED.
+        Map<String, ProviderRepresentation> infinispanProviders = info.getProviders().get("connectionsInfinispan").getProviders();
+        for (ProviderRepresentation infinispanProvider : infinispanProviders.values()) {
+            Map<String, String> operationalInfo = infinispanProvider.getOperationalInfo();
+            if (operationalInfo != null) {
+                Assertions.assertFalse(operationalInfo.containsValue("FAILED"), operationalInfo.toString());
+            }
+        }
     }
 }
