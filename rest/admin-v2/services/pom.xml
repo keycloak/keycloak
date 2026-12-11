@@ -174,7 +174,7 @@
                             <goal>copy-resources</goal>
                         </goals>
                         <configuration>
-                            <outputDirectory>${maven.multiModuleProjectDirectory}/js/libs/keycloak-admin-client</outputDirectory>
+                            <outputDirectory>${project.basedir}/../../../js/libs/keycloak-admin-client</outputDirectory>
                             <resources>
                                 <resource>
                                     <directory>${project.build.directory}</directory>
