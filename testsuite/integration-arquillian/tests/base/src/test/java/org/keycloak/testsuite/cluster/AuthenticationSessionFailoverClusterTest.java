@@ -21,10 +21,13 @@ import java.io.IOException;
 
 import jakarta.mail.MessagingException;
 
+import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.cookie.CookieType;
+import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.testsuite.pages.LoginPasswordUpdatePage;
 import org.keycloak.testsuite.pages.LoginUpdateProfilePage;
 
+import org.infinispan.Cache;
 import org.jboss.arquillian.graphene.page.Page;
 import org.junit.Test;
 import org.junit.jupiter.api.Assertions;
@@ -76,8 +79,10 @@ public class AuthenticationSessionFailoverClusterTest extends AbstractFailoverCl
 
         log.info("Authentication session cookie: " + cookieValue1);
 
-        // Kill the first backend node (the one that created the session)
-        setCurrentFailNodeIndex(0);
+        // Determine which node owns the auth session in the cache and kill it
+        int ownerNodeIndex = findSessionOwnerNodeIndex(cookieValue1);
+        log.info("Auth session owner is backend node " + ownerNodeIndex);
+        setCurrentFailNodeIndex(ownerNodeIndex);
 
         failure();
         pause(REBALANCE_WAIT);
@@ -106,6 +111,17 @@ public class AuthenticationSessionFailoverClusterTest extends AbstractFailoverCl
         // Successfully update password and assert user logged
         updatePasswordPage.changePassword("password", "password");
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
+    }
+
+    private int findSessionOwnerNodeIndex(String cookieValue) {
+        Boolean ownedByNode0 = getTestingClientFor(backendNode(0)).server("test").fetch(session -> {
+            String authSessionId = new AuthenticationSessionManager(session).decodeBase64AndValidateSignature(cookieValue);
+            Cache<Object, Object> cache = session.getProvider(InfinispanConnectionProvider.class)
+                    .getCache(InfinispanConnectionProvider.AUTHENTICATION_SESSIONS_CACHE_NAME);
+            return cache.getAdvancedCache().getDistributionManager()
+                    .getCacheTopology().getDistribution(authSessionId).isPrimary();
+        }, Boolean.class);
+        return Boolean.TRUE.equals(ownedByNode0) ? 0 : 1;
     }
 
     public static String getAuthSessionCookieValue(WebDriver driver) {

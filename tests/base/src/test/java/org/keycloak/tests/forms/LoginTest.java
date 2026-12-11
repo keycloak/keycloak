@@ -1124,6 +1124,38 @@ public class LoginTest {
     }
 
     @Test
+    public void testLegacyCookieWithRouteSuffixIsAccepted() {
+        oauth.openLoginForm();
+        Cookie original = driver.driver().manage().getCookieNamed(CookieType.AUTH_SESSION_ID.getName());
+        assertNotNull(original);
+
+        // Simulate a legacy cookie by appending a route suffix (e.g. ".node1")
+        String legacyCookieValue = original.getValue() + ".node1";
+        driver.driver().manage().deleteCookieNamed(CookieType.AUTH_SESSION_ID.getName());
+        driver.driver().manage().addCookie(new Cookie(original.getName(), legacyCookieValue,
+                original.getDomain(), original.getPath(), original.getExpiry(), original.isSecure(), original.isHttpOnly()));
+
+        // Continue authentication — the server must strip the route suffix and find the session
+        loginPage.fillLogin("keycloak-user@localhost", getPassword("keycloak-user@localhost"));
+        loginPage.submit();
+        updatePasswordPage.assertCurrent();
+    }
+
+    @Test
+    public void testTamperedCookieWithRouteSuffixIsRejected() {
+        // "dGFtcGVyZWQ" is Base64Url for "tampered" — has no valid signature
+        String tamperedCookie = "dGFtcGVyZWQ.node1";
+        // After stripping route suffix, decoding should fail because there is no valid signature
+        String withoutRoute = tamperedCookie.substring(0, tamperedCookie.indexOf('.'));
+
+        runOnServer.run(session -> {
+            AuthenticationSessionManager manager = new AuthenticationSessionManager(session);
+            String decoded = manager.decodeBase64AndValidateSignature(withoutRoute);
+            assertNull(decoded, "Tampered cookie should not decode successfully");
+        });
+    }
+
+    @Test
     public void testUserDisabledDuringRequiredAction() {
         oauth.openLoginForm();
         loginPage.fillLogin("keycloak-user@localhost", getPassword("keycloak-user@localhost"));
