@@ -55,6 +55,10 @@ https://hosted.weblate.org/projects/keycloak/
 https://docs.redhat.com/*
 # Blocks automated HTTP requests from CI runners (returns 403), but loads fine in a browser.
 https://developer.linkedin.com*
+
+# Remove after 27.0 release
+https://www.keycloak.org/ui-customization/declarative-ui
+
 # Will fail until authorization services guide is published in 27
 https://www.keycloak.org/guides#authorization-services
 https://www.keycloak.org/authorization-services/policies
