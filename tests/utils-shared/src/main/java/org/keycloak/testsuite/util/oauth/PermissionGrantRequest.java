@@ -8,7 +8,7 @@ import org.keycloak.utils.StringUtil;
 
 import org.apache.http.client.methods.CloseableHttpResponse;
 
-public class PermissionGrantRequest extends AbstractHttpPostRequest<JWTAuthorizationGrantRequest, AccessTokenResponse> {
+public class PermissionGrantRequest extends AbstractHttpPostRequest<PermissionGrantRequest, AccessTokenResponse> {
 
     public <T> PermissionGrantRequest(AbstractOAuthClient<?> client) {
         super(client);
@@ -22,7 +22,7 @@ public class PermissionGrantRequest extends AbstractHttpPostRequest<JWTAuthoriza
     @Override
     protected void initRequest() {
         parameter(OAuth2Constants.GRANT_TYPE, OAuth2Constants.UMA_GRANT_TYPE);
-        if (!parameters.contains(OAuth2Constants.AUDIENCE)) {
+        if (!hasParameter(OAuth2Constants.AUDIENCE)) {
             parameter(OAuth2Constants.AUDIENCE, client.getClientId());
         }
     }
@@ -30,6 +30,11 @@ public class PermissionGrantRequest extends AbstractHttpPostRequest<JWTAuthoriza
     @Override
     protected AccessTokenResponse toResponse(CloseableHttpResponse response) throws IOException {
         return new AccessTokenResponse(response);
+    }
+
+    public PermissionGrantRequest param(String name, String value) {
+        parameter(name, value);
+        return this;
     }
 
     public PermissionGrantRequest claimToken(String idToken) {
