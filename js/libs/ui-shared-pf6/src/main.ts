@@ -97,6 +97,7 @@ export { KeycloakSpinner } from "./controls/KeycloakSpinner";
 export { useFetch } from "./utils/useFetch";
 export {
   useErrorBoundary,
+  useOptionalErrorBoundary,
   ErrorBoundaryFallback,
   ErrorBoundaryProvider,
 } from "./utils/ErrorBoundary";

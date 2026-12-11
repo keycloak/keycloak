@@ -1,6 +1,5 @@
 import {
   ErrorBoundaryFallback,
-  ErrorBoundaryProvider,
   KeycloakSpinner,
   mainPageContentId,
 } from "@keycloak/keycloak-ui-shared";
@@ -22,21 +21,19 @@ import { AuthWall } from "./root/AuthWall";
 import { Banners } from "./Banners";
 
 export const AppContexts = ({ children }: PropsWithChildren) => (
-  <ErrorBoundaryProvider>
-    <ErrorBoundaryFallback fallback={ErrorRenderer}>
-      <ServerInfoProvider>
-        <RealmContextProvider>
-          <WhoAmIContextProvider>
-            <RecentRealmsProvider>
-              <AccessContextProvider>
-                <SubGroups>{children}</SubGroups>
-              </AccessContextProvider>
-            </RecentRealmsProvider>
-          </WhoAmIContextProvider>
-        </RealmContextProvider>
-      </ServerInfoProvider>
-    </ErrorBoundaryFallback>
-  </ErrorBoundaryProvider>
+  <ErrorBoundaryFallback fallback={ErrorRenderer}>
+    <ServerInfoProvider>
+      <RealmContextProvider>
+        <WhoAmIContextProvider>
+          <RecentRealmsProvider>
+            <AccessContextProvider>
+              <SubGroups>{children}</SubGroups>
+            </AccessContextProvider>
+          </RecentRealmsProvider>
+        </WhoAmIContextProvider>
+      </RealmContextProvider>
+    </ServerInfoProvider>
+  </ErrorBoundaryFallback>
 );
 
 export const App = () => {

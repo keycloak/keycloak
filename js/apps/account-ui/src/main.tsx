@@ -1,11 +1,15 @@
 import "@patternfly/patternfly/patternfly-addons.css";
 import "@patternfly/react-core/dist/styles/base.css";
 
-import { KeycloakProvider } from "@keycloak/keycloak-ui-shared";
+import {
+  ErrorBoundaryFallback,
+  KeycloakProvider,
+} from "@keycloak/keycloak-ui-shared";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { environment } from "./environment";
 import { i18n } from "./i18n";
+import { ErrorRenderer } from "./root/ErrorRenderer";
 import { Root } from "./root/Root";
 
 // Initialize required components before rendering app.
@@ -17,7 +21,9 @@ const root = createRoot(container!);
 root.render(
   <StrictMode>
     <KeycloakProvider environment={environment}>
-      <Root />
+      <ErrorBoundaryFallback fallback={ErrorRenderer}>
+        <Root />
+      </ErrorBoundaryFallback>
     </KeycloakProvider>
   </StrictMode>,
 );

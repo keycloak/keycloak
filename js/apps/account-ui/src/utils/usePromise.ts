@@ -1,3 +1,4 @@
+import { useOptionalErrorBoundary } from "@keycloak/keycloak-ui-shared";
 import type { DependencyList } from "react";
 import { useEffect, useState } from "react";
 
@@ -38,6 +39,11 @@ export type PromiseResolvedFn<T> = (value: T) => void;
  * usePromise((signal) => fetch(`/api/products/${id}`, { signal }).then((res) => res.json()), setProduct, [id]);
  * ```
  *
+ * When an ErrorBoundaryFallback is mounted under the provider, failures are
+ * reported through `showBoundary`. Otherwise failures are rethrown during render
+ * (and the provider rethrows when no fallback is installed) so hosts without a
+ * Keycloak fallback still see the error.
+ *
  * @param factory Function that creates the Promise.
  * @param callback Function that gets called with the value of the Promise when it resolves.
  * @param deps If present, Promise will be recreated if the values in the list change.
@@ -47,32 +53,44 @@ export function usePromise<T>(
   callback: PromiseResolvedFn<T>,
   deps: DependencyList = [],
 ) {
+  const errorBoundary = useOptionalErrorBoundary();
   const [error, setError] = useState<unknown>();
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
 
     async function handlePromise() {
-      // Try to resolve the Promise, if it fails, check if it was aborted.
       try {
         callback(await factory(signal));
-      } catch (error) {
-        // Ignore errors caused by aborting the Promise.
-        if (error instanceof Error && error.name === "AbortError") {
+      } catch (caught) {
+        // Ignore failures from aborted requests, including JSON parse wrapping.
+        if (signal.aborted) {
           return;
         }
 
-        setError(error);
+        if (caught instanceof Error && caught.name === "AbortError") {
+          return;
+        }
+
+        const nextError =
+          caught instanceof Error ? caught : new Error(String(caught));
+
+        if (errorBoundary) {
+          errorBoundary.showBoundary(nextError);
+          return;
+        }
+
+        setError(nextError);
       }
     }
 
     void handlePromise();
 
-    // Abort the Promise when the component unmounts, or the dependencies change.
     return () => controller.abort();
   }, deps);
 
-  // Rethrow other errors.
+  // Rethrow when no provider is present (or the provider rethrows without a fallback).
   if (error) {
     throw error;
   }

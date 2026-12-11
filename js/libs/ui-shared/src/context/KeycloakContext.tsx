@@ -11,6 +11,7 @@ import {
 } from "react";
 import { AlertProvider } from "../alerts/Alerts";
 import { LoadingSpinner } from "../controls/LoadingSpinner";
+import { ErrorBoundaryProvider } from "../utils/ErrorBoundary";
 import { stripForeignAuthResponse } from "../utils/stripForeignAuthResponse";
 import { ErrorPage } from "./ErrorPage";
 import { Help } from "./HelpContext";
@@ -188,9 +189,11 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
         subscribeActionUpdate,
       }}
     >
-      <AlertProvider>
-        <Help>{children}</Help>
-      </AlertProvider>
+      <ErrorBoundaryProvider>
+        <AlertProvider>
+          <Help>{children}</Help>
+        </AlertProvider>
+      </ErrorBoundaryProvider>
     </KeycloakEnvContext.Provider>
   );
 };
