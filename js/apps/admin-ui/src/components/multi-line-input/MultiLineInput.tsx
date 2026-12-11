@@ -132,7 +132,7 @@ export const MultiLineInput = ({
     <div id={id}>
       {fields.map((value, index) => (
         <Fragment key={index}>
-          <InputGroup>
+          <InputGroup className="pf-v6-u-mb-xs">
             <InputGroupItem isFill>
               <TextInput
                 data-testid={name + index}
