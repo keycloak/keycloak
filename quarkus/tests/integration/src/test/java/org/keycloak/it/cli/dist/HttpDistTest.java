@@ -116,6 +116,24 @@ public class HttpDistTest {
         given().urlEncodingEnabled(false)
                 .when().get("/realms/master;xxx").then().statusCode(400);
     }
+
+    @Test
+    @Launch({"start-dev", "--http-relative-path=/auth"})
+    public void nonNormalizedAdminApiV2PathsReportProblemDetails() {
+        // Admin API v2 paths get an RFC 9457 problem, including when the path is prefixed by the relative path
+        given().urlEncodingEnabled(false)
+                .when().get("/auth/admin/api/master/clients;x=1").then()
+                .statusCode(400)
+                .contentType(Matchers.startsWith("application/problem+json"))
+                .body("type", Matchers.is("urn:keycloak:admin-api:v2:problem:validation-failed"));
+
+        // other paths keep the OAuth2 error format
+        given().urlEncodingEnabled(false)
+                .when().get("/auth/realms/master;x=1").then()
+                .statusCode(400)
+                .contentType(Matchers.startsWith("application/json"))
+                .body("error", Matchers.is("invalidCharacter"));
+    }
     
     @Test
     @Launch({"start-dev", "--hostname=https://example.com"})

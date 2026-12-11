@@ -366,7 +366,7 @@ public class ClientManager {
         return true;
     }
 
-    private boolean isInternalClient(String realmName, String clientId) {
+    public boolean isInternalClient(String realmName, String clientId) {
         if (defaultClients.contains(clientId)) return true;
 
         if (!Config.getAdminRealm().equals(realmName)) {

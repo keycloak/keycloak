@@ -21,7 +21,7 @@ import jakarta.validation.Payload;
 @Repeatable(ServerManagedFieldUnmodified.List.class)
 @Constraint(validatedBy = {})
 public @interface ServerManagedFieldUnmodified {
-    String message() default "{0} is server-managed and must not be user-specified";
+    String message() default "must not be user-specified as it is server-managed";
     Class<?>[] groups() default {};
     Class<? extends Payload>[] payload() default {};
     String[] affectedFieldNames();
