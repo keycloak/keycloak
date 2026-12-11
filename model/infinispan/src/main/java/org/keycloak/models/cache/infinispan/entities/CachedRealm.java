@@ -284,7 +284,12 @@ public class CachedRealm extends AbstractExtendableRevisioned {
         for (AuthenticationFlowModel flow : authenticationFlowList) {
             this.authenticationFlows.put(flow.getId(), flow);
             authenticationExecutions.put(flow.getId(), new LinkedList<>());
+        }
+        for (AuthenticationFlowModel flow : authenticationFlowList) {
             model.getAuthenticationExecutionsStream(flow.getId()).forEachOrdered(execution -> {
+                if (execution.isAuthenticatorFlow() && (execution.getFlowId() == null || !this.authenticationFlows.containsKey(execution.getFlowId()))) {
+                    return;
+                }
                 authenticationExecutions.add(flow.getId(), execution);
                 executionsById.put(execution.getId(), execution);
                 if (execution.getFlowId() != null) {
