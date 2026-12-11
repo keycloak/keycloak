@@ -77,16 +77,27 @@ package tools.jackson.core;
 
 // Jackson 3 write methods return the same generator without transferring ownership.
 abstract class JsonGenerator {
+    @NotOwning JsonGenerator writeArrayPropertyStart(String name);
+    @NotOwning JsonGenerator writeBooleanProperty(String name, boolean value);
+    @NotOwning JsonGenerator writeEndArray();
     @NotOwning JsonGenerator writeEndObject();
     @NotOwning JsonGenerator writeName(String name);
+    @NotOwning JsonGenerator writeNull();
     @NotOwning JsonGenerator writeNumber(int value);
     @NotOwning JsonGenerator writePOJO(Object value);
+    @NotOwning JsonGenerator writeStartArray();
+    @NotOwning JsonGenerator writeStartObject();
+    @NotOwning JsonGenerator writeString(String value);
 }
 
 package tools.jackson.databind;
 
 class ValueSerializer<T> {
     void serialize(T value, @NotOwning JsonGenerator gen, SerializationContext ctxt);
+}
+
+class SerializationContext {
+    @NotOwning JsonGenerator getGenerator();
 }
 
 package tools.jackson.dataformat.cbor;
