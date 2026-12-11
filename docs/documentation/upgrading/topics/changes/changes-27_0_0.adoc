@@ -434,11 +434,6 @@ Consult the https://www.patternfly.org/get-started/develop/[PatternFly documenta
 
 The built-in quick-theme generator now produces admin themes with `parent=keycloak.v3`. Download a new quick theme after upgrading if you previously generated one for `keycloak.v2`.
 
-==== Login and account themes
-
-Login themes are migrated separately to `keycloak.v3` (PatternFly 6) in this release.
-Account themes are migrated separately to `keycloak.v4` (PatternFly 6) in this release.
-
 === Login v1 theme removed
 // https://github.com/keycloak/keycloak/issues/43241
 
