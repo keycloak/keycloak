@@ -33,6 +33,7 @@ import jakarta.ws.rs.core.UriBuilder;
 import jakarta.ws.rs.core.UriInfo;
 
 import org.keycloak.OAuth2Constants;
+import org.keycloak.OAuthErrorException;
 import org.keycloak.authentication.authenticators.browser.AbstractUsernameFormAuthenticator;
 import org.keycloak.authentication.authenticators.client.ClientAuthUtil;
 import org.keycloak.common.ClientConnection;
@@ -916,7 +917,20 @@ public class AuthenticationProcessor {
     }
 
     public Response handleClientAuthException(Exception failure) {
-        if (failure instanceof AuthenticationFlowException) {
+        if (ClientAuthUtil.isDatabaseFailure(failure)) {
+            // The database failed (for example, the connection was dropped during a failover), which says nothing about
+            // the client credentials. Report a server error, so that clients know the request can be retried,
+            // instead of an authentication failure.
+            ServicesLogger.LOGGER.errorAuthenticatingClient(failure);
+            session.getTransactionManager().setRollbackOnly();
+            try {
+                event.error(Errors.SERVER_ERROR);
+            } catch (RuntimeException e) {
+                // Recording the event needs the database as well, which may still be unavailable. It must not replace the response.
+                logger.warn("Failed to record the server error event", e);
+            }
+            return ClientAuthUtil.errorResponse(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode(), OAuthErrorException.SERVER_ERROR, "Unexpected error when authenticating client");
+        } else if (failure instanceof AuthenticationFlowException) {
             AuthenticationFlowException e = (AuthenticationFlowException) failure;
             ServicesLogger.LOGGER.failedClientAuthentication(e);
             event.detail(Details.AUTHENTICATION_ERROR_DETAIL, e.getEventDetails());
@@ -965,7 +979,16 @@ public class AuthenticationProcessor {
 
     public Response authenticateClient() throws AuthenticationFlowException {
         logger.debug("AUTHENTICATE CLIENT");
-        AuthenticationFlow authenticationFlow = createFlowExecution(this.flowId, null);
+        AuthenticationFlow authenticationFlow;
+        try {
+            authenticationFlow = createFlowExecution(this.flowId, null);
+        } catch (RuntimeException e) {
+            // Looking up the flow needs the database. Other failures are left to propagate as before.
+            if (ClientAuthUtil.isDatabaseFailure(e)) {
+                return handleClientAuthException(e);
+            }
+            throw e;
+        }
         try {
             Response challenge = authenticationFlow.processFlow();
             if (challenge != null) return challenge;

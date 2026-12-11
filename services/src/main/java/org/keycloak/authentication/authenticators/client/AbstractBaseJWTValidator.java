@@ -38,6 +38,9 @@ public abstract class AbstractBaseJWTValidator {
 
     private static final Logger logger = Logger.getLogger(AbstractBaseJWTValidator.class);
 
+    /** The length of the ID column of the single-use table, which holds the key of the token. */
+    static final int MAX_JTI_CACHE_KEY_LENGTH = 255;
+
     protected final ClientAssertionState clientAssertionState;
     protected final KeycloakSession session;
     protected final int currentTime;
@@ -109,6 +112,10 @@ public abstract class AbstractBaseJWTValidator {
         final String tokenId = token.getId();
         final String namespacePrefix = getJtiCacheKeyPrefix();
         final String cacheKey = namespacePrefix + ":" + tokenId;
+        if (cacheKey.length() > MAX_JTI_CACHE_KEY_LENGTH) {
+            // Does not fit in the ID column of the single-use table. Reject it here, as how a database reports a value that is too long differs.
+            return failure("Token jti claim is too long");
+        }
         SingleUseObjectProvider singleUseCache = session.singleUseObjects();
         if (singleUseCache.putIfAbsent(cacheKey, lifespanInSecs)) {
             logger.tracef("Added token '%s' to single-use cache with key '%s'. Lifespan: %d seconds, issuedFor: %s", tokenId, cacheKey, lifespanInSecs, token.getIssuedFor());
