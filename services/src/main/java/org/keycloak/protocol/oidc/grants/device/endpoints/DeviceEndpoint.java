@@ -59,8 +59,8 @@ import org.keycloak.protocol.oidc.grants.device.DeviceGrantType;
 import org.keycloak.protocol.oidc.grants.device.clientpolicy.context.DeviceAuthorizationRequestContext;
 import org.keycloak.protocol.oidc.utils.AcrUtils;
 import org.keycloak.protocol.oidc.utils.AuthorizeClientUtil;
+import org.keycloak.protocol.oidc.utils.ContentTypeValidationUtil;
 import org.keycloak.representations.OAuth2DeviceAuthorizationResponse;
-import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
 import org.keycloak.saml.common.util.StringUtil;
 import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.ServicesLogger;
@@ -105,10 +105,7 @@ public class DeviceEndpoint extends AuthorizationEndpointBase implements RealmRe
         // if you need to narrow this response to only specific endpoint, extract this mapper with 'handleDeviceRequest'
         // into a dedicated resource
 
-        return Response.status(400)
-                .entity(new OAuth2ErrorRepresentation(OAuthErrorException.INVALID_REQUEST, "Invalid Content-Type header"))
-                .type(MediaType.APPLICATION_JSON_TYPE)
-                .build();
+        return ContentTypeValidationUtil.invalidContentTypeResponse();
     }
 
     /**

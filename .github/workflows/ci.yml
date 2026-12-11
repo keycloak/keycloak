@@ -267,7 +267,7 @@ jobs:
 
       - name: Run unit tests
         run: |
-          ./mvnw test -B -f quarkus/pom.xml -pl '!tests,!tests/junit5,!tests/integration,!dist'
+          ./mvnw test -B -Dsurefire.memory.metaspace.max=1100m -f quarkus/pom.xml -pl '!tests,!tests/junit5,!tests/integration,!dist'
 
   quarkus-integration-tests:
     name: Quarkus IT

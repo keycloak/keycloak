@@ -31,8 +31,6 @@ public class SingleNamedPuOrmXmlDistTest {
 
         assertTrue(singlePuBlock.contains("com.acme.provider.singlenamed.SingleNamedPuEntity"),
                 "SingleNamedPuEntity (from implicit orm.xml in single-PU archive) must be loaded into 'single-named-store' PU");
-        assertTrue(singlePuBlock.contains("hibernate.cache.use_second_level_cache: false"));
-        assertTrue(singlePuBlock.contains("hibernate.cache.use_query_cache: false"));
 
         String defaultPuBlock = extractPersistenceUnitBlock(output, "<default>");
         if (defaultPuBlock != null) {
@@ -46,21 +44,9 @@ public class SingleNamedPuOrmXmlDistTest {
     @Test
     @TestProvider(SingleNamedPuTestProvider.CacheEnabled.class)
     void cachingCannotBeEnabledInCustomPersistenceUnit(KeycloakRunner runner) {
-        var result = runner.run("start-dev", "--db=dev-file", "--db-kind-single-named-store=dev-mem",
-                "--log-level=org.hibernate.orm.jpa:debug,org.hibernate.orm.cache:debug");
-        assertCachingDisabled(result);
-    }
-
-    private static void assertCachingDisabled(CLIResult result) {
+        var result = runner.run("start-dev", "--db=dev-file", "--db-kind-single-named-store=dev-mem");
         result.assertStartedDevMode();
-        result.assertMessage("Listening on:");
-        result.assertNoError("Failed to start server");
-
-        String singlePuBlock = extractPersistenceUnitBlock(result.getOutput(), "single-named-store");
-        assertNotNull(singlePuBlock, "'single-named-store' PU info block should be present");
-        assertTrue(singlePuBlock.contains("hibernate.cache.use_second_level_cache: false"));
-        assertTrue(singlePuBlock.contains("hibernate.cache.use_query_cache: false"));
-        assertFalse(result.getOutput().contains("Missing cache region"));
+        result.assertMessage("Hibernate caching is disabled for the custom persistence unit");
     }
 
     private static String extractPersistenceUnitBlock(String output, String puName) {

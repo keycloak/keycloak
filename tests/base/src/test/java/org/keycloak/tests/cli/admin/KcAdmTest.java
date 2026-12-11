@@ -663,9 +663,9 @@ public class KcAdmTest extends AbstractAdmCliTest {
     @Test
     void testCsvFormat() {
         execute("config credentials --server " + serverUrl + " --realm master --user admin --password admin");
-        KcAdmExec exec = execute("get realms/master --format csv");
+        KcAdmExec exec = execute("get realms/master --format csv --fields realm,enabled");
         assertExitCodeAndStreamSizes(exec, 0, 1, 0);
-        Assertions.assertTrue(exec.stdoutString().startsWith("\""));
+        Assertions.assertEquals("\"master\",true", exec.stdoutLines().get(0));
     }
 
     @Test
