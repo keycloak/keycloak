@@ -30,7 +30,6 @@ import java.util.StringTokenizer;
 import java.util.concurrent.TimeUnit;
 
 import org.keycloak.common.util.reflections.Reflections;
-import org.keycloak.cookie.CookieType;
 import org.keycloak.testsuite.utils.tls.TLSUtils;
 
 import io.undertow.Undertow;
@@ -52,7 +51,7 @@ import org.jboss.logging.Logger;
 import org.xnio.OptionMap;
 
 /**
- * Loadbalancer on embedded undertow. Supports sticky session over "AUTH_SESSION_ID" cookie and failover to different node when sticky node not available.
+ * Loadbalancer on embedded undertow. Distributes requests across backend nodes with failover when a node is unavailable.
  * Status 503 is returned just if all backend nodes are unavailable.
  *
  * To configure backend nodes, you can use system property like : -Dkeycloak.nodes="node1=http://localhost:8181,node2=http://localhost:8182"
@@ -173,8 +172,6 @@ public class SimpleUndertowLoadBalancer {
 
     private HttpHandler createHandler() throws Exception {
 
-        // TODO: configurable options if needed
-        String[] sessionIds = {CookieType.AUTH_SESSION_ID.getName()};
         int connectionsPerThread = 20;
         int problemServerRetry = 5; // In case of unavailable node, we will try to ping him every 5 seconds to check if it's back
         int maxTime = 3600000; // 1 hour for proxy request timeout, so we can debug the backend keycloak servers
@@ -189,9 +186,6 @@ public class SimpleUndertowLoadBalancer {
                 .setSoftMaxConnectionsPerThread(cachedConnectionsPerThread)
                 .setTtl(connectionIdleTimeout)
                 .setProblemServerRetry(problemServerRetry);
-        for (String id : sessionIds) {
-            lb.addSessionCookieName(id);
-        }
 
         return new ProxyHandler(lb, maxTime, ResponseCodeHandler.HANDLE_404);
     }

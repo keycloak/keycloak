@@ -955,10 +955,6 @@
         "stackoverflow": { "order": 0 }
       }
     },
-    "stickySessionEncoder": {
-      "internal": true,
-      "providers": { "infinispan": { "order": 1 } }
-    },
     "storage": {
       "internal": false,
       "providers": { "ldap": { "order": 0 }, "kerberos": { "order": 0 } }
