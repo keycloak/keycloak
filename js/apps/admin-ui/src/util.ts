@@ -5,7 +5,14 @@ import type { IFormatter, IFormatterValueType } from "@patternfly/react-table";
 import { saveAs } from "file-saver";
 import { flatten } from "flat";
 import { TFunction } from "i18next";
-import { cloneDeep } from "lodash-es";
+import {
+  cloneDeep,
+  isEqual,
+  isPlainObject,
+  isUndefined,
+  mapValues,
+  omitBy,
+} from "lodash-es";
 import { FieldValues, Path, PathValue, UseFormSetValue } from "react-hook-form";
 import {
   KeyValueType,
@@ -144,6 +151,40 @@ export function convertFormValuesToObject<T extends Record<string, any>, G = T>(
     }
   });
   return result;
+}
+
+export type AttributeValues = Record<string, any>;
+
+// Fields add empty values for what is not set, for example "" for a missing text.
+const withoutEmptyValues = (value: any): any => {
+  if (Array.isArray(value)) {
+    return value.length > 0 ? value.map(withoutEmptyValues) : undefined;
+  }
+  if (isPlainObject(value)) {
+    return omitBy(mapValues(value, withoutEmptyValues), isUndefined);
+  }
+  return value === "" || value === null ? undefined : value;
+};
+
+/**
+ * Returns only the attributes that the user changed in a form.
+ *
+ * @param attributes the attributes of the form
+ * @param baseline the last values that were loaded into the form or saved from it
+ * @param dirtyAttributes the `dirtyFields.attributes` of the form, used for attributes without a baseline
+ */
+export function pickChangedAttributes(
+  attributes: AttributeValues = {},
+  baseline: AttributeValues = {},
+  dirtyAttributes: AttributeValues = {},
+): AttributeValues {
+  return Object.fromEntries(
+    Object.entries(attributes).filter(([key, value]) =>
+      Object.hasOwn(baseline, key)
+        ? !isEqual(withoutEmptyValues(value), withoutEmptyValues(baseline[key]))
+        : !!dirtyAttributes[key],
+    ),
+  );
 }
 
 export const emptyFormatter =
