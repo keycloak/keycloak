@@ -61,13 +61,13 @@ For more details, see the https://openid.net/specs/openid-connect-core-1_0.html#
 The logout endpoint logs out the authenticated user.
 
 The user agent can be redirected to the endpoint, which causes the active user session to be logged out. The user agent is then redirected back to the application.
-This is described in more details in the link:{adminguide_link}#rp-initiated-logout[RP-Initiated logout section of the Server administration guide].
+This is described in more details in the <@links.serveradmin id="sso-protocols" anchor="rp-initiated-logout" title="RP-Initiated logout section of the Server administration guide"/>.
 
 WARNING: The endpoint can also be invoked directly by the application. To invoke this endpoint directly, the refresh token needs to be included as well as the credentials required to authenticate the client.
 However this is non-standard legacy format of the logout message supported only because of the legacy {project_name} OIDC Java adapters
 or https://docs.wildfly.org/37/WildFly_Elytron_Security.html#Keycloak_Integration[Elytron Wildfly OIDC adapter]. It is not recommended to use it directly from your applications.
-For logout users, it is recommended to use either OIDC/SAML protocol standard logout or link:{adminguide_link}#viewing-user-sessions[{project_name} Admin console] (or other way of admin REST API)
-or link:{adminguide_link}#account-service[{project_name} Account console] (or other way of account REST API).
+For logout users, it is recommended to use either OIDC/SAML protocol standard logout or <@links.serveradmin id="managing-sessions" anchor="viewing-user-sessions" title="{project_name} Admin console"/> (or other way of admin REST API)
+or <@links.serveradmin id="account-console" anchor="account-service" title="{project_name} Account console"/> (or other way of account REST API).
 
 [[_certificate_endpoint]]
 ==== Certificate endpoint
@@ -75,7 +75,7 @@ or link:{adminguide_link}#account-service[{project_name} Account console] (or ot
 /realms/{realm-name}/protocol/openid-connect/certs
 ....
 
-The certificate endpoint returns the public keys enabled by the realm, encoded as a JSON Web Key (JWK). Depending on the realm settings, one or more keys can be enabled for verifying tokens. For more information, see the link:{adminguide_link}[{adminguide_name}] and the https://datatracker.ietf.org/doc/html/rfc7517[JSON Web Key specification].
+The certificate endpoint returns the public keys enabled by the realm, encoded as a JSON Web Key (JWK). Depending on the realm settings, one or more keys can be enabled for verifying tokens. For more information, see the <@links.serveradmin/> and the https://datatracker.ietf.org/doc/html/rfc7517[JSON Web Key specification].
 
 For more details, see the https://openid.net/specs/openid-connect-discovery-1_0.html[OpenID Connect Discovery] specification.
 
@@ -129,4 +129,4 @@ The backchannel authentication endpoint is used to obtain an auth_req_id that id
 
 For more details on how to invoke on this endpoint, see https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html[OpenID Connect Client Initiated Backchannel Authentication Flow specification].
 
-Also refer to other places of {project_name} documentation like <<_client_initiated_backchannel_authentication_grant,Client Initiated Backchannel Authentication Grant section of this guide>> and link:{adminguide_link}#_client_initiated_backchannel_authentication_grant[Client Initiated Backchannel Authentication Grant section] of {adminguide_name}.
+Also refer to other places of {project_name} documentation like <<_client_initiated_backchannel_authentication_grant,Client Initiated Backchannel Authentication Grant section of this guide>> and <@links.serveradmin id="sso-protocols" anchor="_client_initiated_backchannel_authentication_grant" title="Client Initiated Backchannel Authentication Grant section"/> of {adminguide_name}.

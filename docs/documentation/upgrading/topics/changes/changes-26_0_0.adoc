@@ -83,7 +83,7 @@ If you are migrating from previous versions where any of the following settings 
 * `connectionPoolingProtocol`
 * `connectionPoolingDebug`
 
-For more details, see link:{adminguide_link}#_ldap_connection_pool[Configuring the connection pool].
+For more details, see link:{adminguide_base_link}/user-federation#_ldap_connection_pool[Configuring the connection pool].
 
 = Custom Footer in Login Theme
 

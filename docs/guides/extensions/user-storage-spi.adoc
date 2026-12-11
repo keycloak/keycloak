@@ -17,7 +17,7 @@ User Storage SPI provider implementations are packaged and deployed similarly to
 
 WARNING: If your user provider implementation is using some user attributes as the metadata attributes for linking/establishing the user identity,
 then please make sure that users are not able to edit the attributes and the corresponding attributes are read-only. The example is the `LDAP_ID` attribute, which the built-in {project_name}
-LDAP provider is using for to store the ID of the user on the LDAP server side. See the details in link:{adminguide_readonlyuserattributes_link}[{adminguide_readonlyuserattributes_name}].
+LDAP provider is using for to store the ID of the user on the LDAP server side. See the details in <@links.serveradmin id="threat-mitigation" anchor="read_only_user_attributes"/>.
 
 There are two sample projects in link:{quickstartRepo_link}[{quickstartRepo_name}]. Each quickstart has a `README` file with instructions on how to build, deploy, and test the sample project. The following table provides a brief description of the available User Storage SPI quickstarts:
 
@@ -229,7 +229,7 @@ f:332a234e31234:wburke
 
 When the runtime does a lookup by id, the id is parsed to obtain the component id. The component id is used to locate the `UserStorageProvider` that was originally used to load the user. That provider is then passed the id. The provider again parses the id to obtain the external id and it will use to locate the user in external user storage.
 
-This format has the drawback that it can generate long IDs for the external storage users. This is specially important when combined with the link:{adminguide_webauthn_link}[WebAuthn authentication], which limits the user handle ID to 64 bytes. For that reason, if the storage users are going to use WebAuthn authentication, it is important to limit the full storage ID to 64 characters. The method `validateConfiguration` can be used to assign a short ID for the provider component on creation, giving some space to the user IDs within the 64 byte limitation.
+This format has the drawback that it can generate long IDs for the external storage users. This is specially important when combined with the <@links.serveradmin id="authentication" anchor="webauthn" title="WebAuthn authentication"/>, which limits the user handle ID to 64 bytes. For that reason, if the storage users are going to use WebAuthn authentication, it is important to limit the full storage ID to 64 characters. The method `validateConfiguration` can be used to assign a short ID for the provider component on creation, giving some space to the user IDs within the 64 byte limitation.
 
 [source,java]
 ----

@@ -31,7 +31,7 @@ The tags `client_id` and `idp` are disabled by default to avoid a too high cardi
 `realm`:: Realm
 `client_id`:: Client ID
 `idp`:: Identity Provider
-`event`:: User event, for example `login` or `logout`. See the {adminguide_link}#event-types[{adminguide_name} on event types] for an overview of the available events.
+`event`:: User event, for example `login` or `logout`. See the <@links.serveradmin id="events" anchor="event-types" title="Server Administration Guide on event types"/> for an overview of the available events.
 `error`:: Error specific to the event, for example `invalid_user_credentials` for the event `login`. Empty string if no error occurred.
 ====
 

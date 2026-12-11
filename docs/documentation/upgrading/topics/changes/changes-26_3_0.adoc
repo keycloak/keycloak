@@ -66,7 +66,7 @@ In case the provider needs to modify the information sent by the identity provid
 
 If the data received from the identity provider is mandatory and cannot be modified, then the *Review Profile* step in the *First Login Flow* can be disabled to avoid any user intervention.
 
-For more information, see link:{adminguide_link}#_identity_broker_first_login[the First login flow section of the {adminguide_name}].
+For more information, see link:{adminguide_base_link}/identity-brokering#_identity_broker_first_login[the First login flow section of the {adminguide_name}].
 
 === Signing out from other devices now disabled by default
 
@@ -187,7 +187,7 @@ https://github.com/keycloak/keycloak/issues/37967[Deprecate for removal the Inst
 
 In relation to supported Recovery codes, we deprecated the password policy `Recovery Codes Warning Threshold`. This password policy might be removed in the future major version of {project_name}.
 This password policy was not related to passwords at all, but was related to recovery codes, and hence using password policy is not appropriate way for the configuration of the threshold. It is
-recommended to use the configuration option *Warning Threshold* of the *Recovery Authentication Codes* required action instead of using password policy. For more details, see the link:{adminguide_link}#_recovery-codes[Recovery codes documentation].
+recommended to use the configuration option *Warning Threshold* of the *Recovery Authentication Codes* required action instead of using password policy. For more details, see the link:{adminguide_base_link}/authentication#_recovery-codes[Recovery codes documentation].
 
 === Scope.getPropertyNames deprecated for removal
 

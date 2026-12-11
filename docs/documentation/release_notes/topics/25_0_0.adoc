@@ -109,7 +109,7 @@ The following APIs for setting custom cookies have been removed:
 The Keycloak 23 release provided improvements for when a user is authenticated in parallel in multiple browser tabs. However, this improvement did not address the case when an authentication session
 expired. Now for the case when user is already logged-in in one browser tab and an authentication session expired in other browser tabs, {project_name} is able to redirect back to the client
 application with an OIDC/SAML error, so the client application can immediately retry authentication, which should usually automatically log in the application because of the SSO session. For more
-details, see link:{adminguide_link}#authentication-sessions[{adminguide_name} authentication sessions].
+details, see link:{adminguide_base_link}/authentication#authentication-sessions[{adminguide_name} authentication sessions].
 
 = Lightweight access token to be even more lightweight
 
@@ -152,7 +152,7 @@ security best practices applied for SAML clients such as signatures are enforced
 = Authenticator for override existing IDP link during first-broker-login
 
 There was new authenticator `Confirm override existing link` added. This authenticator allows to override linked IDP username for the {project_name} user, which was already linked to different
-IDP identity before. More details in the link:{adminguide_link}#_override_existing_broker_link[{adminguide_name}]. Thanks to https://github.com/lexcao[Lex Cao] for the contribution.
+IDP identity before. More details in the link:{adminguide_base_link}/identity-brokering#_override_existing_broker_link[{adminguide_name}]. Thanks to https://github.com/lexcao[Lex Cao] for the contribution.
 
 = OpenID for Verifiable Credential Issuance - experimental support
 
@@ -247,4 +247,4 @@ This remaining work is mainly about preparing the feature for production deploym
 on the feedback we get until the next major release, we might eventually accept additional capabilities and add more value to
 the feature, without compromising its roadmap.
 
-For more details, see link:{adminguide_link}#_managing_organizations[{adminguide_name}].
+For more details, see link:{adminguide_base_link}/organizations#_managing_organizations[{adminguide_name}].

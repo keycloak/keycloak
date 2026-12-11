@@ -1,0 +1,27 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Managing workflows"
+priority=130
+summary="Define, schedule, and manage workflows for automating administrative tasks.">
+
+[[managing_workflows]]
+
+<#include "partials/workflows/intro.adoc">
+<#include "partials/workflows/understanding-workflow.adoc">
+<#include "partials/workflows/understanding-workflow-definition.adoc">
+<#include "partials/workflows/understanding-workflow-expression.adoc">
+<#include "partials/workflows/managing-workflows.adoc">
+<#include "partials/workflows/listening-workflow-events.adoc">
+<#include "partials/workflows/scheduling-workflows.adoc">
+<#include "partials/workflows/defining-conditions.adoc">
+<#include "partials/workflows/defining-steps.adoc">
+<#include "partials/workflows/understanding-workflows-engine.adoc">
+<#include "partials/workflows/handling-failures.adoc">
+<#include "partials/workflows/listening-workflow-provider-events.adoc">
+<#include "partials/workflows/troubleshooting-workflows.adoc">
+<#include "partials/workflows/security-considerations.adoc">
+<#include "partials/workflows/understanding-common-use-cases.adoc">
+
+</@tmpl.guide>

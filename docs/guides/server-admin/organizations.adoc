@@ -1,0 +1,22 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Managing organizations"
+priority=120
+summary="Configure organizations, manage members, domains, identity providers, and claims.">
+
+[[_managing_organizations]]
+
+<#include "partials/organizations/intro.adoc">
+<#include "partials/organizations/managing-organization.adoc">
+<#include "partials/organizations/managing-domains.adoc">
+<#include "partials/organizations/managing-attributes.adoc">
+<#include "partials/organizations/managing-members.adoc">
+<#include "partials/organizations/managing-groups.adoc">
+<#include "partials/organizations/managing-identity-providers.adoc">
+<#include "partials/organizations/authenticating-members.adoc">
+<#include "partials/organizations/common-setup-recipes.adoc">
+<#include "partials/organizations/mapping-organization-claims.adoc">
+
+</@tmpl.guide>

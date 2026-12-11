@@ -10,7 +10,7 @@ summary="Learn how to localize strings in the UIs.">
 
 .Prerequisites
 
-* You enable internationalization for a realm in the `Realm settings` section of the Admin Console. See {adminguide_link}#enabling-internationalization[Enabling internationalization].
+* You enable internationalization for a realm in the `Realm settings` section of the Admin Console. See <@links.serveradmin id="configuring-realms" anchor="enabling-internationalization" title="Enabling internationalization"/>.
 
 == Localizing messages in a theme
 

@@ -1,0 +1,25 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="SSO protocols"
+priority=100
+summary="Learn about OIDC and SAML single sign-on protocols supported by {project_name}.">
+
+This section discusses authentication protocols, the {project_name} authentication server and how applications, secured by the {project_name} authentication server, interact with these protocols.
+
+<#include "partials/sso-protocols/con-oidc.adoc">
+
+<#include "partials/sso-protocols/con-oidc-auth-flows.adoc">
+
+<#include "partials/sso-protocols/con-server-oidc-uri-endpoints.adoc">
+
+<#include "partials/sso-protocols/con-saml.adoc">
+
+<#include "partials/sso-protocols/con-saml-bindings.adoc">
+
+<#include "partials/sso-protocols/ref-saml-vs-oidc.adoc">
+
+<#include "partials/sso-protocols/con-sso-dist-reg.adoc">
+
+</@tmpl.guide>

@@ -37,7 +37,7 @@ Until now, a fine-grained admin permission for a group applied only to that grou
 A permission for specific groups can now be extended to all their subgroups, including subgroups created later, by enabling the new *Extend to children* option.
 A subgroup can still override an inherited permission with a permission of its own.
 
-For more details, see link:{adminguide_link}#_extending-group-permissions-to-subgroups[Extending group permissions to subgroups] in the {adminguide_name}.
+For more details, see link:{adminguide_base_link}/realm-access#_extending-group-permissions-to-subgroups[Extending group permissions to subgroups] in the {adminguide_name}.
 
 = Security and Standards
 
@@ -48,7 +48,7 @@ Enable it with `--features=webauthn-ml-dsa`.
 Using these algorithms requires a compatible browser, authenticator, and server cryptographic provider.
 The default signature algorithms remain unchanged.
 
-For requirements, see link:{adminguide_link}#_webauthn-pqc[Post-quantum signature algorithms] in the {adminguide_name}.
+For requirements, see link:{adminguide_base_link}/authentication#_webauthn-pqc[Post-quantum signature algorithms] in the {adminguide_name}.
 
 == Post-quantum hybrid key exchange for TLS (experimental)
 

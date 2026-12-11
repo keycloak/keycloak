@@ -541,7 +541,7 @@ Existing deployments continue to start because the mappers are read from the dat
 If you provision realms from an exported JSON file, remove the mapper from the file before importing it again.
 
 After upgrading, if any of your applications read an identity provider token from a token claim or a SAML attribute, change them to call the broker token endpoint; its authorization requirements depend on the enabled Identity Brokering API version.
-For more details, see the link:{adminguide_link}#retrieving-external-idp-tokens[Retrieving external IDP tokens] section of the {adminguide_name}.
+For more details, see the link:{adminguide_base_link}/identity-brokering#retrieving-external-idp-tokens[Retrieving external IDP tokens] section of the {adminguide_name}.
 
 === Protocol mappers are validated when a client or a client scope is written as a whole
 
@@ -948,7 +948,7 @@ An active login in a flow without the condition now always reaches at least leve
 
 A rejected interactive login ends on an error page.
 A rejected passive login returns the error `unmet_authentication_requirements` or `login_required` to an OpenID Connect client and the `NoAuthnContext` status to a SAML client.
-For the level that each flow reaches, see link:{adminguide_link}#_step-up-flow[Creating a browser login flow with step-up mechanism] in the {adminguide_name}.
+For the level that each flow reaches, see link:{adminguide_base_link}/authentication#_step-up-flow[Creating a browser login flow with step-up mechanism] in the {adminguide_name}.
 
 === Clock skew detection between cluster nodes
 // https://github.com/keycloak/keycloak/issues/54284
@@ -995,7 +995,7 @@ The default value of this option is now `true`, so the authenticator terminates 
 This change follows the secure-by-default policy.
 
 To restore the previous behavior, click the *Send Reset Email* settings icon in the reset credentials flow, define an *Alias*, and set *Force login after reset* to `false` to keep the user logged in when the same browser is used, or to `only-federated` to force re-authentication only for federated users.
-For more information, see link:{adminguide_link}#enabling-forgot-password[Enable forgot password].
+For more information, see link:{adminguide_base_link}/configuring-realms#enabling-forgot-password[Enable forgot password].
 
 === Default values of user profile attributes are stored for new users who cannot edit the attribute
 // https://github.com/keycloak/keycloak/issues/50505
@@ -1358,7 +1358,7 @@ The *Passkeys Conditional UI Authenticator* and its associated feature `passkeys
 
 This authenticator was an early implementation of passkeys support. It was deprecated in previous versions once passkeys were integrated directly into the default login pages, and it was maintained only for backward compatibility.
 
-If you are still using this authenticator, migrate to the default link:{adminguide_link}#passkeys_server_administration_guide[Passkeys] integration in {project_name}.
+If you are still using this authenticator, migrate to the default link:{adminguide_base_link}/authentication#passkeys[Passkeys] integration in {project_name}.
 
 === `RSATokenVerifier` class removed
 // https://github.com/keycloak/keycloak/issues/52953

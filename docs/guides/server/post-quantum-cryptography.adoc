@@ -107,6 +107,6 @@ To enable them:
 
 <@kc.start parameters="--features=webauthn-ml-dsa"/>
 
-For the requirements and configuration, see link:{adminguide_link}#_webauthn-pqc[Post-quantum signature algorithms] in the {adminguide_name}.
+For the requirements and configuration, see <@links.serveradmin id="authentication" anchor="_webauthn-pqc" title="Post-quantum signature algorithms in the {adminguide_name}" />.
 
 </@tmpl.guide>

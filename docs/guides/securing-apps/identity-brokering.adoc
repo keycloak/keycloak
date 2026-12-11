@@ -112,7 +112,7 @@ To obtain tokens through another browser authorization flow with the provider, s
 [[identity-brokering-apis-client-policies]]
 ==== Integration with client policies
 
-V2 also applies link:{adminguide_clientpolicies_link}[{adminguide_clientpolicies_name}] when calling the external token endpoint. This way, administrators can configure them to enforce extra security to the client and the Identity provider involved in the call.
+V2 also applies <@links.serveradmin id="managing-clients" anchor="client_policies"/> when calling the external token endpoint. This way, administrators can configure them to enforce extra security to the client and the Identity provider involved in the call.
 
 Client policies can be configured to enforce some more complex requirements. For instance, we may have a requirement that returning external token of identity provider `my-idp` is
 allowed just in case when internal token calling endpoint has specific scope (For example scope `phone`).
@@ -140,7 +140,7 @@ image::extensions/idp-api-client-policy-2_scope-condition.png[Client scopes cond
 image::extensions/idp-api-client-policy-3_policy.png[Client policy configuration]
 
 Client policies are powerful, but at the same time, they could be tricky to setup. So just a note that when configuring client policy with some more complex requirement
-like above, it is recommended to properly test it and enable logging for client policies to see what is going on. See the link:{adminguide_clientpolicies_link}[adminguide_clientpolicies_name]
+like above, it is recommended to properly test it and enable logging for client policies to see what is going on. See the <@links.serveradmin id="managing-clients" anchor="client_policies" title="Client Policies"/>
 for more details.
 
 [[client-initiated-account-linking]]
@@ -161,7 +161,7 @@ There are some preconditions that must be met by the client application before i
 * The user must have an `account.manage-account` or `account.manage-account-links` role mapping.
 * The application must be granted the scope for those roles within its access token
 
-The protocol is realized by the link:{adminguide_aia_link}[Application initiated actions (AIA)]. If you want the user, who is authenticated in your client application, to link
+The protocol is realized by the <@links.serveradmin id="managing-users" anchor="con-aia" title="Application initiated actions (AIA)"/>. If you want the user, who is authenticated in your client application, to link
 to the identity provider, attach the parameter `kc_action` with the value `idp_link:<identity-provider-alias>` to the OIDC authentication URL and redirect the user to this URL. For example,
 to request linking to the identity provider with the alias `my-oidc-provider`, attach the parameter such as:
 

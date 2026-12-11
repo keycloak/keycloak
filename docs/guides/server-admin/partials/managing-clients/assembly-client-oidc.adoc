@@ -1,0 +1,24 @@
+[[oidc_clients]]
+== Managing OpenID Connect clients
+
+<@links.serveradmin id="sso-protocols" anchor="con-oidc" title="OpenID Connect"/> is the recommended protocol to secure applications. It was designed from the ground up to be web friendly and it works best with HTML5/JavaScript applications.
+
+<#include "oidc/proc-creating-oidc-client.adoc">
+
+<#include "oidc/con-basic-settings.adoc">
+
+<#include "oidc/con-advanced-settings.adoc">
+
+<#include "oidc/con-confidential-client-credentials.adoc">
+
+<#include "oidc/con-dpop.adoc">
+
+<#include "oidc/con-secret-rotation.adoc">
+
+<#include "oidc/proc-secret-rotation.adoc">
+
+<#include "oidc/proc-using-a-service-account.adoc">
+
+<#include "oidc/con-token-role-mappings.adoc">
+
+<#include "oidc/con-audience.adoc">
