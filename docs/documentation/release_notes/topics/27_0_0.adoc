@@ -74,6 +74,30 @@ Using the new provider options `key-size`, `algorithm` and `curve` of the `jgrou
 When the stored certificate no longer matches the configuration, a node regenerates it after it has joined the cluster.
 See the upgrading guide and the caching guide for details.
 
+= Server
+
+== Simplified optimized startup configuration
+
+The `--optimized` flag on the `start` and other commands is no longer supported. In its place, set `auto-build=false` in `conf/keycloak.conf` or `KC_AUTO_BUILD=false` as an environment variable. The effect is that {project_name} will not automatically perform builds at startup, but the setting is now persistent and does not need to be passed on every command invocation.
+
+For backwards compatibility, `--optimized` is still accepted on the command line but is ignored.
+A warning is emitted unless `auto-build` is `false`.
+The `auto-build` option is ignored in the development profile, such as with `start-dev`.
+
+For container images the recommended pattern is:
+
+[source,dockerfile]
+----
+# set build time options via environment variables or the config file
+RUN /opt/keycloak/bin/kc.sh build
+...
+
+# then set the auto-build option in the final build phase so that start commands using this image don't rebuild
+ENV KC_AUTO_BUILD=false
+----
+
+For details and migration steps, see the link:{upgradingguide_link}[{upgradingguide_name}].
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6

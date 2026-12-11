@@ -44,7 +44,7 @@ public class JavaOptsScriptTest {
     private static final String DEFAULT_OPTS = "(?:-\\S+ )*-XX:MetaspaceSize=96M -XX:MaxMetaspaceSize=256m -Dfile.encoding=UTF-8(?: -\\S+)*";
 
     @Test
-    @Launch({"start", "--optimized"})
+    @Launch({"start"})
     void testDefaultJavaOpts(LaunchResult result) {
         String output = result.getOutput();
         assertThat(output, matchesPattern("(?s).*Using JAVA_OPTS: " + DEFAULT_OPTS + ".*"));
@@ -52,7 +52,7 @@ public class JavaOptsScriptTest {
     }
 
     @Test
-    @Launch({"start", "--optimized"})
+    @Launch({"start"})
     @WithEnvVars({"KC_RUN_IN_CONTAINER", "true"})
     void testDefaultJavaHeapContainerOpts(LaunchResult result) {
         String output = result.getOutput();
@@ -62,7 +62,7 @@ public class JavaOptsScriptTest {
     }
 
     @Test
-    @Launch({"start", "--optimized"})
+    @Launch({"start"})
     @WithEnvVars({"JAVA_OPTS_KC_HEAP", "-Xms128m"})
     void testCustomJavaHeapContainerOpts(LaunchResult result) {
         String output = result.getOutput();
@@ -74,7 +74,7 @@ public class JavaOptsScriptTest {
     }
 
     @Test
-    @Launch({"start", "--optimized"})
+    @Launch({"start"})
     @WithEnvVars({"JAVA_OPTS_KC_HEAP", "-Xms128m", "JAVA_OPTS", "-Xmx256m"})
     void testCustomJavaHeapContainerOptsWithCustomJavaOpts(LaunchResult result) {
         String output = result.getOutput();
@@ -86,7 +86,7 @@ public class JavaOptsScriptTest {
     }
 
     @Test
-    @Launch({"start", "--optimized"})
+    @Launch({"start"})
     @WithEnvVars({ "JAVA_OPTS", "-Dfoo=bar"})
     void testJavaOpts(LaunchResult result) {
         String output = result.getOutput();
@@ -96,7 +96,7 @@ public class JavaOptsScriptTest {
     }
 
     @Test
-    @Launch({"start", "--optimized"})
+    @Launch({"start"})
     @WithEnvVars({ "JAVA_OPTS_APPEND", "-Dfoo=bar"})
     void testJavaOptsAppend(LaunchResult result) {
         String output = result.getOutput();
@@ -106,7 +106,7 @@ public class JavaOptsScriptTest {
     }
 
     @Test
-    @Launch({"start", "--optimized"})
+    @Launch({"start"})
     @WithEnvVars({ "JAVA_ADD_OPENS", "-Dfoo=bar"})
     void testJavaAddOpens(LaunchResult result) {
         String output = result.getOutput();
@@ -124,8 +124,9 @@ public class JavaOptsScriptTest {
     }
 
     @Test
-    @Launch({"start", "--optimized"})
-    @WithEnvVars({"KC_RUN_IN_CONTAINER", "true"})
+    @Launch({"start"})
+    // auto-build must be disabled so that the command reaches the warning check instead of building first
+    @WithEnvVars({"KC_RUN_IN_CONTAINER", "true", "KC_AUTO_BUILD", "false"})
     @EnabledOnOs(value = { OS.LINUX, OS.MAC }, disabledReason = "kc.sh is not used on Windows")
     void testContainerNonPid1Warning(LaunchResult result) {
         assertThat(result.getOutput(), containsString("-D" + Environment.KC_SCRIPT_PID));
@@ -133,7 +134,8 @@ public class JavaOptsScriptTest {
     }
 
     @Test
-    @Launch({"start", "--optimized"})
+    @Launch({"start"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
     @EnabledOnOs(value = { OS.LINUX, OS.MAC }, disabledReason = "kc.sh is not used on Windows")
     void testNoContainerNonPid1Warning(LaunchResult result) {
         assertThat(result.getOutput(), not(containsString("WARNING: Keycloak is running inside a container")));
@@ -149,7 +151,7 @@ public class JavaOptsScriptTest {
 
     @EnabledOnOs(value = { OS.WINDOWS }, disabledReason = "different path behaviour on Windows.")
     @Test
-    @Launch({"start-dev", "--optimized"})
+    @Launch({"start-dev"})
     void testKcHomeDirPathFormat(LaunchResult result) {
         String output = result.getOutput();
         assertThat(output, containsString("kc.home.dir="));

@@ -8,6 +8,56 @@ In minor or patch releases, {project_name} will only introduce breaking changes 
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.
 
+=== `--optimized` startup flag unsupported in favour of `auto-build` configuration option
+// https://github.com/keycloak/keycloak/issues/50169
+
+The `--optimized` flag on the `start` and other commands is unsupported in favor of the `auto-build` configuration option.
+
+Previously, you would run a `build` followed by `start --optimized` to tell {project_name} to use the current build at startup:
+
+[source,bash]
+----
+bin/kc.[sh|bat] build --db=postgres
+bin/kc.[sh|bat] start --optimized
+----
+
+The approach is now to set the `auto-build` option to `false` in your configuration file or via the `KC_AUTO_BUILD` environment variable. This tells {project_name} to reuse the current build, but the setting is persistent and does not need to be repeated on every invocation:
+
+[source]
+----
+# conf/keycloak.conf
+db=postgres
+auto-build=false
+----
+
+Or equivalently via an environment variable:
+
+[source,bash]
+----
+export KC_AUTO_BUILD=false
+----
+
+When using a container image, set it in your Containerfile:
+
+[source,dockerfile]
+----
+# set build time options via environment variables or the config file
+RUN /opt/keycloak/bin/kc.sh build
+...
+
+# then set the auto-build option in the final build phase so that start commands using this image don't rebuild
+ENV KC_AUTO_BUILD=false
+----
+
+For backwards compatibility, `--optimized` is still accepted on the command line but is ignored.
+A warning is emitted unless `auto-build` is `false`.
+
+NOTE: The `auto-build` option is ignored when running in the development profile, such as with `start-dev`, which still builds when needed.
+
+NOTE: Since the flag is now ignored, `start --optimized` performs a build when the build options differ from the current build.
+Previously this was an error.
+If you rely on that error, set `auto-build=false`.
+
 === Policy-selected authentication flows enforce assurance for SSO
 
 This change affects realms with client policies that use the `auth-flow-enforcer` executor.
@@ -1134,6 +1184,15 @@ The organization Redirect URL field is now deprecated and will be removed in a f
 === Organization invitation endpoints without `client_id`
 
 The `invite-user` and `invite-existing-user` admin client overloads that do not accept a `client_id` parameter are now deprecated. Use the overloads that accept an explicit `client_id` instead. When omitted, the endpoints default to the `account` client, but callers should migrate to always specify a client.
+
+=== `startOptimized` field in the Keycloak CR
+// https://github.com/keycloak/keycloak/issues/50169
+
+The `startOptimized` field of the Keycloak CR is deprecated.
+It controls the `--optimized` flag, which is unsupported by {project_name} 27 and later images.
+The Operator continues to honor the field for earlier images.
+For {project_name} 27 and later images, the Operator sets the `auto-build` option to `false` for a pre-augmented custom image unless `auto-build` is set in `additionalOptions` or `env`.
+Add the `auto-build` option with the value `true` to `additionalOptions` if you want the server to perform a build at startup.
 
 // ------------------------ End of Life features ------------------------ //
 == End of Life features

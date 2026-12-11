@@ -60,7 +60,7 @@ public class KeycloakSpec {
     @JsonPropertyDescription("Custom Keycloak image to be used.")
     private String image;
 
-    @JsonPropertyDescription("Set to force the behavior of the --optimized flag for the start command. If left unspecified the operator will assume custom images have already been augmented.")
+    @JsonPropertyDescription("DEPRECATED - the --optimized flag is unsupported by Keycloak 27 and later images, for which this field controls whether the Operator sets the 'auto-build' option to false (which can be overridden in additionalOptions or env). Set to force the behavior of the --optimized flag for the start command on earlier images. If left unspecified the operator will assume custom images have already been augmented.")
     private Boolean startOptimized;
 
     @JsonPropertyDescription("Secret(s) that might be used when pulling an image from a private container image registry or repository.")

@@ -45,8 +45,6 @@ import org.approvaltests.Approvals;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import static org.keycloak.quarkus.runtime.cli.command.AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG;
-
 @WithEnvVars({"KEYCLOAK_COMMAND_MODE", "ALL", "KEYCLOAK_HELP_WIDTH", "80"})
 @DistributionTest(localCache = false)
 @RawDistOnly(reason = "Verifying the help message output doesn't need long spin-up of docker dist tests.")
@@ -74,20 +72,8 @@ public class HelpCommandDistTest {
     }
 
     @Test
-    @Launch({ Start.NAME, "--help", OPTIMIZED_BUILD_OPTION_LONG})
-    void testStartOptimizedHelp(CLIResult cliResult) {
-        assertHelp(cliResult);
-    }
-
-    @Test
     @Launch({ Start.NAME, "--help" })
     void testStartHelp(CLIResult cliResult) {
-        assertHelp(cliResult);
-    }
-
-    @Test
-    @Launch({ Start.NAME, "--optimized", "--help-all" })
-    void testStartOptimizedHelpAll(CLIResult cliResult) {
         assertHelp(cliResult);
     }
 

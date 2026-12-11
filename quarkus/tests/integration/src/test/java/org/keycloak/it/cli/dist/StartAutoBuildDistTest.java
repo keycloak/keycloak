@@ -33,8 +33,6 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 
-import static org.keycloak.quarkus.runtime.cli.command.AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG;
-
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DistributionTest
@@ -51,7 +49,7 @@ public class StartAutoBuildDistTest {
         cliResult.assertMessage("Updating the configuration and installing your custom providers, if any. Please wait.");
         cliResult.assertMessage("Server configuration updated and persisted. Run the following command to review the configuration:");
         cliResult.assertMessage(KeycloakDistribution.SCRIPT_CMD + " show-config");
-        cliResult.assertMessage("Next time you run the server, just add --optimized to the command to ensure this build is used.");
+        cliResult.assertMessage("See the 'Creating an optimized Keycloak build' section of the configuration guide on how to create an optimized build.");
         cliResult.assertNoMessage("--cache");
         assertTrue(cliResult.getErrorOutput().isBlank());
     }
@@ -106,14 +104,6 @@ public class StartAutoBuildDistTest {
     @Order(7)
     void testShouldReAugWithoutAutoBuildOptionAfterDatabaseChange(CLIResult cliResult) {
         cliResult.assertBuild();
-    }
-
-    @StopServer(Mode.BEFORE_QUARKUS)
-    @Test
-    @Launch({ "start", "--db=dev-file", "--http-enabled=true", "--hostname-strict=false", OPTIMIZED_BUILD_OPTION_LONG})
-    @Order(8)
-    void testShouldReAugAndNeedsAutoBuildOptionBecauseHasNoAutoBuildOption(CLIResult cliResult) {
-        cliResult.assertNoBuild();
     }
 
     @StopServer(Mode.BEFORE_QUARKUS)

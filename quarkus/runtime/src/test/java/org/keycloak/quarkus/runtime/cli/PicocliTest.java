@@ -32,6 +32,7 @@ import org.keycloak.config.LoggingOptions;
 import org.keycloak.cookie.CookieType;
 import org.keycloak.quarkus.runtime.Environment;
 import org.keycloak.quarkus.runtime.KeycloakMain;
+import org.keycloak.quarkus.runtime.Messages;
 import org.keycloak.quarkus.runtime.cli.command.AbstractAutoBuildCommand;
 import org.keycloak.quarkus.runtime.cli.command.Build;
 import org.keycloak.quarkus.runtime.configuration.AbstractConfigurationTest;
@@ -503,18 +504,30 @@ public class PicocliTest extends AbstractConfigurationTest {
     }
 
     @Test
-    public void failIfOptimizedUsedForFirstStartupExport() {
-        NonRunningPicocli nonRunningPicocli = pseudoLaunch("export", "--optimized", "--dir=data");
+    public void failIfAutoBuildFalseUsedForFirstStartup() {
+        putEnvVar("KC_AUTO_BUILD", "false");
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start");
         assertEquals(CommandLine.ExitCode.USAGE, nonRunningPicocli.exitCode);
-        assertThat(nonRunningPicocli.getErrString(), containsString("The '--optimized' flag was used for first ever server start."));
+        assertThat(nonRunningPicocli.getErrString(), containsString(Messages.autoBuildDisabledForFirstStartup()));
+    }
+
+    @Test
+    public void failIfAutoBuildFalseUsedForFirstStartupExport() {
+        putEnvVar("KC_AUTO_BUILD", "false");
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("export", "--dir=data");
+        assertEquals(CommandLine.ExitCode.USAGE, nonRunningPicocli.exitCode);
+        assertThat(nonRunningPicocli.getErrString(), containsString(Messages.autoBuildDisabledForFirstStartup()));
     }
 
     @Test
     public void optimizedExport() {
         build("build", "--db=dev-file");
+        putEnvVar("KC_AUTO_BUILD", "false");
 
         NonRunningPicocli nonRunningPicocli = pseudoLaunch("export", "--optimized", "--dir=data");
         assertEquals(CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
+        // no warning as auto-build is disabled
+        assertFalse(nonRunningPicocli.getOutString(), nonRunningPicocli.getOutString().contains(Messages.optimizedUnsupported()));
     }
 
     @Test
@@ -665,12 +678,44 @@ public class PicocliTest extends AbstractConfigurationTest {
     @Test
     public void startOptimizedSucceeds() {
         build("build", "--db=dev-file");
+        putEnvVar("KC_AUTO_BUILD", "false");
 
         System.setProperty("kc.http-enabled", "true");
         System.setProperty("kc.hostname-strict", "false");
 
         NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--optimized");
         assertEquals(CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
+        // no warning as auto-build is disabled
+        assertFalse(nonRunningPicocli.getOutString(), nonRunningPicocli.getOutString().contains(Messages.optimizedUnsupported()));
+    }
+
+    @Test
+    public void startOptimizedWarnsWhenAutoBuildEnabled() {
+        build("build", "--db=dev-file");
+
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--optimized", "--db=dev-file", "--http-enabled=true", "--hostname-strict=false");
+        assertEquals(nonRunningPicocli.getErrString(), CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
+        assertTrue(nonRunningPicocli.getOutString(), nonRunningPicocli.getOutString().contains(Messages.optimizedUnsupported()));
+    }
+
+    @Test
+    public void startAutoBuildTrueOptionSucceeds() {
+        build("build", "--db=dev-file");
+        putEnvVar("KC_AUTO_BUILD", "true");
+
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--db=dev-file", "--http-enabled=true", "--hostname-strict=false");
+        assertEquals(CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
+        assertFalse(nonRunningPicocli.getOutString(), nonRunningPicocli.getOutString().contains(Messages.optimizedUnsupported()));
+    }
+
+    @Test
+    public void startAutoBuildOptionInvalid() {
+        build("build", "--db=dev-file");
+        putEnvVar("KC_AUTO_BUILD", "truest");
+
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--db=dev-file", "--http-enabled=true", "--hostname-strict=false");
+        assertEquals(CommandLine.ExitCode.USAGE, nonRunningPicocli.exitCode);
+        assertThat(nonRunningPicocli.getErrString(), containsString("The `auto-build` option may only be `true` or `false`"));
     }
 
     @Test
@@ -784,10 +829,11 @@ public class PicocliTest extends AbstractConfigurationTest {
     @Test
     public void providerChanged() {
         build("build", "--db=dev-file");
+        putEnvVar("KC_AUTO_BUILD", "false");
 
         addPersistedConfigValues(Map.of(Picocli.KC_PROVIDER_FILE_PREFIX + "fake", "value"));
 
-        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--http-enabled=true", "--hostname-strict=false");
         assertEquals(CommandLine.ExitCode.USAGE, nonRunningPicocli.exitCode);
         assertTrue(nonRunningPicocli.getErrString().contains(Picocli.PROVIDER_TIMESTAMP_ERROR));
     }
@@ -795,12 +841,13 @@ public class PicocliTest extends AbstractConfigurationTest {
     @Test
     public void warnProviderChanged() {
         build("build", "--db=dev-file");
+        putEnvVar("KC_AUTO_BUILD", "false");
 
         putEnvVar(Environment.KC_RUN_IN_CONTAINER, "true");
         String key = PersistedConfigSource.getInstance().getConfigValueProperties().keySet().stream().filter(k -> k.startsWith(Picocli.KC_PROVIDER_FILE_PREFIX)).findAny().orElseThrow();
         addPersistedConfigValues(Map.of(key, "1")); // change to a fake timestamp
 
-        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--http-enabled=true", "--hostname-strict=false");
         assertEquals(nonRunningPicocli.getErrString(), CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
         assertTrue(nonRunningPicocli.getOutString().contains(Picocli.PROVIDER_TIMESTAMP_WARNING));
     }
@@ -849,19 +896,40 @@ Environment.setHomeDir(tmp);
     }
 
     @Test
-    public void buildOptionChangedWithOptimized() {
-        build("build", "--db=dev-file");
+    public void autoBuildDisabledRequiresBuildCommand() {
+        // a build that was not created by the build command, so it's not marked as optimized
+        build("start-dev");
+        putEnvVar("KC_AUTO_BUILD", "false");
 
-        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--optimized", "--db=dev-mem", "--http-enabled=true", "--hostname-strict=false");
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--db=dev-file", "--http-enabled=true", "--hostname-strict=false");
+        assertEquals(nonRunningPicocli.getErrString(), CommandLine.ExitCode.USAGE, nonRunningPicocli.exitCode);
+        assertThat(nonRunningPicocli.getErrString(), containsString("the current build is not from the `build` command"));
+    }
+
+    @Test
+    public void autoBuildDisabledIgnoredForDev() {
+        putEnvVar("KC_AUTO_BUILD", "false");
+
+        // start-dev still builds, as auto-build=false is not honored for the dev profile
+        build("start-dev");
+    }
+
+    @Test
+    public void buildOptionChangedWithAutoBuildDisabled() {
+        build("build", "--db=dev-file");
+        putEnvVar("KC_AUTO_BUILD", "false");
+
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--db=dev-mem", "--http-enabled=true", "--hostname-strict=false");
         assertEquals(CommandLine.ExitCode.USAGE, nonRunningPicocli.exitCode);
         assertTrue(nonRunningPicocli.getErrString(), nonRunningPicocli.getErrString().contains("The following build time options have values that differ from what is persisted - the new values will NOT be used until another build is run: kc.db"));
     }
 
     @Test
-    public void buildOptionWithOptimized() {
+    public void buildOptionWithAutoBuildDisabled() {
         build("build", "--metrics-enabled=true", "--db=dev-file");
+        putEnvVar("KC_AUTO_BUILD", "false");
 
-        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--http-enabled=true", "--hostname-strict=false");
         assertEquals(CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
     }
 
@@ -873,10 +941,11 @@ Environment.setHomeDir(tmp);
     }
 
     @Test
-    public void buildDBWithOptimized() {
+    public void buildDBWithAutoBuildDisabled() {
         build("build", "--db=mariadb");
+        putEnvVar("KC_AUTO_BUILD", "false");
 
-        NonRunningPicocli nonRunningPicocli = pseudoLaunch("import", "--optimized", "--dir=./", "--override=false");
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("import", "--dir=./", "--override=false");
         assertEquals(CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
     }
 
@@ -1115,8 +1184,9 @@ Environment.setHomeDir(tmp);
         } finally {
             Environment.setHomeDir(conf);
         }
+        putEnvVar("KC_AUTO_BUILD", "false");
 
-        var nonRunningPicocli = pseudoLaunch("start", "--optimized", "--http-enabled=true", "--hostname=foo");
+        var nonRunningPicocli = pseudoLaunch("start", "--http-enabled=true", "--hostname=foo");
         assertEquals(CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
     }
 
@@ -1162,9 +1232,10 @@ Environment.setHomeDir(tmp);
         putEnvVar("KC_SPI_EVENTS_LISTENER__PROVIDER", "jboss-logging");
         build("build", "--db=dev-file");
 
+        putEnvVar("KC_AUTO_BUILD", "false");
         putEnvVar("KC_SPI_EVENTS_LISTENER__PROVIDER", "new-jboss-logging");
 
-        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start", "--http-enabled=true", "--hostname-strict=false");
         assertEquals(CommandLine.ExitCode.USAGE, nonRunningPicocli.exitCode);
         assertThat(nonRunningPicocli.getErrString(), containsString("The following build time options have values that differ from what is persisted - the new values will NOT be used until another build is run: kc.spi-events-listener--provider"));
     }

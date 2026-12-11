@@ -52,27 +52,33 @@ public abstract class AbstractAutoBuildCommand extends AbstractCommand {
                 runReAugmentation();
                 return Optional.of(REBUILT_EXIT_CODE);
             }
-            // clear the check, and change to the command runtime profile
-            String profile = org.keycloak.common.util.Environment.getProfile();
             Environment.setRebuildCheck(false);
-            String runtimeProfile = getInitProfile();
-            if (!Objects.equals(profile, runtimeProfile)) {
-                Environment.setProfile(runtimeProfile);
-                Configuration.resetConfig();
-            }
         }
         return Optional.empty();
     }
 
     boolean requiresReAugmentation() {
+        if (picocli.isAutoBuildDisabled()) {
+            return false; // will be validated by validateConfig
+        }
         Map<String, String> rawPersistedProperties = Configuration.getRawPersistedProperties();
         if (rawPersistedProperties.isEmpty()) {
             return true; // no build yet
         }
-        // everything but the optimized value must match
+
+        // check to see if we're trying to switch into or out of the dev profile - no other profile
+        // is expected to influence build time options
+        boolean isDev = isDevMode();
+        boolean persistedDev = org.keycloak.common.util.Environment.DEV_PROFILE_VALUE
+                .equals(Configuration.getRawPersistedProperties().get(org.keycloak.common.util.Environment.PROFILE));
+        if (isDev ^ persistedDev) {
+            return true;
+        }
+
+        // everything not ignored must match
         AtomicBoolean changed = new AtomicBoolean();
         picocli.checkChangesInBuildOptions((key, oldValue, newValue) -> {
-            if (key.equals(Configuration.KC_OPTIMIZED)) {
+            if (Picocli.isIgnoredPersistedOption(key)) {
                 return;
             }
             if (key.startsWith(Picocli.KC_PROVIDER_FILE_PREFIX) && oldValue != null && newValue != null
@@ -85,17 +91,26 @@ public abstract class AbstractAutoBuildCommand extends AbstractCommand {
     }
 
     private void runReAugmentation() {
+        String buildProfile = org.keycloak.common.util.Environment.DEV_PROFILE_VALUE;
         if(!isDevMode()) {
             spec.commandLine().getOut().println("Changes detected in configuration. Updating the server image.");
             if (Configuration.isOptimized()) {
                 picocli.checkChangesInBuildOptionsDuringAutoBuild(spec.commandLine().getOut());
             }
+            buildProfile = Environment.PROD_PROFILE_VALUE;
+        }
+
+        // clear the check, and change to the command runtime profile
+        String currentProfile = org.keycloak.common.util.Environment.getProfile();
+        if (!Objects.equals(buildProfile, currentProfile)) {
+            Environment.setProfile(buildProfile);
+            Configuration.resetConfig();
         }
 
         directBuild();
 
         if(!isDevMode()) {
-            spec.commandLine().getOut().printf("Next time you run the server, just add %s to the command to ensure this build is used.\n", OPTIMIZED_BUILD_OPTION_LONG);
+            spec.commandLine().getOut().println("See the 'Creating an optimized Keycloak build' section of the configuration guide on how to create an optimized build.");
         }
     }
 
@@ -142,6 +157,11 @@ public abstract class AbstractAutoBuildCommand extends AbstractCommand {
 
     @Override
     public boolean shouldStart() {
+        return true;
+    }
+
+    @Override
+    public boolean usesPropertyMapperOptions() {
         return true;
     }
 

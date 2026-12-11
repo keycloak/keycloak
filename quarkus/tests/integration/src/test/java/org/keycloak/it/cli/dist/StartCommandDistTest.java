@@ -36,7 +36,6 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.main.Launch;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.MethodOrderer;
-import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
@@ -81,13 +80,14 @@ public class StartCommandDistTest {
     }
 
     @StopServer(Mode.BEFORE_QUARKUS)
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
     @Test
     @RawDistOnly(reason = "Containers are immutable")
     void errorSpiBuildtimeAtRuntime(KeycloakRunner runner) {
         CLIResult cliResult = runner.run("build",  "--db=dev-file");
         cliResult.assertBuild();
 
-        cliResult = runner.run("start", "--optimized", "--http-enabled=true", "--hostname-strict=false", "--spi-events-listener--jboss-logging--enabled=false");
+        cliResult = runner.run("start", "--http-enabled=true", "--hostname-strict=false", "--spi-events-listener--jboss-logging--enabled=false");
         cliResult.assertError("The following build time options have values that differ from what is persisted - the new values will NOT be used until another build is run: kc.spi-events-listener--jboss-logging--enabled");
     }
 
@@ -99,7 +99,7 @@ public class StartCommandDistTest {
         CLIResult cliResult = runner.run("build", "--db=dev-file");
         cliResult.assertBuild();
 
-        cliResult = runner.run("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
+        cliResult = runner.run("start", "--http-enabled=true", "--hostname-strict=false");
         cliResult.assertNoError("The following build time options");
     }
 
@@ -110,13 +110,13 @@ public class StartCommandDistTest {
         cliResult.assertBuild();
 
         runner.setStopServer(Mode.MANUAL);
-        cliResult = runner.run("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
+        cliResult = runner.run("start", "--http-enabled=true", "--hostname-strict=false");
         cliResult.assertStarted();
 
         // if the child java process does not clean up, then subsequent start will fail
         runner.stop();
 
-        cliResult = runner.run("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
+        cliResult = runner.run("start", "--http-enabled=true", "--hostname-strict=false");
         cliResult.assertStarted();
     }
 
@@ -142,23 +142,6 @@ public class StartCommandDistTest {
         assertEquals(4, cliResult.getErrorStream().size());
     }
 
-    @StopServer(Mode.BEFORE_QUARKUS)
-    @WithEnvVars({"KC_HTTP_ENABLED", "true", "KC_HOSTNAME_STRICT", "false"})
-    @Test
-    @Launch({ "start", "--optimized" })
-    @Order(1)
-    void failIfOptimizedUsedForFirstFastStartup(CLIResult cliResult) {
-        cliResult.assertError("The '--optimized' flag was used for first ever server start.");
-    }
-
-    @StopServer(Mode.BEFORE_QUARKUS)
-    @Test
-    @Launch({ "start", "--optimized", "--http-enabled=true", "--hostname-strict=false" })
-    @Order(2)
-    void failIfOptimizedUsedForFirstStartup(CLIResult cliResult) {
-        cliResult.assertError("The '--optimized' flag was used for first ever server start.");
-    }
-    
     @StopServer(Mode.MANUAL)
     @Test
     @Launch({"start", "--db=dev-file", "--hostname-strict=false", "--http-enabled=true"})
@@ -185,7 +168,7 @@ public class StartCommandDistTest {
         cliResult.assertMessage("Updating the configuration and installing your custom providers, if any. Please wait.");
         cliResult.assertMessage("Server configuration updated and persisted. Run the following command to review the configuration:");
         cliResult.assertMessage(KeycloakDistribution.SCRIPT_CMD + " show-config");
-        cliResult.assertMessage("Next time you run the server, just add --optimized to the command to ensure this build is used.");
+        cliResult.assertMessage("See the 'Creating an optimized Keycloak build' section of the configuration guide on how to create an optimized build.");
         assertFalse(cliResult.getOutput().contains("--metrics-enabled"));
         assertTrue(cliResult.getErrorOutput().isBlank(), cliResult.getErrorOutput());
     }
@@ -215,7 +198,7 @@ public class StartCommandDistTest {
         cliResult.assertMessage("The previous optimized build will be overridden with the following build options:");
         cliResult.assertMessage("- db=postgres > db=dev-file"); // back to the default value
         cliResult.assertMessage("- features=preview > features=<unset>"); // no default value, the <unset> is shown
-        cliResult.assertMessage("To avoid that, run the 'build' command again and then start the optimized server instance using the '--optimized' flag.");
+        cliResult.assertMessage("To avoid that, run the 'build' command again and then start the server instance with the `auto-build` option set to `false`.");
         assertTrue(cliResult.getErrorOutput().isBlank());
         // should not show warning if the re-augmentation did not happen through the build command
         // an optimized server image should ideally be created by running a build
@@ -259,7 +242,8 @@ public class StartCommandDistTest {
         CLIResult cliResult = runner.run("build", "--db=dev-file", "--features=preview");
         cliResult.assertBuild();
         runner.setEnvVar("KC_DB", "postgres");
-        cliResult = runner.run("start", "--optimized", "--hostname=localhost", "--http-enabled=true");
+        runner.setEnvVar("KC_AUTO_BUILD", "false");
+        cliResult = runner.run("start", "--hostname=localhost", "--http-enabled=true");
         cliResult.assertError("The following build time options have values that differ from what is persisted - the new values will NOT be used until another build is run: kc.db");
     }
 
