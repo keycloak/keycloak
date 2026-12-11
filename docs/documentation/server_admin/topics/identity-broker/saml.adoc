@@ -31,6 +31,11 @@ image:images/saml-add-identity-provider.png[Add Identity Provider]
 |Single Logout Service URL
 |The SAML logout endpoint. If your SAML IDP publishes an IDP entity descriptor, the value of this field is specified there.
 
+|IdP-initiated redirect URL
+|The URL the browser is redirected to when the SAML IDP starts the login, for example from an application tile, and the SAML response does not contain a `RelayState`.
+{project_name} ignores the response and redirects to this URL, which is expected to start a regular login.
+When empty, such responses are rejected.
+
 |Backchannel Logout
 |Toggle this switch to *ON* if your SAML IDP supports back channel logout.
 
