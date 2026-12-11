@@ -150,7 +150,13 @@ public class OIDCWellKnownProvider implements WellKnownProvider {
         config.setResponseTypesSupported(DEFAULT_RESPONSE_TYPES_SUPPORTED);
         config.setSubjectTypesSupported(DEFAULT_SUBJECT_TYPES_SUPPORTED);
         config.setResponseModesSupported(DEFAULT_RESPONSE_MODES_SUPPORTED);
-        config.setGrantTypesSupported(getGrantTypesSupported());
+        List<String> grantTypesSupported = getGrantTypesSupported();
+        config.setGrantTypesSupported(grantTypesSupported);
+        // ID-JAG is processed by the JWT bearer grant, which must be advertised along with the profile
+        if (Profile.isFeatureEnabled(Profile.Feature.IDENTITY_ASSERTION_JWT)
+                && grantTypesSupported.contains(OAuth2Constants.JWT_AUTHORIZATION_GRANT)) {
+            config.setAuthorizationGrantProfilesSupported(List.of(OAuth2Constants.IDENTITY_ASSERTION_JWT_GRANT_PROFILE));
+        }
         config.setAcrValuesSupported(getAcrValuesSupported(realm));
 
         config.setPromptValuesSupported(getPromptValuesSupported(realm));
