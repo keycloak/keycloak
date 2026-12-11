@@ -940,7 +940,8 @@ public class RealmAdminResource {
         if (types != null && !types.isEmpty()) {
             EventType[] t = new EventType[types.size()];
             for (int i = 0; i < t.length; i++) {
-                t[i] = EventType.valueOf(types.get(i));
+                // lenient, as events of an event type whose extension was removed can still be stored
+                t[i] = EventType.resolve(types.get(i));
             }
             query.type(t);
         }

@@ -131,7 +131,7 @@ public class FreeMarkerEmailTemplateProvider implements EmailTemplateProvider {
         Map<String, Object> attributes = new HashMap<>(this.attributes);
         attributes.put("event", new EventBean(event));
 
-        send(toCamelCase(event.getType()) + "Subject", "event-" + event.getType().toString().toLowerCase() + ".ftl", attributes);
+        send(toCamelCase(event.getType()) + "Subject", "event-" + event.getType().name().toLowerCase() + ".ftl", attributes);
     }
 
     @Override
@@ -466,7 +466,10 @@ public class FreeMarkerEmailTemplateProvider implements EmailTemplateProvider {
     protected String toCamelCase(EventType event) {
         StringBuilder sb = new StringBuilder("event");
         for (String s : event.name().toLowerCase().split("_")) {
-            sb.append(ObjectUtil.capitalize(s));
+            // the name of a custom event type can contain consecutive underscores
+            if (!s.isEmpty()) {
+                sb.append(ObjectUtil.capitalize(s));
+            }
         }
         return sb.toString();
     }

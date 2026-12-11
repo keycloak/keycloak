@@ -149,7 +149,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
         EventEntity eventEntity = new EventEntity();
         eventEntity.setId(event.getId() == null ? UUID.randomUUID().toString() : event.getId());
         eventEntity.setTime(event.getTime());
-        eventEntity.setType(event.getType().toString());
+        eventEntity.setType(event.getType().name());
         eventEntity.setRealmId(event.getRealmId());
         eventEntity.setClientId(event.getClientId());
         eventEntity.setUserId(event.getUserId());
@@ -164,7 +164,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
         Event event = new Event();
         event.setId(eventEntity.getId() == null ? UUID.randomUUID().toString() : eventEntity.getId());
         event.setTime(eventEntity.getTime());
-        event.setType(EventType.valueOf(eventEntity.getType()));
+        event.setType(EventType.resolve(eventEntity.getType()));
         event.setRealmId(eventEntity.getRealmId());
         event.setClientId(eventEntity.getClientId());
         event.setUserId(eventEntity.getUserId());

@@ -414,7 +414,7 @@ public class ModelToRepresentation {
         EventRepresentation rep = new EventRepresentation();
         rep.setId(event.getId());
         rep.setTime(event.getTime());
-        rep.setType(event.getType().toString());
+        rep.setType(event.getType().name());
         rep.setRealmId(event.getRealmId());
         rep.setClientId(event.getClientId());
         rep.setUserId(event.getUserId());

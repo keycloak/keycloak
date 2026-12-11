@@ -313,7 +313,9 @@ export const UserEvents = ({ user, client }: UserEventsProps) => {
                                   );
                                 }}
                               >
-                                {t(`eventTypes.${chip}.name`)}
+                                {t(`eventTypes.${chip}.name`, {
+                                  defaultValue: chip,
+                                })}
                               </Chip>
                             ))}
                           </ChipGroup>
@@ -321,7 +323,9 @@ export const UserEvents = ({ user, client }: UserEventsProps) => {
                       >
                         {events?.map((option) => (
                           <SelectOption key={option} value={option}>
-                            {t(`eventTypes.${option}.name`)}
+                            {t(`eventTypes.${option}.name`, {
+                              defaultValue: option,
+                            })}
                           </SelectOption>
                         ))}
                       </KeycloakSelect>
@@ -428,7 +432,9 @@ export const UserEvents = ({ user, client }: UserEventsProps) => {
                             key={entry}
                             onClick={() => removeFilterValue(key, entry)}
                           >
-                            {t(`eventTypes.${entry}.name`)}
+                            {t(`eventTypes.${entry}.name`, {
+                              defaultValue: entry,
+                            })}
                           </Chip>
                         ))
                       )}
