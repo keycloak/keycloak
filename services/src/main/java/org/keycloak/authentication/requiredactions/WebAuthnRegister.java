@@ -284,14 +284,17 @@ public class WebAuthnRegister implements RequiredActionProvider, CredentialRegis
                 .collect(Collectors.toSet());
         allOrigins.add(origin);
         final String challengeNote = context.getAuthenticationSession().getAuthNote(WebAuthnConstants.AUTH_CHALLENGE_NOTE);
-        if (challengeNote != null) {
-            context.getAuthenticationSession().removeAuthNote(WebAuthnConstants.AUTH_CHALLENGE_NOTE);
-            // Atomically consume the challenge to prevent duplicate credentials from concurrent requests across cluster nodes
-            if (session.singleUseObjects().remove(WebAuthnConstants.AUTH_CHALLENGE_NOTE + ":" + challengeNote) == null) {
-                logger.debug("WebAuthn registration challenge has already been consumed by another request.");
-                setErrorResponse(context, WEBAUTHN_ERROR_REGISTRATION, "Registration ceremony has already been completed", originalEventType);
-                return;
-            }
+        if (challengeNote == null) {
+            logger.debug("WebAuthn registration challenge is missing, it may have already been consumed by another request.");
+            setErrorResponse(context, WEBAUTHN_ERROR_REGISTRATION, "Registration ceremony has already been completed", originalEventType);
+            return;
+        }
+        context.getAuthenticationSession().removeAuthNote(WebAuthnConstants.AUTH_CHALLENGE_NOTE);
+        // Atomically consume the challenge to prevent duplicate credentials from concurrent requests across cluster nodes
+        if (session.singleUseObjects().remove(WebAuthnConstants.AUTH_CHALLENGE_NOTE + ":" + challengeNote) == null) {
+            logger.debug("WebAuthn registration challenge has already been consumed by another request.");
+            setErrorResponse(context, WEBAUTHN_ERROR_REGISTRATION, "Registration ceremony has already been completed", originalEventType);
+            return;
         }
         Challenge challenge = new DefaultChallenge(challengeNote);
         ServerProperty serverProperty = ServerProperty.builder()
