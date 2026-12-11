@@ -350,6 +350,12 @@ jobs:
       - name: Run new base tests
         run: ./mvnw package -f tests/pom.xml -Dtest=JDKTestSuite
 
+      # X25519MLKEM768 is only default-enabled from JDK 25 on, and pinning jdk.tls.namedGroups needs a dedicated
+      # execution, as it constrains every TLS connection in the fork, not just the ones under test.
+      - name: Run hybrid key exchange tests
+        if: matrix.version == 27
+        run: ./mvnw package -f tests/pom.xml -Dtest=HybridKeyExchangeTestSuite -Dtestframework.surefire.pqc.args=-Djdk.tls.namedGroups=X25519MLKEM768
+
       - name: Run base tests
         run: |
           TESTS=`testsuite/integration-arquillian/tests/base/testsuites/suite.sh jdk`

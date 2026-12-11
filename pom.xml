@@ -245,11 +245,14 @@
         </surefire.system.args>
 
         <!-- Testframework Settings -->
+        <!-- Overridden on the command line to pin a single TLS group, for example for HybridKeyExchangeTestSuite -->
+        <testframework.surefire.pqc.args></testframework.surefire.pqc.args>
         <testframework.surefire.args>
             -XX:+ExitOnOutOfMemoryError
             -XX:+HeapDumpOnOutOfMemoryError
             -Djava.util.logging.manager=org.jboss.logmanager.LogManager
             -Djava.util.concurrent.ForkJoinPool.common.threadFactory=io.quarkus.bootstrap.forkjoin.QuarkusForkJoinWorkerThreadFactory
+            ${testframework.surefire.pqc.args}
         </testframework.surefire.args>
 
         <!-- webauthn support -->
