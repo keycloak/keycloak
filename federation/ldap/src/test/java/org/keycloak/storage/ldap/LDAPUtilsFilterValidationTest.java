@@ -43,7 +43,10 @@ public class LDAPUtilsFilterValidationTest {
             "(:caseExactMatch:=x)",
             "(uid;lang-en=x)",
             "(2.5.4.3=x)",
-            "(cn = x)",
+            "(cn= x )",
+            "(&(a=b)\t(c=d)\n)",
+            "(& (a=b))",
+            "(uid;lang-en;x-1=x)",
             "  (uid=a)  ",
             "(cn=)",
             "(&)",
@@ -83,10 +86,44 @@ public class LDAPUtilsFilterValidationTest {
             "(a b=c)",
             "(a=b))",
             "()",
-            "(&())"
+            "(&())",
+            "(cn = x)",
+            "( cn=x)",
+            "(cn =x)",
+            "(cn\t=x)"
         };
         for (String filter : filters) {
             assertInvalid(filter, "ldapErrorInvalidCustomFilterSyntax");
+        }
+    }
+
+    @Test
+    public void testInvalidAttributeDescriptionsAreRejected() {
+        String[] filters = {
+            "(1a=x)",
+            "(1.=x)",
+            "(1..2=x)",
+            "(.1=x)",
+            "(cn;=x)",
+            "(cn;;en=x)",
+            "(-cn=x)",
+            "(c_n=x)",
+            "(:=x)",
+            "(:dn:=x)",
+            "(cn:dn:a:b:=x)",
+            "(cn::=x)"
+        };
+        for (String filter : filters) {
+            assertInvalid(filter, "ldapErrorInvalidCustomFilterSyntax");
+        }
+    }
+
+    @Test
+    public void testTabsAndNewlinesAfterOperatorAreRejected() {
+        for (String op : new String[] {"&", "|", "!"}) {
+            assertInvalid("(" + op + "\t(a=b))", "ldapErrorInvalidCustomFilterSyntax");
+            assertInvalid("(" + op + "\n(a=b))", "ldapErrorInvalidCustomFilterSyntax");
+            LDAPUtils.validateCustomLdapFilter("(" + op + " (a=b))");
         }
     }
 
