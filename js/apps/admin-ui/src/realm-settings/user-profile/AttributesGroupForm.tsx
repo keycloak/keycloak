@@ -5,7 +5,6 @@ import {
   Button,
   FormGroup,
   PageSection,
-  Content,
 } from "@patternfly/react-core";
 import { useEffect, useMemo } from "react";
 import { FormProvider, SubmitHandler, useForm } from "react-hook-form";
@@ -175,9 +174,6 @@ export default function AttributesGroupForm() {
               prefix="profile.attribute-group-description"
             />
           </FormGroup>
-          <Content>
-            <Content component="h2">{t("annotationsText")}</Content>
-          </Content>
           <FormGroup label={t("annotationsText")} fieldId="kc-annotations">
             <KeyValueInput label={t("annotationsText")} name="annotations" />
           </FormGroup>
