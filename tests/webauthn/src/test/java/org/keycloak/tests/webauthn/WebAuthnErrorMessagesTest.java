@@ -1,14 +1,21 @@
 package org.keycloak.tests.webauthn;
 
+import java.nio.charset.StandardCharsets;
+
 import org.keycloak.WebAuthnConstants;
+import org.keycloak.common.util.Base64Url;
 import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.events.Errors;
+import org.keycloak.models.RealmModel;
 import org.keycloak.services.messages.Messages;
+import org.keycloak.sessions.RootAuthenticationSessionModel;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.EventAssertion;
+import org.keycloak.tests.utils.admin.AdminApiUtil;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.Cookie;
 import org.openqa.selenium.JavascriptExecutor;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -64,6 +71,34 @@ public class WebAuthnErrorMessagesTest extends AbstractWebAuthnVirtualTest {
         registerAndExpectError("unmapped",
                 tamperCreateOptions("opts.publicKey.attestation = 'none';"),
                 Messages.WEBAUTHN_ERROR_REGISTRATION);
+    }
+
+    @Test
+    public void registrationMissingChallengeNote() {
+        String username = "error-missing-challenge-note";
+        oAuthClient.openRegistrationForm();
+        registerPage.assertCurrent();
+        registerPage.register("firstName", "lastName", username + "@email", username, PASSWORD);
+
+        webAuthnRegisterPage.assertCurrent();
+        String userId = AdminApiUtil.findUserByUsername(managedRealm.admin(), username).getId();
+        managedRealm.cleanup().add(r -> r.users().get(userId).remove());
+
+        // Simulate a duplicate/concurrent submit that already consumed the challenge note
+        removeChallengeNoteFromAuthenticationSession();
+
+        events.clear();
+        webAuthnRegisterPage.clickRegister();
+
+        if (webAuthnRegisterPage.isRegisterAlertPresent()) {
+            webAuthnRegisterPage.registerWebAuthnCredential(SecretGenerator.getInstance().randomString(24));
+        }
+
+        webAuthnErrorPage.assertCurrent();
+        assertErrorEvent(WebAuthnConstants.REG_ERR_LABEL, Messages.WEBAUTHN_ERROR_REGISTRATION, Errors.INVALID_REGISTRATION);
+        Assertions.assertTrue(managedRealm.admin().users().get(userId).credentials().stream()
+                        .noneMatch(c -> getCredentialType().equals(c.getType())),
+                "No credential should be created when the challenge note is missing");
     }
 
     // Authentication
@@ -126,6 +161,50 @@ public class WebAuthnErrorMessagesTest extends AbstractWebAuthnVirtualTest {
                 Messages.WEBAUTHN_ERROR_BAD_SIGNATURE);
 
         assertThat(webAuthnErrorPage.getError(), containsString("Passkey signature verification failed."));
+    }
+
+    @Test
+    public void authenticationMissingChallengeNote() {
+        String username = registerUserWithPasskey("auth-missing-challenge-note");
+
+        oAuthClient.openLoginForm();
+        loginPage.assertCurrent();
+        loginPage.fillLogin(username, PASSWORD);
+        loginPage.submit();
+
+        webAuthnLoginPage.assertCurrent();
+
+        // Simulate a duplicate/concurrent submit that already consumed the challenge note
+        removeChallengeNoteFromAuthenticationSession();
+
+        events.clear();
+        webAuthnLoginPage.clickAuthenticate();
+
+        webAuthnErrorPage.assertCurrent();
+        assertErrorEvent(WebAuthnConstants.AUTH_ERR_LABEL, Messages.WEBAUTHN_ERROR_API_GET, Errors.INVALID_USER_CREDENTIALS);
+    }
+
+    /**
+     * Removes the WebAuthn challenge note from the browser's authentication session on the
+     * server, as a duplicate/concurrent submit that already consumed it would.
+     */
+    private void removeChallengeNoteFromAuthenticationSession() {
+        Cookie cookie = driver.driver().manage().getCookieNamed("AUTH_SESSION_ID");
+        Assertions.assertNotNull(cookie, "AUTH_SESSION_ID cookie should be present");
+        // Cookie value is the base64url-encoded signed root session id, optionally suffixed
+        // with a cluster route after a dot
+        String encoded = cookie.getValue().split("\\.")[0];
+        String decoded = new String(Base64Url.decode(encoded), StandardCharsets.UTF_8);
+        String rootSessionId = decoded.substring(0, decoded.lastIndexOf('.'));
+
+        runOnServer.run(session -> {
+            RealmModel realm = session.getContext().getRealm();
+            RootAuthenticationSessionModel root = session.authenticationSessions()
+                    .getRootAuthenticationSession(realm, rootSessionId);
+            Assertions.assertNotNull(root, "Root authentication session should exist");
+            root.getAuthenticationSessions().values()
+                    .forEach(authSession -> authSession.removeAuthNote(WebAuthnConstants.AUTH_CHALLENGE_NOTE));
+        });
     }
 
     private void registerAndExpectError(String testId, String tamperScript, String expectedMessageKey) {
