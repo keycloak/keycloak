@@ -96,7 +96,7 @@ public class AuthorizationEndpointRequestParserProcessor {
                 } else {
                     // Validate "requestUriParam" with allowed requestUris
                     List<String> requestUris = OIDCAdvancedConfigWrapper.fromClientModel(client).getRequestUris();
-                    String requestUri = RedirectUtils.verifyRedirectUri(session, client.getRootUrl(), requestUriParam, new HashSet<>(requestUris), false);
+                    String requestUri = RedirectUtils.verifyRequestUri(session, client.getRootUrl(), requestUriParam, new HashSet<>(requestUris));
                     if (requestUri == null) {
                         throw new RuntimeException("Specified 'request_uri' not allowed for this client.");
                     }
