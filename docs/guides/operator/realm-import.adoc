@@ -41,6 +41,11 @@ The `realm` field accepts a full {apidocs_adminrest_link}/index.html#RealmRepres
 
 The recommended way to obtain a `RealmRepresentation` is by leveraging the export functionality <@links.server id="importExport"/>.
 
+[WARNING]
+====
+Realm exports can contain credentials such as client secrets and private keys. Values pasted inline into the `realm` field remain in the `KeycloakRealmImport` CR after the import completes, until the CR is deleted. Anyone who can read the CR can see them, even without access to Secrets. Replace sensitive values with placeholders backed by Secrets, as described in <<Placeholders>>, before you apply the CR.
+====
+
 . Export the Realm to a single file.
 . Convert the JSON file to YAML.
 . Copy and paste the obtained YAML file as body for the `realm` key, making sure the indentation is correct.
@@ -119,12 +124,37 @@ spec:
 In the above example placeholder replacement will be enabled and an environment variable with key `ENV_KEY` will be created from the Secret ``SECRET_NAME``'s value for key `SECRET_KEY`.
 Currently only Secrets are supported and they must be in the same namespace as the Keycloak CR.
 
+To keep a client secret out of the CR, reference a placeholder in the `realm` and back it with a Secret:
+
+[source,yaml]
+----
+apiVersion: k8s.keycloak.org/v2beta1
+kind: KeycloakRealmImport
+metadata:
+  name: my-realm-kc
+spec:
+  keycloakCRName: <name of the keycloak CR>
+  placeholders:
+    CLIENT_SECRET:
+      secret:
+        name: my-client-secret
+        key: secret
+  realm:
+    realm: example-realm
+    enabled: true
+    clients:
+      - clientId: my-client
+        secret: ${r"${CLIENT_SECRET}"}
+----
+
 === Security Considerations
 
 [WARNING]
 ====
 Anyone with the ability to create or edit KeycloakRealmImport CRs should be a namespace level admin.
 ====
+
+Limit read access to `KeycloakRealmImport` resources that contain inline credentials to people who are authorized to see those credentials.
 
 Placeholder replacement gives access to all environment variables even sensitive ones.
 
