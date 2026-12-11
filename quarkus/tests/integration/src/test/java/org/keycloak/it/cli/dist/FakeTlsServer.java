@@ -65,7 +65,9 @@ public class FakeTlsServer implements AutoCloseable {
         /** The SSLRequest of the client answered with 'S' */
         POSTGRESQL,
         /** The initial handshake of the server followed by the SSLRequest of the client, used by MySQL and MariaDB */
-        MYSQL
+        MYSQL,
+        /** An LDAP StartTLS extended request answered with a successful extended response */
+        LDAP_STARTTLS
     }
 
     /**
@@ -234,9 +236,101 @@ public class FakeTlsServer implements AutoCloseable {
                 in.readFully(header);
                 in.readFully(new byte[(header[0] & 0xff) | (header[1] & 0xff) << 8 | (header[2] & 0xff) << 16]);
             }
+            case LDAP_STARTTLS -> {
+                byte[] messageId = ldapMessageId(readBerTlv(client.getInputStream()));
+                client.getOutputStream().write(ldapStartTlsExtendedResponse(messageId));
+                client.getOutputStream().flush();
+            }
             default -> {
             }
         }
+    }
+
+    /**
+     * @return the tag, length and content of the next BER TLV read from the stream
+     */
+    private static byte[] readBerTlv(InputStream in) throws IOException {
+        DataInputStream din = new DataInputStream(in);
+        int tag = din.readUnsignedByte();
+        int firstLengthByte = din.readUnsignedByte();
+        byte[] lengthBytes;
+        int length;
+        if ((firstLengthByte & 0x80) == 0) {
+            lengthBytes = new byte[] {(byte) firstLengthByte};
+            length = firstLengthByte;
+        } else {
+            lengthBytes = new byte[1 + (firstLengthByte & 0x7f)];
+            lengthBytes[0] = (byte) firstLengthByte;
+            din.readFully(lengthBytes, 1, lengthBytes.length - 1);
+            length = 0;
+            for (int i = 1; i < lengthBytes.length; i++) {
+                length = length << 8 | lengthBytes[i] & 0xff;
+            }
+        }
+        byte[] content = new byte[length];
+        din.readFully(content);
+        return concat(new byte[] {(byte) tag}, lengthBytes, content);
+    }
+
+    /**
+     * @return the value of the messageID, the first element of an LDAPMessage SEQUENCE
+     */
+    private static byte[] ldapMessageId(byte[] ldapMessage) {
+        ByteBuffer buffer = ByteBuffer.wrap(ldapMessage);
+        buffer.get(); // the SEQUENCE tag of the LDAPMessage
+        skipBerLength(buffer);
+        buffer.get(); // the INTEGER tag of the messageID
+        byte[] value = new byte[skipBerLength(buffer)];
+        buffer.get(value);
+        return value;
+    }
+
+    /**
+     * @return the length encoded at the current position, after advancing past it
+     */
+    private static int skipBerLength(ByteBuffer buffer) {
+        int firstByte = buffer.get() & 0xff;
+        if ((firstByte & 0x80) == 0) {
+            return firstByte;
+        }
+        int length = 0;
+        for (int i = 0; i < (firstByte & 0x7f); i++) {
+            length = length << 8 | buffer.get() & 0xff;
+        }
+        return length;
+    }
+
+    /**
+     * @return a successful LDAP ExtendedResponse, as an LDAPMessage with the given messageID
+     */
+    private static byte[] ldapStartTlsExtendedResponse(byte[] messageId) {
+        byte[] resultCode = berTlv(0x0a, new byte[] {0}); // ENUMERATED success
+        byte[] matchedDn = berTlv(0x04, new byte[0]); // OCTET STRING
+        byte[] errorMessage = berTlv(0x04, new byte[0]); // OCTET STRING
+        byte[] extendedResponse = berTlv(0x78, concat(resultCode, matchedDn, errorMessage)); // [APPLICATION 24], constructed
+        return berTlv(0x30, concat(berTlv(0x02, messageId), extendedResponse)); // SEQUENCE
+    }
+
+    private static byte[] berTlv(int tag, byte[] content) {
+        if (content.length >= 128) {
+            // every message built here is short, long-form lengths are not needed
+            throw new IllegalArgumentException("Content too long: " + content.length);
+        }
+        return concat(new byte[] {(byte) tag, (byte) content.length}, content);
+    }
+
+    private static byte[] concat(byte[]... arrays) {
+        int length = 0;
+        for (byte[] array : arrays) {
+            length += array.length;
+        }
+        byte[] result = new byte[length];
+        int offset = 0;
+        for (byte[] array : arrays) {
+            System.arraycopy(array, 0, result, offset, array.length);
+            offset += array.length;
+        }
+        return result;
     }
 
     /**
