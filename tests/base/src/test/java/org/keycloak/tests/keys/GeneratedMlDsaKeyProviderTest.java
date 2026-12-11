@@ -5,6 +5,7 @@ import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,10 +23,14 @@ import org.keycloak.crypto.KeyUse;
 import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.jose.jwk.JSONWebKeySet;
 import org.keycloak.jose.jwk.JWK;
+import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.keys.Attributes;
 import org.keycloak.keys.DefaultKeyManager;
 import org.keycloak.keys.GeneratedMlDsaKeyProviderFactory;
 import org.keycloak.keys.KeyProvider;
+import org.keycloak.protocol.oidc.OIDCConfigAttributes;
+import org.keycloak.representations.IDToken;
+import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ComponentRepresentation;
 import org.keycloak.representations.idm.KeysMetadataRepresentation;
 import org.keycloak.testframework.annotations.InjectRealm;
@@ -36,7 +41,11 @@ import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.util.ApiUtil;
+import org.keycloak.tests.common.BasicRealmWithUserConfig;
 import org.keycloak.tests.common.ServerWithOAuthMlDsaEnabled;
+import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+import org.keycloak.testsuite.util.oauth.UserInfoResponse;
+import org.keycloak.util.JsonSerialization;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -44,7 +53,7 @@ import org.junit.jupiter.api.Test;
 @KeycloakIntegrationTest(config = ServerWithOAuthMlDsaEnabled.class)
 public class GeneratedMlDsaKeyProviderTest {
 
-    @InjectRealm
+    @InjectRealm(config = BasicRealmWithUserConfig.class)
     ManagedRealm realm;
 
     @InjectRunOnServer
@@ -179,6 +188,32 @@ public class GeneratedMlDsaKeyProviderTest {
                 throw new RuntimeException(e);
             }
         });
+    }
+
+    @Test
+    public void issuesMlDsaAccessTokenAcceptedByUserInfo() throws Exception {
+        createKey("mlDsaAccessToken", 100, true, true, Algorithm.ML_DSA_44);
+
+        ClientRepresentation client = realm.admin().clients().findByClientId(oAuthClient.getClientId()).get(0);
+        client.getAttributes().put(OIDCConfigAttributes.ACCESS_TOKEN_SIGNED_RESPONSE_ALG, Algorithm.ML_DSA_44);
+        client.getAttributes().put(OIDCConfigAttributes.ID_TOKEN_SIGNED_RESPONSE_ALG, Algorithm.ML_DSA_44);
+        realm.admin().clients().get(client.getId()).update(client);
+
+        AccessTokenResponse tokenResponse = oAuthClient.scope("openid")
+                .doPasswordGrantRequest(BasicRealmWithUserConfig.USERNAME, BasicRealmWithUserConfig.PASSWORD);
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        Assertions.assertEquals(Algorithm.ML_DSA_44,
+                new JWSInput(tokenResponse.getAccessToken()).getHeader().getRawAlgorithm());
+
+        JWSInput idTokenInput = new JWSInput(tokenResponse.getIdToken());
+        Assertions.assertEquals(Algorithm.ML_DSA_44, idTokenInput.getHeader().getRawAlgorithm());
+        IDToken idToken = JsonSerialization.readValue(idTokenInput.getContent(), IDToken.class);
+        Assertions.assertNotNull(idToken.getAccessTokenHash());
+        Assertions.assertEquals(32, Base64.getUrlDecoder().decode(idToken.getAccessTokenHash()).length);
+
+        UserInfoResponse userInfo = oAuthClient.doUserInfoRequest(tokenResponse.getAccessToken());
+        Assertions.assertEquals(200, userInfo.getStatusCode());
+        Assertions.assertEquals(BasicRealmWithUserConfig.USERNAME, userInfo.getUserInfo().getPreferredUsername());
     }
 
     private String createKey(String name, Integer priority, Boolean enabled, Boolean active, String algorithm) {

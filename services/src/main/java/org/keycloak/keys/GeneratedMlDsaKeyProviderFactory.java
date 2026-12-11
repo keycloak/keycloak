@@ -1,13 +1,13 @@
 package org.keycloak.keys;
 
 import java.security.KeyPair;
-import java.security.KeyPairGenerator;
 import java.util.Base64;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
 
 import org.keycloak.Config;
+import org.keycloak.common.crypto.CryptoIntegration;
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.component.ComponentValidationException;
@@ -128,8 +128,7 @@ public class GeneratedMlDsaKeyProviderFactory implements KeyProviderFactory<Gene
     private static void generateKeys(ComponentModel model, String algorithm) {
         KeyPair keyPair;
         try {
-            KeyPairGenerator keyGen = KeyPairGenerator.getInstance(algorithm);
-            keyPair = keyGen.generateKeyPair();
+            keyPair = CryptoIntegration.getProvider().getKeyPairGen(algorithm).generateKeyPair();
             model.put(Attributes.PRIVATE_KEY_KEY, Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded()));
             model.put(Attributes.PUBLIC_KEY_KEY, Base64.getEncoder().encodeToString(keyPair.getPublic().getEncoded()));
         } catch (Throwable t) {

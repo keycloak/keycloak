@@ -28,9 +28,13 @@ import java.util.logging.Logger;
 import javax.crypto.SecretKey;
 
 import org.keycloak.common.VerificationException;
+import org.keycloak.crypto.AsymmetricSignatureVerifierContext;
+import org.keycloak.crypto.KeyType;
+import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.crypto.SignatureVerifierContext;
 import org.keycloak.exceptions.TokenNotActiveException;
 import org.keycloak.exceptions.TokenSignatureInvalidException;
+import org.keycloak.jose.jwk.AKPUtils;
 import org.keycloak.jose.jws.AlgorithmType;
 import org.keycloak.jose.jws.JWSHeader;
 import org.keycloak.jose.jws.JWSInput;
@@ -458,6 +462,23 @@ public class TokenVerifier<T extends JsonWebToken> {
                         throw new VerificationException("Public key not set");
                     }
                     if (!ECDSAProvider.verify(jws, publicKey)) {
+                        throw new TokenSignatureInvalidException(token, "Invalid token signature");
+                    }
+                    break;
+                case MLDSA:
+                    if (publicKey == null) {
+                        throw new VerificationException("Public key not set");
+                    }
+                    String algorithm = jws.getHeader().getRawAlgorithm();
+                    if (!algorithm.equals(AKPUtils.getAlgorithm(publicKey))) {
+                        throw new VerificationException("ML-DSA public key does not match token algorithm");
+                    }
+                    KeyWrapper key = new KeyWrapper();
+                    key.setType(KeyType.AKP);
+                    key.setAlgorithm(algorithm);
+                    key.setPublicKey(publicKey);
+                    if (!new AsymmetricSignatureVerifierContext(key).verify(
+                            jws.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), jws.getSignature())) {
                         throw new TokenSignatureInvalidException(token, "Invalid token signature");
                     }
                     break;
