@@ -195,7 +195,6 @@ export const AdvancedTab = ({ save, client }: AdvancedProps) => {
                       "tls.client.certificate.bound.access.tokens",
                       "require.pushed.authorization.requests",
                       "client.use.lightweight.access.token.enabled",
-                      "client.introspection.response.allow.jwt.claim.enabled",
                       "pkce.code.challenge.method",
                       "acr.loa.map",
                       "default.acr.values",

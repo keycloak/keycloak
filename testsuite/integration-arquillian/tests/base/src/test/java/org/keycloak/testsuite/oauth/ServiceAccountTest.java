@@ -44,6 +44,7 @@ import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.RealmBuilder;
@@ -417,7 +418,7 @@ public class ServiceAccountTest extends AbstractKeycloakTest {
 
     private boolean getIntrospectionResponse(String tokenString) throws IOException {
         JsonNode jsonNode = oauth.doIntrospectionAccessTokenRequest(tokenString).asJsonNode();
-        return jsonNode.get("active").asBoolean();
+        return jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean();
     }
 
     private void conductClientCredentialsAuthRequest(String expectedAccessAlg, String realmTokenAlg) throws Exception {

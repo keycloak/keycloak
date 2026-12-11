@@ -1275,6 +1275,13 @@ The `RSATokenVerifier` class in the `keycloak-core` module has been removed.
 It was deprecated since Keycloak 4.5.0 and was a thin wrapper around `TokenVerifier`.
 Use `TokenVerifier` directly instead.
 
+=== Introspection endpoint `jwt` extension removed
+// https://github.com/keycloak/keycloak/issues/51062
+
+The token introspection endpoint no longer supports `Accept: application/jwt` or returning a signed access token in the `jwt` claim.
+The *Support JWT claim in Introspection Response* client setting has been removed.
+Use `Accept: application/json` for introspection and link:{securing_apps_token_exchange_link}[Token Exchange] if you need to exchange a lightweight access token for a regular access token.
+
 === Reset password email endpoint removed from Admin REST API
 // https://github.com/keycloak/keycloak/issues/49244
 
