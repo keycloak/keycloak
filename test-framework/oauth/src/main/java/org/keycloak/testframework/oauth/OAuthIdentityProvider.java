@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.common.crypto.CryptoIntegration;
@@ -39,7 +40,7 @@ public class OAuthIdentityProvider {
     private final OAuthIdentityProviderConfigBuilder.OAuthIdentityProviderConfiguration config;
     private final String issuer;
 
-    private int keysRequestCount = 0;
+    private final AtomicInteger keysRequestCount = new AtomicInteger();
 
     public OAuthIdentityProvider(HttpServer httpServer, OAuthIdentityProviderConfigBuilder.OAuthIdentityProviderConfiguration config) {
         this.config = config;
@@ -76,7 +77,7 @@ public class OAuthIdentityProvider {
     }
 
     public int getKeysRequestCount() {
-        return keysRequestCount;
+        return keysRequestCount.get();
     }
 
     public void close() {
@@ -115,12 +116,11 @@ public class OAuthIdentityProvider {
             } else {
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
             }
+            keysRequestCount.incrementAndGet();
             exchange.sendResponseHeaders(200, keys.getJwksString().length());
             OutputStream outputStream = exchange.getResponseBody();
             outputStream.write(keys.getJwksString().getBytes(StandardCharsets.UTF_8));
             outputStream.close();
-
-            keysRequestCount++;
         }
 
     }

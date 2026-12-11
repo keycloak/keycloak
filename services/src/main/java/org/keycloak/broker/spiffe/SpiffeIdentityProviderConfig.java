@@ -12,7 +12,7 @@ public class SpiffeIdentityProviderConfig extends IdentityProviderModel {
     public static final String BUNDLE_ENDPOINT_KEY = "bundleEndpoint";
     public static final String TRUST_DOMAIN_KEY = "trustDomain";
 
-    private static final Pattern TRUST_DOMAIN_PATTERN = Pattern.compile("spiffe://[a-z0-9.\\-_]*");
+    private static final Pattern TRUST_DOMAIN_PATTERN = Pattern.compile(SpiffeConstants.SPIFFE_URI_PREFIX + "[a-z0-9.\\-_]*");
 
     public SpiffeIdentityProviderConfig() {
     }

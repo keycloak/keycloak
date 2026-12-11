@@ -74,6 +74,11 @@ Using the new provider options `key-size`, `algorithm` and `curve` of the `jgrou
 When the stored certificate no longer matches the configuration, a node regenerates it after it has joined the cluster.
 See the upgrading guide and the caching guide for details.
 
+== SPIFFE bundle maps supported
+
+SPIFFE identity providers can now read https://spiffe.io/docs/latest/spiffe-specs/spiffe_trust_domain_and_bundle/[SPIFFE bundle maps] and select the bundle for the configured trust domain.
+Single-bundle endpoints also now honor https://spiffe.io/docs/latest/spiffe-specs/spiffe_trust_domain_and_bundle/[`spiffe_refresh_hint`] as a refresh duration in seconds.
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6
