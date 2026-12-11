@@ -110,7 +110,6 @@ Converting a lightweight access token to a regular access token::
 IMPORTANT: For token exchange to work with lightweight access tokens, you must configure the audience mappers on the client that issues the lightweight token with the `Add to lightweight access token` setting turned ON. The token exchange requires the target client to be in the `aud` (audience) claim of the lightweight token.
 
 Introspection endpoint::
-  In some cases, it might be useful to trigger the token introspection endpoint with the HTTP header `Accept: application/jwt` instead of `Accept: application/json`, which can be useful especially for lightweight access tokens. See the details of *Token Introspection endpoint* in the link:{securing_apps_link}[securing apps] section.
 
 UserInfo endpoint restriction::
   The UserInfo endpoint rejects lightweight access tokens by default, not for direct use with UserInfo. If you need user information from a lightweight access token, use one of these alternatives:

@@ -18,10 +18,15 @@ package org.keycloak.tests.oauth;
 
 import java.io.IOException;
 
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response.Status;
+
 import org.keycloak.OAuth2Constants;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.mappers.AudienceProtocolMapper;
 import org.keycloak.protocol.oidc.mappers.OIDCAttributeMapperHelper;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -42,7 +47,11 @@ import org.keycloak.testsuite.util.oauth.IntrospectionResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.keycloak.utils.MediaType.APPLICATION_JWT;
+
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalToIgnoringCase;
+import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.Matchers.is;
 
 @KeycloakIntegrationTest
@@ -81,6 +90,26 @@ public class RefreshTokenIntrospectionTest {
 
         assertThat(response.asTokenMetadata().isActive(), is(true));
         assertThat(response.asTokenMetadata().getClientId(), is(CLIENT_A));
+    }
+
+    @Test
+    public void introspectionDoesNotReturnJwtClaimForLegacyAcceptHeader() throws IOException {
+        String refreshToken = refreshTokenForClientA();
+
+        IntrospectionResponse response = oauth.introspectionRequest(refreshToken)
+                .accept(APPLICATION_JWT)
+                .send();
+
+        // Quarkus versions that enforce @Produces on subresources can reject the legacy Accept header.
+        if (response.getStatusCode() == Status.NOT_ACCEPTABLE.getStatusCode()) {
+            response = oauth.introspectionRequest(refreshToken).accept(MediaType.APPLICATION_JSON).send();
+        }
+
+        assertThat(response.getStatusCode(), is(Status.OK.getStatusCode()));
+        assertThat(response.getHeaders(), hasEntry(equalToIgnoringCase(HttpHeaders.CONTENT_TYPE), is(MediaType.APPLICATION_JSON)));
+        var metadata = response.asJsonNode();
+        assertThat(metadata.path(TokenMetadataRepresentation.ACTIVE).asBoolean(), is(true));
+        assertThat(metadata.has("jwt"), is(false));
     }
 
     @Test
@@ -178,6 +207,8 @@ public class RefreshTokenIntrospectionTest {
             return client.clientId(CLIENT_A)
                     .secret(CLIENT_A_SECRET)
                     .directAccessGrantsEnabled(true)
+                    // Simulate a client that enabled the extension before upgrading.
+                    .attribute("client.introspection.response.allow.jwt.claim.enabled", "true")
                     .protocolMappers(ProtocolMapperBuilder.create()
                             .name("audience-" + CLIENT_A)
                             .protocol(OIDCLoginProtocol.LOGIN_PROTOCOL)

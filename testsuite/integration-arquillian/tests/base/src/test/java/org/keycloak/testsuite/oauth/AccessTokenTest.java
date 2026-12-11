@@ -79,6 +79,7 @@ import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.RoleBuilder;
@@ -565,7 +566,7 @@ public class AccessTokenTest extends AbstractKeycloakTest {
 
             // Check that tokenIntrospection can be invoked
             JsonNode jsonNode = oauth.doIntrospectionAccessTokenRequest(accessToken).asJsonNode();
-            Assertions.assertEquals(true, jsonNode.get("active").asBoolean());
+            Assertions.assertEquals(true, jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
             Assertions.assertEquals("test-user@localhost", jsonNode.get("email").asText());
 
             events.clear();
@@ -590,7 +591,7 @@ public class AccessTokenTest extends AbstractKeycloakTest {
 
             // Check that tokenIntrospection can't be invoked with invalidated accessToken
             jsonNode = oauth.doIntrospectionAccessTokenRequest(accessToken).asJsonNode();
-            Assertions.assertEquals(false, jsonNode.get("active").asBoolean());
+            Assertions.assertEquals(false, jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
             Assertions.assertNull(jsonNode.get("email"));
 
             events.clear();

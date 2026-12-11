@@ -43,6 +43,7 @@ import org.keycloak.representations.idm.ClientInitialAccessCreatePresentation;
 import org.keycloak.representations.idm.ClientInitialAccessPresentation;
 import org.keycloak.representations.idm.ComponentRepresentation;
 import org.keycloak.representations.oidc.OIDCClientRepresentation;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.annotations.InjectCryptoHelper;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -331,7 +332,7 @@ public class KeyRotationTest {
     private void assertTokenIntrospection(String token, boolean expectActive) {
         try {
             JsonNode jsonNode = oauth.doIntrospectionAccessTokenRequest(token).asJsonNode();
-            assertEquals(expectActive, jsonNode.get("active").asBoolean());
+            assertEquals(expectActive, jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         } catch (IOException e) {
             throw new RuntimeException(e);
         }

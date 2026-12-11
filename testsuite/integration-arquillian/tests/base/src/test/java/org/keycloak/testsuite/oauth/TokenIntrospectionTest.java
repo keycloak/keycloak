@@ -31,7 +31,6 @@ import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
 import org.keycloak.jose.jws.JWSInput;
-import org.keycloak.models.Constants;
 import org.keycloak.models.utils.ModelToRepresentation;
 import org.keycloak.protocol.LoginProtocol;
 import org.keycloak.protocol.oidc.OIDCConfigAttributes;
@@ -80,7 +79,6 @@ import org.junit.jupiter.api.Assertions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -101,7 +99,6 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
         ClientRepresentation confApp = KeycloakModelUtils.createClient(testRealm, "confidential-cli");
         confApp.setSecret("secret1");
         confApp.setServiceAccountsEnabled(Boolean.TRUE);
-        confApp.setAttributes(Map.of(Constants.SUPPORT_JWT_CLAIM_IN_INTROSPECTION_RESPONSE_ENABLED,"true"));
 
         ProtocolMapperRepresentation audienceMapper = ModelToRepresentation.toRepresentation(
             AudienceProtocolMapper.createClaimMapper(
@@ -132,7 +129,6 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
         ));
         noScopeApp.setOptionalClientScopes(List.of());
         noScopeApp.setDefaultClientScopes(List.of());
-        noScopeApp.setAttributes(Map.of(Constants.SUPPORT_JWT_CLAIM_IN_INTROSPECTION_RESPONSE_ENABLED, "true"));
 
         UserRepresentation user = new UserRepresentation();
         user.setUsername("no-permissions");
@@ -184,7 +180,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
 
         JsonNode jsonNode = introspectionResponse.asJsonNode();
 
-        assertTrue(jsonNode.get("active").asBoolean());
+        assertTrue(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         assertEquals("test-user@localhost", jsonNode.get("username").asText());
         assertEquals("test-app", jsonNode.get("client_id").asText());
         assertTrue(jsonNode.has("exp"));
@@ -285,7 +281,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
                 .clientId("test-app")
                 .sessionId(loginEvent.getSessionId());
         Assertions.assertNull(events.poll());
-        assertTrue(jsonNode.get("active").asBoolean());
+        assertTrue(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         assertEquals("test-app", jsonNode.get("client_id").asText());
     }
 
@@ -302,7 +298,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
         JsonNode jsonNode = oauth.doIntrospectionRefreshTokenRequest(accessTokenResponse.getRefreshToken()).asJsonNode();
 
         // Should fail - confidential-cli is not the azp
-        assertFalse(jsonNode.get("active").asBoolean());
+        assertFalse(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
     }
 
     @Test
@@ -327,10 +323,10 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
         oauth.client("test-app", "password");
 
         JsonNode jsonNode = oauth.doIntrospectionRefreshTokenRequest(tokenResponse2.getRefreshToken()).asJsonNode();
-        assertTrue(jsonNode.get("active").asBoolean());
+        assertTrue(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
 
         jsonNode = oauth.doIntrospectionRefreshTokenRequest(refreshToken1).asJsonNode();
-        assertFalse(jsonNode.get("active").asBoolean());
+        assertFalse(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
     }
 
     @Test
@@ -409,29 +405,6 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
             testRealm.setClientScopes(preExistingClientScopes);
             adminClient.realm("test").update(testRealm);
         }
-    }
-
-    @Test
-    public void testIntrospectAccessTokenReturnedAsJwt() throws Exception {
-        oauth.doLogin("test-user@localhost", "password");
-        String code = oauth.parseLoginResponse().getCode();
-        EventRepresentation loginEvent = EventAssertion.expectLoginSuccess(events.poll()).getEvent();
-        AccessTokenResponse accessTokenResponse = oauth.doAccessTokenRequest(code);
-
-        TokenMetadataRepresentation rep = oauth.introspectionRequest(accessTokenResponse.getAccessToken())
-                .tokenTypeHint("access_token")
-                .client("confidential-cli", "secret1")
-                .jwtResponse()
-                .send().asTokenMetadata();
-
-        assertTrue(rep.isActive());
-        assertEquals("test-user@localhost", rep.getUserName());
-        assertEquals("test-app", rep.getClientId());
-        assertEquals(loginEvent.getUserId(), rep.getSubject());
-        assertNotNull(rep.getOtherClaims().get("jwt"));
-
-        // Assert expected scope
-        AbstractOIDCScopeTest.assertScopes("openid email profile", rep.getScope());
     }
 
     @Test
@@ -665,7 +638,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
         adminClient.realm(oauth.getRealm()).update(realm);
         try {
             JsonNode jsonNode = introspectRevokedToken();
-            assertFalse(jsonNode.get("active").asBoolean());
+            assertFalse(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         } finally {
             realm.setRevokeRefreshToken(false);
             adminClient.realm(oauth.getRealm()).update(realm);
@@ -680,7 +653,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
         try {
             oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
             JsonNode jsonNode = introspectRevokedToken();
-            assertFalse(jsonNode.get("active").asBoolean());
+            assertFalse(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         } finally {
             realm.setRevokeRefreshToken(false);
             adminClient.realm(oauth.getRealm()).update(realm);
@@ -707,17 +680,17 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
             String newRefreshToken = accessTokenResponse.getRefreshToken();
             oauth.client("test-app", "password");
             JsonNode jsonNode = oauth.doIntrospectionRefreshTokenRequest(newRefreshToken).asJsonNode();
-            assertTrue(jsonNode.get("active").asBoolean());
+            assertTrue(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
 
             oauth.client("test-app", "password");
             accessTokenResponse = oauth.doRefreshTokenRequest(newRefreshToken);
 
             oauth.client("test-app", "password");
             jsonNode = oauth.doIntrospectionRefreshTokenRequest(oldRefreshToken).asJsonNode();
-            assertFalse(jsonNode.get("active").asBoolean());
+            assertFalse(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
 
             jsonNode = oauth.introspectionRequest(oldRefreshToken).send().asJsonNode();
-            assertFalse(jsonNode.get("active").asBoolean());
+            assertFalse(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         } finally {
             realm.setRevokeRefreshToken(false);
             realm.setRefreshTokenMaxReuse(0);
@@ -750,7 +723,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
 
             oauth.client("test-app", "password");
             JsonNode refreshTokenJson = oauth.doIntrospectionRefreshTokenRequest(accessTokenResponse.getRefreshToken()).asJsonNode();
-            org.junit.Assert.assertTrue(refreshTokenJson.get("active").asBoolean());
+            org.junit.Assert.assertTrue(refreshTokenJson.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
 
             // Set realm notBefore to future
             try (RealmAttributeUpdater rau = new RealmAttributeUpdater(managedRealm.admin()).setNotBefore(currentTime + 100).update()) {
@@ -760,7 +733,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
 
                 oauth.client("test-app", "password");
                 refreshTokenJson = oauth.doIntrospectionRefreshTokenRequest(accessTokenResponse.getRefreshToken()).asJsonNode();
-                org.junit.Assert.assertFalse(refreshTokenJson.get("active").asBoolean());
+                org.junit.Assert.assertFalse(refreshTokenJson.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
             }
 
             oauth.client("confidential-cli", "secret1");
@@ -769,7 +742,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
 
             oauth.client("test-app", "password");
             refreshTokenJson = oauth.doIntrospectionRefreshTokenRequest(accessTokenResponse.getRefreshToken()).asJsonNode();
-            org.junit.Assert.assertTrue(refreshTokenJson.get("active").asBoolean());
+            org.junit.Assert.assertTrue(refreshTokenJson.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
 
         } finally {
             clientRep.setNotBefore(originalClientNotBefore);
@@ -792,25 +765,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
 
         oauth.client("no-scope", "password");
         IntrospectionResponse introspectionResponse = oauth.doIntrospectionAccessTokenRequest(tokenResponse.getAccessToken());
-        assertFalse(introspectionResponse.asJsonNode().get("active").asBoolean());
-    }
-
-    @Test
-    public void testIntrospectionAudienceCheckDoesNotReturnJwt() throws Exception {
-        // The inactive response must not leak a signed JWT representation of the token to a client not in the audience
-        oauth.doLogin("test-user@localhost", "password");
-        String code = oauth.parseLoginResponse().getCode();
-        AccessTokenResponse tokenResponse = oauth.doAccessTokenRequest(code);
-        events.clear();
-
-        JsonNode introspectionResponse = oauth.introspectionRequest(tokenResponse.getAccessToken())
-                .tokenTypeHint("access_token")
-                .client("no-scope", "password")
-                .jwtResponse()
-                .send().asJsonNode();
-
-        assertFalse(introspectionResponse.get("active").asBoolean());
-        assertFalse(introspectionResponse.has("jwt"));
+        assertFalse(introspectionResponse.asJsonNode().get(TokenMetadataRepresentation.ACTIVE).asBoolean());
     }
 
     @Test
@@ -830,7 +785,7 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
             //succeed
             oauth.client("no-scope", "password");
             IntrospectionResponse introspectionResponse = oauth.doIntrospectionAccessTokenRequest(tokenResponse.getAccessToken());
-            assertTrue(introspectionResponse.asJsonNode().get("active").asBoolean());
+            assertTrue(introspectionResponse.asJsonNode().get(TokenMetadataRepresentation.ACTIVE).asBoolean());
             assertEquals("test-app", introspectionResponse.asJsonNode().get("client_id").asText());
 
         } finally {
@@ -856,11 +811,11 @@ public class TokenIntrospectionTest extends AbstractTestRealmKeycloakTest {
             // Should succeed - server-wide overrides per-client, even for no-scope (not in audience)
             oauth.client("no-scope", "password");
             IntrospectionResponse introspectionResponse = oauth.doIntrospectionAccessTokenRequest(tokenResponse.getAccessToken());
-            assertTrue(introspectionResponse.asJsonNode().get("active").asBoolean());
+            assertTrue(introspectionResponse.asJsonNode().get(TokenMetadataRepresentation.ACTIVE).asBoolean());
 
             allowTokenIntrospectionWithoutAudienceCheck(false);
             introspectionResponse = oauth.doIntrospectionAccessTokenRequest(tokenResponse.getAccessToken());
-            assertFalse(introspectionResponse.asJsonNode().get("active").asBoolean());
+            assertFalse(introspectionResponse.asJsonNode().get(TokenMetadataRepresentation.ACTIVE).asBoolean());
     }
 
     private String introspectUnknownTokenType(String clientId, String clientSecret, String tokenToIntrospect) {
