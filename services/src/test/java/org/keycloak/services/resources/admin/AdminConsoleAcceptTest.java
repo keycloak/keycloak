@@ -1,6 +1,7 @@
 package org.keycloak.services.resources.admin;
 
 import java.util.List;
+import java.util.Map;
 
 import jakarta.ws.rs.core.MediaType;
 
@@ -33,5 +34,14 @@ public class AdminConsoleAcceptTest {
                 List.of(MediaType.WILDCARD_TYPE, MediaType.APPLICATION_JSON_TYPE)));
         Assertions.assertTrue(AdminConsole.prefersHtmlOverJson(
                 List.of(MediaType.WILDCARD_TYPE, MediaType.TEXT_HTML_TYPE)));
+    }
+
+    @Test
+    public void zeroQualityHtmlIsIgnored() {
+        MediaType rejectedHtml = new MediaType("text", "html", Map.of("q", "0"));
+        Assertions.assertFalse(AdminConsole.prefersHtmlOverJson(
+                List.of(MediaType.WILDCARD_TYPE, rejectedHtml)));
+        Assertions.assertFalse(AdminConsole.prefersHtmlOverJson(
+                List.of(rejectedHtml, MediaType.APPLICATION_JSON_TYPE)));
     }
 }

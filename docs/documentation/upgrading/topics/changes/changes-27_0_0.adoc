@@ -546,7 +546,7 @@ Because deep links now reach the server as ordinary paths:
 * If the `security-admin-console` client's Valid Redirect URIs were narrowed from the default `/admin/\{realm\}/console/*`, logging in from a deep link fails until that pattern (or an equivalent) is restored.
 * Custom admin themes or extensions that build `#/` URLs or route on `location.hash` must switch to pathname-based URLs.
 
-The console logout helper path is now `/admin/\{realm\}/console/_logout`, so a selected realm named `logout` can use `/admin/\{login-realm\}/console/logout` as a normal deep link without signing the administrator out.
+A selected realm named `logout` cannot be opened by deep-linking to `/admin/\{login-realm\}/console/logout`, because that path remains the console logout helper.
 
 ==== New Base login theme
 // https://github.com/keycloak/keycloak/issues/54546
