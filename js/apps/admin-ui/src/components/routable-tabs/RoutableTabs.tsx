@@ -8,6 +8,7 @@ import {
 import {
   Children,
   JSXElementConstructor,
+  MouseEvent as ReactMouseEvent,
   PropsWithChildren,
   ReactElement,
   isValidElement,
@@ -18,6 +19,7 @@ import {
   matchPath,
   useHref,
   useLocation,
+  useNavigate,
   useParams,
 } from "react-router-dom";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
@@ -46,6 +48,7 @@ export const RoutableTabs = ({
   ...otherProps
 }: RoutableTabsProps) => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const params = useParams();
   const { componentTypes } = useServerInfo();
   const tabs = componentTypes?.[TAB_PROVIDER] || [];
@@ -82,6 +85,8 @@ export const RoutableTabs = ({
     .sort((a, b) => a.length - b.length)
     .pop();
 
+  const { onSelect, ...tabsProps } = otherProps;
+
   return (
     <Tabs
       activeKey={
@@ -95,7 +100,29 @@ export const RoutableTabs = ({
       }}
       unmountOnExit
       mountOnEnter
-      {...otherProps}
+      {...tabsProps}
+      onSelect={(event, eventKey) => {
+        onSelect?.(event, eventKey);
+
+        // Nav tabs render as anchors. Let modified clicks (new tab/window) follow
+        // the href; otherwise cancel navigation so the active tab does not reload
+        // the console and ordinary clicks stay client-side.
+        const mouse = event as ReactMouseEvent;
+        if (
+          mouse.button > 0 ||
+          mouse.ctrlKey ||
+          mouse.metaKey ||
+          mouse.shiftKey ||
+          mouse.altKey
+        ) {
+          return;
+        }
+
+        event.preventDefault();
+        if (typeof eventKey === "string" && eventKey !== decodeURI(pathname)) {
+          void navigate(eventKey);
+        }
+      }}
     >
       {children as any}
       {isFeatureEnabled(Feature.DeclarativeUI) &&
@@ -120,13 +147,17 @@ const DynamicTab = ({
   const href = useHref(props.eventKey);
 
   return (
-    <Tab href={href} {...props}>
+    <Tab {...props} href={href}>
       {children}
     </Tab>
   );
 };
 
-export const useRoutableTab = (to: Partial<Path>) => ({
-  eventKey: to.pathname ?? "",
-  href: useHref(to),
-});
+export const useRoutableTab = (to: Partial<Path>) => {
+  const href = useHref(to);
+
+  return {
+    eventKey: to.pathname ?? "",
+    href,
+  };
+};

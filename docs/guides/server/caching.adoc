@@ -447,7 +447,7 @@ To verify if the cluster is formed properly, check one of these locations:
 
 * Admin UI
 +
-Access the {project_name} Web UI, typically available at `++https://<your-host>/admin/master/console/#/master/providers++`.
+Access the {project_name} Web UI, typically available at `++https://<your-host>/admin/master/console/master/providers++`.
 Under the *Provider Info* section, locate the *connectionsInfinispan* entry.
 Click on *Show more* to expand its details.
 You should find information about the cluster status and the health of individual caches.

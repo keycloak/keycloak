@@ -19,9 +19,9 @@ package org.keycloak.services.resources.admin;
 import java.io.IOException;
 import java.net.URI;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -31,7 +31,7 @@ import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.OPTIONS;
 import jakarta.ws.rs.Path;
-import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Response;
 
@@ -190,16 +190,23 @@ public class AdminConsole {
     }
 
     /**
-     * Permission information
+     * Permission information, or the admin console SPA when a browser navigates to a realm named
+     * {@code whoami}.
+     *
+     * <p>JSON is returned unless {@code text/html} is preferred over {@code application/json}
+     * in the Accept header, so a wildcard Accept and callers without an Accept header keep getting JSON.
      *
      * @param currentRealm
      * @return
      */
     @Path("whoami")
     @GET
-    @Produces(MediaType.APPLICATION_JSON)
     @NoCache
-    public Response whoAmI(@QueryParam("currentRealm") String currentRealm) {
+    public Response whoAmI(@QueryParam("currentRealm") String currentRealm) throws IOException, FreeMarkerException {
+        if (prefersHtmlOverJson()) {
+            return getMainPageForPath("whoami");
+        }
+
         if (!Profile.isFeatureEnabled(Profile.Feature.ADMIN_API)) {
             throw new NotFoundException();
         }
@@ -267,7 +274,8 @@ public class AdminConsole {
                 .checkAllowedOrigins(authResult.token())
                 .allowedMethods("GET")
                 .auth()
-                .add(Response.ok(new WhoAmI(user.getId(), realm.getName(), displayName, createRealm, realmAccess, locale, Boolean.parseBoolean(user.getFirstAttribute(IS_TEMP_ADMIN_ATTR_NAME)))));
+                .add(Response.ok(new WhoAmI(user.getId(), realm.getName(), displayName, createRealm, realmAccess, locale, Boolean.parseBoolean(user.getFirstAttribute(IS_TEMP_ADMIN_ATTR_NAME))))
+                        .type(MediaType.APPLICATION_JSON_TYPE));
     }
 
     private void addRealmAccess(RealmModel realm, UserModel user, Map<String, Set<String>> realmAdminAccess) {
@@ -300,7 +308,10 @@ public class AdminConsole {
     }
 
     /**
-     * Logout from the admin console
+     * Logout from the admin console.
+     *
+     * <p>A selected realm named {@code logout} cannot use {@code .../console/logout} as a deep link
+     * to its dashboard root; that path remains the logout helper.
      *
      * @return
      */
@@ -325,11 +336,18 @@ public class AdminConsole {
     @GET
     @NoCache
     public Response getMainPage() throws IOException, FreeMarkerException {
+        return getMainPageForPath("");
+    }
+
+    @GET
+    @NoCache
+    @Path("{path:.*}")
+    public Response getMainPageForPath(@PathParam("path") String path) throws IOException, FreeMarkerException {
         final var baseUriInfo = session.getContext().getUri(UrlType.FRONTEND);
         final var adminUriInfo = session.getContext().getUri(UrlType.ADMIN);
 
-        // Redirect to a URL with a trailing slash if the current URL doesn't have one.
-        if (!adminUriInfo.getRequestUri().getPath().endsWith("/")) {
+        // Redirect root URL to one with a trailing slash.
+        if ((path == null || path.isBlank()) && !adminUriInfo.getRequestUri().getPath().endsWith("/")) {
             return Response.status(302).location(adminUriInfo.getRequestUriBuilder().path("/").build()).build();
         } else {
             // Get the base URLs of the server and admin console.
@@ -351,7 +369,8 @@ public class AdminConsole {
             // Note that these should be removed from the template of the Administration Console as well.
             map.put("authServerUrl", serverBaseUrl); // Superseded by 'serverBaseUrl', remove in the future.
             map.put("authUrl", adminBaseUrl); // Superseded by 'adminBaseUrl', remove in the future.
-            map.put("consoleBaseUrl", Urls.adminConsoleRoot(adminBaseUri, realm.getName()).getPath());
+            // Keep the path percent-encoded so it matches browser location.pathname (e.g. realms named `%22-…`).
+            map.put("consoleBaseUrl", Urls.adminConsoleRoot(adminBaseUri, realm.getName()).getRawPath());
             map.put("resourceUrl", Urls.themeRoot(adminBaseUri).getPath() + "/admin/" + theme.getName());
             map.put("resourceCommonUrl", Urls.themeRoot(adminBaseUri).getPath() + "/common/keycloak");
             map.put("masterRealm", Config.getAdminRealm());
@@ -396,17 +415,76 @@ public class AdminConsole {
         }
     }
 
+    /**
+     * Redirect legacy {@code .../console/index.html} bookmarks to the console root.
+     */
     @GET
     @Path("{indexhtml: index.html}") // this expression is a hack to get around jaxdoclet generation bug.  Doesn't like index.html
+    @NoCache
     public Response getIndexHtmlRedirect() {
         return Response.status(302).location(session.getContext().getUri(UrlType.ADMIN).getRequestUriBuilder().path("../").build()).build();
     }
 
+    /**
+     * Admin message bundle, or the admin console SPA when a browser navigates to a realm named
+     * {@code messages.json}.
+     *
+     * <p>JSON is returned unless {@code text/html} is preferred over {@code application/json}.
+     */
     @GET
     @Path("messages.json")
-    @Produces(MediaType.APPLICATION_JSON)
-    public Properties getMessages(@QueryParam("lang") String lang) {
-        return AdminRoot.getMessages(session, realm, lang, "admin-messages");
+    @NoCache
+    public Response getMessages(@QueryParam("lang") String lang) throws IOException, FreeMarkerException {
+        if (prefersHtmlOverJson()) {
+            return getMainPageForPath("messages.json");
+        }
+        return Response.ok(AdminRoot.getMessages(session, realm, lang, "admin-messages"))
+                .type(MediaType.APPLICATION_JSON_TYPE)
+                .build();
+    }
+
+    /**
+     * Prefer the SPA HTML response only when {@code text/html} appears before
+     * {@code application/json} in the Accept list. Wildcard Accept and missing Accept default to JSON.
+     */
+    private boolean prefersHtmlOverJson() {
+        return prefersHtmlOverJson(session.getContext().getRequestHeaders().getAcceptableMediaTypes());
+    }
+
+    /**
+     * Prefer the SPA HTML response only when {@code text/html} appears before
+     * {@code application/json} in the Accept list. Wildcard Accept entries and zero-quality
+     * ranges are skipped so a plain wildcard Accept and explicit {@code q=0} exclusions keep JSON.
+     */
+    static boolean prefersHtmlOverJson(List<jakarta.ws.rs.core.MediaType> accepts) {
+        for (jakarta.ws.rs.core.MediaType mediaType : accepts) {
+            if (qualityOf(mediaType) <= 0f) {
+                continue;
+            }
+            if (mediaType.isWildcardType() && mediaType.isWildcardSubtype()) {
+                continue;
+            }
+            if (mediaType.isCompatible(jakarta.ws.rs.core.MediaType.TEXT_HTML_TYPE)
+                    || mediaType.isCompatible(MediaType.TEXT_HTML_UTF_8_TYPE)) {
+                return true;
+            }
+            if (mediaType.isCompatible(jakarta.ws.rs.core.MediaType.APPLICATION_JSON_TYPE)) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private static float qualityOf(jakarta.ws.rs.core.MediaType mediaType) {
+        String quality = mediaType.getParameters().get("q");
+        if (quality == null || quality.isBlank()) {
+            return 1f;
+        }
+        try {
+            return Float.parseFloat(quality);
+        } catch (NumberFormatException ignored) {
+            return 1f;
+        }
     }
 
 }

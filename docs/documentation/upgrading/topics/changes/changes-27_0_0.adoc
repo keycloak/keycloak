@@ -576,6 +576,23 @@ See the link:{securing_apps_token_exchange_link}#_standard-token-exchange-expira
 
 === User Interface
 
+==== Admin Console uses browser routing
+// https://github.com/keycloak/keycloak/issues/32979
+
+The Admin Console no longer uses hash routing.
+Deep links are real paths under `/admin/\{realm\}/console/...`, for example `/admin/master/console/master/clients`.
+
+Bookmarks that still use the legacy `#/...` form continue to work: the console rewrites them to the equivalent pathname on load.
+Treat those hash URLs as deprecated and re-save bookmarks before the rewrite is removed in a future release.
+
+Because deep links now reach the server as ordinary paths:
+
+* Reverse proxies or allowlists that previously exposed only the console root must allow the full `/admin/\{realm\}/console/**` tree.
+* If the `security-admin-console` client's Valid Redirect URIs were narrowed from the default `/admin/\{realm\}/console/*`, logging in from a deep link fails until that pattern (or an equivalent) is restored.
+* Custom admin themes or extensions that build `#/` URLs or route on `location.hash` must switch to pathname-based URLs.
+
+A selected realm named `logout` cannot be opened by deep-linking to `/admin/\{login-realm\}/console/logout`, because that path remains the console logout helper.
+
 ==== New Base login theme
 // https://github.com/keycloak/keycloak/issues/54546
 // https://github.com/keycloak/keycloak/issues/54547
