@@ -23,14 +23,19 @@ public class MultivaluedHashMapValueDeserializer3 extends ValueDeserializer<Obje
 
                 if (values.isArray()) {
                     for (JsonNode value : values) {
-                        map.add(key, value.asString());
+                        map.add(key, asConfigValue(value));
                     }
                 } else {
-                    map.add(key, values.asString());
+                    map.add(key, asConfigValue(values));
                 }
             }
         }
 
         return map;
+    }
+
+    private static String asConfigValue(JsonNode value) {
+        // Match Jackson 2 and YAML, which convert explicit nulls to the string "null".
+        return value.isNull() ? "null" : value.asString();
     }
 }

@@ -127,6 +127,8 @@ Clients must tolerate these absent properties. Enable the `par` feature if clien
 The upgrade to SmallRye Config 4 changes how {project_name} interprets dollar signs and backslashes in server configuration values.
 
 * Two consecutive dollar signs (`&#36;&#36;`) are now preserved. If you set `KC_DB_PASSWORD='has&#36;&#36;dollar'` to supply the password `has$dollar`, change it to `KC_DB_PASSWORD='has$dollar'` before upgrading.
+* If you escaped consecutive dollar signs with backslashes in a value without a `${...}` expression, remove those backslashes.
+For example, to supply the password `my&#36;&#36;password` in Bash, change `+--db-password='my\$\$password'+` to `--db-password='my&#36;&#36;password'`.
 * If you used `&#36;&#36;` to prevent an expression from expanding, escape the opening dollar sign with a backslash instead. For example, change `+KC_DB_PASSWORD='$${vault.secret}'+` to `+KC_DB_PASSWORD='\${vault.secret}'+` in a shell that supports single quotes.
 * Before upgrading, review server configuration values that contain both a backslash and a `${...}` expression. SmallRye Config 4 now interprets backslash escapes throughout those values. For example, `\n` can become a newline where it was previously literal. To preserve a literal backslash, double it in the value that reaches expression expansion, and account separately for any escaping required by your shell or properties file. For example, with `KEYSTORE_NAME=server.p12`, set `KC_HTTPS_KEY_STORE_FILE='C:\\certs\\${KEYSTORE_NAME}'` in a shell that supports single quotes to obtain `C:\certs\server.p12`. In `conf/keycloak.conf`, write `https-key-store-file=C:\\\\certs\\\\${KEYSTORE_NAME}` because the properties file processes escapes before expression expansion.
 

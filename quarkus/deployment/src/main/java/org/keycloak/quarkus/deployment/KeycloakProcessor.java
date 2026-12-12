@@ -175,6 +175,7 @@ import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.jpa.boot.spi.PersistenceUnitDescriptor;
 import org.hibernate.jpa.boot.spi.PersistenceXmlParser;
+import org.hibernate.tool.schema.ValidationConstraintDdlInfluence;
 import org.infinispan.protostream.SerializationContextInitializer;
 import org.jboss.jandex.AnnotationTransformation;
 import org.jboss.jandex.ClassInfo;
@@ -570,7 +571,7 @@ class KeycloakProcessor {
             }
             ValidationMode validationMode = descriptor.getValidationMode();
             if (validationMode != null && validationMode != ValidationMode.AUTO) {
-                builder.property("jakarta.persistence.validation.mode", validationMode.name());
+                builder.property(AvailableSettings.JAKARTA_VALIDATION_MODE, validationMode.name());
             }
             SharedCacheMode sharedCacheMode = descriptor.getSharedCacheMode();
             if (sharedCacheMode != null && sharedCacheMode != SharedCacheMode.UNSPECIFIED) {
@@ -723,10 +724,21 @@ class KeycloakProcessor {
         for (AdditionalPersistenceUnitBuildItem pu : additionalPUs) {
             String datasourceName = pu.getDataSourceName().orElse(pu.getPersistenceUnitName());
             Map<String, String> puProps = getUserPersistenceUnitOverrides(datasourceName);
-            // Quarkus replaces the descriptor's validation mode with its default when building additional units.
-            // Reapply the explicit persistence.xml mode to the final boot configuration.
-            Optional.ofNullable(pu.getProperties().get(AvailableSettings.JAKARTA_VALIDATION_MODE))
-                    .ifPresent(mode -> puProps.put(AvailableSettings.JAKARTA_VALIDATION_MODE, mode));
+            // Quarkus decides whether validation constraints affect schema generation before we restore the mode from persistence.xml.
+            Map<String, String> properties = pu.getProperties();
+            String validationMode = properties.get(AvailableSettings.JAKARTA_VALIDATION_MODE);
+            if (validationMode != null) {
+                puProps.put(AvailableSettings.JAKARTA_VALIDATION_MODE, validationMode);
+            }
+            // An explicit Hibernate 8 setting takes precedence over the validation mode and the legacy opt-out.
+            String ddlInfluence = properties.get(AvailableSettings.APPLY_VALIDATION_CONSTRAINTS);
+            if (ddlInfluence != null) {
+                puProps.put(AvailableSettings.APPLY_VALIDATION_CONSTRAINTS, ddlInfluence);
+            } else if (ValidationMode.NONE.name().equalsIgnoreCase(validationMode)
+                    || ValidationMode.CALLBACK.name().equalsIgnoreCase(validationMode)
+                    || "false".equalsIgnoreCase(properties.get("hibernate.validator.apply_to_ddl"))) {
+                puProps.put(AvailableSettings.APPLY_VALIDATION_CONSTRAINTS, ValidationConstraintDdlInfluence.DISABLED.name());
+            }
             if (!puProps.isEmpty()) {
                 staticConfigured.produce(new HibernateOrmIntegrationStaticConfiguredBuildItem("keycloak", pu.getPersistenceUnitName())
                         .setInitListener(recorder.createStaticPropertiesListener(puProps)));
