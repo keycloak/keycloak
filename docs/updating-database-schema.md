@@ -147,6 +147,32 @@ Run the tests of `model/jpa`, which check the changelog files:
   When you add a new changelog file, the previous one becomes released and the test fails until you regenerate [`changelog-baseline.txt`](../model/jpa/src/test/resources/changelog-baseline.txt) with `-Dkc.regenerateChangelogBaseline=true`.
   Review the diff: it must only add lines, unless a change is safe for databases that already ran the changeset.
 
+Rolling updates compatibility
+-----------------------------
+
+The `rolling-updates:v2` feature only supports rolling updates of Keycloak patch releases, therefore database changes are only tracked in release branches and not in `main`.
+Tracking is active in a module when `src/main/resources/META-INF/rolling-upgrades-supported-changes.json` or `rolling-upgrades-unsupported-changes.json` exists in it, and the tests below do nothing otherwise.
+
+* `ChangelogBaselineTest#testRollingUpgradesChangeSetsTracked` in `model/jpa` checks the changesets.
+* `MigrationCompatibilityTest` in `model/storage-private` checks the `org.keycloak.migration.migrators.Migration` implementations registered in `DefaultMigrationManager`.
+
+Every changeset and `Migration` must be listed in exactly one of the two files.
+The supported file lists changes that are compatible with a rolling update, the unsupported file lists the incompatible ones.
+The test fails when a change is listed in neither file or in both files, and the failure message names the unrecorded entries.
+Decide whether the change is compatible with a rolling update and add it to the matching file by hand, using this format:
+
+    {
+      "changeSets" : [ { "id" : "<id>", "author" : "<author>", "filename" : "<filename>" } ],
+      "migrations" : [ { "class" : "<fully-qualified-class-name>" } ]
+    }
+
+`model/jpa` only uses `changeSets` and `model/storage-private` only uses `migrations`.
+
+When creating a release branch, everything that exists at that point is considered supported, as it is the initial database state of the release stream.
+Record it by running the tests with `-Dkc.snapshotRollingUpgrades=true`, which writes the supported file with all current entries and the unsupported file with empty arrays, and commit both files:
+
+    ./mvnw -am -pl model/jpa,model/storage-private test -Dtest=ChangelogBaselineTest,MigrationCompatibilityTest -Dkc.snapshotRollingUpgrades=true -Dsurefire.failIfNoSpecifiedTests=false
+
 Testing database migration
 --------------------------
 

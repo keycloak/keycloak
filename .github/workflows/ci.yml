@@ -167,10 +167,16 @@ jobs:
         name: Unit test setup
         uses: ./.github/actions/unit-test-setup
 
+      - name: Verify rolling upgrades database compatibility tracking
+        run: |
+          # Fails when a Liquibase changeset or Migration implementation is not recorded as supported or unsupported
+          # in the rolling-upgrades-*-changes.json files. This is a no-op on branches without these files.
+          ./mvnw test -e -am -pl model/jpa,model/storage-private -Dtest=ChangelogBaselineTest,MigrationCompatibilityTest -Dsurefire.failIfNoSpecifiedTests=false
+
       - name: Run Checker Framework
         run: |
           # Select production dependencies via the distribution. Quarkus, model/infinispan,
-          # admin-cli, db-compatibility-verifier, src/test sources and skipDefs classes are not checked.
+          # admin-cli, src/test sources and skipDefs classes are not checked.
           # Always do a clean build to ensure all resources are checked for leaks, as the Checker Framework plugin only checks resources that are compiled in the current build.
           ./mvnw clean package -e --fail-at-end -am -DskipTests -Pcheckerframework -pl quarkus/dist
 
