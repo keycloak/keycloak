@@ -1,4 +1,5 @@
 package org.keycloak.utils;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -257,6 +258,30 @@ public class GroupUtils {
             current.getRoleMappingsStream().forEach(role -> requireMapRoleRecursive(role, auth, new HashSet<>()));
             current = current.getParent();
         }
+    }
+
+    /**
+     * Same as {@link #checkAdminGroupRoles(GroupModel, AdminPermissionEvaluator)}, but also checks every descendant of the group.
+     * Use it for operations that affect the whole subtree, such as renaming (which changes the path of all descendants) or deleting.
+     * Throws {@link jakarta.ws.rs.ForbiddenException} if the group, its parents or any of its descendants carry admin roles the caller cannot map.
+     */
+    public static void checkAdminGroupRolesInSubtree(KeycloakSession session, GroupModel group, AdminPermissionEvaluator auth) {
+        checkAdminGroupRoles(group, auth);
+        // The traversal must see every descendant, not only the ones the caller can view (FGAP partial evaluation filters
+        // the subgroup queries when the realm cache is disabled). The role checks below are explicit and stay active.
+        List<RoleModel> descendantRoles = AdminPermissionsSchema.runWithoutAuthorization(session, () -> {
+            List<RoleModel> roles = new ArrayList<>();
+            collectDescendantRoleMappings(group, roles);
+            return roles;
+        });
+        descendantRoles.forEach(role -> requireMapRoleRecursive(role, auth, new HashSet<>()));
+    }
+
+    private static void collectDescendantRoleMappings(GroupModel group, List<RoleModel> roles) {
+        group.getSubGroupsStream().forEach(child -> {
+            child.getRoleMappingsStream().forEach(roles::add);
+            collectDescendantRoleMappings(child, roles);
+        });
     }
 
     private static void requireMapRoleRecursive(RoleModel role, AdminPermissionEvaluator auth, Set<String> visited) {
