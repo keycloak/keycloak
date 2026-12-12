@@ -5,7 +5,10 @@
 # CRDs: quarkus-operator-sdk-helm adds them to the chart's crds/ directory
 # during the build, which Helm installs unconditionally. Move
 # them into templates/ wrapped in a {{ if .Values.crds.enabled }} guard so
-# users can manage CRDs out-of-band.
+# users can manage CRDs out-of-band. Templated CRDs are deleted on helm
+# uninstall, which also deletes every Keycloak custom resource in the cluster,
+# so crds.keep adds helm.sh/resource-policy: keep to them. It is off by
+# default, which matches the kubectl install.
 set -euo pipefail
 
 CHART_DIR="${1:?usage: post-process-helm-chart.sh <chart-dir>}"
@@ -19,9 +22,22 @@ if [[ -d "${CRDS_DIR}" ]]; then
   shopt -s nullglob
   for crd in "${CRDS_DIR}"/*.yml "${CRDS_DIR}"/*.yaml; do
     dest="${TEMPLATES_CRDS_DIR}/$(basename "${crd}")"
+    if grep -q '^  annotations:' "${crd}"; then
+      echo "post-process-helm-chart: ${crd} already has metadata.annotations; add the crds.keep annotation to them" >&2
+      exit 1
+    fi
     {
       echo '{{- if .Values.crds.enabled }}'
-      cat "${crd}"
+      awk '
+        { print }
+        /^metadata:/ && !done {
+          print "  {{- if .Values.crds.keep }}"
+          print "  annotations:"
+          print "    helm.sh/resource-policy: keep"
+          print "  {{- end }}"
+          done = 1
+        }
+      ' "${crd}"
       echo '{{- end }}'
     } > "${dest}"
     rm "${crd}"
@@ -31,7 +47,7 @@ if [[ -d "${CRDS_DIR}" ]]; then
 fi
 
 if ! grep -q '^crds:' "${VALUES_FILE}" 2>/dev/null; then
-  printf '\ncrds:\n  enabled: true\n' >> "${VALUES_FILE}"
+  printf '\ncrds:\n  enabled: true\n  keep: false\n' >> "${VALUES_FILE}"
 fi
 
 # Replace {{ $.Chart.Name }} with the fixed operator name across all templates

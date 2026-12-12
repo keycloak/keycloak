@@ -273,6 +273,8 @@ helm install keycloak-operator oci://quay.io/keycloak/keycloak-operator-helm \
 
 By default, the chart installs the Operator CRDs (for example `Keycloak`, `KeycloakRealmImport`, `KeycloakOIDCClient`, `KeycloakSAMLClient`) as part of the release. If your CRDs are managed out-of-band (for example, applied separately as part of a cluster bootstrap), disable CRD installation with `--set crds.enabled=false`.
 
+CRDs that the chart installs are deleted by `helm uninstall`, as they are by `kubectl delete` of the install manifests, and Kubernetes then deletes every `Keycloak`, `KeycloakRealmImport` and client custom resource in the cluster. To keep the CRDs, and with them your custom resources, when the chart is uninstalled, pass `--set crds.keep=true`.
+
 ==== Tuning the install
 
 Common values you may want to override:
@@ -281,12 +283,14 @@ Common values you may want to override:
 |===
 | Value | Description
 | `operator.image` | Operator image reference. Defaults to the image published for this release.
+| `operator.imagePullPolicy` | Pull policy for the Operator image. Defaults to `Always`.
 | `operator.resources.limits.cpu` / `operator.resources.limits.memory` | Container CPU/memory limits.
 | `operator.resources.requests.cpu` / `operator.resources.requests.memory` | Container CPU/memory requests. Set one to `null` to remove it, for example `--set operator.resources.limits.cpu=null`.
 | `operator.affinity` | Affinity for the Operator pod. Not set by default.
 | `operator.nodeSelector` | Node selector for the Operator pod. Not set by default.
 | `operator.tolerations` | Tolerations for the Operator pod. Not set by default.
 | `crds.enabled` | Whether to install the CRDs as part of this release. Defaults to `true`.
+| `crds.keep` | Whether `helm uninstall` keeps the CRDs, by adding the `helm.sh/resource-policy: keep` annotation to them. Defaults to `false`.
 |===
 
 Run `helm show values oci://quay.io/keycloak/keycloak-operator-helm` for the full list.
