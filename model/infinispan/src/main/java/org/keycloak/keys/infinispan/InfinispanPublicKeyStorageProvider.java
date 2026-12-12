@@ -149,7 +149,9 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
 
         PublicKeysEntry updatedEntry = reloadKeys(modelKey, entry, currentTime, loader);
         entry = updatedEntry == null? entry : updatedEntry;
-        KeyWrapper publicKey = entry == null? null : entry.getCurrentKeys().getKeyByKidAndAlg(kid, algorithm);
+        // the expiration is checked again: the reload can have been throttled by minTimeBetweenRequests, leaving
+        // the expired entry in place, and a reloaded entry can be expired on arrival
+        KeyWrapper publicKey = isExpired(entry, currentTime)? null : entry.getCurrentKeys().getKeyByKidAndAlg(kid, algorithm);
         if (publicKey != null) {
             // return a copy of the key to not modify the cached one
             return publicKey.cloneKey();
@@ -184,7 +186,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
         }
         // if not found try a second time if reload allowed by minTimeBetweenRequests
         entry = reloadKeys(modelKey, entry, currentTime, loader);
-        if (entry != null) {
+        if (!isExpired(entry, currentTime)) {
             KeyWrapper key = entry.getCurrentKeys().getKeyByPredicate(predicate);
             if (key != null) {
                 return key.cloneKey();
@@ -198,7 +200,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
      * keys from time to time.
      * @param modelKey The model key
      * @param loader The loader to reload keys id maxCacheTime reached
-     * @return The keys in the model
+     * @return The keys in the model, or no key if the entry is expired and could not be reloaded
      */
     @Override
     public List<KeyWrapper> getKeys(String modelKey, PublicKeyLoader loader) {
@@ -213,7 +215,9 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
             }
         }
 
-        return entry == null
+        // an expired entry is not used: the reload can have been throttled by minTimeBetweenRequests, and a
+        // reloaded entry can be expired on arrival
+        return isExpired(entry, currentTime)
                 ? Collections.emptyList()
                 : entry.getCurrentKeys().getKeys().stream().map(KeyWrapper::cloneKey).collect(Collectors.toList());
     }
