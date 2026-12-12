@@ -336,7 +336,8 @@ public class TokenManager {
                 return null;
             }
 
-            if (isPairwiseSubjectMatching(session, realm, user, token)) {
+            if (isServiceAccountSubjectMatching(realm, user, token)
+                    || isPairwiseSubjectMatching(session, realm, user, token)) {
                 return user;
             } else {
                 logger.warnf("User '%s' found, but not matching with the 'sub' from the token computed for the client '%s'", user.getUsername(), token.getIssuedFor());
@@ -345,6 +346,23 @@ public class TokenManager {
         }
 
         return null;
+    }
+
+    /**
+     * Client-credentials tokens may carry the service-account username as both "sub" and
+     * "preferred_username" instead of the user id. Accept the username fallback only when the
+     * resolved user is the service account of the client the token was issued for, so a token
+     * issued for one identity still cannot resolve to a different user via preferred_username.
+     */
+    private static boolean isServiceAccountSubjectMatching(RealmModel realm, UserModel user, AccessToken token) {
+        if (!Objects.equals(token.getSubject(), user.getUsername())
+                || user.getServiceAccountClientLink() == null
+                || token.getIssuedFor() == null) {
+            return false;
+        }
+        ClientModel client = realm.getClientByClientId(token.getIssuedFor());
+        return client != null && client.isEnabled()
+                && Objects.equals(client.getId(), user.getServiceAccountClientLink());
     }
 
 
