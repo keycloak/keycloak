@@ -17,6 +17,7 @@
 
 package org.keycloak.storage.ldap.mappers.membership.group;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -27,11 +28,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.naming.directory.SearchControls;
+import javax.naming.ldap.LdapName;
 
 import org.keycloak.component.ComponentModel;
+import org.keycloak.models.AbstractKeycloakTransaction;
 import org.keycloak.models.GroupModel;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
@@ -50,6 +55,8 @@ import org.keycloak.storage.ldap.idm.query.internal.LDAPQuery;
 import org.keycloak.storage.ldap.idm.query.internal.LDAPQueryConditionsBuilder;
 import org.keycloak.storage.ldap.idm.store.ldap.LDAPUtil;
 import org.keycloak.storage.ldap.mappers.AbstractLDAPStorageMapper;
+import org.keycloak.storage.ldap.mappers.LDAPTransaction;
+import org.keycloak.storage.ldap.mappers.PendingGroupMembership;
 import org.keycloak.storage.ldap.mappers.membership.CommonLDAPGroupMapper;
 import org.keycloak.storage.ldap.mappers.membership.CommonLDAPGroupMapperConfig;
 import org.keycloak.storage.ldap.mappers.membership.LDAPGroupMapperMode;
@@ -591,15 +598,45 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
 
         String strategyKey = config.getUserGroupsRetrieveStrategy();
         UserRolesRetrieveStrategy strategy = factory.getUserGroupsRetrieveStrategy(strategyKey);
-        return strategy.getLDAPRoleMembers(realm, this, ldapGroup, firstResult, maxResults);
+        LdapName groupDn = ldapGroup.getDn().getLdapName();
+        String mapperId = mapperModel.getId();
+        if (config.getMode() != LDAPGroupMapperMode.LDAP_ONLY || !hasPendingMembershipForGroup(mapperId, groupDn)) {
+            return strategy.getLDAPRoleMembers(realm, this, ldapGroup, firstResult, maxResults);
+        }
+
+        List<UserModel> members = new ArrayList<>(strategy.getLDAPRoleMembers(realm, this, ldapGroup, 0, Integer.MAX_VALUE));
+        ldapProvider.getUserManager().forEachManagedUser((user, tx) -> {
+            for (PendingGroupMembership pending : tx.getPendingMemberships(mapperId)) {
+                if (!groupDn.equals(pending.getGroupDn())) {
+                    continue;
+                }
+                if (user == null) {
+                    continue;
+                }
+                if (pending.getKind() == PendingGroupMembership.Kind.ADD) {
+                    if (members.stream().noneMatch(u -> u != null && u.getId().equals(user.getId()))) {
+                        members.add(user);
+                    }
+                } else {
+                    members.removeIf(u -> u != null && u.getId().equals(user.getId()));
+                }
+            }
+        });
+
+        if (members.size() <= firstResult) {
+            return Collections.emptyList();
+        }
+        return members.stream()
+                .skip(firstResult)
+                .limit(maxResults < 0 ? Long.MAX_VALUE : maxResults)
+                .collect(Collectors.toList());
     }
 
-    public void addGroupMappingInLDAP(RealmModel realm, GroupModel kcGroup, LDAPObject ldapUser) {
+    LDAPObject resolveLdapGroupForMembership(RealmModel realm, GroupModel kcGroup) {
         String groupName = kcGroup.getName();
         LDAPObject ldapGroup = loadLDAPGroupByName(groupName);
 
         if (ldapGroup == null) {
-            // Needs to partially sync Keycloak groups to LDAP
             if (config.isPreserveGroupsInheritance()) {
                 GroupModel groupsPathGroup = getKcGroupsPathGroup(realm);
                 GroupModel highestGroupToSync = getHighestPredecessorNotExistentInLdap(groupsPathGroup, kcGroup);
@@ -612,27 +649,128 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
 
                 ldapGroup = loadLDAPGroupByName(groupName);
 
-                // Finally update LDAP membership in the parent group
                 if (highestGroupToSync.getParent() != groupsPathGroup) {
                     LDAPObject ldapParentGroup = loadLDAPGroupByName(highestGroupToSync.getParent().getName());
                     LDAPUtils.addMember(ldapProvider, MembershipType.DN, config.getMembershipLdapAttribute(), getMembershipUserLdapAttribute(), ldapParentGroup, ldapGroup);
                 }
             } else {
-                // No care about group inheritance. Let's just sync current group
                 logger.debugf("Will sync group '%s' from DB to LDAP", groupName);
                 processKeycloakGroupSyncToLDAP(kcGroup, new HashMap<>(), new HashSet<>(), new SynchronizationResult());
                 ldapGroup = loadLDAPGroupByName(groupName);
             }
         }
+        return ldapGroup;
+    }
 
+    void stageGroupMemberAdd(RealmModel realm, GroupModel kcGroup, LDAPObject ldapGroup, LDAPObject ldapUser, String userId) {
+        LDAPTransaction tx = ensureUserLdapTransaction(userId);
         String membershipUserLdapAttrName = getMembershipUserLdapAttribute();
+        tx.stageJoinGroup(
+                mapperModel.getId(),
+                kcGroup,
+                ldapGroup.getDn().getLdapName(),
+                config.getMembershipTypeLdapAttribute(),
+                config.getMembershipLdapAttribute(),
+                membershipUserLdapAttrName,
+                ldapUser,
+                isDirectMemberOfLdapGroup(ldapGroup, ldapUser));
+    }
 
-        LDAPUtils.addMember(ldapProvider, config.getMembershipTypeLdapAttribute(), config.getMembershipLdapAttribute(), membershipUserLdapAttrName, ldapGroup, ldapUser);
+    void stageGroupMemberRemove(GroupModel kcGroup, LDAPObject ldapGroup, LDAPObject ldapUser, String userId, boolean alreadyDirectMember) {
+        LDAPTransaction tx = ensureUserLdapTransaction(userId);
+        String membershipUserLdapAttrName = getMembershipUserLdapAttribute();
+        tx.stageLeaveGroup(
+                mapperModel.getId(),
+                kcGroup,
+                ldapGroup.getDn().getLdapName(),
+                config.getMembershipTypeLdapAttribute(),
+                config.getMembershipLdapAttribute(),
+                membershipUserLdapAttrName,
+                ldapUser,
+                alreadyDirectMember);
+    }
+
+    private LDAPTransaction ensureUserLdapTransaction(String userId) {
+        LDAPTransaction tx = ldapProvider.getUserManager().getTransaction(userId);
+        if (tx.getState() == AbstractKeycloakTransaction.TransactionState.NOT_STARTED) {
+            getSession().getTransactionManager().enlistAfterCompletion(tx);
+        }
+        return tx;
+    }
+
+    private boolean hasPendingMembershipForGroup(String mapperId, LdapName groupDn) {
+        PendingMembershipScan scan = new PendingMembershipScan(mapperId, groupDn);
+        ldapProvider.getUserManager().forEachManagedUser(scan);
+        return scan.found;
+    }
+
+    private static final class PendingMembershipScan implements BiConsumer<UserModel, LDAPTransaction> {
+        private final String mapperId;
+        private final LdapName groupDn;
+        boolean found;
+
+        PendingMembershipScan(String mapperId, LdapName groupDn) {
+            this.mapperId = mapperId;
+            this.groupDn = groupDn;
+        }
+
+        @Override
+        public void accept(UserModel user, LDAPTransaction tx) {
+            if (found) {
+                return;
+            }
+            for (PendingGroupMembership pending : tx.getPendingMemberships(mapperId)) {
+                if (groupDn.equals(pending.getGroupDn())) {
+                    found = true;
+                    return;
+                }
+            }
+        }
+    }
+
+    private boolean isDirectMemberOfLdapGroup(LDAPObject ldapGroup, LDAPObject ldapUser) {
+        String membershipUserLdapAttrName = getMembershipUserLdapAttribute();
+        String memberValue = LDAPUtils.getMemberValueOfChildObject(ldapUser, config.getMembershipTypeLdapAttribute(),
+                membershipUserLdapAttrName);
+        if (memberValue == null) {
+            return false;
+        }
+        try (LDAPQuery ldapQuery = new LDAPQuery(ldapProvider)) {
+            ldapQuery.setSearchDn(ldapGroup.getDn().getLdapName());
+            ldapQuery.setSearchScope(SearchControls.OBJECT_SCOPE);
+            Condition membershipCondition = new LDAPQueryConditionsBuilder().equal(
+                    config.getMembershipLdapAttribute(), memberValue);
+            ldapQuery.addWhereCondition(membershipCondition);
+            return ldapQuery.getFirstResult() != null;
+        }
+    }
+
+    private boolean cancelPendingAddForGroup(String userId, GroupModel group) {
+        LDAPTransaction tx = ldapProvider.getUserManager().getTransaction(userId);
+        for (PendingGroupMembership pending : tx.getPendingMemberships(mapperModel.getId())) {
+            if (pending.getKind() == PendingGroupMembership.Kind.ADD
+                    && pending.getKcGroup().getId().equals(group.getId())) {
+                tx.removePendingMembership(mapperModel.getId(), pending.getGroupDn());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Direct LDAP membership write (used by tests and internal sync). User join/leave via delegate stages through {@link LDAPTransaction}.
+     */
+    public void addGroupMappingInLDAP(RealmModel realm, GroupModel kcGroup, LDAPObject ldapUser) {
+        LDAPObject ldapGroup = resolveLdapGroupForMembership(realm, kcGroup);
+        String membershipUserLdapAttrName = getMembershipUserLdapAttribute();
+        LDAPUtils.addMember(ldapProvider, config.getMembershipTypeLdapAttribute(), config.getMembershipLdapAttribute(),
+                membershipUserLdapAttrName, ldapGroup, ldapUser);
     }
 
     public void deleteGroupMappingInLDAP(LDAPObject ldapUser, LDAPObject ldapGroup) {
         String membershipUserLdapAttrName = getMembershipUserLdapAttribute();
-        LDAPUtils.deleteMember(ldapProvider, config.getMembershipTypeLdapAttribute(), config.getMembershipLdapAttribute(), membershipUserLdapAttrName, ldapGroup, ldapUser);
+        LDAPUtils.deleteMember(ldapProvider, config.getMembershipTypeLdapAttribute(), config.getMembershipLdapAttribute(),
+                membershipUserLdapAttrName, ldapGroup, ldapUser);
     }
 
     protected List<LDAPObject> getLDAPGroupMappings(LDAPObject ldapUser) {
@@ -730,9 +868,9 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
         @Override
         public void joinGroup(GroupModel group) {
             if (config.getMode() == LDAPGroupMapperMode.LDAP_ONLY && isGroupInGroupPath(realm, group)) {
-                // We need to create new role mappings in LDAP
-                cachedLDAPGroupMappings = null;
-                addGroupMappingInLDAP(realm, group, ldapUser);
+                LDAPObject ldapGroup = resolveLdapGroupForMembership(realm, group);
+                stageGroupMemberAdd(realm, group, ldapGroup, ldapUser, getId());
+                touchCacheOnJoin(group);
             } else {
                 super.joinGroup(group);
             }
@@ -740,10 +878,16 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
 
         @Override
         public void leaveGroup(GroupModel group) {
-            // if user is leaving group not managed by this mapper, let the call proceed to the next mapper or to the DB.
             if (!isGroupInGroupPath(realm, group)) {
                 super.leaveGroup(group);
                 return;
+            }
+
+            if (config.getMode() == LDAPGroupMapperMode.LDAP_ONLY) {
+                if (cancelPendingAddForGroup(getId(), group)) {
+                    touchCacheOnLeave(group);
+                    return;
+                }
             }
 
             try (LDAPQuery ldapQuery = createGroupQuery(true)) {
@@ -758,20 +902,37 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
                 LDAPObject ldapGroup = ldapQuery.getFirstResult();
 
                 if (ldapGroup == null) {
-                    // Group mapping doesn't exist in LDAP. For LDAP_ONLY mode, we don't need to do anything. For READ_ONLY, delete it in local DB.
                     if (config.getMode() == LDAPGroupMapperMode.READ_ONLY) {
                         super.leaveGroup(group);
                     }
                 } else {
-                    // Group mapping exists in LDAP. For LDAP_ONLY mode, we can just delete it in LDAP. For READ_ONLY we can't delete it -> throw error
                     if (config.getMode() == LDAPGroupMapperMode.READ_ONLY) {
                         throw new ModelException("Not possible to delete LDAP group mappings as mapper mode is READ_ONLY");
                     } else {
-                        // Delete ldap role mappings
-                        cachedLDAPGroupMappings = null;
-                        deleteGroupMappingInLDAP(ldapUser, ldapGroup);
+                        stageGroupMemberRemove(group, ldapGroup, ldapUser, getId(), true);
+                        touchCacheOnLeave(group);
                     }
                 }
+            }
+        }
+
+        private void touchCacheOnJoin(GroupModel group) {
+            if (cachedLDAPGroupMappings != null) {
+                ensureMutableCache();
+                cachedLDAPGroupMappings.add(group);
+            }
+        }
+
+        private void touchCacheOnLeave(GroupModel group) {
+            if (cachedLDAPGroupMappings != null) {
+                ensureMutableCache();
+                cachedLDAPGroupMappings.remove(group);
+            }
+        }
+
+        private void ensureMutableCache() {
+            if (!(cachedLDAPGroupMappings instanceof HashSet)) {
+                cachedLDAPGroupMappings = new HashSet<>(cachedLDAPGroupMappings);
             }
         }
 
@@ -785,24 +946,28 @@ public class GroupLDAPStorageMapper extends AbstractLDAPStorageMapper implements
         }
 
         protected Stream<GroupModel> getLDAPGroupMappingsConverted() {
-            if (cachedLDAPGroupMappings != null) {
-                return cachedLDAPGroupMappings.stream();
-            }
-
-            cachedLDAPGroupMappings = Set.of();
-
-            List<LDAPObject> ldapGroups = getLDAPGroupMappings(ldapUser);
-            if (!ldapGroups.isEmpty()) {
+            if (cachedLDAPGroupMappings == null) {
+                List<LDAPObject> ldapGroups = getLDAPGroupMappings(ldapUser);
                 GroupModel parent = getKcGroupsPathGroup(realm);
-
                 cachedLDAPGroupMappings = ldapGroups.stream()
                         .map(ldapGroup -> findKcGroupOrSyncFromLDAP(realm, parent, ldapGroup, this))
                         .filter(Objects::nonNull)
-                        .collect(Collectors.toSet());
-
-                return cachedLDAPGroupMappings.stream();
+                        .collect(Collectors.toCollection(HashSet::new));
             }
-            return Stream.empty();
+            return applyPendingGroupOverlay(cachedLDAPGroupMappings).stream();
+        }
+
+        private Set<GroupModel> applyPendingGroupOverlay(Set<GroupModel> base) {
+            LDAPTransaction tx = ldapProvider.getUserManager().getTransaction(getId());
+            Set<GroupModel> result = new HashSet<>(base);
+            for (PendingGroupMembership pending : tx.getPendingMemberships(mapperModel.getId())) {
+                if (pending.getKind() == PendingGroupMembership.Kind.ADD) {
+                    result.add(pending.getKcGroup());
+                } else {
+                    result.remove(pending.getKcGroup());
+                }
+            }
+            return result;
         }
     }
 

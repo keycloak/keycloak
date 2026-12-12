@@ -19,6 +19,7 @@ package org.keycloak.storage.ldap;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiConsumer;
 
 import org.keycloak.models.UserModel;
 import org.keycloak.storage.ldap.idm.model.LDAPObject;
@@ -88,6 +89,11 @@ public class LDAPStorageUserManager {
         managedUsers.remove(userId);
     }
 
+    public void forEachManagedUser(BiConsumer<UserModel, LDAPTransaction> consumer) {
+        for (ManagedUserEntry entry : managedUsers.values()) {
+            consumer.accept(entry.getManagedProxiedUser(), entry.getLdapTransaction());
+        }
+    }
 
 
     private static class ManagedUserEntry {

@@ -378,6 +378,10 @@ public class LDAPStorageProvider implements UserStorageProvider,
             return true;
         }
 
+        if (userManager.getManagedProxiedUser(user.getId()) != null) {
+            userManager.getTransaction(user.getId()).clearPendingGroupAdds();
+        }
+
         ldapIdentityStore.remove(ldapObject);
         userManager.removeManagedUserEntry(user.getId());
 
