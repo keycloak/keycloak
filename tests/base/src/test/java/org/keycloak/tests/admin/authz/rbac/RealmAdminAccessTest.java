@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.WebTarget;
 import jakarta.ws.rs.core.GenericType;
@@ -62,6 +63,7 @@ import static org.keycloak.models.utils.ModelToRepresentation.toRepresentation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -2007,6 +2009,149 @@ public class RealmAdminAccessTest extends AbstractAdminRBACTest {
             assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
         }
         assertEquals(adminGroup.getId(), organization.groups().group(source.getId()).toRepresentation(false).getParentId());
+    }
+
+    @Test
+    public void testManageUsersAdminCannotRenameAdminGroup() {
+        String realmName = "test-realm";
+        RealmResource testRealm = createRealm(adminClient, realmName);
+        UserRepresentation attacker = createUser(testRealm, "limited-admin");
+        grantRealmManagementRole(testRealm, attacker.getUsername(), AdminRoles.MANAGE_USERS);
+        UserRepresentation realmAdmin = createUser(testRealm, "realm-admin");
+        grantRealmManagementRole(testRealm, realmAdmin.getUsername(), AdminRoles.REALM_ADMIN);
+
+        GroupRepresentation adminGroup = GroupBuilder.create("realm-admin-group").build();
+        adminGroup.setId(ApiUtil.getCreatedId(testRealm.groups().add(adminGroup)));
+        grantRealmManagementRole(testRealm, adminGroup, AdminRoles.REALM_ADMIN);
+
+        GroupRepresentation childGroup = GroupBuilder.create("admin-child-group").build();
+        childGroup.setId(ApiUtil.getCreatedId(testRealm.groups().group(adminGroup.getId()).subGroup(childGroup)));
+
+        GroupRepresentation safeGroup = GroupBuilder.create("safe-group").build();
+        safeGroup.setId(ApiUtil.getCreatedId(testRealm.groups().add(safeGroup)));
+
+        // Attacker cannot rename admin group
+        adminGroup.setName("renamed-admin-group");
+        runAs(realmName, attacker.getUsername(), client -> {
+            assertThrows(ForbiddenException.class, () -> client.realm(realmName).groups().group(adminGroup.getId()).update(adminGroup));
+        });
+
+        // Attacker cannot rename child group inheriting admin role
+        childGroup.setName("renamed-child-group");
+        runAs(realmName, attacker.getUsername(), client -> {
+            assertThrows(ForbiddenException.class, () -> client.realm(realmName).groups().group(childGroup.getId()).update(childGroup));
+        });
+
+        // Attacker can rename non-admin group
+        safeGroup.setName("renamed-safe-group");
+        runAs(realmName, attacker.getUsername(), client -> {
+            client.realm(realmName).groups().group(safeGroup.getId()).update(safeGroup);
+        });
+        assertEquals("renamed-safe-group", testRealm.groups().group(safeGroup.getId()).toRepresentation().getName());
+
+        // Realm admin can rename admin group
+        runAs(realmName, realmAdmin.getUsername(), client -> {
+            client.realm(realmName).groups().group(adminGroup.getId()).update(adminGroup);
+        });
+        assertEquals("renamed-admin-group", testRealm.groups().group(adminGroup.getId()).toRepresentation().getName());
+    }
+
+    @Test
+    public void testManageUsersAdminCannotDeleteAdminGroup() {
+        String realmName = "test-realm";
+        RealmResource testRealm = createRealm(adminClient, realmName);
+        UserRepresentation attacker = createUser(testRealm, "limited-admin");
+        grantRealmManagementRole(testRealm, attacker.getUsername(), AdminRoles.MANAGE_USERS);
+        UserRepresentation realmAdmin = createUser(testRealm, "realm-admin");
+        grantRealmManagementRole(testRealm, realmAdmin.getUsername(), AdminRoles.REALM_ADMIN);
+
+        GroupRepresentation adminGroup = GroupBuilder.create("realm-admin-group").build();
+        adminGroup.setId(ApiUtil.getCreatedId(testRealm.groups().add(adminGroup)));
+        grantRealmManagementRole(testRealm, adminGroup, AdminRoles.REALM_ADMIN);
+
+        GroupRepresentation childGroup = GroupBuilder.create("admin-child-group").build();
+        childGroup.setId(ApiUtil.getCreatedId(testRealm.groups().group(adminGroup.getId()).subGroup(childGroup)));
+
+        GroupRepresentation safeGroup = GroupBuilder.create("safe-group").build();
+        safeGroup.setId(ApiUtil.getCreatedId(testRealm.groups().add(safeGroup)));
+
+        // Attacker cannot delete child group inheriting admin role
+        runAs(realmName, attacker.getUsername(), client -> {
+            assertThrows(ForbiddenException.class, () -> client.realm(realmName).groups().group(childGroup.getId()).remove());
+        });
+        assertNotNull(testRealm.groups().group(childGroup.getId()).toRepresentation());
+
+        // Attacker cannot delete admin group
+        runAs(realmName, attacker.getUsername(), client -> {
+            assertThrows(ForbiddenException.class, () -> client.realm(realmName).groups().group(adminGroup.getId()).remove());
+        });
+        assertNotNull(testRealm.groups().group(adminGroup.getId()).toRepresentation());
+
+        // Attacker can delete non-admin group
+        runAs(realmName, attacker.getUsername(), client -> {
+            client.realm(realmName).groups().group(safeGroup.getId()).remove();
+        });
+        assertThrows(NotFoundException.class, () -> testRealm.groups().group(safeGroup.getId()).toRepresentation());
+
+        // Realm admin can delete admin group
+        runAs(realmName, realmAdmin.getUsername(), client -> {
+            client.realm(realmName).groups().group(adminGroup.getId()).remove();
+        });
+        assertThrows(NotFoundException.class, () -> testRealm.groups().group(adminGroup.getId()).toRepresentation());
+    }
+
+    @Test
+    public void testDelegatedAdminCannotRenameOrDeleteOrganizationAdminGroup() {
+        String realmName = "test-realm";
+        RealmResource testRealm = createRealm(adminClient, realmName);
+        RealmRepresentation rep = testRealm.toRepresentation();
+        rep.setOrganizationsEnabled(true);
+        testRealm.update(rep);
+
+        UserRepresentation attacker = createUser(testRealm, "limited-admin");
+        grantRealmManagementRole(testRealm, attacker.getUsername(), AdminRoles.MANAGE_USERS);
+        grantRealmManagementRole(testRealm, attacker.getUsername(), AdminRoles.MANAGE_ORGANIZATIONS);
+
+        String organizationId = ApiUtil.getCreatedId(testRealm.organizations().create(OrganizationBuilder.create("test-org").build()));
+        OrganizationResource organization = testRealm.organizations().get(organizationId);
+
+        GroupRepresentation adminGroup = GroupBuilder.create("admin-group").build();
+        adminGroup.setId(ApiUtil.getCreatedId(organization.groups().addTopLevelGroup(adminGroup)));
+        ClientRepresentation realmManagement = testRealm.clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0);
+        RoleRepresentation realmAdmin = testRealm.clients().get(realmManagement.getId()).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        organization.groups().group(adminGroup.getId()).roles().clientLevel(realmManagement.getId()).add(List.of(realmAdmin));
+
+        GroupRepresentation safeGroup = GroupBuilder.create("safe-group").build();
+        safeGroup.setId(ApiUtil.getCreatedId(organization.groups().addTopLevelGroup(safeGroup)));
+
+        // Attacker cannot rename org admin group
+        adminGroup.setName("renamed-admin-group");
+        runAs(realmName, attacker.getUsername(), client -> {
+            try (Response response = client.realm(realmName).organizations().get(organizationId).groups()
+                    .group(adminGroup.getId()).update(adminGroup)) {
+                assertEquals(Status.FORBIDDEN.getStatusCode(), response.getStatus());
+            }
+        });
+
+        // Attacker cannot delete org admin group
+        runAs(realmName, attacker.getUsername(), client -> {
+            assertThrows(ForbiddenException.class, () -> client.realm(realmName).organizations().get(organizationId).groups()
+                    .group(adminGroup.getId()).delete());
+        });
+
+        // Attacker can rename safe org group
+        safeGroup.setName("renamed-safe-group");
+        runAs(realmName, attacker.getUsername(), client -> {
+            try (Response response = client.realm(realmName).organizations().get(organizationId).groups()
+                    .group(safeGroup.getId()).update(safeGroup)) {
+                assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+            }
+        });
+
+        // Attacker can delete safe org group
+        runAs(realmName, attacker.getUsername(), client -> {
+            client.realm(realmName).organizations().get(organizationId).groups().group(safeGroup.getId()).delete();
+        });
     }
 
     private void addAdminApiScope(RealmResource realm, String clientDbId) {

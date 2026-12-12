@@ -62,7 +62,9 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -155,6 +157,49 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
             assertEquals(Response.Status.FORBIDDEN.getStatusCode(), response.getStatus());
         }
         assertNull(realm.admin().groups().group(source.getId()).toRepresentation().getParentId());
+    }
+
+    @Test
+    public void testRenameGroupRequiresPermissionToGrantAdminRoles() {
+        GroupRepresentation adminGroup = createGroup("admin-group");
+        GroupRepresentation safeGroup = createGroup("safe-group");
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createGroupPermission(Set.of(adminGroup, safeGroup), Set.of(VIEW, MANAGE), policy);
+
+        String realmManagementId = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        RoleRepresentation realmAdminRole = realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        realm.admin().groups().group(adminGroup.getId()).roles().clientLevel(realmManagementId).add(List.of(realmAdminRole));
+
+        // Renaming non-admin group succeeds
+        safeGroup.setName("renamed-safe-group");
+        realmAdminClient.realm(realm.getName()).groups().group(safeGroup.getId()).update(safeGroup);
+        assertEquals("renamed-safe-group", realm.admin().groups().group(safeGroup.getId()).toRepresentation().getName());
+
+        // Renaming admin group fails with 403
+        adminGroup.setName("renamed-admin-group");
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName()).groups().group(adminGroup.getId()).update(adminGroup));
+    }
+
+    @Test
+    public void testDeleteGroupRequiresPermissionToGrantAdminRoles() {
+        GroupRepresentation adminGroup = createGroup("admin-group");
+        GroupRepresentation safeGroup = createGroup("safe-group");
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createGroupPermission(Set.of(adminGroup, safeGroup), Set.of(VIEW, MANAGE), policy);
+
+        String realmManagementId = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        RoleRepresentation realmAdminRole = realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        realm.admin().groups().group(adminGroup.getId()).roles().clientLevel(realmManagementId).add(List.of(realmAdminRole));
+
+        // Deleting non-admin group succeeds
+        realmAdminClient.realm(realm.getName()).groups().group(safeGroup.getId()).remove();
+        assertThrows(NotFoundException.class, () -> realm.admin().groups().group(safeGroup.getId()).toRepresentation());
+
+        // Deleting admin group fails with 403
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName()).groups().group(adminGroup.getId()).remove());
+        assertNotNull(realm.admin().groups().group(adminGroup.getId()).toRepresentation());
     }
 
     @Test
