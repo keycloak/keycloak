@@ -15,18 +15,18 @@
   ~ See the License for the specific language governing permissions and
   ~ limitations under the License.
   -->
-<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
 
     <changeSet author="keycloak" id="27.0.0-43241-login-themes">
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_LoginThemes"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate27_0_0_LoginThemesTask"/>
     </changeSet>
 
     <changeSet author="keycloak" id="27.0.0-52344-account-themes">
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_AccountThemes"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate27_0_0_AccountThemesTask"/>
     </changeSet>
 
     <changeSet author="keycloak" id="27.0.0-54458-oidc-single-issuer">
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_OidcIssuerMigration"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate27_0_0_OidcIssuerMigrationTask"/>
     </changeSet>
 
     <!-- Searching users by attribute compares lower(VALUE), which the (NAME, VALUE) index cannot serve.
@@ -56,14 +56,14 @@
         <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
             <dbms type="postgresql"/>
         </preConditions>
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_ClusterEventDataToBytea"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate27_0_0_ClusterEventDataToByteaTask"/>
     </changeSet>
 
     <!-- Backfill RESOURCE_TYPE for rows scheduled before it was populated, so that resource-type-scoped
          cleanup (e.g. on user/client removal) still finds and removes them. Rows whose workflow no longer
          exists are left untouched; they are already unreachable through the workflow's own realm. -->
     <changeSet author="keycloak" id="27.0.0-55603-workflow-state-resource-type-backfill">
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_WorkflowStateResourceTypeBackfill"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate27_0_0_WorkflowStateResourceTypeBackfillTask"/>
     </changeSet>
 
 </databaseChangeLog>

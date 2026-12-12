@@ -15,7 +15,7 @@
   ~ * See the License for the specific language governing permissions and
   ~ * limitations under the License.
   -->
-<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
 
     <!-- These indexes IDX_OFFLINE_CSS_BY_CLIENT and IDX_OFFLINE_CSS_BY_CLIENT_STORAGE_PROVIDER are used to retrieve
     sessions by client and to count sessions by client. They are also used to remove client sessions for no-longer
@@ -178,14 +178,13 @@
                 </not>
             </and>
         </preConditions>
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate26_5_0_OrgTablesSetDefaultCharsetAndCollation"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate26_5_0_OrgTablesSetDefaultCharsetAndCollationTask"/>
     </changeSet>
 
     <changeSet author="keycloak" id="26.5.0-invitations-table-fixed2">
         <preConditions onFail="MARK_RAN" onSqlOutput="TEST">
             <not>
-                <tableExists schemaName="${database.defaultSchemaName}"
-                             tableName="ORG_INVITATION"/>
+                <tableExists tableName="ORG_INVITATION"/>
             </not>
         </preConditions>
 

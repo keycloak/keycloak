@@ -134,3 +134,5 @@ https://www.keycloak.org/server-admin/vault#_vault-administration
 https://www.keycloak.org/server-admin/workflows#managing_workflows
 https://www.keycloak.org/server-admin/workflows#workflow_steps
 https://www.keycloak.org/server/db#mysql-mariadb-transaction-isolation-level
+# Not yet published
+https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd

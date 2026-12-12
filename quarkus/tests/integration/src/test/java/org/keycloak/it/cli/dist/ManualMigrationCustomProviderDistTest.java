@@ -71,8 +71,8 @@ public class ManualMigrationCustomProviderDistTest {
 
         // The custom provider gets its own changelog table, which the script inserts into, so it has to create
         // it as well - exactly once, and before the first insert.
-        String createTable = "CREATE TABLE PUBLIC.DATABASECHANGELOG_MIGRATION_ (";
-        String insertInto = "INSERT INTO PUBLIC.DATABASECHANGELOG_MIGRATION_ (";
+        String createTable = "CREATE TABLE DATABASECHANGELOG_MIGRATION_ (";
+        String insertInto = "INSERT INTO DATABASECHANGELOG_MIGRATION_ (";
         assertThat("custom changelog table must be created exactly once",
                 output.split(java.util.regex.Pattern.quote(createTable), -1).length - 1, is(1));
         assertThat("custom changelog table must be created before it is inserted into",
@@ -81,8 +81,8 @@ public class ManualMigrationCustomProviderDistTest {
         // The lock table is shared by all changelogs and is emitted only together with the master changelog,
         // which is already applied here. An export of just the custom provider changelog must therefore not emit
         // it, or the script would fail on this database. The pre-existence guard itself is covered by
-        // ManualMigrationEmptyDatabaseDistTest#testEmptyDatabaseExportSkipsPreCreatedBookkeepingTables.
-        String createLockTable = "CREATE TABLE PUBLIC.DATABASECHANGELOGLOCK (";
+        // the lockTablePreExisted guard in JdbcJpaUpdaterProvider.
+        String createLockTable = "CREATE TABLE DATABASECHANGELOGLOCK (";
         assertThat("lock table must only be emitted with the master changelog",
                 output.split(java.util.regex.Pattern.quote(createLockTable), -1).length - 1, is(0));
     }

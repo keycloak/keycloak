@@ -1,0 +1,750 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  ~ Copyright 2026 Red Hat, Inc. and/or its affiliates
+  ~ and other contributors as indicated by the @author tags.
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~ http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+
+<xs:schema version="1.0"
+           xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="urn:keycloak:jpa:changelog"
+           targetNamespace="urn:keycloak:jpa:changelog"
+           elementFormDefault="qualified"
+           attributeFormDefault="unqualified">
+
+    <!--
+      The changelog format of the Keycloak database schema migration, which is also the format of the changelog of a
+      JpaEntityProvider.
+
+      The format is inspired by the Liquibase XML changelog format, but it is not Liquibase: Keycloak parses the file
+      itself and does not use Liquibase. Only the elements and attributes declared here are supported. The server
+      refuses to start when a changelog contains anything else, so that nothing is ignored silently.
+
+      This schema describes the structure. The server also checks what a schema can not express, for example that a
+      createIndex column has either a name or a valueComputed.
+
+      This file must be kept in line with org.keycloak.connections.jpa.updater.jdbc.xml.ChangelogSchema, a test fails
+      when they differ.
+    -->
+
+    <xs:element name="databaseChangeLog">
+        <xs:annotation>
+            <xs:documentation>
+                The root element of a changelog file. A change-set is considered applied when the history table has a
+                row with the same id, author and file name, so never change the id or author of a change-set that has
+                been released, and never edit one: add a new change-set instead.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:complexType>
+            <xs:choice minOccurs="0" maxOccurs="unbounded">
+                <xs:element name="include">
+                    <xs:annotation>
+                        <xs:documentation>Includes another changelog file, whose change-sets run at this position.</xs:documentation>
+                    </xs:annotation>
+                    <xs:complexType>
+                        <xs:attribute name="file" type="nonEmpty" use="required">
+                            <xs:annotation>
+                                <xs:documentation>The class path location of the file, for example META-INF/my-changelog.xml.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                        <xs:attribute name="relativeToChangelogFile" type="boolean">
+                            <xs:annotation>
+                                <xs:documentation>Whether the file is relative to the including changelog file. Defaults to false.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="changeSet" type="changeSet"/>
+            </xs:choice>
+            <xs:attribute name="logicalFilePath" type="nonEmpty">
+                <xs:annotation>
+                    <xs:documentation>
+                        The file name that is recorded in the history table instead of the location of the file. Use it
+                        when a file is moved or renamed after its change-sets have been applied.
+                    </xs:documentation>
+                </xs:annotation>
+            </xs:attribute>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- ===================================================================== -->
+    <!-- Change-set                                                            -->
+    <!-- ===================================================================== -->
+
+    <xs:complexType name="changeSet">
+        <xs:annotation>
+            <xs:documentation>
+                A unit of change that runs once. Its changes run in the order given. When there are preConditions, they
+                must be the first element.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:sequence>
+            <xs:element name="preConditions" type="preConditions" minOccurs="0"/>
+            <xs:choice minOccurs="0" maxOccurs="unbounded">
+                <xs:element name="customChange">
+                    <xs:annotation>
+                        <xs:documentation>
+                            Runs a Java class, for changes that can not be expressed as SQL. The class must implement
+                            org.keycloak.connections.jpa.updater.jdbc.JpaMigrationTask and have a public no-argument
+                            constructor. Liquibase custom change classes are not supported.
+                        </xs:documentation>
+                    </xs:annotation>
+                    <xs:complexType>
+                        <xs:attribute name="class" type="nonEmpty" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="modifySql">
+                    <xs:annotation>
+                        <xs:documentation>
+                            Rewrites the SQL that the other changes of the change-set generate, for example to adapt it
+                            to a database. The operations are applied in the order given.
+                        </xs:documentation>
+                    </xs:annotation>
+                    <xs:complexType>
+                        <xs:choice minOccurs="0" maxOccurs="unbounded">
+                            <xs:element name="replace" type="replaceOperation"/>
+                            <xs:element name="regExpReplace" type="replaceOperation"/>
+                            <xs:element name="append" type="valueOperation"/>
+                            <xs:element name="prepend" type="valueOperation"/>
+                        </xs:choice>
+                        <xs:attribute name="dbms" type="dbmsList">
+                            <xs:annotation>
+                                <xs:documentation>The databases that the rule applies to. It applies to all databases when omitted.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                    </xs:complexType>
+                </xs:element>
+
+                <xs:element name="createTable">
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="column" maxOccurs="unbounded">
+                                <xs:complexType>
+                                    <xs:sequence>
+                                        <xs:element name="constraints" minOccurs="0">
+                                            <xs:complexType>
+                                                <xs:attribute name="nullable" type="boolean"/>
+                                                <xs:attribute name="primaryKey" type="boolean"/>
+                                                <xs:attribute name="primaryKeyName" type="nonEmpty">
+                                                    <xs:annotation>
+                                                        <xs:documentation>The name of the primary key, which is the first one named of the columns that are part of it.</xs:documentation>
+                                                    </xs:annotation>
+                                                </xs:attribute>
+                                            </xs:complexType>
+                                        </xs:element>
+                                    </xs:sequence>
+                                    <xs:attributeGroup ref="columnDefinition"/>
+                                </xs:complexType>
+                            </xs:element>
+                        </xs:sequence>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="addColumn">
+                    <xs:annotation>
+                        <xs:documentation>Adds the columns, each with its own statement.</xs:documentation>
+                    </xs:annotation>
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="column" maxOccurs="unbounded">
+                                <xs:complexType>
+                                    <xs:sequence>
+                                        <xs:element name="constraints" minOccurs="0">
+                                            <xs:annotation>
+                                                <xs:documentation>Only the nullability of an added column is supported.</xs:documentation>
+                                            </xs:annotation>
+                                            <xs:complexType>
+                                                <xs:attribute name="nullable" type="boolean"/>
+                                            </xs:complexType>
+                                        </xs:element>
+                                    </xs:sequence>
+                                    <xs:attributeGroup ref="columnDefinition"/>
+                                </xs:complexType>
+                            </xs:element>
+                        </xs:sequence>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="dropTable">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="cascadeConstraints" type="boolean">
+                            <xs:annotation>
+                                <xs:documentation>Whether to drop the constraints that refer to the table. It has an effect on PostgreSQL and Oracle.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="dropColumn">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnName" type="nonEmpty" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="renameTable">
+                    <xs:complexType>
+                        <xs:attribute name="oldTableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="newTableName" type="nonEmpty" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="renameColumn">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="oldColumnName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="newColumnName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnDataType" type="dataType" use="required">
+                            <xs:annotation>
+                                <xs:documentation>The current type of the column, which MySQL and MariaDB need to rename it.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="modifyDataType">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="newDataType" type="dataType" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="dropDefaultValue">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnDataType" type="dataType">
+                            <xs:annotation>
+                                <xs:documentation>Not used. It is accepted because released change-sets set it, do not use it in new change-sets.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                    </xs:complexType>
+                </xs:element>
+
+                <xs:element name="addNotNullConstraint">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnDataType" type="dataType" use="required">
+                            <xs:annotation>
+                                <xs:documentation>The type of the column, which SQL Server, MySQL and MariaDB need to change its nullability.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                        <xs:attribute name="defaultNullValue" type="xs:string">
+                            <xs:annotation>
+                                <xs:documentation>
+                                    The value that replaces the existing NULL values before the constraint is added. It is
+                                    written as a string literal unless the column type is numeric and the value a number.
+                                </xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="dropNotNullConstraint">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnDataType" type="dataType" use="required">
+                            <xs:annotation>
+                                <xs:documentation>The type of the column, which SQL Server, MySQL and MariaDB need to change its nullability.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="addPrimaryKey">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnNames" type="nonEmpty" use="required">
+                            <xs:annotation>
+                                <xs:documentation>The columns, separated by commas.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                        <xs:attribute name="constraintName" type="nonEmpty"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="dropPrimaryKey">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="constraintName" type="nonEmpty">
+                            <xs:annotation>
+                                <xs:documentation>
+                                    The name of the primary key. It is required on every database except MySQL and
+                                    MariaDB, which drop the primary key without a name.
+                                </xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="addForeignKeyConstraint">
+                    <xs:complexType>
+                        <xs:attribute name="baseTableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="baseColumnNames" type="nonEmpty" use="required">
+                            <xs:annotation>
+                                <xs:documentation>The columns, separated by commas.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                        <xs:attribute name="referencedTableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="referencedColumnNames" type="nonEmpty" use="required">
+                            <xs:annotation>
+                                <xs:documentation>The columns, separated by commas.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                        <xs:attribute name="constraintName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="onDelete">
+                            <xs:annotation>
+                                <xs:documentation>The referential action, which is written to the statement as it is.</xs:documentation>
+                            </xs:annotation>
+                            <xs:simpleType>
+                                <xs:restriction base="xs:string">
+                                    <xs:enumeration value="CASCADE"/>
+                                    <xs:enumeration value="SET NULL"/>
+                                    <xs:enumeration value="SET DEFAULT"/>
+                                    <xs:enumeration value="RESTRICT"/>
+                                    <xs:enumeration value="NO ACTION"/>
+                                </xs:restriction>
+                            </xs:simpleType>
+                        </xs:attribute>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="dropForeignKeyConstraint">
+                    <xs:complexType>
+                        <xs:attribute name="baseTableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="constraintName" type="nonEmpty" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="addUniqueConstraint">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="columnNames" type="nonEmpty" use="required">
+                            <xs:annotation>
+                                <xs:documentation>The columns, separated by commas.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                        <xs:attribute name="constraintName" type="nonEmpty" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="dropUniqueConstraint">
+                    <xs:complexType>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="constraintName" type="nonEmpty" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+
+                <xs:element name="createIndex">
+                    <xs:annotation>
+                        <xs:documentation>
+                            Creates an index. Keycloak compares the indexes of the database with the ones that the
+                            changelog creates and drops, and reports the missing ones, so every index of a table that is
+                            created in a change-set must be created here.
+                        </xs:documentation>
+                    </xs:annotation>
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="column" maxOccurs="unbounded">
+                                <xs:complexType>
+                                    <xs:attribute name="name" type="nonEmpty">
+                                        <xs:annotation>
+                                            <xs:documentation>The name of the column. Each column needs either a name or a valueComputed.</xs:documentation>
+                                        </xs:annotation>
+                                    </xs:attribute>
+                                    <xs:attribute name="valueComputed" type="nonEmpty">
+                                        <xs:annotation>
+                                            <xs:documentation>An expression for an index on an expression. It is written to the statement as it is.</xs:documentation>
+                                        </xs:annotation>
+                                    </xs:attribute>
+                                    <xs:attribute name="type" type="dataType">
+                                        <xs:annotation>
+                                            <xs:documentation>Not used. It is accepted because released change-sets set it, do not use it in new change-sets.</xs:documentation>
+                                        </xs:annotation>
+                                    </xs:attribute>
+                                </xs:complexType>
+                            </xs:element>
+                        </xs:sequence>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="indexName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="unique" type="boolean"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="dropIndex">
+                    <xs:complexType>
+                        <xs:attribute name="indexName" type="nonEmpty" use="required"/>
+                        <xs:attribute name="tableName" type="nonEmpty">
+                            <xs:annotation>
+                                <xs:documentation>The table of the index. It is required for MySQL, MariaDB and SQL Server, so always set it.</xs:documentation>
+                            </xs:annotation>
+                        </xs:attribute>
+                    </xs:complexType>
+                </xs:element>
+
+                <xs:element name="update">
+                    <xs:annotation>
+                        <xs:documentation>
+                            Updates the rows that match the where clause, or all rows without one. Use whereParams for
+                            values in the where clause that need the quoting of the database.
+                        </xs:documentation>
+                    </xs:annotation>
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="column" maxOccurs="unbounded">
+                                <xs:complexType>
+                                    <xs:attribute name="name" type="nonEmpty" use="required"/>
+                                    <xs:attribute name="value" type="xs:string"/>
+                                    <xs:attribute name="valueBoolean" type="boolean"/>
+                                    <xs:attribute name="valueNumeric" type="xs:decimal"/>
+                                    <xs:attribute name="valueComputed" type="xs:string">
+                                        <xs:annotation>
+                                            <xs:documentation>An expression that is written to the statement as it is.</xs:documentation>
+                                        </xs:annotation>
+                                    </xs:attribute>
+                                    <xs:attribute name="type" type="dataType">
+                                        <xs:annotation>
+                                            <xs:documentation>Not used. It is accepted because released change-sets set it, do not use it in new change-sets.</xs:documentation>
+                                        </xs:annotation>
+                                    </xs:attribute>
+                                </xs:complexType>
+                            </xs:element>
+                            <xs:element name="where" type="xs:string" minOccurs="0">
+                                <xs:annotation>
+                                    <xs:documentation>
+                                        The SQL condition, without the WHERE keyword. It can contain ? or :value
+                                        placeholders, or :name for a param with a name, which whereParams replace.
+                                    </xs:documentation>
+                                </xs:annotation>
+                            </xs:element>
+                            <xs:element name="whereParams" minOccurs="0">
+                                <xs:complexType>
+                                    <xs:sequence>
+                                        <xs:element name="param" minOccurs="0" maxOccurs="unbounded">
+                                            <xs:complexType>
+                                                <xs:attribute name="name" type="nonEmpty"/>
+                                                <xs:attribute name="value" type="xs:string"/>
+                                                <xs:attribute name="valueBoolean" type="boolean"/>
+                                                <xs:attribute name="valueNumeric" type="xs:decimal"/>
+                                            </xs:complexType>
+                                        </xs:element>
+                                    </xs:sequence>
+                                </xs:complexType>
+                            </xs:element>
+                        </xs:sequence>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="delete">
+                    <xs:annotation>
+                        <xs:documentation>Deletes the rows that match the where clause, or all rows without one.</xs:documentation>
+                    </xs:annotation>
+                    <xs:complexType>
+                        <xs:sequence>
+                            <xs:element name="where" type="xs:string" minOccurs="0">
+                                <xs:annotation>
+                                    <xs:documentation>The SQL condition, without the WHERE keyword.</xs:documentation>
+                                </xs:annotation>
+                            </xs:element>
+                        </xs:sequence>
+                        <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                    </xs:complexType>
+                </xs:element>
+                <xs:element name="sql">
+                    <xs:annotation>
+                        <xs:documentation>
+                            Raw SQL. It is split into statements at the delimiter, and its comments are removed.
+                            The delimiter is not recognized inside quotes and comments, but dollar-quoted strings are not
+                            recognized, so use splitStatements="false" for a body that contains the delimiter.
+                            Property substitution, such as ${database.defaultSchemaName}, is not supported.
+                            The SQL runs as it is on every database that the change-set applies to, so restrict it with
+                            dbms when it is not portable.
+                        </xs:documentation>
+                    </xs:annotation>
+                    <xs:complexType>
+                        <xs:simpleContent>
+                            <xs:extension base="xs:string">
+                                <xs:attribute name="dbms" type="dbmsList">
+                                    <xs:annotation>
+                                        <xs:documentation>The databases that the SQL applies to. It applies to all databases when omitted.</xs:documentation>
+                                    </xs:annotation>
+                                </xs:attribute>
+                                <xs:attribute name="splitStatements" type="boolean">
+                                    <xs:annotation>
+                                        <xs:documentation>Whether to split the SQL into statements. Defaults to true.</xs:documentation>
+                                    </xs:annotation>
+                                </xs:attribute>
+                                <xs:attribute name="stripComments" type="boolean">
+                                    <xs:annotation>
+                                        <xs:documentation>Whether to remove the comments. Defaults to true.</xs:documentation>
+                                    </xs:annotation>
+                                </xs:attribute>
+                                <xs:attribute name="endDelimiter" type="nonEmpty">
+                                    <xs:annotation>
+                                        <xs:documentation>A regular expression for the end of a statement. Defaults to a semicolon.</xs:documentation>
+                                    </xs:annotation>
+                                </xs:attribute>
+                            </xs:extension>
+                        </xs:simpleContent>
+                    </xs:complexType>
+                </xs:element>
+            </xs:choice>
+        </xs:sequence>
+        <xs:attribute name="id" type="nonEmpty" use="required"/>
+        <xs:attribute name="author" type="nonEmpty" use="required"/>
+        <xs:attribute name="dbms" type="dbmsList">
+            <xs:annotation>
+                <xs:documentation>
+                    The databases that the change-set applies to. It applies to all databases when omitted. It is not
+                    run, and not recorded, on the others.
+                </xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+    </xs:complexType>
+
+    <xs:attributeGroup name="columnDefinition">
+        <xs:attribute name="name" type="nonEmpty" use="required"/>
+        <xs:attribute name="type" type="dataType" use="required"/>
+        <xs:attribute name="defaultValue" type="xs:string"/>
+        <xs:attribute name="defaultValueBoolean" type="boolean"/>
+        <xs:attribute name="defaultValueNumeric" type="xs:decimal"/>
+        <xs:attribute name="defaultValueComputed" type="xs:string">
+            <xs:annotation>
+                <xs:documentation>An expression that is written to the statement as it is.</xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+    </xs:attributeGroup>
+
+    <xs:complexType name="replaceOperation">
+        <xs:attribute name="replace" type="xs:string" use="required">
+            <xs:annotation>
+                <xs:documentation>The text to replace, or the regular expression for regExpReplace.</xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+        <xs:attribute name="with" type="xs:string" use="required"/>
+    </xs:complexType>
+
+    <xs:complexType name="valueOperation">
+        <xs:attribute name="value" type="xs:string" use="required"/>
+    </xs:complexType>
+
+    <!-- ===================================================================== -->
+    <!-- Preconditions                                                         -->
+    <!-- ===================================================================== -->
+
+    <xs:complexType name="preConditions">
+        <xs:annotation>
+            <xs:documentation>
+                The conditions that must all be met for the change-set to run. When they are not, the onFail attribute
+                decides what happens. A change-set that is skipped is still recorded as applied when onFail is MARK_RAN.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:group ref="conditions" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:attribute name="onFail" default="HALT">
+            <xs:annotation>
+                <xs:documentation>
+                    What to do when a condition is not met: HALT stops the migration, and MARK_RAN skips the change-set
+                    and records it as applied.
+                </xs:documentation>
+            </xs:annotation>
+            <xs:simpleType>
+                <xs:restriction base="xs:string">
+                    <xs:enumeration value="HALT"/>
+                    <xs:enumeration value="MARK_RAN"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
+        <xs:attribute name="onSqlOutput" default="TEST">
+            <xs:annotation>
+                <xs:documentation>
+                    How the conditions are handled when the SQL is written to a script instead of being applied, with
+                    the manual migration strategy: TEST evaluates them against the database that the script is generated
+                    from, and IGNORE does not evaluate them and always writes the SQL, for example when the change-set
+                    relies on a column that an earlier change-set in the same script adds.
+                </xs:documentation>
+            </xs:annotation>
+            <xs:simpleType>
+                <xs:restriction base="xs:string">
+                    <xs:enumeration value="TEST"/>
+                    <xs:enumeration value="IGNORE"/>
+                </xs:restriction>
+            </xs:simpleType>
+        </xs:attribute>
+        <xs:attribute name="onFailMessage" type="xs:string">
+            <xs:annotation>
+                <xs:documentation>Not used. It is accepted because released change-sets set it, do not use it in new change-sets.</xs:documentation>
+            </xs:annotation>
+        </xs:attribute>
+    </xs:complexType>
+
+    <xs:complexType name="conditionList">
+        <xs:group ref="conditions" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:complexType>
+
+    <xs:group name="conditions">
+        <xs:choice>
+            <xs:element name="tableExists">
+                <xs:complexType>
+                    <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="columnExists">
+                <xs:complexType>
+                    <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                    <xs:attribute name="columnName" type="nonEmpty" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="indexExists">
+                <xs:complexType>
+                    <xs:attribute name="indexName" type="nonEmpty" use="required"/>
+                    <xs:attribute name="tableName" type="nonEmpty">
+                        <xs:annotation>
+                            <xs:documentation>The table of the index. All tables are searched when it is omitted, so set it.</xs:documentation>
+                        </xs:annotation>
+                    </xs:attribute>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="foreignKeyConstraintExists">
+                <xs:complexType>
+                    <xs:attribute name="foreignKeyName" type="nonEmpty" use="required"/>
+                    <xs:attribute name="foreignKeyTableName" type="nonEmpty">
+                        <xs:annotation>
+                            <xs:documentation>The table of the foreign key. All tables are searched when it is omitted, so set it.</xs:documentation>
+                        </xs:annotation>
+                    </xs:attribute>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="uniqueConstraintExists">
+                <xs:complexType>
+                    <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                    <xs:attribute name="constraintName" type="nonEmpty" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="primaryKeyExists">
+                <xs:complexType>
+                    <xs:attribute name="tableName" type="nonEmpty" use="required"/>
+                    <xs:attribute name="primaryKeyName" type="nonEmpty">
+                        <xs:annotation>
+                            <xs:documentation>The name of the primary key. Any primary key of the table matches when it is omitted.</xs:documentation>
+                        </xs:annotation>
+                    </xs:attribute>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="dbms">
+                <xs:annotation>
+                    <xs:documentation>Met when the database is the one given.</xs:documentation>
+                </xs:annotation>
+                <xs:complexType>
+                    <xs:attribute name="type" type="nonEmpty" use="required">
+                        <xs:annotation>
+                            <xs:documentation>One database: postgresql, mysql, mariadb, oracle, mssql or h2.</xs:documentation>
+                        </xs:annotation>
+                    </xs:attribute>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="sqlCheck">
+                <xs:annotation>
+                    <xs:documentation>
+                        Met when the first column of the first row that the query returns equals the expected result.
+                        It is not met when the query returns no row.
+                    </xs:documentation>
+                </xs:annotation>
+                <xs:complexType>
+                    <xs:simpleContent>
+                        <xs:extension base="xs:string">
+                            <xs:attribute name="expectedResult" type="xs:string"/>
+                        </xs:extension>
+                    </xs:simpleContent>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="changeSetExecuted">
+                <xs:annotation>
+                    <xs:documentation>
+                        Met when the change-set has been run by the migration so far. When the SQL is written to a
+                        script, it is also met by the change-sets that are only written to the script.
+                    </xs:documentation>
+                </xs:annotation>
+                <xs:complexType>
+                    <xs:attribute name="id" type="nonEmpty" use="required"/>
+                    <xs:attribute name="author" type="nonEmpty" use="required"/>
+                    <xs:attribute name="changeLogFile" type="nonEmpty" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="changeSetPersisted">
+                <xs:annotation>
+                    <xs:documentation>
+                        Met when the change-set is recorded in the history table of the database, which is not the case
+                        for a change-set that is only written to a script. The changeLogFile must be the name that is
+                        recorded in the table, for example META-INF/jpa-changelog-26.5.0.xml.
+                    </xs:documentation>
+                </xs:annotation>
+                <xs:complexType>
+                    <xs:attribute name="id" type="nonEmpty" use="required"/>
+                    <xs:attribute name="author" type="nonEmpty" use="required"/>
+                    <xs:attribute name="changeLogFile" type="nonEmpty" use="required"/>
+                </xs:complexType>
+            </xs:element>
+            <xs:element name="and" type="conditionList">
+                <xs:annotation>
+                    <xs:documentation>Met when all the conditions in it are met.</xs:documentation>
+                </xs:annotation>
+            </xs:element>
+            <xs:element name="or" type="conditionList">
+                <xs:annotation>
+                    <xs:documentation>Met when at least one of the conditions in it is met.</xs:documentation>
+                </xs:annotation>
+            </xs:element>
+            <xs:element name="not" type="conditionList">
+                <xs:annotation>
+                    <xs:documentation>Met when none of the conditions in it is met.</xs:documentation>
+                </xs:annotation>
+            </xs:element>
+        </xs:choice>
+    </xs:group>
+
+    <!-- ===================================================================== -->
+    <!-- Simple types                                                          -->
+    <!-- ===================================================================== -->
+
+    <xs:simpleType name="nonEmpty">
+        <xs:restriction base="xs:string">
+            <xs:minLength value="1"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="boolean">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="true"/>
+            <xs:enumeration value="false"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="dbmsList">
+        <xs:annotation>
+            <xs:documentation>
+                One or more databases separated by commas: postgresql, mysql, mariadb, oracle, mssql or h2.
+                A name that starts with an exclamation mark excludes the database, for example !oracle.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:restriction base="xs:string">
+            <xs:pattern value="\s*!?[A-Za-z0-9]+(\s*,\s*!?[A-Za-z0-9]+)*\s*"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="dataType">
+        <xs:annotation>
+            <xs:documentation>
+                A portable column type that is mapped to the type of each database: VARCHAR(n), NVARCHAR(n), BOOLEAN,
+                BIGINT, INT, SMALLINT, TINYINT, TIMESTAMP, BLOB, CLOB, NCLOB, TEXT, BINARY(64) and TINYBLOB(16).
+                Any other type is written to the statement as it is.
+            </xs:documentation>
+        </xs:annotation>
+        <xs:restriction base="xs:string">
+            <xs:minLength value="1"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+</xs:schema>

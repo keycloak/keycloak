@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
+    <changeSet author="author" id="custom-cs">
+        <sql>CREATE TABLE CUSTOM_ENTITY (ID VARCHAR(36) NOT NULL PRIMARY KEY)</sql>
+    </changeSet>
+</databaseChangeLog>

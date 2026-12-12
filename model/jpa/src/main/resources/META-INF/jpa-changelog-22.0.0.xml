@@ -15,7 +15,7 @@
   ~ * See the License for the specific language governing permissions and
   ~ * limitations under the License.
   -->
-<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
 
     <changeSet author="keycloak" id="22.0.0-17484-updated">
         <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
@@ -23,14 +23,14 @@
                 <changeSetExecuted id="22.0.0-17484" author="keycloak" changeLogFile="META-INF/jpa-changelog-22.0.0.xml"/>
             </not>
         </preConditions>
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate22_0_0_RemoveRhssoThemes"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate22_0_0_RemoveRhssoThemesTask"/>
     </changeSet>
 
     <changeSet author="keycloak" id="22.0.5-24031">
         <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
             <changeSetExecuted id="22.0.0-17484" author="keycloak" changeLogFile="META-INF/jpa-changelog-22.0.0.xml"/>
         </preConditions>
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate22_0_5_UpdateAccountTheme"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate22_0_5_UpdateAccountThemeTask"/>
     </changeSet>
 
 </databaseChangeLog>
