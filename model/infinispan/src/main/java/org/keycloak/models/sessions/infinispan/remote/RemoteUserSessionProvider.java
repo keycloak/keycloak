@@ -130,16 +130,6 @@ public class RemoteUserSessionProvider implements UserSessionProvider {
     }
 
     @Override
-    public Stream<UserSessionModel> getUserSessionsStream(RealmModel realm, ClientModel client) {
-        return StreamsUtil.closing(streamUserSessionByClientId(realm, client.getId(), false, null, null));
-    }
-
-    @Override
-    public Stream<UserSessionModel> getUserSessionsStream(RealmModel realm, ClientModel client, Integer firstResult, Integer maxResults) {
-        return StreamsUtil.closing(streamUserSessionByClientId(realm, client.getId(), false, firstResult, maxResults));
-    }
-
-    @Override
     public Stream<UserSessionModel> getUserSessionByBrokerUserIdStream(RealmModel realm, String brokerUserId) {
         return StreamsUtil.closing(streamUserSessionByBrokerUserId(realm, brokerUserId, false));
     }
@@ -248,18 +238,8 @@ public class RemoteUserSessionProvider implements UserSessionProvider {
     }
 
     @Override
-    public Stream<UserSessionModel> getOfflineUserSessionsStream(RealmModel realm, ClientModel client, Integer firstResult, Integer maxResults) {
-        return StreamsUtil.closing(streamUserSessionByClientId(realm, client.getId(), true, firstResult, maxResults));
-    }
-
-    @Override
     public int getStartupTime(RealmModel realm) {
         return session.getProvider(ClusterProvider.class).getClusterStartupTime();
-    }
-
-    @Override
-    public KeycloakSession getKeycloakSession() {
-        return session;
     }
 
     @Override
@@ -423,21 +403,6 @@ public class RemoteUserSessionProvider implements UserSessionProvider {
         var userTx = getUserSessionTransaction(offline);
         var query = UserSessionQueries.searchByBrokerUserId(userTx.getCache(), realm.getId(), brokerUserId);
         return QueryHelper.streamAll(query, batchSize, userTx::wrapFromProjection)
-                .map(session -> initUserSessionFromQuery(session, realm, null, offline))
-                .filter(Objects::nonNull)
-                .map(UserSessionModel.class::cast);
-    }
-
-    private Stream<UserSessionModel> streamUserSessionByClientId(RealmModel realm, String clientId, boolean offline, Integer offset, Integer maxResults) {
-        var userSessionIdQuery = ClientSessionQueries.fetchUserSessionIdForClientId(getClientSessionTransaction(offline).getCache(), realm.getId(), clientId);
-        if (offset != null && offset > -1) {
-            userSessionIdQuery.startOffset(offset);
-        }
-        userSessionIdQuery.maxResults(maxResults == null || maxResults == -1 ? Integer.MAX_VALUE : maxResults);
-        var userSessionTx = getUserSessionTransaction(offline);
-        return Flowable.fromIterable(QueryHelper.toCollection(userSessionIdQuery, QueryHelper.SINGLE_PROJECTION_TO_STRING))
-                .flatMapMaybe(userSessionTx::maybeGet, false, MAX_CONCURRENT_REQUESTS)
-                .blockingStream(batchSize)
                 .map(session -> initUserSessionFromQuery(session, realm, null, offline))
                 .filter(Objects::nonNull)
                 .map(UserSessionModel.class::cast);

@@ -17,13 +17,11 @@
 
 package org.keycloak.models.sessions.infinispan;
 
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -32,7 +30,6 @@ import org.keycloak.cluster.ClusterProvider;
 import org.keycloak.common.Profile;
 import org.keycloak.common.Profile.Feature;
 import org.keycloak.common.util.MultiSiteUtils;
-import org.keycloak.common.util.Retry;
 import org.keycloak.common.util.Time;
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.models.AuthenticatedClientSessionModel;
@@ -57,7 +54,6 @@ import org.keycloak.models.sessions.infinispan.changes.UserSessionPersistentChan
 import org.keycloak.models.sessions.infinispan.changes.sessions.PersisterLastSessionRefreshStore;
 import org.keycloak.models.sessions.infinispan.entities.AuthenticatedClientSessionEntity;
 import org.keycloak.models.sessions.infinispan.entities.EmbeddedClientSessionKey;
-import org.keycloak.models.sessions.infinispan.entities.SessionEntity;
 import org.keycloak.models.sessions.infinispan.entities.UserSessionEntity;
 import org.keycloak.models.sessions.infinispan.events.RealmRemovedSessionEvent;
 import org.keycloak.models.sessions.infinispan.events.RemoveUserSessionsEvent;
@@ -69,10 +65,7 @@ import org.keycloak.models.sessions.infinispan.util.SessionTimeouts;
 import org.keycloak.models.utils.UserModelDelegate;
 
 import org.infinispan.Cache;
-import org.infinispan.client.hotrod.RemoteCache;
-import org.infinispan.client.hotrod.exceptions.HotRodClientException;
 import org.infinispan.commons.api.AsyncCache;
-import org.infinispan.commons.api.BasicCache;
 import org.infinispan.commons.util.concurrent.CompletionStages;
 import org.jboss.logging.Logger;
 
@@ -126,11 +119,6 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
     @Override
     public PersisterLastSessionRefreshStore getPersisterLastSessionRefreshStore() {
         throw new IllegalStateException("PersisterLastSessionRefreshStore is not supported in PersistentUserSessionProvider");
-    }
-
-    @Override
-    public KeycloakSession getKeycloakSession() {
-        return session;
     }
 
     @Override
@@ -317,22 +305,6 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
         // TODO: consider returning a list as it is not guaranteed to be unique, and might be active for different users
         return this.getUserSessionsStream(realm, UserSessionPredicate.create(realm.getId()).brokerSessionId(brokerSessionId), false)
                 .findFirst().orElse(null);
-    }
-
-    @Override
-    public Stream<UserSessionModel> getUserSessionsStream(RealmModel realm, ClientModel client) {
-        return getUserSessionsStream(realm, client, -1, -1);
-    }
-
-    @Override
-    public Stream<UserSessionModel> getUserSessionsStream(RealmModel realm, ClientModel client, Integer firstResult, Integer maxResults) {
-        return getUserSessionsStream(realm, client, firstResult, maxResults, false);
-    }
-
-    protected Stream<UserSessionModel> getUserSessionsStream(final RealmModel realm, ClientModel client, Integer firstResult, Integer maxResults, final boolean offline) {
-        UserSessionPredicate predicate = UserSessionPredicate.create(realm.getId()).client(client.getId());
-
-        return paginatedStream(getUserSessionsStream(realm, predicate, offline), firstResult, maxResults);
     }
 
     @Override
@@ -611,19 +583,6 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
         return getUserSessionsCount(realm, client, true);
     }
 
-    @Override
-    public Stream<UserSessionModel> getOfflineUserSessionsStream(RealmModel realm, ClientModel client, Integer first, Integer max) {
-        return getUserSessionsStream(realm, client, first, max, true);
-    }
-
-    @Override
-    public void importUserSessions(Collection<UserSessionModel> persistentUserSessions, boolean offline) {
-        if (persistentUserSessions == null || persistentUserSessions.isEmpty()) {
-            return;
-        }
-        persistentUserSessions.forEach(userSessionModel -> importUserSession(userSessionModel, offline));
-    }
-
     /**
      * Imports a {@link UserSessionModel} and its {@link AuthenticatedClientSessionModel}.
      *
@@ -692,46 +651,6 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
         return wrappedUserSessionEntity;
     }
 
-    // new import logic has been added to PersistentSessionsChangelogBasedTransaction, no longer in use.
-    @Deprecated(forRemoval = true, since = "26.4")
-    public <T extends SessionEntity, K> Map<K, SessionEntityWrapper<T>> importSessionsWithExpiration(Map<K, SessionEntityWrapper<T>> sessionsById,
-                                                                              BasicCache<K, SessionEntityWrapper<T>> cache, SessionFunction<T> lifespanMsCalculator,
-                                                                              SessionFunction<T> maxIdleTimeMsCalculator) {
-        return sessionsById.entrySet().stream().map(entry -> {
-
-            T sessionEntity = entry.getValue().getEntity();
-            RealmModel currentRealm = session.realms().getRealm(sessionEntity.getRealmId());
-            ClientModel client = entry.getValue().getClientIfNeeded(currentRealm);
-            long lifespan = lifespanMsCalculator.apply(currentRealm, client, sessionEntity);
-            long maxIdle = maxIdleTimeMsCalculator.apply(currentRealm, client, sessionEntity);
-
-            if (lifespan != SessionTimeouts.ENTRY_EXPIRED_FLAG
-                    && maxIdle != SessionTimeouts.ENTRY_EXPIRED_FLAG) {
-                if (cache instanceof RemoteCache) {
-                    Retry.executeWithBackoff((int iteration) -> {
-
-                        try {
-                            cache.putIfAbsent(entry.getKey(), entry.getValue(), lifespan, TimeUnit.MILLISECONDS, maxIdle, TimeUnit.MILLISECONDS);
-                        } catch (HotRodClientException re) {
-                            if (log.isDebugEnabled()) {
-                                log.debugf(re, "Failed to put import %d sessions to remoteCache. Iteration '%s'. Will try to retry the task",
-                                        sessionsById.size(), iteration);
-                            }
-
-                            // Rethrow the exception. Retry will take care of handle the exception and eventually retry the operation.
-                            throw re;
-                        }
-
-                    }, 10, 10);
-                } else {
-                    cache.putIfAbsent(entry.getKey(), entry.getValue(), lifespan, TimeUnit.MILLISECONDS, maxIdle, TimeUnit.MILLISECONDS);
-                }
-                return entry;
-            } else {
-                return null;
-            }
-        }).filter(Objects::nonNull).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-    }
 
     private static UserSessionEntity createUserSessionEntityInstance(UserSessionModel userSession) {
         UserSessionEntity entity = new UserSessionEntity(userSession.getId());

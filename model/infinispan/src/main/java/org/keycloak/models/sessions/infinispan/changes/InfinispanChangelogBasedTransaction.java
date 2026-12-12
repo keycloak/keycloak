@@ -96,28 +96,6 @@ public class InfinispanChangelogBasedTransaction<K, V extends SessionEntity> imp
         }
     }
 
-    @Deprecated(since = "26.4", forRemoval = true)
-    //unused method
-    public void reloadEntityInCurrentTransaction(RealmModel realm, K key, SessionEntityWrapper<V> entity) {
-        if (entity == null) {
-            throw new IllegalArgumentException("Null entity not allowed");
-        }
-
-        SessionEntityWrapper<V> latestEntity = cacheHolder.cache().get(key);
-        if (latestEntity == null) {
-            return;
-        }
-
-        SessionUpdatesList<V> newUpdates = new SessionUpdatesList<>(realm, latestEntity);
-
-        SessionUpdatesList<V> existingUpdates = updates.get(key);
-        if (existingUpdates != null) {
-            newUpdates.setUpdateTasks(existingUpdates.getUpdateTasks());
-        }
-
-        updates.put(key, newUpdates);
-    }
-
 
     public SessionEntityWrapper<V> get(K key) {
         SessionUpdatesList<V> myUpdates = updates.get(key);

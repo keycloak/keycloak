@@ -1334,6 +1334,30 @@ These methods were deprecated in favor of keyed methods that support refresh tok
 The removed methods were default no-op implementations that returned `null` or `0` and had no production callers.
 Custom implementations of `AuthenticatedClientSessionModel` that override these methods must remove the overrides and use the keyed replacement methods instead.
 
+=== Deprecated methods removed from `UserSessionProvider`
+// https://github.com/keycloak/keycloak/issues/55362
+
+The following deprecated methods have been removed from the `UserSessionProvider` interface:
+
+* `getKeycloakSession()`
+* `getClientSession(UserSessionModel, ClientModel, UUID, boolean)` and `getClientSession(UserSessionModel, ClientModel, String, boolean)` - use `getClientSession(UserSessionModel, ClientModel, boolean)` instead
+* `createUserSession(RealmModel, UserModel, String, String, String, boolean, String, String)` - use `createUserSession(String, RealmModel, UserModel, String, String, String, boolean, String, String, UserSessionModel.SessionPersistenceState)` instead, passing `null` as the id to have it generated and `UserSessionModel.SessionPersistenceState.PERSISTENT` as the persistence state to get the previous behavior
+* `importUserSessions(Collection<UserSessionModel>, boolean)` - preloading of offline sessions was removed in {project_name} 25
+* `getUserSessionsStream(RealmModel, ClientModel)` and `getUserSessionsStream(RealmModel, ClientModel, Integer, Integer)` - use `readOnlyStreamUserSessions(RealmModel, ClientModel, int, int)` instead
+* `getOfflineUserSessionsStream(RealmModel, ClientModel, Integer, Integer)` - use `readOnlyStreamOfflineUserSessions(RealmModel, ClientModel, int, int)` instead
+* `removeAllExpired()` and `removeExpired(RealmModel)` - removed without replacement, as the providers purge expired entries themselves
+
+Custom implementations of `UserSessionProvider` must remove the overrides of these methods and implement `readOnlyStreamUserSessions(RealmModel, ClientModel, int, int)` and `readOnlyStreamOfflineUserSessions(RealmModel, ClientModel, int, int)`, which are now abstract. Callers must switch to the replacements.
+
+=== Cluster scheduled task `ClearExpiredUserSessions` removed
+// https://github.com/keycloak/keycloak/issues/55362
+
+The scheduled task `ClearExpiredUserSessions`, deprecated in {project_name} 26.5, has been removed.
+The `AuthenticationSessionProvider` and `UserSessionProvider` purge expired entries with their own internal mechanism.
+
+The deprecated methods `removeAllExpired()` and `removeExpired(RealmModel)` have been removed from `AuthenticationSessionProvider` without replacement.
+Custom implementations must remove their overrides.
+
 === X.509 user authenticator provider option `legacy-critical-behavior` is removed
 
 The legacy startup option for X.509 user authenticators, `--spi-authenticator--auth-x509-client-username-form--legacy-critical-behavior`, has been removed in this release. This option was originally introduced because {project_name} incorrectly validated the configured purposes for key usage and extended key usage extensions in user certificates. Although that behavior was a bug, the provider option was added as a fallback to maintain backward compatibility. Starting with this release, the option is removed, and certificate key and extended key usages are always validated correctly.

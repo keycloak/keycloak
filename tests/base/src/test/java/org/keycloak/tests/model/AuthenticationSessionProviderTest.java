@@ -448,13 +448,7 @@ public class AuthenticationSessionProviderTest {
 
     private void testExpiredOffset(KeycloakSession session, int offset, boolean isSessionNull, String authSessionID) {
 
-        KeycloakModelUtils.runJobInTransaction(session.getKeycloakSessionFactory(), (KeycloakSession sessionExp) -> {
-            KeycloakSession currentSession = sessionExp;
-            RealmModel realm = currentSession.realms().getRealmByName("test");
-
-            Time.setOffset(offset);
-            currentSession.authenticationSessions().removeExpired(realm);
-        });
+        Time.setOffset(offset);
 
         KeycloakModelUtils.runJobInTransaction(session.getKeycloakSessionFactory(), (KeycloakSession sessionExpVerify) -> {
             KeycloakSession currentSession = sessionExpVerify;
