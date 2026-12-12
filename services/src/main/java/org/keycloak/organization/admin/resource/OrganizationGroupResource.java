@@ -134,6 +134,7 @@ public class OrganizationGroupResource {
     })
     public void deleteGroup() {
         auth.orgs().requireManage(organization);
+        GroupUtils.checkAdminGroupRoles(group, auth);
         session.groups().removeGroup(session.getContext().getRealm(), group);
         adminEvent.operation(OperationType.DELETE).resourcePath(session.getContext().getUri()).success();
     }
@@ -151,6 +152,7 @@ public class OrganizationGroupResource {
     })
     public Response updateGroup(GroupRepresentation rep) {
         auth.orgs().requireManage(organization);
+        GroupUtils.checkAdminGroupRoles(group, auth);
         try {
             String groupName = rep.getName();
 
