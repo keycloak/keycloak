@@ -960,8 +960,19 @@ public class LDAPGroupMapperTest extends AbstractLDAPTest {
 
             // delete the group from mary to force schema violation and assingment of the empty value
             mary.leaveGroup(kcDeleteGroup);
+        });
 
-            // check now the group has the empty member instead of mary
+        // LDAP membership writes are staged until request commit (LDAPTransaction afterCompletion)
+        testingClient.server().run(session -> {
+            LDAPTestContext ctx = LDAPTestContext.init(session);
+            RealmModel appRealm = ctx.getRealm();
+            LDAPConfig ldapConfig = ctx.getLdapProvider().getLdapIdentityStore().getConfig();
+            if (ldapConfig.isActiveDirectory() || LDAPConstants.VENDOR_RHDS.equals(ldapConfig.getVendor())) {
+                return;
+            }
+            ComponentModel mapperModel = LDAPTestUtils.getSubcomponentByName(appRealm, ctx.getLdapModel(), "groupsMapper");
+            GroupLDAPStorageMapper groupMapper = LDAPTestUtils.getGroupMapper(mapperModel, ctx.getLdapProvider(), appRealm);
+            LDAPObject deleteGroup = groupMapper.loadLDAPGroupByName("deletegroup");
             deleteGroup = LDAPGroupMapperTest.searchObjectInBase(ctx.getLdapProvider(), deleteGroup.getDn().toString(), LDAPConstants.MEMBER);
             Assertions.assertNotNull(deleteGroup);
             Assertions.assertEquals(1, deleteGroup.getAttributeAsSet(LDAPConstants.MEMBER).size());
