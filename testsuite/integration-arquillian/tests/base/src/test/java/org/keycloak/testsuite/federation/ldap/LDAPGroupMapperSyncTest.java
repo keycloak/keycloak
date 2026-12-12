@@ -17,6 +17,7 @@
 
 package org.keycloak.testsuite.federation.ldap;
 
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -558,6 +559,64 @@ public class LDAPGroupMapperSyncTest extends AbstractLDAPTest {
             LDAPTestUtils.updateConfigOptions(mapperModel, GroupMapperConfig.PRESERVE_GROUP_INHERITANCE, "false");
             realm.updateComponent(mapperModel);
         });
+    }
+
+    @Test
+    public void test09_syncWithGroupInheritanceWhenUsersDnEqualsGroupsDn() {
+        // KEYCLOAK #26354: a user stored in the groups container must not be treated as a missing subgroup
+        testingClient.server().run(session -> {
+            LDAPTestContext ctx = LDAPTestContext.init(session);
+            RealmModel realm = ctx.getRealm();
+            String usersDn = ctx.getLdapModel().getConfig().getFirst(LDAPConstants.USERS_DN);
+
+            // Additional group mapper, which uses the users DN as the groups DN
+            LDAPTestUtils.addOrUpdateGroupMapper("sharedContainerGroupsMapper", realm, ctx.getLdapModel(), LDAPGroupMapperMode.LDAP_ONLY,
+                    LDAPTestUtils.getGroupDescriptionLDAPAttrName(ctx.getLdapProvider()), GroupMapperConfig.GROUPS_DN, usersDn);
+        });
+
+        try {
+            testingClient.server().run(session -> {
+                LDAPTestContext ctx = LDAPTestContext.init(session);
+                RealmModel realm = ctx.getRealm();
+                ComponentModel mapperModel = LDAPTestUtils.getSubcomponentByName(realm, ctx.getLdapModel(), "sharedContainerGroupsMapper");
+                LDAPStorageProvider ldapProvider = LDAPTestUtils.getLdapProvider(session, ctx.getLdapModel());
+
+                // The user is a member of the group, and both are stored in the same container.
+                // Like in Samba or AD, the RDN of the user is "cn", the same attribute that names the groups.
+                LDAPTestUtils.removeAllLDAPUsers(ldapProvider, realm);
+                LDAPObject ldapUser = new LDAPObject();
+                ldapUser.setRdnAttributeName(LDAPConstants.CN);
+                ldapUser.setObjectClasses(Arrays.asList("top", "person", "organizationalPerson", "inetOrgPerson"));
+                ldapUser.setSingleAttribute(LDAPConstants.CN, "sharedcontaineruser");
+                ldapUser.setSingleAttribute(LDAPConstants.SN, "User");
+                LDAPDn ldapUserDn = LDAPDn.fromString(ctx.getLdapModel().getConfig().getFirst(LDAPConstants.USERS_DN));
+                ldapUserDn.addFirst(LDAPConstants.CN, "sharedcontaineruser");
+                ldapUser.setDn(ldapUserDn);
+                ldapProvider.getLdapIdentityStore().add(ldapUser);
+                LDAPObject ldapGroup = LDAPTestUtils.createLDAPGroup("sharedContainerGroupsMapper", session, realm, ctx.getLdapModel(), "sharedGroup");
+
+                GroupMapperConfig groupMapperConfig = new GroupMapperConfig(mapperModel);
+                LDAPUtils.addMember(ldapProvider, MembershipType.DN, groupMapperConfig.getMembershipLdapAttribute(), "not-used", ldapGroup, ldapUser);
+
+                // Sync with preserved group inheritance does not fail on the user, and the user is not imported as a group
+                SynchronizationResult syncResult = new GroupLDAPStorageMapperFactory().create(session, mapperModel).syncDataFromFederationProviderToKeycloak(realm);
+                LDAPTestAsserts.assertSyncEquals(syncResult, 1, 0, 0, 0);
+
+                Assertions.assertNotNull(KeycloakModelUtils.findGroupByPath(session, realm, "/sharedGroup"));
+                Assertions.assertNull(KeycloakModelUtils.findGroupByPath(session, realm, "/sharedcontaineruser"));
+                Assertions.assertNull(KeycloakModelUtils.findGroupByPath(session, realm, "/sharedGroup/sharedcontaineruser"));
+            });
+        } finally {
+            testingClient.server().run(session -> {
+                LDAPTestContext ctx = LDAPTestContext.init(session);
+                RealmModel realm = ctx.getRealm();
+                LDAPStorageProvider ldapProvider = LDAPTestUtils.getLdapProvider(session, ctx.getLdapModel());
+
+                LDAPTestUtils.removeAllLDAPGroups(session, realm, ctx.getLdapModel(), "sharedContainerGroupsMapper");
+                LDAPTestUtils.removeAllLDAPUsers(ldapProvider, realm);
+                realm.removeComponent(LDAPTestUtils.getSubcomponentByName(realm, ctx.getLdapModel(), "sharedContainerGroupsMapper"));
+            });
+        }
     }
 
 }
