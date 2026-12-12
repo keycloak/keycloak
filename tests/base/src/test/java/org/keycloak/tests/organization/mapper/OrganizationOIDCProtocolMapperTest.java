@@ -409,6 +409,44 @@ public class OrganizationOIDCProtocolMapperTest extends AbstractOrganizationTest
     }
 
     @Test
+    public void testOrganizationScopeAllFollowsMembershipOnRefreshForSingleMember() {
+        OrganizationRepresentation orgA = createOrganization("orga", true);
+        MemberRepresentation member = addMember(realm.admin().organizations().get(orgA.getId()), "member@" + orgA.getDomains().iterator().next().getName());
+        OrganizationRepresentation orgB = createOrganization("orgb", true);
+        oauth.client("broker-app", "broker-app-secret");
+        oauth.scope("organization:*");
+        oauth.realm(realm.getName());
+        oauth.openLoginForm();
+        loginUsernamePage.fillLoginWithUsernameOnly(member.getEmail());
+        loginUsernamePage.submit();
+        loginPage.fillPassword(memberPassword);
+        loginPage.submit();
+        AccessTokenResponse response = assertSuccessfulCodeGrant();
+        AccessToken accessToken = oauth.verifyToken(response.getAccessToken());
+        assertThat((List<String>) accessToken.getOtherClaims().get(OAuth2Constants.ORGANIZATION), containsInAnyOrder(orgA.getAlias()));
+        RefreshToken refreshToken = oauth.parseRefreshToken(response.getRefreshToken());
+        assertThat(refreshToken.getOtherClaims().keySet(), not(hasItem(OAuth2Constants.ORGANIZATION)));
+
+        realm.admin().organizations().get(orgB.getId()).members().addMember(member.getId()).close();
+        response = oauth.doRefreshTokenRequest(response.getRefreshToken());
+        assertEquals(Status.OK.getStatusCode(), response.getStatusCode());
+        accessToken = oauth.verifyToken(response.getAccessToken());
+        assertThat((List<String>) accessToken.getOtherClaims().get(OAuth2Constants.ORGANIZATION), containsInAnyOrder(orgA.getAlias(), orgB.getAlias()));
+
+        realm.admin().organizations().get(orgA.getId()).members().member(member.getId()).delete().close();
+        response = oauth.doRefreshTokenRequest(response.getRefreshToken());
+        assertEquals(Status.OK.getStatusCode(), response.getStatusCode());
+        accessToken = oauth.verifyToken(response.getAccessToken());
+        assertThat((List<String>) accessToken.getOtherClaims().get(OAuth2Constants.ORGANIZATION), containsInAnyOrder(orgB.getAlias()));
+
+        realm.admin().organizations().get(orgB.getId()).members().member(member.getId()).delete().close();
+        response = oauth.doRefreshTokenRequest(response.getRefreshToken());
+        assertEquals(Status.OK.getStatusCode(), response.getStatusCode());
+        accessToken = oauth.verifyToken(response.getAccessToken());
+        assertThat(accessToken.getOtherClaims().get(OAuth2Constants.ORGANIZATION), nullValue());
+    }
+
+    @Test
     public void testOrganizationScopeAnyMapsSingleOrganization() {
         OrganizationRepresentation orgA = createOrganization("orga", true);
         MemberRepresentation member = addMember(realm.admin().organizations().get(orgA.getId()), "member@" + orgA.getDomains().iterator().next().getName());

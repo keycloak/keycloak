@@ -256,6 +256,20 @@ public enum OrganizationScope {
     }
 
     /**
+     * Returns whether a single organization resolved from this scope is an organization selected by the client or the user.
+     * A selected organization is kept in the refresh token so that it holds across token refreshes.
+     * {@link #ALL} maps every organization the user is a member of, so it never selects one, even for a single membership.
+     *
+     * @return {@code true} if a single resolved organization is a selection
+     */
+    boolean selectsOrganization() {
+        return switch (this) {
+            case ALL -> false;
+            case SPECIFIC, ANY -> true;
+        };
+    }
+
+    /**
      * Returns a {@link ClientScopeModel} with the given {@code name} for this scope.
      *
      * @param name the name of the scope
