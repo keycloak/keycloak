@@ -180,6 +180,21 @@ public interface ClientModel extends ClientScopeModel, RoleContainerModel, Proto
     Map<String, String> getAttributes();
 
     /**
+     * Sets this attribute like {@link #setAttribute}, but tolerates a concurrent caller creating the same,
+     * previously-unset attribute key for the first time: rather than letting the resulting duplicate-key
+     * conflict propagate (and, in a JPA-backed implementation, abort whatever else the caller's transaction
+     * was doing), either this or the concurrent write may end up stored, with no exception either way. Only
+     * suitable for low-stakes, frequently-rewritten values - like a coalesced "last login" timestamp -
+     * where losing such a race is harmless, unlike for a value the caller depends on actually being its own.
+     * <p>
+     * The default implementation offers no such tolerance; providers whose storage can race on the
+     * attribute's first write should override this to do so.
+     */
+    default void setAttributeTolerateConcurrentCreate(String name, String value) {
+        setAttribute(name, value);
+    }
+
+    /**
      * Get authentication flow binding override for this client.  Allows client to override an authentication flow binding.
      *
      * @param binding examples are "browser", "direct_grant"

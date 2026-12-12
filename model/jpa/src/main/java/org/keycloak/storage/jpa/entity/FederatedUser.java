@@ -35,6 +35,10 @@ import org.keycloak.storage.jpa.KeyUtils;
         @NamedQuery(name="getFederatedUserIds", query="select f.id from FederatedUser f where f.realmId=:realmId"),
         @NamedQuery(name="getFederatedUserCount", query="select count(u) from FederatedUser u where u.realmId = :realmId"),
         @NamedQuery(name="deleteFederatedUserByUser", query="delete from  FederatedUser f where f.id = :userId and f.realmId=:realmId"),
+        // Concurrent first writes for the same user insert the same (userId-keyed) row; "do nothing" makes the
+        // loser a 0-row no-op instead of a constraint violation that would abort its whole transaction.
+        @NamedQuery(name="insertFederatedUserIfAbsent", query="insert into FederatedUser (id, realmId, storageProviderId) " +
+                "values (:id, :realmId, :storageProviderId) on conflict (id) do nothing"),
         @NamedQuery(name="deleteFederatedUsersByRealm", query="delete from  FederatedUser f where f.realmId=:realmId"),
         @NamedQuery(name="deleteFederatedUsersByStorageProvider", query="delete from FederatedUser f where f.storageProviderId=:storageProviderId"),
         @NamedQuery(name="deleteFederatedUsersByRealmAndLink", query="delete from  FederatedUser f where f.id IN (select u.id from UserEntity u where u.realmId=:realmId and u.federationLink=:link)")

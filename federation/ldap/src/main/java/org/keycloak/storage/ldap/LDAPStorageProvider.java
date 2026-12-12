@@ -588,6 +588,15 @@ public class LDAPStorageProvider implements UserStorageProvider,
                             ldapQuery.addWhereCondition(conditionsBuilder.equal(attrName, entry.getValue()));
                             break;
                     }
+                } else if (!model.isImportEnabled()
+                        && (UserModel.LAST_SUCCESSFUL_AUTHENTICATION_AFTER.equals(attrName)
+                                || UserModel.LAST_SUCCESSFUL_AUTHENTICATION_BEFORE.equals(attrName))) {
+                    // Not an LDAP attribute: for users that aren't imported the timestamp lives in federated
+                    // storage, so LDAP can't evaluate it. Don't treat it as unmapped (which would drop every LDAP
+                    // user from the result); the caller re-checks UserModel#getLastSuccessfulAuthentication().
+                    // With import enabled, a not-yet-imported user has never logged in, so can't match a bound,
+                    // and the empty result of the branch below is correct - imported users are found via JPA.
+                    continue;
                 } else if (!attrName.equals(UserModel.EXACT)
                         && !attrName.equals(UserModel.INCLUDE_SERVICE_ACCOUNT)
                         && !(UserModel.ENABLED.equals(attrName) && Boolean.parseBoolean(entry.getValue()))) {

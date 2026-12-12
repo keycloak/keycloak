@@ -17,12 +17,18 @@
 
 package org.keycloak.protocol.oidc.grants;
 
+import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Collections;
 import java.util.Set;
 
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuthErrorException;
+import org.keycloak.common.Profile;
 import org.keycloak.common.constants.ServiceAccountConstants;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
@@ -43,6 +49,10 @@ import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.services.managers.UserSessionManager;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
+import org.keycloak.storage.ReadOnlyException;
+import org.keycloak.userprofile.LoginActivityAttributeRegistrar;
+
+import org.jboss.logging.Logger;
 
 import static org.keycloak.OAuth2Constants.AUTHORIZATION_DETAILS;
 
@@ -53,6 +63,8 @@ import static org.keycloak.OAuth2Constants.AUTHORIZATION_DETAILS;
  * @author <a href="mailto:demetrio@carretti.pro">Dmitry Telegin</a> (et al.)
  */
 public class ClientCredentialsGrantType extends OAuth2GrantTypeBase {
+
+    private static final Logger logger = Logger.getLogger(ClientCredentialsGrantType.class);
 
     @Override
     public boolean isConfidentialOnlyGrantType() {
@@ -135,6 +147,7 @@ public class ClientCredentialsGrantType extends OAuth2GrantTypeBase {
 
         updateUserSessionFromClientAuth(userSession);
 
+        recordClientLastLogin();
         return createTokenResponse(clientUser, userSession, clientSessionCtx, scope, true,
                 responseBuilder -> new ServiceAccountTokenResponseContext(formParams, clientSessionCtx, responseBuilder));
     }
@@ -152,6 +165,50 @@ public class ClientCredentialsGrantType extends OAuth2GrantTypeBase {
     @Override
     protected boolean useRefreshToken() {
         return false;
+    }
+
+    /**
+     * Minimum spacing between writes of {@value LoginActivityAttributeRegistrar#CLIENT_LAST_LOGIN_ATTRIBUTE}.
+     * {@code ClientModel#setAttribute} triggers cluster-wide invalidation of that client's cache entry, so
+     * writing on every single client-credentials request would make high-volume service accounts evict
+     * shared client configuration continuously. A per-minute resolution is enough for "last login" auditing.
+     */
+    private static final Duration MIN_CLIENT_LAST_LOGIN_UPDATE_INTERVAL = Duration.ofMinutes(1);
+
+    /**
+     * Records this client's last successful client-credentials (service account) login as a
+     * {@value LoginActivityAttributeRegistrar#CLIENT_LAST_LOGIN_ATTRIBUTE} attribute, in the same
+     * format previously written by the community keycloak-auditor SPI plugin on {@code CLIENT_LOGIN}
+     * events, so deployments already using that plugin keep continuity when they switch to this
+     * native implementation. Gated behind {@link Profile.Feature#USER_LAST_SUCCESSFUL_AUTHENTICATION}.
+     */
+    private void recordClientLastLogin() {
+        if (!Profile.isFeatureEnabled(Profile.Feature.USER_LAST_SUCCESSFUL_AUTHENTICATION)) {
+            return;
+        }
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        String existing = client.getAttribute(LoginActivityAttributeRegistrar.CLIENT_LAST_LOGIN_ATTRIBUTE);
+        if (existing != null) {
+            try {
+                OffsetDateTime last = OffsetDateTime.parse(existing, DateTimeFormatter.ISO_DATE_TIME);
+                if (Duration.between(last, now).compareTo(MIN_CLIENT_LAST_LOGIN_UPDATE_INTERVAL) < 0) {
+                    return;
+                }
+            } catch (DateTimeParseException e) {
+                // Malformed value (shouldn't normally happen) - fall through and overwrite it.
+            }
+        }
+        try {
+            // Two concurrent client-credentials requests for a client with no attribute yet can both see
+            // existing == null above and both reach here; setAttributeTolerateConcurrentCreate (unlike
+            // plain setAttribute) survives that race instead of letting a duplicate-key conflict fail one
+            // of the two token requests outright.
+            client.setAttributeTolerateConcurrentCreate(LoginActivityAttributeRegistrar.CLIENT_LAST_LOGIN_ATTRIBUTE, DateTimeFormatter.ISO_DATE_TIME.format(now));
+        } catch (ReadOnlyException e) {
+            // A client backed by a read-only storage provider rejects attribute writes outright. Don't let
+            // that fail an otherwise valid client-credentials grant over a best-effort audit write.
+            logger.debugf("Skipping last-login attribute for read-only client '%s': %s", client.getClientId(), e.getMessage());
+        }
     }
 
     /**

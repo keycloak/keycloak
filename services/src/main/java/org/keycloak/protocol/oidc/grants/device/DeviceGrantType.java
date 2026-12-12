@@ -122,6 +122,10 @@ public class DeviceGrantType extends OAuth2GrantTypeBase {
     }
 
     public static Response approveOAuth2DeviceAuthorization(AuthenticationSessionModel authSession, AuthenticatedClientSessionModel clientSession, KeycloakSession session) {
+        return approveOAuth2DeviceAuthorization(authSession, clientSession, session, null);
+    }
+
+    public static Response approveOAuth2DeviceAuthorization(AuthenticationSessionModel authSession, AuthenticatedClientSessionModel clientSession, KeycloakSession session, EventBuilder event) {
         KeycloakContext context = session.getContext();
         RealmModel realm = context.getRealm();
         KeycloakUriInfo uriInfo = context.getUri();
@@ -131,6 +135,10 @@ public class DeviceGrantType extends OAuth2GrantTypeBase {
         String userSessionId = clientSession.getUserSession().getId();
         if (!approveUserCode(session, realm, verifiedUserCode, userSessionId, null)) {
             // Already expired and removed in the store
+            if (event != null) {
+                // Not a successful login, see AuthenticationManager#redirectAfterSuccessfulFlow
+                event.detail(Details.REASON, AuthenticationManager.PROTOCOL_RESPONSE_ERROR_REASON);
+            }
             return Response.status(302).location(
                     uriBuilder.queryParam(OAuth2Constants.ERROR, OAuthErrorException.EXPIRED_TOKEN)
                             .build(realm.getName())
