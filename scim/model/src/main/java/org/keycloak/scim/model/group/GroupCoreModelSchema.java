@@ -200,14 +200,7 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
         }
 
         for (Member member : values) {
-            if (isBlank(member.getValue())) {
-                throw new ModelValidationException("Member value is required");
-            }
-            UserModel user = session.users().getUserById(realm, member.getValue());
-            if (user == null || !canViewUser(user)) {
-                throw new ModelValidationException("User with id " + member.getValue() + " not found");
-            }
-            checkRequireManageGroupMembership(session.getContext().getPermissions(), user);
+            UserModel user = requireManageableMember(realm, member);
             if (RoleUtils.isDirectMember(user.getGroupsStream(), model)) {
                 user.leaveGroup(model);
                 membershipChanges.add(new MembershipChange(model, user, false));
@@ -221,14 +214,7 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
         checkGroupMembershipPermission(session.getContext().getPermissions(), model);
 
         for (Member member : values) {
-            if (isBlank(member.getValue())) {
-                throw new ModelValidationException("Member value is required");
-            }
-            UserModel user = session.users().getUserById(realm, member.getValue());
-            if (user == null || !canViewUser(user)) {
-                throw new ModelValidationException("User with id " + member.getValue() + " not found");
-            }
-            checkRequireManageGroupMembership(session.getContext().getPermissions(), user);
+            UserModel user = requireManageableMember(realm, member);
             if (!RoleUtils.isDirectMember(user.getGroupsStream(), model)) {
                 user.joinGroup(model);
                 membershipChanges.add(new MembershipChange(model, user, true));
@@ -237,22 +223,20 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
     }
 
     /**
-     * Replaces the SCIM {@code members} attribute with {@code values}. Membership ids are diffed first so unchanged
-     * members are not loaded. Users that are not part of the SCIM attribute (service accounts, or users the caller
-     * cannot view) stay in the group: the shared remover rejects them and would fail the whole replace.
+     * Replaces the SCIM {@code members} attribute with {@code values}. Every id in the payload is authorized, including
+     * ids that are already members. Join, leave, and membership events still follow the diff. Ids that are not part of
+     * the SCIM attribute and were omitted from the payload stay in the group.
      */
     private void replaceMembers(GroupModel model, String name, Set<Member> values) {
         Set<Member> target = Optional.ofNullable(values).orElse(Set.of());
 
-        for (Member member : target) {
-            if (isBlank(member.getValue())) {
-                throw new ModelValidationException("Member value is required");
-            }
-        }
-
         KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
         RealmModel realm = session.getContext().getRealm();
         checkGroupMembershipPermission(session.getContext().getPermissions(), model);
+
+        for (Member member : target) {
+            requireManageableMember(realm, member);
+        }
 
         Set<String> targetIds = target.stream().map(Member::getValue).collect(Collectors.toSet());
         Set<String> currentIds;
@@ -279,14 +263,30 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
     }
 
     /**
-     * A missing user is passed through to the remover, which rejects the request. A user that exists but is not
-     * visible as a SCIM member is kept.
+     * Same checks as adding a member: the user must exist, be visible to SCIM, and be manageable.
+     * Service accounts fail the visibility check, matching add.
+     */
+    private UserModel requireManageableMember(RealmModel realm, Member member) {
+        if (isBlank(member.getValue())) {
+            throw new ModelValidationException("Member value is required");
+        }
+        UserModel user = session.users().getUserById(realm, member.getValue());
+        if (user == null || !canViewUser(user)) {
+            throw new ModelValidationException("User with id " + member.getValue() + " not found");
+        }
+        checkRequireManageGroupMembership(session.getContext().getPermissions(), user);
+        return user;
+    }
+
+    /**
+     * Omitted users that SCIM does not list stay in the group. A dangling membership id cannot be loaded, so it is
+     * left in place instead of failing the replace.
      */
     private boolean shouldRemoveOnReplace(KeycloakSession session, RealmModel realm, String userId) {
         UserModel user = session.users().getUserById(realm, userId);
 
         if (user == null) {
-            return true;
+            return false;
         }
 
         return canViewUser(user);

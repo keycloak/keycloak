@@ -2198,6 +2198,54 @@ public class UserTest extends AbstractScimTest {
     }
 
     @Test
+    public void testPatchReplaceGroupsLeavesOrganizationMembership() {
+        realm.updateWithCleanup(realm -> realm.organizationsEnabled(true));
+
+        OrganizationRepresentation orgRep = new OrganizationRepresentation();
+        String orgName = KeycloakModelUtils.generateId();
+        orgRep.setName(orgName);
+        orgRep.setAlias(orgName);
+        orgRep.addDomain(new OrganizationDomainRepresentation(orgName + ".org"));
+        try (Response response = realm.admin().organizations().create(orgRep)) {
+            orgRep.setId(ApiUtil.getCreatedId(response));
+        }
+        realm.cleanup().add(realm -> realm.organizations().get(orgRep.getId()).delete().close());
+
+        OrganizationResource orgResource = realm.admin().organizations().get(orgRep.getId());
+        GroupRepresentation orgGroup = new GroupRepresentation();
+        orgGroup.setName(KeycloakModelUtils.generateId());
+        try (Response response = orgResource.groups().addTopLevelGroup(orgGroup)) {
+            orgGroup.setId(ApiUtil.getCreatedId(response));
+        }
+
+        GroupRepresentation realmGroup = createGroup(KeycloakModelUtils.generateId());
+        GroupRepresentation replacement = createGroup(KeycloakModelUtils.generateId());
+        User user = createUser();
+        user.addGroup(realmGroup.getId());
+        User created = createUserWithCleanup(user);
+        try (Response response = orgResource.members().addMember(created.getId())) {
+            assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
+        orgResource.groups().group(orgGroup.getId()).addMember(created.getId());
+
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups", groupsJson(replacement.getId()))
+                .build());
+
+        assertEquals(List.of(replacement.getId()), getGroupIds(created.getId()));
+        // organization groups are not returned by the realm user groups API; read them from the organization
+        assertEquals(created.getId(), orgResource.members().member(created.getId()).toRepresentation().getId());
+        List<GroupRepresentation> orgGroups = orgResource.members().member(created.getId()).groups(0, 10, false);
+        assertTrue(orgGroups.stream().anyMatch(g -> orgGroup.getId().equals(g.getId())),
+                "Organization group membership must stay after a SCIM groups replace");
+        List<String> storedGroups = ofNullable(realm.admin().users().get(created.getId()).groups()).orElse(List.of()).stream()
+                .map(GroupRepresentation::getId)
+                .toList();
+        assertTrue(storedGroups.contains(replacement.getId()));
+        assertFalse(storedGroups.contains(realmGroup.getId()));
+    }
+
+    @Test
     public void testPatchReplaceGroupsPathless() {
         GroupRepresentation groupA = createGroup(KeycloakModelUtils.generateId());
         GroupRepresentation groupB = createGroup(KeycloakModelUtils.generateId());

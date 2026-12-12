@@ -252,6 +252,11 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
         List<GroupModel> remove = new ArrayList<>();
 
         for (GroupUtils.GroupMembership membership : GroupUtils.getAllMemberships(session, model.getGroupsStream().toList())) {
+            // Indirect parents are not a SCIM groups value, and organization groups are hidden from SCIM.
+            // Putting either in the removal set authorizes a group this replace does not change.
+            if (!membership.direct() || isOrganizationGroup(membership.group())) {
+                continue;
+            }
             if (values.stream().noneMatch(m -> membership.group().getId().equals(m.getValue()))) {
                 remove.add(membership.group());
             }
@@ -267,8 +272,10 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                 throw new ModelValidationException("Group with id " + membership.getValue() + " not found");
             }
 
-            checkGroupMembershipPermission(session.getContext().getPermissions(), group);
+            // An unchanged direct membership is not authorized again. That includes a child group whose parent
+            // the caller cannot manage, and an admin parent the user is not a direct member of.
             if (!RoleUtils.isDirectMember(model.getGroupsStream(), group)) {
+                checkGroupMembershipPermission(session.getContext().getPermissions(), group);
                 model.joinGroup(group);
                 membershipChanges.add(new MembershipChange(group, model, true));
             }

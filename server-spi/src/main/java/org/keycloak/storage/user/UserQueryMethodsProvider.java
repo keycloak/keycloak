@@ -213,6 +213,8 @@ public interface UserQueryMethodsProvider {
      * storage manager that aggregates local and federated membership, override it.
      * <p>
      * Results must follow the same fine-grained admin permission filtering as {@code getGroupMembersStream}.
+     * The same id may appear more than once when more than one storage provider reports the membership. Callers that
+     * need a set of users must deduplicate.
      *
      * @param realm a reference to the realm.
      * @param group a reference to the group.

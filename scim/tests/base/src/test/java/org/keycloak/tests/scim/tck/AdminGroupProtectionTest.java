@@ -323,6 +323,28 @@ public class AdminGroupProtectionTest {
     }
 
     @Test
+    public void testCannotReplaceMembersKeepingAdminUser() {
+        String adminUserId = getUserId(ADMIN_USER);
+        String regularGroupId = getGroupId(REGULAR_GROUP);
+        realm.admin().users().get(adminUserId).joinGroup(regularGroupId);
+
+        try {
+            client.groups().patch(regularGroupId, PatchRequest.create()
+                    .replace("members", "[{\"value\":\"" + adminUserId + "\"}]")
+                    .build());
+            fail("A retained admin user in the replace payload should be rejected, as add is");
+        } catch (ScimClientException sce) {
+            assertEquals(403, sce.getError().getStatusInt());
+            List<String> groups = Optional.ofNullable(realm.admin().users().get(adminUserId).groups()).orElse(List.of()).stream()
+                    .map(GroupRepresentation::getId)
+                    .toList();
+            assertTrue(groups.contains(regularGroupId), "Admin user must stay in the group when replace is rejected");
+        } finally {
+            realm.admin().users().get(adminUserId).leaveGroup(regularGroupId);
+        }
+    }
+
+    @Test
     public void testCannotRemoveAdminUserFromRegularGroupViaGroupPatch() {
         String adminUserId = getUserId(ADMIN_USER);
         String regularGroupId = getGroupId(REGULAR_GROUP);

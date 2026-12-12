@@ -154,9 +154,6 @@ public abstract class AbstractModelSchema<M extends Model, R extends ResourceTyp
             if (isDirectCollectionReplace(rawPath, path, attribute)) {
                 // an unfiltered path has no current values for remove-then-add to delete
                 setValue(model, attribute, entry.getValue(), Operation.REPLACE);
-            } else if (rawPath != null) {
-                setValue(model, attribute, path.getValue(attribute), Operation.REMOVE);
-                setValue(model, attribute, entry.getValue(), Operation.ADD);
             } else {
                 setValue(model, attribute, entry.getValue(), Operation.ADD);
             }
@@ -164,15 +161,16 @@ public abstract class AbstractModelSchema<M extends Model, R extends ResourceTyp
     }
 
     /**
-     * Unfiltered replace of the attribute itself, or of that attribute inside a pathless value, when a replacer is defined.
-     * Sub-attribute paths and filtered paths stay on remove-then-add.
+     * Unfiltered replace of the attribute itself, or of that attribute inside a pathless value or a value addressed by
+     * this schema's id, when a replacer is defined. Sub-attribute paths and filtered paths stay on remove-then-add.
      */
     private boolean isDirectCollectionReplace(String rawPath, Path path, Attribute<M, R> attribute) {
         if (!attribute.hasModelReplacer() || path.hasFilter()) {
             return false;
         }
 
-        if (rawPath == null) {
+        // A missing path and a path that is this schema's id both carry an object of attributes to replace.
+        if (rawPath == null || getId().equalsIgnoreCase(path.getPath())) {
             return true;
         }
 

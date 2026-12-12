@@ -634,34 +634,16 @@ public class UserStorageManager extends AbstractStorageManager<UserStorageProvid
             externalProviders = externalProviders.filter(PartialEvaluationStorageProvider.class::isInstance);
         }
 
+        // Failures from an external provider propagate. This stream feeds membership writes, so dropping a provider
+        // would look like those members were not in the group.
         Stream<String> ids = Stream.concat(localStorage().getGroupMemberIdsStream(realm, group),
-                externalProviders.flatMap(provider -> groupMemberIds(provider, realm, group)));
+                externalProviders.flatMap(provider -> provider.getGroupMemberIdsStream(realm, group)));
 
         if (!partialEvaluation && getFederatedStorage() != null) {
             ids = Stream.concat(ids, getFederatedStorage().getMembershipStream(realm, group, null, null));
         }
 
         return ids;
-    }
-
-    /**
-     * External user storage may be unreachable. Local and federated storage share the realm database, so their
-     * failures propagate; see {@link #queryWithGracefulDegradation}.
-     */
-    private static Stream<String> groupMemberIds(UserQueryMethodsProvider provider, RealmModel realm, GroupModel group) {
-        if (!(provider instanceof UserStorageProvider)) {
-            return provider.getGroupMemberIdsStream(realm, group);
-        }
-
-        try {
-            return provider.getGroupMemberIdsStream(realm, group);
-        } catch (Exception e) {
-            logger.warnf(e, "User storage provider %s failed during group member id query. " +
-                    "Continuing with other providers for graceful degradation. " +
-                    "This may indicate an issue with external user store connectivity (e.g., LDAP server down).",
-                    provider.getClass().getSimpleName());
-            return Stream.empty();
-        }
     }
 
     @Override

@@ -749,6 +749,42 @@ public class AuthorizationTest extends AbstractScimTest {
     }
 
     @Test
+    public void testPatchReplaceGroupsIgnoresUnmanageableParent() {
+        realm.updateWithCleanup(realm -> realm.adminPermissionsEnabled(true));
+
+        GroupRepresentation parent = createGroup("restricted-parent");
+        GroupRepresentation child = new GroupRepresentation();
+        child.setName("managed-child");
+        try (Response response = realm.admin().groups().group(parent.getId()).subGroup(child)) {
+            child.setId(ApiUtil.getCreatedId(response));
+        }
+        realm.cleanup().add(realm -> realm.groups().group(child.getId()).remove());
+
+        // The caller can view the parent but cannot manage its membership. The user is only a direct member of the child.
+        UserPolicyRepresentation policy = createUserPolicy(getServiceAccount().getId());
+        createPermission(AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, Set.of(parent.getId()),
+                Set.of(AdminPermissionsSchema.VIEW), policy.getName());
+        createPermission(AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, Set.of(child.getId()),
+                Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE, AdminPermissionsSchema.MANAGE_MEMBERSHIP),
+                policy.getName());
+        createPermission(AdminPermissionsSchema.USERS_RESOURCE_TYPE, null,
+                Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE, AdminPermissionsSchema.MANAGE_GROUP_MEMBERSHIP),
+                policy.getName());
+
+        managedUser.admin().joinGroup(child.getId());
+
+        noAccessClient.users().patch(managedUser.getId(), PatchRequest.create()
+                .replace("groups", "[{\"value\":\"" + child.getId() + "\"}]")
+                .build());
+
+        User fetched = noAccessClient.users().get(managedUser.getId(), List.of("groups"));
+        assertNotNull(fetched.getGroups());
+        assertTrue(fetched.getGroups().stream().anyMatch(g -> child.getId().equals(g.getValue()) && "direct".equals(g.getType())));
+        assertTrue(fetched.getGroups().stream().anyMatch(g -> parent.getId().equals(g.getValue()) && "indirect".equals(g.getType())));
+        assertTrue(managedUser.admin().groups().stream().anyMatch(g -> child.getId().equals(g.getId())));
+    }
+
+    @Test
     public void testGroupMembersRemoveDeniedWithoutManageMembershipFGAP() {
         RealmRepresentation realmRep = this.realm.admin().toRepresentation();
         realmRep.setAdminPermissionsEnabled(true);
@@ -934,6 +970,13 @@ public class AuthorizationTest extends AbstractScimTest {
         assertAccessDenied(() -> noAccessClient.groups().patch(group.getId(), PatchRequest.create()
                 .add("members", managedUser.getId())
                 .build()));
+
+        // a replace that keeps a member the caller cannot manage is rejected the same way, and the membership stays
+        managedUser.admin().joinGroup(group.getId());
+        assertAccessDenied(() -> noAccessClient.groups().patch(group.getId(), PatchRequest.create()
+                .replace("members", "[{\"value\":\"" + managedUser.getId() + "\"}]")
+                .build()));
+        assertTrue(managedUser.admin().groups().stream().anyMatch(g -> group.getId().equals(g.getId())));
     }
 
     @Test

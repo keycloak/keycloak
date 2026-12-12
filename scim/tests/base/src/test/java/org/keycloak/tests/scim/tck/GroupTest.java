@@ -25,6 +25,7 @@ import org.keycloak.scim.client.ScimClientException;
 import org.keycloak.scim.protocol.request.PatchRequest;
 import org.keycloak.scim.protocol.response.ErrorResponse;
 import org.keycloak.scim.protocol.response.ListResponse;
+import org.keycloak.scim.resource.Scim;
 import org.keycloak.scim.resource.group.Group;
 import org.keycloak.scim.resource.group.Member;
 import org.keycloak.scim.resource.user.User;
@@ -1299,6 +1300,21 @@ public class GroupTest extends AbstractScimTest {
         }
     }
 
+    private String createServiceAccount(String clientId) {
+        ClientRepresentation confidentialClient = ClientBuilder.create()
+                .clientId(clientId)
+                .secret("secret")
+                .serviceAccountsEnabled(true)
+                .enabled(true)
+                .build();
+        String clientDbId;
+        try (Response response = realm.admin().clients().create(confidentialClient)) {
+            clientDbId = ApiUtil.getCreatedId(response);
+        }
+        realm.cleanup().add(r -> r.clients().get(clientDbId).remove());
+        return realm.admin().clients().get(clientDbId).toRepresentation().getServiceAccountUserId();
+    }
+
     private Group createEmptyGroup() {
         Group group = new Group();
         group.setDisplayName(KeycloakModelUtils.generateId());
@@ -1583,6 +1599,77 @@ public class GroupTest extends AbstractScimTest {
         }
 
         assertEquals(List.of(userA.getId()), getMemberIds(group.getId()));
+    }
+
+    @Test
+    public void testPatchReplaceMembersDuplicateIds() {
+        User userA = createScimUser();
+        User userB = createScimUser();
+        Group group = createEmptyGroup();
+        client.groups().patch(group.getId(), PatchRequest.create()
+                .add("members", userA.getId())
+                .build());
+        adminEvents.clear();
+
+        client.groups().patch(group.getId(), PatchRequest.create()
+                .replace("members", membersJson(userB.getId(), userB.getId()))
+                .build());
+
+        assertEquals(List.of(userB.getId()), getMemberIds(group.getId()));
+        assertReplaceMembershipEvents(group, List.of(userA), List.of(userB));
+    }
+
+    @Test
+    public void testPatchReplaceMembersBySchemaId() {
+        User userA = createScimUser();
+        User userB = createScimUser();
+        Group group = createEmptyGroup();
+        client.groups().patch(group.getId(), PatchRequest.create()
+                .add("members", userA.getId())
+                .build());
+        adminEvents.clear();
+
+        // a path that is the group schema id is a full attribute replace, same as a pathless replace
+        client.groups().patch(group.getId(), PatchRequest.create()
+                .replace(Scim.GROUP_CORE_SCHEMA, "{\"members\":" + membersJson(userB.getId()) + "}")
+                .build());
+
+        assertEquals(List.of(userB.getId()), getMemberIds(group.getId()));
+        assertReplaceMembershipEvents(group, List.of(userA), List.of(userB));
+    }
+
+    @Test
+    public void testPatchReplaceEmptyMembersWhenOnlyMemberIsServiceAccount() {
+        String serviceAccountUserId = createServiceAccount("sa-replace-empty-only-sa");
+        Group group = createEmptyGroup();
+        realm.admin().users().get(serviceAccountUserId).joinGroup(group.getId());
+
+        client.groups().patch(group.getId(), PatchRequest.create()
+                .replace("members", "[]")
+                .build());
+
+        assertEquals(List.of(serviceAccountUserId), getMemberIds(group.getId()));
+        Group fetched = client.groups().get(group.getId(), List.of("members"));
+        assertTrue(fetched.getMembers() == null || fetched.getMembers().isEmpty());
+    }
+
+    @Test
+    public void testPatchReplaceMembersRejectsRetainedServiceAccount() {
+        String serviceAccountUserId = createServiceAccount("sa-replace-retained-sa");
+        Group group = createEmptyGroup();
+        realm.admin().users().get(serviceAccountUserId).joinGroup(group.getId());
+
+        try {
+            client.groups().patch(group.getId(), PatchRequest.create()
+                    .replace("members", membersJson(serviceAccountUserId))
+                    .build());
+            fail("A retained service account in the replace payload should be rejected, as add is");
+        } catch (ScimClientException e) {
+            assertEquals(Status.BAD_REQUEST.getStatusCode(), e.getError().getStatusInt());
+            assertTrue(e.getError().getDetail().contains("not found"), e.getError().getDetail());
+        }
+
+        assertEquals(List.of(serviceAccountUserId), getMemberIds(group.getId()));
     }
 
     @Test
