@@ -66,6 +66,7 @@ import io.quarkus.logging.Log;
 @RBACRule(apiGroups = "", resources = "configmaps", verbs = {"get", "list", "watch"})
 @RBACRule(apiGroups = "", resources = "pods", verbs = {"list"})
 @RBACRule(apiGroups = "", resources = "pods/log", verbs = {"get"})
+@RBACRule(apiGroups = "", resources = "secrets", verbs = {"patch"})
 @Workflow(
     explicitInvocation = true,
     dependents = {
@@ -167,6 +168,8 @@ public class KeycloakController implements Reconciler<Keycloak> {
         ContextUtils.storeWatchedResources(context, watchedResources);
         ContextUtils.storeDistConfigurator(context, distConfigurator);
         ContextUtils.storeCurrentStatefulSet(context, existingDeployment);
+        // before the update decision, as the update Job references the proxy Secret
+        KeycloakProxySecret.reconcile(kc, context.getClient());
         ContextUtils.storeDesiredStatefulSet(context, keycloakDeploymentDependentResource.initialDesired(kc, context));
 
         var updateLogic = updateLogicFactory.create(kc, context);

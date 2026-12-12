@@ -90,7 +90,7 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
     public static final String HOST_IP_SPI_OPTION = "KC_SPI_CACHE_EMBEDDED_DEFAULT_MACHINE_NAME";
     public static final String CACHE_EMBEDDED_NODE_NAME = "KC_CACHE_EMBEDDED_NODE_NAME";
 
-    private static final List<String> COPY_ENV = Arrays.asList("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY");
+    private static final List<String> COPY_ENV = Arrays.asList("NO_PROXY");
 
     public static final String CACHE_CONFIG_FILE_MOUNT_NAME = "cache-config-file-configmap";
 
@@ -572,8 +572,12 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
                 })
                 .collect(Collectors.toCollection(ArrayList::new));
 
+        // the proxy URLs may contain credentials, so reference the operator-managed Secret instead of copying the value
+        KeycloakProxySecret.getProxyValues().keySet().forEach(env -> envVars.add(new EnvVarBuilder().withName(env)
+                .withNewValueFrom().withNewSecretKeyRef(env, KeycloakProxySecret.getName(keycloakCR), false).endValueFrom().build()));
+
         for (String env : COPY_ENV) {
-            String value = System.getenv(env);
+            String value = KeycloakProxySecret.envLookup.apply(env);
             if (value != null) {
                 envVars.add(new EnvVarBuilder().withName(env).withValue(value).build());
             }

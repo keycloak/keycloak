@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import jakarta.inject.Inject;
 
@@ -33,6 +34,7 @@ import org.keycloak.operator.ContextUtils;
 import org.keycloak.operator.Utils;
 import org.keycloak.operator.controllers.KeycloakDeploymentDependentResource;
 import org.keycloak.operator.controllers.KeycloakDistConfigurator;
+import org.keycloak.operator.controllers.KeycloakProxySecret;
 import org.keycloak.operator.controllers.KeycloakRealmImportJobDependentResource;
 import org.keycloak.operator.controllers.KeycloakUpdateJobDependentResource;
 import org.keycloak.operator.controllers.WatchedResources;
@@ -60,6 +62,7 @@ import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import io.fabric8.kubernetes.api.model.PodTemplateSpecBuilder;
 import io.fabric8.kubernetes.api.model.ProbeBuilder;
 import io.fabric8.kubernetes.api.model.Secret;
+import io.fabric8.kubernetes.api.model.SecretBuilder;
 import io.fabric8.kubernetes.api.model.SecretKeySelector;
 import io.fabric8.kubernetes.api.model.Toleration;
 import io.fabric8.kubernetes.api.model.TopologySpreadConstraint;
@@ -71,6 +74,9 @@ import io.fabric8.kubernetes.api.model.apps.StatefulSetBuilder;
 import io.fabric8.kubernetes.api.model.apps.StatefulSetSpec;
 import io.fabric8.kubernetes.api.model.batch.v1.Job;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.dsl.MixedOperation;
+import io.fabric8.kubernetes.client.dsl.NonNamespaceOperation;
+import io.fabric8.kubernetes.client.dsl.Resource;
 import io.fabric8.kubernetes.client.utils.Serialization;
 import io.javaoperatorsdk.operator.api.config.informer.InformerConfiguration;
 import io.javaoperatorsdk.operator.api.reconciler.Context;
@@ -92,6 +98,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @QuarkusTest
@@ -964,6 +971,130 @@ public class PodTemplateTest {
         assertEquals("key", envVar.getValueFrom().getSecretKeyRef().getKey());
 
         Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "instance-initial-admin", "my-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testProxyEnvVarsUseSecret() {
+        var original = KeycloakProxySecret.envLookup;
+        var proxyEnv = Map.of("HTTPS_PROXY", "http://user:s3cr3t@proxy:3128", "NO_PROXY", "localhost");
+        KeycloakProxySecret.envLookup = proxyEnv::get;
+        try {
+            var statefulSet = getDeployment(null);
+            var env = statefulSet.getSpec().getTemplate().getSpec().getContainers().get(0).getEnv().stream()
+                    .collect(Collectors.toMap(EnvVar::getName, Function.identity()));
+
+            var ref = env.get("HTTPS_PROXY").getValueFrom().getSecretKeyRef();
+            assertEquals("HTTPS_PROXY", ref.getKey());
+            assertEquals("instance-proxy", ref.getName());
+            assertNull(env.get("HTTPS_PROXY").getValue());
+            assertNull(env.get("HTTP_PROXY"));
+            assertEquals("localhost", env.get("NO_PROXY").getValue());
+            assertThat(Serialization.asYaml(statefulSet)).doesNotContain("s3cr3t");
+
+            Mockito.verify(this.watchedResources).annotateDeployment(Mockito.argThat(w -> w.equals(Watched.of("example-tls-secret", "instance-initial-admin", "instance-proxy"))),
+                    Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+
+            var secret = KeycloakProxySecret.desired(createKeycloak(null, null));
+            assertEquals(Map.of("HTTPS_PROXY", Utils.asBase64("http://user:s3cr3t@proxy:3128")), secret.getData());
+        } finally {
+            KeycloakProxySecret.envLookup = original;
+        }
+    }
+
+    @Test
+    public void testProxySecretReflectsChangedAndRemovedValues() {
+        var original = KeycloakProxySecret.envLookup;
+        try {
+            var kc = createKeycloak(null, null);
+
+            Map<String, String> env = Map.of("HTTP_PROXY", "http://a:1", "HTTPS_PROXY", "http://b:1");
+            KeycloakProxySecret.envLookup = env::get;
+            assertEquals(Map.of("HTTP_PROXY", Utils.asBase64("http://a:1"), "HTTPS_PROXY", Utils.asBase64("http://b:1")),
+                    KeycloakProxySecret.desired(kc).getData());
+
+            Map<String, String> changed = Map.of("HTTPS_PROXY", "http://c:2");
+            KeycloakProxySecret.envLookup = changed::get;
+            assertEquals(Map.of("HTTPS_PROXY", Utils.asBase64("http://c:2")), KeycloakProxySecret.desired(kc).getData());
+        } finally {
+            KeycloakProxySecret.envLookup = original;
+        }
+    }
+
+    @Test
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    public void testProxySecretCreatedUpdatedAndDeleted() {
+        var original = KeycloakProxySecret.envLookup;
+        try {
+            var kc = createKeycloak(null, null);
+            kc.getMetadata().setUid("kc-uid");
+            var client = Mockito.mock(KubernetesClient.class, Mockito.RETURNS_DEEP_STUBS);
+            var secrets = Mockito.mock(MixedOperation.class);
+            var namespaced = Mockito.mock(NonNamespaceOperation.class);
+            var secretResource = Mockito.mock(Resource.class);
+            Mockito.when(client.secrets()).thenReturn(secrets);
+            Mockito.when(secrets.inNamespace("keycloak-ns")).thenReturn(namespaced);
+            Mockito.when(namespaced.withName("instance-proxy")).thenReturn(secretResource);
+            var captor = org.mockito.ArgumentCaptor.forClass(Secret.class);
+
+            Map<String, String> env = Map.of("HTTP_PROXY", "http://a:1", "HTTPS_PROXY", "http://b:1");
+            KeycloakProxySecret.envLookup = env::get;
+            KeycloakProxySecret.reconcile(kc, client);
+            Mockito.verify(client).resource(captor.capture());
+            assertEquals(Set.of("HTTP_PROXY", "HTTPS_PROXY"), captor.getValue().getData().keySet());
+            assertEquals("instance-proxy", captor.getValue().getMetadata().getName());
+            assertEquals("instance", captor.getValue().getMetadata().getOwnerReferences().get(0).getName());
+
+            Map<String, String> changed = Map.of("HTTPS_PROXY", "http://c:2");
+            KeycloakProxySecret.envLookup = changed::get;
+            KeycloakProxySecret.reconcile(kc, client);
+            Mockito.verify(client, Mockito.times(2)).resource(captor.capture());
+            assertEquals(Map.of("HTTPS_PROXY", Utils.asBase64("http://c:2")), captor.getValue().getData());
+
+            // a foreign Secret with the same name is neither deleted nor overwritten
+            var foreign = new SecretBuilder().withNewMetadata().withName("instance-proxy")
+                    .addNewOwnerReference().withUid("other-uid").withName("other").withKind("X").withApiVersion("v1").endOwnerReference()
+                    .endMetadata().build();
+            Mockito.when(secretResource.get()).thenReturn(foreign);
+            assertThrows(IllegalStateException.class, () -> KeycloakProxySecret.reconcile(kc, client));
+            KeycloakProxySecret.envLookup = k -> null;
+            KeycloakProxySecret.reconcile(kc, client);
+            Mockito.verify(secretResource, Mockito.never()).delete();
+            Mockito.verify(client, Mockito.times(2)).resource(captor.capture());
+
+            // an owned Secret is deleted when the proxy is unset
+            Mockito.when(secretResource.get()).thenReturn(KeycloakProxySecret.desired(kc));
+            KeycloakProxySecret.reconcile(kc, client);
+            Mockito.verify(secretResource).delete();
+        } finally {
+            KeycloakProxySecret.envLookup = original;
+        }
+    }
+
+    @Test
+    public void testStatefulSetPreconditionIgnoresProxySecret() {
+        var original = KeycloakProxySecret.envLookup;
+        KeycloakProxySecret.envLookup = Map.of("HTTPS_PROXY", "http://a:1")::get;
+        try {
+            var kc = createKeycloak(null, null);
+            var adminSecret = new SecretBuilder().withNewMetadata().withName("instance-initial-admin").endMetadata().build();
+            Mockito.when(context.getSecondaryResourcesAsStream(Secret.class)).thenReturn(Stream.of(adminSecret));
+            assertTrue(new KeycloakDeploymentDependentResource.ReconcilePrecondition().isMet(deployment, kc, context));
+        } finally {
+            KeycloakProxySecret.envLookup = original;
+        }
+    }
+
+    @Test
+    public void testNoProxyEnvVarsWithoutProxy() {
+        var original = KeycloakProxySecret.envLookup;
+        KeycloakProxySecret.envLookup = k -> null;
+        try {
+            var env = getDeployment(null).getSpec().getTemplate().getSpec().getContainers().get(0).getEnv();
+            assertTrue(env.stream().noneMatch(e -> e.getName().endsWith("_PROXY")));
+            assertTrue(KeycloakProxySecret.getProxyValues().isEmpty());
+        } finally {
+            KeycloakProxySecret.envLookup = original;
+        }
     }
 
 }
