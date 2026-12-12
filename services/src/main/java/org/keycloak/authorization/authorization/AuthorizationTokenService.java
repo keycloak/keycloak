@@ -299,7 +299,13 @@ public class AuthorizationTokenService {
     }
 
     private boolean isPublicClientRequestingEntitlementWithClaims(KeycloakAuthorizationRequest request) {
-        return request.getClaimToken() != null && request.getKeycloakSession().getContext().getClient().isPublicClient() && request.getTicket() == null;
+        if (request.getClaimToken() == null || !request.getKeycloakSession().getContext().getClient().isPublicClient()) {
+            return false;
+        }
+
+        // an ID token is verified (signature, issuer client and expiration) and only identifies the requesting party, so it is safe to be
+        // sent along with a ticket. Any other claim token carries unsigned claims chosen by the client.
+        return request.getTicket() == null || !CLAIM_TOKEN_FORMAT_ID_TOKEN.equals(request.getClaimTokenFormat());
     }
 
     private Collection<Permission> evaluatePermissions(KeycloakAuthorizationRequest request, PermissionTicketToken ticket, ResourceServer resourceServer, EvaluationContext evaluationContext, KeycloakIdentity identity) {

@@ -368,6 +368,19 @@ Updates that change other settings, or that use a `${vault.<key>}` expression as
 Custom identity providers whose secret is sent to a destination derived from provider-specific configuration can take part in this check by overriding `IdentityProviderModel#canReuseMaskedClientSecret` in the model returned by `IdentityProviderFactory#createConfig()`.
 Providers extending `OAuth2IdentityProviderConfig` can instead override `getClientSecretDestinationConfigKeys()` and `isClientSecretDestinationChanged()`.
 
+=== Public clients cannot push claims with `claim_token` in UMA ticket requests
+// https://github.com/keycloak/keycloak/issues/55746
+
+Public clients are no longer allowed to push claims to the token endpoint using the `claim_token` parameter when requesting permissions with a UMA permission ticket.
+Previously, only requests without a ticket were rejected, and the unsigned claims sent by a public client along with a ticket were made available to authorization policies.
+Because public clients cannot be authenticated, these claims cannot be trusted.
+
+Such requests are now rejected with a `403` response and the `invalid_grant` error, the same response returned for public clients that send a `claim_token` without a ticket.
+A public client can still send an ID token as `claim_token` with the `claim_token_format` set to `http://openid.net/specs/openid-connect-core-1_0.html#IDToken` together with a ticket.
+In this case, the token is validated and used only to identify the requesting party.
+
+If your policies depend on claims pushed by a public client, set those claims in the permission ticket when the resource server creates it, or use a confidential client to request permissions.
+
 === Account Console moved to `keycloak.v4` and PatternFly 6
 // https://github.com/keycloak/keycloak/issues/52344
 
