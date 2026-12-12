@@ -95,6 +95,7 @@ This parameter is *optional*. The most recent permission ticket received by the 
 +
 This parameter is *optional*. A string representing additional claims that should be considered by the server when evaluating
 permissions for the resource(s) and scope(s) being requested. This parameter allows clients to push claims to {project_name}. For more details about all supported token formats see `claim_token_format` parameter.
+Public clients are not allowed to push claims using this parameter.
 +
 * **claim_token_format**
 +
@@ -320,6 +321,8 @@ Claims with the `kc.` prefix are reserved for server-controlled evaluation conte
 For more details about how to push claims when using UMA and permission tickets, please take a look at <<_service_protection_permission_api_papi, Permission API>>.
 
 When a UMA permission ticket contains claims and the authorization request also includes a `claim_token`, both sets of claims are merged. If the same claim key exists in both sources, the ticket claim takes precedence over the `claim_token` claim.
+
+Public clients are not allowed to push claims using the `claim_token` parameter, whether the request includes a permission ticket or not, because these claims cannot be trusted. Requests from public clients that send a `claim_token` are rejected. The only exception is an ID token sent with the ID token `claim_token_format`, which is validated and used only to identify the requesting party. To make claims available to your policies in this case, set them in the permission ticket when the resource server creates it.
 
 [[user-managed-access]]
 == User-managed access
