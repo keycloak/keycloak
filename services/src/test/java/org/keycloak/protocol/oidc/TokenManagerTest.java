@@ -85,22 +85,79 @@ public class TokenManagerTest {
         assertNull(lookupStateless(serviceAccount, "fachlogik", false));
     }
 
+    @Test
+    public void shouldNotResolveServiceAccountFromStatelessTokenWhenSubjectMismatches() {
+        UserModel serviceAccount = stub(UserModel.class, Map.of(
+                "getUsername", "service-account-fachlogik",
+                "getServiceAccountClientLink", "client-uuid"));
+        assertNull(lookupStateless(serviceAccount, "fachlogik", true, "someone-else", "client-uuid", null));
+    }
+
+    @Test
+    public void shouldNotResolveNormalUserWithoutServiceAccountLink() {
+        UserModel normalUser = stub(UserModel.class, Map.of(
+                "getUsername", "service-account-fachlogik"));
+        assertNull(lookupStateless(normalUser, "fachlogik"));
+    }
+
+    @Test
+    public void shouldNotResolveServiceAccountLinkedToAnotherClient() {
+        UserModel serviceAccount = stub(UserModel.class, Map.of(
+                "getUsername", "service-account-fachlogik",
+                "getServiceAccountClientLink", "other-client-uuid"));
+        assertNull(lookupStateless(serviceAccount, "fachlogik"));
+    }
+
+    @Test
+    public void shouldNotResolveReplacementServiceAccountCreatedAfterTokenIssued() {
+        // Client deleted and recreated with the same clientId: the replacement service
+        // account reuses the username but was created after the token was issued.
+        UserModel replacement = stub(UserModel.class, Map.of(
+                "getUsername", "service-account-fachlogik",
+                "getServiceAccountClientLink", "client-uuid",
+                "getCreatedTimestamp", (TOKEN_IAT + 60) * 1000L));
+        assertNull(lookupStateless(replacement, "fachlogik"));
+    }
+
+    @Test
+    public void shouldNotResolveWhenClientRecreatedAfterTokenIssued() {
+        UserModel serviceAccount = stub(UserModel.class, Map.of(
+                "getUsername", "service-account-fachlogik",
+                "getServiceAccountClientLink", "client-uuid",
+                "getCreatedTimestamp", (TOKEN_IAT - 3600) * 1000L));
+        assertNull(lookupStateless(serviceAccount, "fachlogik", true,
+                "service-account-fachlogik", "client-uuid", (TOKEN_IAT + 60) * 1000L));
+    }
+
+    private static final long TOKEN_IAT = 1_700_000_000L;
+
     private static UserModel lookupStateless(UserModel serviceAccount, String issuedFor) {
         return lookupStateless(serviceAccount, issuedFor, true);
     }
 
     private static UserModel lookupStateless(UserModel serviceAccount, String issuedFor, boolean clientEnabled) {
-        ClientModel client = stub(ClientModel.class, Map.of(
-                "getId", "client-uuid",
+        return lookupStateless(serviceAccount, issuedFor, clientEnabled,
+                "service-account-fachlogik", "client-uuid", null);
+    }
+
+    private static UserModel lookupStateless(UserModel serviceAccount, String issuedFor, boolean clientEnabled,
+                                             String subject, String clientUuid, Long clientCreatedTimestamp) {
+        Map<String, Object> clientValues = new java.util.HashMap<>(Map.of(
+                "getId", clientUuid,
                 "isEnabled", clientEnabled));
+        if (clientCreatedTimestamp != null) {
+            clientValues.put("getCreatedTimestamp", clientCreatedTimestamp);
+        }
+        ClientModel client = stub(ClientModel.class, clientValues);
         RealmModel realm = stub(RealmModel.class, Map.of("getClientByClientId", client));
         UserProvider users = stub(UserProvider.class, Map.of("getUserByUsername", serviceAccount));
         KeycloakSession session = stub(KeycloakSession.class, Map.of("users", users));
 
         AccessToken token = new AccessToken();
-        token.subject("service-account-fachlogik");
+        token.subject(subject);
         token.setPreferredUsername("service-account-fachlogik");
         token.issuedFor(issuedFor);
+        token.iat(TOKEN_IAT);
 
         return TokenManager.lookupUserFromStatelessToken(session, realm, token);
     }

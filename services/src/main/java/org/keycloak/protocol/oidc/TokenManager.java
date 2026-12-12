@@ -353,16 +353,28 @@ public class TokenManager {
      * "preferred_username" instead of the user id. Accept the username fallback only when the
      * resolved user is the service account of the client the token was issued for, so a token
      * issued for one identity still cannot resolve to a different user via preferred_username.
+     * The resolved client and service account must also predate the token: if the client was
+     * deleted and recreated with the same clientId (reusing the service-account username and
+     * azp), an unexpired token from the original client must not resolve to the replacement
+     * service account. This mirrors the created-timestamp not-before check used for
+     * lightweight users.
      */
     private static boolean isServiceAccountSubjectMatching(RealmModel realm, UserModel user, AccessToken token) {
         if (!Objects.equals(token.getSubject(), user.getUsername())
                 || user.getServiceAccountClientLink() == null
-                || token.getIssuedFor() == null) {
+                || token.getIssuedFor() == null
+                || token.getIat() == null) {
             return false;
         }
         ClientModel client = realm.getClientByClientId(token.getIssuedFor());
         return client != null && client.isEnabled()
-                && Objects.equals(client.getId(), user.getServiceAccountClientLink());
+                && Objects.equals(client.getId(), user.getServiceAccountClientLink())
+                && !createdAfterTokenIssued(user.getCreatedTimestamp(), token)
+                && !createdAfterTokenIssued(client.getCreatedTimestamp(), token);
+    }
+
+    private static boolean createdAfterTokenIssued(Long createdTimestamp, AccessToken token) {
+        return createdTimestamp != null && token.getIat() < createdTimestamp / 1000L;
     }
 
 
