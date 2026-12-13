@@ -515,6 +515,14 @@ const GroupRow = ({
   canBrowse,
 }: GroupRowProps) => {
   const { t } = useTranslation();
+  const isSelected = !!selectedRows.find((r) => r.id === group.id);
+
+  const setSelected = (checked: boolean) =>
+    setSelectedRows(
+      checked
+        ? [...selectedRows, { ...group, checked: true }]
+        : selectedRows.filter((r) => r.id !== group.id),
+    );
 
   return (
     <DataListItem
@@ -524,12 +532,14 @@ const GroupRow = ({
       onClick={(e) => {
         if (type === "selectOne") {
           onSelect?.(group);
-        } else if (
-          (e.target as HTMLInputElement).type !== "checkbox" &&
-          group.subGroupCount !== 0
-        ) {
+        } else if ((e.target as HTMLInputElement).type === "checkbox") {
+          // the checkbox handles its own change
+        } else if (group.subGroupCount !== 0) {
           onSelect?.(group);
           setIsSearching?.(false);
+        } else if (!isRowDisabled(group)) {
+          // a group without subgroups has nothing to browse: the row toggles its checkbox
+          setSelected(!isSelected);
         }
       }}
     >
@@ -544,15 +554,9 @@ const GroupRow = ({
             className="kc-join-group-modal-check"
             data-testid={`${group.name}-check`}
             aria-label={group.name}
-            isChecked={!!selectedRows.find((r) => r.id === group.id)}
+            isChecked={isSelected}
             isDisabled={isRowDisabled(group)}
-            onChange={(_event, checked) => {
-              setSelectedRows(
-                checked
-                  ? [...selectedRows, { ...group, checked: true }]
-                  : selectedRows.filter((r) => r.id !== group.id),
-              );
-            }}
+            onChange={(_event, checked) => setSelected(checked)}
             aria-labelledby={`select-${group.name}`}
           />
         )}
