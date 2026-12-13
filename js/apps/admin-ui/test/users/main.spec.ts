@@ -357,6 +357,53 @@ test.describe("Existing users", () => {
     await assertRowExists(page, "test-group");
   });
 
+  test("toggles a group without subgroups by clicking its name", async ({
+    page,
+  }) => {
+    await using testBed = await createTestBed({
+      ...overrides,
+      groups: [
+        { name: "test-group" },
+        { name: "joined-group" },
+        { name: "parent-group", subGroups: [{ name: "child-group" }] },
+      ],
+    });
+    const user = await adminClient.findUserByUsername(
+      testBed.realm,
+      existingUserName,
+    );
+
+    await login(page, {
+      to: toUser({ realm: testBed.realm, id: user.id!, tab: "groups" }),
+    });
+
+    await joinGroup(page, ["joined-group"], true);
+    await assertNotificationMessage(page, "Added group membership");
+
+    await page.getByTestId("add-group-button").click();
+    const dialog = page.getByRole("dialog");
+    const check = page.getByTestId("test-group-check");
+
+    await dialog.getByText("test-group", { exact: true }).click();
+    await expect(check).toBeChecked();
+    await dialog.getByText("test-group", { exact: true }).click();
+    await expect(check).not.toBeChecked();
+
+    // a joined group stays disabled: clicking its row selects nothing
+    await dialog.locator('li[aria-labelledby="joined-group"]').click();
+    await expect(page.getByTestId("join-button")).toBeDisabled();
+
+    await dialog.getByText("test-group", { exact: true }).click();
+    await expect(check).toBeChecked();
+    await expect(page.getByTestId("join-button")).toBeEnabled();
+
+    // a group with subgroups is still browsed into
+    await dialog.getByText("parent-group", { exact: true }).click();
+    await expect(
+      dialog.getByText("child-group", { exact: true }),
+    ).toBeVisible();
+  });
+
   test("shows credentials of a disabled user", async ({ page }) => {
     await using testBed = await createTestBed({
       users: [
