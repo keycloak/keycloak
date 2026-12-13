@@ -333,6 +333,44 @@ public class RequiredActionEmailVerificationTest extends AbstractTestRealmKeyclo
     }
 
     @Test
+    public void verifyEmailPagesUseUserLocale() throws IOException {
+        RealmRepresentation realm = managedRealm.admin().toRepresentation();
+        realm.setInternationalizationEnabled(true);
+        realm.setSupportedLocales(Set.of("en", "de"));
+        managedRealm.admin().update(realm);
+        UserResource userResource = managedRealm.admin().users().get(testUserId);
+        UserRepresentation user = userResource.toRepresentation();
+        user.singleAttribute(UserModel.LOCALE, "de");
+        userResource.update(user);
+
+        oauth.openLoginForm();
+        loginPage.login("test-user@localhost", "password");
+        Assertions.assertEquals(1, mail.getReceivedMessages().length);
+        String verificationUrl = getEmailLink(mail.getLastReceivedMessage());
+
+        // the browser asks for English, every page of the flow uses the user's locale, heading included
+        driver.manage().deleteAllCookies();
+        driver.navigate().to(verificationUrl.trim());
+        infoPage.assertCurrent();
+        assertPageInGerman("E-Mail-Adresse bestätigen");
+        assertTrue(infoPage.getInfo().startsWith("Bestätigen Sie, dass die E-Mail-Adresse"));
+
+        infoPage.clickToContinueDe();
+        infoPage.assertCurrent();
+        assertPageInGerman("E-Mail-Adresse verifiziert");
+
+        userResource.sendVerifyEmail();
+        driver.navigate().to(getEmailLink(mail.getLastReceivedMessage()).trim());
+        infoPage.assertCurrent();
+        assertPageInGerman("E-Mail-Adresse verifiziert");
+    }
+
+    private void assertPageInGerman(String heading) {
+        assertEquals("de", driver.findElement(By.tagName("html")).getAttribute("lang"));
+        assertEquals(heading, driver.findElement(By.id("kc-page-title")).getText());
+    }
+
+    @Test
     public void verifyEmailFromAnotherAccountWhenUserIsAuthenticated() throws Exception {
         oauth.openLoginForm();
         loginPage.clickRegister();
