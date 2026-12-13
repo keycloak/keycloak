@@ -1351,12 +1351,17 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
                 boolean isResponsibleForExpiration = false;
                 for (int attempt = 0; attempt < 10; attempt++) {
                     if (attempt > 0) {
+                        // every member has read the result of the previous attempt before anybody proceeds
+                        barrier.await();
                         if (primary) {
                             // give the topology time to settle before re-electing
                             Thread.sleep(1000);
+                            // only the primary resets the shared counter, so a reset can never
+                            // erase an increment of the attempt it belongs to
+                            count.set(0);
                         }
+                        // the reset is complete and visible before the next election starts
                         barrier.await();
-                        count.set(0);
                     }
                     isResponsibleForExpiration = withRealm(realmId, (session, realmModel) -> {
                         if (ExpirationTaskFactory.isSelectedForExpireSessionsInRealm(session, realmModel)) {
