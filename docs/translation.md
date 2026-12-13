@@ -164,5 +164,5 @@ the [localization platform discussion](https://github.com/keycloak/keycloak/disc
       - Invite the two volunteers,
     - on GitHub:
       - Comment on discussion thread, that the language has been enabled
-      - Update [the language maintainers file](../.github/language-maintainers.yml) with the GitHub handles of the language mainatainers to enable notifications on updated files on GitHub.
+      - Update [the language maintainers file](../.github/language-maintainers.yml) with the GitHub handles of the language maintainers to enable notifications on updated files on GitHub.
 - Weblate synchronizes daily, so it may take up to 24 hours after enabling the language before you can start your first translations
