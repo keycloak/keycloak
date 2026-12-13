@@ -1342,18 +1342,38 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
                 }
                 barrier.await();
 
-                // let's find out who is going to do the expiration for the realm
-                boolean isResponsibleForExpiration = withRealm(realmId, (session, realmModel) -> {
-                    if (ExpirationTaskFactory.isSelectedForExpireSessionsInRealm(session, realmModel)) {
-                        count.incrementAndGet();
-                        return true;
+                // let's find out who is going to do the expiration for the realm.
+                // Each member evaluates the election against its own current view of the cache topology,
+                // and that view can be temporarily out of sync while the rebalance triggered by the startup
+                // of the nodes is still in flight. In that window the election can return no responsible
+                // node at all (a possibility documented on the distribution-aware expiration task), so
+                // re-elect until the views converge instead of asserting on a single snapshot.
+                boolean isResponsibleForExpiration = false;
+                for (int attempt = 0; attempt < 10; attempt++) {
+                    if (attempt > 0) {
+                        if (primary) {
+                            // give the topology time to settle before re-electing
+                            Thread.sleep(1000);
+                        }
+                        barrier.await();
+                        count.set(0);
                     }
-                    return false;
-                });
+                    isResponsibleForExpiration = withRealm(realmId, (session, realmModel) -> {
+                        if (ExpirationTaskFactory.isSelectedForExpireSessionsInRealm(session, realmModel)) {
+                            count.incrementAndGet();
+                            return true;
+                        }
+                        return false;
+                    });
+                    // synchronize all members on the result of the same attempt before reading the count
+                    barrier.await();
+                    if (count.get() == 1) {
+                        break;
+                    }
+                }
 
                 // we should have a single node responsible to remove the expired entries for the test realm
-                barrier.await();
-                assertEquals(1, count.get());
+                assertEquals("A single node should be responsible to remove the expired entries for the test realm", 1, count.get());
                 barrier.await();
 
                 // advance time
