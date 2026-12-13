@@ -236,6 +236,9 @@ export const GroupPickerDialog = ({
     ].some((group) => group === row?.id);
   };
 
+  const isRowJoined = (row?: GroupRepresentation) =>
+    joinedGroups.some((group) => group.id === row?.id);
+
   return (
     <Modal
       variant={filter !== "" ? ModalVariant.medium : ModalVariant.small}
@@ -371,6 +374,7 @@ export const GroupPickerDialog = ({
                       key={group.id}
                       group={group}
                       isRowDisabled={isRowDisabled}
+                      isRowJoined={isRowJoined}
                       onSelect={(group) => {
                         setGroupId(group.id);
                         setFirst(0);
@@ -391,6 +395,7 @@ export const GroupPickerDialog = ({
                         key={g.id}
                         group={g}
                         isRowDisabled={isRowDisabled}
+                        isRowJoined={isRowJoined}
                         onSelect={(group) => {
                           setGroupId(group.id);
                           setFilter("");
@@ -486,6 +491,7 @@ type GroupRowProps = {
   group: SelectableGroup;
   type: "selectOne" | "selectMany";
   isRowDisabled: (row?: GroupRepresentation) => boolean;
+  isRowJoined: (row?: GroupRepresentation) => boolean;
   isSearching: boolean;
   setIsSearching?: (value: boolean) => void;
   onSelect?: (group: GroupRepresentation) => void;
@@ -498,6 +504,7 @@ const GroupRow = ({
   group,
   type,
   isRowDisabled,
+  isRowJoined,
   isSearching,
   setIsSearching,
   onSelect,
@@ -535,7 +542,10 @@ const GroupRow = ({
             className="kc-join-group-modal-check"
             data-testid={`${group.name}-check`}
             aria-label={group.name}
-            checked={!!selectedRows.find((r) => r.id === group.id)}
+            checked={
+              isRowJoined(group) ||
+              !!selectedRows.find((r) => r.id === group.id)
+            }
             isDisabled={isRowDisabled(group)}
             onChange={(_event, checked) => {
               setSelectedRows(
