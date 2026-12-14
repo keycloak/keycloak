@@ -17,15 +17,8 @@
 package org.keycloak.testsuite.util;
 
 import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-
-import org.keycloak.executors.ExecutorsProvider;
-import org.keycloak.testsuite.client.KeycloakTestingClient;
 
 import org.jboss.arquillian.graphene.wait.ElementBuilder;
 import org.openqa.selenium.By;
@@ -168,31 +161,4 @@ public final class WaitUtils {
         waitUntilElementIsNotPresent(By.className("modal-backdrop"));
     }
 
-    /**
-     * Wait for the brute force executor to finish processing all pending login failure tasks.
-     */
-    public static void waitForBruteForceExecutors(KeycloakTestingClient testingClient) {
-        testingClient.server().run(session -> {
-            ExecutorsProvider provider = session.getProvider(ExecutorsProvider.class);
-            ExecutorService executor = provider.getExecutor("bruteforce");
-            ThreadPoolExecutor threadPoolExecutor = (ThreadPoolExecutor) executor;
-            try {
-                CompletableFuture.runAsync(() -> {
-                    do {
-                        try {
-                            Thread.sleep(100);
-                        } catch (InterruptedException e) {
-                            throw new RuntimeException(e);
-                        }
-                    } while (!threadPoolExecutor.getQueue().isEmpty() || threadPoolExecutor.getActiveCount() > 0);
-                }).get(30, TimeUnit.SECONDS);
-            } catch (java.util.concurrent.TimeoutException te) {
-                fail("Timeout while waiting for brute force executors!");
-            } catch (Exception e) {
-                e.printStackTrace();
-                fail("Unexpected error while waiting for brute force executors!");
-            }
-            assertEquals(0, threadPoolExecutor.getActiveCount());
-        });
-    }
 }

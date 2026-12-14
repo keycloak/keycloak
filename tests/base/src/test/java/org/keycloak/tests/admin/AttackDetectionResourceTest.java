@@ -72,23 +72,17 @@ public class AttackDetectionResourceTest {
 
         assertBruteForce(detection.bruteForceUserStatus(testUser.getId()), 0, 0, false, false);
 
-        // Wait for each failure to be processed before sending the next request for the same user.
         oauthClient.doPasswordGrantRequest(testUser.getUsername(), "invalid");
-        awaitNumFailures(detection, testUser.getId(), 1);
 
         oauthClient.doPasswordGrantRequest(testUser.getUsername(), "invalid");
-        awaitNumFailures(detection, testUser.getId(), 2);
 
         // Third attempt: user is now locked (failureFactor=2), won't increment numFailures
         oauthClient.doPasswordGrantRequest(testUser.getUsername(), "invalid");
 
         oauthClient.doPasswordGrantRequest(testUser2.getUsername(), "invalid");
-        awaitNumFailures(detection, testUser2.getId(), 1);
 
         oauthClient.doPasswordGrantRequest(testUser2.getUsername(), "invalid");
         oauthClient.doPasswordGrantRequest("nosuchuser", "invalid");
-
-        awaitNumFailures(detection, testUser2.getId(), 2);
 
         assertBruteForce(detection.bruteForceUserStatus(testUser.getId()), 2, 1, true, true);
         assertBruteForce(detection.bruteForceUserStatus(testUser2.getId()), 2, 1, true, true);
@@ -122,12 +116,6 @@ public class AttackDetectionResourceTest {
             assertEquals("0", status.get("lastFailure").toString());
             assertEquals("0", status.get("failedLoginNotBefore").toString());
         }
-    }
-
-    private void awaitNumFailures(AttackDetectionResource detection, String userId, int expected) {
-        await().atMost(5, TimeUnit.SECONDS)
-                .pollInterval(100, TimeUnit.MILLISECONDS)
-                .untilAsserted(() -> assertEquals(expected, detection.bruteForceUserStatus(userId).get("numFailures")));
     }
 
     private static class AttackDetectionResourceRealmConfig implements RealmConfig {
