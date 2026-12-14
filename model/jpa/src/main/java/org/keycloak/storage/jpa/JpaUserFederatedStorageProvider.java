@@ -111,13 +111,17 @@ public class JpaUserFederatedStorageProvider implements
      *
      */
     protected void createIndex(RealmModel realm, String userId) {
-        if (em.find(FederatedUser.class, userId) == null) {
-            FederatedUser fedUser = new FederatedUser();
-            fedUser.setId(userId);
-            fedUser.setRealmId(realm.getId());
-            fedUser.setStorageProviderId(new StorageId(userId).getProviderId());
-            em.persist(fedUser);
+        if (em.find(FederatedUser.class, userId) != null) {
+            return;
         }
+        // A plain persist() would make a concurrent first write for the same user fail with a duplicate key at
+        // flush, which aborts the whole transaction (e.g. on PostgreSQL) - catching it can't recover that.
+        // The conflict-safe insert resolves the race in the database instead, on this same connection.
+        em.createNamedQuery("insertFederatedUserIfAbsent")
+                .setParameter("id", userId)
+                .setParameter("realmId", realm.getId())
+                .setParameter("storageProviderId", new StorageId(userId).getProviderId())
+                .executeUpdate();
     }
 
 
@@ -156,6 +160,56 @@ public class JpaUserFederatedStorageProvider implements
         deleteAttribute(realm, userId, name);
         em.flush();
         persistAttributeValue(realm, userId, name, value);
+    }
+
+    @Override
+    public void setSingleAttributeIfGreater(RealmModel realm, String userId, String name, long value) {
+        createIndex(realm, userId);
+        // Locks this user's federated-storage index row for the rest of the method, serializing the
+        // conditional UPDATE below with its own fallback insert and with any other concurrent call for the
+        // same user/attribute. Without this, under READ COMMITTED, an older login could find no row via
+        // the UPDATE, then - before it reaches the fallback's existence check - a newer login could run the
+        // same sequence and insert its own (newer) value; the older login's fallback would then still see
+        // "no row" and insert its older value right over it, regressing the timestamp.
+        em.find(FederatedUser.class, userId, LockModeType.PESSIMISTIC_WRITE);
+
+        int updated = em.createNamedQuery("updateFederatedAttributeValueIfGreater")
+                .setParameter("userId", userId)
+                .setParameter("realmId", realm.getId())
+                .setParameter("name", name)
+                .setParameter("value", Long.toString(value))
+                .setParameter("longValue", value)
+                .executeUpdate();
+        // Bulk HQL updates bypass the persistence context: any FederatedUserAttributeEntity for this user/name
+        // already loaded earlier in this transaction would otherwise keep serving its pre-update value for the
+        // rest of it. This also applies when the UPDATE matched no row because a concurrent login committed
+        // something newer than this transaction loaded - the stored value then differs from the managed one too.
+        refreshManagedAttributeEntities(realm, userId, name);
+        if (updated > 0) {
+            return;
+        }
+        // No row matched the conditional UPDATE above, either because none exists yet for this user/name,
+        // or because the stored value is already as new. Only the former needs a write; re-checking via
+        // getAttributes() rather than assuming "0 rows updated" means "already newer" avoids clobbering a
+        // value that's merely equal.
+        if (getAttributes(realm, userId).getFirst(name) == null) {
+            setSingleAttribute(realm, userId, name, Long.toString(value));
+        }
+    }
+
+    /**
+     * Re-syncs any already-managed {@link FederatedUserAttributeEntity} for this user/name with the row
+     * {@link #setSingleAttributeIfGreater} just updated via bulk HQL, which bypasses the persistence context.
+     */
+    private void refreshManagedAttributeEntities(RealmModel realm, String userId, String name) {
+        List<FederatedUserAttributeEntity> entities = em.createNamedQuery("getFederatedAttributeEntitiesByUserAndName", FederatedUserAttributeEntity.class)
+                .setParameter("userId", userId)
+                .setParameter("realmId", realm.getId())
+                .setParameter("name", name)
+                .getResultList();
+        for (FederatedUserAttributeEntity entity : entities) {
+            em.refresh(entity);
+        }
     }
 
     @Override

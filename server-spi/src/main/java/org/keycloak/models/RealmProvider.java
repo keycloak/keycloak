@@ -116,6 +116,16 @@ public interface RealmProvider extends Provider {
         realm.decreaseRemainingCount(clientInitialAccess);
     }
 
+    /**
+     * Takes an exclusive lock on the realm, held until the current transaction ends, so concurrent
+     * read-modify-write sequences on realm-wide data (such as the user profile configuration) are serialized.
+     * Realm state loaded after this call in the same transaction reflects the latest committed state; state
+     * already loaded earlier in the transaction is not reloaded, so call this before reading what is to be updated.
+     * The default implementation does nothing.
+     */
+    default void lockRealmForUpdate(String realmId) {
+    }
+
     void saveLocalizationText(RealmModel realm, String locale, String key, String text);
 
     void saveLocalizationTexts(RealmModel realm, String locale, Map<String, String> localizationTexts);
