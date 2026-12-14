@@ -43,7 +43,17 @@ The recommended way to obtain a `RealmRepresentation` is by leveraging the expor
 
 [WARNING]
 ====
-Realm exports can contain credentials such as client secrets and private keys. Values pasted inline into the `realm` field remain in the `KeycloakRealmImport` CR after the import completes, until the CR is deleted. Anyone who can read the CR can see them, even without access to Secrets. Replace sensitive values with placeholders backed by Secrets, as described in <<Placeholders>>, before you apply the CR.
+Realm exports written by the `export` command are not masked and contain secrets in clear text, including:
+
+* client `secret` values
+* identity provider `config.clientSecret` values
+* secret options of user federation and key providers, such as the LDAP `bindCredential` or the key provider `privateKey`
+* the `smtpServer` `password`
+
+See <@links.server id="importExport"/> for the complete list.
+Values pasted inline into the `realm` field remain in the `KeycloakRealmImport` CR after the import completes, until the CR is deleted.
+Anyone who can read the CR can see them, even without access to Secrets.
+Replace sensitive values with placeholders backed by Secrets, as described in <<Placeholders>>, before you apply the CR.
 ====
 
 . Export the Realm to a single file.
@@ -124,7 +134,14 @@ spec:
 In the above example placeholder replacement will be enabled and an environment variable with key `ENV_KEY` will be created from the Secret ``SECRET_NAME``'s value for key `SECRET_KEY`.
 Currently only Secrets are supported and they must be in the same namespace as the Keycloak CR.
 
-To keep a client secret out of the CR, reference a placeholder in the `realm` and back it with a Secret:
+To keep a client secret out of the CR, create a Secret that holds the value:
+
+[source,bash]
+----
+kubectl create secret generic my-client-secret --from-literal=secret=<client secret>
+----
+
+Then reference a placeholder in the `realm` and back it with that Secret:
 
 [source,yaml]
 ----
@@ -147,7 +164,11 @@ spec:
         secret: ${r"${CLIENT_SECRET}"}
 ----
 
-The placeholder value is inserted into the realm JSON as-is, before the JSON is parsed. If the value contains characters such as `"`, `\` or line breaks, the Secret must hold the JSON-escaped string content, without the surrounding quotes. The inserted value is itself scanned for placeholders, so a `$` followed by `{` in the value must be written as the JSON escape `\u0024`, which the JSON parser turns back into `$`. If you write the Secret as YAML (for example with `stringData`), use a single-quoted YAML string for the value, so that the backslashes are stored literally and not interpreted by YAML.
+The placeholder value is inserted into the realm JSON as-is, see <@links.server id="importExport"/> for how values must be escaped.
+If you write the Secret as YAML, for example with `stringData`, use a single-quoted YAML string for the value, so that backslashes are stored literally and not interpreted by YAML.
+
+Some secrets, such as client secrets, can instead be vault expressions in the `realm`, see <@links.server id="vault"/>.
+The Operator does not manage vault configuration, or the values stored in a vault, so you must configure the vault and manage its values outside of the Operator.
 
 === Security Considerations
 
@@ -156,7 +177,7 @@ The placeholder value is inserted into the realm JSON as-is, before the JSON is 
 Anyone with the ability to create or edit KeycloakRealmImport CRs should be a namespace level admin.
 ====
 
-Limit read access to `KeycloakRealmImport` resources that contain inline credentials to people who are authorized to see those credentials.
+Limit read access to `KeycloakRealmImport` resources that contain inline credentials to users who are authorized to see those credentials.
 
 Placeholder replacement gives access to all environment variables even sensitive ones.
 
