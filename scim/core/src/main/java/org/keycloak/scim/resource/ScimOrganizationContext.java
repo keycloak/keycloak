@@ -83,8 +83,12 @@ public final class ScimOrganizationContext {
                 () -> organizations.getByMember(user).anyMatch(other -> !other.getId().equals(organization.getId())));
     }
 
-    public void addMember(UserModel user) {
-        AdminPermissionsSchema.runWithoutAuthorization(session, () -> organizations.addMember(organization, user));
+    public boolean isManagedMember(UserModel user) {
+        return AdminPermissionsSchema.runWithoutAuthorization(session, () -> organizations.isManagedMember(organization, user));
+    }
+
+    public void addManagedMember(UserModel user) {
+        AdminPermissionsSchema.runWithoutAuthorization(session, () -> organizations.addManagedMember(organization, user));
     }
 
     /**

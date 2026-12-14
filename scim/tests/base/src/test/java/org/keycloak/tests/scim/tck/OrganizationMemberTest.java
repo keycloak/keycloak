@@ -67,10 +67,11 @@ public class OrganizationMemberTest extends AbstractOrganizationScimTest {
     }
 
     @Test
-    public void testCreatedUserBecomesMember() {
+    public void testCreatedUserBecomesManagedMember() {
         User created = organizationA().users().create(newUser());
 
         assertTrue(isMember(orgA, created.getId()));
+        assertEquals(MembershipType.MANAGED, organization(orgA).members().member(created.getId()).toRepresentation().getMembershipType());
         assertFalse(isMember(orgB, created.getId()));
         assertNotNull(realm.admin().users().get(created.getId()).toRepresentation());
         assertTrue(created.getMeta().getLocation().contains("/scim/organizations/" + orgA.getAlias() + "/v2/Users/" + created.getId()));
@@ -160,21 +161,55 @@ public class OrganizationMemberTest extends AbstractOrganizationScimTest {
     }
 
     @Test
-    public void testDeleteManagedMemberOfAnotherOrganizationOnlyRemovesMembership() {
-        User member = organizationA().users().create(newUser());
+    public void testOnlyOwningOrganizationChangesSharedMember() {
+        User active = newUser();
+        active.setActive(true);
+        User member = organizationA().users().create(active);
         organization(orgB).members().addMember(member.getId()).close();
-        organization(orgA).members().member(member.getId()).updateMembershipType(MembershipType.MANAGED).close();
+        User changed = organizationB().users().get(member.getId());
+        changed.setEmail(changed.getUserName() + "@changed.org");
 
-        organizationA().users().delete(member.getId());
+        assertStatus(Status.FORBIDDEN, () -> organizationB().users().update(member.getId(), changed));
+        assertStatus(Status.FORBIDDEN, () -> organizationB().users().patch(member.getId(), PatchRequest.create().replace("active", "false").build()));
+        UserRepresentation unchanged = realm.admin().users().get(member.getId()).toRepresentation();
+        assertTrue(unchanged.isEnabled());
+        assertNull(unchanged.getEmail());
 
-        assertFalse(isMember(orgA, member.getId()));
-        assertTrue(isMember(orgB, member.getId()));
-        assertNotNull(realm.admin().users().get(member.getId()).toRepresentation());
+        organizationA().users().patch(member.getId(), PatchRequest.create().replace("active", "false").build());
+        assertFalse(realm.admin().users().get(member.getId()).toRepresentation().isEnabled());
+
+        organizationB().users().delete(member.getId());
+        assertFalse(isMember(orgB, member.getId()));
+        assertTrue(isMember(orgA, member.getId()));
+    }
+
+    @Test
+    public void testUnmanagedMemberOfSeveralOrganizationsCannotBeChanged() {
+        String memberId = createRealmUser();
+        organization(orgA).members().addMember(memberId).close();
+        organization(orgB).members().addMember(memberId).close();
+
+        assertStatus(Status.FORBIDDEN, () -> organizationA().users().patch(memberId, PatchRequest.create().replace("active", "false").build()));
+        assertTrue(realm.admin().users().get(memberId).toRepresentation().isEnabled());
+
+        organizationA().users().delete(memberId);
+        assertFalse(isMember(orgA, memberId));
+        assertTrue(isMember(orgB, memberId));
+    }
+
+    @Test
+    public void testUnmanagedMemberOfOneOrganizationCanBeChanged() {
+        String memberId = createRealmUser();
+        organization(orgA).members().addMember(memberId).close();
+
+        organizationA().users().patch(memberId, PatchRequest.create().replace("active", "false").build());
+
+        assertFalse(realm.admin().users().get(memberId).toRepresentation().isEnabled());
     }
 
     @Test
     public void testMemberWithAdminRoleCannotBeChanged() {
-        String adminId = createSharedMember();
+        String adminId = createMemberOfB();
         realm.admin().users().get(adminId).roles().clientLevel(realmManagementId()).add(List.of(manageUsersRole()));
 
         assertAdminMemberProtected(adminId);
@@ -182,7 +217,7 @@ public class OrganizationMemberTest extends AbstractOrganizationScimTest {
 
     @Test
     public void testMemberWithAdminRoleFromRealmGroupCannotBeChanged() {
-        String adminId = createSharedMember();
+        String adminId = createMemberOfB();
         GroupRepresentation group = new GroupRepresentation();
         group.setName(KeycloakModelUtils.generateId());
         String groupId;
@@ -195,9 +230,8 @@ public class OrganizationMemberTest extends AbstractOrganizationScimTest {
         assertAdminMemberProtected(adminId);
     }
 
-    private String createSharedMember() {
+    private String createMemberOfB() {
         String memberId = createRealmUser();
-        organization(orgA).members().addMember(memberId).close();
         organization(orgB).members().addMember(memberId).close();
         return memberId;
     }

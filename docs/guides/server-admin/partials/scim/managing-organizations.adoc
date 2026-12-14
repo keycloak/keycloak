@@ -20,13 +20,15 @@ can organizations whose alias is `.` or `..`, because URL normalization removes 
 
 === Behavior
 
-* Creating a user creates the user in the realm and adds it as an unmanaged member of the organization.
+* Creating a user creates the user in the realm and adds it as a managed member of the organization.
 * Listing, searching, and filtering return only members of the organization. Other users are reported as not found
   (`404`).
-* Updating a user changes the user in the realm. A user who is also a member of another organization keeps that
-  membership.
+* Updating a user, including deactivating it with `active`, changes the user in the realm. An organization can update
+  its managed members, and unmanaged members that are not members of any other organization. Updating any other
+  member is forbidden (`403`), so a user who is a member of several organizations can only be changed by the
+  organization that manages the user.
 * Deleting a user removes the user from the realm. If the user is also a member of another organization, the user is
-  only removed from this organization.
+  only removed from this organization, even if this organization manages the user.
 * Members with administrative roles are protected as described in <<_scim_admin_resource_protection_,Protection of administrative resources>>.
 * Usernames and email addresses are unique in the realm, not per organization. Creating or updating a user with a
   username or email that another user of the realm already has fails, even if that user is not a member of the

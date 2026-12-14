@@ -17,6 +17,8 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.jpa.entities.UserEntity;
 import org.keycloak.models.jpa.entities.UserGroupMembershipEntity;
+import org.keycloak.scim.protocol.ForbiddenException;
+import org.keycloak.scim.protocol.request.PatchRequest.PatchOperation;
 import org.keycloak.scim.resource.ScimOrganizationContext;
 import org.keycloak.scim.resource.user.User;
 
@@ -39,8 +41,31 @@ public class OrganizationMemberResourceTypeProvider extends UserResourceTypeProv
     @Override
     public User onCreate(User resource) {
         User created = super.onCreate(resource);
-        organization.addMember(session.users().getUserById(session.getContext().getRealm(), created.getId()));
+        organization.addManagedMember(session.users().getUserById(session.getContext().getRealm(), created.getId()));
         return created;
+    }
+
+    @Override
+    public User update(User resource) {
+        checkChangeable(getModel(resource.getId()));
+        return super.update(resource);
+    }
+
+    @Override
+    public void patch(User existing, List<PatchOperation> operations) {
+        checkChangeable(getModel(existing.getId()));
+        super.patch(existing, operations);
+    }
+
+    /**
+     * Only the organization that manages a user may change it, so that one organization cannot change or deactivate a
+     * user that other organizations share. An unmanaged member belongs to no organization and may only be changed while
+     * no other organization shares it.
+     */
+    private void checkChangeable(UserModel user) {
+        if (user != null && !organization.isManagedMember(user) && organization.isMemberOfOtherOrganization(user)) {
+            throw new ForbiddenException();
+        }
     }
 
     @Override
