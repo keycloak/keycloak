@@ -196,6 +196,33 @@ public class OrganizationGroupRoleMappingFgapTest {
     }
 
     @Test
+    public void testUpdateDescriptionWithoutPermissionToGrantAdminRoles() {
+        UserPolicyRepresentation policy = createAdminPolicy();
+        PermissionTestUtils.createPermission(clientResource, orgId, ORGANIZATIONS_RESOURCE_TYPE, Set.of(VIEW, MANAGE), policy);
+
+        String realmManagementId = AdminApiUtil.findClientByClientId(realm.admin(), Constants.REALM_MANAGEMENT_CLIENT_ID).toRepresentation().getId();
+        RoleRepresentation realmAdminRole = realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        realm.admin().organizations().get(orgId).groups().group(groupId).roles().clientLevel(realmManagementId).add(List.of(realmAdminRole));
+
+        OrganizationGroupResource group = getAdminOrgGroup();
+        GroupRepresentation update = group.toRepresentation(false);
+        String originalName = update.getName();
+        update.setDescription("Updated description");
+        try (Response response = group.update(update)) {
+            assertEquals(Response.Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+
+        update.setName("renamed-admin-group");
+        try (Response response = group.update(update)) {
+            assertEquals(Response.Status.FORBIDDEN.getStatusCode(), response.getStatus());
+        }
+
+        GroupRepresentation saved = group.toRepresentation(false);
+        assertEquals(originalName, saved.getName());
+        assertEquals("Updated description", saved.getDescription());
+    }
+
+    @Test
     public void testAvailableRolesFilteredByMapPermission() {
         UserPolicyRepresentation policy = createAdminPolicy();
         PermissionTestUtils.createPermission(clientResource, orgId, ORGANIZATIONS_RESOURCE_TYPE, Set.of(VIEW, MANAGE), policy);

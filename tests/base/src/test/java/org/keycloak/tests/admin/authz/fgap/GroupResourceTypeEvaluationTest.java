@@ -26,6 +26,7 @@ import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.admin.client.resource.GroupResource;
 import org.keycloak.admin.client.resource.GroupsResource;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.models.AdminRoles;
@@ -193,6 +194,30 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
         // Renaming admin group fails with 403
         adminGroup.setName("renamed-admin-group");
         assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName()).groups().group(adminGroup.getId()).update(adminGroup));
+    }
+
+    @Test
+    public void testUpdateDescriptionWithoutPermissionToGrantAdminRoles() {
+        GroupRepresentation adminGroup = createGroup("admin-group");
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createGroupPermission(adminGroup, Set.of(VIEW, MANAGE), policy);
+
+        String realmManagementId = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        RoleRepresentation realmAdminRole = realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        realm.admin().groups().group(adminGroup.getId()).roles().clientLevel(realmManagementId).add(List.of(realmAdminRole));
+
+        GroupResource group = realmAdminClient.realm(realm.getName()).groups().group(adminGroup.getId());
+        GroupRepresentation update = group.toRepresentation();
+        update.setDescription("Updated description");
+        group.update(update);
+
+        update.setName("renamed-admin-group");
+        assertThrows(ForbiddenException.class, () -> group.update(update));
+
+        GroupRepresentation saved = group.toRepresentation();
+        assertEquals(adminGroup.getName(), saved.getName());
+        assertEquals("Updated description", saved.getDescription());
     }
 
     @Test
