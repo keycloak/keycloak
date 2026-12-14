@@ -101,6 +101,12 @@ public class DefaultKeyManager implements KeyManager {
         };
 
         for (KeyProvider p : providers) {
+            if (p instanceof FailedKeyProvider) {
+                // the keys of this provider are unknown, so a key of a provider with a lower priority must not take over
+                logger.errorv("Key provider with a higher priority failed to load and failing on key provider errors is enabled: realm={0} provider={1} algorithm={2} use={3}",
+                        realm.getName(), ((FailedKeyProvider) p).componentId, algorithm, use.name());
+                throw new RuntimeException("Failed to find key: realm=" + realm.getName() + " algorithm=" + algorithm + " use=" + use.name());
+            }
             Optional<KeyWrapper> keyWrapper = p.getKeysStream()
                     .filter(key -> key.getStatus().isActive() && matches(key, use, algorithm))
                     .peek(loggerConsumer)
@@ -257,6 +263,7 @@ public class DefaultKeyManager implements KeyManager {
     private List<KeyProvider> getProviders(RealmModel realm) {
         List<KeyProvider> providers = providersMap.get(realm.getId());
         if (providers == null) {
+            boolean failOnProviderError = Config.scope("keys").getBoolean("failOnProviderError", false);
             providers = realm.getComponentsStream(realm.getId(), KeyProvider.class.getName())
                     .sorted(new ProviderComparator())
                     .map(c -> {
@@ -268,7 +275,9 @@ public class DefaultKeyManager implements KeyManager {
                             return provider;
                         } catch (Throwable t) {
                             logger.errorv(t, "Failed to load provider {0}", c.getId());
-                            return null;
+                            // a provider that is disabled or passive cannot supply an active key, so its failure must not block the lookup
+                            boolean suppliesActiveKeys = c.get(Attributes.ENABLED_KEY, true) && c.get(Attributes.ACTIVE_KEY, true);
+                            return failOnProviderError && suppliesActiveKeys ? new FailedKeyProvider(c.getId()) : null;
                         }
                     })
                     .filter(Objects::nonNull)
@@ -277,6 +286,25 @@ public class DefaultKeyManager implements KeyManager {
             providersMap.put(realm.getId(), providers);
         }
         return providers;
+    }
+
+    /**
+     * Keeps the position of a key provider that failed to load, so that looking up an active key fails when it reaches
+     * this provider instead of continuing with the providers with a lower priority.
+     */
+    private static class FailedKeyProvider implements KeyProvider {
+
+        private final String componentId;
+
+        private FailedKeyProvider(String componentId) {
+            this.componentId = componentId;
+        }
+
+        @Override
+        public Stream<KeyWrapper> getKeysStream() {
+            return Stream.empty();
+        }
+
     }
 
     private static class ProviderComparator implements Comparator<ComponentModel> {
