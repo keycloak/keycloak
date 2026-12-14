@@ -151,7 +151,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
         entry = updatedEntry == null? entry : updatedEntry;
         // the expiration is checked again: the reload can have been throttled by minTimeBetweenRequests, leaving
         // the expired entry in place, and a reloaded entry can be expired on arrival
-        KeyWrapper publicKey = isExpired(entry, currentTime)? null : entry.getCurrentKeys().getKeyByKidAndAlg(kid, algorithm);
+        KeyWrapper publicKey = isExpired(entry, Time.currentTime())? null : entry.getCurrentKeys().getKeyByKidAndAlg(kid, algorithm);
         if (publicKey != null) {
             // return a copy of the key to not modify the cached one
             return publicKey.cloneKey();
@@ -186,7 +186,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
         }
         // if not found try a second time if reload allowed by minTimeBetweenRequests
         entry = reloadKeys(modelKey, entry, currentTime, loader);
-        if (!isExpired(entry, currentTime)) {
+        if (!isExpired(entry, Time.currentTime())) {
             KeyWrapper key = entry.getCurrentKeys().getKeyByPredicate(predicate);
             if (key != null) {
                 return key.cloneKey();
@@ -217,7 +217,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
 
         // an expired entry is not used: the reload can have been throttled by minTimeBetweenRequests, and a
         // reloaded entry can be expired on arrival
-        return isExpired(entry, currentTime)
+        return isExpired(entry, Time.currentTime())
                 ? Collections.emptyList()
                 : entry.getCurrentKeys().getKeys().stream().map(KeyWrapper::cloneKey).collect(Collectors.toList());
     }
