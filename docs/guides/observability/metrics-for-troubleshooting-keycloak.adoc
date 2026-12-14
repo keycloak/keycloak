@@ -41,10 +41,10 @@ The snippet below is an example of a response provided by the metric endpoint:
 ----
 # HELP keycloak_user_events_total Keycloak user events
 # TYPE keycloak_user_events_total counter
-keycloak_user_events_total{client_id="security-admin-console",error="",event="code_to_token",idp="",realm="master",} 1.0
-keycloak_user_events_total{client_id="security-admin-console",error="",event="login",idp="",realm="master",} 1.0
-keycloak_user_events_total{client_id="security-admin-console",error="",event="logout",idp="",realm="master",} 1.0
-keycloak_user_events_total{client_id="security-admin-console",error="invalid_user_credentials",event="login",idp="",realm="master",} 1.0
+keycloak_user_events_total{client_id="security-admin-console",error="none",event="code_to_token",idp="none",realm="master",} 1.0
+keycloak_user_events_total{client_id="security-admin-console",error="none",event="login",idp="none",realm="master",} 1.0
+keycloak_user_events_total{client_id="security-admin-console",error="none",event="logout",idp="none",realm="master",} 1.0
+keycloak_user_events_total{client_id="security-admin-console",error="invalid_user_credentials",event="login",idp="none",realm="master",} 1.0
 ----
 
 === Password hashing
