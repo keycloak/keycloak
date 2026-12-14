@@ -24,6 +24,7 @@ import org.keycloak.common.util.Time;
 import org.keycloak.crypto.ClientSignatureVerifierProvider;
 import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.SingleUseObjectProvider;
 import org.keycloak.representations.JsonWebToken;
 
@@ -37,9 +38,6 @@ import org.jboss.logging.Logger;
 public abstract class AbstractBaseJWTValidator {
 
     private static final Logger logger = Logger.getLogger(AbstractBaseJWTValidator.class);
-
-    /** The length of the ID column of the single-use table, which holds the key of the token. */
-    static final int MAX_JTI_CACHE_KEY_LENGTH = 255;
 
     protected final ClientAssertionState clientAssertionState;
     protected final KeycloakSession session;
@@ -112,12 +110,16 @@ public abstract class AbstractBaseJWTValidator {
         final String tokenId = token.getId();
         final String namespacePrefix = getJtiCacheKeyPrefix();
         final String cacheKey = namespacePrefix + ":" + tokenId;
-        if (cacheKey.length() > MAX_JTI_CACHE_KEY_LENGTH) {
-            // Does not fit in the ID column of the single-use table. Reject it here, as how a database reports a value that is too long differs.
+        SingleUseObjectProvider singleUseCache = session.singleUseObjects();
+        boolean added;
+        try {
+            added = singleUseCache.putIfAbsent(cacheKey, lifespanInSecs);
+        } catch (ModelValidationException e) {
+            // The store cannot hold this key (for example, it is longer than the database column), which comes from the token
+            logger.debugf(e, "Token jti claim cannot be stored for issuedFor '%s'", token.getIssuedFor());
             return failure("Token jti claim is too long");
         }
-        SingleUseObjectProvider singleUseCache = session.singleUseObjects();
-        if (singleUseCache.putIfAbsent(cacheKey, lifespanInSecs)) {
+        if (added) {
             logger.tracef("Added token '%s' to single-use cache with key '%s'. Lifespan: %d seconds, issuedFor: %s", tokenId, cacheKey, lifespanInSecs, token.getIssuedFor());
         } else {
             logger.warnf("Token '%s' already used when for issuedFor '%s'.", tokenId, token.getIssuedFor());
