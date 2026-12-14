@@ -9,6 +9,7 @@ import { goToWorkflows, goToRealm } from "../utils/sidebar.ts";
 import {
   assertEmptyTable,
   assertRowExists,
+  clickNextPageButton,
   clickRowKebabItem,
   clickTableRowItem,
 } from "../utils/table.ts";
@@ -150,5 +151,60 @@ test.describe.serial("Workflow CRUD", () => {
     await confirmModal(page);
     await assertNotificationMessage(page, workflowDeletedMessage);
     await assertRowExists(page, complexWorkflowNameCopy, false);
+  });
+});
+
+test.describe("Workflow pagination", () => {
+  const realmName = `workflow-pagination-${uuid()}`;
+  const workflowNames = Array.from(
+    { length: 12 },
+    (_, index) => `workflow-${String(index + 1).padStart(2, "0")}`,
+  );
+
+  test.beforeAll(async () => {
+    await adminClient.createRealm(realmName);
+    for (const name of [...workflowNames].reverse()) {
+      await adminClient.createWorkflowAsYaml(
+        realmName,
+        simpleWorkflowStr(name),
+      );
+    }
+  });
+
+  test.afterAll(() => adminClient.deleteRealm(realmName));
+
+  test("should paginate workflows", async ({ page }) => {
+    await login(page);
+    await goToRealm(page, realmName);
+    await goToWorkflows(page);
+
+    const workflowLinks = page
+      .getByLabel("Workflows", { exact: true })
+      .locator("tbody")
+      .getByRole("link");
+    const firstPage = workflowNames.slice(0, 10);
+    const secondPage = workflowNames.slice(10);
+    await expect(workflowLinks).toHaveText(firstPage);
+
+    const [secondPageResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === "GET" &&
+          new URL(response.url()).pathname
+            .replace(/\/$/, "")
+            .endsWith(`/admin/realms/${realmName}/workflows`),
+      ),
+      clickNextPageButton(page),
+    ]);
+    await expect(workflowLinks).toHaveText(secondPage);
+
+    await page
+      .getByLabel("Pagination bottom")
+      .getByLabel("Go to previous page")
+      .click();
+    await expect(workflowLinks).toHaveText(firstPage);
+
+    // The shared table can render both pages even if the server returns all workflows.
+    expect(await secondPageResponse.json()).toHaveLength(secondPage.length);
   });
 });
