@@ -93,6 +93,7 @@ import org.keycloak.storage.ldap.mappers.LDAPMappersComparator;
 import org.keycloak.storage.ldap.mappers.LDAPOperationDecorator;
 import org.keycloak.storage.ldap.mappers.LDAPStorageMapper;
 import org.keycloak.storage.ldap.mappers.LDAPStorageMapperManager;
+import org.keycloak.storage.ldap.mappers.LDAPTransaction;
 import org.keycloak.storage.ldap.mappers.PasswordUpdateCallback;
 import org.keycloak.storage.user.ImportedUserValidation;
 import org.keycloak.storage.user.UserLookupProvider;
@@ -379,7 +380,9 @@ public class LDAPStorageProvider implements UserStorageProvider,
         }
 
         if (userManager.getManagedProxiedUser(user.getId()) != null) {
-            userManager.getTransaction(user.getId()).clearPendingGroupAdds();
+            LDAPTransaction ldapTransaction = userManager.getTransaction(user.getId());
+            ldapTransaction.clearPendingGroupAdds();
+            ldapTransaction.flushPendingGroupMembershipChanges();
         }
 
         ldapIdentityStore.remove(ldapObject);

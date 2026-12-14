@@ -26,7 +26,12 @@ import javax.naming.ldap.LdapName;
 
 import org.keycloak.models.AbstractKeycloakTransaction;
 import org.keycloak.models.GroupModel;
+import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelValidationException;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserModel;
+import org.keycloak.models.cache.UserCache;
+import org.keycloak.storage.UserStorageUtil;
 import org.keycloak.storage.ldap.LDAPStorageProvider;
 import org.keycloak.storage.ldap.LDAPUtils;
 import org.keycloak.storage.ldap.idm.model.LDAPObject;
@@ -69,6 +74,17 @@ public class LDAPTransaction extends AbstractKeycloakTransaction {
             ldapProvider.getLdapIdentityStore().update(ldapUser);
         }
 
+        flushPendingGroupMembershipChanges();
+    }
+
+    /**
+     * Applies staged LDAP_ONLY membership changes. Used at commit and when removing a user from LDAP.
+     */
+    public void flushPendingGroupMembershipChanges() {
+        if (pendingGroupMemberships.isEmpty()) {
+            return;
+        }
+
         for (PendingGroupMembership pending : pendingGroupMemberships.values()) {
             // addMember/deleteMember only need the group DN; identity store handles duplicate add and empty-member fallback on remove.
             if (pending.getKind() == PendingGroupMembership.Kind.ADD) {
@@ -81,6 +97,29 @@ public class LDAPTransaction extends AbstractKeycloakTransaction {
                         pending.getGroupDn(), pending.getMembershipLdapAttribute(), pending.getStagedMemberValue());
             }
         }
+        pendingGroupMemberships.clear();
+        // User cache invalidation may run before this afterCompletion commit; evict again so reload sees LDAP membership.
+        evictManagedUserFromCacheAfterMembershipChange();
+    }
+
+    private void evictManagedUserFromCacheAfterMembershipChange() {
+        KeycloakSession session = ldapProvider.getSession();
+        if (session == null) {
+            return;
+        }
+        RealmModel realm = session.getContext().getRealm();
+        if (realm == null) {
+            return;
+        }
+        UserCache userCache = UserStorageUtil.userCache(session);
+        if (userCache == null) {
+            return;
+        }
+        ldapProvider.getUserManager().forEachManagedUser((UserModel user, LDAPTransaction tx) -> {
+            if (tx == this) {
+                userCache.evict(realm, user);
+            }
+        });
     }
 
 
