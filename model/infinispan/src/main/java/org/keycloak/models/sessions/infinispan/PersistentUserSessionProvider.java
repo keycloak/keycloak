@@ -651,7 +651,6 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
         return wrappedUserSessionEntity;
     }
 
-
     private static UserSessionEntity createUserSessionEntityInstance(UserSessionModel userSession) {
         UserSessionEntity entity = new UserSessionEntity(userSession.getId());
         entity.setRealmId(userSession.getRealm().getId());
@@ -681,7 +680,6 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
 
         return entity;
     }
-
 
     private AuthenticatedClientSessionAdapter importOfflineClientSession(UserSessionAdapter<?> sessionToImportInto,
                                                                          AuthenticatedClientSessionModel clientSession) {
