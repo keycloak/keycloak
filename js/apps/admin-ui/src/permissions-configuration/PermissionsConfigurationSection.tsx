@@ -150,6 +150,7 @@ export default function PermissionsConfigurationSection() {
         <AdminPageContent>
           <FormProvider {...form}>
             <ViewHeader
+              divider={false}
               titleKey={t("permissions")}
               subKey={t("permissionsSubTitle")}
             />

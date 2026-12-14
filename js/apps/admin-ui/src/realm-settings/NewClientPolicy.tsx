@@ -25,6 +25,7 @@ import {
   FormGroup,
   Label,
   PageSection,
+  Stack,
   Content,
   ContentVariants,
 } from "@patternfly/react-core";
@@ -556,7 +557,7 @@ export default function NewClientPolicy() {
             </ActionGroup>
             {(showAddConditionsAndProfilesForm ||
               form.formState.isSubmitted) && (
-              <>
+              <Stack hasGutter>
                 <Flex>
                   <FlexItem>
                     <Content
@@ -670,17 +671,17 @@ export default function NewClientPolicy() {
                     <Content
                       data-testid="no-conditions"
                       className="kc-emptyConditions"
-                      component={ContentVariants.h2}
+                      component={ContentVariants.p}
                     >
                       {t("emptyConditions")}
                     </Content>
                   </>
                 )}
-              </>
+              </Stack>
             )}
             {(showAddConditionsAndProfilesForm ||
               form.formState.isSubmitted) && (
-              <>
+              <Stack hasGutter>
                 <Flex>
                   <FlexItem>
                     <Content
@@ -784,13 +785,13 @@ export default function NewClientPolicy() {
                     <Divider />
                     <Content
                       className="kc-emptyClientProfiles"
-                      component={ContentVariants.h2}
+                      component={ContentVariants.p}
                     >
                       {t("emptyProfiles")}
                     </Content>
                   </>
                 )}
-              </>
+              </Stack>
             )}
           </FormProvider>
         </FormAccess>

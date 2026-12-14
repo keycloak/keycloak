@@ -23,6 +23,7 @@ import {
   FlexItem,
   Label,
   PageSection,
+  Stack,
   Content,
   ContentVariants,
 } from "@patternfly/react-core";
@@ -276,7 +277,7 @@ export default function ClientProfileForm() {
               )}
             </ActionGroup>
             {editMode && (
-              <>
+              <Stack hasGutter>
                 <Flex>
                   <FlexItem>
                     <Content
@@ -415,13 +416,13 @@ export default function ClientProfileForm() {
                     <Divider />
                     <Content
                       className="kc-emptyExecutors"
-                      component={ContentVariants.h2}
+                      component={ContentVariants.p}
                     >
                       {t("emptyExecutors")}
                     </Content>
                   </>
                 )}
-              </>
+              </Stack>
             )}
           </FormAccess>
         </FormProvider>
