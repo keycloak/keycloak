@@ -115,14 +115,6 @@ public class OIDCProviderConfig {
      */
     private final boolean allowMultipleAudiencesForJwtClientAuthentication;
 
-    public static final boolean DEFAULT_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK = false;
-
-    private final boolean allowTokenIntrospectionWithoutAudienceCheck;
-
-    public static final boolean DEFAULT_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN = false;
-
-    private final boolean allowUserinfoWithLightweightAccessToken;
-
     public static final boolean DEFAULT_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING = false;
 
     private final boolean allowClientInitiatedAccountLinking;
@@ -170,8 +162,6 @@ public class OIDCProviderConfig {
         this.additionalReqTokenParamsFailFast = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_OIDC_ADD_REQ_TOKEN_PARAMS_FAIL_FAST, DEFAULT_ADDITIONAL_REQ_TOKEN_PARAMS_FAIL_FAST);
 
         this.allowMultipleAudiencesForJwtClientAuthentication = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_OIDC_ALLOW_MULTIPLE_AUDIENCES_FOR_JWT_CLIENT_AUTHENTICATION, DEFAULT_ALLOW_MULTIPLE_AUDIENCES_FOR_JWT_CLIENT_AUTHENTICATION);
-        this.allowTokenIntrospectionWithoutAudienceCheck = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK, DEFAULT_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK);
-        this.allowUserinfoWithLightweightAccessToken = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN, DEFAULT_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN);
         this.allowClientInitiatedAccountLinking = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING, DEFAULT_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING);
         this.allowOidcParamsInRedirectUris = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_OIDC_PARAMS_IN_REDIRECT_URIS, DEFAULT_ALLOW_OIDC_PARAMS_IN_REDIRECT_URIS);
         this.allowInitiatingIdpLogoutParam = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_INITIATING_IDP_LOGOUT_PARAM, DEFAULT_ALLOW_INITIATING_IDP_LOGOUT_PARAM);
@@ -197,16 +187,8 @@ public class OIDCProviderConfig {
         return allowMultipleAudiencesForJwtClientAuthentication;
     }
 
-    public boolean isAllowTokenIntrospectionWithoutAudienceCheck() {
-        return allowTokenIntrospectionWithoutAudienceCheck;
-    }
-
     public boolean isAllowOidcParamsInRedirectUris() {
         return allowOidcParamsInRedirectUris;
-    }
-
-    public boolean isAllowUserinfoWithLightweightAccessToken() {
-        return allowUserinfoWithLightweightAccessToken;
     }
 
     public boolean isAllowClientInitiatedAccountLinking() {

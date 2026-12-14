@@ -1588,3 +1588,20 @@ Remove those mappers to stop emitting the claim, or invalidate affected sessions
 
 Applications can no longer obtain delegated Kerberos credentials from new sessions.
 If your application requires access to subsequent services, you must migrate to standard OIDC access token patterns.
+
+=== Audience-check backwards compatibility options removed
+// https://github.com/keycloak/keycloak/issues/49168
+
+The backwards compatibility options that allowed skipping the token audience check have been removed:
+
+* The per-client *Allow token introspection without audience check* option and the server-wide `allow-token-introspection-without-audience-check` option.
+* The per-client *Allow UserInfo with lightweight access token* option and the server-wide `allow-userinfo-with-lightweight-access-token` option.
+
+Access-token introspection now always requires the authenticated client to be present in the access token's `aud` claim, and the UserInfo endpoint now always rejects lightweight access tokens.
+
+A client attribute set by one of the removed per-client options is no longer read and has no effect; it is retained as an unused attribute on the client.
+A leftover server-wide `--spi-login-protocol--openid-connect--allow-token-introspection-without-audience-check` or `--spi-login-protocol--openid-connect--allow-userinfo-with-lightweight-access-token` startup option does not prevent the server from starting, but it is no longer read and has no effect.
+
+After upgrading, a client that relied on one of these options to introspect an access token outside its audience gets an inactive (`"active": false`) response instead, and a client that relied on the UserInfo option receives an HTTP 401 response for a lightweight access token.
+To introspect an access token, add the introspecting client to the token's audience, for example with an _Audience_ protocol mapper or the _Audience Resolve_ protocol mapper.
+To call UserInfo with a lightweight access token, exchange it for a full access token with link:{securing_apps_token_exchange_link}[Token Exchange], or call the token introspection endpoint instead.
