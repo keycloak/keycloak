@@ -751,6 +751,16 @@ The deprecated dynamic scope Java APIs have been removed.
 Update custom providers to use the corresponding parameterized scope methods and constants.
 In authorization details payloads, replace `https://keycloak.org/auth-type/dynamic-oauth2-scope` with `https://keycloak.org/auth-type/parameterized-oauth2-scope`.
 
+=== Cluster-aware scheduled tasks use the task name as the lock key
+// https://github.com/keycloak/keycloak/issues/56201
+
+`ClusterAwareScheduledTaskRunner` now uses `ScheduledTask.getTaskName()` as its cluster lock key instead of the task's simple class name.
+Tasks that use the default implementation keep their existing key.
+
+If your extension overrides `getTaskName()`, check that instances of the same class with different names can safely run concurrently on different nodes.
+Conversely, tasks of different classes that return the same name now share a lock, so one can be skipped while the other is running.
+Use the same stable task name on every node for work that must not overlap, and distinct names for tasks that must run independently.
+
 === `EventType` is now an interface
 // https://github.com/keycloak/keycloak/issues/55852
 

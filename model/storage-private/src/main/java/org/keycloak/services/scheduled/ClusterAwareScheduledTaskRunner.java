@@ -46,7 +46,7 @@ public class ClusterAwareScheduledTaskRunner extends ScheduledTaskRunner {
     @Override
     protected void runTask(final KeycloakSession session) {
         ClusterProvider clusterProvider = session.getProvider(ClusterProvider.class);
-        String taskKey = task.getClass().getSimpleName();
+        String taskKey = task.getTaskName();
 
         // copying over the value as parent class is in another module that wouldn't allow access from the lambda in Wildfly
         ScheduledTask localTask = this.task;
