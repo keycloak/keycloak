@@ -27,6 +27,11 @@ can organizations whose alias is `.` or `..`, because URL normalization removes 
   membership.
 * Deleting a user removes the user from the realm. If the user is also a member of another organization, the user is
   only removed from this organization.
+* Members with administrative roles are protected as described in <<_scim_admin_resource_protection_,Protection of administrative resources>>.
+* Usernames and email addresses are unique in the realm, not per organization. Creating or updating a user with a
+  username or email that another user of the realm already has fails, even if that user is not a member of the
+  organization. A client of an organization endpoint can therefore find out whether a username or email exists in the
+  realm.
 
 === Granting access to an organization
 

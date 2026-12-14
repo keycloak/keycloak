@@ -3,13 +3,18 @@ package org.keycloak.tests.scim.tck;
 import java.util.List;
 import java.util.Set;
 
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.models.AdminRoles;
+import org.keycloak.models.Constants;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.ClientRepresentation;
+import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.MembershipType;
 import org.keycloak.representations.idm.OrganizationRepresentation;
+import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.scim.client.ScimClient;
 import org.keycloak.scim.protocol.request.PatchRequest;
@@ -20,6 +25,7 @@ import org.keycloak.scim.resource.schema.Schema;
 import org.keycloak.scim.resource.user.User;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.scim.client.annotations.InjectScimClient;
+import org.keycloak.testframework.util.ApiUtil;
 
 import org.junit.jupiter.api.Test;
 
@@ -164,6 +170,59 @@ public class OrganizationMemberTest extends AbstractOrganizationScimTest {
         assertFalse(isMember(orgA, member.getId()));
         assertTrue(isMember(orgB, member.getId()));
         assertNotNull(realm.admin().users().get(member.getId()).toRepresentation());
+    }
+
+    @Test
+    public void testMemberWithAdminRoleCannotBeChanged() {
+        String adminId = createSharedMember();
+        realm.admin().users().get(adminId).roles().clientLevel(realmManagementId()).add(List.of(manageUsersRole()));
+
+        assertAdminMemberProtected(adminId);
+    }
+
+    @Test
+    public void testMemberWithAdminRoleFromRealmGroupCannotBeChanged() {
+        String adminId = createSharedMember();
+        GroupRepresentation group = new GroupRepresentation();
+        group.setName(KeycloakModelUtils.generateId());
+        String groupId;
+        try (Response response = realm.admin().groups().add(group)) {
+            groupId = ApiUtil.getCreatedId(response);
+        }
+        realm.admin().groups().group(groupId).roles().clientLevel(realmManagementId()).add(List.of(manageUsersRole()));
+        realm.admin().users().get(adminId).joinGroup(groupId);
+
+        assertAdminMemberProtected(adminId);
+    }
+
+    private String createSharedMember() {
+        String memberId = createRealmUser();
+        organization(orgA).members().addMember(memberId).close();
+        organization(orgB).members().addMember(memberId).close();
+        return memberId;
+    }
+
+    private void assertAdminMemberProtected(String adminId) {
+        User changed = organizationB().users().get(adminId);
+        changed.setEmail(changed.getUserName() + "@changed.org");
+
+        assertNull(changed.getActive());
+        assertStatus(Status.FORBIDDEN, () -> organizationB().users().patch(adminId, PatchRequest.create().replace("active", "false").build()));
+        assertStatus(Status.FORBIDDEN, () -> organizationB().users().update(adminId, changed));
+        assertStatus(Status.FORBIDDEN, () -> organizationB().users().delete(adminId));
+
+        UserRepresentation unchanged = realm.admin().users().get(adminId).toRepresentation();
+        assertTrue(unchanged.isEnabled());
+        assertNull(unchanged.getEmail());
+        assertTrue(isMember(orgB, adminId));
+    }
+
+    private String realmManagementId() {
+        return realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+    }
+
+    private RoleRepresentation manageUsersRole() {
+        return realm.admin().clients().get(realmManagementId()).roles().get(AdminRoles.MANAGE_USERS).toRepresentation();
     }
 
     @Test
