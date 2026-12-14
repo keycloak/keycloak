@@ -357,6 +357,38 @@ test.describe("Existing users", () => {
     await assertRowExists(page, "test-group");
   });
 
+  test("shows the groups a user already belongs to as checked", async ({
+    page,
+  }) => {
+    await using testBed = await createTestBed({
+      ...overrides,
+      groups: [{ name: "test-group" }, { name: "other-group" }],
+    });
+    const user = await adminClient.findUserByUsername(
+      testBed.realm,
+      existingUserName,
+    );
+
+    await login(page, {
+      to: toUser({ realm: testBed.realm, id: user.id!, tab: "groups" }),
+    });
+
+    await joinGroup(page, ["test-group"], true);
+    await assertNotificationMessage(page, "Added group membership");
+
+    await page.getByTestId("add-group-button").click();
+    await expect(page.getByTestId("test-group-check")).toBeChecked();
+    await expect(page.getByTestId("test-group-check")).toBeDisabled();
+    await expect(page.getByTestId("other-group-check")).not.toBeChecked();
+    await expect(page.getByTestId("other-group-check")).toBeEnabled();
+
+    await page.getByTestId("other-group-check").click();
+    await page.getByTestId("join-button").click();
+    await assertNotificationMessage(page, "Added group membership");
+    await assertRowExists(page, "test-group");
+    await assertRowExists(page, "other-group");
+  });
+
   test("shows credentials of a disabled user", async ({ page }) => {
     await using testBed = await createTestBed({
       users: [
