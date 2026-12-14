@@ -96,10 +96,7 @@ export const ScrollForm = ({
         )}
       </GridItem>
       <GridItem md={4} sm={12} order={{ default: "-1", md: "1" }}>
-        <PageSection
-          hasBodyWrapper={false}
-          stickyOnBreakpoint={{ default: "top" }}
-        >
+        <PageSection hasBodyWrapper={false} className="pf-m-sticky-top-base">
           <JumpLinks isVertical label={label}>
             {shownSections.map(({ title }, index) => {
               const scrollId = spacesToHyphens(title.toLowerCase());
