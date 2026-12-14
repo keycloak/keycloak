@@ -28,6 +28,7 @@ import org.keycloak.crypto.KeyType;
 import org.keycloak.crypto.KeyUse;
 import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.crypto.PublicKeysWrapper;
+import org.keycloak.jose.jwk.AKPUtils;
 import org.keycloak.jose.jwk.JSONWebKeySet;
 import org.keycloak.jose.jwk.JWK;
 import org.keycloak.keys.PublicKeyLoader;
@@ -108,29 +109,24 @@ public class ClientPublicKeyLoader implements PublicKeyLoader {
         }
 
         keyWrapper.setUse(KeyUse.SIG);
-        String kid = null;
+        PublicKey publicKey;
         if (encodedCertificate != null) {
             X509Certificate clientCert = KeycloakModelUtils.getCertificate(encodedCertificate);
-            // Check if we have kid in DB, generate otherwise
-            kid = certInfo.getKid() != null ? certInfo.getKid() : KeyUtils.createKeyId(clientCert.getPublicKey());
-            keyWrapper.setKid(kid);
-            keyWrapper.setPublicKey(clientCert.getPublicKey());
-            keyWrapper.setType(JavaAlgorithm.getKeyType(clientCert.getPublicKey().getAlgorithm()));
+            publicKey = clientCert.getPublicKey();
             keyWrapper.setCertificate(clientCert);
             keyWrapper.setIsDefaultClientCertificate(true);
-            if (KeyType.OKP.equals(keyWrapper.getType())) {
-                keyWrapper.setCurve(clientCert.getPublicKey().getAlgorithm());
-            }
         } else {
-            PublicKey publicKey = KeycloakModelUtils.getPublicKey(encodedPublicKey);
-            // Check if we have kid in DB, generate otherwise
-            kid = certInfo.getKid() != null ? certInfo.getKid() : KeyUtils.createKeyId(publicKey);
-            keyWrapper.setKid(kid);
-            keyWrapper.setPublicKey(publicKey);
-            keyWrapper.setType(JavaAlgorithm.getKeyType(publicKey.getAlgorithm()));
-            if (KeyType.OKP.equals(keyWrapper.getType())) {
-                keyWrapper.setCurve(publicKey.getAlgorithm());
-            }
+            publicKey = KeycloakModelUtils.getPublicKey(encodedPublicKey);
+        }
+
+        // Check if we have kid in DB, generate otherwise
+        keyWrapper.setKid(certInfo.getKid() != null ? certInfo.getKid() : KeyUtils.createKeyId(publicKey));
+        keyWrapper.setPublicKey(publicKey);
+        keyWrapper.setType(JavaAlgorithm.getKeyType(publicKey.getAlgorithm()));
+        if (KeyType.OKP.equals(keyWrapper.getType())) {
+            keyWrapper.setCurve(publicKey.getAlgorithm());
+        } else if (KeyType.AKP.equals(keyWrapper.getType())) {
+            keyWrapper.setAlgorithm(AKPUtils.getAlgorithm(publicKey));
         }
         return keyWrapper;
     }

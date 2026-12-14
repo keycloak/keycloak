@@ -146,6 +146,9 @@ public class JWKParser {
 
     private static PublicKey createAPKPublicKey(RawJsonValue jwk) {
         String algorithm = jwk.path(JWK.ALGORITHM).asText();
+        if (algorithm == null || algorithm.isBlank()) {
+            throw new IllegalArgumentException("An algorithm is required for AKP keys");
+        }
         String publicKey = jwk.path(AKPPublicJWK.PUB).asText();
         return AKPUtils.fromEncodedPub(publicKey, algorithm);
     }
