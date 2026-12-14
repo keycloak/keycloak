@@ -27,6 +27,8 @@ The **JWT Authorization Grant** is a new type of Identity Provider in {project_n
 
 {project_name} requires the `sub` claim in the assertion to be the user identifier in the external provider. The {project_name} user should be previously linked to the Identity Provider. This way there is a link between the external and the internal user ID.
 
+Optionally, the Identity Provider can link an existing user on the first request by its email, when no user is linked to the `sub` of the assertion yet. See the **Link existing user by email** option below.
+
 For applications migrating from legacy external-internal token exchange, see the external-internal chapter of <@links.securingapps id="token-exchange-migration" /> for the differences in user creation, account linking, and token handling.
 
 The exact processing that {project_name} performs over the assertion is the following (check the mentioned RFCs for more details about what requirements are needed in the assertion JWT):
@@ -63,6 +65,10 @@ The Identity Provider (both types commented in the introduction) needs to also b
   * **Assertion signature algorithm**: The signature algorithm that is valid for assertions. If not specified any signature is valid.
   * **Allowed clock skew**: Clock skew in seconds that is tolerated when validating identity provider tokens. Default value is zero.
   * **Limit access token expiration**: If enabled the access token lifespan will be limited to the expiration of the JWT assertion but only if the JWT assertion expiration is less than the calculated access token expiration.
+  * **Link existing user by email**: Disabled by default. If enabled and no user is linked to the `sub` of the assertion, {project_name} looks up the user by the `email` claim of the assertion and links that user to the Identity Provider with the `sub` as the external user ID. Later requests find the user through that link. Linking requires the option **Trust email** of the Identity Provider to be enabled and the realm to not allow duplicate emails. The request fails if the assertion contains `email_verified` set to `false`, if the email of the user in {project_name} is not verified, or if the user is already linked to the Identity Provider with another `sub`. Successful requests that link a user include the event detail `identity_provider_linked_by_email`.
+  * **Allowed email domains for linking**: Only shown when the previous option is enabled. If set, only emails in these domains are linked. If empty, any domain is allowed.
+
+WARNING: Enable **Link existing user by email** only for issuers you trust to assert the email of their users. Anyone who can issue assertions that the Identity Provider accepts can access the account of the {project_name} user with that email.
 
 NOTE: The OpenID Connect Identity Provider types have one extra configuration switch **Allows Client ID as audience for assertions**, placed in the **Advance settings** section. This option, when enabled, sets the the Client ID of the provider configuration as the only valid audience for assertions used in Federated client authentication and in JWT Authorization Grants. The client ID is used instead of the token-url/issuer-url defined in the respective specifications. This behavior is not covered by any standard.
 

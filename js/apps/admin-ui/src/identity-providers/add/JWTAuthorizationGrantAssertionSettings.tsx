@@ -5,11 +5,14 @@ import { useFormContext, Controller } from "react-hook-form";
 import { TimeSelector } from "../../components/time-selector/TimeSelector";
 import { SelectControl, HelpItem } from "@keycloak/keycloak-ui-shared";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
+import { MultiLineInput } from "../../components/multi-line-input/MultiLineInput";
 
 export const JWTAuthorizationGrantAssertionSettings = () => {
   const { t } = useTranslation();
   const { cryptoInfo } = useServerInfo();
-  const { control } = useFormContext();
+  const { control, watch } = useFormContext();
+  const linkExistingUserByEmail =
+    watch("config.jwtAuthorizationGrantLinkExistingUserByEmail") === "true";
 
   const asymmetricAlgorithms =
     cryptoInfo?.clientSignatureAsymmetricAlgorithms ?? [];
@@ -70,6 +73,32 @@ export const JWTAuthorizationGrantAssertionSettings = () => {
         labelIcon={t("jwtAuthorizationGrantLimitAccessTokenExpHelp")}
         stringify
       />
+      <DefaultSwitchControl
+        name="config.jwtAuthorizationGrantLinkExistingUserByEmail"
+        label={t("jwtAuthorizationGrantLinkExistingUserByEmail")}
+        labelIcon={t("jwtAuthorizationGrantLinkExistingUserByEmailHelp")}
+        stringify
+      />
+      {linkExistingUserByEmail && (
+        <FormGroup
+          label={t("jwtAuthorizationGrantLinkEmailDomains")}
+          fieldId="jwtAuthorizationGrantLinkEmailDomains"
+          labelHelp={
+            <HelpItem
+              helpText={t("jwtAuthorizationGrantLinkEmailDomainsHelp")}
+              fieldLabelId="jwtAuthorizationGrantLinkEmailDomains"
+            />
+          }
+        >
+          <MultiLineInput
+            id="jwtAuthorizationGrantLinkEmailDomains"
+            name="config.jwtAuthorizationGrantLinkEmailDomains"
+            aria-label={t("jwtAuthorizationGrantLinkEmailDomains")}
+            addButtonLabel="addDomain"
+            stringify
+          />
+        </FormGroup>
+      )}
     </>
   );
 };

@@ -1,7 +1,12 @@
 package org.keycloak.broker.jwtauthorizationgrant;
 
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+
+import org.keycloak.models.Constants;
 
 import static org.keycloak.broker.oidc.OIDCIdentityProviderConfig.JWKS_URL;
 import static org.keycloak.broker.oidc.OIDCIdentityProviderConfig.USE_JWKS_URL;
@@ -20,6 +25,10 @@ public interface JWTAuthorizationGrantConfig {
     String JWT_AUTHORIZATION_GRANT_LIMIT_ACCESS_TOKEN_EXP = "jwtAuthorizationGrantLimitAccessTokenExp";
 
     String JWT_AUTHORIZATION_GRANT_ALLOWED_CLOCK_SKEW = "jwtAuthorizationGrantAllowedClockSkew";
+
+    String JWT_AUTHORIZATION_GRANT_LINK_EXISTING_USER_BY_EMAIL = "jwtAuthorizationGrantLinkExistingUserByEmail";
+
+    String JWT_AUTHORIZATION_GRANT_LINK_EMAIL_DOMAINS = "jwtAuthorizationGrantLinkEmailDomains";
 
     String PUBLIC_KEY_SIGNATURE_VERIFIER = "publicKeySignatureVerifier";
 
@@ -61,6 +70,37 @@ public interface JWTAuthorizationGrantConfig {
         } catch (NumberFormatException e) {
             // ignore it and use default
             return 0;
+        }
+    }
+
+    default boolean isJWTAuthorizationGrantLinkExistingUserByEmail() {
+        return Boolean.parseBoolean(getConfig().getOrDefault(JWT_AUTHORIZATION_GRANT_LINK_EXISTING_USER_BY_EMAIL, "false"));
+    }
+
+    default void setJWTAuthorizationGrantLinkExistingUserByEmail(boolean linkExistingUserByEmail) {
+        getConfig().put(JWT_AUTHORIZATION_GRANT_LINK_EXISTING_USER_BY_EMAIL, String.valueOf(linkExistingUserByEmail));
+    }
+
+    /**
+     * @return the email domains allowed when linking an existing user by email. An empty list means any domain.
+     */
+    default List<String> getJWTAuthorizationGrantLinkEmailDomains() {
+        String domains = getConfig().get(JWT_AUTHORIZATION_GRANT_LINK_EMAIL_DOMAINS);
+        if (domains == null || domains.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(Constants.CFG_DELIMITER_PATTERN.split(domains))
+                .map(String::trim)
+                .filter(domain -> !domain.isEmpty())
+                .map(domain -> domain.toLowerCase(Locale.ROOT))
+                .toList();
+    }
+
+    default void setJWTAuthorizationGrantLinkEmailDomains(List<String> domains) {
+        if (domains == null || domains.isEmpty()) {
+            getConfig().remove(JWT_AUTHORIZATION_GRANT_LINK_EMAIL_DOMAINS);
+        } else {
+            getConfig().put(JWT_AUTHORIZATION_GRANT_LINK_EMAIL_DOMAINS, String.join(Constants.CFG_DELIMITER, domains));
         }
     }
 
