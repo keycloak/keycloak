@@ -944,10 +944,6 @@ OAuth based exchanges may return a JSON document as follows:
 }
 ----
 
-Additional error claims may be returned depending on the exchange type.  For example, OAuth Identity Providers may include
-an additional `account-link-url` claim if the user does not have a link to an identity provider.  This link can be used
-for a client initiated link request.
-
 NOTE: Token exchange setup requires knowledge of fine grain admin permissions (See the <@links.serveradmin/> for more information).  You will need to grant clients
       permission to exchange.  This is discussed more later in this chapter.
 
@@ -1072,9 +1068,6 @@ these conditions must be met:
 Finally, the external identity provider must have been configured to store tokens, or one of the above actions must
 have been performed with the same user session as the internal token you are exchanging.
 
-If the account is not linked, the exchange response will contain a link you can use to establish it.  This is
-discussed more in the <<_internal_external_making_request, Making the Request>> section.
-
 [[_grant_permission_external_exchange]]
 ==== Granting permission for the exchange
 
@@ -1142,26 +1135,21 @@ an example of a successful JSON response you get back from this call.
 {
    "access_token" : "....",
    "expires_in" : 3600
-   "account-link-url" : "https://...."
 }
 ----
 
-If the external identity provider is not linked for whatever reason, you will get an HTTP 400 response code with
-this JSON document:
+If the account is not linked, the response has HTTP status 400 and includes the following fields:
 
 [source,json]
 ----
 {
-   "error" : "....",
-   "error_description" : "..."
-   "account-link-url" : "https://...."
+   "error" : "not_linked",
+   "error_description" : "identity provider is not linked"
 }
 ----
 
-The `error` claim will be either `token_expired` or `not_linked`.  The `account-link-url` claim is provided
-so that the client can perform <@links.securingapps id="identity-brokering" anchor="client-initiated-account-linking" title="Client Initiated Account Linking"/>.  Most, if not all,
-providers require linking through browser OAuth protocol.  With the `account-link-url` just add a `redirect_uri`
-query parameter to it and you can forward browsers to perform the link.
+If the external token has expired, the `error` field contains `token_expired`.
+In either case, use <@links.securingapps id="identity-brokering" anchor="client-initiated-account-linking" title="Client-initiated account linking"/> to obtain a new external token before retrying the request.
 
 [[_external-token-to-internal-token-exchange]]
 === External token to internal token exchange

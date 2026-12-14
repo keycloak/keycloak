@@ -84,6 +84,13 @@ Using the new provider options `key-size`, `algorithm` and `curve` of the `jgrou
 When the stored certificate no longer matches the configuration, a node regenerates it after it has joined the cluster.
 See the upgrading guide and the caching guide for details.
 
+== Client-initiated account linking uses the OIDC authorization endpoint
+// https://github.com/keycloak/keycloak/issues/39049
+
+The legacy account linking endpoints have been removed.
+Applications can link an existing account to an identity provider by adding `kc_action=idp_link:<provider-alias>` to an OpenID Connect authorization request.
+See link:{securing_apps_identitybrokering_clientlink_link}[{securing_apps_identitybrokering_clientlink_name}] for an example.
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6

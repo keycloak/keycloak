@@ -18,17 +18,11 @@ package org.keycloak.services.resources;
 
 import java.io.IOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import jakarta.ws.rs.GET;
@@ -42,7 +36,6 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
-import jakarta.ws.rs.core.UriBuilder;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
@@ -68,7 +61,6 @@ import org.keycloak.broker.saml.SAMLEndpoint;
 import org.keycloak.broker.social.SocialIdentityProvider;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.common.Profile;
-import org.keycloak.common.util.Base64Url;
 import org.keycloak.common.util.ObjectUtil;
 import org.keycloak.common.util.Time;
 import org.keycloak.dom.saml.v2.protocol.StatusResponseType;
@@ -79,10 +71,8 @@ import org.keycloak.events.EventType;
 import org.keycloak.http.HttpRequest;
 import org.keycloak.locale.LocaleSelectorProvider;
 import org.keycloak.models.AccountRoles;
-import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.AuthenticationFlowModel;
 import org.keycloak.models.ClientModel;
-import org.keycloak.models.ClientSessionContext;
 import org.keycloak.models.Constants;
 import org.keycloak.models.FederatedIdentityModel;
 import org.keycloak.models.IdentityProviderModel;
@@ -103,10 +93,7 @@ import org.keycloak.organization.utils.Organizations;
 import org.keycloak.protocol.LoginProtocol;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
-import org.keycloak.protocol.oidc.OIDCProviderConfig;
-import org.keycloak.protocol.oidc.TokenManager;
 import org.keycloak.protocol.oidc.utils.AuthorizeClientUtil;
-import org.keycloak.protocol.oidc.utils.RedirectUtils;
 import org.keycloak.protocol.saml.SamlSessionUtils;
 import org.keycloak.protocol.saml.preprocessor.SamlAuthenticationPreprocessor;
 import org.keycloak.representations.AccessToken;
@@ -130,11 +117,9 @@ import org.keycloak.services.util.AuthenticationFlowURLHelper;
 import org.keycloak.services.util.BrowserHistoryHelper;
 import org.keycloak.services.util.CacheControlUtil;
 import org.keycloak.services.util.DPoPUtil;
-import org.keycloak.services.util.DefaultClientSessionContext;
 import org.keycloak.services.util.UserSessionUtil;
 import org.keycloak.services.validation.Validation;
 import org.keycloak.sessions.AuthenticationSessionModel;
-import org.keycloak.sessions.RootAuthenticationSessionModel;
 import org.keycloak.util.Booleans;
 import org.keycloak.util.JsonSerialization;
 
@@ -177,187 +162,6 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
 
     public void init() {
         this.event = new EventBuilder(realmModel, session, clientConnection).event(EventType.IDENTITY_PROVIDER_LOGIN);
-    }
-
-    private void checkRealm() {
-        if (!realmModel.isEnabled()) {
-            event.error(Errors.REALM_DISABLED);
-            throw new ErrorPageException(session, Response.Status.BAD_REQUEST, Messages.REALM_NOT_ENABLED);
-        }
-    }
-
-    private ClientModel checkClient(String clientId) {
-        if (clientId == null) {
-            event.error(Errors.INVALID_REQUEST);
-            throw new ErrorPageException(session, Response.Status.BAD_REQUEST, Messages.MISSING_PARAMETER, OIDCLoginProtocol.CLIENT_ID_PARAM);
-        }
-
-        event.client(clientId);
-
-        ClientModel client = realmModel.getClientByClientId(clientId);
-        if (client == null) {
-            event.error(Errors.CLIENT_NOT_FOUND);
-            throw new ErrorPageException(session, Response.Status.BAD_REQUEST, Messages.INVALID_REQUEST);
-        }
-
-        if (!client.isEnabled()) {
-            event.error(Errors.CLIENT_DISABLED);
-            throw new ErrorPageException(session, Response.Status.BAD_REQUEST, Messages.INVALID_REQUEST);
-        }
-        return client;
-
-    }
-
-    /**
-     * Closes off CORS preflight requests for account linking
-     *
-     * @param providerAlias
-     * @return
-     */
-    @OPTIONS
-    @Path("/{provider_alias}/link")
-    public Response clientIntiatedAccountLinkingPreflight(@PathParam("provider_alias") String providerAlias) {
-        return Response.status(403).build(); // don't allow preflight
-    }
-
-
-    @GET
-    @NoCache
-    @Path("/{provider_alias}/link")
-    @Deprecated
-    public Response clientInitiatedAccountLinking(@PathParam("provider_alias") String providerAlias,
-                                                  @QueryParam("redirect_uri") String redirectUri,
-                                                  @QueryParam("client_id") String clientId,
-                                                  @QueryParam("nonce") String nonce,
-                                                  @QueryParam("hash") String hash
-    ) {
-        OIDCLoginProtocol loginProtocol = (OIDCLoginProtocol) session.getProvider(LoginProtocol.class, OIDCLoginProtocol.LOGIN_PROTOCOL);
-        OIDCProviderConfig oidcConfig = loginProtocol.getConfig();
-        if (!oidcConfig.isAllowClientInitiatedAccountLinking()) {
-            logger.warnf("Calling deprecated endpoint for client-initiated account linking. This endpoint will be removed in the future. Please use application initiated action (AIA) idp_link instead");
-            this.event.event(EventType.CLIENT_INITIATED_ACCOUNT_LINKING);
-            event.error(Errors.NOT_ALLOWED);
-            throw new ErrorPageException(session, Response.Status.BAD_REQUEST, Messages.INVALID_REQUEST);
-        }
-
-        logger.warnf("Calling deprecated endpoint for client-initiated account linking. This endpoint will be removed in the future. Please use application initiated action (AIA) idp_link instead");
-        this.event.event(EventType.CLIENT_INITIATED_ACCOUNT_LINKING);
-
-        checkRealm();
-        ClientModel client = checkClient(clientId);
-        redirectUri = RedirectUtils.verifyRedirectUri(session, redirectUri, client);
-        if (redirectUri == null) {
-            event.error(Errors.INVALID_REDIRECT_URI);
-            throw new ErrorPageException(session, Response.Status.BAD_REQUEST, Messages.INVALID_REQUEST);
-        }
-
-        event.detail(Details.REDIRECT_URI, redirectUri);
-
-        if (nonce == null || hash == null) {
-            event.error(Errors.INVALID_REDIRECT_URI);
-            throw new ErrorPageException(session, Response.Status.BAD_REQUEST, Messages.INVALID_REQUEST);
-
-        }
-
-        AuthenticationManager.AuthResult cookieResult = AuthenticationManager.authenticateIdentityCookie(session, realmModel, true);
-        String errorParam = "link_error";
-        if (cookieResult == null) {
-            event.error(Errors.NOT_LOGGED_IN);
-            UriBuilder builder = UriBuilder.fromUri(redirectUri)
-                    .queryParam(errorParam, Errors.NOT_LOGGED_IN)
-                    .queryParam("nonce", nonce);
-
-            return Response.status(302).location(builder.build()).build();
-        }
-
-        event.session(cookieResult.session());
-        event.user(cookieResult.user());
-        event.detail(Details.USERNAME, cookieResult.user().getUsername());
-
-        AuthenticatedClientSessionModel clientSession = null;
-        for (AuthenticatedClientSessionModel cs : cookieResult.session().getAuthenticatedClientSessions().values()) {
-            if (cs.getClient().getClientId().equals(clientId)) {
-                byte[] decoded = Base64Url.decode(hash);
-                MessageDigest md = null;
-                try {
-                    md = MessageDigest.getInstance("SHA-256");
-                } catch (NoSuchAlgorithmException e) {
-                    throw new ErrorPageException(session, Response.Status.INTERNAL_SERVER_ERROR, Messages.UNEXPECTED_ERROR_HANDLING_REQUEST);
-                }
-                String input = nonce + cookieResult.session().getId() + clientId + providerAlias;
-                byte[] check = md.digest(input.getBytes(StandardCharsets.UTF_8));
-                if (MessageDigest.isEqual(decoded, check)) {
-                    clientSession = cs;
-                    break;
-                }
-            }
-        }
-        if (clientSession == null) {
-            event.error(Errors.INVALID_TOKEN);
-            throw new ErrorPageException(session, Response.Status.BAD_REQUEST, Messages.INVALID_REQUEST);
-        }
-
-        event.detail(Details.IDENTITY_PROVIDER, providerAlias);
-
-        ClientModel accountService = this.realmModel.getClientByClientId(Constants.ACCOUNT_MANAGEMENT_CLIENT_ID);
-        if (!accountService.getId().equals(client.getId())) {
-            RoleModel manageAccountRole = accountService.getRole(AccountRoles.MANAGE_ACCOUNT);
-
-            // Ensure user has role and client has "role scope" for this role
-            ClientSessionContext ctx = DefaultClientSessionContext.fromClientSessionScopeParameter(clientSession, session);
-            Set<RoleModel> userAccountRoles = ctx.getRolesStream().collect(Collectors.toSet());
-
-            if (!userAccountRoles.contains(manageAccountRole)) {
-                RoleModel linkRole = accountService.getRole(AccountRoles.MANAGE_ACCOUNT_LINKS);
-                if (!userAccountRoles.contains(linkRole)) {
-                    event.error(Errors.NOT_ALLOWED);
-                    UriBuilder builder = UriBuilder.fromUri(redirectUri)
-                            .queryParam(errorParam, Errors.NOT_ALLOWED)
-                            .queryParam("nonce", nonce);
-                    return Response.status(302).location(builder.build()).build();
-                }
-            }
-        }
-
-
-        IdentityProviderModel identityProviderModel = getIdentityProviderModel(session, providerAlias);
-        if (identityProviderModel == null) {
-            event.error(Errors.UNKNOWN_IDENTITY_PROVIDER);
-            UriBuilder builder = UriBuilder.fromUri(redirectUri)
-                    .queryParam(errorParam, Errors.UNKNOWN_IDENTITY_PROVIDER)
-                    .queryParam("nonce", nonce);
-            return Response.status(302).location(builder.build()).build();
-
-        }
-
-
-        // Create AuthenticationSessionModel with same ID like userSession and refresh cookie
-        UserSessionModel userSession = cookieResult.session();
-
-        // Auth session with ID corresponding to our userSession may already exists in some rare cases (EG. if some client tried to login in another browser tab with "prompt=login")
-        RootAuthenticationSessionModel rootAuthSession = session.authenticationSessions().getRootAuthenticationSession(realmModel, userSession.getId());
-        if (rootAuthSession == null) {
-            rootAuthSession = session.authenticationSessions().createRootAuthenticationSession(realmModel, userSession.getId());
-        }
-
-        AuthenticationSessionModel authSession = rootAuthSession.createAuthenticationSession(client);
-        authSession.setAuthenticatedUser(userSession.getUser());
-
-        // Refresh the cookie
-        new AuthenticationSessionManager(session).setAuthSessionCookie(userSession.getId());
-
-        ClientSessionCode<AuthenticationSessionModel> clientSessionCode = new ClientSessionCode<>(session, realmModel, authSession);
-        clientSessionCode.setAction(AuthenticationSessionModel.Action.AUTHENTICATE.name());
-        clientSessionCode.getOrGenerateCode();
-        authSession.setProtocol(client.getProtocol());
-        authSession.setRedirectUri(redirectUri);
-        authSession.setClientNote(OIDCLoginProtocol.STATE_PARAM, UUID.randomUUID().toString());
-        authSession.setAuthNote(LINKING_IDENTITY_PROVIDER, cookieResult.session().getId() + clientId + providerAlias);
-
-        event.detail(Details.CODE_ID, userSession.getId());
-        event.success();
-
-        return performClientInitiatedAccountLogin(providerAlias, clientSessionCode);
     }
 
     private static IdentityProviderModel getIdentityProviderModel(KeycloakSession session, String providerAlias) {
@@ -1150,7 +954,6 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
         event.detail(Details.IDENTITY_PROVIDER, idpConfig.getAlias());
 
         // Check if linking was requested (for example by kc_action) or if we're authenticating
-        UserSessionModel userSession = new AuthenticationSessionManager(session).getUserSession(authSession);
         if (isDoingAccountLinking(authSession, true, idpConfig.getAlias())) {
             return redirectToErrorWhenLinkingFailed(authSession, eventError, message);
         }
@@ -1266,47 +1069,23 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
 
         authSession.setAuthNote(IdpLinkAction.IDP_LINK_STATUS, RequiredActionContext.KcActionStatus.SUCCESS.name());
 
-        if (!Boolean.parseBoolean(authSession.getAuthNote(IdpLinkAction.KC_ACTION_LINKING_IDENTITY_PROVIDER))) {
-            // Legacy client-initiated account linking
-
-            // In legacy client-initiated account linking, the userSession should exists before linking was started, however it might be expired during the time when user is authenticating to the IDP
-            if (userSession == null) {
-                return redirectToErrorWhenLinkingFailed(authSession, Errors.SESSION_EXPIRED, Messages.BROKER_LINKING_SESSION_EXPIRED);
-            }
-
-            AuthenticationManager.setClientScopesInSession(session, authSession);
-            TokenManager.attachAuthenticationSession(session, userSession, authSession);
-
-            this.event.user(authenticatedUser)
-                    .detail(Details.USERNAME, authenticatedUser.getUsername())
-                    .detail(Details.IDENTITY_PROVIDER, newModel.getIdentityProvider())
-                    .detail(Details.IDENTITY_PROVIDER_USERNAME, newModel.getUserName())
-                    .success();
-        }
         return redirectAfterIDPLinking(authSession);
     }
 
     private Response redirectAfterIDPLinking(AuthenticationSessionModel authSession) {
-        URI redirect;
-        if (Boolean.parseBoolean(authSession.getAuthNote(IdpLinkAction.KC_ACTION_LINKING_IDENTITY_PROVIDER))) {
-            // Redirect to idp_link action to finish the flow properly
-            ClientSessionCode<AuthenticationSessionModel> clientSessionCode = new ClientSessionCode<>(session, realmModel, authSession);
-            clientSessionCode.setAction(AuthenticationSessionModel.Action.REQUIRED_ACTIONS.name());
-            String sessionCode = clientSessionCode.getOrGenerateCode();
+        // Redirect to idp_link action to finish the flow properly
+        ClientSessionCode<AuthenticationSessionModel> clientSessionCode = new ClientSessionCode<>(session, realmModel, authSession);
+        clientSessionCode.setAction(AuthenticationSessionModel.Action.REQUIRED_ACTIONS.name());
+        String sessionCode = clientSessionCode.getOrGenerateCode();
 
-            authSession.setAction(AuthenticationSessionModel.Action.REQUIRED_ACTIONS.name());
-            return new LoginActionsService(session, event).requiredActionPOST(null,
-                    sessionCode,
-                    authSession.getClientNote(Constants.KC_ACTION),
-                    authSession.getClient().getClientId(),
-                    AuthenticationProcessor.getClientData(session, authSession),
-                    authSession.getTabId()
-                    );
-        } else {
-            // Legacy client-initiated account linking
-            redirect = UriBuilder.fromUri(authSession.getRedirectUri()).build();
-        }
-        return Response.status(302).location(redirect).build();
+        authSession.setAction(AuthenticationSessionModel.Action.REQUIRED_ACTIONS.name());
+        return new LoginActionsService(session, event).requiredActionPOST(null,
+                sessionCode,
+                authSession.getClientNote(Constants.KC_ACTION),
+                authSession.getClient().getClientId(),
+                AuthenticationProcessor.getClientData(session, authSession),
+                authSession.getTabId()
+                );
     }
 
 

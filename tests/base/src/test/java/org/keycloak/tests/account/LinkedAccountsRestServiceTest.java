@@ -17,8 +17,6 @@
 package org.keycloak.tests.account;
 
 import java.io.IOException;
-import java.net.URI;
-import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -26,7 +24,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.keycloak.http.simple.SimpleHttp;
-import org.keycloak.representations.account.AccountLinkUriRepresentation;
 import org.keycloak.representations.account.LinkedAccountRepresentation;
 import org.keycloak.representations.idm.FederatedIdentityRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
@@ -39,17 +36,11 @@ import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.IdentityProviderBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
-import org.keycloak.testframework.server.KeycloakServerConfig;
-import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import org.apache.http.NameValuePair;
-import org.apache.http.client.utils.URLEncodedUtils;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
-
-import static org.keycloak.models.Constants.ACCOUNT_CONSOLE_CLIENT_ID;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -63,7 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @author <a href="mailto:ssilvert@redhat.com">Stan Silvert</a>
  */
 @TestMethodOrder(MethodOrderer.MethodName.class)
-@KeycloakIntegrationTest(config = LinkedAccountsRestServiceTest.LinkedAccountsServerConfig.class)
+@KeycloakIntegrationTest
 public class LinkedAccountsRestServiceTest {
 
     @InjectRealm(config = LinkedAccountsRestServiceRealmConfig.class)
@@ -136,42 +127,6 @@ public class LinkedAccountsRestServiceTest {
         }
 
         return null;
-    }
-
-    @Test
-    public void testBuildLinkedAccountUri() throws IOException {
-        AccountLinkUriRepresentation rep = simpleHttp.doGet(getAccountUrl("linked-accounts/github?redirectUri=phonyUri"))
-                .auth(getToken())
-                .asJson(new TypeReference<AccountLinkUriRepresentation>() {
-                });
-        URI brokerUri = rep.getAccountLinkUri();
-
-        assertTrue(brokerUri.getPath().endsWith("/realms/test/broker/github/link"));
-
-        List<NameValuePair> queryParams = URLEncodedUtils.parse(brokerUri, Charset.defaultCharset());
-        assertEquals(4, queryParams.size());
-        for (NameValuePair nvp : queryParams) {
-            switch (nvp.getName()) {
-                case "nonce": {
-                    assertNotNull(nvp.getValue());
-                    assertEquals(rep.getNonce(), nvp.getValue());
-                    break;
-                }
-                case "hash": {
-                    assertNotNull(nvp.getValue());
-                    assertEquals(rep.getHash(), nvp.getValue());
-                    break;
-                }
-                case "client_id":
-                    assertEquals(ACCOUNT_CONSOLE_CLIENT_ID, nvp.getValue());
-                    break;
-                case "redirect_uri":
-                    assertEquals("phonyUri", nvp.getValue());
-                    break;
-                default:
-                    break;
-            }
-        }
     }
 
     @Test
@@ -395,15 +350,6 @@ public class LinkedAccountsRestServiceTest {
             });
 
             return realm;
-        }
-    }
-
-    public static class LinkedAccountsServerConfig implements KeycloakServerConfig {
-
-        @Override
-        public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder builder) {
-            // Keep legacy behavior covered for this deprecated endpoint test.
-            return builder.spiOption("login-protocol", "openid-connect", "allow-client-initiated-account-linking", Boolean.TRUE.toString());
         }
     }
 }

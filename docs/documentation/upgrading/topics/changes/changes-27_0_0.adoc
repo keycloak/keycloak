@@ -1619,6 +1619,27 @@ The token introspection endpoint no longer supports `Accept: application/jwt` or
 The *Support JWT claim in Introspection Response* client setting has been removed.
 Use `Accept: application/json` for introspection and link:{securing_apps_token_exchange_link}[Token Exchange] if you need to exchange a lightweight access token for a regular access token.
 
+=== Legacy client-initiated account linking endpoints removed
+// https://github.com/keycloak/keycloak/issues/39049
+
+The custom account linking protocol was deprecated in {project_name} 26.3 and disabled by default in 26.7.2.
+The broker endpoint `/realms/\{realm}/broker/\{provider}/link` and the Account REST endpoint `GET /realms/\{realm}/account/linked-accounts/\{provider}` have been removed.
+Remove the `allow-client-initiated-account-linking` option from your OpenID Connect provider configuration.
+Existing links remain valid, and users can still list and unlink accounts.
+
+To link an account, add `kc_action=idp_link:<provider-alias>` to the application's OpenID Connect authorization request and redirect the user's browser to the authorization URL.
+Applications that used the `account-link-url` field from internal-to-external token exchange responses must also use this action.
+See link:{securing_apps_identitybrokering_clientlink_link}[{securing_apps_identitybrokering_clientlink_name}] for prerequisites and an example.
+
+The Java class `org.keycloak.representations.account.AccountLinkUriRepresentation` and the TypeScript interface `AccountLinkUriRepresentation` exported by `@keycloak/keycloak-account-ui` have been removed.
+If you maintain a custom Account Console, remove the type import and any code that reads `accountLinkUri`, `nonce`, or `hash` from the legacy endpoint's response.
+With the {project_name} JavaScript adapter, call `keycloak.login({ action: "idp_link:" + providerAlias })` to start linking.
+
+If you maintain a custom provider, remove references to `BrokerUtil.createClientInitiatedLinkURI`, `Urls.identityProviderLinkRequest`, `AbstractIdentityProvider.getLinkingUrl`, and `AbstractIdentityProvider.ACCOUNT_LINK_URL`.
+The `IdpLinkAction.KC_ACTION_LINKING_IDENTITY_PROVIDER` authentication session note has also been removed.
+The `IdpLinkAction.IDP_LINK_STATUS` note now contains `PENDING` while the broker is processing the request.
+Check for this value before parsing the result as a `KcActionStatus`.
+
 === Reset password email endpoint removed from Admin REST API
 // https://github.com/keycloak/keycloak/issues/49244
 
