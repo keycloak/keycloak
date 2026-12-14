@@ -10,4 +10,4 @@ As an example, given the realm `master` and the client-id `account`:
 ----
 http://host:port{kc_realms_path}/master/clients/account/redirect
 ----               
-This URL temporarily redirects to: http://host:port{kc_realms_path}/master/account
+This URL temporarily redirects to: `+http://host:port+{kc_realms_path}/master/account`

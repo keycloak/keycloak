@@ -29,7 +29,7 @@ For Keycloak JSON client representations or SAML metadata, use the Admin REST AP
 
 .Procedure
 
-. Log in to the Admin Console (for example, https://keycloak.example.com:8443) as [command]`admin`.
+. Log in to the Admin Console (for example, `+https://keycloak.example.com:8443+`) as [command]`admin`.
 Substitute your own {project_name} hostname and port.
 . Select a realm to administer.
 . If you want to use an existing user, select that user to edit; otherwise, create a new user.

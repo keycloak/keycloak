@@ -6,7 +6,7 @@ title="Customizing the Welcome Theme"
 priority=60
 summary="Learn how to customize the welcome theme.">
 
-The welcome theme is the web page that is served when you request the default page from the {project_name} server.  For instance, if your server is deployed on your local machine at port 8080, http://localhost:8080 serves the welcome theme.
+The welcome theme is the web page that is served when you request the default page from the {project_name} server.  For instance, if your server is deployed on your local machine at port 8080, `+http://localhost:8080+` serves the welcome theme.
 
 By default, the welcome theme is only used during the initial setup to create the first admin user. Once an initial admin exists, navigating to the welcome page redirects to the Admin Console. However, this behavior can be changed and the welcome theme can be completely customized or replaced.
 
