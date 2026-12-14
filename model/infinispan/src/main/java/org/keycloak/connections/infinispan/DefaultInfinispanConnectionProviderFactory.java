@@ -375,6 +375,7 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
         // upload the schema before trying to access the caches
         // not caching the list; it is only used during startup
         var entities = List.of(
+                new KeycloakIndexSchemaUtil.IndexedEntity(org.keycloak.models.sessions.infinispan.remote.RemoteUserLoginFailureProviderFactory.PROTO_ENTITY, LOGIN_FAILURE_CACHE_NAME),
                 new KeycloakIndexSchemaUtil.IndexedEntity(RemoteInfinispanAuthenticationSessionProviderFactory.PROTO_ENTITY, AUTHENTICATION_SESSIONS_CACHE_NAME),
                 new KeycloakIndexSchemaUtil.IndexedEntity(ClientSessionQueries.CLIENT_SESSION, CLIENT_SESSION_CACHE_NAME),
                 new KeycloakIndexSchemaUtil.IndexedEntity(ClientSessionQueries.CLIENT_SESSION, OFFLINE_CLIENT_SESSION_CACHE_NAME),
