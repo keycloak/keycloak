@@ -114,6 +114,9 @@ public interface InfinispanConnectionProvider extends Provider {
             WORK_CACHE_NAME
     };
 
+    // list of caches used when Keycloak connects to an external Infinispan server; includes the login failures cache that is not available as an embedded cache
+    String[] REMOTE_CACHE_NAMES = Stream.concat(Arrays.stream(CLUSTERED_CACHE_NAMES), Stream.of(LOGIN_FAILURE_CACHE_NAME)).toArray(String[]::new);
+
     String[] ALL_CACHES_NAME = Stream.concat(Arrays.stream(LOCAL_CACHE_NAMES), Arrays.stream(CLUSTERED_CACHE_NAMES)).toArray(String[]::new);
 
     String[] LOCAL_MAX_COUNT_CACHES = new String[]{

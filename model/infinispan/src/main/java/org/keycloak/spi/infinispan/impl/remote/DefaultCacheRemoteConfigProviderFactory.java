@@ -50,7 +50,7 @@ import org.infinispan.client.hotrod.configuration.ExhaustedAction;
 import org.infinispan.client.hotrod.impl.ConfigurationProperties;
 import org.jboss.logging.Logger;
 
-import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.CLUSTERED_CACHE_NAMES;
+import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.REMOTE_CACHE_NAMES;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.skipSessionsCacheIfRequired;
 import static org.keycloak.spi.infinispan.impl.Util.copyFromOption;
 
@@ -247,7 +247,7 @@ public class DefaultCacheRemoteConfigProviderFactory implements CacheRemoteConfi
 
         // hijack the embedded cache configuration :)
         var embeddedKeycloakConfig = Config.scope(CacheEmbeddedConfigProviderSpi.SPI_NAME, DefaultCacheRemoteConfigProviderFactory.PROVIDER_ID);
-        skipSessionsCacheIfRequired(Arrays.stream(CLUSTERED_CACHE_NAMES))
+        skipSessionsCacheIfRequired(Arrays.stream(REMOTE_CACHE_NAMES))
                 .forEach(name -> {
                     var cacheConfig = CacheConfigurator.getRemoteCacheConfiguration(name, embeddedKeycloakConfig, sites);
                     if (cacheConfig == null) {
