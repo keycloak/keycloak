@@ -25,15 +25,13 @@
 						<#else>
 							<#assign groupHeaderText=group.name!"">
 						</#if>
-						<div class="${properties.kcContentWrapperClass!}">
-							<label id="header-${attribute.group.name}" class="${kcFormGroupHeader!}">${groupHeaderText}</label>
-						</div>
+						<label id="header-${group.name}" class="${properties.kcFormGroupHeader!}">${groupHeaderText}</label>
 
 						<#assign groupDisplayDescription=group.displayDescription!"">
 						<#if groupDisplayDescription != "">
 							<#assign groupDescriptionText=advancedMsg(groupDisplayDescription)!"">
 							<div class="${properties.kcLabelWrapperClass!}">
-								<label id="description-${group.name}" class="${properties.kcLabelClass!}">${groupDescriptionText}</label>
+								<label id="description-${group.name}" class="${properties.kcLabelClass!} ${properties.kcFormGroupDescription!}">${groupDescriptionText}</label>
 							</div>
 						</#if>
 					</div>
