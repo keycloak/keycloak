@@ -52,6 +52,7 @@ import org.junit.jupiter.api.Assertions;
 import static org.keycloak.testsuite.auth.page.AuthRealm.TEST;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -508,9 +509,13 @@ public class StandardTokenExchangeV1Test extends AbstractKeycloakTest {
         String exchangedTokenString = response.getAccessToken();
         assertEquals(initialSid, getSessionIdFromToken(exchangedTokenString));
 
-        // the exchanged token must be active at introspection
+        // The target-only token must be inactive when introspected by client-exchanger
         oauth.client("client-exchanger", "secret");
         TokenMetadataRepresentation rep = oauth.doIntrospectionAccessTokenRequest(exchangedTokenString).asTokenMetadata();
+        assertFalse(rep.isActive());
+
+        oauth.client("target", "secret");
+        rep = oauth.doIntrospectionAccessTokenRequest(exchangedTokenString).asTokenMetadata();
         assertTrue(rep.isActive());
     }
 
