@@ -44,47 +44,47 @@ public class MigrateTo27_0_0Test {
     private final MigrateTo27_0_0 migrator = new MigrateTo27_0_0();
 
     @Test
-    public void migrateRealmUpdatesBuiltinLoginThemes() {
+    public void migrateImportUpdatesBuiltinLoginThemes() {
         assertLoginThemeMigrated("keycloak", "keycloak.v3");
         assertLoginThemeMigrated("keycloak.v2", "keycloak.v3");
         assertLoginThemeMigrated("rh-sso.v2", "keycloak.v3");
     }
 
     @Test
-    public void migrateRealmLeavesCustomLoginTheme() {
+    public void migrateImportLeavesCustomLoginTheme() {
         assertLoginThemeMigrated("my-custom-theme", "my-custom-theme");
     }
 
     @Test
-    public void migrateRealmUpdatesBuiltinAccountThemes() {
+    public void migrateImportUpdatesBuiltinAccountThemes() {
         assertAccountThemeMigrated("keycloak", "keycloak.v4");
         assertAccountThemeMigrated("keycloak.v2", "keycloak.v4");
         assertAccountThemeMigrated("keycloak.v3", "keycloak.v4");
     }
 
     @Test
-    public void migrateRealmLeavesCustomAccountTheme() {
+    public void migrateImportLeavesCustomAccountTheme() {
         assertAccountThemeMigrated("my-custom-theme", "my-custom-theme");
     }
 
     @Test
-    public void migrateRealmLeavesUnsetAccountTheme() {
+    public void migrateImportLeavesUnsetAccountTheme() {
         assertAccountThemeMigrated(null, null);
     }
 
     @Test
-    public void migrateRealmUpdatesBuiltinAdminThemes() {
+    public void migrateImportUpdatesBuiltinAdminThemes() {
         assertAdminThemeMigrated("keycloak.v2", "keycloak.v3");
         assertAdminThemeMigrated("rh-sso.v2", "keycloak.v3");
     }
 
     @Test
-    public void migrateRealmLeavesCustomAdminTheme() {
+    public void migrateImportLeavesCustomAdminTheme() {
         assertAdminThemeMigrated("my-custom-admin-theme", "my-custom-admin-theme");
     }
 
     @Test
-    public void migrateRealmLeavesNullAdminTheme() {
+    public void migrateImportLeavesNullAdminTheme() {
         assertAdminThemeMigrated(null, null);
     }
 
@@ -116,13 +116,6 @@ public class MigrateTo27_0_0Test {
         migrator.migrateImport(null, realm, new RealmRepresentation(), false);
         assertThat(realm.getLoginTheme(), is("keycloak.v3"));
         assertThat(realm.getAccountTheme(), is("keycloak.v4"));
-    }
-
-    @Test
-    public void migrateImportUpdatesAdminTheme() {
-        RealmModel realm = realmWithAdminTheme("keycloak.v2");
-        migrator.migrateImport(null, realm, new RealmRepresentation(), false);
-        assertThat(realm.getAdminTheme(), is("keycloak.v3"));
     }
 
     @Test
@@ -189,36 +182,21 @@ public class MigrateTo27_0_0Test {
             }
 
             @Override
-            public String getLoginTheme() {
-                return null;
-            }
-
-            @Override
-            public String getAccountTheme() {
-                return null;
-            }
-
-            @Override
-            public String getAdminTheme() {
-                return null;
-            }
-
-            @Override
             public Stream<ClientModel> getClientsStream() {
-                return Stream.empty();
+                throw new AssertionError("Persisted realm migration must not scan clients");
             }
         };
     }
 
     private void assertLoginThemeMigrated(String before, String after) {
         RealmModel realm = realmWithThemes(before, null);
-        migrator.migrateRealm(null, realm);
+        migrator.migrateImport(null, realm, new RealmRepresentation(), false);
         assertThat(realm.getLoginTheme(), is(equalTo(after)));
     }
 
     private void assertAccountThemeMigrated(String before, String after) {
         RealmModel realm = realmWithThemes(null, before);
-        migrator.migrateRealm(null, realm);
+        migrator.migrateImport(null, realm, new RealmRepresentation(), false);
         if (after == null) {
             assertThat(realm.getAccountTheme(), nullValue());
         } else {
@@ -228,7 +206,7 @@ public class MigrateTo27_0_0Test {
 
     private void assertAdminThemeMigrated(String before, String after) {
         RealmModel realm = realmWithAdminTheme(before);
-        migrator.migrateRealm(null, realm);
+        migrator.migrateImport(null, realm, new RealmRepresentation(), false);
         if (after == null) {
             assertThat(realm.getAdminTheme(), nullValue());
         } else {
@@ -240,11 +218,6 @@ public class MigrateTo27_0_0Test {
         return new RealmModelDelegate(null) {
             private String login = loginTheme;
             private String account = accountTheme;
-
-            @Override
-            public String getId() {
-                return "realm-id";
-            }
 
             @Override
             public String getLoginTheme() {
@@ -275,22 +248,12 @@ public class MigrateTo27_0_0Test {
             public Stream<ClientModel> getClientsStream() {
                 return Stream.empty();
             }
-
-            @Override
-            public Stream<ComponentModel> getComponentsStream(String parentId, String providerType) {
-                return Stream.empty();
-            }
         };
     }
 
     private static RealmModel realmWithAdminTheme(String adminTheme) {
         return new RealmModelDelegate(null) {
             private String theme = adminTheme;
-
-            @Override
-            public String getId() {
-                return "realm-id";
-            }
 
             @Override
             public String getAdminTheme() {
@@ -314,11 +277,6 @@ public class MigrateTo27_0_0Test {
 
             @Override
             public Stream<ClientModel> getClientsStream() {
-                return Stream.empty();
-            }
-
-            @Override
-            public Stream<ComponentModel> getComponentsStream(String parentId, String providerType) {
                 return Stream.empty();
             }
         };

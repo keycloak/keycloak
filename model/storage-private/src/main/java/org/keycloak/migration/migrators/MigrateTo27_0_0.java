@@ -23,7 +23,7 @@ import org.keycloak.representations.idm.RealmRepresentation;
 
 /**
  * Removes the client registration policies retired in 27.0.0.
- * Migrates admin themes from PatternFly 5 ({@code keycloak.v2}) to PatternFly 6 ({@code keycloak.v3}),
+ * On realm import, migrates admin themes from PatternFly 5 ({@code keycloak.v2}) to PatternFly 6 ({@code keycloak.v3}),
  * login themes from Login v1 ({@code keycloak}) and Login v2 ({@code keycloak.v2})
  * to Login v3 / PatternFly 6 ({@code keycloak.v3}), and Account Console themes
  * {@code keycloak} / {@code keycloak.v2} / {@code keycloak.v3} to {@code keycloak.v4}.
@@ -43,17 +43,12 @@ public class MigrateTo27_0_0 extends RealmMigration {
 
     @Override
     public void migrateRealm(KeycloakSession session, RealmModel realm) {
-        // JPA stores also migrate login/account/admin themes via Liquibase
-        // (JpaUpdate27_0_0_LoginThemes / AccountThemes / AdminThemes); the theme
-        // updates here are idempotent for that path and cover non-JPA stores.
         removeRetiredClientRegistrationPolicies(realm);
-        updateAdminTheme(realm);
-        updateLoginTheme(realm);
-        updateAccountTheme(realm);
     }
 
     @Override
     public void migrateImport(KeycloakSession session, RealmModel realm, RealmRepresentation rep, boolean skipUserDependent) {
+        // Liquibase migrates the themes in persisted realms.
         updateAdminTheme(realm);
         updateLoginTheme(realm);
         updateAccountTheme(realm);
