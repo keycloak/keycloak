@@ -18,6 +18,8 @@
 package org.keycloak.testsuite.oauth;
 
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.client.Client;
+import jakarta.ws.rs.core.Response;
 import org.apache.commons.io.IOUtils;
 import org.apache.http.Header;
 import org.apache.http.NameValuePair;
@@ -45,9 +47,6 @@ import org.keycloak.testsuite.runonserver.ServerVersion;
 import org.keycloak.testsuite.updaters.RealmAttributeUpdater;
 import org.keycloak.testsuite.util.AdminClientUtil;
 import org.keycloak.testsuite.util.RealmBuilder;
-
-import jakarta.ws.rs.client.Client;
-import jakarta.ws.rs.core.Response;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.util.Collections;
@@ -226,12 +225,15 @@ public class LoginStatusIframeEndpointTest extends AbstractKeycloakTest {
     public void checkCspWithNewline() throws Exception {
         try {
             new RealmAttributeUpdater(adminClient.realm("test"))
-                    .setBrowserSecurityHeader(BrowserSecurityHeaders.CONTENT_SECURITY_POLICY.getKey(), "test\ntest")
+                    .setBrowserSecurityHeader(
+                            BrowserSecurityHeaders.CONTENT_SECURITY_POLICY.getKey(),
+                            "test\ntest")
                     .update();
+
             fail("Validation should fail due to newline");
-        }
-        catch (BadRequestException ex) {
-            ErrorRepresentation errorRep = ex.getResponse().readEntity(ErrorRepresentation.class);
+        } catch (BadRequestException ex) {
+            ErrorRepresentation errorRep =
+                    ex.getResponse().readEntity(ErrorRepresentation.class);
             assertEquals("Newline not allowed.", errorRep.getErrorMessage());
         }
     }

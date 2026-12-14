@@ -48,7 +48,7 @@ public class ReservedCharValidator {
 
         Matcher matcher = pattern.matcher(str);
         if (matcher.find()) {
-            if(message == null) {
+            if (message == null) {
                 message = "Character '" + matcher.group() + "' not allowed.";
             }
             logger.warn(message);
