@@ -307,9 +307,10 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
                 entry = new PublicKeysEntry(currentTime, publicKeys);
 
                 if (publicKeys.getExpirationTime() != null) {
-                    // the expiration time is an absolute timestamp; if it already passed, cache just long enough to rate limit reloads
+                    // the expiration time is an absolute timestamp; keep the entry at least for the minimum time between
+                    // requests, as evicting it earlier would discard lastRequestTime and bypass the reload throttling
                     long remaining = publicKeys.getExpirationTime() - Time.currentTimeMillis();
-                    long lifespan = remaining > 0 ? remaining : Math.max(1L, TimeUnit.SECONDS.toMillis(minTimeBetweenRequests));
+                    long lifespan = Math.max(Math.max(1L, TimeUnit.SECONDS.toMillis(minTimeBetweenRequests)), remaining);
                     keys.put(modelKey, entry, lifespan, TimeUnit.MILLISECONDS);
                 } else {
                     keys.put(modelKey, entry);
