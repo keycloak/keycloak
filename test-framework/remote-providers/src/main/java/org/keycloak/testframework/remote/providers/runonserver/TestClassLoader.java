@@ -24,10 +24,26 @@ public class TestClassLoader extends URLClassLoader {
         // However, these will also load classes from the system classloader instead of the Quarkus classloader. To
         // prevent this we are detecting if a class was loaded by the system classloader, and if it was we're forcing
         // it to load the class from the remote test class provider.
-        if (loadClass != null && loadClass.getClassLoader() != null && loadClass.getClassLoader().equals(ClassLoader.getSystemClassLoader())) {
+        //
+        // Only redirect classes that the test-class server may serve. Library classes that happen to sit on the
+        // system classpath in distribution/Docker (e.g. org.jboss.logging.Logger) must stay on the parent loader;
+        // findClass would 403/404 them and break RunOnServer when a test class static-initializes such a dependency.
+        if (loadClass != null && loadClass.getClassLoader() != null && loadClass.getClassLoader().equals(ClassLoader.getSystemClassLoader())
+                && isTestClasspathClass(name)) {
             return findClass(name);
         } else {
             return loadClass;
         }
+    }
+
+    private static boolean isTestClasspathClass(String name) {
+        return name.startsWith("org.keycloak.tests")
+                || name.startsWith("org.keycloak.testsuite")
+                || name.startsWith("org.keycloak.testframework")
+                || name.startsWith("org.keycloak.test.")
+                || name.startsWith("org.junit.")
+                || name.startsWith("org.opentest4j.")
+                || name.startsWith("org.hamcrest.")
+                || name.startsWith("org.awaitility.");
     }
 }
