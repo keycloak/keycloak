@@ -1,11 +1,15 @@
 package org.keycloak.tests.client.authentication.external;
 
+import javax.crypto.spec.SecretKeySpec;
+
 import org.keycloak.authentication.authenticators.client.FederatedJWTClientAuthenticator;
 import org.keycloak.broker.spiffe.SpiffeConstants;
 import org.keycloak.broker.spiffe.SpiffeIdentityProviderConfig;
 import org.keycloak.broker.spiffe.SpiffeIdentityProviderFactory;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Time;
+import org.keycloak.crypto.KeyWrapper;
+import org.keycloak.crypto.MacSignatureSignerContext;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.representations.JsonWebToken;
 import org.keycloak.testframework.annotations.InjectRealm;
@@ -97,10 +101,14 @@ public class SpiffeClientAuthTest extends AbstractBaseClientAuthTest {
     @Test
     public void testHS256AlgorithmConfusion() {
         JsonWebToken token = createDefaultToken();
+        MacSignatureSignerContext signerContext = new MacSignatureSignerContext(
+                KeyWrapper.create().algorithm("HS256")
+                        .secretKey(new SecretKeySpec(identityProvider.getKeys().getKeyWrapper().getPublicKey().getEncoded(), "HmacSHA256"))
+                        .build());
         String encodedToken = new JWSBuilder()
                 .type("JWT")
                 .jsonContent(token)
-                .hmac256(identityProvider.getKeys().getKeyWrapper().getPublicKey().getEncoded());
+                .sign(signerContext);
 
         assertFailure("Invalid signature algorithm", doClientGrant(encodedToken));
     }

@@ -16,15 +16,19 @@
  */
 package org.keycloak.crypto.elytron.test;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.UUID;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.KeyWrapper;
+import org.keycloak.crypto.MacSignatureSignerContext;
+import org.keycloak.crypto.MacSignatureVerifierContext;
 import org.keycloak.jose.HmacTest;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.jose.jws.JWSInput;
-import org.keycloak.jose.jws.crypto.HMACProvider;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -37,20 +41,26 @@ public class ElytronHmacTest extends HmacTest {
 
     @Test
     public void testHmacSignaturesUsingKeyGen() throws Exception {
-        
         KeyGenerator keygen = KeyGenerator.getInstance("HmacSHA256");
         SecureRandom random = isWindows() ? SecureRandom.getInstance("Windows-PRNG") : SecureRandom.getInstance("NativePRNG");
         random.setSeed(UUID.randomUUID().toString().getBytes());
         keygen.init(random);
         SecretKey secret = keygen.generateKey();
 
+        KeyWrapper keyWrapper = new KeyWrapper();
+        keyWrapper.setAlgorithm(Algorithm.HS256);
+        keyWrapper.setSecretKey(secret);
+        MacSignatureSignerContext signer = new MacSignatureSignerContext(keyWrapper);
+
         String encoded = new JWSBuilder().content("12345678901234567890".getBytes())
-                .hmac256(secret);
-        System.out.println("length: " + encoded.length());
+                .sign(signer);
         JWSInput input = new JWSInput(encoded);
-        Assert.assertTrue(HMACProvider.verify(input, secret));
+
+        MacSignatureVerifierContext verifier = new MacSignatureVerifierContext(keyWrapper);
+        Assert.assertTrue(verifier.verify(input.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), input.getSignature()));
     }
-    private boolean isWindows(){
+
+    private boolean isWindows() {
         return System.getProperty("os.name").startsWith("Windows");
     }
 }

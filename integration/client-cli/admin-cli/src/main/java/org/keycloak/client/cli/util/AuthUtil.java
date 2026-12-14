@@ -26,6 +26,9 @@ import org.keycloak.client.cli.config.RealmConfigData;
 import org.keycloak.common.util.KeystoreUtil;
 import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.common.util.Time;
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.AsymmetricSignatureSignerContext;
+import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.representations.AccessTokenResponse;
 import org.keycloak.representations.JsonWebToken;
@@ -208,9 +211,14 @@ public class AuthUtil {
         reqToken.exp(now + sigLifetime);
         reqToken.nbf(now);
 
+        KeyWrapper signingKey = new KeyWrapper();
+        signingKey.setAlgorithm(Algorithm.RS256);
+        signingKey.setPrivateKey(keypair.getPrivate());
+        AsymmetricSignatureSignerContext signer = new AsymmetricSignatureSignerContext(signingKey);
+
         String signedRequestToken = new JWSBuilder()
                 .jsonContent(reqToken)
-                .rsa256(keypair.getPrivate());
+                .sign(signer);
         return signedRequestToken;
     }
 }
