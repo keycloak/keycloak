@@ -140,8 +140,12 @@ When specifying a Secret or ConfigMap Reference, make sure that a Secret or Conf
 
 The operator will poll approximately every minute for changes to referenced Secrets or ConfigMaps. When a meaningful change is detected, the Operator performs a rolling restart of the {project_name} Deployment to pick up the changes.
 
-To detect changes without publishing anything derived from the content of the Secrets, the operator stores digests of the referenced Secrets in a Secret named `<keycloak-cr-name>-kc-hash`, which is owned by the Keycloak CR and removed with it.
+To detect changes without publishing anything derived from the content of the Secrets, the operator stores digests of the referenced Secrets in a Secret named `<keycloak-cr-name>-tracking`, which is owned by the Keycloak CR and removed with it.
 Treat this Secret as sensitive, it should be readable only by those that can already read the referenced Secrets.
+If the operator is started with the `HTTP_PROXY` or `HTTPS_PROXY` environment variables, and the value contains credentials, the value is also stored in this Secret, and the {project_name} Pods and Jobs reference it from there instead of the StatefulSet.
+The values are read only from the environment of the operator, not from a Secret.
+Proxy values set in the Keycloak CR, for example with `spec.env`, are not moved, as they are as readable as the CR.
+The Secret is checked for changes along with the referenced Secrets, so the Operator restores the values if the Secret is modified or removed.
 A Secret with this name must not exist before the Keycloak CR is created, and it must not be created or modified manually.
 If a Secret with that name exists and is not owned by the Keycloak CR, the reconciliation fails.
 

@@ -85,11 +85,10 @@ public class KeycloakRealmImportJobDependentResource extends KubernetesDependent
         var kc = ContextUtils.getKeycloak(context);
         handleJobScheduling(kc, Optional.ofNullable(kc.getSpec().getImportSpec()).map(ImportSpec::getSchedulingSpec), keycloakPodTemplate.getSpec());
 
-        var envvars = keycloakPodTemplate
-                .getSpec()
-                .getContainers()
-                .get(0)
-                .getEnv();
+        var kcContainer = keycloakPodTemplate.getSpec().getContainers().get(0);
+        // the existing StatefulSet may have literal proxy values, which must not be copied to the job
+        kcContainer.setEnv(KeycloakDeploymentDependentResource.hideProxyValues(kcContainer.getEnv(), kc));
+        var envvars = kcContainer.getEnv();
 
         var cacheEnvVarName = getKeycloakOptionEnvVarName("cache");
         var healthEnvVarName = getKeycloakOptionEnvVarName("health-enabled");

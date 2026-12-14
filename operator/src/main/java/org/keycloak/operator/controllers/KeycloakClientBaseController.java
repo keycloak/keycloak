@@ -107,7 +107,7 @@ public abstract class KeycloakClientBaseController<R extends CustomResource<? ex
      * @param poll if the resource should be polled for changes
      * @param hash the hash of the client, or null to use the hash of the target representation. It is published
      *             in the status, so it must not be derived from any secret data that was inlined in the representation.
-     *             Use for example a nonce from {@link SecretHashTracker} instead.
+     *             Use for example a nonce from {@link SecretTracker} instead.
      */
     record PreparedClient(boolean poll, String hash) {
     }

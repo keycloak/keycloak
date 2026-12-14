@@ -72,7 +72,7 @@ public class KeycloakOIDCClientControllerTest {
         // tracking secret matches the new value, and the nonce is preserved. The published hash must not change.
         var tracking = fake.secrets.get("client-oidc-hash");
         var updated = new SecretBuilder(tracking)
-                .addToData(SecretHashTracker.HASH_KEY, Utils.asBase64(Utils.hash("other-secret-value")))
+                .addToData(SecretTracker.HASH_KEY, Utils.asBase64(Utils.hash("other-secret-value")))
                 .build();
         var fake2 = new FakeSecretClient(NAMESPACE);
         fake2.secrets.put(updated.getMetadata().getName(), updated);

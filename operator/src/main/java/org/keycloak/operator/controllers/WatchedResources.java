@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -47,8 +48,16 @@ public class WatchedResources {
 
         Map<String, Boolean> map = new LinkedHashMap<String, Boolean>();
 
+        // values that are stored along with the hash of the watched secrets, so that they can be referenced from the
+        // pods with a secretKeyRef instead of being added to the deployment. Not part of equals, as they are not watched.
+        Map<String, String> secretData = new TreeMap<>();
+
         public void add(String name, Boolean optional) {
             map.merge(name, optional != null && optional, (b1, b2) -> b1 && b2);
+        }
+
+        public void addSecretData(String key, String value) {
+            secretData.put(key, value);
         }
 
         @Override
@@ -77,7 +86,10 @@ public class WatchedResources {
      *                   annotations
      */
     public <T extends HasMetadata> void annotateDeployment(Watched watched, Class<T> type, StatefulSet deployment, Context<Keycloak> context) {
-        if (watched.map.isEmpty()) {
+        // an existing tracking secret must also be updated when there is nothing left to track,
+        // so that values that are no longer in use are not retained
+        if (watched.map.isEmpty() && !(Secret.class.equals(type) && (!watched.secretData.isEmpty() || SecretTracker.exists(
+                context.getClient(), context.getPrimaryResource(), SecretTracker.keycloakTrackingSecretName(context.getPrimaryResource()))))) {
             return;
         }
 
@@ -99,14 +111,17 @@ public class WatchedResources {
         if (!missing.isEmpty()) {
             deployment.getMetadata().getAnnotations().put(WatchedResources.KEYCLOAK_MISSING_ANNOTATION_PREFIX + plural, String.join(", ", missing));
         }
-        deployment.getMetadata().getAnnotations().put(WatchedResources.KEYCLOAK_WATCHING_ANNOTATION_PREFIX + plural, Boolean.TRUE.toString());
+        if (!watched.map.isEmpty() || (Secret.class.equals(type) && !watched.secretData.isEmpty())) {
+            // the tracking secret is not watched, so polling also repairs it if it was modified or removed
+            deployment.getMetadata().getAnnotations().put(WatchedResources.KEYCLOAK_WATCHING_ANNOTATION_PREFIX + plural, Boolean.TRUE.toString());
+        }
         String value = Utils.hash(current);
         if (Secret.class.equals(type)) {
             // the hash of the secret data must not be published, so it is stored in a secret owned by the Keycloak CR
             // and only an unrelated nonce, which changes along with the hash, is added to the pod template
             Keycloak keycloak = context.getPrimaryResource();
-            value = SecretHashTracker.track(context.getClient(), keycloak,
-                    SecretHashTracker.keycloakTrackingSecretName(keycloak), value);
+            value = SecretTracker.track(context.getClient(), keycloak,
+                    SecretTracker.keycloakTrackingSecretName(keycloak), value, watched.secretData);
         }
         deployment.getSpec().getTemplate().getMetadata().getAnnotations()
                 .put(WatchedResources.KEYCLOAK_WATCHED_HASH_ANNOTATION_PREFIX + HasMetadata.getKind(type).toLowerCase() + "-hash", value);

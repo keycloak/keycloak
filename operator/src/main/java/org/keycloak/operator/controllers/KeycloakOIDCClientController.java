@@ -90,8 +90,8 @@ public class KeycloakOIDCClientController extends KeycloakClientBaseController<K
             hash = Utils.hash(List.of(targetRepresentation));
         } else {
             HasMetadata primary = context.getPrimaryResource();
-            String nonce = SecretHashTracker.track(context.getClient(), primary,
-                    SecretHashTracker.oidcClientTrackingSecretName(primary), Utils.hash(secretValue));
+            String nonce = SecretTracker.track(context.getClient(), primary,
+                    SecretTracker.oidcClientTrackingSecretName(primary), Utils.hash(secretValue));
             hash = Utils.hash(List.of(targetRepresentation, nonce));
             targetRepresentation.getAuth().setSecret(secretValue);
         }
