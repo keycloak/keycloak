@@ -35,10 +35,12 @@ public class ReservedCharValidator {
     private static final Pattern CONTROL_CHARS_PATTERN = Pattern.compile("[\u0000-\u001F\u007F]");
 
     // https://tools.ietf.org/html/rfc3986#section-2.2 + all ASCII control characters including TAB, CR, LF
-    private static final Pattern RESERVED_CHARS_PATTERN = Pattern.compile("[\u0000-\u001F:/?#@!$&()*+,;=\\[\\]\\\\]");
+    // Also "%" (percent-encoding) and "^" (unsafe in URLs): realm names appear in path segments and a
+    // literal "%" breaks decodeURIComponent / path decoding (see keycloak/keycloak#55254).
+    private static final Pattern RESERVED_CHARS_PATTERN = Pattern.compile("[\u0000-\u001F:/?#@!$&()*+,;=\\[\\]\\\\%^]");
 
     // KEYCLOAK-14231 - Supported Locales: Three new characters were added on top of this RFC: "{", "}", "%"
-    private static final Pattern RESERVED_CHARS_LOCALES_PATTERN = Pattern.compile("[\u0000-\u001F:/?#@!$&()*+,;=\\[\\]\\\\{}%]");
+    private static final Pattern RESERVED_CHARS_LOCALES_PATTERN = Pattern.compile("[\u0000-\u001F:/?#@!$&()*+,;=\\[\\]\\\\{}%^]");
     private static final Pattern NEWLINE_PATTERN = Pattern.compile("\\n");
     private static final String SPACE_PATTERN = "\\s";
 
