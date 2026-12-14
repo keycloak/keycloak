@@ -325,7 +325,7 @@ public final class CacheConfigurator {
     }
 
     /**
-     * Configures the caches "actionToken", "authenticationSessions", and "loginFailures" with the minimum number of
+     * Configures the caches "actionToken" and "authenticationSessions" with the minimum number of
      * owners to prevent data loss in a single instance crash.
      * <p>
      * The data in those caches only exist in memory, therefore they must have more than one owner configured.
@@ -336,7 +336,6 @@ public final class CacheConfigurator {
      */
     public static void ensureMinimumOwners(ConfigurationBuilderHolder holder) {
         for (var name : Arrays.asList(
-                LOGIN_FAILURE_CACHE_NAME,
                 AUTHENTICATION_SESSIONS_CACHE_NAME,
                 ACTION_TOKEN_CACHE)) {
             var builder = holder.getNamedConfigurationBuilders().get(name);
@@ -597,7 +596,6 @@ public final class CacheConfigurator {
                 return builder;
             case ACTION_TOKEN_CACHE:
             case AUTHENTICATION_SESSIONS_CACHE_NAME:
-            case LOGIN_FAILURE_CACHE_NAME:
                 if (clustered) {
                     // lock-timeout (3s) < remote-timeout (5s) < lock entry expiry (15s) < retry budget (30s) in AbstractRefreshTokenProvider.
                     // Infinispan defaults (15s remote, 10s lock) are too high for a setup like Keycloak.

@@ -52,7 +52,6 @@ import org.keycloak.models.cache.infinispan.events.RealmUpdatedEvent;
 import org.keycloak.models.sessions.infinispan.query.ClientSessionQueries;
 import org.keycloak.models.sessions.infinispan.query.UserSessionQueries;
 import org.keycloak.models.sessions.infinispan.remote.RemoteInfinispanAuthenticationSessionProviderFactory;
-import org.keycloak.models.sessions.infinispan.remote.RemoteUserLoginFailureProviderFactory;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.PostMigrationEvent;
 import org.keycloak.provider.InvalidationHandler.ObjectType;
@@ -327,10 +326,8 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
                     .forEach(holder.getNamedConfigurationBuilders()::remove);
         }
 
-        // remove login-failure cache if V2 is active
-        if (Profile.isFeatureEnabled(Profile.Feature.LOGIN_FAILURES_V2)) {
-            holder.getNamedConfigurationBuilders().remove(LOGIN_FAILURE_CACHE_NAME);
-        }
+        // login failures are always stored in the database (or in a remote Infinispan for multi-site/clusterless)
+        holder.getNamedConfigurationBuilders().remove(LOGIN_FAILURE_CACHE_NAME);
 
         StringBuilderWriter sw = new StringBuilderWriter();
         ParserRegistry parser = new ParserRegistry();
@@ -378,7 +375,7 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
         // upload the schema before trying to access the caches
         // not caching the list; it is only used during startup
         var entities = List.of(
-                new KeycloakIndexSchemaUtil.IndexedEntity(RemoteUserLoginFailureProviderFactory.PROTO_ENTITY, LOGIN_FAILURE_CACHE_NAME),
+                new KeycloakIndexSchemaUtil.IndexedEntity(org.keycloak.models.sessions.infinispan.remote.RemoteUserLoginFailureProviderFactory.PROTO_ENTITY, LOGIN_FAILURE_CACHE_NAME),
                 new KeycloakIndexSchemaUtil.IndexedEntity(RemoteInfinispanAuthenticationSessionProviderFactory.PROTO_ENTITY, AUTHENTICATION_SESSIONS_CACHE_NAME),
                 new KeycloakIndexSchemaUtil.IndexedEntity(ClientSessionQueries.CLIENT_SESSION, CLIENT_SESSION_CACHE_NAME),
                 new KeycloakIndexSchemaUtil.IndexedEntity(ClientSessionQueries.CLIENT_SESSION, OFFLINE_CLIENT_SESSION_CACHE_NAME),

@@ -166,7 +166,7 @@ To disable the optimization, set `--spi-connections-jpa--quarkus--async-commit=f
 +
 This can be overcome for patch releases by enabling <@links.server id="update-compatibility" anchor="rolling-updates-for-patch-releases" />.
 +
-. Multiple node failures can result in a loss of entries from the `authenticationSessions`, `loginFailures`
+. Multiple node failures can result in a loss of entries from the `authenticationSessions`
 and `actionTokens` caches if the number of node failures is greater than or equal to the cache's configured `num_owners`,
 which by default is 2.
 +
