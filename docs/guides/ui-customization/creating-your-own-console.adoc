@@ -51,14 +51,14 @@ Then we start a keycloak server.  It will be automatically downloaded, started, 
 pnpm run start-keycloak
 ----
 
-Now everything is set up and we are ready to start hacking.  To see a customized version of the Account Console, point your browser to http://localhost:8080/realms/master/account.
+Now everything is set up and we are ready to start hacking.  To see a customized version of the Account Console, point your browser to `+http://localhost:8080/realms/master/account+`.
 
 The user name and password are both `admin`.  Once logged in, you will see the new Account Console rendered:
 
 image::ui-customization/custom-account-console.png[title="Custom Account Console"]
 
 [NOTE]
-If you need to use the Admin Console, go to http://localhost:8080
+If you need to use the Admin Console, go to `+http://localhost:8080+`
 
 == Adding a new page
 

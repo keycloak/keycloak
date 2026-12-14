@@ -172,9 +172,9 @@ ENDPOINT is a target resource URI and can be absolute (starting with `http:` or 
 SERVER_URI/admin/realms/REALM/ENDPOINT
 ----
 
-For example, if you authenticate against the server http://localhost:8080{kc_base_path} and realm is `master`, using `users` as ENDPOINT creates the http://localhost:8080{kc_admins_path}/realms/master/users resource URL.
+For example, if you authenticate against the server `+http://localhost:8080+{kc_base_path}` and realm is `master`, using `users` as ENDPOINT creates the `+http://localhost:8080+{kc_admins_path}/realms/master/users` resource URL.
 
-If you set ENDPOINT to `clients`, the effective resource URI is http://localhost:8080{kc_admins_path}/realms/master/clients.
+If you set ENDPOINT to `clients`, the effective resource URI is `+http://localhost:8080+{kc_admins_path}/realms/master/clients`.
 
 {project_name} has a `realms` endpoint that is the container for realms. It resolves to:
 [options="nowrap"]
