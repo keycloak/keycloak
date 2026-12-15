@@ -70,7 +70,6 @@ public class KcSamlMetadataSignedAndEncryptedBrokerTest extends AbstractKcSamlMe
             List<ClientRepresentation> clientRepresentationList = super.createProviderClients();
             for (ClientRepresentation client : clientRepresentationList) {
                 client.setClientAuthenticatorType("client-secret");
-                client.setSurrogateAuthRequired(false);
 
                 Map<String, String> attributes = client.getAttributes();
                 if (attributes == null) {

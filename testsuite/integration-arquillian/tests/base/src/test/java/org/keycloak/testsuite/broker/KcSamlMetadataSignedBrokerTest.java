@@ -57,7 +57,6 @@ public class KcSamlMetadataSignedBrokerTest extends AbstractKcSamlMetadataBroker
 
             for (ClientRepresentation client : clientRepresentationList) {
                 client.setClientAuthenticatorType("client-secret");
-                client.setSurrogateAuthRequired(false);
 
                 Map<String, String> attributes = client.getAttributes();
                 if (attributes == null) {
