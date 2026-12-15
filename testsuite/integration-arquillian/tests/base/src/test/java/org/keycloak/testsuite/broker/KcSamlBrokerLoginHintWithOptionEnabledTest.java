@@ -32,8 +32,19 @@ public class KcSamlBrokerLoginHintWithOptionEnabledTest extends AbstractSamlLogi
         assertEquals(loginPage.getUsername(), fishyLoginHint, "Username input should contain the SAML subject");
     }
 
+    @Test
+    public void testLoginHintSubjectEnabledQueryDisabled() {
+        updateLoginHintOptions(true, false);
+        assertLoginHintQueryParam(true, false);
+    }
+
     @Override
     boolean isLoginHintOptionEnabled() {
+        return true;
+    }
+
+    @Override
+    boolean isLoginQueryHintOptionEnabled() {
         return true;
     }
 }
