@@ -819,6 +819,8 @@ An `Event` is still written to JSON with the name of its event type, for example
 Define custom event types as an enum to keep this format, as other implementations of `EventType` are written as a JSON object.
 Reading an `Event` from JSON fails for a custom event type that is not registered, for example when the extension that provides it is not deployed or when the event is read outside of {project_name}.
 
+The deprecated user event types (`VALIDATE_ACCESS_TOKEN`, `UPDATE_PASSWORD`, `UPDATE_TOTP`, `REMOVE_TOTP`, and their associated error types) have been removed as well for this release.
+
 === Deprecated `org.keycloak.jose.jws.Algorithm` enum, `AlgorithmType` enum, and legacy JWS crypto providers removed
 
 The following deprecated classes in the `keycloak-core` module have been removed:
@@ -1505,3 +1507,13 @@ Custom password hash providers that override the removed method must remove the 
 The old format is no longer accepted.
 This affects only browsers that still hold a cookie issued by a {project_name} version older than 26.1.
 Such a cookie no longer matches the user session until the next authentication request replaces it.
+
+=== Deprecated user event types have been removed
+// https://github.com/keycloak/keycloak/issues/32685
+
+The deprecated user event types (`VALIDATE_ACCESS_TOKEN`, `UPDATE_PASSWORD`, `UPDATE_TOTP`, `REMOVE_TOTP`, and their associated error types) have been removed. `VALIDATE_ACCESS_TOKEN` was deprecated a long time ago and is never triggered by {project_name}. The other types were replaced in version 26.0 by the generic credential variants (`UPDATE_CREDENTIAL` and `REMOVE_CREDENTIAL`). Until this release, both the specific and generic events (for example, `UPDATE_PASSWORD` and `UPDATE_CREDENTIAL`) were fired, but moving forward, only the generic types are used.
+
+The associated email template files for the removed events have also been removed. If you customized email messages for these events, you must now update them to use the generic credential counterparts (applicable for both text and HTML formats):
+
+* `event-update_credential.ftl`
+* `event-remove_credential.ftl`
