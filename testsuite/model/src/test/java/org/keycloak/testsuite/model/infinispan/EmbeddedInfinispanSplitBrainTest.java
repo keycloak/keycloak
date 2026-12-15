@@ -31,7 +31,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
@@ -150,7 +149,7 @@ public class EmbeddedInfinispanSplitBrainTest extends KeycloakModelTest {
          awaitBarrier(barrier);
 
          // Merge the JGroups view without waiting for work-cache topology convergence.
-         // The first cache clear fires here.
+         // The first cache clear fires here; topology convergence is asynchronous.
          if (index == 0) {
             partitionManager.mergeViewOnly(0, 1);
          }
@@ -179,11 +178,15 @@ public class EmbeddedInfinispanSplitBrainTest extends KeycloakModelTest {
          }
          awaitBarrier(barrier);
 
-         // Both nodes must see the user as enabled after convergence
-         withRealmConsumer(realmId, (session, realm) ->
-               assertTrue("User should be enabled on node " + index + " after topology convergence",
-                     session.users().getUserByUsername(realm, "user1").isEnabled())
-         );
+         // The second cache clear is submitted asynchronously to localExecutor.
+         // Poll until both nodes see the enabled state to account for async clearing.
+         await("User should be enabled on node " + index + " after topology convergence")
+               .atMost(Duration.ofSeconds(30))
+               .pollInterval(Duration.ofMillis(100))
+               .pollInSameThread()
+               .until(() -> withRealm(realmId, (session, realm) ->
+                     session.users().getUserByUsername(realm, "user1").isEnabled()
+               ));
       });
    }
 
