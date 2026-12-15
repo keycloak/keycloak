@@ -103,6 +103,11 @@ public class LDAPProvidersIntegrationNoImportTest extends LDAPProvidersIntegrati
     public void testRemoveImportedUsers() {
     }
 
+    @Ignore // Nothing is imported in no-import, so there's no local user to check
+    @Override
+    public void testImportedUserIsCompleteWhenCallerRollsBack() {
+    }
+
 
     @Test
     @Override
