@@ -49,7 +49,6 @@ export const ScrollForm = ({
         key={title}
         scrollId={scrollId}
         title={title}
-        description={description}
         className="pf-v6-u-mt-lg"
       >
         {panel}
