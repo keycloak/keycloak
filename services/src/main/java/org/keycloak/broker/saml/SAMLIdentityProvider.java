@@ -218,8 +218,8 @@ public class SAMLIdentityProvider extends AbstractIdentityProvider<SAMLIdentityP
             // see https://learn.microsoft.com/en-us/entra/identity-platform/single-sign-on-saml-protocol
             if (getConfig().isLoginQueryHint() && !Strings.isEmpty(loginHint)) {
                 destinationUrl = UriBuilder.fromUri(destinationUrl)
-                        .queryParam(OIDCLoginProtocol.LOGIN_HINT_PARAM, loginHint)
-                        .build()
+                        .queryParam(OIDCLoginProtocol.LOGIN_HINT_PARAM, "{loginHint}")
+                        .build(loginHint)
                         .toString();
             }
 
