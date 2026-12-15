@@ -15,6 +15,7 @@ export const mainPageContentId = "kc-main-content-page-container";
 
 type ScrollSection = {
   title: string;
+  description?: string;
   panel: ReactNode;
   isHidden?: boolean;
 };
@@ -40,7 +41,7 @@ export const ScrollForm = ({
     [sections],
   );
 
-  const panels = shownSections.map(({ title, panel }) => {
+  const panels = shownSections.map(({ title, panel, description }) => {
     const scrollId = spacesToHyphens(title.toLowerCase());
 
     return borders ? (
@@ -48,12 +49,18 @@ export const ScrollForm = ({
         key={title}
         scrollId={scrollId}
         title={title}
+        description={description}
         className="pf-v6-u-mt-lg"
       >
         {panel}
       </FormPanel>
     ) : (
-      <ScrollPanel key={title} scrollId={scrollId} title={title}>
+      <ScrollPanel
+        key={title}
+        scrollId={scrollId}
+        title={title}
+        description={description}
+      >
         {panel}
       </ScrollPanel>
     );
