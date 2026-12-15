@@ -21,6 +21,7 @@ import org.keycloak.models.sessions.infinispan.entities.SingleUseObjectValueEnti
 import org.keycloak.testsuite.model.KeycloakModelTest;
 import org.keycloak.testsuite.model.RequireProvider;
 
+import org.infinispan.manager.EmbeddedCacheManager;
 import org.junit.Assume;
 import org.junit.ClassRule;
 import org.junit.Test;
@@ -123,6 +124,7 @@ public class EmbeddedInfinispanSplitBrainTest extends KeycloakModelTest {
       var partitionManager = new PartitionManager(numFactories);
       var factoryIndex = new AtomicInteger(0);
       var barrier = new CyclicBarrier(numFactories);
+      var cacheManagers = new EmbeddedCacheManager[numFactories];
       closeKeycloakSessionFactory();
       inIndependentFactories(numFactories, 60, () -> {
          var index = factoryIndex.getAndIncrement();
@@ -132,6 +134,7 @@ public class EmbeddedInfinispanSplitBrainTest extends KeycloakModelTest {
             var cm = session.getProvider(InfinispanConnectionProvider.class)
                   .getCache(InfinispanConnectionProvider.USER_CACHE_NAME)
                   .getCacheManager();
+            cacheManagers[index] = cm;
             partitionManager.addManager(index, cm);
             session.users().getUserByUsername(realm, "user1").setEnabled(false);
          });
@@ -155,7 +158,17 @@ public class EmbeddedInfinispanSplitBrainTest extends KeycloakModelTest {
          }
          awaitBarrier(barrier);
 
-         // Re-populate user cache on node 1 after the first clear (user is disabled in DB)
+         // The first clear runs asynchronously; wait for it before re-populating the user cache on node 1,
+         // otherwise it could also remove the stale entry and hide the lack of a second clear.
+         if (index == 1) {
+            await("First cache clear on node 1")
+                  .atMost(Duration.ofSeconds(30))
+                  .pollInterval(Duration.ofMillis(50))
+                  .until(() -> cacheManagers[1].getCache(InfinispanConnectionProvider.USER_CACHE_NAME).isEmpty());
+         }
+         awaitBarrier(barrier);
+
+         // Re-populate user cache on node 1 (user is disabled in DB)
          if (index == 1) {
             withRealmConsumer(realmId, (session, realm) ->
                   assertFalse(session.users().getUserByUsername(realm, "user1").isEnabled())
