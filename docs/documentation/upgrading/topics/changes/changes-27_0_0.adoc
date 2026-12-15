@@ -1123,8 +1123,9 @@ Previously, it read all sessions of the realm or client to show the first page, 
 
 To support this, the `OFFLINE_USER_SESSION` table now has an index `IDX_OFFLINE_USS_BY_REALM_AND_ID` on the columns `REALM_ID`, `OFFLINE_FLAG` and `USER_SESSION_ID`.
 
-If the table contains more than 300,000 entries, {project_name} skips the index creation during the automatic schema migration. However, the SQL statement appears on the console during migration so you can apply it manually after {project_name} startup.
-For details on configuring a different limit, see link:{upgradingguide_link}#_migrate_db[Migrating the database].
+If the table contains more than 300,000 entries, {project_name} skips the index creation during the automatic schema migration.
+On databases that support non-blocking index creation, {project_name} then creates the index in the background after startup; on other databases, it logs the SQL statement so you can apply it manually.
+For details, see link:{upgradingguide_link}#_migrate_db[Migrating the database].
 
 === Cleaning up unused large objects on PostgreSQL for multi-cluster deployments
 // https://github.com/keycloak/keycloak/issues/55605
