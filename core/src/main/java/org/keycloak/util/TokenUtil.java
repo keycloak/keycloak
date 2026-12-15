@@ -270,6 +270,10 @@ public class TokenUtil {
             if (otherClaimsRealmAccess != null) {
                 token.setRealmAccess(mergeAccess(token.getRealmAccess(), otherClaimsRealmAccess));
                 token.getOtherClaims().remove(REALM_ACCESS);
+            } else if (token.getRealmAccess() != null) {
+                // Keeping the claim would serialize "realm_access" twice
+                logger.warnf("Claim realm_access in the access token of user %s cannot be merged with the realm roles. Removing it", token.getPreferredUsername());
+                token.getOtherClaims().remove(REALM_ACCESS);
             }
         }
 
@@ -294,10 +298,23 @@ public class TokenUtil {
                 if (mergedResourceAccess != null) {
                     token.setResourceAccess(mergedResourceAccess);
                     token.getOtherClaims().remove(RESOURCE_ACCESS);
+                } else {
+                    removeUnconvertibleResourceAccess(token);
                 }
             } else {
                 logger.warnf("Claim resource_access in the incorrect format in the access token of user %s. Ignoring", token.getPreferredUsername());
+                removeUnconvertibleResourceAccess(token);
             }
+        }
+    }
+
+    // Avoid serializing "resource_access" twice: the client roles take precedence over a claim that cannot be merged
+    private static void removeUnconvertibleResourceAccess(AccessToken token) {
+        if (token.getResourceAccess().isEmpty()) {
+            token.setResourceAccess(null);
+        } else {
+            logger.warnf("Claim resource_access in the access token of user %s cannot be merged with the client roles. Removing it", token.getPreferredUsername());
+            token.getOtherClaims().remove(RESOURCE_ACCESS);
         }
     }
 
@@ -314,7 +331,10 @@ public class TokenUtil {
     private static AccessToken.Access mergeAccess(AccessToken.Access access1, AccessToken.Access access2) {
         if (access1 == null) return access2;
         if (access2 == null) return access1;
-        access1.getRoles().addAll(access2.getRoles());
+        if (access2.getRoles() != null) {
+            access2.getRoles().forEach(access1::addRole);
+        }
+        access1.getOtherClaims().putAll(access2.getOtherClaims());
         return access1;
     }
 }
