@@ -80,9 +80,11 @@ export const SearchDropdown = ({
           data-testid="clientScopeSearch"
           ref={ref}
           id="toggle-id"
+          icon={<FilterIcon />}
+          isExpanded={searchToggle}
           onClick={() => setSearchToggle(!searchToggle)}
         >
-          <FilterIcon /> {t(`clientScopeSearch.${searchType}`)}
+          {t(`clientScopeSearch.${searchType}`)}
         </MenuToggle>
       )}
       isOpen={searchToggle}
@@ -138,11 +140,7 @@ export const SearchToolbar = ({
               )}
               onOpenChange={(val) => setOpen(val)}
               isOpen={open}
-              selected={
-                type === AllClientScopes.none
-                  ? t("allTypes")
-                  : t(`clientScopeTypes.${type}`)
-              }
+              selected={type}
               onSelect={(_, value) => {
                 onType(value as AllClientScopes);
                 setOpen(false);
@@ -181,7 +179,7 @@ export const SearchToolbar = ({
               )}
               onOpenChange={(val) => setOpen(val)}
               isOpen={open}
-              selected={t(`protocolTypes.${protocol}`)}
+              selected={protocol}
               onSelect={(_, value) => {
                 onProtocol?.(value as ProtocolType);
                 setOpen(false);

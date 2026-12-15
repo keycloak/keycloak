@@ -45,6 +45,7 @@ public class MigrateTo27_0_0Test {
 
     @Test
     public void migrateImportUpdatesBuiltinLoginThemes() {
+        assertLoginThemeMigrated("keycloak", "keycloak.v3");
         assertLoginThemeMigrated("keycloak.v2", "keycloak.v3");
         assertLoginThemeMigrated("rh-sso.v2", "keycloak.v3");
     }
@@ -69,6 +70,22 @@ public class MigrateTo27_0_0Test {
     @Test
     public void migrateImportLeavesUnsetAccountTheme() {
         assertAccountThemeMigrated(null, null);
+    }
+
+    @Test
+    public void migrateImportUpdatesBuiltinAdminThemes() {
+        assertAdminThemeMigrated("keycloak.v2", "keycloak.v3");
+        assertAdminThemeMigrated("rh-sso.v2", "keycloak.v3");
+    }
+
+    @Test
+    public void migrateImportLeavesCustomAdminTheme() {
+        assertAdminThemeMigrated("my-custom-admin-theme", "my-custom-admin-theme");
+    }
+
+    @Test
+    public void migrateImportLeavesNullAdminTheme() {
+        assertAdminThemeMigrated(null, null);
     }
 
     @Test
@@ -163,6 +180,11 @@ public class MigrateTo27_0_0Test {
             public void removeComponent(ComponentModel component) {
                 components.remove(component);
             }
+
+            @Override
+            public Stream<ClientModel> getClientsStream() {
+                throw new AssertionError("Persisted realm migration must not scan clients");
+            }
         };
     }
 
@@ -179,6 +201,16 @@ public class MigrateTo27_0_0Test {
             assertThat(realm.getAccountTheme(), nullValue());
         } else {
             assertThat(realm.getAccountTheme(), is(equalTo(after)));
+        }
+    }
+
+    private void assertAdminThemeMigrated(String before, String after) {
+        RealmModel realm = realmWithAdminTheme(before);
+        migrator.migrateImport(null, realm, new RealmRepresentation(), false);
+        if (after == null) {
+            assertThat(realm.getAdminTheme(), nullValue());
+        } else {
+            assertThat(realm.getAdminTheme(), is(equalTo(after)));
         }
     }
 
@@ -208,6 +240,42 @@ public class MigrateTo27_0_0Test {
             }
 
             @Override
+            public String getAdminTheme() {
+                return null;
+            }
+
+            @Override
+            public Stream<ClientModel> getClientsStream() {
+                return Stream.empty();
+            }
+        };
+    }
+
+    private static RealmModel realmWithAdminTheme(String adminTheme) {
+        return new RealmModelDelegate(null) {
+            private String theme = adminTheme;
+
+            @Override
+            public String getAdminTheme() {
+                return theme;
+            }
+
+            @Override
+            public void setAdminTheme(String theme) {
+                this.theme = theme;
+            }
+
+            @Override
+            public String getLoginTheme() {
+                return null;
+            }
+
+            @Override
+            public String getAccountTheme() {
+                return null;
+            }
+
+            @Override
             public Stream<ClientModel> getClientsStream() {
                 return Stream.empty();
             }
@@ -223,6 +291,11 @@ public class MigrateTo27_0_0Test {
 
             @Override
             public String getAccountTheme() {
+                return null;
+            }
+
+            @Override
+            public String getAdminTheme() {
                 return null;
             }
 

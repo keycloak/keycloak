@@ -83,7 +83,7 @@ const CredentialFields = ({ index, onRemove }: CredentialFieldsProps) => {
         label={t("oid4vpCredentialTypes")}
         fieldId={`${name}.types`}
         isRequired
-        labelIcon={
+        labelHelp={
           <HelpItem
             helpText={t("oid4vpCredentialTypesHelp")}
             fieldLabelId="oid4vpCredentialTypes"

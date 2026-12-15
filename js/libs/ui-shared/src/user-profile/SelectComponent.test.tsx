@@ -1,10 +1,4 @@
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { TFunction } from "i18next";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { afterEach, describe, expect, it } from "vitest";
@@ -53,13 +47,8 @@ const Harness = ({ value = ["ops"] }: { value?: string[] }) => {
 };
 
 const formValue = () => screen.getByTestId("value").textContent;
-const chipGroup = () => document.querySelector(".pf-v5-c-chip-group")!;
 const removeChip = () =>
-  fireEvent.click(
-    within(chipGroup() as HTMLElement).getByRole("button", {
-      name: /close/i,
-    }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: /close ops56/i }));
 
 describe("SelectComponent multiselect chips", () => {
   afterEach(cleanup);
@@ -67,7 +56,7 @@ describe("SelectComponent multiselect chips", () => {
   it("shows the option label on the chip", () => {
     render(<Harness />);
 
-    expect(within(chipGroup() as HTMLElement).getByText("OPS56")).toBeTruthy();
+    expect(screen.getByText("OPS56")).toBeTruthy();
     expect(formValue()).toBe('["ops"]');
   });
 
@@ -76,7 +65,7 @@ describe("SelectComponent multiselect chips", () => {
 
     removeChip();
 
-    expect(chipGroup()).toBeNull();
+    expect(screen.queryByText("OPS56")).toBeNull();
     expect(formValue()).toBe("[]");
   });
 

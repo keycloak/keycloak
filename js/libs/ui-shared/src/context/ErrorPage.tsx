@@ -1,10 +1,13 @@
+import { NetworkError } from "@keycloak/keycloak-admin-client";
 import {
   Button,
+  Content,
   Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
   ModalVariant,
   Page,
-  Text,
-  TextContent,
 } from "@patternfly/react-core";
 import { useTranslation } from "react-i18next";
 import { getNetworkErrorMessage } from "../utils/errors";
@@ -16,8 +19,14 @@ type ErrorPageProps = {
 export const ErrorPage = (props: ErrorPageProps) => {
   const { t, i18n } = useTranslation();
   const error = props.error;
-  const errorMessage = getErrorMessage(error);
-  const networkErrorMessage = getNetworkErrorMessage(error);
+  // keycloak-js rejects with a plain { error, error_description } object on OAuth
+  // failures such as access_denied; NetworkError carries the same shape in responseData.
+  const errorMessage =
+    error instanceof NetworkError ? null : getErrorMessage(error);
+  const networkErrorMessage =
+    error instanceof NetworkError
+      ? getNetworkErrorMessage(error.responseData)
+      : getNetworkErrorMessage(error);
   console.error(error);
 
   function onRetry() {
@@ -28,25 +37,31 @@ export const ErrorPage = (props: ErrorPageProps) => {
     <Page>
       <Modal
         variant={ModalVariant.small}
-        title={t("somethingWentWrong")}
-        titleIconVariant="danger"
-        showClose={false}
         isOpen
-        actions={[
+        aria-label={t("somethingWentWrong")}
+      >
+        <ModalHeader
+          title={t("somethingWentWrong")}
+          titleIconVariant="danger"
+        />
+        <ModalBody>
+          <Content>
+            {errorMessage ? (
+              <Content component="p">{t(errorMessage)}</Content>
+            ) : networkErrorMessage && i18n.exists(networkErrorMessage) ? (
+              <Content component="p">{t(networkErrorMessage)}</Content>
+            ) : (
+              <Content component="p">
+                {t("somethingWentWrongDescription")}
+              </Content>
+            )}
+          </Content>
+        </ModalBody>
+        <ModalFooter>
           <Button key="tryAgain" variant="primary" onClick={onRetry}>
             {t("tryAgain")}
-          </Button>,
-        ]}
-      >
-        <TextContent>
-          {errorMessage ? (
-            <Text>{t(errorMessage)}</Text>
-          ) : networkErrorMessage && i18n.exists(networkErrorMessage) ? (
-            <Text>{t(networkErrorMessage)}</Text>
-          ) : (
-            <Text>{t("somethingWentWrongDescription")}</Text>
-          )}
-        </TextContent>
+          </Button>
+        </ModalFooter>
       </Modal>
     </Page>
   );

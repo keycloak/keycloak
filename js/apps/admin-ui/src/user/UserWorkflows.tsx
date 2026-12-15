@@ -49,18 +49,17 @@ const WorkflowYAMLAccordion = ({ id, name }: { id: string; name: string }) => {
 
   return (
     <Accordion asDefinitionList={true} isBordered togglePosition="start">
-      <AccordionItem>
+      <AccordionItem isExpanded={expanded}>
         <AccordionToggle
           onClick={() => {
             onToggleWorkflowYaml();
           }}
-          isExpanded={expanded}
           id={`yaml-ex-toggle-${name}`}
           data-testid={`yaml-ex-toggle-${name}`}
         >
           {t("workflowYAML")}
         </AccordionToggle>
-        <AccordionContent id={`ex-expand1-content-${id}`} isHidden={!expanded}>
+        <AccordionContent id={`ex-expand1-content-${id}`}>
           <CodeEditor
             id={`workflowYAML-${name}`}
             data-testid={`workflowYAML-${name}`}
@@ -92,13 +91,13 @@ const StepsCell = (workflow: WorkflowRepresentation) => {
         <Tbody>
           {workflow.steps?.map((step, idx) => (
             <Tr key={idx}>
-              <Td>{step.uses}</Td>
-              <Td>
+              <Td dataLabel={t("step")}>{step.uses}</Td>
+              <Td dataLabel={t("scheduledAfter")}>
                 {step["scheduled-at"]
                   ? formatDate(new Date(step["scheduled-at"]!))
                   : ""}
               </Td>
-              <Td>
+              <Td dataLabel={t("status")}>
                 {step.status! === "COMPLETED" ? (
                   <Label color="green">{t("completed")}</Label>
                 ) : (

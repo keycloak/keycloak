@@ -1,8 +1,9 @@
 import { TableToolbar } from "@keycloak/keycloak-ui-shared";
-import { ExpandableSection, PageSection } from "@patternfly/react-core";
+import { ExpandableSection } from "@patternfly/react-core";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AdminPageContent } from "../components/page/AdminPage";
 import { useServerInfo } from "../context/server-info/ServerInfoProvider";
 
 export const ProviderInfo = () => {
@@ -28,7 +29,7 @@ export const ProviderInfo = () => {
   };
 
   return (
-    <PageSection variant="light">
+    <AdminPageContent>
       <TableToolbar
         inputGroupName="search"
         inputGroupPlaceholder={t("search")}
@@ -44,8 +45,8 @@ export const ProviderInfo = () => {
           <Tbody>
             {providerInfo.map(([name, { providers }]) => (
               <Tr key={name}>
-                <Td>{name}</Td>
-                <Td>
+                <Td dataLabel={t("spi")}>{name}</Td>
+                <Td dataLabel={t("providers")}>
                   <ul>
                     {Object.entries(providers).map(
                       ([key, { operationalInfo }]) => (
@@ -67,8 +68,8 @@ export const ProviderInfo = () => {
                                   {Object.entries(operationalInfo).map(
                                     ([key, value]) => (
                                       <Tr key={key}>
-                                        <Td>{key}</Td>
-                                        <Td>{value}</Td>
+                                        <Td dataLabel={t("key")}>{key}</Td>
+                                        <Td dataLabel={t("value")}>{value}</Td>
                                       </Tr>
                                     ),
                                   )}
@@ -86,6 +87,6 @@ export const ProviderInfo = () => {
           </Tbody>
         </Table>
       </TableToolbar>
-    </PageSection>
+    </AdminPageContent>
   );
 };

@@ -25,7 +25,7 @@ export const HelpHeader = () => {
   const dropdownItems = [
     <DropdownItem key="link" id="link">
       <FormattedLink
-        data-testId="documentation-link"
+        data-testid="documentation-link"
         href={helpUrls.documentationUrl}
         title={t("documentation")}
       />

@@ -25,7 +25,7 @@
     "test": "wireit"
   },
   "dependencies": {
-    "@keycloak/keycloak-ui-shared": "workspace:@keycloak/keycloak-ui-shared-pf6@*",
+    "@keycloak/keycloak-ui-shared": "workspace:*",
     "@patternfly/patternfly": "^6.7.0",
     "@patternfly/react-core": "^6.7.0",
     "@patternfly/react-icons": "^6.7.0",
@@ -57,21 +57,21 @@
     "dev": {
       "command": "vite --host",
       "dependencies": [
-        "../../libs/ui-shared-pf6:build",
+        "../../libs/ui-shared:build",
         "../../libs/keycloak-admin-client:build"
       ]
     },
     "preview": {
       "command": "vite preview",
       "dependencies": [
-        "../../libs/ui-shared-pf6:build",
+        "../../libs/ui-shared:build",
         "../../libs/keycloak-admin-client:build"
       ]
     },
     "build": {
       "command": "vite build",
       "dependencies": [
-        "../../libs/ui-shared-pf6:build",
+        "../../libs/ui-shared:build",
         "../../libs/keycloak-admin-client:build"
       ],
       "files": [
@@ -88,14 +88,14 @@
     "build-lib": {
       "command": "cross-env LIB=true vite build",
       "dependencies": [
-        "../../libs/ui-shared-pf6:build",
+        "../../libs/ui-shared:build",
         "../../libs/keycloak-admin-client:build"
       ]
     },
     "lint": {
       "command": "eslint .",
       "dependencies": [
-        "../../libs/ui-shared-pf6:build",
+        "../../libs/ui-shared:build",
         "../../libs/keycloak-admin-client:build"
       ]
     },

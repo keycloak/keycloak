@@ -7,7 +7,6 @@ import {
   ButtonVariant,
   Divider,
   DropdownItem,
-  PageSection,
   Tab,
   TabTitleText,
   Tooltip,
@@ -23,6 +22,7 @@ import {
   RoutableTabs,
   useRoutableTab,
 } from "../components/routable-tabs/RoutableTabs";
+import { AdminPage } from "../components/page/AdminPage";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useAccess } from "../context/access/Access";
 import { useRealm } from "../context/realm-context/RealmContext";
@@ -129,11 +129,11 @@ const RealmSettingsHeader = ({
         onClose={() => setPartialExportOpen(false)}
       />
       <ViewHeader
+        divider={false}
         titleKey={displayName}
         noTranslate
         subKey="realmSettingsExplain"
         helpUrl={helpUrls.realmSettingsUrl}
-        divider={false}
         dropdownItems={[
           <DropdownItem
             key="import"
@@ -336,24 +336,30 @@ export const RealmSettingsTabs = () => {
 
   return (
     <FormProvider {...form}>
-      <Controller
-        name="enabled"
-        defaultValue={true}
-        control={control}
-        render={({ field }) => (
-          <RealmSettingsHeader
-            value={field.value}
-            onChange={field.onChange}
-            realmName={realmName}
-            displayName={resolveDisplayName(t, realm.displayName, realmName)}
-            refresh={refreshHeader}
-            save={() => save(getValues())}
+      <AdminPage
+        header={
+          <Controller
+            name="enabled"
+            defaultValue={true}
+            control={control}
+            render={({ field }) => (
+              <RealmSettingsHeader
+                value={field.value}
+                onChange={field.onChange}
+                realmName={realmName}
+                displayName={resolveDisplayName(
+                  t,
+                  realm.displayName,
+                  realmName,
+                )}
+                refresh={refreshHeader}
+                save={() => save(getValues())}
+              />
+            )}
           />
-        )}
-      />
-      <PageSection variant="light" className="pf-v5-u-p-0">
+        }
+      >
         <RoutableTabs
-          isBox
           mountOnEnter
           aria-label="realm-settings-tabs"
           defaultLocation={toRealmSettings({
@@ -495,7 +501,7 @@ export const RealmSettingsTabs = () => {
             </Tab>
           )}
         </RoutableTabs>
-      </PageSection>
+      </AdminPage>
     </FormProvider>
   );
 };

@@ -143,11 +143,7 @@ export const ResetPasswordDialog = ({
         confirmButtonDisabled={!isValid}
         continueButtonLabel="save"
       >
-        <Form
-          id="userCredentials-form"
-          isHorizontal
-          className="keycloak__user-credentials__reset-form"
-        >
+        <Form id="userCredentials-form" isHorizontal>
           <FormGroup
             name="password"
             label={t("password")}
@@ -201,7 +197,7 @@ export const ResetPasswordDialog = ({
               name="temporaryPassword"
               label={t("temporaryPassword")}
               labelIcon={t("temporaryPasswordHelpText")}
-              className="pf-v5-u-mb-md"
+              className="pf-v6-u-mb-md"
               defaultValue="true"
             />
           </FormProvider>
