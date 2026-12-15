@@ -31,7 +31,6 @@ import org.keycloak.admin.client.resource.ProtocolMappersResource;
 import org.keycloak.broker.oidc.AbstractOAuth2IdentityProvider;
 import org.keycloak.broker.oidc.OIDCIdentityProvider;
 import org.keycloak.broker.provider.UserAuthenticationIdentityProvider;
-import org.keycloak.common.constants.KerberosConstants;
 import org.keycloak.events.Errors;
 import org.keycloak.models.Constants;
 import org.keycloak.protocol.ProtocolMapperUtils;
@@ -345,10 +344,10 @@ public class UserSessionNoteMapperValidationTest {
     }
 
     @Test
-    public void shouldAllowKerberosDelegationCredential() {
-        String id = createMapper("kerberos-delegation", KerberosConstants.GSS_DELEGATION_CREDENTIAL);
+    public void shouldAllowNoteMapper() {
+        String id = createMapper("note-mapper", "note-in-session");
         assertThat(mappers.getMapperById(id).getConfig().get(ProtocolMapperUtils.USER_SESSION_NOTE),
-                is(KerberosConstants.GSS_DELEGATION_CREDENTIAL));
+                is("note-in-session"));
     }
 
     private void assertMapperError(Response response) {
