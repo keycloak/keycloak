@@ -58,19 +58,15 @@ public interface AuthenticatedClientSessionModel extends CommonClientSessionMode
     }
 
     /**
-     * @deprecated for removed, without replacement.
+     * Get the timestamp of the last activity of the client session.
+     * It is used to calculate the idle expiration of the client session.
      */
-    @Deprecated(since = "26.4", forRemoval = true)
-    // This data may not be required as we can check the expiry time in the refresh token. 
-    // If so, this method can be removed; otherwise we keep the method and remove the deprecation notice.
     int getTimestamp();
 
     /**
      * Set the timestamp for the client session.
      * If the timestamp is smaller or equal than the current timestamp, the operation is ignored.
-     * @deprecated for removed, without replacement.
      */
-    @Deprecated(since = "26.4", forRemoval = true)
     void setTimestamp(int timestamp);
 
     /**
