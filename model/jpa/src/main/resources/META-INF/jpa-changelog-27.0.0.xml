@@ -88,4 +88,13 @@
         <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_RemoveLegacyClientAttributes"/>
     </changeSet>
 
+    <!-- The SURROGATE_AUTH_REQUIRED column is no longer read or written; ClientModel no longer exposes it. -->
+    <changeSet author="keycloak" id="27.0.0-56117-drop-client-surrogate-auth-required">
+        <preConditions onFail="MARK_RAN" onSqlOutput="IGNORE">
+            <columnExists tableName="CLIENT" columnName="SURROGATE_AUTH_REQUIRED"/>
+        </preConditions>
+        <dropDefaultValue tableName="CLIENT" columnName="SURROGATE_AUTH_REQUIRED"/>
+        <dropColumn tableName="CLIENT" columnName="SURROGATE_AUTH_REQUIRED"/>
+    </changeSet>
+
 </databaseChangeLog>

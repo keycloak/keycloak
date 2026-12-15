@@ -25,7 +25,6 @@ public class SimpleClientModel implements ClientModel {
     // ── Flags ─────────────────────────────────────────────────────────────────
     private boolean enabled;
     private boolean alwaysDisplayInConsole;
-    private boolean surrogateAuthRequired;
     private boolean bearerOnly;
     private boolean frontchannelLogout;
     private boolean fullScopeAllowed;
@@ -99,9 +98,6 @@ public class SimpleClientModel implements ClientModel {
 
     @Override public boolean isAlwaysDisplayInConsole() { return alwaysDisplayInConsole; }
     @Override public void setAlwaysDisplayInConsole(boolean alwaysDisplayInConsole) { this.alwaysDisplayInConsole = alwaysDisplayInConsole; }
-
-    @Override public boolean isSurrogateAuthRequired() { return surrogateAuthRequired; }
-    @Override public void setSurrogateAuthRequired(boolean surrogateAuthRequired) { this.surrogateAuthRequired = surrogateAuthRequired; }
 
     @Override public Set<String> getWebOrigins() { return webOrigins; }
     @Override public void setWebOrigins(Set<String> webOrigins) { this.webOrigins = webOrigins; }

@@ -1552,9 +1552,6 @@ public class ClientTest {
         if (client.getBaseUrl() != null) {
             Assert.assertEquals(client.getBaseUrl(), storedClient.getBaseUrl());
         }
-        if (client.isSurrogateAuthRequired() != null) {
-            Assert.assertEquals(client.isSurrogateAuthRequired(), storedClient.isSurrogateAuthRequired());
-        }
         if (client.getClientAuthenticatorType() != null) {
             Assert.assertEquals(client.getClientAuthenticatorType(), storedClient.getClientAuthenticatorType());
         }

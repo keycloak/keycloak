@@ -269,7 +269,6 @@ public class KcSamlSignedBrokerTest extends AbstractBrokerTest {
 
             for (ClientRepresentation client : clientRepresentationList) {
                 client.setClientAuthenticatorType("client-secret");
-                client.setSurrogateAuthRequired(false);
 
                 Map<String, String> attributes = client.getAttributes();
                 if (attributes == null) {

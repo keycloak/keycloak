@@ -1477,6 +1477,21 @@ The embedded `loginFailures` cache is no longer created for single-site deployme
 If you had `--features=login-failures:v1` in your configuration, remove it before upgrading.
 Multi-site deployments that use an external Infinispan server are not affected; they continue to use the remote login failure provider.
 
+=== Legacy surrogate authentication setting and token claim removed
+// https://github.com/keycloak/keycloak/issues/56117
+
+The unsupported `surrogateAuthRequired` setting has been removed from `ClientModel`.
+It did not enforce caller verification.
+The field and its accessors remain on `ClientRepresentation` but are deprecated for compatibility with existing clients and realm exports.
+The Admin REST API and realm imports still accept this property, but the server ignores its value.
+Custom `ClientModel` implementations and client storage providers must remove overrides of `isSurrogateAuthRequired()` and `setSurrogateAuthRequired(boolean)`.
+
+The unused `verify_caller` token claim, its accessors on `AccessToken.Access`, and both `AccessToken.isVerifyCaller` methods have also been removed.
+Old token JSON containing this claim still parses, but the claim is ignored.
+The TypeScript admin client retains `surrogateAuthRequired` as a deprecated property and no longer exposes `verify_caller`.
+
+The unused `CLIENT.SURROGATE_AUTH_REQUIRED` database column has been dropped by a database migration.
+
 === Cache stack CLI option removed
 // https://github.com/keycloak/keycloak/issues/53461
 
