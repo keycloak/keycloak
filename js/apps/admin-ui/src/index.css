@@ -1,5 +1,10 @@
-.pf-v6-c-table > tbody > tr > :is(td, th) {
+.pf-v6-c-table > tbody > tr > :is(td, th),
+.pf-v6-c-table > thead > tr > .pf-v6-c-table__check {
   vertical-align: middle;
+}
+
+.pf-v6-c-table__check > .pf-v6-c-check.pf-m-standalone {
+  display: grid;
 }
 
 @media (min-width: 48rem) {

@@ -491,6 +491,7 @@ export const PartialImportDialog = (props: PartialImportProps) => {
             title={importCompleteMessage()}
           />
           <KeycloakDataTable
+            hasNoFooterToolbarPadding
             loader={loader}
             isPaginated
             ariaLabelKey="partialImport"
