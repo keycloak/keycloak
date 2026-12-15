@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { v4 as uuid } from "uuid";
 import adminClient from "../utils/AdminClient.ts";
 import { assertFieldError } from "../utils/form.ts";
@@ -75,9 +75,23 @@ test.describe.serial("Realm settings client policies tab tests", () => {
   });
 
   test.describe.serial("Editing client policy", () => {
-    test.beforeAll(() =>
-      adminClient.createClientPolicy("Test", "Test Description", realmName),
-    );
+    test.beforeAll(async () => {
+      await adminClient.createClientPolicy(
+        "Test",
+        "Test Description",
+        realmName,
+      );
+      await adminClient.createClientProfile(
+        "rotation-5h",
+        "Five hours",
+        realmName,
+      );
+      await adminClient.createClientProfile(
+        "rotation-10h",
+        "Ten hours",
+        realmName,
+      );
+    });
 
     test.afterAll(() => adminClient.deleteClientPolicy("Test", realmName));
     test.beforeEach(async ({ page }) => {
@@ -156,6 +170,31 @@ test.describe.serial("Realm settings client policies tab tests", () => {
       await deleteCondition(page, condition);
       await confirmModal(page);
       await assertExists(page, conditionLink, false);
+    });
+
+    test("Should select realm client profiles independently", async ({
+      page,
+    }) => {
+      await page.getByRole("button", { name: "Add client profile" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add client profile" });
+      const search = dialog.getByPlaceholder("Search profile");
+      await search.fill("rotation-");
+      await search.press("Enter");
+
+      const fiveHourProfile = dialog
+        .getByRole("row", { name: /rotation-5h/ })
+        .getByRole("checkbox");
+      const tenHourProfile = dialog
+        .getByRole("row", { name: /rotation-10h/ })
+        .getByRole("checkbox");
+      await fiveHourProfile.check();
+      await expect(fiveHourProfile).toBeChecked();
+      await expect(tenHourProfile).not.toBeChecked();
+
+      await dialog.getByTestId("add-client-profile-button").click();
+      await expect(page.getByTestId("profile-name-link")).toHaveText([
+        "rotation-5h",
+      ]);
     });
 
     test("Should not create duplicate client profile", async ({ page }) => {
