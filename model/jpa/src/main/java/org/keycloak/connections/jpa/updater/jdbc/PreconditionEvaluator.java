@@ -189,29 +189,37 @@ public class PreconditionEvaluator {
     // Individual precondition implementations
     // -------------------------------------------------------------------------
 
+    private String catalog() throws SQLException {
+        return ChangeLogHistory.metadataCatalog(connection, schema);
+    }
+
+    private String escape(String pattern) throws SQLException {
+        return ChangeLogHistory.escapePattern(connection, pattern);
+    }
+
     private boolean tableExists(String tableName) throws SQLException {
         if (tableName == null) return false;
-        String effectiveSchema = ChangeLogHistory.effectiveSchema(connection, schema);
+        String effectiveSchema = escape(ChangeLogHistory.effectiveSchema(connection, schema));
         String name = normaliseIdentifier(tableName);
-        try (ResultSet rs = meta.getTables(null, effectiveSchema, name, null)) {
+        try (ResultSet rs = meta.getTables(catalog(), effectiveSchema, escape(name), null)) {
             if (rs.next()) return true;
         }
         // Try alternate case as fallback
-        try (ResultSet rs = meta.getTables(null, effectiveSchema, alternateCaseName(tableName), null)) {
+        try (ResultSet rs = meta.getTables(catalog(), effectiveSchema, escape(alternateCaseName(tableName)), null)) {
             return rs.next();
         }
     }
 
     private boolean columnExists(String tableName, String columnName) throws SQLException {
         if (tableName == null || columnName == null) return false;
-        String effectiveSchema = ChangeLogHistory.effectiveSchema(connection, schema);
-        try (ResultSet rs = meta.getColumns(null, effectiveSchema,
-                normaliseIdentifier(tableName), normaliseIdentifier(columnName))) {
+        String effectiveSchema = escape(ChangeLogHistory.effectiveSchema(connection, schema));
+        try (ResultSet rs = meta.getColumns(catalog(), effectiveSchema,
+                escape(normaliseIdentifier(tableName)), escape(normaliseIdentifier(columnName)))) {
             if (rs.next()) return true;
         }
         // Fallback with alternate case
-        try (ResultSet rs = meta.getColumns(null, effectiveSchema,
-                alternateCaseName(tableName), alternateCaseName(columnName))) {
+        try (ResultSet rs = meta.getColumns(catalog(), effectiveSchema,
+                escape(alternateCaseName(tableName)), escape(alternateCaseName(columnName)))) {
             return rs.next();
         }
     }
@@ -229,7 +237,7 @@ public class PreconditionEvaluator {
         }
 
         // F6: indexExists without a table name — scan all tables in the schema
-        try (ResultSet tables = meta.getTables(null, effectiveSchema, "%", new String[]{"TABLE"})) {
+        try (ResultSet tables = meta.getTables(catalog(), escape(effectiveSchema), "%", new String[]{"TABLE"})) {
             while (tables.next()) {
                 String tbl = tables.getString("TABLE_NAME");
                 if (indexExistsOnTable(effectiveSchema, tbl, normIndex)) {
@@ -241,7 +249,7 @@ public class PreconditionEvaluator {
     }
 
     private boolean indexExistsOnTable(String schemaName, String tableName, String indexName) throws SQLException {
-        try (ResultSet rs = meta.getIndexInfo(null, schemaName, tableName, false, false)) {
+        try (ResultSet rs = meta.getIndexInfo(catalog(), schemaName, tableName, false, false)) {
             while (rs.next()) {
                 String idx = rs.getString("INDEX_NAME");
                 if (indexName.equalsIgnoreCase(idx)) {
@@ -265,7 +273,7 @@ public class PreconditionEvaluator {
         }
 
         // Scan all tables
-        try (ResultSet tables = meta.getTables(null, effectiveSchema, "%", new String[]{"TABLE"})) {
+        try (ResultSet tables = meta.getTables(catalog(), escape(effectiveSchema), "%", new String[]{"TABLE"})) {
             while (tables.next()) {
                 String tbl = tables.getString("TABLE_NAME");
                 if (fkExistsOnTable(effectiveSchema, tbl, normFk)) {
@@ -277,7 +285,7 @@ public class PreconditionEvaluator {
     }
 
     private boolean fkExistsOnTable(String schemaName, String tableName, String fkName) throws SQLException {
-        try (ResultSet rs = meta.getImportedKeys(null, schemaName, tableName)) {
+        try (ResultSet rs = meta.getImportedKeys(catalog(), schemaName, tableName)) {
             while (rs.next()) {
                 String fk = rs.getString("FK_NAME");
                 if (fkName.equalsIgnoreCase(fk)) {
@@ -296,7 +304,7 @@ public class PreconditionEvaluator {
         String effectiveSchema = ChangeLogHistory.effectiveSchema(connection, schema);
         String normTable = normaliseIdentifier(tableName);
         String normConstraint = normaliseIdentifier(constraintName);
-        try (ResultSet rs = meta.getIndexInfo(null, effectiveSchema, normTable, true, false)) {
+        try (ResultSet rs = meta.getIndexInfo(catalog(), effectiveSchema, normTable, true, false)) {
             while (rs.next()) {
                 String idx = rs.getString("INDEX_NAME");
                 if (normConstraint.equalsIgnoreCase(idx)) {
@@ -313,7 +321,7 @@ public class PreconditionEvaluator {
         if (tableName == null) return false;
         String effectiveSchema = ChangeLogHistory.effectiveSchema(connection, schema);
         String normTable = normaliseIdentifier(tableName);
-        try (ResultSet rs = meta.getPrimaryKeys(null, effectiveSchema, normTable)) {
+        try (ResultSet rs = meta.getPrimaryKeys(catalog(), effectiveSchema, normTable)) {
             if (primaryKeyName == null) {
                 return rs.next();
             }

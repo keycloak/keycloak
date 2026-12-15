@@ -424,7 +424,13 @@ public class JdbcJpaUpdaterProvider implements JpaUpdaterProvider {
             return;
         }
         try {
-            connection.setSchema(ChangeLogHistory.effectiveSchema(connection, schema));
+            String effectiveSchema = ChangeLogHistory.effectiveSchema(connection, schema);
+            // MySQL and MariaDB drivers in catalog mode (the default) take the database as the catalog, and
+            // setSchema() does not switch it, so unqualified statements would otherwise hit the URL's database
+            if (SqlDialect.of(connection).isMySqlFamily() && connection.getCatalog() != null) {
+                connection.setCatalog(effectiveSchema);
+            }
+            connection.setSchema(effectiveSchema);
         } catch (SQLException e) {
             logger.warnf("Could not set connection schema to '%s': %s", schema, e.getMessage());
         }
@@ -437,7 +443,9 @@ public class JdbcJpaUpdaterProvider implements JpaUpdaterProvider {
     }
 
     private static boolean hasPrimaryKey(Connection connection, String schema, String tableName) throws SQLException {
-        try (ResultSet rs = connection.getMetaData().getPrimaryKeys(null, schema, tableName)) {
+        String catalog = ChangeLogHistory.metadataCatalog(connection, schema);
+        String effectiveSchema = ChangeLogHistory.effectiveSchema(connection, schema);
+        try (ResultSet rs = connection.getMetaData().getPrimaryKeys(catalog, effectiveSchema, tableName)) {
             return rs.next();
         }
     }

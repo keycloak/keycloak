@@ -30,6 +30,7 @@ import java.util.stream.Collectors;
 import org.keycloak.common.util.Retry;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.connections.jpa.JpaConnectionProviderFactory;
+import org.keycloak.connections.jpa.updater.jdbc.ChangeLogHistory;
 import org.keycloak.connections.jpa.updater.jdbc.SqlDialect;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.dblock.DBLockProvider;
@@ -290,15 +291,11 @@ public class JdbcDBLockProvider implements DBLockProvider {
     }
 
     private boolean lockTableHasPrimaryKey() throws SQLException {
-        String effectiveSchema = schema != null ? schema : dbConnection.getSchema();
-        try (ResultSet rs = dbConnection.getMetaData().getPrimaryKeys(null, null, LOCK_TABLE_NAME)) {
-            while (rs.next()) {
-                if (effectiveSchema == null || effectiveSchema.equalsIgnoreCase(rs.getString("TABLE_SCHEM"))) {
-                    return true;
-                }
-            }
+        String catalog = ChangeLogHistory.metadataCatalog(dbConnection, schema);
+        String effectiveSchema = ChangeLogHistory.effectiveSchema(dbConnection, schema);
+        try (ResultSet rs = dbConnection.getMetaData().getPrimaryKeys(catalog, effectiveSchema, LOCK_TABLE_NAME)) {
+            return rs.next();
         }
-        return false;
     }
 
     /**

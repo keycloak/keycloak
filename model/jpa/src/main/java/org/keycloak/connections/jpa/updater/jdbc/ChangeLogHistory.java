@@ -88,11 +88,13 @@ public class ChangeLogHistory {
      * Uses {@link java.sql.DatabaseMetaData#getTables} and never executes any DML.
      */
     public static boolean namedTableExists(Connection connection, String schema, String tableName) throws SQLException {
-        String effectiveSchema = effectiveSchema(connection, schema);
+        String catalog = metadataCatalog(connection, schema);
+        String effectiveSchema = escapePattern(connection, effectiveSchema(connection, schema));
         // Metadata lookups are case sensitive; unquoted identifiers are folded by the database
         // (lower case on PostgreSQL, upper case on Oracle/H2), so try the name as given and both cases.
         for (String name : new String[] { tableName, tableName.toLowerCase(Locale.ROOT), tableName.toUpperCase(Locale.ROOT) }) {
-            try (ResultSet rs = connection.getMetaData().getTables(null, effectiveSchema, name, null)) {
+            try (ResultSet rs = connection.getMetaData().getTables(catalog, effectiveSchema,
+                    escapePattern(connection, name), null)) {
                 if (rs.next()) {
                     return true;
                 }
@@ -115,21 +117,25 @@ public class ChangeLogHistory {
      */
     public static boolean missingDeploymentIdColumn(Connection connection, String schema, String tableName)
             throws SQLException {
-        String effectiveSchema = effectiveSchema(connection, schema);
-        try (ResultSet rs = connection.getMetaData().getColumns(null, effectiveSchema, tableName, DEPLOYMENT_ID_COLUMN)) {
+        String catalog = metadataCatalog(connection, schema);
+        String effectiveSchema = escapePattern(connection, effectiveSchema(connection, schema));
+        try (ResultSet rs = connection.getMetaData().getColumns(catalog, effectiveSchema,
+                escapePattern(connection, tableName), DEPLOYMENT_ID_COLUMN)) {
             if (rs.next()) {
                 return false;
             }
         }
         // Try lower-cased (PostgreSQL) and upper-cased variants
-        try (ResultSet rs = connection.getMetaData().getColumns(null, effectiveSchema,
-                tableName.toLowerCase(Locale.ROOT), DEPLOYMENT_ID_COLUMN.toLowerCase(Locale.ROOT))) {
+        try (ResultSet rs = connection.getMetaData().getColumns(catalog, effectiveSchema,
+                escapePattern(connection, tableName.toLowerCase(Locale.ROOT)),
+                DEPLOYMENT_ID_COLUMN.toLowerCase(Locale.ROOT))) {
             if (rs.next()) {
                 return false;
             }
         }
-        try (ResultSet rs = connection.getMetaData().getColumns(null, effectiveSchema,
-                tableName.toUpperCase(Locale.ROOT), DEPLOYMENT_ID_COLUMN.toUpperCase(Locale.ROOT))) {
+        try (ResultSet rs = connection.getMetaData().getColumns(catalog, effectiveSchema,
+                escapePattern(connection, tableName.toUpperCase(Locale.ROOT)),
+                DEPLOYMENT_ID_COLUMN.toUpperCase(Locale.ROOT))) {
             return !rs.next();
         }
     }
@@ -214,6 +220,38 @@ public class ChangeLogHistory {
     // -------------------------------------------------------------------------
     // Internal helpers
     // -------------------------------------------------------------------------
+
+    /**
+     * The catalog to pass to {@link java.sql.DatabaseMetaData} lookups. MySQL and MariaDB use the catalog (the
+     * database) as the schema, and with a {@code null} catalog the lookups span every database the user can access.
+     * Other databases, and MySQL drivers configured to use schemas (which have no current catalog), return
+     * {@code null}, as the schema alone scopes the lookup.
+     */
+    public static String metadataCatalog(Connection connection, String schema) throws SQLException {
+        if (!SqlDialect.of(connection).isMySqlFamily()) {
+            return null;
+        }
+        String current = connection.getCatalog();
+        if (current == null || schema == null || schema.isBlank()) {
+            return current;
+        }
+        return effectiveSchema(connection, schema);
+    }
+
+    /**
+     * Escapes the {@code _} and {@code %} wildcards of a {@link java.sql.DatabaseMetaData} search pattern, so that
+     * the lookup of a schema, table or column name matches that name literally.
+     */
+    public static String escapePattern(Connection connection, String value) throws SQLException {
+        if (value == null) {
+            return null;
+        }
+        String escape = connection.getMetaData().getSearchStringEscape();
+        if (escape == null || escape.isEmpty()) {
+            return value;
+        }
+        return value.replace(escape, escape + escape).replace("_", escape + "_").replace("%", escape + "%");
+    }
 
     /**
      * Resolves the schema to use for JDBC calls such as {@link Connection#setSchema(String)} and

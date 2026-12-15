@@ -49,12 +49,16 @@ final class OrganizationMigrationSupport {
     }
 
     static boolean hasColumn(Connection connection, String schema, String table, String column) throws SQLException {
-        String effectiveSchema = ChangeLogHistory.effectiveSchema(connection, schema);
+        String catalog = ChangeLogHistory.metadataCatalog(connection, schema);
+        String effectiveSchema = ChangeLogHistory.escapePattern(connection,
+                ChangeLogHistory.effectiveSchema(connection, schema));
         // Metadata lookups are case sensitive, so try the name as given and both cases
         for (String[] names : new String[][] { { table, column },
                 { table.toLowerCase(Locale.ROOT), column.toLowerCase(Locale.ROOT) },
                 { table.toUpperCase(Locale.ROOT), column.toUpperCase(Locale.ROOT) } }) {
-            try (ResultSet rs = connection.getMetaData().getColumns(null, effectiveSchema, names[0], names[1])) {
+            try (ResultSet rs = connection.getMetaData().getColumns(catalog, effectiveSchema,
+                    ChangeLogHistory.escapePattern(connection, names[0]),
+                    ChangeLogHistory.escapePattern(connection, names[1]))) {
                 if (rs.next()) {
                     return true;
                 }

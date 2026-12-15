@@ -52,6 +52,17 @@ import org.w3c.dom.NodeList;
 
 public class ChangelogXmlParser {
 
+    private static final DocumentBuilderFactory DBF;
+    static {
+        DBF = DocumentBuilderFactory.newInstance();
+        DBF.setNamespaceAware(false);
+        try {
+            DBF.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to initialize DocumentBuilderFactory", e);
+        }
+    }
+
     private static final SqlDialect[] SUPPORTED_DIALECTS = {
             SqlDialect.POSTGRESQL,
             SqlDialect.MYSQL,
@@ -107,10 +118,7 @@ public class ChangelogXmlParser {
 
         Document doc;
         try (is) {
-            DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-            dbf.setNamespaceAware(false);
-            dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            DocumentBuilder db = dbf.newDocumentBuilder();
+            DocumentBuilder db = DBF.newDocumentBuilder();
             doc = db.parse(is);
         } catch (Exception e) {
             throw new RuntimeException("Failed to parse changelog XML: " + resourcePath, e);

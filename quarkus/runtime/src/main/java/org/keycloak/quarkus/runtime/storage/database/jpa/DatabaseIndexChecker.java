@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 
 import org.keycloak.cluster.ClusterProvider;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
+import org.keycloak.connections.jpa.updater.jdbc.ChangeLogHistory;
 import org.keycloak.connections.jpa.updater.jdbc.MigrationManifestLoader;
 import org.keycloak.connections.jpa.updater.jdbc.SqlDialect;
 import org.keycloak.models.KeycloakSessionFactory;
@@ -145,7 +146,7 @@ public class DatabaseIndexChecker implements Runnable {
             var tablesToCheck = expectedIndexes.values().stream()
                     .map(info -> normalizeIdentifier(info.tableName, storesLower, storesUpper))
                     .collect(Collectors.toSet());
-            var existingIndexes = getExistingIndexesFromDatabase(metaData, tablesToCheck);
+            var existingIndexes = getExistingIndexesFromDatabase(connection, metaData, tablesToCheck);
 
             var invalidIndexNames = getInvalidIndexNames(connection, metaData, expectedIndexes.keySet());
             existingIndexes.removeAll(invalidIndexNames);
@@ -320,11 +321,13 @@ public class DatabaseIndexChecker implements Runnable {
         return schema != null ? schema : dbSchema;
     }
 
-    private Set<String> getExistingIndexesFromDatabase(DatabaseMetaData metaData, Collection<String> tables) throws SQLException {
+    private Set<String> getExistingIndexesFromDatabase(Connection connection, DatabaseMetaData metaData, Collection<String> tables) throws SQLException {
         var existingIndexes = new HashSet<String>();
+        String catalog = ChangeLogHistory.metadataCatalog(connection, resolvedSchema);
+        String schema = resolvedSchema;
 
         for (var table : tables) {
-            try (var rs = metaData.getIndexInfo(null, resolvedSchema, table, false, true)) {
+            try (var rs = metaData.getIndexInfo(catalog, schema, table, false, true)) {
                 while (rs.next()) {
                     var indexName = rs.getString("INDEX_NAME");
                     if (indexName != null) {

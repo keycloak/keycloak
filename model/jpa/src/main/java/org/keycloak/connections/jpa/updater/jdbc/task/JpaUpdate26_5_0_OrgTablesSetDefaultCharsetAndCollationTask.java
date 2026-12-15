@@ -109,13 +109,6 @@ public class JpaUpdate26_5_0_OrgTablesSetDefaultCharsetAndCollationTask implemen
     }
 
     private static boolean tableExists(Connection conn, String schema, String tableName) throws SQLException {
-        try (ResultSet rs = conn.getMetaData().getTables(null, schema, tableName, null)) {
-            if (rs.next()) return true;
-        }
-        // Also try uppercase
-        try (ResultSet rs = conn.getMetaData().getTables(null, schema,
-                tableName.toUpperCase(java.util.Locale.ROOT), null)) {
-            return rs.next();
-        }
+        return org.keycloak.connections.jpa.updater.jdbc.ChangeLogHistory.namedTableExists(conn, schema, tableName);
     }
 }

@@ -57,12 +57,14 @@ public class JpaUpdate27_0_0_ClusterEventDataToByteaTask implements JpaMigration
 
     private static boolean isOid(Connection connection, String defaultSchema) throws SQLException {
         // Resolve the schema as the rest of the updater does: without one the lookup would span all schemas
-        String schema = ChangeLogHistory.effectiveSchema(connection, defaultSchema);
+        String catalog = ChangeLogHistory.metadataCatalog(connection, defaultSchema);
+        String schema = ChangeLogHistory.escapePattern(connection, ChangeLogHistory.effectiveSchema(connection, defaultSchema));
         // PostgreSQL stores unquoted identifiers in lower case, so the metadata lookup must try both cases
         for (String[] names : new String[][] {
                 { "cluster_event", "event_data" }, { "CLUSTER_EVENT", "EVENT_DATA" } }) {
             try (ResultSet rs = connection.getMetaData().getColumns(
-                    null, schema, names[0], names[1])) {
+                    catalog, schema, ChangeLogHistory.escapePattern(connection, names[0]),
+                    ChangeLogHistory.escapePattern(connection, names[1]))) {
                 if (rs.next()) {
                     return "oid".equalsIgnoreCase(rs.getString("TYPE_NAME"));
                 }
