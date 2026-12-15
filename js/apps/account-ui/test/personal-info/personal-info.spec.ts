@@ -124,10 +124,23 @@ test.describe("Personal info (user profile enabled)", () => {
 });
 
 test.describe("Realm localization", () => {
+  test("hides the selector for a single locale", async ({ page }) => {
+    await using testBed = await createTestBed({
+      internationalizationEnabled: true,
+      supportedLocales: ["en"],
+    });
+    await waitForRealmReady();
+
+    await login(page, testBed.realm);
+
+    await expect(page.getByTestId("email")).toBeVisible();
+    await expect(page.locator("#attributes\\.locale")).toHaveCount(0);
+  });
+
   test("changes locale", async ({ page }) => {
     await using testBed = await createTestBed({
       internationalizationEnabled: true,
-      supportedLocales: ["en", "nl", "de"],
+      supportedLocales: ["en", "nl"],
     });
     await waitForRealmReady();
 
