@@ -30,6 +30,7 @@ import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientScopeModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.UserModel;
+import org.keycloak.organization.protocol.mappers.oidc.OrganizationMembershipMapper;
 import org.keycloak.organization.protocol.mappers.oidc.OrganizationScope;
 import org.keycloak.organization.utils.Organizations;
 import org.keycloak.protocol.oidc.TokenManager;
@@ -87,6 +88,7 @@ public class ClientScopeAuthorizationRequestParser implements AuthorizationReque
     public AuthorizationRequestContext parseScopes(UserModel user, ClientModel client, AuthenticatedClientSessionModel clientSession, String scopeParam) {
         final Set<IntermediaryScopeRepresentation> intermediaryScopeRepresentations = new HashSet<>();
         final Set<String> requestedOrganizationScopeIds = new HashSet<>();
+        boolean organizationsEnabled = Organizations.isEnabled(session);
 
         if (scopeParam != null) {
             OrganizationScope orgScope = OrganizationScope.tryResolveOrganizationScope(session, scopeParam, user);
@@ -95,7 +97,11 @@ public class ClientScopeAuthorizationRequestParser implements AuthorizationReque
             for (String requestScope : TokenManager.parseScopeParameter(scopeParam).toList()) {
                 Optional<IntermediaryScopeRepresentation> matchingScope = getMatchingClientScope(user, requestScope, optionalScopes, clientSession);
                 if (matchingScope.isPresent()) {
-                    intermediaryScopeRepresentations.add(matchingScope.get());
+                    IntermediaryScopeRepresentation clientScope = matchingScope.get();
+                    if (organizationsEnabled
+                            || clientScope.getScope().getProtocolMapperByType(OrganizationMembershipMapper.PROVIDER_ID).isEmpty()) {
+                        intermediaryScopeRepresentations.add(clientScope);
+                    }
                     continue;
                 }
 
@@ -111,6 +117,8 @@ public class ClientScopeAuthorizationRequestParser implements AuthorizationReque
         // Skip the organization scopes requested with a value, we don't want parameterized and default client scopes duplicated
         Set<IntermediaryScopeRepresentation> clientScopeModelSet = client.getClientScopes(true).values().stream()
                 .filter(clientScopeModel -> !clientScopeModel.isParameterizedScope()) // not strictly needed as Parameterized Scopes are going to be Optional scopes for now
+                .filter(clientScopeModel -> organizationsEnabled
+                        || clientScopeModel.getProtocolMapperByType(OrganizationMembershipMapper.PROVIDER_ID).isEmpty())
                 .filter(clientScopeModel -> !requestedOrganizationScopeIds.contains(clientScopeModel.getId()))
                 .map(IntermediaryScopeRepresentation::new)
                 .collect(Collectors.toSet());
