@@ -118,13 +118,16 @@ public class RepresentationAdaptersTest {
     @Test
     public void multivaluedConfigurationPreservesValuesAndFiltersReservedProperties() throws Exception {
         String json = """
-                {"config":{"reserved":"hidden","scalar":"value","flag":true,"values":["first","second"]}}
+                {"config":{"reserved":"hidden","scalar":"value","flag":true,
+                  "explicitNull":null,"values":["first",null,"second"]}}
                 """;
         var expected = legacyMapper.readValue(json, MultivaluedValue.class);
         var actual = mapper().readValue(json, MultivaluedValue.class);
 
         assertThat(actual.config, equalTo(expected.config));
         assertThat(actual.config.get("flag"), equalTo(List.of("true")));
+        assertThat(actual.config.get("explicitNull"), equalTo(List.of("null")));
+        assertThat(actual.config.get("values"), equalTo(List.of("first", "null", "second")));
         assertThat(mapper().readTree(mapper().writeValueAsString(actual)).get("config").has("reserved"), is(false));
         assertWireParity(actual);
     }

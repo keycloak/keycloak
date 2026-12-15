@@ -19,6 +19,7 @@ package org.keycloak.protocol.oidc;
 
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.NotSupportedException;
 import jakarta.ws.rs.OPTIONS;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -47,13 +48,17 @@ import org.keycloak.protocol.oidc.endpoints.TokenEndpoint;
 import org.keycloak.protocol.oidc.endpoints.TokenRevocationEndpoint;
 import org.keycloak.protocol.oidc.endpoints.UserInfoEndpoint;
 import org.keycloak.protocol.oidc.ext.OIDCExtProvider;
+import org.keycloak.protocol.oidc.utils.ContentTypeValidationUtil;
 import org.keycloak.protocol.oidc.utils.JWKSServerUtils;
 import org.keycloak.services.CorsErrorResponseException;
 import org.keycloak.services.cors.Cors;
+import org.keycloak.services.error.KeycloakErrorHandler;
 import org.keycloak.services.resources.RealmsResource;
 import org.keycloak.services.util.CacheControlUtil;
 
 import org.jboss.resteasy.reactive.NoCache;
+import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
+import org.jboss.resteasy.reactive.server.SimpleResourceInfo;
 
 import static jakarta.ws.rs.core.HttpHeaders.CONTENT_TYPE;
 
@@ -169,6 +174,15 @@ public class OIDCLoginProtocolService {
     public Object forgotCredentialsPage() {
         AuthorizationEndpoint endpoint = new AuthorizationEndpoint(session, event);
         return endpoint.forgotCredentials();
+    }
+
+    // Quarkus validates subresource media types before switching from the locator to the endpoint.
+    @ServerExceptionMapper(NotSupportedException.class)
+    Response handleNotSupportedException(NotSupportedException exception, SimpleResourceInfo resource) {
+        return switch (resource.getMethodName()) {
+            case "token", "logout", "revoke" -> ContentTypeValidationUtil.invalidContentTypeResponse();
+            case null, default -> KeycloakErrorHandler.getResponse(session, exception);
+        };
     }
 
     /**

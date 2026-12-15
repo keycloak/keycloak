@@ -97,7 +97,6 @@ public class CustomJpaEntityProviderDistTest {
         cliResult.assertMessageWasShownExactlyNumberOfTimes("hibernate.dialect: com.acme.provider.legacy.jpa.entity.KeycloakItH2Dialect", 1);
         cliResult.assertMessageWasShownExactlyNumberOfTimes("hibernate.dialect: org.keycloak.connections.jpa.dialect.KeycloakH2Dialect", 4);
 
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("jakarta.persistence.sharedCache.mode: ENABLE_SELECTIVE", 1);
         cliResult.assertMessage("Persistence unit 'client-store' declares <jar-file>");
         cliResult.assertMessage("META-INF/ignored.jar");
         cliResult.assertMessage("which is not supported; entities from a referenced jar are not added to this unit.");

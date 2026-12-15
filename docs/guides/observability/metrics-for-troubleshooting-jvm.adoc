@@ -16,7 +16,7 @@ tileVisible="false"
 |===
 |Metric |Description
 
-m| jvm_info_total
+m| jvm_total
 | Information about the JVM such as version, runtime and vendor.
 
 |===

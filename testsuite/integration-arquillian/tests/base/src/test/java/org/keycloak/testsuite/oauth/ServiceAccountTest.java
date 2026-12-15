@@ -173,12 +173,6 @@ public class ServiceAccountTest extends AbstractKeycloakTest {
 
         userName = ServiceAccountConstants.SERVICE_ACCOUNT_USER_PREFIX + enabledApp.getClientId();
 
-        UserBuilder serviceAccountUser = UserBuilder.create()
-                .id(KeycloakModelUtils.generateId())
-                .username(userName)
-                .serviceAccountId(enabledApp.getClientId());
-        realm.users(serviceAccountUser);
-
         testRealms.add(realm.build());
     }
 

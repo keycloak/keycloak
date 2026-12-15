@@ -127,7 +127,7 @@ public class QuarkusPropertiesAutoBuildDistTest {
     public static class EnableAdditionalConsoleHandler implements Consumer<RawKeycloakDistribution> {
         @Override
         public void accept(RawKeycloakDistribution distribution) {
-            distribution.setQuarkusProperty("quarkus.log.handler.console.\"console-2\".enable", "true");
+            distribution.setQuarkusProperty("quarkus.log.handler.console.\"console-2\".enabled", "true");
             distribution.setQuarkusProperty("quarkus.log.handler.console.\"console-2\".format", "Keycloak is the best");
             distribution.setQuarkusProperty("quarkus.log.handlers", "console-2");
         }
@@ -137,7 +137,7 @@ public class QuarkusPropertiesAutoBuildDistTest {
 
         @Override
         public void accept(RawKeycloakDistribution distribution) {
-            distribution.setQuarkusProperty("quarkus.log.handler.console.\"console-2\".enable", "false");
+            distribution.setQuarkusProperty("quarkus.log.handler.console.\"console-2\".enabled", "false");
         }
     }
 

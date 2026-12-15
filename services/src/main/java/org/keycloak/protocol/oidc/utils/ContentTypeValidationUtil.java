@@ -5,9 +5,17 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.events.Errors;
+import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
 import org.keycloak.services.ErrorResponseException;
 
 public final class ContentTypeValidationUtil {
+
+    public static Response invalidContentTypeResponse() {
+        return Response.status(Response.Status.BAD_REQUEST)
+                .entity(new OAuth2ErrorRepresentation(Errors.INVALID_REQUEST, "Invalid Content-Type header"))
+                .type(MediaType.APPLICATION_JSON_TYPE)
+                .build();
+    }
 
     // request content types are not validated for HTTP requests without payload
     // but we should validate it where a specification, e.g. RFC 6750, requires it
