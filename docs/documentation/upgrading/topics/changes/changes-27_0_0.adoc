@@ -826,7 +826,10 @@ For more information, check the link:https://www.keycloak.org/server/caching#_se
 
 === SPIFFE bundle refresh hints honored
 
-Cached keys from single-bundle endpoints now use the declared https://spiffe.io/docs/latest/spiffe-specs/spiffe_trust_domain_and_bundle/[`spiffe_refresh_hint`] interval. Bundle maps use a fixed five-minute cache. No configuration change is required.
+Cached keys from single-bundle endpoints now use the declared https://spiffe.io/docs/latest/spiffe-specs/spiffe_trust_domain_and_bundle/[`spiffe_refresh_hint`] interval.
+Bundle maps use a fixed five-minute cache.
+If a single-bundle endpoint's refresh hint is shorter than the public-key-storage provider's minimum request interval (10 seconds by default), client authentication can now fail between key expiry and the next permitted refresh, even when the endpoint is healthy.
+For affected deployments, adjust the endpoint's refresh hint or the provider's `minTimeBetweenRequests` setting before upgrading.
 
 === Existing AES key sizes are recorded during migration
 
