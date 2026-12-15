@@ -193,6 +193,23 @@ export function UserDataTable() {
     }
   };
 
+  const countLoader = async (search?: string) => {
+    const params: { [name: string]: string | number | boolean } = {
+      q: query!,
+    };
+
+    const searchParam = search || searchUser || "";
+    if (searchParam) {
+      params.search = searchParam;
+    }
+
+    if (query || activeFilters.exact) {
+      params.exact = activeFilters.exact;
+    }
+
+    return adminClient.users.count(params);
+  };
+
   const [toggleUnlockUsersDialog, UnlockUsersConfirm] = useConfirmDialog({
     titleKey: "unlockAllUsers",
     messageKey: "unlockUsersConfirm",
@@ -357,6 +374,9 @@ export function UserDataTable() {
         }
         key={key}
         loader={loader}
+        // /users/count does not reliably include users from user storage
+        // providers (e.g. LDAP), so only show the total without federation.
+        countLoader={listUsers ? countLoader : undefined}
         isPaginated
         ariaLabelKey="titleUsers"
         canSelectAll
