@@ -61,6 +61,7 @@ export const AddClientProfileModal = (props: AddClientProfileModalProps) => {
       );
 
       const profiles = allProfiles.profiles?.map((profiles) => ({
+        id: profiles.name,
         ...profiles,
         global: false,
       }));
