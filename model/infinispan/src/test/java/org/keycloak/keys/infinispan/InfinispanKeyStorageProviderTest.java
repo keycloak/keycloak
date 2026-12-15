@@ -144,6 +144,22 @@ public class InfinispanKeyStorageProviderTest {
     }
 
     @Test
+    public void testCacheLifespanIsTheRemainingValidity() {
+        InfinispanPublicKeyStorageProvider provider = provider();
+
+        // validity longer than the minimum time between requests: cached for the remaining validity, not the absolute timestamp
+        provider.getPublicKey("lifespan-long", "kid1", null, new ExpiringLoader(60000));
+        long lifespan = keys.getAdvancedCache().getCacheEntry("lifespan-long").getLifespan();
+        Assert.assertTrue("lifespan " + lifespan, lifespan > 50000 && lifespan <= 60000);
+
+        // shorter validity or already expired: cached at least for the minimum time between requests
+        provider.getPublicKey("lifespan-short", "kid1", null, new ExpiringLoader(2000));
+        Assert.assertEquals(minTimeBetweenRequests * 1000L, keys.getAdvancedCache().getCacheEntry("lifespan-short").getLifespan());
+        provider.getPublicKey("lifespan-expired", "kid1", null, new ExpiringLoader(-5000));
+        Assert.assertEquals(minTimeBetweenRequests * 1000L, keys.getAdvancedCache().getCacheEntry("lifespan-expired").getLifespan());
+    }
+
+    @Test
     public void testEntryExpiredOnArrivalIsNotUsed() {
         // the peer keeps serving a document whose validity has already passed
         ExpiringLoader loader = new ExpiringLoader(-5000);
