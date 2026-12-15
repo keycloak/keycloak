@@ -381,9 +381,10 @@ Subjects supplied through the <<synthetic-event-emitter,synthetic event emitter>
 because a receiver with a pairwise mapper is assumed to understand only the pairwise subject. If the pairwise
 subject cannot be computed, the event is not delivered; the internal user ID is never sent as a fallback.
 
-Only mappers defined directly on the receiver client are considered. If users log in through a different client
-than the one that owns the stream, configure a pairwise mapper with the same sector identifier and salt on the
-receiver client, so that both clients see the same subject.
+Only mappers defined directly on the receiver client are considered. Configure a single pairwise mapper on the
+receiver client: if several pairwise mappers yield different subjects for a user, the event is not delivered.
+If users log in through a different client than the one that owns the stream, configure a pairwise mapper with the
+same sector identifier and salt on the receiver client, so that both clients see the same subject.
 
 A pairwise subject cannot be mapped back to a user. A receiver with a pairwise mapper therefore cannot subscribe
 users through the subject management endpoints with an `iss_sub` subject. Use `default_subjects=ALL`,

@@ -11,6 +11,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import jakarta.ws.rs.core.Response;
+
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.admin.client.resource.UserResource;
@@ -28,6 +30,7 @@ import org.keycloak.ssf.Ssf;
 import org.keycloak.ssf.event.caep.CaepSessionRevoked;
 import org.keycloak.ssf.event.risc.RiscAccountDisabled;
 import org.keycloak.ssf.event.risc.RiscAccountEnabled;
+import org.keycloak.ssf.event.risc.RiscAccountPurged;
 import org.keycloak.ssf.transmitter.DefaultSsfTransmitterProviderFactory;
 import org.keycloak.ssf.transmitter.SsfScopes;
 import org.keycloak.ssf.transmitter.SsfTransmitterConfig;
@@ -49,6 +52,7 @@ import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.server.DefaultKeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.server.KeycloakUrls;
+import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.testframework.util.HttpServerUtil;
 import org.keycloak.util.JsonSerialization;
 
@@ -225,7 +229,71 @@ public class SsfTransmitterPairwiseSubjectTests {
                 "the internal user ID must not appear anywhere in the SET");
     }
 
+    @Test
+    public void userDeleted_pairwiseReceiver_purgeCarriesPairwiseSubject() throws Exception {
+        // The user row is gone before the event that drives account-purged
+        // fires, so both the default_subjects=NONE gate and the pairwise
+        // rewrite have to work from the pre-removal snapshot. If either
+        // loses the user, the purge is dropped instead of delivered.
+        String username = "pairwise-purged";
+        String userId = createUser(username, username + "@local.test");
+        subscribeUser(PAIRWISE_RECEIVER, "user-id", userId);
+        String purgedPairwiseSubject = obtainTokenSubject(PAIRWISE_RECEIVER, PAIRWISE_RECEIVER_SECRET, username);
+        Assertions.assertNotEquals(userId, purgedPairwiseSubject,
+                "test setup: the pairwise receiver's tokens must not carry the internal user ID");
+
+        try (Response response = realm.admin().users().delete(userId)) {
+            Assertions.assertEquals(204, response.getStatus(), "user deletion should succeed");
+        }
+
+        JsonNode set = awaitSetWithEvent(pairwisePushes, RiscAccountPurged.TYPE);
+        Assertions.assertNotNull(set,
+                "the subscribed user's purge must reach the pairwise receiver under default_subjects=NONE");
+        JsonNode subId = set.path("sub_id");
+        Assertions.assertEquals("iss_sub", subId.path("format").asText());
+        Assertions.assertEquals(purgedPairwiseSubject, subId.path("sub").asText(),
+                "the purge must carry the sub the receiver saw in the user's OIDC tokens before the deletion");
+        Assertions.assertFalse(set.toString().contains(userId),
+                "the internal user ID must not appear anywhere in the SET");
+    }
+
     // --- triggers ----------------------------------------------------------
+
+    protected String createUser(String username, String email) {
+        UserRepresentation user = UserBuilder.create(username)
+                .email(email)
+                .firstName("Ada")
+                .lastName("PairwisePurged")
+                .enabled(true)
+                .password(TEST_PASSWORD)
+                .build();
+        try (Response response = realm.admin().users().create(user)) {
+            Assertions.assertEquals(201, response.getStatus(),
+                    () -> "user creation should succeed in test setup for " + username);
+            return ApiUtil.getCreatedId(response);
+        }
+    }
+
+    /**
+     * Waits for a SET carrying the given event type, skipping pushes for
+     * other events of the same user (e.g. the end of its session).
+     * Returns {@code null} if none arrives in time.
+     */
+    protected JsonNode awaitSetWithEvent(BlockingQueue<String> pushes, String eventType) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(PUSH_WAIT_SECONDS);
+        long remaining;
+        while ((remaining = deadline - System.nanoTime()) > 0) {
+            String push = pushes.poll(remaining, TimeUnit.NANOSECONDS);
+            if (push == null) {
+                return null;
+            }
+            JsonNode set = decodeSet(push);
+            if (set.path("events").has(eventType)) {
+                return set;
+            }
+        }
+        return null;
+    }
 
     protected void setUserEnabled(boolean enabled) {
         UserResource userResource = realm.admin().users().get(testUserId);
@@ -261,7 +329,8 @@ public class SsfTransmitterPairwiseSubjectTests {
 
         StreamConfig streamConfig = new StreamConfig();
         streamConfig.setDelivery(delivery);
-        streamConfig.setEventsRequested(Set.of(RiscAccountDisabled.TYPE, RiscAccountEnabled.TYPE, CaepSessionRevoked.TYPE));
+        streamConfig.setEventsRequested(Set.of(
+                RiscAccountDisabled.TYPE, RiscAccountEnabled.TYPE, RiscAccountPurged.TYPE, CaepSessionRevoked.TYPE));
         streamConfig.setDescription("Pairwise subject integration test");
 
         String token = obtainReceiverManageToken(receiver, secret);
@@ -294,11 +363,15 @@ public class SsfTransmitterPairwiseSubjectTests {
      * client actually knows.
      */
     protected String obtainTokenSubject(String clientId, String secret) throws IOException {
+        return obtainTokenSubject(clientId, secret, TEST_USER);
+    }
+
+    protected String obtainTokenSubject(String clientId, String secret, String username) throws IOException {
         String tokenUrl = realm.getBaseUrl() + "/protocol/openid-connect/token";
         try (SimpleHttpResponse response = http.doPost(tokenUrl)
                 .authBasic(clientId, secret)
                 .param("grant_type", "password")
-                .param("username", TEST_USER)
+                .param("username", username)
                 .param("password", TEST_PASSWORD)
                 .asResponse()) {
             Assertions.assertEquals(200, response.getStatus(),
@@ -313,14 +386,18 @@ public class SsfTransmitterPairwiseSubjectTests {
     }
 
     protected void subscribeTestUser(String receiver) throws IOException {
+        subscribeUser(receiver, "user-email", TEST_EMAIL);
+    }
+
+    protected void subscribeUser(String receiver, String type, String value) throws IOException {
         String url = keycloakUrls.getAdmin() + "/realms/" + realm.getName()
                 + "/ssf/clients/" + receiver + "/subjects/add";
         try (SimpleHttpResponse response = http.doPost(url)
                 .auth(adminClient.tokenManager().getAccessTokenString())
-                .json(Map.of("type", "user-email", "value", TEST_EMAIL))
+                .json(Map.of("type", type, "value", value))
                 .asResponse()) {
             Assertions.assertTrue(response.getStatus() >= 200 && response.getStatus() < 300,
-                    () -> "subscribing the test user should succeed; body=" + safeBody(response));
+                    () -> "subscribing the user should succeed; body=" + safeBody(response));
         }
     }
 

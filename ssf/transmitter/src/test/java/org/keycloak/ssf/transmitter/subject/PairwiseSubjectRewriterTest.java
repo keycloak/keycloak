@@ -223,6 +223,27 @@ class PairwiseSubjectRewriterTest {
                 () -> rewriter.rewrite(issSub(ISSUER, USER_ID), stream, ISSUER));
     }
 
+    @Test
+    void multiplePairwiseMappersYieldingDifferentSubjects_fail() {
+        // Which of the two sets the sub of an OIDC token is not defined,
+        // so there is no subject the receiver is known to correlate on.
+        ProtocolMapperModel otherSalt = pairwiseMapper();
+        otherSalt.getConfig().put(PairwiseSubMapperHelper.PAIRWISE_SUB_ALGORITHM_SALT, "other-salt");
+        receiverHasMappers(pairwiseMapper(), otherSalt);
+
+        assertThrows(SsfException.class,
+                () -> rewriter.rewrite(issSub(ISSUER, USER_ID), stream, ISSUER));
+    }
+
+    @Test
+    void multiplePairwiseMappersYieldingTheSameSubject_isRewritten() {
+        receiverHasMappers(pairwiseMapper(), pairwiseMapper());
+
+        SubjectId result = rewriter.rewrite(issSub(ISSUER, USER_ID), stream, ISSUER);
+
+        assertEquals(expectedPairwiseSubject(), assertInstanceOf(IssuerSubjectId.class, result).getSub());
+    }
+
     // --- helpers -----------------------------------------------------------
 
     /** The value the same client would see as {@code sub} in its tokens. */

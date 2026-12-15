@@ -1,6 +1,7 @@
 package org.keycloak.ssf.transmitter.subject;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -48,6 +49,12 @@ import org.keycloak.ssf.transmitter.stream.StreamConfig;
  * <p>Only mappers defined directly on the receiver client are
  * considered, in line with
  * {@link org.keycloak.protocol.oidc.utils.PairwiseSubMapperUtils#isPairwiseSubjectMatching}.
+ *
+ * <p>A client can carry several pairwise mappers. They all have the
+ * same priority, so which one ends up setting the {@code sub} of an
+ * OIDC token is not defined. If they do not all yield the same subject
+ * for the user, there is no single identifier the receiver is known to
+ * correlate on, and the rewrite fails instead of guessing.
  */
 public class PairwiseSubjectRewriter {
 
@@ -67,8 +74,10 @@ public class PairwiseSubjectRewriter {
      * @param stream      the stream the SET is delivered to
      * @param tokenIssuer the {@code iss} of the outgoing SET
      * @throws SsfException if the receiver has a pairwise mapper but
-     *                      the pairwise subject cannot be computed. The
-     *                      internal user ID is never used as a fallback.
+     *                      the pairwise subject cannot be computed, or
+     *                      if its pairwise mappers yield different
+     *                      subjects. The internal user ID is never used
+     *                      as a fallback.
      */
     public SubjectId rewrite(SubjectId subjectId, StreamConfig stream, String tokenIssuer) {
 
@@ -88,8 +97,8 @@ public class PairwiseSubjectRewriter {
             return subjectId;
         }
 
-        PairwiseMapper pairwiseMapper = findPairwiseMapper(receiverClient);
-        if (pairwiseMapper == null) {
+        List<PairwiseMapper> pairwiseMappers = findPairwiseMappers(receiverClient);
+        if (pairwiseMappers.isEmpty()) {
             return subjectId;
         }
 
@@ -105,7 +114,7 @@ public class PairwiseSubjectRewriter {
                     + " streamId=" + stream.getStreamId());
         }
 
-        String pairwiseSubject = generatePairwiseSubject(pairwiseMapper, receiverClient, user, stream);
+        String pairwiseSubject = generatePairwiseSubject(pairwiseMappers, receiverClient, user, stream);
         SubjectId rewrittenUserSubject = withUserIdentifier(userSubject, pairwiseSubject);
 
         if (subjectId instanceof ComplexSubjectId complex) {
@@ -148,10 +157,10 @@ public class PairwiseSubjectRewriter {
     }
 
     /**
-     * Finds the first pairwise subject identifier mapper defined
-     * directly on the receiver client, or {@code null} if there is none.
+     * Finds the pairwise subject identifier mappers defined directly on
+     * the receiver client.
      */
-    protected PairwiseMapper findPairwiseMapper(ClientModel receiverClient) {
+    protected List<PairwiseMapper> findPairwiseMappers(ClientModel receiverClient) {
         KeycloakSessionFactory sessionFactory = session.getKeycloakSessionFactory();
         return receiverClient.getProtocolMappersStream()
                 .map(mapperModel -> {
@@ -162,8 +171,26 @@ public class PairwiseSubjectRewriter {
                             : null;
                 })
                 .filter(Objects::nonNull)
-                .findFirst()
-                .orElse(null);
+                .toList();
+    }
+
+    /**
+     * Computes the pairwise subject of the user for the receiver client.
+     * All given mappers must agree on it.
+     */
+    protected String generatePairwiseSubject(List<PairwiseMapper> pairwiseMappers, ClientModel receiverClient,
+                                             UserModel user, StreamConfig stream) {
+        String pairwiseSubject = null;
+        for (PairwiseMapper pairwiseMapper : pairwiseMappers) {
+            String candidate = generatePairwiseSubject(pairwiseMapper, receiverClient, user, stream);
+            if (pairwiseSubject != null && !pairwiseSubject.equals(candidate)) {
+                throw new SsfException("Receiver client has multiple pairwise subject identifier mappers that "
+                        + "yield different subjects. clientId=" + receiverClient.getClientId()
+                        + " streamId=" + stream.getStreamId());
+            }
+            pairwiseSubject = candidate;
+        }
+        return pairwiseSubject;
     }
 
     protected String generatePairwiseSubject(PairwiseMapper pairwiseMapper, ClientModel receiverClient,
