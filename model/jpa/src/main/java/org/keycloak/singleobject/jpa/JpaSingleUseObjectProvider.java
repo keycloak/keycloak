@@ -38,7 +38,7 @@ import org.keycloak.models.SingleUseObjectProvider;
  */
 public class JpaSingleUseObjectProvider implements SingleUseObjectProvider {
 
-    /** The length of the ID column of the single-use table. */
+    /** The length of the ID column of the single-use table, in characters, that is in Unicode code points. */
     static final int MAX_KEY_LENGTH = 255;
 
     private final KeycloakSession session;
@@ -102,9 +102,11 @@ public class JpaSingleUseObjectProvider implements SingleUseObjectProvider {
     @Override
     public boolean putIfAbsent(String key, long lifespanInSeconds) {
         Objects.requireNonNull(key);
-        if (key.length() > MAX_KEY_LENGTH) {
+        // Not String.length(), which counts the UTF-16 code units: a supplementary character is one character of the column
+        int keyLength = key.codePointCount(0, key.length());
+        if (keyLength > MAX_KEY_LENGTH) {
             // Rejected here as how a database reports a value that is too long differs, and it is not a database failure
-            throw new ModelValidationException("The key does not fit in the single-use table: " + key.length() + " > " + MAX_KEY_LENGTH + " characters");
+            throw new ModelValidationException("The key does not fit in the single-use table: " + keyLength + " > " + MAX_KEY_LENGTH + " characters");
         }
         if (lifespanInSeconds <= 0) {
             throw new IllegalArgumentException("lifespanInSeconds must be positive");

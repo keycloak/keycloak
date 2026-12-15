@@ -22,6 +22,7 @@ import org.keycloak.models.ModelValidationException;
 import org.junit.Test;
 
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.fail;
 
 public class JpaSingleUseObjectProviderTest {
 
@@ -32,5 +33,26 @@ public class JpaSingleUseObjectProviderTest {
 
         assertThrows(ModelValidationException.class,
                 () -> provider.putIfAbsent("x".repeat(JpaSingleUseObjectProvider.MAX_KEY_LENGTH + 1), 60));
+    }
+
+    @Test
+    public void keyIsMeasuredInCharactersNotInUtf16CodeUnits() {
+        JpaSingleUseObjectProvider provider = new JpaSingleUseObjectProvider(null);
+        // A supplementary character is 2 UTF-16 code units, but one character of the column
+        String supplementary = Character.toString(0x1F600);
+
+        assertKeyPassesTheLengthCheck(provider, supplementary.repeat(JpaSingleUseObjectProvider.MAX_KEY_LENGTH));
+        assertThrows(ModelValidationException.class,
+                () -> provider.putIfAbsent(supplementary.repeat(JpaSingleUseObjectProvider.MAX_KEY_LENGTH + 1), 60));
+    }
+
+    private static void assertKeyPassesTheLengthCheck(JpaSingleUseObjectProvider provider, String key) {
+        try {
+            provider.putIfAbsent(key, 60);
+        } catch (ModelValidationException e) {
+            fail("The key fits in the column, but was rejected: " + e.getMessage());
+        } catch (NullPointerException e) {
+            // The key was accepted, and the database, which this test has no session for, is used next
+        }
     }
 }
