@@ -139,7 +139,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
 
         // Check if key is in cache, but only if KID is provided or if the key cache has been loaded recently,
         // in order to get a key based on partial match with alg param.
-        if (!isExpired(entry, currentTime) && (kid != null || !isSendingRequestAllowed)) {
+        if (!isExpired(entry) && (kid != null || !isSendingRequestAllowed)) {
             KeyWrapper publicKey = entry.getCurrentKeys().getKeyByKidAndAlg(kid, algorithm);
             if (publicKey != null) {
                 // return a copy of the key to not modify the cached one
@@ -151,7 +151,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
         entry = updatedEntry == null? entry : updatedEntry;
         // the expiration is checked again: the reload can have been throttled by minTimeBetweenRequests, leaving
         // the expired entry in place, and a reloaded entry can be expired on arrival
-        KeyWrapper publicKey = isExpired(entry, Time.currentTime())? null : entry.getCurrentKeys().getKeyByKidAndAlg(kid, algorithm);
+        KeyWrapper publicKey = isExpired(entry)? null : entry.getCurrentKeys().getKeyByKidAndAlg(kid, algorithm);
         if (publicKey != null) {
             // return a copy of the key to not modify the cached one
             return publicKey.cloneKey();
@@ -177,7 +177,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
     public KeyWrapper getFirstPublicKey(String modelKey, Predicate<KeyWrapper> predicate, PublicKeyLoader loader) {
         PublicKeysEntry entry = keys.get(modelKey);
         int currentTime = Time.currentTime();
-        if (!isExpired(entry, currentTime)) {
+        if (!isExpired(entry)) {
             // if in cache just try to return if found
             KeyWrapper key = entry.getCurrentKeys().getKeyByPredicate(predicate);
             if (key != null) {
@@ -186,7 +186,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
         }
         // if not found try a second time if reload allowed by minTimeBetweenRequests
         entry = reloadKeys(modelKey, entry, currentTime, loader);
-        if (!isExpired(entry, Time.currentTime())) {
+        if (!isExpired(entry)) {
             KeyWrapper key = entry.getCurrentKeys().getKeyByPredicate(predicate);
             if (key != null) {
                 return key.cloneKey();
@@ -207,7 +207,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
         PublicKeysEntry entry = keys.get(modelKey);
         int currentTime = Time.currentTime();
 
-        if (isExpired(entry, currentTime) || (hasNoExpiration(entry) && currentTime > entry.getLastRequestTime() + maxCacheTime)) {
+        if (isExpired(entry) || (hasNoExpiration(entry) && currentTime > entry.getLastRequestTime() + maxCacheTime)) {
             // reload preemptively
             PublicKeysEntry updatedEntry = reloadKeys(modelKey, entry, currentTime, loader);
             if (updatedEntry != null) {
@@ -217,7 +217,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
 
         // an expired entry is not used: the reload can have been throttled by minTimeBetweenRequests, and a
         // reloaded entry can be expired on arrival
-        return isExpired(entry, Time.currentTime())
+        return isExpired(entry)
                 ? Collections.emptyList()
                 : entry.getCurrentKeys().getKeys().stream().map(KeyWrapper::cloneKey).collect(Collectors.toList());
     }
@@ -233,13 +233,13 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
         return entry == null || entry.getCurrentKeys().getExpirationTime() == null;
     }
 
-    private boolean isExpired(PublicKeysEntry entry, int currentTime) {
+    private boolean isExpired(PublicKeysEntry entry) {
         if (entry == null) {
             return true;
         }
 
         if (entry.getCurrentKeys().getExpirationTime() != null) {
-            return currentTime > TimeUnit.MILLISECONDS.toSeconds(entry.getCurrentKeys().getExpirationTime());
+            return Time.currentTimeMillis() >= entry.getCurrentKeys().getExpirationTime();
         }
 
         return false;

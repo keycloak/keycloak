@@ -129,6 +129,21 @@ public class InfinispanKeyStorageProviderTest {
     }
 
     @Test
+    public void testEntryIsExpiredAtTheExactDeadline() {
+        ExpiringLoader loader = new ExpiringLoader(5000);
+        InfinispanPublicKeyStorageProvider provider = provider();
+
+        Assert.assertNotNull(provider.getPublicKey("deadline", "kid1", null, loader));
+
+        // the deadline is reached within the same second it was set to, and the reload is still throttled
+        Time.setOffset(5);
+        Assert.assertEquals(Collections.emptyList(), provider.getKeys("deadline", loader));
+        Assert.assertNull(provider.getPublicKey("deadline", "kid1", null, loader));
+        Assert.assertNull(provider.getFirstPublicKey("deadline", kid("kid1"), loader));
+        Assert.assertEquals(1, loader.counter.get());
+    }
+
+    @Test
     public void testEntryExpiredOnArrivalIsNotUsed() {
         // the peer keeps serving a document whose validity has already passed
         ExpiringLoader loader = new ExpiringLoader(-5000);
