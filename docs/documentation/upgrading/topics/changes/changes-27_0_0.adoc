@@ -22,13 +22,23 @@ Before proceeding, verify that no rows with `REMEMBER_ME IS NULL` remain in `OFF
 Otherwise, the migration to 27.0.0 discards the remember-me setting of any remaining legacy sessions, and those sessions will time out like any other regular session.
 
 The migration updates the remaining values in the `OFFLINE_USER_SESSION` table in a single statement.
-For PostgreSQL databases already updated to 26.5 or later, you can run the following statement before migrating to 27.0.
+Depending on the number of not-yet migrated sessions, this may take a long time and could extend the total upgrade time for this release.
+For databases already updated to 26.5 or later, you can run the following statement before migrating to 27.0.
 The `REMEMBER_ME` column does not exist in earlier versions.
 This statement can be run multiple times and does not affect sessions that have already been migrated.
+
+For PostgreSQL, MySQL, and MariaDB:
 
 [source,sql]
 ----
 UPDATE OFFLINE_USER_SESSION SET REMEMBER_ME = FALSE WHERE REMEMBER_ME IS NULL
+----
+
+For Microsoft SQL Server and Oracle:
+
+[source,sql]
+----
+UPDATE OFFLINE_USER_SESSION SET REMEMBER_ME = 0 WHERE REMEMBER_ME IS NULL
 ----
 
 This statement also discards the remember-me setting of any unmigrated sessions.
