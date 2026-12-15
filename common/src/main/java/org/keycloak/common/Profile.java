@@ -131,12 +131,11 @@ public class Profile {
 
         TRANSIENT_USERS("Transient users for brokering", Type.EXPERIMENTAL),
 
-        LOGIN_FAILURES_V1("In-memory login failures", Type.DEPRECATED, 1, FeatureUpdatePolicy.SHUTDOWN),
         LOGIN_FAILURES_V2("Persistent login failures", Type.DEFAULT, 2, FeatureUpdatePolicy.SHUTDOWN),
 
         MULTI_SITE("Multi-site support", Type.DEPRECATED, 1, FeatureUpdatePolicy.SHUTDOWN),
 
-        STATELESS("Stateless (stores authentication sessions, action tokens and login failure data in the database, allowing multiple clusters to be connected with just the database)", Type.DISABLED_BY_DEFAULT, FeatureUpdatePolicy.SHUTDOWN, Feature.LOGIN_FAILURES_V2),
+        STATELESS("Stateless (stores authentication sessions, action tokens and login failure data in the database, allowing multiple clusters to be connected with just the database)", Type.DISABLED_BY_DEFAULT, FeatureUpdatePolicy.SHUTDOWN),
 
         CLUSTERLESS("Store all session data, work cache and login failure data in an external Infinispan cluster.", Type.EXPERIMENTAL, FeatureUpdatePolicy.SHUTDOWN),
 
@@ -201,6 +200,8 @@ public class Profile {
         SCIM_API("Exposes a SCIM API for managing realm resources on a per-realm basis", Type.DEFAULT),
 
         RESOURCE_INDICATORS("Resource Indicators for OAuth 2.0", Type.EXPERIMENTAL),
+
+        TLS_HYBRID_KEY_EXCHANGE("Post-quantum hybrid key exchange for TLS connections", Type.EXPERIMENTAL),
 
         IDENTITY_BROKERING_API_V1("Identity Brokering API V1", Type.DEFAULT, 1, true, null, null),
         IDENTITY_BROKERING_API_V2("Identity Brokering API V2", Type.DISABLED_BY_DEFAULT, 2);
@@ -355,6 +356,7 @@ public class Profile {
     private static final Set<String> ESSENTIAL_FEATURES = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(
                     Feature.HOSTNAME_V2.getUnversionedKey(),
+                    Feature.LOGIN_FAILURES_V2.getUnversionedKey(),
                     Feature.LOGIN_V3.getUnversionedKey(),
                     Feature.ROLLING_UPDATES_V2.getUnversionedKey())));
 

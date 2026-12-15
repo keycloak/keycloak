@@ -6,6 +6,13 @@ package org.keycloak.models;
 public interface Permissions {
 
     /**
+     * Checks the authenticated admin's effective management roles for the given realm.
+     */
+    default boolean hasOneAdminRole(RealmModel realm, String... roles) {
+        return false;
+    }
+
+    /**
      * Returns {@code true} if the current user has permissions to perform an action on realm resources with the given {@code resourceType} and with the given {@code scope}.
      *
      * @param resourceType the realm resource type

@@ -1,6 +1,7 @@
 package org.keycloak.testframework.events;
 
 import org.keycloak.events.Event;
+import org.keycloak.events.EventType;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -14,6 +15,14 @@ public class EventParserTest {
     @Test
     public void testParseLoginEvent() {
         Event event = EventParser.parse(SysLog.parse(loginEvent));
+        Assertions.assertSame(EventType.LOGIN, event.getType());
+        Assertions.assertEquals("security-admin-console", event.getClientId());
+    }
+
+    @Test
+    public void testParseCustomEvent() {
+        Event event = EventParser.parse(SysLog.parse(loginEvent.replace("type=\"LOGIN\"", "type=\"ACME_SCORE\"")));
+        Assertions.assertEquals("ACME_SCORE", event.getType().name());
         Assertions.assertEquals("security-admin-console", event.getClientId());
     }
 

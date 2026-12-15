@@ -81,7 +81,7 @@ public class TokenIntrospectionEndpoint {
 
     @POST
     @NoCache
-    @Produces({MediaType.APPLICATION_JSON, org.keycloak.utils.MediaType.APPLICATION_JWT})
+    @Produces(MediaType.APPLICATION_JSON)
     public Response introspect() {
         // https://datatracker.ietf.org/doc/html/rfc7662#section-2.1 says 'application/x-www-form-urlencoded'
         // not requiring concrete content type to keep this backwards compatible for the moment being

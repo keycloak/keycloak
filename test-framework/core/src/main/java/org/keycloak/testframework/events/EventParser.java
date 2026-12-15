@@ -37,7 +37,8 @@ public class EventParser {
         for (Map.Entry<String, String> e : eventMap.entrySet()) {
             switch (e.getKey()) {
                 case "type":
-                    event.setType(EventType.valueOf(e.getValue()));
+                    // lenient, as custom event types are only registered in the server
+                    event.setType(EventType.resolve(e.getValue()));
                     break;
                 case "clientId":
                     event.setClientId(e.getValue());

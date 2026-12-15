@@ -1,0 +1,57 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Mitigating security threats"
+priority=190
+summary="Protect against brute force attacks, clickjacking, CSRF, and other security threats.">
+
+[[mitigating_security_threats]]
+
+Security vulnerabilities exist in any authentication server. See the Internet Engineering Task Force's (IETF) https://datatracker.ietf.org/doc/html/rfc6819[OAuth 2.0 Threat Model] and the https://datatracker.ietf.org/doc/html/draft-ietf-oauth-security-topics[OAuth 2.0 Security Best Current Practice] for more information.
+
+<#include "partials/threat-mitigation/host.adoc">
+
+<#include "partials/threat-mitigation/admin.adoc">
+
+<#include "partials/threat-mitigation/brute-force.adoc">
+
+<#include "partials/threat-mitigation/password.adoc">
+
+<#include "partials/threat-mitigation/read-only-attributes.adoc">
+
+<#include "partials/threat-mitigation/validate-user-attributes.adoc">
+
+<#include "partials/threat-mitigation/clickjacking.adoc">
+
+<#include "partials/threat-mitigation/ssl.adoc">
+
+<#include "partials/threat-mitigation/cookie-injection.adoc">
+
+<#include "partials/threat-mitigation/csrf.adoc">
+
+<#include "partials/threat-mitigation/redirect.adoc">
+
+<#include "partials/threat-mitigation/fapi-compliance.adoc">
+
+<#include "partials/threat-mitigation/oauth21-compliance.adoc">
+
+<#include "partials/threat-mitigation/compromised-tokens.adoc">
+
+<#include "partials/threat-mitigation/compromised-codes.adoc">
+
+<#include "partials/threat-mitigation/open-redirect.adoc">
+
+<#include "partials/threat-mitigation/ssrf.adoc">
+
+<#include "partials/threat-mitigation/password-db-compromised.adoc">
+
+<#include "partials/threat-mitigation/scope.adoc">
+
+<#include "partials/threat-mitigation/audience-limit.adoc">
+
+<#include "partials/threat-mitigation/auth-sessions-limit.adoc">
+
+<#include "partials/threat-mitigation/sql.adoc">
+
+</@tmpl.guide>

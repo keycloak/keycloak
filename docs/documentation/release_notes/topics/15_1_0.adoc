@@ -34,7 +34,7 @@ A long time ago, with Spring Security 5.0, there is now native support for OAuth
 
 {project_name} now supports https://openid.net/specs/openid-connect-frontchannel-1_0.html[OpenID Connect Front-Channel Logout 1.0].
 
-For more details, take a look at link:{adminguide_link}#_oidc-logout[{adminguide_name}].
+For more details, take a look at link:{adminguide_base_link}/sso-protocols#_oidc-logout[{adminguide_name}].
 
 Thanks to https://github.com/rhyamada[Ronaldo Yamada] for the contribution.
 

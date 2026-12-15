@@ -60,7 +60,7 @@ public class EventMetricsProviderTest {
 
         runOnServer.run(session -> {
             MatcherAssert.assertThat("Searching for metrics match in " + Metrics.globalRegistry.find("keycloak.user").meters(),
-                    Metrics.globalRegistry.counter("keycloak.user", "event", "login", "error", "", "realm", realmName).count() == 1);
+                    Metrics.globalRegistry.counter("keycloak.user", "event", "login", "error", "none", "realm", realmName).count() == 1);
         });
     }
 

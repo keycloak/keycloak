@@ -68,7 +68,7 @@ public class JpaEventQuery implements EventQuery {
     public EventQuery type(EventType... types) {
         List<String> eventStrings = new LinkedList<String>();
         for (EventType e : types) {
-            eventStrings.add(e.toString());
+            eventStrings.add(e.name());
         }
         predicates.add(root.get("type").in(eventStrings));
         return this;

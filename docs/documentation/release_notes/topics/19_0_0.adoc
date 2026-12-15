@@ -59,12 +59,12 @@ client to show the logout confirmation screen.
 Value `+` used for `Valid Post Logout Redirect URIs` means that the logout will use the same set of redirect URIs as specified by the option of `Valid Redirect URIs`. This change also matches the default behavior when migrating
 from a previous version due to backwards compatibility.
 
-For more details, see the link:{adminguide_link}#_oidc-logout[{adminguide_name}].
+For more details, see the link:{adminguide_base_link}/sso-protocols#_oidc-logout[{adminguide_name}].
 
 = Update Email Workflow
 
 There is new preview feature `UPDATE_EMAIL`. When it is enabled and corresponding flag enabled in the realm, the users will be required
-to confirm updating their email by clicking the link, which will be sent to their new email address. For more details, see the link:{adminguide_link}#_update-email-workflow[{adminguide_name}].
+to confirm updating their email by clicking the link, which will be sent to their new email address. For more details, see the link:{adminguide_base_link}/configuring-realms#_update-email-workflow[{adminguide_name}].
 Thanks to https://github.com/reda-alaoui[Réda Housni Alaoui] for the contribution.
 
 = Deprecated `podDisruptionBudget` in the legacy {project_operator}

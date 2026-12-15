@@ -75,7 +75,7 @@ public record RemoteInfinispanConnectionProvider(EmbeddedCacheManager embeddedCa
         // Only the CacheStore (persistence) stores data in binary format and needs to be deleted.
         // We assume rolling-upgrade between KC 25 and KC 26 is not available, in other words, KC 25 and KC 26 servers are not present in the same cluster.
         var stage = CompletionStages.aggregateCompletionStage();
-        skipSessionsCacheIfRequired(Arrays.stream(CLUSTERED_CACHE_NAMES))
+        skipSessionsCacheIfRequired(Arrays.stream(REMOTE_CACHE_NAMES))
                 .map(this::getRemoteCache)
                 .map(RemoteCache::clearAsync)
                 .forEach(stage::dependsOn);

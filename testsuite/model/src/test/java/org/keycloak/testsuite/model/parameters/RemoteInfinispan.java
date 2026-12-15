@@ -24,7 +24,6 @@ import org.keycloak.cluster.infinispan.remote.RemoteInfinispanClusterProviderFac
 import org.keycloak.connections.infinispan.remote.RemoteLoadBalancerCheckProviderFactory;
 import org.keycloak.models.sessions.infinispan.remote.RemoteInfinispanAuthenticationSessionProviderFactory;
 import org.keycloak.models.sessions.infinispan.remote.RemoteInfinispanSingleUseObjectProviderFactory;
-import org.keycloak.models.sessions.infinispan.remote.RemoteStickySessionEncoderProviderFactory;
 import org.keycloak.models.sessions.infinispan.remote.RemoteUserLoginFailureProviderFactory;
 import org.keycloak.models.sessions.infinispan.remote.RemoteUserSessionProviderFactory;
 import org.keycloak.provider.ProviderFactory;
@@ -60,7 +59,6 @@ public class RemoteInfinispan extends KeycloakModelParameters {
             .add(RemoteInfinispanClusterProviderFactory.class)
             .add(RemoteInfinispanAuthenticationSessionProviderFactory.class)
             .add(RemoteInfinispanSingleUseObjectProviderFactory.class)
-            .add(RemoteStickySessionEncoderProviderFactory.class)
             .add(RemoteLoadBalancerCheckProviderFactory.class)
             .add(RemoteUserLoginFailureProviderFactory.class)
             .add(RemoteUserSessionProviderFactory.class)

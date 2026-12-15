@@ -48,7 +48,6 @@ import org.keycloak.testsuite.admin.AdminApiUtil;
 import org.keycloak.testsuite.pages.LoginConfigTotpPage;
 import org.keycloak.testsuite.util.LDAPRule;
 import org.keycloak.testsuite.util.LDAPTestUtils;
-import org.keycloak.testsuite.util.WaitUtils;
 
 import org.hamcrest.MatcherAssert;
 import org.jboss.arquillian.graphene.page.Page;
@@ -244,8 +243,6 @@ public class LDAPReadOnlyTest extends AbstractLDAPTest  {
         loginPage.assertCurrent();
 
         Assertions.assertEquals("Invalid username or password.", loginPage.getInputError());
-
-        WaitUtils.waitForBruteForceExecutors(testingClient);
 
         events.clear();
     }

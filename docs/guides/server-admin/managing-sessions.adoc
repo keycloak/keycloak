@@ -1,0 +1,30 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Managing user sessions"
+priority=60
+summary="View login statistics, manage active sessions, configure timeouts, and use offline and transient sessions.">
+
+[[managing-user-sessions]]
+
+When users log into realms, {project_name} maintains a user session for each user and remembers each client visited by the user within the session. Realm administrators can perform multiple actions on each user session:
+
+* View login statistics for the realm.
+* View active users and where they logged in.
+* Log a user out of their session.
+* Revoke tokens.
+* Set up token timeouts.
+* Set up session timeouts.
+
+<#include "partials/managing-sessions/administering.adoc">
+
+<#include "partials/managing-sessions/revocation.adoc">
+
+<#include "partials/managing-sessions/timeouts.adoc">
+
+<#include "partials/managing-sessions/offline.adoc">
+
+<#include "partials/managing-sessions/transient.adoc">
+
+</@tmpl.guide>

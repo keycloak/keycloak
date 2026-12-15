@@ -61,6 +61,7 @@ import org.keycloak.representations.idm.ComponentExportRepresentation;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.representations.userprofile.config.UPConfig;
 import org.keycloak.representations.userprofile.config.UPConfig.UnmanagedAttributePolicy;
 import org.keycloak.services.clientpolicy.condition.AnyClientConditionFactory;
@@ -222,30 +223,6 @@ public class LightWeightAccessTokenTest {
             String tokenResponse = oauth.doIntrospectionAccessTokenRequest(accessToken).getRaw();
             logger.debug("tokenResponse:" + tokenResponse);
             assertTokenIntrospectionResponse(JsonSerialization.readValue(tokenResponse, AccessToken.class), true, true, false);
-        } finally {
-            deleteProtocolMappers(protocolMappers);
-        }
-    }
-
-    @Test
-    public void accessTokenTrueIntrospectionReturnedAsJwt() throws IOException {
-        ProtocolMappersResource protocolMappers = setProtocolMappers(true, true, true);
-        try {
-            oauth.scope("address");
-            oauth.client(TEST_CLIENT, TEST_CLIENT_SECRET);
-            AccessTokenResponse response = browserLogin(TEST_USER_NAME, TEST_USER_PASSWORD).tokenResponse;
-            String accessToken = response.getAccessToken();
-            logger.debug("accessToken:" + accessToken);
-            assertAccessToken(oauth.verifyToken(accessToken), true, true, false);
-
-            oauth.client(RESOURCE_SERVER_CLIENT_ID, RESOURCE_SERVER_CLIENT_PASSWORD);
-
-            String tokenResponse = oauth.introspectionRequest(accessToken).tokenTypeHint("access_token").jwtResponse().send().getRaw();
-            logger.debug("tokenResponse:" + tokenResponse);
-            AccessToken introspectionResult = JsonSerialization.readValue(tokenResponse, AccessToken.class);
-            assertTokenIntrospectionResponse(introspectionResult, true, true, false);
-
-            Assertions.assertNotNull(introspectionResult.getOtherClaims().get("jwt"));
         } finally {
             deleteProtocolMappers(protocolMappers);
         }
@@ -889,7 +866,7 @@ public class LightWeightAccessTokenTest {
 
     private void assertIntrospectClaims(AccessToken token) {
         Assertions.assertNotNull(token.getOtherClaims().get("client_id"));
-        Assertions.assertNotNull(token.getOtherClaims().get("active"));
+        Assertions.assertNotNull(token.getOtherClaims().get(TokenMetadataRepresentation.ACTIVE));
         Assertions.assertNotNull(token.getOtherClaims().get("token_type"));
     }
 
@@ -1158,8 +1135,7 @@ public class LightWeightAccessTokenTest {
                     .secret(RESOURCE_SERVER_CLIENT_PASSWORD)
                     .redirectUris("*")
                     .directAccessGrantsEnabled(true)
-                    .serviceAccountsEnabled(true)
-                    .attribute(Constants.SUPPORT_JWT_CLAIM_IN_INTROSPECTION_RESPONSE_ENABLED, "true"));
+                    .serviceAccountsEnabled(true));
 
             realm.clientRoles(RESOURCE_SERVER_CLIENT_ID, RESOURCE_SERVER_ROLE);
 

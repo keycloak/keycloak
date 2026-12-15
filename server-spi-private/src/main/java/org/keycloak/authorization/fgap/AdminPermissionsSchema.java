@@ -158,6 +158,7 @@ public class AdminPermissionsSchema extends AuthorizationSchema {
     public static final ResourceType USERS = new ResourceType(USERS_RESOURCE_TYPE, Set.of(MANAGE, VIEW, IMPERSONATE, DELEGATE, MAP_ROLES, MANAGE_GROUP_MEMBERSHIP, RESET_PASSWORD), Map.of(VIEW, Set.of(VIEW_MEMBERS), MANAGE, Set.of(MANAGE_MEMBERS), IMPERSONATE, Set.of(IMPERSONATE_MEMBERS), DELEGATE, Set.of(DELEGATE_MEMBERS), MANAGE_GROUP_MEMBERSHIP, Set.of(MANAGE_MEMBERSHIP_OF_MEMBERS)), GROUPS.getType());
     public static final ResourceType ORGANIZATIONS = new ResourceType(ORGANIZATIONS_RESOURCE_TYPE, Set.of(MANAGE, VIEW));
     private static final String AUTHORIZATION_USER = "kc.authz.fgap.user";
+    private static final String AUTHORIZATION_REALM_ID = "kc.authz.fgap.realm.id";
     private static final String SKIP_EVALUATION = "kc.authz.fgap.skip";
     static final String EXTEND_CHILDREN_CACHE = "kc.authz.fgap.extend.children";
     static final String GROUP_PERMISSIONS_CACHE = "kc.authz.fgap.group.permissions";
@@ -778,11 +779,16 @@ public class AdminPermissionsSchema extends AuthorizationSchema {
     }
 
     public static FGAPAdminUserModel setAdminUser(KeycloakSession session, UserModel user) {
-        Objects.requireNonNull(session.getContext().getRealm(), "A realm is required for authorization filtering");
+        RealmModel adminRealm = Objects.requireNonNull(session.getContext().getRealm(), "A realm is required for authorization filtering");
         Objects.requireNonNull(user, "An admin user is required for authorization filtering");
         FGAPAdminUserModel admin = UnfilteredUserModelInvocationHandler.wrap(session, user);
         session.setAttribute(AUTHORIZATION_USER, admin);
+        session.setAttribute(AUTHORIZATION_REALM_ID, adminRealm.getId());
         return admin;
+    }
+
+    public static boolean isAdminSameRealm(KeycloakSession session, RealmModel realm) {
+        return realm.getId().equals(session.getAttribute(AUTHORIZATION_REALM_ID));
     }
 
     private static UserModel getAdminUser(KeycloakSession session) {

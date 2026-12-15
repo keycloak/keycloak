@@ -163,6 +163,8 @@ always fulfils this requirement.
 [[other_restrictions]]
 == Other restrictions
 
+The experimental `tls-hybrid-key-exchange` feature cannot be used in FIPS mode, as the supported versions of the BouncyCastle FIPS library do not provide the hybrid key exchange groups. For more details, see <@links.server id="post-quantum-cryptography"/>.
+
 To have SAML working, make sure that a `XMLDSig` security provider is available in your security providers. In FIPS enabled RHEL 9+ in OpenJDK 21, the `XMLDSig` security provider is enabled by default.
 
 To have Kerberos working, make sure that a `SunJGSS` security provider is available. The security provider `SunJGSS` is not yet fully FIPS compliant. Hence it is not recommended to add it to your list of security providers

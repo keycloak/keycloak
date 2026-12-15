@@ -1,10 +1,13 @@
 package org.keycloak.tests.client.authentication.external;
 
 import java.util.UUID;
+import javax.crypto.spec.SecretKeySpec;
 
 import org.keycloak.authentication.authenticators.client.FederatedJWTClientAuthenticator;
 import org.keycloak.broker.kubernetes.KubernetesIdentityProviderFactory;
 import org.keycloak.common.util.Time;
+import org.keycloak.crypto.KeyWrapper;
+import org.keycloak.crypto.MacSignatureSignerContext;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.representations.JsonWebToken;
@@ -110,10 +113,14 @@ public class KubernetesClientAuthTest extends AbstractBaseClientAuthTest {
     @Test
     public void testHS256AlgorithmConfusion() {
         JsonWebToken token = createDefaultToken();
+        MacSignatureSignerContext signerContext = new MacSignatureSignerContext(
+                KeyWrapper.create().algorithm("HS256")
+                        .secretKey(new SecretKeySpec(identityProvider.getKeys().getKeyWrapper().getPublicKey().getEncoded(), "HmacSHA256"))
+                        .build());
         String encodedToken = new JWSBuilder()
                 .type("JWT")
                 .jsonContent(token)
-                .hmac256(identityProvider.getKeys().getKeyWrapper().getPublicKey().getEncoded());
+                .sign(signerContext);
 
         assertFailure("Invalid signature algorithm", doClientGrant(encodedToken));
     }

@@ -149,6 +149,53 @@ public class PicocliTest extends AbstractConfigurationTest {
         assertNoError(nonRunningPicocli);
     }
 
+    private static final String HYBRID_KEY_EXCHANGE_WARNING = "so the hybrid key exchange of the 'tls-hybrid-key-exchange' feature is not available";
+
+    @Test
+    public void testHybridKeyExchangeWarnsWithoutTls13Protocol() {
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev", "--features=tls-hybrid-key-exchange",
+                "--https-certificate-file=/cert.pem", "--https-certificate-key-file=/key.pem", "--https-protocols=TLSv1.2");
+        assertThat(nonRunningPicocli.getOutString(), containsString("The 'https-protocols' option does not allow TLS 1.3, " + HYBRID_KEY_EXCHANGE_WARNING));
+    }
+
+    @Test
+    public void testHybridKeyExchangeWarnsWithoutTls13CipherSuite() {
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev", "--features=tls-hybrid-key-exchange",
+                "--https-certificate-file=/cert.pem", "--https-certificate-key-file=/key.pem",
+                "--https-cipher-suites=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_DHE_RSA_WITH_AES_128_GCM_SHA256");
+        assertThat(nonRunningPicocli.getOutString(), containsString("The 'https-cipher-suites' option does not allow TLS 1.3, " + HYBRID_KEY_EXCHANGE_WARNING));
+    }
+
+    @Test
+    public void testHybridKeyExchangeWarnsForManagementInterface() {
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev", "--features=tls-hybrid-key-exchange",
+                "--https-certificate-file=/cert.pem", "--https-certificate-key-file=/key.pem", "--https-management-protocols=TLSv1.2");
+        assertThat(nonRunningPicocli.getOutString(), containsString("The 'https-management-protocols' option does not allow TLS 1.3, " + HYBRID_KEY_EXCHANGE_WARNING));
+        assertThat(nonRunningPicocli.getOutString(), not(containsString("The 'https-protocols' option")));
+    }
+
+    @Test
+    public void testHybridKeyExchangeDoesNotWarnWithTls13() {
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev", "--features=tls-hybrid-key-exchange",
+                "--https-certificate-file=/cert.pem", "--https-certificate-key-file=/key.pem",
+                "--https-protocols=TLSv1.3", "--https-cipher-suites=TLS_AES_128_GCM_SHA256,TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256");
+        assertThat(nonRunningPicocli.getOutString(), not(containsString(HYBRID_KEY_EXCHANGE_WARNING)));
+    }
+
+    @Test
+    public void testHybridKeyExchangeDoesNotWarnWithDefaultOptions() {
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev", "--features=tls-hybrid-key-exchange",
+                "--https-certificate-file=/cert.pem", "--https-certificate-key-file=/key.pem");
+        assertThat(nonRunningPicocli.getOutString(), not(containsString(HYBRID_KEY_EXCHANGE_WARNING)));
+    }
+
+    @Test
+    public void testHybridKeyExchangeDoesNotWarnWhenFeatureDisabled() {
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev",
+                "--https-certificate-file=/cert.pem", "--https-certificate-key-file=/key.pem", "--https-protocols=TLSv1.2");
+        assertThat(nonRunningPicocli.getOutString(), not(containsString(HYBRID_KEY_EXCHANGE_WARNING)));
+    }
+
     @Test
     public void testPemRejectedInFipsMode() {
         NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev",

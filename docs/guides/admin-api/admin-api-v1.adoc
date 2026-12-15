@@ -9,7 +9,7 @@ summary="Use the Admin REST API to programmatically manage {project_name}.">
 
 {project_name} comes with a fully functional Admin REST API with all features provided by the Admin Console.
 
-To invoke the API you need to obtain an access token with the appropriate permissions. The required permissions are described in the link:{adminguide_link}[{adminguide_name}].
+To invoke the API you need to obtain an access token with the appropriate permissions. The required permissions are described in the <@links.serveradmin/>.
 
 You can obtain a token by enabling authentication for your application using {project_name}; see the <@links.securingapps/>. You can also use direct access grant to obtain an access token.
 

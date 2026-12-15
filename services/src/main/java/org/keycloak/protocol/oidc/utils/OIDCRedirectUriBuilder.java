@@ -228,7 +228,10 @@ public abstract class OIDCRedirectUriBuilder {
 
         @Override
         public OIDCRedirectUriBuilder addParam(String paramName, String paramValue) {
-            responseJWT.getOtherClaims().put(paramName, paramValue);
+            // the issuer is set as the "iss" claim in build()
+            if (!OAuth2Constants.ISSUER.equals(paramName)) {
+                responseJWT.getOtherClaims().put(paramName, paramValue);
+            }
             return this;
         }
 

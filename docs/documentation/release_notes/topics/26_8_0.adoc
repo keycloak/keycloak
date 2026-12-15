@@ -78,7 +78,7 @@ Parameterized scopes (formerly known as dynamic scopes) allow clients to pass a 
 
 Parameterized scopes have officially moved from experimental to preview status.
 
-For more details about the feature, see the link:{adminguide_link}#parameterized_client_scopes[{adminguide_name}].
+For more details about the feature, see the link:{adminguide_base_link}/managing-clients#parameterized_client_scopes[{adminguide_name}].
 
 == Token exchange delegation with consent, FGAP authorization, and audit trail (preview)
 // https://github.com/keycloak/keycloak/issues/38279
@@ -146,7 +146,7 @@ Client Secret Rotation allows confidential clients to rotate their secrets throu
 Administrators can plan the rotation schedule and anticipate when applications need to adopt the new secret, reducing the risk of secret leakage.
 
 In this release, Client Secret Rotation is promoted from preview to supported.
-For more details, see the link:{adminguide_link}#_secret_rotation[{adminguide_name}].
+For more details, see the link:{adminguide_base_link}/managing-clients#_secret_rotation[{adminguide_name}].
 
 == Invite users automatically with workflows
 // https://github.com/keycloak/keycloak/issues/49297
@@ -156,7 +156,7 @@ Sending invitation emails to newly created users previously required external au
 The new `invite-user` workflow step sends an action-token email automatically when a user is created, without requiring external tooling or a custom workflow step provider.
 Administrators can configure which required actions the user must complete (defaulting to password update and email verification), and optionally specify a client and redirect URI for the post-completion flow.
 
-For details, see the link:{adminguide_link}++#_workflow_steps_++[Defining Steps] guide.
+For details, see the link:{adminguide_base_link}/workflows#workflow_steps[Defining Steps] guide.
 
 ifeval::[{project_community}==true]
 Thanks to https://github.com/bilkoua[bilkoua] for this contribution.
@@ -172,7 +172,7 @@ Client Policies now provide the `allowed-protocol-mappers` executor to restrict 
 The SCIM (System for Cross-domain Identity Management) API provides a standards-based interface for managing users and groups within a realm. It enables seamless integration with identity management systems and applications that support the SCIM protocol.
 
 In this release, the SCIM API is promoted from preview to supported. The SCIM API received extensive improvements including support for multivalued user attributes, User Profile permissions, Fine-Grained Admin Permissions in search filters, and improved performance for large user bases.
-For more details, see the link:{adminguide_link}#_managing_scim[Managing users and groups through SCIM] documentation.
+For more details, see the link:{adminguide_base_link}/scim#_managing_scim[Managing users and groups through SCIM] documentation.
 
 = Configuring and Running
 
@@ -268,7 +268,7 @@ Domain routing has been moved from the identity provider to the domain entity. E
 
 New identity provider links created after upgrading default to the Unmanaged membership type. Existing links are migrated with the Managed type to preserve previous behavior.
 
-For setup instructions and common configuration patterns, see link:{adminguide_link}#common-organization-setup-recipes_server_administration_guide[Common setup recipes] in the {adminguide_name}. For migration details, see the link:{upgradingguide_link}[{upgradingguide_name}].
+For setup instructions and common configuration patterns, see link:{adminguide_base_link}/organizations#common-organization-setup-recipes[Common setup recipes] in the {adminguide_name}. For migration details, see the link:{upgradingguide_link}[{upgradingguide_name}].
 
 = Themes
 

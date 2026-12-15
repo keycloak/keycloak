@@ -1,6 +1,5 @@
 <#macro server id anchor="" title="">link:{links_server_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_server_${id}_name}</#if>]</#macro>
 <#macro migration id anchor="" title="">link:{links_migration_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_migration_${id}_name}</#if>]</#macro>
-<#macro server_link page anchor="" title="">link:{adminguide_link}<#if page != "">${page}/</#if><#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>Server Administration Guide</#if>]</#macro>
 <#macro operator id anchor="" title="">link:{links_operator_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_operator_${id}_name}</#if>]</#macro>
 <#macro ha id anchor="" title="">link:{links_high-availability_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_high-availability_${id}_name}</#if>]</#macro>
 <#macro securingapps id="" anchor="" title="">
@@ -15,4 +14,7 @@
 <#macro authorizationservices id anchor="" title="">link:{links_authorization-services_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_authorization-services_${id}_name}</#if>]</#macro>
 <#macro extensions id="" anchor="" title="">
 <#if id != "">link:{links_extensions_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_extensions_${id}_name}</#if>]<#else>link:https://www.keycloak.org/guides#extensions[<#if title != "">${title}<#else>Extensions Guide</#if>]</#if>
+</#macro>
+<#macro serveradmin id="" anchor="" title="">
+<#if id != "">link:{links_server-admin_${id}_url}<#if anchor != "">#${anchor}</#if>[<#if title != "">${title}<#else>{links_server-admin_${id}_name}</#if>]<#else>link:https://www.keycloak.org/guides#server-admin[<#if title != "">${title}<#else>Server Administration Guide</#if>]</#if>
 </#macro>

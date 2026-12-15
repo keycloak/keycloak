@@ -9,6 +9,7 @@ import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.Model;
 import org.keycloak.models.Permissions;
+import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.services.resources.admin.AdminAuth;
@@ -31,6 +32,7 @@ public class DefaultPermissions implements Permissions {
     private final KeycloakSession session;
     private final KeycloakContext context;
     private AdminPermissionEvaluator realmAuth;
+    private String realmAuthRealmId;
 
     public DefaultPermissions(KeycloakSession session, KeycloakContext context) {
         this.session = session;
@@ -40,6 +42,11 @@ public class DefaultPermissions implements Permissions {
     @Override
     public boolean hasPermission(String resourceType, String scope) {
         return hasPermission(null, resourceType, scope);
+    }
+
+    @Override
+    public boolean hasOneAdminRole(RealmModel realm, String... roles) {
+        return context.getBearerToken() instanceof AccessToken token && getEvaluator(realm, token).hasOneAdminRole(roles);
     }
 
     @Override
@@ -148,9 +155,14 @@ public class DefaultPermissions implements Permissions {
     }
 
     private AdminPermissionEvaluator getEvaluator(AccessToken accessToken) {
-        if (realmAuth == null) {
+        return getEvaluator(context.getRealm(), accessToken);
+    }
+
+    private AdminPermissionEvaluator getEvaluator(RealmModel realm, AccessToken accessToken) {
+        if (realmAuth == null || !realm.getId().equals(realmAuthRealmId)) {
             AdminAuth auth = AdminRoot.getRealmAdminAuth(session).orElseGet(() -> new AdminAuth(context.getRealm(), accessToken, context.getUser(), context.getClient()));
-            realmAuth = AdminPermissions.evaluator(session, context.getRealm(), auth);
+            realmAuth = AdminPermissions.evaluator(session, realm, auth);
+            realmAuthRealmId = realm.getId();
         }
         return realmAuth;
     }

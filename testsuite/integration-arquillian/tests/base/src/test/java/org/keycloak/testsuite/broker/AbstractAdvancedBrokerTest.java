@@ -191,8 +191,6 @@ public abstract class AbstractAdvancedBrokerTest extends AbstractBrokerTest {
 
         assertEquals("Invalid username or password.", loginPage.getInputError());
 
-        WaitUtils.waitForBruteForceExecutors(testingClient);
-
         loginPage.clickSocial(bc.getIDPAlias());
         loginPage.assertCurrent();
 

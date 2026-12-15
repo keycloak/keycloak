@@ -21,6 +21,7 @@ import org.keycloak.protocol.oidc.mappers.OIDCAttributeMapperHelper;
 import org.keycloak.representations.RefreshToken;
 import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.admin.AdminClientFactory;
 import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.InjectAdminClientFactory;
@@ -374,7 +375,7 @@ public class OfflineTokenSessionManagementTest {
         assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineToken.getType());
 
         JsonNode jsonNode = oauth.doIntrospectionAccessTokenRequest(tokenResponse.getAccessToken()).asJsonNode();
-        assertTrue(jsonNode.get("active").asBoolean());
+        assertTrue(jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         Assertions.assertEquals("test-user@localhost", jsonNode.get("email").asText());
         assertThat(jsonNode.get("exp").asInt() - Time.currentTime(),
                 allOf(greaterThanOrEqualTo(59), lessThanOrEqualTo(60)));

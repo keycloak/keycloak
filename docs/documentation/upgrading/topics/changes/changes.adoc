@@ -301,7 +301,7 @@ use:
 * Any other custom functionality, where some of the user attributes are used as the metadata for storing authentication/authorization/identity context rather
 than simple user profile information.
 
-See the details in the link:{adminguide_link}#read_only_user_attributes[Threat model mitigation chapter].
+See the details in the link:{adminguide_base_link}/threat-mitigation#read_only_user_attributes[Threat model mitigation chapter].
 
 ==== Valid Request URIs
 
@@ -349,7 +349,7 @@ Configuration changes::
 
 ==== Skip creation of user session for the Docker protocol authentication
 
-No user session is created after successful authentication with the Docker protocol. For details, please refer to the link:{adminguide_link}#_docker[{adminguide_name}].
+No user session is created after successful authentication with the Docker protocol. For details, please refer to the link:{adminguide_base_link}/sso-protocols#_docker[{adminguide_name}].
 
 ==== Upgrade to PatternFly 4
 
@@ -420,7 +420,7 @@ Also, the database did not change yet.
 ==== Instagram IdP migrated to new the API
 
 Instagram IdP now uses new API as the old legacy API was *deprecated*. This requires getting new API credentials. For details,
-please refer to the link:{adminguide_link}#instagram[{adminguide_name}].
+please refer to the link:{adminguide_base_link}/identity-brokering#instagram[{adminguide_name}].
 
 Special attention is required for existing users that use Instagram IdP, specially the ones for whom it is the only authentication
 option. Such users have to log in to Keycloak using Instagram IdP before September 30th, 2020. After that day they'll have
@@ -465,7 +465,7 @@ KEYCLOAK-12579-add-not-null-constraint::keycloak failed.`
 A number of improvements have been made to how the locale for the login page is selected, as well as when the locale
 is updated for a user.
 
-See the link:{adminguide_link}#_user_locale_selection[{adminguide_name}] for more details.
+See the link:{adminguide_base_link}/configuring-realms#_user_locale_selection[{adminguide_name}] for more details.
 
 ==== Deprecated methods in token representation Java classes
 
@@ -681,7 +681,7 @@ or `resourceAccess` properties, you may need to increase the priority of your ma
 
 Audiences of all the clients, for which authenticated user has at least one client role in the token, are automatically added
 to the `aud` claim in the access token now. On the other hand, an access token may not automatically contain the audience of the
-frontend client, for which it was issued. Read the link:{adminguide_link}#audience-support[{adminguide_name}] for more details.
+frontend client, for which it was issued. Read the link:{adminguide_base_link}/managing-clients#audience-support[{adminguide_name}] for more details.
 
 ==== JavaScript adapter promise
 

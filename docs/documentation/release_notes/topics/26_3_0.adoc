@@ -20,7 +20,7 @@ If the recovery codes are then allowed as an alternative 2FA in the login flow, 
 With this release, the recovery codes feature is promoted from preview to a supported feature.
 For newly created realms, the browser flow now includes the Recovery Authentication Code Form as _Disabled_, and it can be switched to _Alternative_ by admins if they want to use this feature.
 
-For more information about this 2FA method, see the link:{adminguide_link}#_recovery-codes[Recovery Codes] chapter in the {adminguide_name}.
+For more information about this 2FA method, see the link:{adminguide_base_link}/authentication#_recovery-codes[Recovery Codes] chapter in the {adminguide_name}.
 
 = Performance improvements to import, export and migration
 
@@ -33,7 +33,7 @@ Both WebAuthn Register actions (`webauthn-register` and `webauthn-register-passw
 This should make it more convenient to use the AIA in scenarios where a user has already set up WebAuthn or Passkeys.
 The parameter allows skipping the action if the user already has a credential of that type.
 
-For more information, see the link:{adminguide_link}#_webauthn_aia[Registering WebAuthn credentials using AIA] chapter in the {adminguide_name}.
+For more information, see the link:{adminguide_base_link}/authentication#_webauthn_aia[Registering WebAuthn credentials using AIA] chapter in the {adminguide_name}.
 
 = Simplified linking of the user account to an identity provider
 
@@ -51,7 +51,7 @@ The new OAuth 2.0 broker now closes the gap to federate with any OAuth 2.0 provi
 This then allows you to federate, for example, with Amazon or other providers.
 As this is a generic provider, you will need to specify the different claims and a user info endpoint in the provider's configuration.
 
-For more information, see the link:{adminguide_link}#_identity_broker_oauth[OAuth v2 identity providers] chapter in the {adminguide_name}.
+For more information, see the link:{adminguide_base_link}/identity-brokering#_identity_broker_oauth[OAuth v2 identity providers] chapter in the {adminguide_name}.
 
 = Trusted email verification when brokering OpenID Connect Providers
 
@@ -85,4 +85,4 @@ In this release {project_name} integrates *Passkeys* in the default authenticati
 
 The *Passkeys* feature is still in preview. Follow the https://www.keycloak.org/server/features[Enabling and disabling features] {section} to enable it.
 
-For more information, see link:{adminguide_link}#passkeys_server_administration_guide[Passkeys section in the {adminguide_name}].
+For more information, see link:{adminguide_base_link}/authentication#passkeys[Passkeys section in the {adminguide_name}].

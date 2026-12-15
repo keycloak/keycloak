@@ -25,7 +25,7 @@ If you find any issues with the new console, or have some suggestions for improv
 
 {project_name} now supports Step-up authentication. This feature was added in Keycloak 17, and was further polished in this version.
 
-For more details, see link:{adminguide_link}#_step-up-flow[{adminguide_name}].
+For more details, see link:{adminguide_base_link}/authentication#_step-up-flow[{adminguide_name}].
 
 Thanks to https://github.com/CorneliaLahnsteiner[Cornelia Lahnsteiner] and https://github.com/romge[Georg Romstorfer] for the contribution.
 
@@ -33,7 +33,7 @@ Thanks to https://github.com/CorneliaLahnsteiner[Cornelia Lahnsteiner] and https
 
 {project_name} now supports Client Secret Rotation through customer policies. This feature is now available as a preview feature and allows that confidential clients can be provided with realm policies allowing the use up to two secrets simultaneously.
 
-For more details, see link:{adminguide_link}#_secret_rotation[{adminguide_name}].
+For more details, see link:{adminguide_base_link}/managing-clients#_secret_rotation[{adminguide_name}].
 
 = Recovery Codes
 
@@ -48,12 +48,12 @@ Some fixes and improvements were made to make sure that {project_name} is now fu
 * OpenID Connect Back-Channel Logout 1.0
 * OpenID Connect Session Management 1.0
 
-For more details, see link:{adminguide_link}#_oidc-logout[{adminguide_name}].
+For more details, see link:{adminguide_base_link}/sso-protocols#_oidc-logout[{adminguide_name}].
 
 = WebAuthn improvements
 
 {project_name} now supports WebAuthn id-less authentication. This feature allows that WebAuthn Security Key will identify the user during authentication as long as the
-security key supports Resident Keys. For more details, see link:{adminguide_link}#_webauthn_loginless[{adminguide_name}].
+security key supports Resident Keys. For more details, see link:{adminguide_base_link}/authentication#_webauthn_loginless[{adminguide_name}].
 Thanks to https://github.com/vanrar68[Joaquim Fellmann] for the contribution.
 
 There are more WebAuthn improvements and fixes in addition to that.
@@ -75,7 +75,7 @@ on these capabilities but deploying your scripts to the server rather than manag
 
 {project_name} now supports limits on the number of sessions a user can have. Limits can be placed at the realm level or at the client level.
 
-For more details, see link:{adminguide_link}#_user_session_limits[{adminguide_name}].
+For more details, see link:{adminguide_base_link}/authentication#_user_session_limits[{adminguide_name}].
 Thanks to https://github.com/mfdewit[Mauro de Wit] for the contribution.
 
 = SAML ECP Profile is disabled by default
@@ -83,7 +83,7 @@ Thanks to https://github.com/mfdewit[Mauro de Wit] for the contribution.
 To mitigate the risk of abusing SAML ECP Profile, {project_name} now blocks
 this flow for all SAML clients that do not allow it explicitly. The profile
 can be enabled using _Allow ECP Flow_ flag within client configuration,
-see  link:{adminguide_link}#_client-saml-configuration[{adminguide_name}].
+see  link:{adminguide_base_link}/managing-clients#_client-saml-configuration[{adminguide_name}].
 
 = Quarkus distribution
 

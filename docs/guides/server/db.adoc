@@ -464,9 +464,9 @@ This ensures that read operations wait for all pending replication events to be 
 
 == Preparing for MS SQL server
 
-On MS SQL Server, the default transaction isolation level is `READ_COMMITTED`, which can lead to deadlocks during high load. Therefore, the recommended isolation level for {project_name} is `READ_COMMITTED_SNAPSHOT`. This isolation level is used by default on Azure SQL.
+On MS SQL Server, the default transaction isolation level is `READ_COMMITTED`, which can lead to deadlocks during high load. Therefore, {project_name} requires the `READ_COMMITTED_SNAPSHOT` isolation level and refuses to start without it. This isolation level is used by default on Azure SQL.
 
-However, on MS SQL Server, the database isolation level needs to be modified by executing the following command on your database:
+On MS SQL Server, the database isolation level needs to be modified by executing the following command on your database:
 
 [source,sql]
 ----
