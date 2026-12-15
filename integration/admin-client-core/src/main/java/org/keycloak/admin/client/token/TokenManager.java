@@ -45,6 +45,10 @@ import static org.keycloak.OAuth2Constants.USERNAME;
 public class TokenManager {
     private static final long DEFAULT_MIN_VALIDITY = 30;
 
+    // Guards currentToken and the expiration times. Never held during an HTTP request, so invalidate(), which
+    // BearerAuthFilter calls from a response filter, does not wait for a token request that is in flight.
+    private final Object tokenLock = new Object();
+
     private AccessTokenResponse currentToken;
     private long expirationTime;
     private long refreshExpirationTime;
@@ -102,11 +106,14 @@ public class TokenManager {
 
         int requestTime = Time.currentTime();
         synchronized (this) {
-            currentToken = tokenService.grantToken(config.getRealm(), form.asMap());
-            expirationTime = requestTime + currentToken.getExpiresIn();
-            refreshExpirationTime = requestTime + currentToken.getRefreshExpiresIn();
+            AccessTokenResponse token = tokenService.grantToken(config.getRealm(), form.asMap());
+            synchronized (tokenLock) {
+                currentToken = token;
+                expirationTime = requestTime + token.getExpiresIn();
+                refreshExpirationTime = requestTime + token.getRefreshExpiresIn();
+            }
+            return token;
         }
-        return currentToken;
     }
 
     public synchronized AccessTokenResponse refreshToken() {
@@ -124,9 +131,12 @@ public class TokenManager {
         try {
             int requestTime = Time.currentTime();
 
-            currentToken = tokenService.refreshToken(config.getRealm(), form.asMap());
-            expirationTime = requestTime + currentToken.getExpiresIn();
-            return currentToken;
+            AccessTokenResponse token = tokenService.refreshToken(config.getRealm(), form.asMap());
+            synchronized (tokenLock) {
+                currentToken = token;
+                expirationTime = requestTime + token.getExpiresIn();
+            }
+            return token;
         } catch (BadRequestException e) {
             return grantToken();
         }
@@ -144,7 +154,9 @@ public class TokenManager {
         }
 
         tokenService.logout(config.getRealm(), form.asMap());
-        currentToken = null;
+        synchronized (tokenLock) {
+            currentToken = null;
+        }
     }
 
     public synchronized void setMinTokenValidity(long minTokenValidity) {
@@ -152,23 +164,31 @@ public class TokenManager {
     }
 
     private synchronized boolean tokenExpired() {
-        return (Time.currentTime() + minTokenValidity) >= expirationTime;
+        synchronized (tokenLock) {
+            return (Time.currentTime() + minTokenValidity) >= expirationTime;
+        }
     }
 
-    private synchronized boolean refreshTokenExpired() { return (Time.currentTime() + minTokenValidity) >= refreshExpirationTime; }
+    private synchronized boolean refreshTokenExpired() {
+        synchronized (tokenLock) {
+            return (Time.currentTime() + minTokenValidity) >= refreshExpirationTime;
+        }
+    }
 
     /**
      * Invalidates the current token, but only when it is equal to the token passed as an argument.
      *
      * @param token the token to invalidate (cannot be null).
      */
-    public synchronized void invalidate(String token) {
-        if (currentToken == null) {
-            return; // There's nothing to invalidate.
-        }
-        if (token.equals(currentToken.getToken())) {
-            // When used next, this cause a refresh attempt, that in turn will cause a grant attempt if refreshing fails.
-            expirationTime = -1;
+    public void invalidate(String token) {
+        synchronized (tokenLock) {
+            if (currentToken == null) {
+                return; // There's nothing to invalidate.
+            }
+            if (token.equals(currentToken.getToken())) {
+                // When used next, this cause a refresh attempt, that in turn will cause a grant attempt if refreshing fails.
+                expirationTime = -1;
+            }
         }
     }
 
