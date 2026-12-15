@@ -229,12 +229,20 @@ public class AccessTokenIntrospectionProvider<T extends AccessToken> implements 
             return false;
         }
 
+        if (!verifyTokenGrant()) {
+            return false;
+        }
+
         transformedToken = transformAccessToken(this.token, userSession);
 
         if (!verifyAudience()) {
             return false;
         }
 
+        return true;
+    }
+
+    protected boolean verifyTokenGrant() {
         return true;
     }
 

@@ -192,6 +192,11 @@ public class DefaultClientSessionContext implements ClientSessionContext {
     }
 
     @Override
+    public String getRequestedScopeString() {
+        return requestedScopeString;
+    }
+
+    @Override
     public String getScopeString(boolean ignoreIncludeInTokenScope) {
         if (Profile.isFeatureEnabled(Profile.Feature.PARAMETERIZED_SCOPES)) {
             String scopeParam = buildScopesStringFromAuthorizationRequest(ignoreIncludeInTokenScope);

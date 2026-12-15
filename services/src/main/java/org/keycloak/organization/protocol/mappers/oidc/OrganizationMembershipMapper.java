@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.keycloak.Config;
 import org.keycloak.OAuth2Constants;
@@ -126,18 +127,16 @@ public class OrganizationMembershipMapper extends AbstractOIDCProtocolMapper imp
         if (organization != null) {
             organizations = List.of(organization);
         } else {
-            String rawScopes = clientSessionCtx.getScopeString(true);
-            OrganizationScope scope = OrganizationScope.valueOfScope(session, rawScopes);
-            organizations = scope == null ? List.of() : scope.resolveOrganizations(userSession.getUser(), rawScopes, session).toList();
-
-            if (scope != null && organizations.size() == 1 && scope.selectsOrganization()) {
-                context.setOrganization(organizations.get(0));
-            }
+            organizations = resolveFromRequestedScopes(session, userSession, clientSessionCtx).toList();
         }
 
         RealmModel realm = context.getRealm();
         ProtocolMapperModel effectiveModel = getEffectiveModel(session, realm, model);
         UserModel user = userSession.getUser();
+
+        if (organizations.size() == 1) {
+            context.setOrganization(organizations.get(0));
+        }
 
         Object claim = resolveValue(effectiveModel, user, organizations);
 
@@ -146,6 +145,17 @@ public class OrganizationMembershipMapper extends AbstractOIDCProtocolMapper imp
         }
 
         OIDCAttributeMapperHelper.mapClaim(token, effectiveModel, claim);
+    }
+
+    private Stream<OrganizationModel> resolveFromRequestedScopes(KeycloakSession session, UserSessionModel userSession, ClientSessionContext context) {
+        String rawScopes = context.getScopeString(true);
+        OrganizationScope scope = OrganizationScope.valueOfScope(session, rawScopes);
+
+        if (scope == null) {
+            return Stream.empty();
+        }
+
+        return scope.resolveOrganizations(userSession.getUser(), rawScopes, session);
     }
 
     private Object resolveValue(ProtocolMapperModel model, UserModel user, List<OrganizationModel> organizations) {
