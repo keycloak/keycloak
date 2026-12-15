@@ -843,6 +843,17 @@ Custom CIBA extensions that call this method must update their code accordingly.
 `TokenVerifier` no longer accepts a `publicKey(PublicKey)` or `secretKey(SecretKey)` for direct signature verification.
 Use `verifierContext(SignatureVerifierContext)` instead.
 
+=== Deprecated Infinispan SPI methods removed
+// https://github.com/keycloak/keycloak/issues/56219
+
+Classes and methods in the `keycloak-model-infinispan` module that were deprecated in {project_name} 26.x have been removed.
+This affects custom extensions that use these internal APIs:
+
+* `TopologyInfo` and `InfinispanConnectionProvider.getTopologyInfo()`. Use `InfinispanConnectionProvider.getNodeInfo()` to get the node and site name.
+* The `InfinispanUtil` methods `getTopologyInfo()`, `configureTransport(...)`, `createCacheConfigurationBuilder()`, `getActionTokenCacheConfig()`, `getCrlCacheConfig()` and `getRevisionCacheConfig(long)`. Use the equivalent methods in `CacheConfigurator` where available.
+* The `initContainerManaged(...)`, `initEmbedded()`, `getKeysCacheConfig()` and `getCrlCacheConfig()` methods of `DefaultInfinispanConnectionProviderFactory`. Override `createEmbeddedCacheManager(KeycloakSession)` to customize the cache manager.
+* The constructor of `InfinispanClusterProvider` without the clock skew threshold parameter.
+
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
 

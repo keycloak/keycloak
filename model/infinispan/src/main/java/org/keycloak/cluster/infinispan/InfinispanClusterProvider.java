@@ -70,17 +70,6 @@ public class InfinispanClusterProvider implements ClusterProvider {
     private final ExecutorService localExecutor;
 
     private final long clockSkewThresholdMillis;
-    private static final long DEFAULT_CLOCK_SKEW_THRESHOLD_MILLIS = 100;
-
-    /**
-     * Constructor with default clock skew threshold for backward compatibility.
-     * @deprecated Use {@link #InfinispanClusterProvider(int, NodeInfo, Cache, ExecutorService, long)} to specify threshold
-     */
-    @Deprecated
-    public InfinispanClusterProvider(int clusterStartupTime, NodeInfo nodeInfo, Cache<String, Object> workCache,
-                                      ExecutorService localExecutor) {
-        this(clusterStartupTime, nodeInfo, workCache, localExecutor, DEFAULT_CLOCK_SKEW_THRESHOLD_MILLIS);
-    }
 
     public InfinispanClusterProvider(int clusterStartupTime, NodeInfo nodeInfo, Cache<String, Object> workCache,
                                       ExecutorService localExecutor, long clockSkewThresholdMillis) {
