@@ -44,4 +44,14 @@ public class AdminConsoleAcceptTest {
         Assertions.assertFalse(AdminConsole.prefersHtmlOverJson(
                 List.of(rejectedHtml, MediaType.APPLICATION_JSON_TYPE)));
     }
+
+    @Test
+    public void textWildcardDoesNotOverrideRejectedHtml() {
+        MediaType textWildcard = new MediaType("text", "*");
+        MediaType rejectedHtml = new MediaType("text", "html", Map.of("q", "0"));
+        Assertions.assertFalse(AdminConsole.prefersHtmlOverJson(
+                List.of(textWildcard, MediaType.APPLICATION_JSON_TYPE, rejectedHtml)));
+        Assertions.assertFalse(AdminConsole.prefersHtmlOverJson(
+                List.of(textWildcard, MediaType.APPLICATION_JSON_TYPE)));
+    }
 }

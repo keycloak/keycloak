@@ -80,12 +80,15 @@ export const ScrollForm = ({
           >
             {shownSections.map(({ title }) => {
               const scrollId = spacesToHyphens(title.toLowerCase());
+              // PatternFly resolves `node` with querySelector; escape so titles
+              // with CSS metacharacters (e.g. French apostrophes) still match.
+              const scrollSelector = `#${CSS.escape(scrollId)}`;
 
               return (
                 <JumpLinksItem
                   key={title}
                   href={`#${scrollId}`}
-                  node={`#${scrollId}`}
+                  node={scrollSelector}
                   data-testid={`jump-link-${scrollId}`}
                 >
                   {title}

@@ -453,19 +453,19 @@ public class AdminConsole {
 
     /**
      * Prefer the SPA HTML response only when {@code text/html} appears before
-     * {@code application/json} in the Accept list. Wildcard Accept entries and zero-quality
-     * ranges are skipped so a plain wildcard Accept and explicit {@code q=0} exclusions keep JSON.
+     * {@code application/json} in the Accept list. Type or subtype wildcards
+     * (including {@code text/*}) and zero-quality ranges are skipped so a plain
+     * wildcard Accept and explicit {@code text/html;q=0} exclusions keep JSON.
      */
     static boolean prefersHtmlOverJson(List<jakarta.ws.rs.core.MediaType> accepts) {
         for (jakarta.ws.rs.core.MediaType mediaType : accepts) {
             if (qualityOf(mediaType) <= 0f) {
                 continue;
             }
-            if (mediaType.isWildcardType() && mediaType.isWildcardSubtype()) {
+            if (mediaType.isWildcardType() || mediaType.isWildcardSubtype()) {
                 continue;
             }
-            if (mediaType.isCompatible(jakarta.ws.rs.core.MediaType.TEXT_HTML_TYPE)
-                    || mediaType.isCompatible(MediaType.TEXT_HTML_UTF_8_TYPE)) {
+            if (isHtmlMediaType(mediaType)) {
                 return true;
             }
             if (mediaType.isCompatible(jakarta.ws.rs.core.MediaType.APPLICATION_JSON_TYPE)) {
@@ -473,6 +473,11 @@ public class AdminConsole {
             }
         }
         return false;
+    }
+
+    private static boolean isHtmlMediaType(jakarta.ws.rs.core.MediaType mediaType) {
+        return mediaType.isCompatible(jakarta.ws.rs.core.MediaType.TEXT_HTML_TYPE)
+                || mediaType.isCompatible(MediaType.TEXT_HTML_UTF_8_TYPE);
     }
 
     private static float qualityOf(jakarta.ws.rs.core.MediaType mediaType) {
