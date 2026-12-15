@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import jakarta.persistence.EntityManager;
 
@@ -84,6 +85,8 @@ import org.keycloak.testsuite.model.RequireProvider;
 
 import org.awaitility.Awaitility;
 import org.hamcrest.Matchers;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.infinispan.Cache;
 import org.junit.Assert;
 import org.junit.Assume;
@@ -808,6 +811,127 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
             return null;
         });
 
+    }
+
+    @Test
+    public void testReadOnlyStreamsReadSessionsInBatches() {
+        // more sessions than one batch of the read-only streams, so that pages span a batch boundary
+        int sessionCount = 250;
+        inComittedTransaction(session -> {
+            RealmModel realm = session.realms().getRealm(realmId);
+            session.getContext().setRealm(realm);
+            UserModel user = session.users().getUserByUsername(realm, "user1");
+            ClientModel testApp = realm.getClientByClientId("test-app");
+
+            for (int i = 0; i < sessionCount; i++) {
+                UserSessionModel userSession = session.sessions().createUserSession(null, realm, user, "user1", "127.0.0.1", "form", true, null, null, UserSessionModel.SessionPersistenceState.PERSISTENT);
+                createClientSession(session, realmId, testApp, userSession, "http://redirect", "state");
+                persistUserSession(session, userSession, true);
+            }
+            return null;
+        });
+
+        withRealm(realmId, (session, realm) -> {
+            UserSessionPersisterProvider persister = session.getProvider(UserSessionPersisterProvider.class);
+            ClientModel testApp = realm.getClientByClientId("test-app");
+
+            List<String> realmSessionIds = persister.readOnlyUserSessionStream(realm, true).map(UserSessionModel::getId).toList();
+            assertEquals(sessionCount, realmSessionIds.size());
+            assertEquals(sessionCount, new HashSet<>(realmSessionIds).size());
+            assertEquals(realmSessionIds.subList(90, 120),
+                    persister.readOnlyUserSessionStream(realm, true).skip(90).limit(30).map(UserSessionModel::getId).toList());
+
+            assertEquals(realmSessionIds,
+                    persister.readOnlyUserSessionStream(realm, testApp, true, -1, -1).map(UserSessionModel::getId).toList());
+            assertEquals(realmSessionIds.subList(90, 120),
+                    persister.readOnlyUserSessionStream(realm, testApp, true, 90, 30).map(UserSessionModel::getId).toList());
+
+            persister.readOnlyUserSessionStream(realm, true).forEach(userSession ->
+                    assertTrue(userSession.getAuthenticatedClientSessions().containsKey(testApp.getId())));
+            return null;
+        });
+
+        withRealm(realmId, (session, realm) -> {
+            UserSessionPersisterProvider persister = session.getProvider(UserSessionPersisterProvider.class);
+            ClientModel testApp = realm.getClientByClientId("test-app");
+            EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
+            Statistics statistics = em.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+            boolean statisticsEnabled = statistics.isStatisticsEnabled();
+            statistics.setStatisticsEnabled(true);
+            try {
+                var realmQueries = new QueryStatisticsCounter(em, statistics, "findUserSessionsByRealmAndTypeReadOnly", "findUserSessionsByRealmAndTypeReadOnlyAfter");
+                var clientQueries = new QueryStatisticsCounter(em, statistics, "findUserSessionsByClientIdReadOnly", "findUserSessionsByClientIdReadOnlyAfter");
+
+                // creating the streams does not query the database
+                Stream<UserSessionModel> realmStream = persister.readOnlyUserSessionStream(realm, true);
+                Stream<UserSessionModel> clientStream = persister.readOnlyUserSessionStream(realm, testApp, true, 0, 21);
+                assertEquals(0, realmQueries.executions());
+                assertEquals(0, clientQueries.executions());
+
+                // the first page of the admin console reads a single batch
+                assertEquals(21, realmStream.limit(21).count());
+                assertEquals(1, realmQueries.executions());
+                assertEquals(100, realmQueries.rows());
+
+                assertEquals(21, clientStream.count());
+                assertEquals(1, clientQueries.executions());
+                assertEquals(100, clientQueries.rows());
+
+                // a page spanning a batch boundary reads two batches
+                realmQueries.reset();
+                assertEquals(30, persister.readOnlyUserSessionStream(realm, true).skip(90).limit(30).count());
+                assertEquals(2, realmQueries.executions());
+                assertEquals(200, realmQueries.rows());
+
+                // as for sessions of type ALL, the second stream is not queried when the first one fills the page
+                realmQueries.reset();
+                assertEquals(21, Stream.concat(persister.readOnlyUserSessionStream(realm, true), persister.readOnlyUserSessionStream(realm, false))
+                        .limit(21).count());
+                assertEquals(1, realmQueries.executions());
+            } finally {
+                statistics.setStatisticsEnabled(statisticsEnabled);
+            }
+            return null;
+        });
+    }
+
+    /**
+     * Counts the executions of named queries, and the rows they returned, since its creation or last reset.
+     */
+    private static final class QueryStatisticsCounter {
+        private final Statistics statistics;
+        private final List<String> queryStrings;
+        private long executions;
+        private long rows;
+
+        QueryStatisticsCounter(EntityManager em, Statistics statistics, String... namedQueries) {
+            this.statistics = statistics;
+            this.queryStrings = Arrays.stream(namedQueries)
+                    .map(name -> em.createNamedQuery(name).unwrap(org.hibernate.query.Query.class).getQueryString())
+                    .toList();
+            reset();
+        }
+
+        void reset() {
+            executions = totalExecutions();
+            rows = totalRows();
+        }
+
+        long executions() {
+            return totalExecutions() - executions;
+        }
+
+        long rows() {
+            return totalRows() - rows;
+        }
+
+        private long totalExecutions() {
+            return queryStrings.stream().mapToLong(query -> statistics.getQueryStatistics(query).getExecutionCount()).sum();
+        }
+
+        private long totalRows() {
+            return queryStrings.stream().mapToLong(query -> statistics.getQueryStatistics(query).getExecutionRowCount()).sum();
+        }
     }
 
     @Test

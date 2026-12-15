@@ -20,13 +20,20 @@ package org.keycloak.models.jpa.session;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Spliterator;
+import java.util.Spliterators;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -71,6 +78,7 @@ import static org.keycloak.utils.StreamsUtil.closing;
  */
 public class JpaUserSessionPersisterProvider implements UserSessionPersisterProvider {
     private static final Logger logger = Logger.getLogger(JpaUserSessionPersisterProvider.class);
+    private static final int READ_ONLY_BATCH_SIZE = 100;
 
     private final KeycloakSession session;
     private final EntityManager em;
@@ -525,13 +533,17 @@ public class JpaUserSessionPersisterProvider implements UserSessionPersisterProv
 
     @Override
     public Stream<UserSessionModel> readOnlyUserSessionStream(RealmModel realm, boolean offline) {
-        var query = em.createNamedQuery("findUserSessionsByRealmAndTypeReadOnly", ImmutablePersistentUserSessionEntity.class)
-                .setHint(HibernateHints.HINT_READ_ONLY, true)
-                .setHint(HibernateHints.HINT_FETCH_SIZE, 512)
-                .setParameter("realmId", realm.getId())
-                .setParameter("offline", offlineToString(offline))
-                .setParameter("lastSessionRefresh", calculateOldestSessionTime(realm, offline));
-        return readOnlyLoadExactUserSessionsWithClientSessions(query, realm, offlineToString(offline));
+        var offlineStr = offlineToString(offline);
+        var oldestSessionTime = calculateOldestSessionTime(realm, offline);
+        return readOnlyUserSessionStreamInBatches(realm, offlineStr, lastSessionId -> {
+            var query = lastSessionId == null ?
+                    em.createNamedQuery("findUserSessionsByRealmAndTypeReadOnly", ImmutablePersistentUserSessionEntity.class) :
+                    em.createNamedQuery("findUserSessionsByRealmAndTypeReadOnlyAfter", ImmutablePersistentUserSessionEntity.class)
+                            .setParameter("lastSessionId", lastSessionId);
+            return query.setParameter("realmId", realm.getId())
+                    .setParameter("offline", offlineStr)
+                    .setParameter("lastSessionRefresh", oldestSessionTime);
+        });
     }
 
 
@@ -540,25 +552,78 @@ public class JpaUserSessionPersisterProvider implements UserSessionPersisterProv
         if (maxResults == 0) {
             return Stream.empty();
         }
+        var offlineStr = offlineToString(offline);
+        var oldestSessionTime = calculateOldestSessionTime(realm, offline);
         var clientStorageId = new StorageId(client.getId());
-        var query = clientStorageId.isLocal() ?
-                em.createNamedQuery("findUserSessionsByClientIdReadOnly", ImmutablePersistentUserSessionEntity.class)
-                        .setParameter("clientId", client.getId()) :
-                em.createNamedQuery("findUserSessionsByExternalClientIdReadOnly", ImmutablePersistentUserSessionEntity.class)
+        var stream = readOnlyUserSessionStreamInBatches(realm, offlineStr, lastSessionId -> {
+            TypedQuery<ImmutablePersistentUserSessionEntity> query;
+            if (clientStorageId.isLocal()) {
+                query = em.createNamedQuery(lastSessionId == null ? "findUserSessionsByClientIdReadOnly" : "findUserSessionsByClientIdReadOnlyAfter", ImmutablePersistentUserSessionEntity.class)
+                        .setParameter("clientId", client.getId());
+            } else {
+                query = em.createNamedQuery(lastSessionId == null ? "findUserSessionsByExternalClientIdReadOnly" : "findUserSessionsByExternalClientIdReadOnlyAfter", ImmutablePersistentUserSessionEntity.class)
                         .setParameter("clientStorageProvider", clientStorageId.getProviderId())
                         .setParameter("externalClientId", clientStorageId.getExternalId());
-        query.setParameter("offline", offlineToString(offline))
-                .setParameter("realmId", realm.getId())
-                .setParameter("lastSessionRefresh", calculateOldestSessionTime(realm, offline))
-                .setHint(HibernateHints.HINT_READ_ONLY, true)
-                .setHint(HibernateHints.HINT_FETCH_SIZE, 512);
+            }
+            if (lastSessionId != null) {
+                query.setParameter("lastSessionId", lastSessionId);
+            }
+            return query.setParameter("offline", offlineStr)
+                    .setParameter("realmId", realm.getId())
+                    .setParameter("lastSessionRefresh", oldestSessionTime);
+        });
         if (skip > 0) {
-            query.setFirstResult(skip);
+            stream = stream.skip(skip);
         }
         if (maxResults > 0) {
-            query.setMaxResults(maxResults);
+            stream = stream.limit(maxResults);
         }
-        return readOnlyLoadExactUserSessionsWithClientSessions(query, realm, offlineToString(offline));
+        return stream;
+    }
+
+    /**
+     * Streams user sessions ordered by their ID, reading them from the database in batches of
+     * {@link #READ_ONLY_BATCH_SIZE}. Each batch continues after the last ID of the previous batch, and a batch is only
+     * queried once the stream needs it. Callers like the admin console read only the first page of sessions, and a single
+     * query without a limit would make the database sort and return all sessions of the realm or client.
+     *
+     * @param batchQuery creates the query for the batch after the given user session ID, or for the first batch if the ID is {@code null}.
+     */
+    private Stream<UserSessionModel> readOnlyUserSessionStreamInBatches(RealmModel realm, String offlineStr,
+                                                                       Function<String, TypedQuery<ImmutablePersistentUserSessionEntity>> batchQuery) {
+        var batches = new Iterator<List<UserSessionModel>>() {
+            private String lastSessionId;
+            private boolean lastBatch;
+            private List<UserSessionModel> next;
+
+            @Override
+            public boolean hasNext() {
+                if (next == null && !lastBatch) {
+                    var entities = batchQuery.apply(lastSessionId)
+                            .setHint(HibernateHints.HINT_READ_ONLY, true)
+                            .setMaxResults(READ_ONLY_BATCH_SIZE)
+                            .getResultList();
+                    lastBatch = entities.size() < READ_ONLY_BATCH_SIZE;
+                    if (!entities.isEmpty()) {
+                        lastSessionId = entities.get(entities.size() - 1).userSessionId();
+                        next = readOnlyLoadClientSessions(entities, realm, offlineStr);
+                    }
+                }
+                return next != null;
+            }
+
+            @Override
+            public List<UserSessionModel> next() {
+                if (!hasNext()) {
+                    throw new NoSuchElementException();
+                }
+                var batch = next;
+                next = null;
+                return batch;
+            }
+        };
+        return StreamSupport.stream(Spliterators.spliteratorUnknownSize(batches, Spliterator.ORDERED | Spliterator.NONNULL), false)
+                .flatMap(List::stream);
     }
 
     /**
@@ -593,45 +658,37 @@ public class JpaUserSessionPersisterProvider implements UserSessionPersisterProv
                 }).map(UserSessionModel.class::cast));
     }
 
-    private Stream<UserSessionModel> readOnlyLoadExactUserSessionsWithClientSessions(TypedQuery<ImmutablePersistentUserSessionEntity> query, RealmModel realm, String offlineStr) {
-        // Take the results returned by the database in chunks and enrich them.
-        // The chunking avoids loading all the entries, as the caller usually adds pagination for the frontend.
-        var stream = StreamsUtil.closing(query.getResultStream())
-                .map(entity -> new PersistentUserSessionAdapter(session, entity, realm, entity.userId(), new HashMap<>()));
-        return closing(StreamsUtil.chunkedStream(stream, 100)
-                .flatMap(batchedUserSessions -> {
+    private List<UserSessionModel> readOnlyLoadClientSessions(List<ImmutablePersistentUserSessionEntity> entities, RealmModel realm, String offlineStr) {
+        var sessionsById = new LinkedHashMap<String, PersistentUserSessionAdapter>();
+        entities.forEach(entity -> sessionsById.put(entity.userSessionId(),
+                new PersistentUserSessionAdapter(session, entity, realm, entity.userId(), new HashMap<>())));
 
-                    var sessionsById = batchedUserSessions.stream()
-                            .collect(Collectors.toMap(UserSessionModel::getId, Function.identity()));
+        var queryClientSessions = em.createNamedQuery("findClientSessionsOrderedByIdExactReadOnly", ImmutablePersistentClientSessionEntity.class)
+                .setParameter("offline", offlineStr)
+                .setParameter("userSessionIds", sessionsById.keySet())
+                .setHint(HibernateHints.HINT_READ_ONLY, true)
+                .setHint(HibernateHints.HINT_FETCH_SIZE, 512);
 
-                    var queryClientSessions = em.createNamedQuery("findClientSessionsOrderedByIdExactReadOnly", ImmutablePersistentClientSessionEntity.class)
-                            .setParameter("offline", offlineStr)
-                            .setParameter("userSessionIds", sessionsById.keySet())
-                            .setHint(HibernateHints.HINT_READ_ONLY, true)
-                            .setHint(HibernateHints.HINT_FETCH_SIZE, 512);
-                    var clientStream = closing(queryClientSessions.getResultStream());
+        closing(queryClientSessions.getResultStream()).forEach(clientSessionEntity -> {
+            var userSession = sessionsById.get(clientSessionEntity.getUserSessionId());
+            // check if we have a user session for the client session
+            if (userSession == null) {
+                return;
+            }
+            var client = realm.getClientById(clientSessionEntity.getClientId());
+            if (client == null) {
+                return;
+            }
 
-                    clientStream.forEach(clientSessionEntity -> {
-                        var userSession = sessionsById.get(clientSessionEntity.getUserSessionId());
-                        // check if we have a user session for the client session
-                        if (userSession == null) {
-                            return;
-                        }
-                        var client = realm.getClientById(clientSessionEntity.getClientId());
-                        if (client == null) {
-                            return;
-                        }
+            var adapter = new PersistentAuthenticatedClientSessionAdapter(session, clientSessionEntity, realm, client, userSession);
+            userSession.getAuthenticatedClientSessions().put(clientSessionEntity.getClientId(), adapter);
+        });
 
-                        var adapter = new PersistentAuthenticatedClientSessionAdapter(session, clientSessionEntity, realm, client, userSession);
-                        userSession.getAuthenticatedClientSessions().put(clientSessionEntity.getClientId(), adapter);
-                    });
+        if (logger.isTraceEnabled()) {
+            logger.tracef("Loaded %d batch of user sessions (offline=%s, sessionIds=%s)", sessionsById.size(), offlineStr, sessionsById.keySet());
+        }
 
-                    if (logger.isTraceEnabled()) {
-                        logger.tracef("Loaded %d batch of user sessions (offline=%s, sessionIds=%s)", batchedUserSessions.size(), offlineStr, sessionsById.keySet());
-                    }
-
-                    return batchedUserSessions.stream();
-                }).map(UserSessionModel.class::cast));
+        return List.copyOf(sessionsById.values());
     }
 
 
