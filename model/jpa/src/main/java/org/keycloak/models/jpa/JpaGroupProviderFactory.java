@@ -42,8 +42,11 @@ public class JpaGroupProviderFactory implements GroupProviderFactory {
     private Set<String> groupSearchableAttributes = null;
     private boolean escapeSlashesInGroupPath;
 
+    private boolean strictNameMatching = true;
+
     @Override
     public void init(Config.Scope config) {
+        strictNameMatching = StrictNameMatching.isStrict(config, "group");
         escapeSlashesInGroupPath = config.getBoolean("escapeSlashesInGroupPath", GroupProvider.DEFAULT_ESCAPE_SLASHES);
         String[] searchableAttrsArr = config.getArray("searchableAttributes");
         if (searchableAttrsArr == null) {
@@ -71,7 +74,7 @@ public class JpaGroupProviderFactory implements GroupProviderFactory {
     @Override
     public GroupProvider create(KeycloakSession session) {
         EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
-        return new JpaRealmProvider(session, em, null, groupSearchableAttributes);
+        return new JpaRealmProvider(session, em, null, groupSearchableAttributes).strictNameMatching(strictNameMatching);
     }
 
     @Override
@@ -96,6 +99,12 @@ public class JpaGroupProviderFactory implements GroupProviderFactory {
                 .helpText("If true slashes `/` in group names are escaped with the character `~` when converted to paths.")
                 .type("boolean")
                 .defaultValue(false)
+                .add()
+                .property()
+                .name(StrictNameMatching.CONFIG_KEY)
+                .helpText("If true, group names must match exactly including their case, even if the database uses a case-insensitive collation. If false, mismatches are accepted and logged as a warning.")
+                .type("boolean")
+                .defaultValue(true)
                 .add()
                 .property()
                 .name("searchableAttributes")

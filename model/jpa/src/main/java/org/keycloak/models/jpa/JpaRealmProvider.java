@@ -108,6 +108,8 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
     private Set<String> clientSearchableAttributes;
     private Set<String> groupSearchableAttributes;
 
+    private boolean strictNameMatching = true;
+
     public JpaRealmProvider(KeycloakSession session, EntityManager em, Set<String> clientSearchableAttributes, Set<String> groupSearchableAttributes) {
         this(session, em, clientSearchableAttributes, groupSearchableAttributes, JPA_IN_PARAMETERS_LIMIT_THRESHOLD);
     }
@@ -118,6 +120,11 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
         this.clientSearchableAttributes = clientSearchableAttributes;
         this.groupSearchableAttributes = groupSearchableAttributes;
         this.jpaInParametersLimitThreshold = jpaInParametersLimitThreshold;
+    }
+
+    JpaRealmProvider strictNameMatching(boolean strictNameMatching) {
+        this.strictNameMatching = strictNameMatching;
+        return this;
     }
 
     @Override
@@ -193,9 +200,13 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
         List<String> entities = query.getResultList();
         if (entities.isEmpty()) return null;
         if (entities.size() > 1) throw new IllegalStateException("Should not be more than one realm with same name");
-        String id = query.getResultList().get(0);
+        String id = entities.get(0);
 
-        return session.realms().getRealm(id);
+        RealmModel realm = session.realms().getRealm(id);
+        if (realm != null && !StrictNameMatching.matches(strictNameMatching, "realm", name, realm.getName())) {
+            return null;
+        }
+        return realm;
     }
 
     @Override
@@ -265,7 +276,7 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
     }
     @Override
     public RoleModel addRealmRole(RealmModel realm, String id, String name) {
-        if (getRealmRole(realm, name) != null) {
+        if (findRealmRole(realm, name) != null) {
             throw new ModelDuplicateException();
         }
         RoleEntity entity = new RoleEntity();
@@ -281,6 +292,11 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
 
     @Override
     public RoleModel getRealmRole(RealmModel realm, String name) {
+        RoleModel role = findRealmRole(realm, name);
+        return role != null && StrictNameMatching.matches(strictNameMatching, "realm role", name, role.getName()) ? role : null;
+    }
+
+    private RoleModel findRealmRole(RealmModel realm, String name) {
         TypedQuery<String> query = em.createNamedQuery("getRealmRoleIdByName", String.class);
         query.setParameter("name", name);
         query.setParameter("realm", realm.getId());
@@ -296,7 +312,7 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
 
     @Override
     public RoleModel addClientRole(ClientModel client, String id, String name) {
-        if (getClientRole(client, name) != null) {
+        if (findClientRole(client, name) != null) {
             throw new ModelDuplicateException();
         }
         RoleEntity roleEntity = new RoleEntity();
@@ -321,6 +337,11 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
 
     @Override
     public RoleModel getClientRole(ClientModel client, String name) {
+        RoleModel role = findClientRole(client, name);
+        return role != null && StrictNameMatching.matches(strictNameMatching, "client role", name, role.getName()) ? role : null;
+    }
+
+    private RoleModel findClientRole(ClientModel client, String name) {
         TypedQuery<String> query = em.createNamedQuery("getClientRoleIdByName", String.class);
         query.setParameter("name", name);
         query.setParameter("client", client.getId());
@@ -580,7 +601,8 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
         if (groups.isEmpty()) return null;
         if (groups.size() > 1) throw new IllegalStateException("Should not be more than one Group with same name");
 
-        return session.groups().getGroupById(realm, groups.get(0));
+        GroupModel group = session.groups().getGroupById(realm, groups.get(0));
+        return group != null && StrictNameMatching.matches(strictNameMatching, "group", name, group.getName()) ? group : null;
     }
 
     @Override
@@ -1047,7 +1069,8 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
         List<String> results = query.getResultList();
         if (results.isEmpty()) return null;
         String id = results.get(0);
-        return session.clients().getClientById(realm, id);
+        ClientModel client = session.clients().getClientById(realm, id);
+        return client != null && StrictNameMatching.matches(strictNameMatching, "client", clientId, client.getClientId()) ? client : null;
     }
 
     @Override

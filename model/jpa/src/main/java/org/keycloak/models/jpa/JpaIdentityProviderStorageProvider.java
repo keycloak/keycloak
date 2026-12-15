@@ -89,8 +89,14 @@ public class JpaIdentityProviderStorageProvider implements IdentityProviderStora
 
     private final EntityManager em;
     private final KeycloakSession session;
+    private final boolean strictNameMatching;
 
     public JpaIdentityProviderStorageProvider(KeycloakSession session) {
+        this(session, true);
+    }
+
+    public JpaIdentityProviderStorageProvider(KeycloakSession session, boolean strictNameMatching) {
+        this.strictNameMatching = strictNameMatching;
         this.session = session;
         this.em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
     }
@@ -462,7 +468,8 @@ public class JpaIdentityProviderStorageProvider implements IdentityProviderStora
 
         TypedQuery<IdentityProviderMapperEntity> typedQuery = em.createQuery(query.select(mapper).where(predicate));
         try {
-            return toModel(typedQuery.getSingleResult());
+            IdentityProviderMapperEntity entity = typedQuery.getSingleResult();
+            return StrictNameMatching.matches(strictNameMatching, "identity provider mapper", name, entity.getName()) ? toModel(entity) : null;
         } catch (NoResultException nre) {
             return null;
         }
@@ -565,7 +572,8 @@ public class JpaIdentityProviderStorageProvider implements IdentityProviderStora
 
         TypedQuery<IdentityProviderEntity> typedQuery = em.createQuery(query.select(idp).where(predicate));
         try {
-            return typedQuery.getSingleResult();
+            IdentityProviderEntity entity = typedQuery.getSingleResult();
+            return StrictNameMatching.matches(strictNameMatching, "identity provider", alias, entity.getAlias()) ? entity : null;
         } catch (NoResultException nre) {
             return null;
         }
