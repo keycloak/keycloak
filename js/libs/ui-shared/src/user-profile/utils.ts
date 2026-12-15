@@ -100,6 +100,42 @@ export function isRequiredAttribute({
   return required as boolean;
 }
 
+type AttributeOptions = { options?: string[] };
+
+/**
+ * Resolves selectable options the same way FreeMarker does: prefer
+ * `inputOptionsFromValidation`, then fall back to the standard `options` validator.
+ */
+export function getAttributeOptions(
+  attribute: UserProfileAttributeMetadata,
+): string[] {
+  const fromValidation = attribute.annotations?.inputOptionsFromValidation;
+  if (typeof fromValidation === "string") {
+    const custom = attribute.validators?.[fromValidation] as
+      | AttributeOptions
+      | undefined;
+    if (Array.isArray(custom?.options)) {
+      return custom.options;
+    }
+  }
+
+  const standard = attribute.validators?.options as
+    | AttributeOptions
+    | undefined;
+  return Array.isArray(standard?.options) ? standard.options : [];
+}
+
+/** Normalizes multiselect field values/defaults so change handlers always see an array. */
+export function asStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === "string");
+  }
+  if (typeof value === "string" && value.length > 0) {
+    return [value];
+  }
+  return [];
+}
+
 export function isUserProfileError(error: unknown): error is UserProfileError {
   // Check if the error is an object with a 'responseData' property.
   if (

@@ -187,12 +187,23 @@ const FormField = ({
     fieldName(attribute.name) as FieldPath<UserFormFields>,
   );
   const inputType = useMemo(() => determineInputType(attribute), [attribute]);
+  // Select-like controls can represent multiple values themselves. Textarea cannot
+  // preserve individual multivalued entries, so keep the multi-input renderer there.
+  const isSelectLikeInput =
+    inputType === "select" ||
+    inputType === "multiselect" ||
+    inputType === "select-radiobuttons" ||
+    inputType === "multiselect-checkboxes";
+  const shouldRenderMultiInput =
+    !isSelectLikeInput &&
+    (attribute.multivalued ||
+      (isMultiValue(value) &&
+        (attribute.annotations?.inputType === undefined ||
+          inputType === "textarea")));
 
-  const Component =
-    attribute.multivalued ||
-    (isMultiValue(value) && attribute.annotations?.inputType === undefined)
-      ? FIELDS["multi-input"]
-      : FIELDS[inputType];
+  const Component = shouldRenderMultiInput
+    ? FIELDS["multi-input"]
+    : FIELDS[inputType];
 
   if (attribute.name === "locale")
     return (

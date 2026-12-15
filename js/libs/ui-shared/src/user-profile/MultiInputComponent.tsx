@@ -12,6 +12,7 @@ import { type TFunction } from "i18next";
 import { Fragment, useEffect, useMemo } from "react";
 import { FieldPath, UseFormReturn, useWatch } from "react-hook-form";
 
+import { KeycloakTextArea } from "../controls/keycloak-text-area/KeycloakTextArea";
 import { InputType, UserProfileFieldProps } from "./UserProfileFields";
 import { UserProfileGroup } from "./UserProfileGroup";
 import { UserFormFields, fieldName, labelAttribute } from "./utils";
@@ -34,6 +35,8 @@ export const MultiInputComponent = ({
         fieldLabel: labelAttribute(t, attribute),
       })}
       isDisabled={attribute.readOnly}
+      cols={attribute.annotations?.["inputTypeCols"] as number | undefined}
+      rows={attribute.annotations?.["inputTypeRows"] as number | undefined}
       {...rest}
     />
   </UserProfileGroup>
@@ -47,6 +50,8 @@ export type MultiLineInputProps = Omit<TextInputProps, "form"> & {
   isDisabled?: boolean;
   defaultValue?: string[];
   inputType: InputType;
+  cols?: number;
+  rows?: number;
 };
 
 const MultiLineInput = ({
@@ -58,6 +63,8 @@ const MultiLineInput = ({
   isDisabled = false,
   defaultValue,
   id,
+  cols,
+  rows,
   ...rest
 }: MultiLineInputProps) => {
   const { register, setValue, control } = form;
@@ -95,6 +102,7 @@ const MultiLineInput = ({
   const type = inputType.startsWith("html")
     ? (inputType.substring("html".length + 2) as TextInputTypes)
     : "text";
+  const useTextArea = inputType === "textarea";
 
   useEffect(() => {
     register(name);
@@ -106,15 +114,28 @@ const MultiLineInput = ({
         <Fragment key={index}>
           <InputGroup>
             <InputGroupItem isFill>
-              <TextInput
-                data-testid={name + index}
-                onChange={(_event, value) => updateValue(index, value)}
-                name={`${name}.${index}.value`}
-                value={value}
-                isDisabled={isDisabled}
-                type={type}
-                {...rest}
-              />
+              {useTextArea ? (
+                <KeycloakTextArea
+                  data-testid={name + index}
+                  onChange={(_event, value) => updateValue(index, value)}
+                  name={`${name}.${index}.value`}
+                  value={value}
+                  isDisabled={isDisabled}
+                  cols={cols}
+                  rows={rows}
+                  aria-label={rest["aria-label"]}
+                />
+              ) : (
+                <TextInput
+                  data-testid={name + index}
+                  onChange={(_event, value) => updateValue(index, value)}
+                  name={`${name}.${index}.value`}
+                  value={value}
+                  isDisabled={isDisabled}
+                  type={type}
+                  {...rest}
+                />
+              )}
             </InputGroupItem>
             <InputGroupItem>
               <Button
