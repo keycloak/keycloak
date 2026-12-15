@@ -1515,5 +1515,5 @@ The deprecated user event types (`VALIDATE_ACCESS_TOKEN`, `UPDATE_PASSWORD`, `UP
 
 The associated email template files for the removed events have also been removed. If you customized email messages for these events, you must now update them to use the generic credential counterparts (applicable for both text and HTML formats):
 
-* event-update_credential.ftl
-* event-remove_credential.ftl
+* `event-update_credential.ftl`
+* `event-remove_credential.ftl`
