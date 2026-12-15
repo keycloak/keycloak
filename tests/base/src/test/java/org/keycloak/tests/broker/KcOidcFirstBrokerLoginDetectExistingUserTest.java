@@ -1,6 +1,7 @@
 package org.keycloak.tests.broker;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 import jakarta.mail.MessagingException;
@@ -11,14 +12,20 @@ import org.keycloak.admin.client.resource.AuthenticationManagementResource;
 import org.keycloak.admin.client.resource.IdentityProviderResource;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.authentication.authenticators.broker.IdpAutoLinkAuthenticatorFactory;
+import org.keycloak.authentication.authenticators.broker.IdpConfirmOverrideLinkAuthenticatorFactory;
 import org.keycloak.authentication.authenticators.broker.IdpDetectExistingBrokerUserAuthenticatorFactory;
 import org.keycloak.authentication.authenticators.broker.IdpEmailVerificationAuthenticatorFactory;
+import org.keycloak.broker.oidc.AbstractOAuth2IdentityProvider;
 import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.IdentityProviderSyncMode;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserModel;
+import org.keycloak.models.UserSessionModel;
 import org.keycloak.representations.idm.AuthenticationExecutionInfoRepresentation;
 import org.keycloak.representations.idm.AuthenticationExecutionRepresentation;
 import org.keycloak.representations.idm.AuthenticationFlowRepresentation;
+import org.keycloak.representations.idm.FederatedIdentityRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -27,21 +34,26 @@ import org.keycloak.testframework.mail.annotations.InjectMailServer;
 import org.keycloak.testframework.realm.AuthenticationExecutionBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.ui.annotations.InjectPage;
 import org.keycloak.testframework.ui.annotations.InjectWebDriver;
 import org.keycloak.testframework.ui.page.ErrorPage;
 import org.keycloak.testframework.ui.page.ProceedPage;
 import org.keycloak.testframework.ui.webdriver.ManagedWebDriver;
 import org.keycloak.testframework.util.ApiUtil;
+import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.tests.utils.MailUtils;
 import org.keycloak.testsuite.util.AccountHelper;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.By;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @KeycloakIntegrationTest
@@ -51,6 +63,9 @@ public class KcOidcFirstBrokerLoginDetectExistingUserTest extends AbstractKcOidc
 
     @InjectPage
     ErrorPage errorPage;
+
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
 
     // Injecting the mail server also configures the SMTP settings of the realms created for the test,
     // so Keycloak can send the account linking emails to it.
@@ -194,6 +209,56 @@ public class KcOidcFirstBrokerLoginDetectExistingUserTest extends AbstractKcOidc
         assertEquals(lastname, userRepresentation.getLastName(), "Lastname is not correct");
     }
 
+
+    @DatabaseTest
+    @Test
+    public void overridingLinkClearsPreviousAccountTokens() {
+        AuthenticationManagementResource flows = consumerRealm.admin().flows();
+        String flowId = flows.getFlows().stream().filter(flow -> DETECT_EXISTING_FLOW_ALIAS.equals(flow.getAlias()))
+                .findFirst().orElseThrow().getId();
+        addExecution(flows, flowId, IdpConfirmOverrideLinkAuthenticatorFactory.PROVIDER_ID, 15);
+
+        String username = getUserLogin();
+        createUser(consumerRealm, username, USER_PASSWORD, "Local", "User", getUserEmail(), true);
+        String userId = consumerRealm.admin().users().search(username, true).get(0).getId();
+        var userResource = consumerRealm.admin().users().get(userId);
+        FederatedIdentityRepresentation previousLink = new FederatedIdentityRepresentation();
+        previousLink.setIdentityProvider(IDP_OIDC_ALIAS);
+        previousLink.setUserId("old-account");
+        previousLink.setUserName("old-account");
+        try (Response response = userResource.addFederatedIdentity(IDP_OIDC_ALIAS, previousLink)) {
+            assertEquals(204, response.getStatus());
+        }
+
+        String realmName = consumerRealm.getName();
+        String previousToken = AbstractOAuth2IdentityProvider.FEDERATED_REFRESH_TOKEN + ":" + IDP_OIDC_ALIAS;
+        String otherProviderToken = AbstractOAuth2IdentityProvider.FEDERATED_REFRESH_TOKEN + ":other-provider";
+        String oldSessionId = runOnServer.fetchString(session -> {
+            RealmModel realm = session.realms().getRealmByName(realmName);
+            UserModel user = session.users().getUserById(realm, userId);
+            UserSessionModel online = session.sessions().createUserSession(null, realm, user, username,
+                    "127.0.0.1", "openid-connect", false, null, null, UserSessionModel.SessionPersistenceState.PERSISTENT);
+            online.setNote(previousToken, "old-token");
+            online.setNote(otherProviderToken, "other-token");
+            session.sessions().createOfflineUserSession(online);
+            return online.getId();
+        });
+
+        logInWithIdp(username, getUserPassword());
+        webDriver.findElement(By.id("confirmOverride")).click();
+        assertTrue(oauth.parseLoginResponse().isSuccess());
+
+        String providerUserId = providerRealm.admin().users().search(username, true).get(0).getId();
+        assertEquals(providerUserId, userResource.getFederatedIdentity().get(0).getUserId());
+        runOnServer.run(session -> {
+            RealmModel realm = session.realms().getRealmByName(realmName);
+            for (UserSessionModel userSession : List.of(session.sessions().getUserSession(realm, oldSessionId),
+                    session.sessions().getOfflineUserSession(realm, oldSessionId))) {
+                assertNull(userSession.getNote(previousToken));
+                assertEquals("other-token", userSession.getNote(otherProviderToken));
+            }
+        });
+    }
 
     @Test
     public void testLinkAccountByEmailVerificationDifferentBrowser() throws IOException, MessagingException {
