@@ -203,7 +203,7 @@ public class MultipleTabsLoginTest extends AbstractChangeImportedUserPasswordsTe
 
             waitForAppPage(() -> loginPage.login("login-test", getPassword("login-test")));
             Assertions.assertTrue(oauth.parseLoginResponse().isError());
-            events.skip(4);
+            events.skip(3);
             assertOnAppPageWithAlreadyLoggedInError(EventType.LOGIN_ERROR);
         }
     }
@@ -331,7 +331,7 @@ public class MultipleTabsLoginTest extends AbstractChangeImportedUserPasswordsTe
 
             waitForAppPage(() -> loginPage.clickRegister());
             Assertions.assertTrue(oauth.parseLoginResponse().isError());
-            events.skip(4);
+            events.skip(3);
             assertOnAppPageWithAlreadyLoggedInError(EventType.REGISTER_ERROR);
         }
     }
@@ -343,7 +343,7 @@ public class MultipleTabsLoginTest extends AbstractChangeImportedUserPasswordsTe
 
             waitForAppPage(() -> loginPage.resetPassword());
             Assertions.assertTrue(oauth.parseLoginResponse().isError());
-            events.skip(4);
+            events.skip(3);
             assertOnAppPageWithAlreadyLoggedInError(EventType.RESET_PASSWORD_ERROR);
         }
     }
@@ -386,7 +386,7 @@ public class MultipleTabsLoginTest extends AbstractChangeImportedUserPasswordsTe
             waitForAppPage(() -> updateProfile());
             Assertions.assertTrue(oauth.parseLoginResponse().isError());
 
-            events.skip(5);
+            events.skip(4);
             assertOnAppPageWithAlreadyLoggedInError(EventType.CUSTOM_REQUIRED_ACTION_ERROR);
         }
     }
@@ -428,7 +428,7 @@ public class MultipleTabsLoginTest extends AbstractChangeImportedUserPasswordsTe
 
             waitForAppPage(() -> driver.navigate().refresh());
             Assertions.assertTrue(oauth.parseLoginResponse().isError());
-            events.skip(6);
+            events.skip(5);
             assertOnAppPageWithAlreadyLoggedInError(EventType.LOGIN_ERROR);
         }
     }

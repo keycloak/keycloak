@@ -582,7 +582,7 @@ The same applied to the SAML *User Session Note* mapper, which copied the note i
 Both mappers now refuse to read the session notes that hold identity provider tokens: `FEDERATED_ACCESS_TOKEN`, `FEDERATED_REFRESH_TOKEN`, `FEDERATED_TOKEN_EXPIRATION`, and `FEDERATED_ID_TOKEN`, together with the per-provider forms such as `FEDERATED_ACCESS_TOKEN:my-idp`.
 They also refuse to read `keycloak.userModel`, which holds the serialized user model when the experimental transient-users feature is used.
 This internal representation includes user attributes, role and group identifiers, and consent data, and must not be copied wholesale to application tokens.
-The documented Kerberos GSS credential delegation mapper and ordinary application session notes remain supported.
+Ordinary application session notes remain supported.
 
 Creating or updating a client with such a mapper is rejected with a `400 Bad Request`, and so is importing a realm that contains one.
 A mapper that already exists, because it was configured before upgrading, is retained but no longer produces a claim or an attribute, and {project_name} logs a warning naming the mapper and the client.
@@ -818,6 +818,8 @@ The Admin Console shows the name of a custom event type as its label, unless the
 An `Event` is still written to JSON with the name of its event type, for example `"type":"LOGIN"`.
 Define custom event types as an enum to keep this format, as other implementations of `EventType` are written as a JSON object.
 Reading an `Event` from JSON fails for a custom event type that is not registered, for example when the extension that provides it is not deployed or when the event is read outside of {project_name}.
+
+The deprecated user event types (`VALIDATE_ACCESS_TOKEN`, `UPDATE_PASSWORD`, `UPDATE_TOTP`, `REMOVE_TOTP`, and their associated error types) have been removed as well for this release.
 
 === Deprecated `org.keycloak.jose.jws.Algorithm` enum, `AlgorithmType` enum, and legacy JWS crypto providers removed
 
@@ -1505,3 +1507,27 @@ Custom password hash providers that override the removed method must remove the 
 The old format is no longer accepted.
 This affects only browsers that still hold a cookie issued by a {project_name} version older than 26.1.
 Such a cookie no longer matches the user session until the next authentication request replaces it.
+
+=== Deprecated user event types have been removed
+// https://github.com/keycloak/keycloak/issues/32685
+
+The deprecated user event types (`VALIDATE_ACCESS_TOKEN`, `UPDATE_PASSWORD`, `UPDATE_TOTP`, `REMOVE_TOTP`, and their associated error types) have been removed. `VALIDATE_ACCESS_TOKEN` was deprecated a long time ago and is never triggered by {project_name}. The other types were replaced in version 26.0 by the generic credential variants (`UPDATE_CREDENTIAL` and `REMOVE_CREDENTIAL`). Until this release, both the specific and generic events (for example, `UPDATE_PASSWORD` and `UPDATE_CREDENTIAL`) were fired, but moving forward, only the generic types are used.
+
+The associated email template files for the removed events have also been removed. If you customized email messages for these events, you must now update them to use the generic credential counterparts (applicable for both text and HTML formats):
+
+* `event-update_credential.ftl`
+* `event-remove_credential.ftl`
+
+=== GSS Credential Delegation Session Note and associated Built-in Mapper Removed
+// https://github.com/keycloak/keycloak/issues/52952
+
+GSS credential delegation is a feature that allows applications to reuse Kerberos tickets with other secured services.
+In previous versions, {project_name} saved delegated Kerberos credentials in a user session note, allowing them to be forwarded to the application via a protocol mapper.
+{project_name} no longer saves these credentials during authentication.
+
+Additionally, the built-in OIDC user session note mapper template (`gss delegation credential`) has been removed.
+Existing configured mappers remain and can still emit credentials stored in persistent sessions created before the upgrade.
+Remove those mappers to stop emitting the claim, or invalidate affected sessions to remove the stored credentials.
+
+Applications can no longer obtain delegated Kerberos credentials from new sessions.
+If your application requires access to subsequent services, you must migrate to standard OIDC access token patterns.
