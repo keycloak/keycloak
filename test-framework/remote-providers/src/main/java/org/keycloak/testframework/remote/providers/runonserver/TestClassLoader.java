@@ -25,25 +25,18 @@ public class TestClassLoader extends URLClassLoader {
         // prevent this we are detecting if a class was loaded by the system classloader, and if it was we're forcing
         // it to load the class from the remote test class provider.
         //
-        // Only redirect classes that the test-class server may serve. Library classes that happen to sit on the
-        // system classpath in distribution/Docker (e.g. org.jboss.logging.Logger) must stay on the parent loader;
-        // findClass would 403/404 them and break RunOnServer when a test class static-initializes such a dependency.
-        if (loadClass != null && loadClass.getClassLoader() != null && loadClass.getClassLoader().equals(ClassLoader.getSystemClassLoader())
-                && isTestClasspathClass(name)) {
-            return findClass(name);
+        // If the test-class server cannot serve the class (403/404), keep the parent-loaded class. That covers
+        // system-classpath libraries such as jboss-logging, while still reloading any permitted package
+        // (including external consumers' packages configured via @InjectRunOnServer#permittedPackages).
+        if (loadClass != null && loadClass.getClassLoader() != null && loadClass.getClassLoader().equals(ClassLoader.getSystemClassLoader())) {
+            try {
+                return findClass(name);
+            } catch (ClassNotFoundException e) {
+                // Not served by the test class server (403 or 404), for example Quarkus boot libraries: keep the parent's class.
+                return loadClass;
+            }
         } else {
             return loadClass;
         }
-    }
-
-    private static boolean isTestClasspathClass(String name) {
-        return name.startsWith("org.keycloak.tests")
-                || name.startsWith("org.keycloak.testsuite")
-                || name.startsWith("org.keycloak.testframework")
-                || name.startsWith("org.keycloak.test.")
-                || name.startsWith("org.junit.")
-                || name.startsWith("org.opentest4j.")
-                || name.startsWith("org.hamcrest.")
-                || name.startsWith("org.awaitility.");
     }
 }
