@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -132,7 +133,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
 
     @Override
     public KeyWrapper getPublicKey(String modelKey, String kid, String algorithm, PublicKeyLoader loader) {
-        PublicKeysEntry entry = keys.get(modelKey);
+        PublicKeysEntry entry = getCachedEntry(modelKey, loader.getKeySource());
         int lastRequestTime = entry == null? 0 : entry.getLastRequestTime();
         int currentTime = Time.currentTime();
         boolean isSendingRequestAllowed = currentTime > lastRequestTime + minTimeBetweenRequests;
@@ -149,7 +150,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
 
         PublicKeysEntry updatedEntry = reloadKeys(modelKey, entry, currentTime, loader);
         entry = updatedEntry == null? entry : updatedEntry;
-        KeyWrapper publicKey = entry == null? null : entry.getCurrentKeys().getKeyByKidAndAlg(kid, algorithm);
+        KeyWrapper publicKey = isExpired(entry, Time.currentTime()) ? null : entry.getCurrentKeys().getKeyByKidAndAlg(kid, algorithm);
         if (publicKey != null) {
             // return a copy of the key to not modify the cached one
             return publicKey.cloneKey();
@@ -173,7 +174,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
      */
     @Override
     public KeyWrapper getFirstPublicKey(String modelKey, Predicate<KeyWrapper> predicate, PublicKeyLoader loader) {
-        PublicKeysEntry entry = keys.get(modelKey);
+        PublicKeysEntry entry = getCachedEntry(modelKey, loader.getKeySource());
         int currentTime = Time.currentTime();
         if (!isExpired(entry, currentTime)) {
             // if in cache just try to return if found
@@ -202,7 +203,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
      */
     @Override
     public List<KeyWrapper> getKeys(String modelKey, PublicKeyLoader loader) {
-        PublicKeysEntry entry = keys.get(modelKey);
+        PublicKeysEntry entry = getCachedEntry(modelKey, loader.getKeySource());
         int currentTime = Time.currentTime();
 
         if (isExpired(entry, currentTime) || (hasNoExpiration(entry) && currentTime > entry.getLastRequestTime() + maxCacheTime)) {
@@ -220,7 +221,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
 
     @Override
     public boolean reloadKeys(String modelKey, PublicKeyLoader loader) {
-        PublicKeysEntry entry = keys.get(modelKey);
+        PublicKeysEntry entry = getCachedEntry(modelKey, loader.getKeySource());
         int currentTime = Time.currentTime();
         return reloadKeys(modelKey, entry, currentTime, loader) != null;
     }
@@ -230,23 +231,28 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
     }
 
     private boolean isExpired(PublicKeysEntry entry, int currentTime) {
-        if (entry == null) {
-            return true;
-        }
+        return entry == null || (!hasNoExpiration(entry) && currentTime > TimeUnit.MILLISECONDS.toSeconds(entry.getCurrentKeys().getExpirationTime()));
+    }
 
-        if (entry.getCurrentKeys().getExpirationTime() != null) {
-            return currentTime > TimeUnit.MILLISECONDS.toSeconds(entry.getCurrentKeys().getExpirationTime());
-        }
+    /** Treats an entry loaded from a different source as a cache miss. */
+    private PublicKeysEntry getCachedEntry(String modelKey, String keySource) {
+        PublicKeysEntry entry = keys.get(modelKey);
+        return matchesKeySource(entry, keySource) ? entry : null;
+    }
 
-        return false;
+    /** A null source matches an existing entry from a loader that uses the model key alone. */
+    private boolean matchesKeySource(PublicKeysEntry entry, String keySource) {
+        return entry != null && Objects.equals(entry.getKeySource(), keySource);
     }
 
     private PublicKeysEntry reloadKeys(String modelKey, PublicKeysEntry entry, int currentTime, PublicKeyLoader loader) {
         // Check if we are allowed to send request
         if (entry == null || currentTime > entry.getLastRequestTime() + minTimeBetweenRequests) {
+            String keySource = loader.getKeySource();
+            String taskKey = keySource == null ? modelKey : modelKey + "::" + keySource;
             WrapperCallable wrapperCallable = new WrapperCallable(modelKey, loader);
             FutureTask<PublicKeysEntry> task = new FutureTask<>(wrapperCallable);
-            FutureTask<PublicKeysEntry> existing = tasksInProgress.putIfAbsent(modelKey, task);
+            FutureTask<PublicKeysEntry> existing = tasksInProgress.putIfAbsent(taskKey, task);
 
             if (existing == null) {
                 log.debugf("Reloading keys for model key '%s'.", modelKey);
@@ -264,7 +270,7 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
             } finally {
                 // Our thread inserted the task. Let's clean
                 if (existing == null) {
-                    tasksInProgress.remove(modelKey);
+                    tasksInProgress.remove(taskKey);
                 }
             }
         } else {
@@ -290,9 +296,11 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
 
         @Override
         public PublicKeysEntry call() throws Exception {
-            PublicKeysEntry entry = keys.get(modelKey);
+            String keySource = delegate.getKeySource();
+            PublicKeysEntry previous = keys.get(modelKey);
+            PublicKeysEntry entry = matchesKeySource(previous, keySource) ? previous : null;
 
-            int lastRequestTime = entry==null ? 0 : entry.getLastRequestTime();
+            int lastRequestTime = entry == null ? 0 : entry.getLastRequestTime();
             int currentTime = Time.currentTime();
 
             // Check again if we are allowed to send request. There is a chance other task was already finished and removed from tasksInProgress in the meantime.
@@ -304,12 +312,12 @@ public class InfinispanPublicKeyStorageProvider implements PublicKeyStorageProvi
                     log.debugf("Public keys retrieved successfully for model %s. New kids: %s", modelKey, publicKeys.getKids());
                 }
 
-                entry = new PublicKeysEntry(currentTime, publicKeys);
-
-                if (publicKeys.getExpirationTime() != null) {
-                    keys.put(modelKey, entry, publicKeys.getExpirationTime(), TimeUnit.MILLISECONDS);
+                // Keep refresh timing after key expiry and avoid overwriting a concurrent refresh.
+                entry = new PublicKeysEntry(currentTime, publicKeys, keySource);
+                if (previous == null) {
+                    keys.putIfAbsent(modelKey, entry);
                 } else {
-                    keys.put(modelKey, entry);
+                    keys.replace(modelKey, previous, entry);
                 }
             }
             return entry;
