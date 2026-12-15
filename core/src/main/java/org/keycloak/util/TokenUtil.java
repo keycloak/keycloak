@@ -19,7 +19,9 @@ package org.keycloak.util;
 
 import java.io.IOException;
 import java.security.Key;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.keycloak.OAuth2Constants;
@@ -280,6 +282,7 @@ public class TokenUtil {
         if (token.getOtherClaims().containsKey(RESOURCE_ACCESS)) {
             if (token.getOtherClaims().get(RESOURCE_ACCESS) instanceof Map) {
                 Map<String, AccessToken.Access> mergedResourceAccess = null;
+                List<String> unconvertibleClientIds = new ArrayList<>();
                 for (Map.Entry<String, Object> entry : ((Map<String, Object>) token.getOtherClaims().get(RESOURCE_ACCESS)).entrySet()) {
                     String clientId = entry.getKey();
                     AccessToken.Access otherClaimsClientAccess = convertToAccess(entry.getValue(), RESOURCE_ACCESS + "." + clientId);
@@ -290,12 +293,17 @@ public class TokenUtil {
                         }
                         AccessToken.Access mergedAccess = mergeAccess(token.getResourceAccess(clientId), otherClaimsClientAccess);
                         mergedResourceAccess.put(clientId, mergedAccess);
+                    } else {
+                        unconvertibleClientIds.add(clientId);
                     }
                 }
                 // Only consume the raw claim when at least one entry could be converted. If nothing
                 // was converted (e.g. a JSON string injected via a user attribute protocol mapper),
                 // keep the original claim so the token retains its content instead of an empty {}.
                 if (mergedResourceAccess != null) {
+                    if (!unconvertibleClientIds.isEmpty()) {
+                        logger.warnf("Claim resource_access in the access token of user %s has members that cannot be merged with the client roles. Removing them: %s", token.getPreferredUsername(), unconvertibleClientIds);
+                    }
                     token.setResourceAccess(mergedResourceAccess);
                     token.getOtherClaims().remove(RESOURCE_ACCESS);
                 } else {
@@ -333,6 +341,9 @@ public class TokenUtil {
         if (access2 == null) return access1;
         if (access2.getRoles() != null) {
             access2.getRoles().forEach(access1::addRole);
+        }
+        if (access1.getVerifyCaller() == null) {
+            access1.verifyCaller(access2.getVerifyCaller());
         }
         access1.getOtherClaims().putAll(access2.getOtherClaims());
         return access1;

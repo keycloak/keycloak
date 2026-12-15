@@ -245,6 +245,49 @@ public class JsonWebTokenTest {
         assertTrue(json.contains("role1"));
     }
 
+    @Test
+    public void testAccessMergeKeepsVerifyCaller() throws IOException {
+        // A protocol mapper writing "realm_access.verify_caller" and "realm_access.attributes"
+        Map<String, Object> realmAccessClaim = new HashMap<>();
+        realmAccessClaim.put("verify_caller", true);
+        realmAccessClaim.put("attributes", Collections.singletonMap("customer_id", "12345"));
+
+        AccessToken at = new AccessToken();
+        at.setRealmAccess(new AccessToken.Access().addRole("role1"));
+        at.getOtherClaims().put(REALM_ACCESS, realmAccessClaim);
+        TokenUtil.convertTokenRolesFromOtherClaims(at);
+        Assert.assertEquals(Boolean.TRUE, at.getRealmAccess().getVerifyCaller());
+        Assert.assertEquals(Collections.singleton("role1"), at.getRealmAccess().getRoles());
+
+        // A value already set on the token is kept
+        at = new AccessToken();
+        at.setRealmAccess(new AccessToken.Access().addRole("role1").verifyCaller(false));
+        at.getOtherClaims().put(REALM_ACCESS, realmAccessClaim);
+        TokenUtil.convertTokenRolesFromOtherClaims(at);
+        Assert.assertEquals(Boolean.FALSE, at.getRealmAccess().getVerifyCaller());
+    }
+
+    @Test
+    public void testResourceAccessMergeWithNonRolesClaimNextToUnconvertibleClaim() throws IOException {
+        // "client1" converts now that non-roles members are kept, "client2" still cannot be converted.
+        // As for any mix of convertible and unconvertible entries, the convertible ones are merged
+        // and the others are dropped, so that "resource_access" is serialized once.
+        Map<String, Object> attributes = Collections.singletonMap("customer_id", "123");
+        Map<String, Object> resourceAccessClaim = new HashMap<>();
+        resourceAccessClaim.put("client1", Collections.singletonMap("attributes", attributes));
+        resourceAccessClaim.put("client2", "opaque");
+
+        AccessToken at = new AccessToken();
+        at.getOtherClaims().put(RESOURCE_ACCESS, resourceAccessClaim);
+        TokenUtil.convertTokenRolesFromOtherClaims(at);
+        Assert.assertNull(at.getOtherClaims().get(RESOURCE_ACCESS));
+        Assert.assertEquals(attributes, at.getResourceAccess("client1").getOtherClaims().get("attributes"));
+        Assert.assertNull(at.getResourceAccess("client2"));
+
+        String json = JsonSerialization.writeValueAsString(at);
+        Assert.assertEquals(json, 1, countOccurrences(json, "\"" + RESOURCE_ACCESS + "\""));
+    }
+
     private static int countOccurrences(String text, String token) {
         int count = 0;
         for (int i = text.indexOf(token); i >= 0; i = text.indexOf(token, i + token.length())) {
