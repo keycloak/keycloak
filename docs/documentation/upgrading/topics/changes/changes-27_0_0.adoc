@@ -18,7 +18,7 @@ If the old download included the realm certificate (the default), a user with re
 
 Clients should generate their own key pairs and use `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/upload-certificate` to upload the public key or certificate.
 For SAML clients, upload the X.509 certificate that matches the private key held by the service provider; a bare public key is not sufficient for SAML request signature verification or assertion encryption.
-For these SAML uses, the upload endpoint rejects expired and not-yet-valid certificates, and an assertion-encryption certificate must contain an RSA public key.
+For these SAML uses, provide a currently valid X.509 certificate; an assertion-encryption certificate must contain an RSA public key.
 
 When using local certificates, provide the required certificate in the client creation request if you explicitly enable client signature verification or assertion encryption.
 Alternatively, create the client with the setting disabled, upload the certificate, and then enable the setting.
