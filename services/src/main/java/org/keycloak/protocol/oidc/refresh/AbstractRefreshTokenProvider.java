@@ -103,7 +103,7 @@ public abstract class AbstractRefreshTokenProvider implements RefreshTokenProvid
         UserSessionModel userSession = validation.userSession;
 
         event.session(userSession);
-        tokenManager.validateSelectedOrganization(session, oldRefreshToken, user);
+        tokenManager.validateSelectedOrganization(session, oldRefreshToken, user, scopeParameter);
 
         try {
             TokenVerifier.createWithoutSignature(oldRefreshToken)

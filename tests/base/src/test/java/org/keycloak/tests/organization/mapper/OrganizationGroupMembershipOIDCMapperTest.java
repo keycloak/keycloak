@@ -646,7 +646,7 @@ public class OrganizationGroupMembershipOIDCMapperTest extends AbstractOrganizat
     }
 
     @Test
-    public void testGroupsFollowMembershipOnRefreshWithAllOrganizationsScope() throws Exception {
+    public void testGroupsReflectNewOrganizationOnRefreshWithAllOrganizationsScope() throws Exception {
         OrganizationRepresentation orgA = createOrganization("org-a");
         OrganizationRepresentation orgB = createOrganization("org-b");
         OrganizationResource orgAResource = realm.admin().organizations().get(orgA.getId());
@@ -685,6 +685,32 @@ public class OrganizationGroupMembershipOIDCMapperTest extends AbstractOrganizat
         assertThat(orgClaims.keySet(), containsInAnyOrder("org-a", "org-b"));
         assertThat((List<String>) ((Map<String, Object>) orgClaims.get("org-a")).get("groups"), containsInAnyOrder("/engineering"));
         assertThat((List<String>) ((Map<String, Object>) orgClaims.get("org-b")).get("groups"), containsInAnyOrder("/sales"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testGroupsReflectMultipleOrganizationsOnRefreshWithAllOrganizationsScope() {
+        OrganizationResource orgA = realm.admin().organizations().get(createOrganization("org-a").getId());
+        OrganizationResource orgB = realm.admin().organizations().get(createOrganization("org-b").getId());
+        OrganizationResource orgC = realm.admin().organizations().get(createOrganization("org-c").getId());
+        MemberRepresentation member = addMember(orgA);
+        orgB.members().addMember(member.getId()).close();
+        setMapperConfig(OrganizationMembershipMapper.ADD_ORGANIZATION_ID, Boolean.TRUE.toString());
+
+        oauth.client("direct-grant", "password");
+        oauth.scope("openid organization:*");
+        AccessTokenResponse response = oauth.doPasswordGrantRequest(memberEmail, memberPassword);
+        assertThat(response.getStatusCode(), is(Status.OK.getStatusCode()));
+        orgC.members().addMember(member.getId()).close();
+
+        response = oauth.doRefreshTokenRequest(response.getRefreshToken());
+        assertThat(response.getStatusCode(), is(Status.OK.getStatusCode()));
+        AccessToken accessToken = oauth.verifyToken(response.getAccessToken());
+        Map<String, Object> orgClaims = (Map<String, Object>) accessToken.getOtherClaims().get(OAuth2Constants.ORGANIZATION);
+        assertThat(orgClaims.keySet(), containsInAnyOrder("org-a", "org-b", "org-c"));
+        assertThat((Map<String, Object>) orgClaims.get("org-a"), hasKey("groups"));
+        assertThat((Map<String, Object>) orgClaims.get("org-b"), hasKey("groups"));
+        assertThat((Map<String, Object>) orgClaims.get("org-c"), hasKey("groups"));
     }
 
     private AccessTokenResponse assertSuccessfulCodeGrant() {

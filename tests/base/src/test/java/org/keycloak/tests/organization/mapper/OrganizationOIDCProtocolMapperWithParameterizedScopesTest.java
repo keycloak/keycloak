@@ -145,12 +145,26 @@ public class OrganizationOIDCProtocolMapperWithParameterizedScopesTest extends A
     public void testAllOrganizationsScopeIgnoredWhenOrganizationsDisabled() {
         realm.updateWithCleanup(r -> r.organizationsEnabled(false));
 
-        oauth.scope("openid organization:*");
-        AccessTokenResponse response = oauth.doPasswordGrantRequest(memberEmail, memberPassword);
-        assertThat(Status.fromStatusCode(response.getStatusCode()), is(Status.OK));
-        assertThat(response.getScope(), not(containsString(OIDCLoginProtocolFactory.ORGANIZATION)));
-        AccessToken accessToken = oauth.verifyToken(response.getAccessToken());
-        assertThat(accessToken.getOtherClaims().keySet(), not(hasItem(OAuth2Constants.ORGANIZATION)));
+        for (String scope : List.of("openid organization:*", "openid organization:* email")) {
+            oauth.scope(scope);
+            AccessTokenResponse response = oauth.doPasswordGrantRequest(memberEmail, memberPassword);
+            assertThat(Status.fromStatusCode(response.getStatusCode()), is(Status.OK));
+            assertThat(response.getScope(), not(containsString(OIDCLoginProtocolFactory.ORGANIZATION)));
+
+            if (scope.contains("email")) {
+                assertThat(List.of(response.getScope().split(" ")), hasItem("email"));
+            }
+
+            AccessToken accessToken = oauth.verifyToken(response.getAccessToken());
+            assertThat(accessToken.getOtherClaims().keySet(), not(hasItem(OAuth2Constants.ORGANIZATION)));
+        }
+
+        for (String scope : List.of("openid organization:* unknown-scope", "openid organization:* email unknown-scope")) {
+            oauth.scope(scope);
+            AccessTokenResponse response = oauth.doPasswordGrantRequest(memberEmail, memberPassword);
+            assertThat(Status.fromStatusCode(response.getStatusCode()), is(Status.BAD_REQUEST));
+            assertThat(response.getError(), is("invalid_scope"));
+        }
     }
 
     @SuppressWarnings("unchecked")

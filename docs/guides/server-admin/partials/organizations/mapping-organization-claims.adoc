@@ -45,3 +45,27 @@ If any of the aliases does not match an existing organization or the user is not
 NOTE: Mixing different scope formats (for example, `organization` with `organization:org-a`, or `organization:org-a` with `+organization:*+`) is not allowed and will result in an error.
 
 For details on including organization groups in tokens, see <<_managing_groups_,Managing groups>>.
+
+=== Refreshing tokens
+
+The `+organization:*+` scope is evaluated against the user's current memberships when tokens are issued or refreshed.
+New memberships are included, and removed or disabled memberships are omitted without failing the refresh.
+The refresh token does not store a list of organization IDs for this wildcard scope.
+
+For explicit `organization:<alias>` grants, refresh tokens retain the granted organization IDs.
+The client can narrow the access token's scope to an originally granted organization; a later refresh can restore the original scope.
+Requests for organizations outside an explicit grant fail with `invalid_scope`.
+
+Refreshing an explicit grant fails with `invalid_grant` if a granted organization has been deleted or disabled, or the user is no longer a member.
+Refreshing a token containing an organization grant also fails while organizations are disabled for the realm.
+This behavior also applies to offline refresh tokens.
+
+=== UserInfo and access-token introspection
+
+These endpoints use the access token's organization scope and do not read the refresh token.
+When `+organization:*+` is included in the access token's scope, these endpoints return the user's current organization memberships.
+For explicit grants, configure the `Organization Membership` mapper to include its claim in the access token, enable *Multivalued*, and enable *Add organization id* to bind the returned organizations to their IDs.
+For lightweight access tokens, use *Add to lightweight access token* to include the claim.
+Without this configuration, the endpoints may resolve organizations by their current aliases and memberships.
+With this configuration, a missing organization claim is treated as an empty explicit grant, and an organization entry without an ID is rejected.
+Access tokens issued before enabling this configuration may need to be replaced.

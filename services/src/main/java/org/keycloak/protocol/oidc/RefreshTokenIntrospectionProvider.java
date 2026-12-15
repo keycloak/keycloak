@@ -25,6 +25,7 @@ import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.representations.RefreshToken;
+import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.util.UserSessionUtil;
 import org.keycloak.util.TokenUtil;
 
@@ -49,6 +50,23 @@ public class RefreshTokenIntrospectionProvider extends AccessTokenIntrospectionP
     @Override
     protected UserSessionUtil.UserSessionValidationResult verifyUserSession() {
         return UserSessionUtil.findValidSessionForRefreshToken(session, realm, token, client, (invalidUserSession -> {}));
+    }
+
+    @Override
+    protected boolean verifyTokenGrant() {
+        try {
+            tokenManager.validateSelectedOrganization(session, token, user, null);
+            return true;
+        } catch (ErrorResponseException e) {
+            if (!OAuthErrorException.INVALID_GRANT.equals(e.getError())) {
+                throw e;
+            }
+
+            logger.debugf("Introspection refresh token for %s client: %s", token.getIssuedFor(), e.getErrorDescription());
+            eventBuilder.detail(Details.REASON, e.getErrorDescription());
+            eventBuilder.error(Errors.INVALID_TOKEN);
+            return false;
+        }
     }
 
     @Override

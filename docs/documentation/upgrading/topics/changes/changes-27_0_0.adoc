@@ -1226,6 +1226,20 @@ Creating or updating a workflow now fails when `schedule.after` is not a duratio
 Previously, such values caused an internal server error, or they were stored and the scheduled runs failed or did not process any resources.
 Existing workflows with such values must be fixed before they can be updated, including when enabling or disabling them in the Admin Console.
 
+=== Organization grants are preserved during token refresh
+// https://github.com/keycloak/keycloak/issues/56021
+
+The `+organization:*+` scope is evaluated against the user's current memberships when tokens are issued or refreshed.
+New memberships are included, and removed or disabled memberships are omitted without failing the refresh.
+The refresh token is scoped to any organizations the user is a member whenever making authorization requests or refreshing tokens.
+
+Explicit `organization:<alias>` grants will scope the refresh token to the organization granted when making an authorization request and fail with `invalid_grant` if an organization is deleted or disabled, or the user is no longer a member.
+Clients can narrow an explicit grant to one of its originally granted organizations without changing the refresh token's grant.
+
+Refresh tokens issued before this change for explicit organization grants with an organization alias in the `organization` claim are rejected during refresh with `invalid_grant`.
+This also applies to offline refresh tokens with explicit organization grants.
+Clients using these tokens must obtain a new authorization grant.
+
 === Organization Redirect URL now validated against the account client
 
 The Redirect URL configured on an organization is now validated against the valid redirect URIs of the `account` client. If the URL is not listed in the client's allowed redirect URIs, the user is redirected to the account console instead. When a custom client is specified in the invitation, the organization's Redirect URL is ignored and the user is redirected to the custom client's base URL.
