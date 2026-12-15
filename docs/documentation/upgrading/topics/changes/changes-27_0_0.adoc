@@ -415,7 +415,7 @@ The following conditions are now enforced:
 * The assertion's `Subject` must contain a `SubjectConfirmation` with `Method` set to Bearer, and it must carry a `SubjectConfirmationData` element. A missing `SubjectConfirmation`, or one without `SubjectConfirmationData`, is now rejected; previously it was silently ignored. If the assertion carries multiple Bearer confirmations, they are treated as alternatives and only one of them needs to validate.
 * `SubjectConfirmationData` must carry a `NotOnOrAfter` attribute.
 * Other subject confirmation methods, including holder-of-key, are not supported; an assertion without a valid bearer confirmation is rejected.
-* `SubjectConfirmationData` must carry a `Recipient` attribute matching the response's `Destination`, whenever the response specifies one.
+* `SubjectConfirmationData` must carry a `Recipient` attribute matching the expected broker or adapter endpoint.
 * For broker logins only, `SubjectConfirmationData` must carry an `InResponseTo` attribute matching the expected request ID, for SP-initiated logins.
 
 After upgrading, logins through a SAML identity provider, or through an application using the SAML adapter, fail when the assertion omits `SubjectConfirmationData` on every Bearer confirmation, or omits one of the attributes above when the corresponding check applies.
@@ -430,6 +430,14 @@ When processing a SAML assertion received from an identity provider through iden
 Previously, when the identity provider's response omitted the (optional, and not necessarily signed) `Destination` attribute, the `Recipient` attribute was not validated at all for broker logins. This allowed an assertion that an identity provider legitimately issued for one IdP-initiated client to be replayed, unmodified, against a different IdP-initiated client configured on the same broker, bypassing client-specific login policy.
 
 After upgrading, a Bearer `SubjectConfirmationData` whose `Recipient` is missing or does not match the expected broker endpoint is rejected, even when the response's `Destination` is absent or matches. If you operate an identity provider that issues assertions without a `Recipient`, or with a `Recipient` that does not point at the expected {project_name} broker endpoint, update it to send a spec-compliant Bearer `SubjectConfirmationData`.
+
+=== SAML adapter logins enforce a recipient bound to the local endpoint
+// https://github.com/keycloak/keycloak/issues/55068
+
+The SAML adapter now validates the Bearer `SubjectConfirmationData` `Recipient` against the request URL at the adapter, whether or not the outer response contains a `Destination`.
+Previously, the adapter skipped the recipient check when the response had no `Destination`.
+After upgrading, assertions with a missing or mismatched `Recipient` are rejected and the adapter restarts login.
+Ensure the identity provider sends the correct recipient and that the adapter sees the externally accessible endpoint when deployed behind a proxy.
 
 === SAML logins with an empty principal are rejected
 // https://github.com/keycloak/keycloak/issues/53816
