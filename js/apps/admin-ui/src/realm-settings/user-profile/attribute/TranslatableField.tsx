@@ -7,12 +7,19 @@ import {
   FormHelperText,
   InputGroup,
   InputGroupItem,
+  TextArea,
   TextInput,
+  ValidatedOptions,
 } from "@patternfly/react-core";
 import { GlobeRouteIcon } from "@patternfly/react-icons";
 import { TFunction } from "i18next";
-import { useEffect } from "react";
-import { useFormContext, useWatch } from "react-hook-form";
+import { useEffect, useRef } from "react";
+import {
+  RegisterOptions,
+  useController,
+  useFormContext,
+  useWatch,
+} from "react-hook-form";
 import { Trans, useTranslation } from "react-i18next";
 import { useRealm } from "../../../context/realm-context/RealmContext";
 import { beerify, debeerify } from "../../../util";
@@ -61,11 +68,20 @@ export const saveTranslations = async ({
   );
 };
 
+/** True only when the entire value is a `${key}` bundle reference. */
+export const isExactBundleKey = (value: unknown): value is string =>
+  typeof value === "string" && /^\$\{[^}]+\}$/.test(value);
+
+export const unwrapBundleKey = (value: string) =>
+  value.substring(2, value.length - 1);
+
 type TranslatableFieldProps = {
-  attributeName: string;
-  prefix: string;
   fieldName: string;
+  attributeName?: string;
+  prefix?: string;
   predefinedAttributes?: string[];
+  inputType?: "text" | "textarea";
+  rules?: RegisterOptions;
 };
 
 function hasTranslation(value: string, t: TFunction) {
@@ -77,26 +93,70 @@ export const TranslatableField = ({
   prefix,
   fieldName,
   predefinedAttributes,
+  inputType = "text",
+  rules,
 }: TranslatableFieldProps) => {
   const { t } = useTranslation();
   const { realmRepresentation: realm } = useRealm();
-  const { register, control, getFieldState, setValue } = useFormContext();
+  const { control, getFieldState, setValue, register, unregister } =
+    useFormContext();
   const [open, toggle] = useToggle();
 
-  const value = useWatch({ control, name: attributeName });
+  const freeForm = !prefix;
+  const attributeValue = useWatch({
+    control,
+    name: attributeName ?? fieldName,
+  });
+  const fieldValue = useWatch({ control, name: fieldName });
+  const previousBundleKey = useRef<string | undefined>(undefined);
 
-  const key = `${prefix}.${value}`;
-  const translationPrefix = `translation.${beerify(key)}`;
-  const requiredTranslationName = `${translationPrefix}.0.value`;
+  const { field, fieldState } = useController({
+    name: fieldName,
+    control,
+    rules,
+    defaultValue: "",
+  });
+
+  const lockedKey =
+    !freeForm && attributeValue ? `${prefix}.${attributeValue}` : undefined;
+  const freeFormKey =
+    freeForm && isExactBundleKey(fieldValue)
+      ? unwrapBundleKey(fieldValue)
+      : undefined;
+
+  const translationKey = lockedKey ?? freeFormKey ?? "";
+  const translationPrefix = translationKey
+    ? `translation.${beerify(translationKey)}`
+    : "";
+  const requiredTranslationName = translationPrefix
+    ? `${translationPrefix}.0.value`
+    : "";
 
   useEffect(() => {
-    if (predefinedAttributes?.includes(value)) {
+    if (freeForm) {
       return;
     }
-    if (realm.internationalizationEnabled && value) {
-      setValue(fieldName, `\${${prefix}.${value}}`);
+    if (predefinedAttributes?.includes(attributeValue)) {
+      return;
     }
-  }, [value]);
+    if (realm.internationalizationEnabled && attributeValue) {
+      setValue(fieldName, `\${${prefix}.${attributeValue}}`);
+    }
+  }, [attributeValue]);
+
+  // Drop pending form translations when the free-form field leaves `${key}` mode
+  useEffect(() => {
+    if (!freeForm) {
+      return;
+    }
+    const currentKey = isExactBundleKey(fieldValue)
+      ? unwrapBundleKey(fieldValue)
+      : undefined;
+    if (previousBundleKey.current && previousBundleKey.current !== currentKey) {
+      unregister(`translation.${beerify(previousBundleKey.current)}`);
+    }
+    previousBundleKey.current = currentKey;
+  }, [fieldValue, freeForm, unregister]);
 
   function isTranslationRequired(
     value: string,
@@ -104,35 +164,52 @@ export const TranslatableField = ({
     realm?: RealmRepresentation,
   ) {
     return (
-      realm?.internationalizationEnabled && open && hasTranslation(value, t)
+      !freeForm &&
+      realm?.internationalizationEnabled &&
+      open &&
+      hasTranslation(value, t)
     );
   }
 
+  const Input = inputType === "textarea" ? TextArea : TextInput;
+  const validated = fieldState.error
+    ? ValidatedOptions.error
+    : ValidatedOptions.default;
+
   return (
     <>
-      {isTranslationRequired(value, t, realm) && (
-        <input
-          type="hidden"
-          data-testid="requiredTranslationName"
-          {...register(requiredTranslationName, { required: t("required") })}
-        />
-      )}
+      {requiredTranslationName &&
+        isTranslationRequired(attributeValue, t, realm) && (
+          <input
+            type="hidden"
+            data-testid="requiredTranslationName"
+            {...register(requiredTranslationName, { required: t("required") })}
+          />
+        )}
       {open && (
         <AddTranslationsDialog
-          orgKey={value}
-          translationKey={`${prefix}.${value}`}
+          orgKey={freeForm ? (fieldValue ?? "") : attributeValue}
+          translationKey={
+            freeForm ? (freeFormKey ?? "") : `${prefix}.${attributeValue}`
+          }
           fieldName={fieldName}
           predefinedAttributes={predefinedAttributes}
+          freeForm={freeForm}
+          plainValue={
+            freeForm && !isExactBundleKey(fieldValue) ? fieldValue : undefined
+          }
           toggleDialog={toggle}
         />
       )}
       <InputGroup>
         <InputGroupItem isFill>
-          <TextInput
+          <Input
             id={`kc-attribute-${fieldName}`}
             data-testid={`attributes-${fieldName}`}
-            isDisabled={realm.internationalizationEnabled}
-            {...register(fieldName)}
+            isDisabled={!freeForm && realm.internationalizationEnabled}
+            validated={validated}
+            {...field}
+            value={field.value ?? ""}
           />
         </InputGroupItem>
         {realm.internationalizationEnabled && (
@@ -148,6 +225,9 @@ export const TranslatableField = ({
           </InputGroupItem>
         )}
       </InputGroup>
+      {fieldState.error?.message && (
+        <FormErrorText message={fieldState.error.message} />
+      )}
       {realm.internationalizationEnabled && (
         <FormHelperText>
           <Alert
@@ -164,9 +244,10 @@ export const TranslatableField = ({
               </Trans>
             }
           />
-          {getFieldState(requiredTranslationName).error && (
-            <FormErrorText message={t("required")} />
-          )}
+          {requiredTranslationName &&
+            getFieldState(requiredTranslationName).error && (
+              <FormErrorText message={t("required")} />
+            )}
         </FormHelperText>
       )}
     </>

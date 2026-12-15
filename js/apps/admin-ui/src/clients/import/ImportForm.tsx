@@ -28,16 +28,20 @@ import { FormFields } from "../ClientDetails";
 import { CapabilityConfig } from "../add/CapabilityConfig";
 import { toClient } from "../routes/Client";
 import { toClients } from "../routes/Clients";
+import {
+  saveTranslations,
+  Translations,
+} from "../../realm-settings/user-profile/attribute/TranslatableField";
 
 const isXml = (text: string) => text.match(/(<.[^(><.)]+>)/g);
 
 export default function ImportForm() {
   const { adminClient } = useAdminClient();
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { realm } = useRealm();
-  const form = useForm<FormFields>();
+  const form = useForm<FormFields & Translations>();
   const { handleSubmit, setValue, formState } = form;
   const [imported, setImported] = useState<ClientRepresentation>({});
 
@@ -82,7 +86,10 @@ export default function ImportForm() {
     return response.json();
   }
 
-  const save = async (client: ClientRepresentation) => {
+  const save = async ({
+    translation,
+    ...client
+  }: ClientRepresentation & Translations) => {
     try {
       const newClient = await adminClient.clients.create({
         ...imported,
@@ -91,6 +98,19 @@ export default function ImportForm() {
           attributes: client.attributes || {},
         }),
       });
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- translation is undefined when user hasn't interacted with translation dialogs
+      if (translation) {
+        try {
+          await saveTranslations({
+            adminClient,
+            realmName: realm,
+            translationsData: { translation },
+          });
+          await i18n.reloadResources();
+        } catch (error) {
+          addError(t("errorSavingTranslations"), error);
+        }
+      }
       addAlert(t("clientImportSuccess"), AlertVariant.success);
       void navigate(
         toClient({ realm, clientId: newClient.id, tab: "settings" }),
