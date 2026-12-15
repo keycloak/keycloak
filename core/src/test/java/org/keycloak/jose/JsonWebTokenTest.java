@@ -269,22 +269,36 @@ public class JsonWebTokenTest {
 
     @Test
     public void testResourceAccessMergeWithNonRolesClaimNextToUnconvertibleClaim() throws IOException {
-        // "client1" converts now that non-roles members are kept, "client2" still cannot be converted.
-        // As for any mix of convertible and unconvertible entries, the convertible ones are merged
-        // and the others are dropped, so that "resource_access" is serialized once.
+        // "client1" converts now that non-roles members are kept, "client2" still cannot be converted
         Map<String, Object> attributes = Collections.singletonMap("customer_id", "123");
         Map<String, Object> resourceAccessClaim = new HashMap<>();
         resourceAccessClaim.put("client1", Collections.singletonMap("attributes", attributes));
         resourceAccessClaim.put("client2", "opaque");
 
+        // No client roles anywhere: the raw claim is kept with both entries
         AccessToken at = new AccessToken();
+        at.getOtherClaims().put(RESOURCE_ACCESS, resourceAccessClaim);
+        TokenUtil.convertTokenRolesFromOtherClaims(at);
+        Assert.assertEquals(resourceAccessClaim, at.getOtherClaims().get(RESOURCE_ACCESS));
+        Assert.assertTrue(at.getResourceAccess().isEmpty());
+
+        String json = JsonSerialization.writeValueAsString(at);
+        Assert.assertEquals(json, 1, countOccurrences(json, "\"" + RESOURCE_ACCESS + "\""));
+        assertTrue(json.contains("opaque"));
+        assertTrue(json.contains("customer_id"));
+
+        // With client roles on the token, the convertible entry is merged and the other one is dropped,
+        // so that "resource_access" is serialized once
+        at = new AccessToken();
+        at.addAccess("client3").addRole("role3");
         at.getOtherClaims().put(RESOURCE_ACCESS, resourceAccessClaim);
         TokenUtil.convertTokenRolesFromOtherClaims(at);
         Assert.assertNull(at.getOtherClaims().get(RESOURCE_ACCESS));
         Assert.assertEquals(attributes, at.getResourceAccess("client1").getOtherClaims().get("attributes"));
         Assert.assertNull(at.getResourceAccess("client2"));
+        Assert.assertEquals(Collections.singleton("role3"), at.getResourceAccess("client3").getRoles());
 
-        String json = JsonSerialization.writeValueAsString(at);
+        json = JsonSerialization.writeValueAsString(at);
         Assert.assertEquals(json, 1, countOccurrences(json, "\"" + RESOURCE_ACCESS + "\""));
     }
 

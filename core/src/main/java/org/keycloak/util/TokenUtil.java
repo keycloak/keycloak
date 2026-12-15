@@ -283,10 +283,12 @@ public class TokenUtil {
             if (token.getOtherClaims().get(RESOURCE_ACCESS) instanceof Map) {
                 Map<String, AccessToken.Access> mergedResourceAccess = null;
                 List<String> unconvertibleClientIds = new ArrayList<>();
+                boolean convertedRoles = false;
                 for (Map.Entry<String, Object> entry : ((Map<String, Object>) token.getOtherClaims().get(RESOURCE_ACCESS)).entrySet()) {
                     String clientId = entry.getKey();
                     AccessToken.Access otherClaimsClientAccess = convertToAccess(entry.getValue(), RESOURCE_ACCESS + "." + clientId);
                     if (otherClaimsClientAccess != null) {
+                        convertedRoles |= otherClaimsClientAccess.getRoles() != null && !otherClaimsClientAccess.getRoles().isEmpty();
                         if (mergedResourceAccess == null) {
                             // Re-create as hashMap as it might be unmodifiable map
                             mergedResourceAccess = new HashMap<>(token.getResourceAccess());
@@ -300,6 +302,11 @@ public class TokenUtil {
                 // Only consume the raw claim when at least one entry could be converted. If nothing
                 // was converted (e.g. a JSON string injected via a user attribute protocol mapper),
                 // keep the original claim so the token retains its content instead of an empty {}.
+                // With no client roles on either side, converting would only drop the entries that cannot be
+                // converted, so the raw claim is kept as it is
+                if (mergedResourceAccess != null && !unconvertibleClientIds.isEmpty() && !convertedRoles && token.getResourceAccess().isEmpty()) {
+                    mergedResourceAccess = null;
+                }
                 if (mergedResourceAccess != null) {
                     if (!unconvertibleClientIds.isEmpty()) {
                         logger.warnf("Claim resource_access in the access token of user %s has members that cannot be merged with the client roles. Removing them: %s", token.getPreferredUsername(), unconvertibleClientIds);
