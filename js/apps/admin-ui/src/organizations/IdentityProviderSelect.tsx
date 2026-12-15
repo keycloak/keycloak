@@ -58,7 +58,7 @@ export const IdentityProviderSelect = ({
 
   const [open, toggleOpen, setOpen] = useToggle();
   const [inputValue, setInputValue] = useState("");
-  const textInputRef = useRef<HTMLInputElement>();
+  const textInputRef = useRef<HTMLInputElement>(null);
   const [idps, setIdps] = useState<
     (IdentityProviderRepresentation | undefined)[]
   >([]);

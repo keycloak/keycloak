@@ -15,7 +15,13 @@ export const propertyToString = (prop: string | number | undefined) =>
 
 export type KeycloakSelectProps<> = Omit<
   SelectProps,
-  "name" | "toggle" | "selected" | "onClick" | "onSelect" | "variant"
+  | "name"
+  | "toggle"
+  | "selected"
+  | "onClick"
+  | "onSelect"
+  | "onToggle"
+  | "variant"
 > & {
   toggleId?: string;
   onFilter?: (value: string) => void;
