@@ -853,7 +853,8 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
         CriteriaQuery<Long> userQuery = qb.createQuery(Long.class);
         Root<UserEntity> from = userQuery.from(UserEntity.class);
 
-        List<Predicate> restrictions = predicates(params, from, Map.of());
+        // predicates records long custom-attribute values here, so the map must be mutable
+        List<Predicate> restrictions = predicates(params, from, new HashMap<>());
         restrictions.add(qb.equal(from.get("realmId"), realm.getId()));
         restrictions.addAll(AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(session, AdminPermissionsSchema.USERS, this, realm, qb, userQuery, from));
 
@@ -876,7 +877,8 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
         Root<UserEntity> root = countQuery.from(UserEntity.class);
         countQuery.select(cb.countDistinct(root));
 
-        List<Predicate> restrictions = predicates(params, root, Map.of());
+        // predicates records long custom-attribute values here, so the map must be mutable
+        List<Predicate> restrictions = predicates(params, root, new HashMap<>());
         restrictions.add(cb.equal(root.get("realmId"), realm.getId()));
 
         session.setAttribute(UserModel.GROUPS, groupIds);
