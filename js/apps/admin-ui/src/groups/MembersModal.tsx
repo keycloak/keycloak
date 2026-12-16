@@ -102,6 +102,7 @@ export const MemberModal = ({
       <ModalHeader title={t(titleKey)} description={description} />
       <ModalBody>
         <KeycloakDataTable
+          hasNoFooterToolbarPadding
           loader={loader}
           isPaginated
           ariaLabelKey="titleUsers"

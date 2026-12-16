@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import adminClient from "../utils/AdminClient.ts";
 import { login } from "../utils/login.ts";
 import { goToClients, goToRealm } from "../utils/sidebar.ts";
-import { assertEmptyTable, clickTableRowItem } from "../utils/table.ts";
+import { clickTableRowItem } from "../utils/table.ts";
 import { OID4VCI_SERVER_FEATURE } from "../utils/oid4vci.ts";
 import { createDefaultTrustProvider } from "../identity-providers/main.ts";
 import { assertSwitchIsChecked, switchOff, switchOn } from "../utils/form.ts";
@@ -65,12 +65,15 @@ test.describe.serial("Advanced tab test", () => {
 
   test("Clustering", async ({ page }) => {
     const host = "localhost";
+    const emptyClusterNodes = page
+      .getByRole("region", { name: "Registered cluster nodes", exact: true })
+      .getByTestId("empty-state");
     await expandClusterNode(page);
-    await assertEmptyTable(page);
+    await expect(emptyClusterNodes).toBeVisible();
     await registerNodeManually(page, host);
     await assertTestClusterAvailability(page, true);
     await deleteClusterNode(page, host);
-    await assertEmptyTable(page);
+    await expect(emptyClusterNodes).toBeVisible();
   });
 
   test("Fine grain OpenID connect configuration", async ({ page }) => {

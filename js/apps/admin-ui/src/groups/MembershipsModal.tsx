@@ -99,6 +99,7 @@ export const MembershipsModal = ({
       />
       <ModalBody>
         <KeycloakDataTable
+          hasNoFooterToolbarPadding
           key={key}
           loader={loader}
           className="keycloak_user-section_groups-table"

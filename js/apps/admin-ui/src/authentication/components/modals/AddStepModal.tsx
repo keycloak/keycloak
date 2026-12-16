@@ -120,6 +120,7 @@ export const AddStepModal = ({ name, type, onSelect }: AddStepModalProps) => {
       <ModalBody>
         {providers && (
           <PaginatingTableToolbar
+            hasNoFooterToolbarPadding
             count={page.length || 0}
             first={first}
             max={max}

@@ -307,6 +307,7 @@ export default function RealmRoleTabs() {
                 <AdminPageContent padding={{ default: "padding" }}>
                   <AttributesForm
                     form={form}
+                    hasSavedAttributes={Boolean(attributes?.length)}
                     save={onSubmit}
                     fineGrainedAccess={canManageClientRole}
                     reset={() =>
