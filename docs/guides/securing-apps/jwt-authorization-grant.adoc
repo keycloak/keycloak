@@ -59,6 +59,7 @@ The Identity Provider (both types commented in the introduction) needs to also b
 . Enable the option **JWT Authorization Grant** switch.
 . Configure the rest of options as desired.
   * **Allow assertion reuse**: By default {project_name} only allows one-time assertions (re-using is not permitted) and the the `jti` claim should be present in the JWT (unique identifier of the token).
+  * **Assertion ID claim**: The claim used as the unique identifier of the assertion when assertion reuse is not allowed. Default `jti`. Set it when the identity provider does not issue a `jti` claim but another unique claim, for example `uti` for Microsoft Entra ID, so that reuse protection stays enabled.
   * **Max allowed assertion expiration**: The maximum expiration the server will allow in the assertion. Default 5 minutes.
   * **Assertion signature algorithm**: The signature algorithm that is valid for assertions. If not specified any signature is valid.
   * **Allowed clock skew**: Clock skew in seconds that is tolerated when validating identity provider tokens. Default value is zero.

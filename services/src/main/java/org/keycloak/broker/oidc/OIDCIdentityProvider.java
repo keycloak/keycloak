@@ -1181,6 +1181,11 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
     }
 
     @Override
+    public String getAssertionIdClaim() {
+        return getConfig().getJWTAuthorizationGrantAssertionIdClaim();
+    }
+
+    @Override
     public List<String> getAllowedAudienceForJWTGrant() {
         return getConfig().isAllowClientIdAsAudience() && getConfig().getClientId() != null
                 ? List.of(getConfig().getClientId())

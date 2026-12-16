@@ -3,6 +3,8 @@ package org.keycloak.broker.jwtauthorizationgrant;
 
 import java.util.Map;
 
+import org.keycloak.representations.JsonWebToken;
+
 import static org.keycloak.broker.oidc.OIDCIdentityProviderConfig.JWKS_URL;
 import static org.keycloak.broker.oidc.OIDCIdentityProviderConfig.USE_JWKS_URL;
 import static org.keycloak.models.IdentityProviderModel.ISSUER;
@@ -12,6 +14,8 @@ public interface JWTAuthorizationGrantConfig {
     String JWT_AUTHORIZATION_GRANT_ENABLED = "jwtAuthorizationGrantEnabled";
 
     String JWT_AUTHORIZATION_GRANT_ASSERTION_REUSE_ALLOWED = "jwtAuthorizationGrantAssertionReuseAllowed";
+
+    String JWT_AUTHORIZATION_GRANT_ASSERTION_ID_CLAIM = "jwtAuthorizationGrantAssertionIdClaim";
 
     String JWT_AUTHORIZATION_GRANT_MAX_ALLOWED_ASSERTION_EXPIRATION = "jwtAuthorizationGrantMaxAllowedAssertionExpiration";
 
@@ -37,6 +41,11 @@ public interface JWTAuthorizationGrantConfig {
 
     default boolean isJWTAuthorizationGrantAssertionReuseAllowed() {
         return Boolean.parseBoolean(getConfig().getOrDefault(JWT_AUTHORIZATION_GRANT_ASSERTION_REUSE_ALLOWED, "false"));
+    }
+
+    default String getJWTAuthorizationGrantAssertionIdClaim() {
+        String claim = getConfig().get(JWT_AUTHORIZATION_GRANT_ASSERTION_ID_CLAIM);
+        return claim == null || claim.isBlank() ? JsonWebToken.JTI : claim.trim();
     }
 
     default int getJWTAuthorizationGrantMaxAllowedAssertionExpiration() {
