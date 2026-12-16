@@ -1,4 +1,9 @@
-import { Button, ButtonVariant, ToolbarItem } from "@patternfly/react-core";
+import {
+  Button,
+  ButtonVariant,
+  Skeleton,
+  ToolbarItem,
+} from "@patternfly/react-core";
 import { SyncAltIcon } from "@patternfly/react-icons";
 import type { SVGIconProps } from "@patternfly/react-icons/dist/js/createIcon";
 import {
@@ -35,9 +40,96 @@ import {
 import { useTranslation } from "react-i18next";
 import { useFetch } from "../../utils/useFetch";
 import { useStoredState } from "../../utils/useStoredState";
-import { KeycloakSpinner } from "../KeycloakSpinner";
 import { ListEmptyState } from "./ListEmptyState";
 import { PaginatingTableToolbar } from "./PaginatingTableToolbar";
+
+const SKELETON_ROW_COUNT = 5;
+const SKELETON_WIDTHS = ["65%", "45%", "80%", "55%", "70%"] as const;
+
+type DataTableSkeletonProps = {
+  ariaLabelKey: string;
+  columns: { name: string; displayKey?: string }[];
+  canSelect?: boolean;
+  canSelectAll?: boolean;
+  hasExpand?: boolean;
+  isNotCompact?: boolean;
+  rowCount?: number;
+};
+
+function DataTableSkeleton({
+  ariaLabelKey,
+  columns,
+  canSelect = false,
+  canSelectAll = false,
+  hasExpand = false,
+  isNotCompact = false,
+  rowCount = SKELETON_ROW_COUNT,
+}: DataTableSkeletonProps) {
+  const { t } = useTranslation();
+  const columnLabels = columns.map((column) =>
+    t(column.displayKey || column.name),
+  );
+
+  return (
+    <Table
+      variant={isNotCompact ? undefined : TableVariant.compact}
+      aria-label={t(ariaLabelKey)}
+      aria-busy="true"
+      data-testid="data-table-skeleton"
+    >
+      <Thead>
+        <Tr>
+          {hasExpand && <Th screenReaderText={t("expandRow")} />}
+          {(canSelectAll || canSelect) && (
+            <Th screenReaderText={t("selectAll")} />
+          )}
+          {columns.map((column, index) => (
+            <Th
+              screenReaderText={
+                columnLabels[index] ? undefined : t("expandRow")
+              }
+              key={column.displayKey || column.name}
+            >
+              {columnLabels[index]}
+            </Th>
+          ))}
+        </Tr>
+      </Thead>
+      <Tbody>
+        {Array.from({ length: rowCount }, (_, rowIndex) => (
+          <Tr key={rowIndex}>
+            {hasExpand && (
+              <Td>
+                <Skeleton width="24px" height="24px" />
+              </Td>
+            )}
+            {(canSelectAll || canSelect) && (
+              <Td>
+                <Skeleton shape="square" width="16px" height="16px" />
+              </Td>
+            )}
+            {columns.map((column, colIndex) => (
+              <Td
+                key={column.displayKey || column.name}
+                dataLabel={columnLabels[colIndex]}
+              >
+                <Skeleton
+                  fontSize="md"
+                  width={SKELETON_WIDTHS[colIndex % SKELETON_WIDTHS.length]}
+                  screenreaderText={
+                    rowIndex === 0 && colIndex === 0
+                      ? t("spinnerLoading")
+                      : undefined
+                  }
+                />
+              </Td>
+            ))}
+          </Tr>
+        ))}
+      </Tbody>
+    </Table>
+  );
+}
 
 type TitleCell = { title: JSX.Element };
 type Cell<T> = keyof T | JSX.Element | TitleCell;
@@ -620,6 +712,17 @@ export function KeycloakDataTable<T>({
   // if we use detail columns there are twice the number of rows
   const maxRows = detailColumns ? max * 2 : max;
   const rowLength = detailColumns ? (data?.length || 0) / 2 : data?.length || 0;
+  const tableSkeleton = (
+    <DataTableSkeleton
+      ariaLabelKey={ariaLabelKey}
+      columns={columns}
+      canSelect={!!onSelect}
+      canSelectAll={canSelectAll}
+      hasExpand={!!detailColumns}
+      isNotCompact={isNotCompact}
+      rowCount={Math.min(max, SKELETON_ROW_COUNT)}
+    />
+  );
   return (
     <>
       {(!noData || searching) && (
@@ -666,6 +769,7 @@ export function KeycloakDataTable<T>({
           }
           subToolbar={subToolbar}
         >
+          {loading && tableSkeleton}
           {!loading && !noData && (
             <DataTable
               {...props}
@@ -708,7 +812,7 @@ export function KeycloakDataTable<T>({
           )}
         </PaginatingTableToolbar>
       )}
-      {loading && <KeycloakSpinner />}
+      {loading && noData && !searching && tableSkeleton}
       {!loading && noData && !searching && emptyState}
     </>
   );
