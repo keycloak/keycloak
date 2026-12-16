@@ -66,7 +66,7 @@ V2 requires the requester client, which sends the token exchange request, to be 
 * If a public client used V1 only to obtain fewer scopes for its own token, replace that exchange with the refresh token grant. The client can remain public.
 * For V2 token exchange, convert the requester client to a confidential client.
 
-For details on configuring a confidential client, see link:{adminguide_link}#_access-type[Client authentication] in the {adminguide_name}.
+For details on configuring a confidential client, see <@links.serveradmin id="managing-clients" anchor="_access-type" title="Client authentication"/> in the {adminguide_name}.
 
 ==== Scope Parameter Behavior
 
@@ -114,7 +114,7 @@ V2: When requesting as `requester-client`, you use optional scopes configured on
 scope=optional-scope1 optional-scope2
 ----
 
-For strict downscoping only in V2, enable the `downscope-assertion-grant-enforcer` policy on the requester client. See link:{adminguide_link}#downscoping[Downscoping] in the Admin Console guide for details.
+For strict downscoping only in V2, enable the `downscope-assertion-grant-enforcer` policy on the requester client. See <@links.serveradmin id="managing-clients" anchor="downscoping" title="Downscoping"/> in the Admin Console guide for details.
 
 ==== Audience Parameter Behavior
 
@@ -301,7 +301,7 @@ Steps:
 4. These configured scopes will be available for token exchange requests
 5. (Optional) Use the *Client scopes evaluate* tab to test scope resolution for a specific user
 
-For detailed information on client scopes, see link:{adminguide_link}#_client_scopes[Client Scopes] in the Admin Console guide.
+For detailed information on client scopes, see <@links.serveradmin id="managing-clients" anchor="_client_scopes" title="Client Scopes"/> in the Admin Console guide.
 
 ==== Configure Client Policies (Optional)
 
@@ -323,7 +323,7 @@ If you do need them, configure a client profile and attach it to a policy:
 . Add a `grant-type` condition and select `urn:ietf:params:oauth:grant-type:token-exchange` in *Grant Types*.
 . Enable the policy and save the configuration.
 
-For detailed information, see link:{adminguide_link}#client_policies[Client Policies] in the Admin Console guide and <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-details" />.
+For detailed information, see <@links.serveradmin id="managing-clients" anchor="client_policies" title="Client Policies"/> in the Admin Console guide and <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-details" />.
 
 [[_step-by-step-migration]]
 === Step-by-Step Migration Checklist
@@ -453,7 +453,7 @@ For issues during migration:
 
 * Check the <<_common-migration-issues,Common Migration Issues>> section
 * Review <@links.securingapps id="token-exchange" anchor="_standard-token-exchange" />
-* Consult the link:{adminguide_link}[{adminguide_name}] for client configuration
+* Consult the <@links.serveradmin/> for client configuration
 * Review RFC 8693 for token exchange specification details
 
 [[_migration-internal-external]]
@@ -493,7 +493,7 @@ Enabling *Standard token exchange* on a client does not enable external token re
 The internal access token must be a valid user access token from the same realm.
 The authenticated requester client must either be the client for which the token was issued or be included in the token's audience.
 If a backend retrieves external tokens on behalf of a different client, configure the internal token's audience accordingly.
-For audience configuration, see link:{adminguide_link}#audience-support[Audience support] in the {adminguide_name}.
+For audience configuration, see <@links.serveradmin id="managing-clients" anchor="audience-support" title="Audience support"/> in the {adminguide_name}.
 Client policies can apply additional restrictions; see <@links.securingapps id="identity-brokering" anchor="identity-brokering-apis-client-policies" title="Integration with client policies"/>.
 
 [[_internal-external-migration-requests]]
@@ -556,7 +556,7 @@ See <@links.securingapps id="jwt-authorization-grant" /> and <@links.securingapp
 |Complete identity brokering through the browser, or provision the local account and federated identity link before using JWT Authorization Grant. See <<_external-internal-migration-users,User creation and account linking>>.
 
 |The application has only an opaque external access token.
-|That token cannot be submitted as a JWT assertion. Use browser-based link:{adminguide_link}#_identity_broker[Identity Brokering] to obtain a {project_name} token, or obtain a suitable signed JWT from an issuer supported by JWT Authorization Grant.
+|That token cannot be submitted as a JWT assertion. Use browser-based <@links.serveradmin id="identity-brokering" anchor="identity_broker" title="Identity Brokering"/> to obtain a {project_name} token, or obtain a suitable signed JWT from an issuer supported by JWT Authorization Grant.
 |===
 
 [[_external-internal-migration-users]]
@@ -576,7 +576,7 @@ Changing the identity provider's first login flow does not make it run during a 
 
 Choose one of the following approaches before migrating an application that depends on user creation during exchange:
 
-* *Browser identity brokering*: Direct the user through {project_name} authentication with the external identity provider. The first broker login flow handles user creation or account linking according to the realm's configuration. Once the user is linked, the application can use JWT Authorization Grant for subsequent requests. See link:{adminguide_link}#_identity_broker_first_login[First login flow].
+* *Browser identity brokering*: Direct the user through {project_name} authentication with the external identity provider. The first broker login flow handles user creation or account linking according to the realm's configuration. Once the user is linked, the application can use JWT Authorization Grant for subsequent requests. See <@links.serveradmin id="identity-brokering" anchor="_identity_broker_first_login" title="First login flow"/>.
 * *Administrative provisioning*: Create the local user, or select an existing user, and add the federated identity link before sending the grant request. The link's user ID must be the external subject identifier, rather than the local user's ID. The link can be created through the link:{apidocs_adminrest_link}[Admin REST API] operation for adding a social login provider to a user.
 
 If an application must create and link an unknown user in the same non-interactive request that obtains a token, JWT Authorization Grant does not provide that behavior.
@@ -677,14 +677,14 @@ For the provider's audience validation, assertion reuse, expiration settings, an
 
 JWT Authorization Grant requires a suitable JWT and a provider that supports validating it.
 The legacy ability to exchange a social provider's access token through a UserInfo call does not make an opaque token usable as a JWT assertion.
-For browser-based social login, use link:{adminguide_link}#_identity_broker[Identity Brokering], which also supports the first login and account linking flows.
+For browser-based social login, use <@links.serveradmin id="identity-brokering"/>, which also supports the first login and account linking flows.
 
 === Update session and response handling
 
 JWT Authorization Grant returns an access token and creates a transient user session.
 It does not issue a refresh token, even if the client allows refresh tokens for other grants.
 
-NOTE: A transient user session exists only for the current request and is not persisted. It allows protocol mappers to run when the access token is generated. See link:{adminguide_link}#_transient-session[Transient sessions] in the {adminguide_name}.
+NOTE: A transient user session exists only for the current request and is not persisted. It allows protocol mappers to run when the access token is generated. See <@links.serveradmin id="managing-sessions" anchor="transient-session" title="Transient sessions"/> in the {adminguide_name}.
 
 An application relying on a V1 refresh token must obtain access tokens through subsequent grant requests with valid assertions, following the provider's assertion reuse rules, or use a browser login flow that issues refresh tokens.
 

@@ -55,6 +55,7 @@ import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourcePermissionRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
 import org.keycloak.representations.idm.authorization.ScopePermissionRepresentation;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testsuite.util.AdminClientUtil;
 import org.keycloak.util.BasicAuthHelper;
@@ -804,7 +805,7 @@ public class UmaGrantTypeTest extends AbstractResourceServerTest {
 
         Map jsonNode = JsonSerialization.readValue(introspectHttpResponse, Map.class);
 
-        assertEquals(true, jsonNode.get("active"));
+        assertEquals(true, jsonNode.get(TokenMetadataRepresentation.ACTIVE));
 
         Collection permissionClaims = (Collection) jsonNode.get("permissions");
 

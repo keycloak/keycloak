@@ -52,7 +52,7 @@ await kcAdminClient.auth({ username: "admin", password: "admin", grantType: "pas
 
 === CLI
 
-The Admin API v2 uses the same CLI tool described in the {adminguide_link}#admin-cli[{adminguide_name}] with the `--v2` flag:
+The Admin API v2 uses the same CLI tool described in the <@links.serveradmin id="admin-cli"/> with the `--v2` flag:
 
 <@kc.admin parameters="--v2 config credentials --server http://localhost:8080 --realm master --user admin"/>
 

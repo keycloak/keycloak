@@ -198,17 +198,19 @@ export function DraggableTable<T>({
     >
       <Thead>
         <Tr>
-          <Th aria-hidden="true" />
-          {columns.map((column) => (
-            <Th
-              key={column.name}
-              info={thInfo(column)}
-              width={column.width}
-              modifier="fitContent"
-            >
-              {t(column.displayKey || column.name)}
-            </Th>
-          ))}
+          <Th aria-hidden="true" modifier="fitContent" />
+          {columns.map((column) => {
+            const label = t(column.displayKey || column.name);
+            const info = thInfo(column);
+
+            return (
+              <Th key={column.name} info={info} width={column.width}>
+                {/* PatternFly reapplies the column width to string labels with help. */}
+                {info ? <span>{label}</span> : label}
+              </Th>
+            );
+          })}
+          {actions && <Th aria-hidden="true" modifier="fitContent" />}
         </Tr>
       </Thead>
       <Tbody
@@ -234,7 +236,7 @@ export function DraggableTable<T>({
             {columns.map((column) => (
               <Td
                 key={`${get(row, keyField)}_${column.name}`}
-                dataLabel={column.name}
+                dataLabel={t(column.displayKey || column.name)}
               >
                 {column.cellRenderer
                   ? column.cellRenderer(row)

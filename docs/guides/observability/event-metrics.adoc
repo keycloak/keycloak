@@ -35,7 +35,7 @@ The following shows how to configure {project_name} to break down the metrics by
 <@kc.start parameters="... --event-metrics-user-tags=realm,idp,clientId ..."/>
 
 You can limit the events for which {project_name} will expose metrics.
-See the {adminguide_link}#event-types[{adminguide_name} on event types] for an overview of the available events.
+See the <@links.serveradmin id="events" anchor="event-types" title="{adminguide_name} on event types"/> for an overview of the available events.
 
 The following example limits the events collected to `LOGIN` and `LOGOUT` events:
 
@@ -45,6 +45,12 @@ By default, the `clientId`, `idp` and `error` tags are limited to 10000 unique e
 Once that limit is reached, {project_name} logs a warning once and no metrics with additional tag values are created after that.
 Existing metrics will still count events.
 To change the limit, use the SPI options of the `micrometer-user-event-metrics` provider.
+
+== Tags without a value
+
+Tags that have no value for an event, for example `idp` for a login without an identity provider, are set to `none`.
+The value `unknown` is used when a value exists but must not be exposed, for example the `client.id` of a client that was not found or an `idp` that does not exist.
+This keeps the metrics compliant with the https://prometheus.io/docs/specs/prw/remote_write_spec/#labels[Prometheus Remote-Write specification], which does not allow empty label values.
 
 See <@links.observability id="metrics-for-troubleshooting-keycloak"/> for a description of the metrics collected.
 

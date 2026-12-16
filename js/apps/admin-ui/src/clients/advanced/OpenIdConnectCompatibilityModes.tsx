@@ -50,68 +50,10 @@ export const OpenIdConnectCompatibilityModes = ({
       isHorizontal
     >
       <FormGroup
-        label={t("excludeSessionStateFromAuthenticationResponse")}
-        fieldId="excludeSessionStateFromAuthenticationResponse"
-        hasNoPaddingTop
-        labelIcon={
-          <HelpItem
-            helpText={t("excludeSessionStateFromAuthenticationResponseHelp")}
-            fieldLabelId="excludeSessionStateFromAuthenticationResponse"
-          />
-        }
-      >
-        <Controller
-          name={convertAttributeNameToForm<FormFields>(
-            "attributes.exclude.session.state.from.auth.response",
-          )}
-          defaultValue=""
-          control={control}
-          render={({ field }) => (
-            <Switch
-              id="excludeSessionStateFromAuthenticationResponse-switch"
-              label={t("on")}
-              labelOff={t("off")}
-              isChecked={field.value === "true"}
-              onChange={(_event, value) => field.onChange(value.toString())}
-              aria-label={t("excludeSessionStateFromAuthenticationResponse")}
-            />
-          )}
-        />
-      </FormGroup>
-      <FormGroup
-        label={t("excludeIssuerFromAuthenticationResponse")}
-        fieldId="excludeIssuerFromAuthenticationResponse"
-        hasNoPaddingTop
-        labelIcon={
-          <HelpItem
-            helpText={t("excludeIssuerFromAuthenticationResponseHelp")}
-            fieldLabelId="excludeIssuerFromAuthenticationResponse"
-          />
-        }
-      >
-        <Controller
-          name={convertAttributeNameToForm<FormFields>(
-            "attributes.exclude.issuer.from.auth.response",
-          )}
-          defaultValue=""
-          control={control}
-          render={({ field }) => (
-            <Switch
-              id="excludeIssuerFromAuthenticationResponse-switch"
-              label={t("on")}
-              labelOff={t("off")}
-              isChecked={field.value === "true"}
-              onChange={(_event, value) => field.onChange(value.toString())}
-              aria-label={t("excludeIssuerFromAuthenticationResponse")}
-            />
-          )}
-        />
-      </FormGroup>
-      <FormGroup
         label={t("useRefreshTokens")}
         fieldId="useRefreshTokens"
         hasNoPaddingTop
-        labelIcon={
+        labelHelp={
           <HelpItem
             helpText={t("useRefreshTokensHelp")}
             fieldLabelId="useRefreshTokens"
@@ -128,7 +70,6 @@ export const OpenIdConnectCompatibilityModes = ({
             <Switch
               id="useRefreshTokens"
               label={t("on")}
-              labelOff={t("off")}
               isChecked={field.value === "true"}
               onChange={(_event, value) => field.onChange(value.toString())}
               aria-label={t("useRefreshTokens")}
@@ -137,39 +78,10 @@ export const OpenIdConnectCompatibilityModes = ({
         />
       </FormGroup>
       <FormGroup
-        label={t("useLowerCaseBearerType")}
-        fieldId="useLowerCaseBearerType"
-        hasNoPaddingTop
-        labelIcon={
-          <HelpItem
-            helpText={t("useLowerCaseBearerTypeHelp")}
-            fieldLabelId="useLowerCaseBearerType"
-          />
-        }
-      >
-        <Controller
-          name={convertAttributeNameToForm<FormFields>(
-            "attributes.token.response.type.bearer.lower-case",
-          )}
-          defaultValue="false"
-          control={control}
-          render={({ field }) => (
-            <Switch
-              id="useLowerCaseBearerType"
-              label={t("on")}
-              labelOff={t("off")}
-              isChecked={field.value === "true"}
-              onChange={(_event, value) => field.onChange(value.toString())}
-              aria-label={t("useLowerCaseBearerType")}
-            />
-          )}
-        />
-      </FormGroup>
-      <FormGroup
         label={t("allowTokenIntrospectionWithoutAudienceCheck")}
         fieldId="allowTokenIntrospectionWithoutAudienceCheck"
         hasNoPaddingTop
-        labelIcon={
+        labelHelp={
           <HelpItem
             helpText={t("allowTokenIntrospectionWithoutAudienceCheckHelp")}
             fieldLabelId="allowTokenIntrospectionWithoutAudienceCheck"
@@ -186,7 +98,6 @@ export const OpenIdConnectCompatibilityModes = ({
             <Switch
               id="allowTokenIntrospectionWithoutAudienceCheck"
               label={t("on")}
-              labelOff={t("off")}
               isChecked={field.value === "true"}
               onChange={(_event, value) => field.onChange(value.toString())}
               aria-label={t("allowTokenIntrospectionWithoutAudienceCheck")}
@@ -198,7 +109,7 @@ export const OpenIdConnectCompatibilityModes = ({
         label={t("allowUserinfoWithLightweightAccessToken")}
         fieldId="allowUserinfoWithLightweightAccessToken"
         hasNoPaddingTop
-        labelIcon={
+        labelHelp={
           <HelpItem
             helpText={t("allowUserinfoWithLightweightAccessTokenHelp")}
             fieldLabelId="allowUserinfoWithLightweightAccessToken"
@@ -215,7 +126,6 @@ export const OpenIdConnectCompatibilityModes = ({
             <Switch
               id="allowUserinfoWithLightweightAccessToken"
               label={t("on")}
-              labelOff={t("off")}
               isChecked={field.value === "true"}
               onChange={(_event, value) => field.onChange(value.toString())}
               aria-label={t("allowUserinfoWithLightweightAccessToken")}
@@ -230,7 +140,7 @@ export const OpenIdConnectCompatibilityModes = ({
             label={t("allowExchangeTokenExpirationAfterSubjectTokenExpiration")}
             fieldId="allowExchangeTokenExpirationAfterSubjectTokenExpiration"
             hasNoPaddingTop
-            labelIcon={
+            labelHelp={
               <HelpItem
                 helpText={t(
                   "allowExchangeTokenExpirationAfterSubjectTokenExpirationHelp",
@@ -249,7 +159,6 @@ export const OpenIdConnectCompatibilityModes = ({
                 <Switch
                   id="allowExchangeTokenExpirationAfterSubjectTokenExpiration"
                   label={t("on")}
-                  labelOff={t("off")}
                   isChecked={field.value === "true"}
                   isDisabled={tokenExchangeEnabled?.toString() !== "true"}
                   onChange={(_event, value) => field.onChange(value.toString())}

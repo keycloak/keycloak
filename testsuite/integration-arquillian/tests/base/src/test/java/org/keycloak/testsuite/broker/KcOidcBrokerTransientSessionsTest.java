@@ -56,6 +56,7 @@ import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.idm.UserSessionRepresentation;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.remote.providers.runonserver.RunOnServerException;
 import org.keycloak.testsuite.AssertEvents;
@@ -578,7 +579,7 @@ public final class KcOidcBrokerTransientSessionsTest extends AbstractAdvancedBro
 
         // Check that tokenIntrospection can be invoked
         JsonNode jsonNode = oauth.doIntrospectionAccessTokenRequest(tokenResponse.getAccessToken()).asJsonNode();
-        Assertions.assertEquals(true, jsonNode.get("active").asBoolean());
+        Assertions.assertEquals(true, jsonNode.get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         Assertions.assertEquals(bc.getUserEmail(), jsonNode.get("email").asText());
     }
 

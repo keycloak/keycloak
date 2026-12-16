@@ -26,7 +26,7 @@ After the action is performed successfully, the user doesn't have to perform the
 You can write and plug in your own required actions.
 
 WARNING: If your authenticator or required action implementation is using some user attributes as the metadata attributes for linking/establishing the user identity,
-then please make sure that users are not able to edit the attributes and the corresponding attributes are read-only. See the details in the link:{adminguide_readonlyuserattributes_link}[Threat model mitigation chapter].
+then please make sure that users are not able to edit the attributes and the corresponding attributes are read-only. See the details in the <@links.serveradmin id="threat-mitigation" anchor="read_only_user_attributes" title="Threat model mitigation chapter"/>.
 
 === Terms
 
@@ -820,7 +820,7 @@ Adding an Authenticator to a flow must be done in the Admin Console.
 If you go to the Authentication menu item and go to the Flow tab, you will be able to view the currently defined flows.
 You cannot modify built in flows, so, to add the Authenticator we've created you have to copy an existing flow or create your own.
 Our hope is that the user interface is sufficiently clear so that you can determine how to create a flow and add the Authenticator. For
-more details, see the `Authentication Flows` chapter in link:{adminguide_authenticationflows_link}[Server Administration Guide"].
+more details, see the `Authentication Flows` chapter in <@links.serveradmin id="authentication" anchor="authentication-flows" title="Server Administration Guide"/>.
 
 After you've created your flow, you have to bind it to the login action you want to bind it to.
 If you go to the Authentication menu and go  to the Bindings tab you will see options to bind a flow to the browser, registration, or direct grant flow.
@@ -1055,7 +1055,7 @@ If any of these validations fail, an error message is queued up for rendering. I
 NOTE: As you can see, the user profile makes sure that registration form contains all the needed user profile fields. User profile also makes sure that correct validations
 are used, attributes are correctly grouped on the page.  There is a correct type used for each field (such as if a user needs to choose from predefined values), fields
 are "conditionally" rendered just for some scopes (Progressive profiling) and others. So usually you will not need to implement new `FormAction` or registration fields, but
-you can just properly configure user-profile to reflect this. For more details, see link:{adminguide_userprofile_link}[User Profile documentation].
+you can just properly configure user-profile to reflect this. For more details, see <@links.serveradmin id="managing-users" anchor="user-profile" title="User Profile documentation"/>.
 In general, new FormAction might be useful for instance if you want to add new credentials to the registration form (such as ReCaptcha support as mentioned here) rather than new user profile fields.
 
 After all validations have been processed then, the form flow then invokes the FormAction.success() method.
@@ -1168,7 +1168,7 @@ Term `First Login` means that there is not yet existing {project_name} account l
 
 [role="_additional-resource"]
 .Additional resources
-* See the `Identity Brokering` chapter in link:{adminguide_identitybroker_link}[Server Administration Guide].
+* See the `Identity Brokering` chapter in <@links.serveradmin id="identity-brokering" anchor="identity_broker" title="Server Administration Guide"/>.
 
 [[client-authentication]]
 === Authentication of clients

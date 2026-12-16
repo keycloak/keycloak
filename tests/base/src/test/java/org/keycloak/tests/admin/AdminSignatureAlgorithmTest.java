@@ -30,6 +30,6 @@ public class AdminSignatureAlgorithmTest {
         admin.tokenManager().invalidate(admin.tokenManager().getAccessTokenString());
         AccessTokenResponse accessToken = admin.tokenManager().getAccessToken();
         TokenVerifier<AccessToken> verifier = TokenVerifier.create(accessToken.getToken(), AccessToken.class);
-        assertEquals(Algorithm.ES256, verifier.getHeader().getAlgorithm().name());
+        assertEquals(Algorithm.ES256, verifier.getHeader().getRawAlgorithm());
     }
 }

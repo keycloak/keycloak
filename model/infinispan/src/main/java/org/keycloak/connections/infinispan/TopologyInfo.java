@@ -119,7 +119,7 @@ public class TopologyInfo {
 
     /**
      * Get route to be used as the identifier for sticky session. Return null if I am not able to find the appropriate route (or in case of local mode)
-     * @deprecated Use {@link org.keycloak.sessions.StickySessionEncoderProvider#sessionIdRoute(String)} instead.
+     * @deprecated Removed without replacement. The route is no longer appended to the AUTH_SESSION_ID cookie.
      */
     @Deprecated(since = "26.5", forRemoval = true)
     public String getRouteName(Cache<?, ?> cache, Object key) {

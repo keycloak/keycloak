@@ -1,12 +1,13 @@
 import type { UserProfileAttribute } from "@keycloak/keycloak-admin-client/lib/defs/userProfileMetadata";
-import { KeycloakSelect, SelectVariant } from "@keycloak/keycloak-ui-shared";
+import {
+  KeycloakSelect,
+  SelectVariant,
+  TableToolbar,
+} from "@keycloak/keycloak-ui-shared";
 import {
   Button,
   ButtonVariant,
-  Divider,
   SelectOption,
-  Toolbar,
-  ToolbarContent,
   ToolbarItem,
 } from "@patternfly/react-core";
 import { FilterIcon } from "@patternfly/react-icons";
@@ -166,9 +167,9 @@ export const AttributesTab = ({ setTableData }: AttributesTabProps) => {
   );
 
   return (
-    <>
-      <Toolbar>
-        <ToolbarContent>
+    <TableToolbar
+      toolbarItem={
+        <>
           <ToolbarItem>
             <KeycloakSelect
               toggleId="kc-group-filter"
@@ -220,9 +221,9 @@ export const AttributesTab = ({ setTableData }: AttributesTabProps) => {
               {t("createAttribute")}
             </Button>
           </ToolbarItem>
-        </ToolbarContent>
-      </Toolbar>
-      <Divider />
+        </>
+      }
+    >
       <DeleteConfirm />
       <DraggableTable
         keyField="name"
@@ -273,6 +274,6 @@ export const AttributesTab = ({ setTableData }: AttributesTabProps) => {
         ]}
         data={data ?? attributes}
       />
-    </>
+    </TableToolbar>
   );
 };

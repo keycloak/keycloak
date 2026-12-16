@@ -12,14 +12,14 @@ The same option is provided for https://docs.redhat.com/en/documentation/red_hat
 
 For an example about how to integrate Keycloak with JakartaEE applications running on latest Wildfly/EAP, take a look at the `servlet-saml-service-provider` Jakarta folder in the https://github.com/keycloak/keycloak-quickstarts[Keycloak Quickstart GitHub Repository].
 
-include::partials/saml/installation.adoc[]
+<#include "partials/saml/installation.adoc" />
 <#include "partials/saml/general-config.adoc" />
-include::partials/saml/idp-registration.adoc[]
-include::partials/saml/logout.adoc[]
-include::partials/saml/assertion-api.adoc[]
-include::partials/saml/error_handling.adoc[]
-include::partials/saml/debugging.adoc[]
-include::partials/saml/multi-tenancy.adoc[]
-include::partials/saml/saml-errors.adoc[]
+<#include "partials/saml/idp-registration.adoc" />
+<#include "partials/saml/logout.adoc" />
+<#include "partials/saml/assertion-api.adoc" />
+<#include "partials/saml/error_handling.adoc" />
+<#include "partials/saml/debugging.adoc" />
+<#include "partials/saml/multi-tenancy.adoc" />
+<#include "partials/saml/saml-errors.adoc" />
 
 </@tmpl.guide>

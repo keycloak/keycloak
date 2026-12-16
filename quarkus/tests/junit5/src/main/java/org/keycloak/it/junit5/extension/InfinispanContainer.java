@@ -91,7 +91,7 @@ public class InfinispanContainer extends org.infinispan.testcontainers.Infinispa
                     .build()
         );
 
-        Arrays.stream(InfinispanConnectionProvider.CLUSTERED_CACHE_NAMES)
+        Arrays.stream(InfinispanConnectionProvider.REMOTE_CACHE_NAMES)
                 .forEach(cacheName -> {
                     LOG.infof("Creating cache '%s'", cacheName);
                     createCache(remoteCacheManager, cacheName);

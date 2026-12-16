@@ -8,7 +8,6 @@ import {
   FormHelperText,
   HelperText,
   HelperTextItem,
-  Title,
 } from "@patternfly/react-core";
 import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
@@ -19,6 +18,7 @@ import {
   SelectControl,
   TextAreaControl,
   TextControl,
+  TitledFormSection,
   useFetch,
 } from "@keycloak/keycloak-ui-shared";
 
@@ -472,56 +472,55 @@ export const ScopeForm = ({ clientScope, save }: ScopeFormProps) => {
             />
             {parameterizedScope === "true" && (
               <>
-                <Title headingLevel="h2" size="lg">
-                  {t("parameterizedScopeSettings")}
-                </Title>
-                <SelectControl
-                  id="kc-parameter-type"
-                  name={parameterTypeFieldName}
-                  label={t("parameterizedScopeType")}
-                  labelIcon={t("parameterizedScopeTypeHelp")}
-                  controller={{ defaultValue: "string" }}
-                  options={scopeTypeNames.map((key) => ({
-                    key,
-                    value: t(`parameterizedScopeType.${key}`),
-                  }))}
-                />
-                {isCustomType && (
-                  <TextControl
-                    name={regexpFieldName}
-                    label={t("parameterizedScopeFormat")}
-                    labelIcon={t("parameterizedScopeFormatHelp")}
-                    helperText={`${scopeName}:${form.watch(regexpFieldName) ?? ""}`}
-                    rules={{
-                      required: t("required"),
-                      validate: (value) => {
-                        if (value.includes("(") || value.includes(")")) {
-                          return t("regexGroupsNotAllowed");
-                        }
-                        return true;
-                      },
-                    }}
+                <TitledFormSection title={t("parameterizedScopeSettings")}>
+                  <SelectControl
+                    id="kc-parameter-type"
+                    name={parameterTypeFieldName}
+                    label={t("parameterizedScopeType")}
+                    labelIcon={t("parameterizedScopeTypeHelp")}
+                    controller={{ defaultValue: "string" }}
+                    options={scopeTypeNames.map((key) => ({
+                      key,
+                      value: t(`parameterizedScopeType.${key}`),
+                    }))}
                   />
-                )}
-                <DefaultSwitchControl
-                  name={repeatableFieldName}
-                  defaultValue={String(
-                    scopeTypeDefaults[parameterType] ?? true,
+                  {isCustomType && (
+                    <TextControl
+                      name={regexpFieldName}
+                      label={t("parameterizedScopeFormat")}
+                      labelIcon={t("parameterizedScopeFormatHelp")}
+                      helperText={`${scopeName}:${form.watch(regexpFieldName) ?? ""}`}
+                      rules={{
+                        required: t("required"),
+                        validate: (value) => {
+                          if (value.includes("(") || value.includes(")")) {
+                            return t("regexGroupsNotAllowed");
+                          }
+                          return true;
+                        },
+                      }}
+                    />
                   )}
-                  label={t("repeatableScope")}
-                  labelIcon={t("repeatableScopeHelp")}
-                  stringify
-                />
-                {parameterType === "username" && (
                   <DefaultSwitchControl
-                    name={allowUserDataAccessFieldName}
-                    defaultValue="false"
-                    label={t("allowUserDataAccess")}
-                    labelIcon={t("allowUserDataAccessHelp")}
+                    name={repeatableFieldName}
+                    defaultValue={String(
+                      scopeTypeDefaults[parameterType] ?? true,
+                    )}
+                    label={t("repeatableScope")}
+                    labelIcon={t("repeatableScopeHelp")}
                     stringify
                   />
-                )}
-                <Divider className="pf-v5-u-mb-sm" />
+                  {parameterType === "username" && (
+                    <DefaultSwitchControl
+                      name={allowUserDataAccessFieldName}
+                      defaultValue="false"
+                      label={t("allowUserDataAccess")}
+                      labelIcon={t("allowUserDataAccessHelp")}
+                      stringify
+                    />
+                  )}
+                </TitledFormSection>
+                <Divider className="pf-v6-u-mb-sm" />
               </>
             )}
           </>

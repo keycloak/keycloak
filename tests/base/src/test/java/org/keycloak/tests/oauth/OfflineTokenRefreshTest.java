@@ -27,6 +27,7 @@ import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ClientScopeRepresentation;
 import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
+import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.testframework.admin.AdminClientFactory;
 import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.InjectAdminClientFactory;
@@ -410,7 +411,7 @@ public class OfflineTokenRefreshTest {
         offlineToken = oauth.parseRefreshToken(response.getRefreshToken());
 
         IntrospectionResponse introspectionResponse = oauth.doIntrospectionAccessTokenRequest(response.getAccessToken());
-        assertTrue(introspectionResponse.asJsonNode().get("active").asBoolean());
+        assertTrue(introspectionResponse.asJsonNode().get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         EventRepresentation introspectEvent = events.poll();
         EventAssertion.assertSuccess(introspectEvent)
                 .type(EventType.INTROSPECT_TOKEN)
@@ -418,7 +419,7 @@ public class OfflineTokenRefreshTest {
                 .sessionId(loginEvent.getSessionId());
 
         introspectionResponse = oauth.doIntrospectionRefreshTokenRequest(response.getRefreshToken());
-        assertTrue(introspectionResponse.asJsonNode().get("active").asBoolean());
+        assertTrue(introspectionResponse.asJsonNode().get(TokenMetadataRepresentation.ACTIVE).asBoolean());
         EventRepresentation introspectEvent2 = events.poll();
         EventAssertion.assertSuccess(introspectEvent2)
                 .type(EventType.INTROSPECT_TOKEN)
@@ -438,7 +439,7 @@ public class OfflineTokenRefreshTest {
 
         try {
             introspectionResponse = oauth.doIntrospectionAccessTokenRequest(response.getAccessToken());
-            assertFalse(introspectionResponse.asJsonNode().get("active").asBoolean());
+            assertFalse(introspectionResponse.asJsonNode().get(TokenMetadataRepresentation.ACTIVE).asBoolean());
             EventRepresentation introspectErrorEvent = events.poll();
             EventAssertion.assertError(introspectErrorEvent)
                     .type(EventType.INTROSPECT_TOKEN_ERROR)
@@ -448,7 +449,7 @@ public class OfflineTokenRefreshTest {
                     .details(Details.REASON, "Offline session invalid because offline access not granted anymore");
 
             introspectionResponse = oauth.doIntrospectionAccessTokenRequest(response.getRefreshToken());
-            assertFalse(introspectionResponse.asJsonNode().get("active").asBoolean());
+            assertFalse(introspectionResponse.asJsonNode().get(TokenMetadataRepresentation.ACTIVE).asBoolean());
             EventRepresentation introspectErrorEvent2 = events.poll();
             EventAssertion.assertError(introspectErrorEvent2)
                     .type(EventType.INTROSPECT_TOKEN_ERROR)

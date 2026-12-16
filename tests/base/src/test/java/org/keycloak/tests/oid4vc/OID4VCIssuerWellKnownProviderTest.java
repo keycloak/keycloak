@@ -207,7 +207,7 @@ public class OID4VCIssuerWellKnownProviderTest extends OID4VCIssuerTestBase {
 
             // Validate JOSE Header
             JWSHeader header = jwsInput.getHeader();
-            assertEquals("RS256", header.getAlgorithm().name());
+            assertEquals("RS256", header.getRawAlgorithm());
             assertEquals(SIGNED_METADATA_JWT_TYPE, header.getType());
             assertNotNull(header.getKeyId(), "Key ID should be present");
             assertNotNull(header.getX5c(), "x5c header should be present if certificates are configured");

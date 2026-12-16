@@ -235,6 +235,19 @@ jobs:
           grep -q 'cpu: 1500m' <<<"$resources"
           grep -q 'memory: 1Gi' <<<"$resources"
 
+      - name: helm template — read-only root filesystem
+        run: |
+          set -euo pipefail
+          spec=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm \
+            | yq -N 'select(.kind == "Deployment") | .spec.template.spec')
+          test "$(yq '.containers[0].securityContext.readOnlyRootFilesystem' <<<"$spec")" = "true"
+          # The JVM puts hsperfdata and the Vert.x file cache in /tmp, so the mount has to be
+          # writable or the operator fails to start.
+          test "$(yq '[.containers[0].volumeMounts[] | select(.mountPath == "/tmp")] | length' <<<"$spec")" = "1"
+          mount=$(yq '.containers[0].volumeMounts[] | select(.mountPath == "/tmp")' <<<"$spec")
+          test "$(yq '.readOnly // false' <<<"$mount")" = "false"
+          test "$(yq '.volumes[] | select(.name == "'"$(yq '.name' <<<"$mount")"'") | has("emptyDir")' <<<"$spec")" = "true"
+
   test-helm-install:
     name: Helm chart install on Kubernetes
     if: needs.conditional.outputs.operator == 'true'

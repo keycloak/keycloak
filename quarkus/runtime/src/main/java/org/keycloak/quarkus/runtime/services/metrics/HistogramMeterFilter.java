@@ -36,6 +36,8 @@ import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
 @Singleton
 public class HistogramMeterFilter implements MeterFilter {
 
+    static final String HTTP_SERVER_REQUESTS_METER_NAME = "http.server.requests";
+
     private boolean histogramsEnabled;
     private double[] slos;
 
@@ -64,6 +66,6 @@ public class HistogramMeterFilter implements MeterFilter {
     }
 
     private boolean isHttpServerRequests(Meter.Id id) {
-        return "http.server.requests".equals(id.getName());
+        return HTTP_SERVER_REQUESTS_METER_NAME.equals(id.getName());
     }
 }

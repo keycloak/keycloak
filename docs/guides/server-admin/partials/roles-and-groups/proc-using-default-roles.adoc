@@ -1,0 +1,15 @@
+
+[[_default_roles]]
+== Using default roles
+
+Use default roles to automatically assign user role mappings when a user is created or imported through <@links.serveradmin id="identity-brokering" anchor="identity_broker" title="Identity Brokering"/>.
+
+.Procedure
+
+. Click *Realm settings* in the menu.
+. Click the *User registration* tab.
++
+.Default roles
+image::default-roles.png[Default roles]
+
+This screenshot shows that some _default roles_ already exist.

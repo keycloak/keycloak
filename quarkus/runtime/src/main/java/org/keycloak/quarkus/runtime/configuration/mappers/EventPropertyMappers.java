@@ -30,7 +30,7 @@ final class EventPropertyMappers implements PropertyMapperGrouping {
                         .paramLabel("tags")
                         .isEnabled(EventPropertyMappers::userEventsMetricsTags, "user event metrics are enabled")
                         .build(),
-                fromOption(USER_EVENT_METRICS_EVENTS.toBuilder().expectedValues(expectedUserMetricEvents()).build())
+                fromOption(USER_EVENT_METRICS_EVENTS.toBuilder().expectedValues(expectedUserMetricEvents()).strictExpectedValues(false).build())
                         .to("kc.spi-events-listener--micrometer-user-event-metrics--events")
                         .paramLabel("events")
                         .isEnabled(EventPropertyMappers::userEventsMetricsTags, "user event metrics are enabled")
@@ -39,13 +39,11 @@ final class EventPropertyMappers implements PropertyMapperGrouping {
     }
 
     private static List<String> expectedUserMetricEvents() {
+        // only the built-in event types are known here, so the expected values are not strict and the event listener
+        // factory validates the values once the custom event types are known
         List<String> values = new ArrayList<>();
         for (EventType event : EventType.values()) {
             if (event.name().endsWith("_ERROR")) {
-                continue;
-            }
-            if (event == EventType.VALIDATE_ACCESS_TOKEN) {
-                // event is deprecated and no longer used in the code base
                 continue;
             }
             String value = event.name().toLowerCase();

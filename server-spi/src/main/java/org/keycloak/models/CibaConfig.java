@@ -22,7 +22,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
 
-import org.keycloak.jose.jws.Algorithm;
 import org.keycloak.utils.StringUtil;
 
 public class CibaConfig extends AbstractConfig {
@@ -179,9 +178,8 @@ public class CibaConfig extends AbstractConfig {
         return Boolean.parseBoolean(enabled);
     }
 
-    public Algorithm getBackchannelAuthRequestSigningAlg(ClientModel client) {
-        String alg = client.getAttribute(CIBA_BACKCHANNEL_AUTH_REQUEST_SIGNING_ALG);
-        return alg==null ? null : Enum.valueOf(Algorithm.class, alg);
+    public String getBackchannelAuthRequestSigningAlg(ClientModel client) {
+        return client.getAttribute(CIBA_BACKCHANNEL_AUTH_REQUEST_SIGNING_ALG);
     }
 
     public String getBackchannelClientNotificationEndpoint(ClientModel client) {

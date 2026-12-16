@@ -1,0 +1,17 @@
+.keycloak,
+.kubernetes {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: var(--pf-v6-c-icon__content--svg--VerticalAlign);
+  background-color: currentColor;
+  mask: center / contain no-repeat;
+}
+
+.keycloak {
+  mask-image: url("./keycloak.svg");
+}
+
+.kubernetes {
+  mask-image: url("./kubernetes.svg");
+}

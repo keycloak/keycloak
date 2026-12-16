@@ -1,0 +1,56 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Managing users"
+priority=50
+summary="Create and manage users, configure registration, set credentials, and define required actions.">
+
+[[assembly-managing-users]]
+From the Admin Console, you have a wide range of actions you can perform to manage users.
+
+<#include "partials/managing-users/proc-creating-user.adoc">
+
+<#include "partials/managing-users/user-profile.adoc">
+
+<#include "partials/managing-users/ref-user-credentials.adoc">
+
+<#include "partials/managing-users/proc-setting-password-user.adoc">
+
+<#include "partials/managing-users/proc-creating-otp.adoc">
+
+<#include "partials/managing-users/proc-verify-user-email.adoc">
+
+<#include "partials/managing-users/con-user-registration.adoc">
+
+<#include "partials/managing-users/proc-enabling-user-registration.adoc">
+
+<#include "partials/managing-users/proc-registering-new-user.adoc">
+
+<#include "partials/managing-users/proc-requiring-tac-agreement-at-registration.adoc">
+
+<#include "partials/managing-users/proc-registration-automatic-redirect.adoc">
+
+<#include "partials/managing-users/con-required-actions.adoc">
+
+<#include "partials/managing-users/proc-setting-required-actions.adoc">
+
+<#include "partials/managing-users/proc-setting-default-required-actions.adoc">
+
+<#include "partials/managing-users/proc-enabling-terms-conditions.adoc">
+
+<#include "partials/managing-users/con-aia.adoc">
+
+<#include "partials/managing-users/proc-searching-user.adoc">
+
+<#include "partials/managing-users/proc-deleting-user.adoc">
+
+<#include "partials/managing-users/proc-allow-user-to-delete-account.adoc">
+
+<#include "partials/managing-users/con-user-impersonation.adoc">
+
+<#include "partials/managing-users/proc-enabling-recaptcha.adoc">
+
+<#include "partials/managing-users/ref-personal-data-collected.adoc">
+
+</@tmpl.guide>

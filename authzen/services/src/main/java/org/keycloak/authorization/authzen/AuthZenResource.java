@@ -264,6 +264,10 @@ public class AuthZenResource {
     }
 
     private static Identity withSubjectProperties(Identity delegate, Map<String, Object> properties) {
+        if (delegate == null) {
+            return null;
+        }
+
         Map<String, Collection<String>> extra = new HashMap<>();
         convertValues(properties, extra);
 

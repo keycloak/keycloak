@@ -25,7 +25,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  */
 public class TokenMetadataRepresentation extends AccessToken {
 
-    @JsonProperty("active")
+    public static final String ACTIVE = "active";
+
+    @JsonProperty(ACTIVE)
     private boolean active;
 
     @JsonProperty("username")

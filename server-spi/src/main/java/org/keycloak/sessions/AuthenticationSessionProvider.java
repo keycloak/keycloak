@@ -79,26 +79,6 @@ public interface AuthenticationSessionProvider extends Provider {
     }
 
     /**
-     * Remove expired authentication sessions in all the realms
-     *
-     * @deprecated manual removal of expired entities should not be used anymore. It is responsibility of the store
-     *             implementation to handle expirable entities
-     */
-    @Deprecated(since = "19.0", forRemoval = true)
-    default void removeAllExpired() {}
-
-    /**
-     * Removes all expired root authentication sessions for the given realm.
-     * @param realm {@code RealmModel} Can't be {@code null}.
-     *
-     *
-     * @deprecated manual removal of expired entities should not be used anymore. It is responsibility of the store
-     *             implementation to handle expirable entities
-     */
-    @Deprecated(since = "19.0", forRemoval = true)
-    default void removeExpired(RealmModel realm) {}
-
-    /**
      * Removes all root authentication sessions of the given realm that hold an in-progress authentication session
      * for the given authenticated user, except for the provided root authentication session id.
      *

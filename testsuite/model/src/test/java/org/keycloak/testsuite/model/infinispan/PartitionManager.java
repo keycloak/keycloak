@@ -27,7 +27,6 @@ import org.junit.Assert;
 
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.ACTION_TOKEN_CACHE;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.AUTHENTICATION_SESSIONS_CACHE_NAME;
-import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.LOGIN_FAILURE_CACHE_NAME;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.WORK_CACHE_NAME;
 
 import static org.infinispan.test.TestingUtil.blockUntilViewsReceived;
@@ -40,6 +39,7 @@ public class PartitionManager {
     final EmbeddedCacheManager[] cacheManagers;
     final AtomicInteger viewId;
     volatile Partition[] partitions;
+    private List<EmbeddedCacheManager> pendingRebalanceManagers;
 
     public PartitionManager(int numberOfCacheManagers) {
         this.cacheManagers = new EmbeddedCacheManager[numberOfCacheManagers];
@@ -78,6 +78,26 @@ public class PartitionManager {
         this.partitions = tmp.toArray(new Partition[0]);
     }
 
+    /**
+     * Installs the merge view and enables discovery, but does not wait for work-cache topology convergence.
+     * Call {@link #waitForRebalance()} separately to complete the merge.
+     */
+    public void mergeViewOnly(int p1, int p2) {
+        var partition = partitions[p1];
+        partition.mergeViewOnly(partitions[p2]);
+        pendingRebalanceManagers = new ArrayList<>(partition.cacheManagerList);
+        List<Partition> tmp = new ArrayList<>(Arrays.asList(this.partitions));
+        if (!tmp.remove(partition)) throw new AssertionError();
+        this.partitions = tmp.toArray(new Partition[0]);
+    }
+
+    public void waitForRebalance() {
+        if (pendingRebalanceManagers != null) {
+            waitForNoRebalanceInClusteredCaches(pendingRebalanceManagers);
+            pendingRebalanceManagers = null;
+        }
+    }
+
     private static Address addressOf(EmbeddedCacheManager cm) {
         return TestingUtil.extractJChannel(cm).getAddress();
     }
@@ -93,7 +113,7 @@ public class PartitionManager {
     private static void waitForNoRebalanceInClusteredCaches(List<EmbeddedCacheManager> cacheManagers) {
         var cacheNameList = Profile.isFeatureEnabled(Profile.Feature.STATELESS) ?
                 List.of(WORK_CACHE_NAME) :
-                List.of(WORK_CACHE_NAME, AUTHENTICATION_SESSIONS_CACHE_NAME, ACTION_TOKEN_CACHE, LOGIN_FAILURE_CACHE_NAME);
+                List.of(WORK_CACHE_NAME, AUTHENTICATION_SESSIONS_CACHE_NAME, ACTION_TOKEN_CACHE);
         for (var cacheName : cacheNameList) {
             var caches = cacheManagers.stream()
                     .map(cm -> cm.getCache(cacheName))
@@ -210,7 +230,12 @@ public class PartitionManager {
         }
 
         public void merge(Partition partition) {
-            log.infof("Merging partition. %s and %s", this, partition);
+            mergeViewOnly(partition);
+            waitForNoRebalanceInClusteredCaches(cacheManagerList);
+        }
+
+        void mergeViewOnly(Partition partition) {
+            log.infof("Merging partition (view only). %s and %s", this, partition);
             observeMembers(partition);
             partition.observeMembers(this);
             var view1 = getPartitionChannels();
@@ -218,7 +243,6 @@ public class PartitionManager {
             partition.cacheManagerList.stream().filter(c -> !cacheManagerList.contains(c)).forEach(cacheManagerList::add);
             installMergeView(view1, view2);
             enableDiscovery();
-            waitForNoRebalanceInClusteredCaches(cacheManagerList);
         }
 
         public void enableDiscovery() {

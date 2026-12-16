@@ -23,7 +23,7 @@ The application making the exchange request is the _requester client_.
 |Use standard token exchange. Follow the existing Token exchange flow in <<_standard-token-exchange-flow,Token exchange flow>>.
 
 |The client that initiated login has its own refresh token and needs an access token with fewer scopes.
-|Prefer the link:{adminguide_link}#_refresh_token_grant[refresh token grant] with the `scope` parameter. This also applies to public clients, which cannot make standard token exchange requests.
+|Prefer the <@links.serveradmin id="sso-protocols" anchor="_refresh_token_grant" title="refresh token grant"/> with the `scope` parameter. This also applies to public clients, which cannot make standard token exchange requests.
 
 |A service has an access token but no refresh token and needs a token with fewer scopes or audiences.
 |Use standard token exchange with the appropriate scope and audience restrictions. See Scopes and audiences in <<_standard-token-exchange-scope,Scopes and audiences>> and the <<_token-exchange-use-cases-security,security recommendations>> below.
@@ -46,10 +46,10 @@ For the rules governing which clients can exchange a token, including the subjec
 Use Scopes and audiences in <<_standard-token-exchange-scope,Scopes and audiences>> for the filtering rules and examples.
 
 * Standard token exchange can grant scopes that were not present in the subject token.
-If the application requires the exchanged token's `scope` claim to remain within the subject token's scopes, apply the `downscope-assertion-grant-enforcer` client policy executor as described in link:{adminguide_link}#downscoping[Downscoping].
+If the application requires the exchanged token's `scope` claim to remain within the subject token's scopes, apply the `downscope-assertion-grant-enforcer` client policy executor as described in <@links.serveradmin id="managing-clients" anchor="downscoping" title="Downscoping"/>.
 
 * Use short token lifespans and retain the default expiration limit that prevents the exchanged access token from outliving the subject token.
-See the token expiration rules in <<_standard-token-exchange-expiration,token expiration rules>> and link:{adminguide_link}#_timeouts[Session and token timeouts] for the existing configuration options.
+See the token expiration rules in <<_standard-token-exchange-expiration,token expiration rules>> and <@links.serveradmin id="managing-sessions" anchor="_timeouts" title="Session and token timeouts"/> for the existing configuration options.
 
 * Prefer exchanging for an access token and request a refresh token only when the application needs one.
 A refresh token can allow access beyond the subject token's expiration.

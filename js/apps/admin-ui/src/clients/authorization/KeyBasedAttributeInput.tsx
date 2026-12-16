@@ -87,7 +87,7 @@ const ValueInput = ({
     camelCase(attributeName).replace(/\W/g, "");
 
   return (
-    <Td>
+    <Td dataLabel={t("value")}>
       {resources || attributeValues?.length ? (
         <Controller
           name={`${name}.${rowIndex}.value`}
@@ -98,7 +98,7 @@ const ValueInput = ({
               toggleId={`${attribute.id}-value`}
               className="kc-attribute-value-selectable"
               chipGroupProps={{
-                numChips: 1,
+                numLabels: 1,
                 expandedText: t("hide"),
                 collapsedText: t("showRemaining"),
               }}
@@ -174,7 +174,7 @@ export const KeyBasedAttributeInput = ({
       <Tbody>
         {fields.map((attribute, rowIndex) => (
           <Tr key={attribute.id} data-testid="attribute-row">
-            <Td>
+            <Td dataLabel={t("key")}>
               <Controller
                 name={`${name}.${rowIndex}.key`}
                 defaultValue=""
@@ -215,16 +215,15 @@ export const KeyBasedAttributeInput = ({
               selectableValues={selectableValues}
               resources={resources}
             />
-            <Td>
+            <Td isActionCell>
               <Button
+                icon={<MinusCircleIcon />}
                 id={`${name}-minus-button-${rowIndex}`}
                 variant="link"
                 className="kc-attributes__minus-icon"
                 onClick={() => remove(rowIndex)}
                 aria-label={t("remove")}
-              >
-                <MinusCircleIcon />
-              </Button>
+              ></Button>
             </Td>
           </Tr>
         ))}

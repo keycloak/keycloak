@@ -7,4 +7,4 @@ If you are updating user attributes through the Admin User API without passing a
 has write permissions, the missing attributes will be removed. On the other hand, if an attribute is marked as read-only for
 administrators, not sending the attribute won't remove it.
 
-See the link:{adminguide_link}#user-profile[User Profile Documentation] for the details about the user profile settings.
+See the link:{adminguide_base_link}/managing-users#user-profile[User Profile Documentation] for the details about the user profile settings.

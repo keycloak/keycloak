@@ -142,7 +142,6 @@ public class AppInitiatedActionUpdateEmailWithVerificationTest extends AbstractA
 		Assertions.assertNotNull(oauth.parseLoginResponse().getCode());
 		assertKcActionStatus(SUCCESS);
 
-		EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD);
 		EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
 		EventAssertion.expectLoginSuccess(events.poll());
 	}

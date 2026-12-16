@@ -73,7 +73,7 @@ export const AdvancedSettings = ({
           <FormGroup
             label={t("assertionLifespan")}
             fieldId="assertionLifespan"
-            labelIcon={
+            labelHelp={
               <HelpItem
                 helpText={t("assertionLifespanHelp")}
                 fieldLabelId="assertionLifespan"
@@ -100,7 +100,7 @@ export const AdvancedSettings = ({
               <FormGroup
                 label={t("acrToLoAMapping")}
                 fieldId="acrToLoAMapping"
-                labelIcon={
+                labelHelp={
                   <HelpItem
                     helpText={t("acrToLoAMappingSamlHelp")}
                     fieldLabelId="acrToLoAMapping"
@@ -214,18 +214,10 @@ export const AdvancedSettings = ({
             stringify
           />
 
-          <DefaultSwitchControl
-            name={convertAttributeNameToForm<FormFields>(
-              "attributes.client.introspection.response.allow.jwt.claim.enabled",
-            )}
-            label={t("supportJwtClaimInIntrospectionResponse")}
-            labelIcon={t("supportJwtClaimInIntrospectionResponseHelp")}
-            stringify
-          />
           <FormGroup
             label={t("acrToLoAMapping")}
             fieldId="acrToLoAMapping"
-            labelIcon={
+            labelHelp={
               <HelpItem
                 helpText={t("acrToLoAMappingHelp")}
                 fieldLabelId="acrToLoAMapping"
@@ -253,7 +245,7 @@ export const AdvancedSettings = ({
           <FormGroup
             label={t("defaultACRValues")}
             fieldId="defaultACRValues"
-            labelIcon={
+            labelHelp={
               <HelpItem
                 helpText={t("defaultACRValuesHelp")}
                 fieldLabelId="defaultACRValues"

@@ -10,6 +10,9 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 
 import org.keycloak.common.util.SecretGenerator;
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.AsymmetricSignatureSignerContext;
+import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventBuilder;
@@ -125,11 +128,15 @@ public class DockerAuthV2Protocol implements LoginProtocol {
             // Finally, construct the response to the docker client with the token + metadata
             if (event.getEvent() != null && EventType.LOGIN.equals(event.getEvent().getType())) {
                 final KeyManager.ActiveRsaKey activeKey = session.keys().getActiveRsaKey(realm);
+                KeyWrapper signingKey = new KeyWrapper();
+                signingKey.setKid(new DockerKeyIdentifier(activeKey.getPublicKey()).toString());
+                signingKey.setAlgorithm(Algorithm.RS256);
+                signingKey.setPrivateKey(activeKey.getPrivateKey());
+                AsymmetricSignatureSignerContext signer = new AsymmetricSignatureSignerContext(signingKey);
                 final String encodedToken = new JWSBuilder()
-                        .kid(new DockerKeyIdentifier(activeKey.getPublicKey()).toString())
                         .type("JWT")
                         .jsonContent(responseToken)
-                        .rsa256(activeKey.getPrivateKey());
+                        .sign(signer);
                 final String expiresInIso8601String = new SimpleDateFormat(ISO_8601_DATE_FORMAT).format(new Date(responseToken.getIat() * 1000L));
 
                 final DockerResponse responseEntity = new DockerResponse()

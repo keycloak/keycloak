@@ -32,6 +32,7 @@ import org.junit.Test;
 
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.CLUSTERED_CACHE_NAMES;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.LOCAL_CACHE_NAMES;
+import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.REMOTE_CACHE_NAMES;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.WORK_CACHE_NAME;
 
 import static org.junit.Assert.assertFalse;
@@ -65,7 +66,7 @@ public class FeatureEnabledTest extends KeycloakModelTest {
         inComittedTransaction(session -> {
             var clusterProvider = session.getProvider(InfinispanConnectionProvider.class);
             Arrays.stream(CLUSTERED_CACHE_NAMES).forEach(s -> assertEmbeddedCacheDoesNotExists(clusterProvider, s));
-            Arrays.stream(CLUSTERED_CACHE_NAMES).forEach(s -> assertRemoteCacheExists(clusterProvider, s));
+            Arrays.stream(REMOTE_CACHE_NAMES).forEach(s -> assertRemoteCacheExists(clusterProvider, s));
 
         });
     }
