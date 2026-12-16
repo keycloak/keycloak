@@ -767,8 +767,9 @@ export function KeycloakDataTable<T>({
           }
           subToolbar={subToolbar}
         >
-          {loading && tableSkeleton}
-          {!loading && !noData && (
+          {/* Keep stale rows while refreshing; only skeleton when there is no data yet. */}
+          {loading && noData && tableSkeleton}
+          {!noData && (
             <DataTable
               {...props}
               canSelectAll={canSelectAll}
