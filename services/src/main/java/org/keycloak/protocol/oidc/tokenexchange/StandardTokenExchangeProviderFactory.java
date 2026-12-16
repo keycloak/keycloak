@@ -66,7 +66,6 @@ public class StandardTokenExchangeProviderFactory implements TokenExchangeProvid
 
     @Override
     public int order() {
-        // Bigger priority than V1, so it has preference if both V1 and V2 enabled
         return 10;
     }
 }

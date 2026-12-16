@@ -3,7 +3,6 @@ package org.keycloak.tests.admin.finegrainedadminv1;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.ResourceServer;
-import org.keycloak.client.cli.util.ConfigUtil;
 import org.keycloak.common.Profile;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.ClientModel;
@@ -14,7 +13,6 @@ import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserCredentialModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
-import org.keycloak.representations.idm.authorization.ClientPolicyRepresentation;
 import org.keycloak.representations.idm.authorization.DecisionStrategy;
 import org.keycloak.representations.idm.authorization.Logic;
 import org.keycloak.representations.idm.authorization.UserPolicyRepresentation;
@@ -25,16 +23,11 @@ import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.InjectAdminClientFactory;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.injection.LifeCycle;
-import org.keycloak.testframework.oauth.OAuthClient;
-import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
-
-import org.jboss.logging.Logger;
-import org.junit.jupiter.api.Assertions;
 
 public class AbstractFineGrainedAdminTest {
 
@@ -52,11 +45,6 @@ public class AbstractFineGrainedAdminTest {
 
     @InjectAdminClient
     Keycloak adminClient;
-
-    @InjectOAuthClient
-    OAuthClient oauth;
-
-    private static final Logger LOGGER = Logger.getLogger(FineGrainedAdminWithTokenExchangeTest.class);
 
     public static final String REALM_NAME = "default";
     public static final String CLIENT_NAME = "application";
@@ -299,51 +287,6 @@ public class AbstractFineGrainedAdminTest {
         Policy groupViewMembersPolicy = permissions.authz().getStoreFactory().getPolicyStore().create(server, groupViewMembersRep);
         Policy groupViewMembersPermission = permissions.groups().viewMembersPermission(group);
         groupViewMembersPermission.addAssociatedPolicy(groupViewMembersPolicy);
-    }
-
-    protected String checkTokenExchange(boolean shouldPass) {
-        runOnServer.run(AbstractFineGrainedAdminTest::setupTokenExchange);
-        oauth.realm("master");
-        oauth.client("tokenexclient", "password");
-        String exchanged = null;
-        String token = oauth.doPasswordGrantRequest("admin", "admin").getAccessToken();
-        Assertions.assertNotNull(token);
-        try {
-            exchanged = oauth.tokenExchangeRequest(token).audience("admin-cli").send().getAccessToken();
-        } catch (AssertionError e) {
-            LOGGER.info("Error message is expected from oauth: " + e.getMessage());
-        }
-        if (shouldPass)
-            Assertions.assertNotNull(exchanged);
-        else
-            Assertions.assertNull(exchanged);
-        return exchanged;
-    }
-
-    private static void setupTokenExchange(KeycloakSession session) {
-        RealmModel realm = session.realms().getRealmByName("master");
-        ClientModel client = session.clients().getClientByClientId(realm, "tokenexclient");
-        if (client != null) {
-            return;
-        }
-
-        ClientModel tokenexclient = realm.addClient("tokenexclient");
-        tokenexclient.setEnabled(true);
-        tokenexclient.addRedirectUri("http://localhost:*");
-        tokenexclient.setPublicClient(false);
-        tokenexclient.setSecret("password");
-        tokenexclient.setDirectAccessGrantsEnabled(true);
-
-        // permission for client to client exchange to "target" client
-        ClientModel adminCli = realm.getClientByClientId(ConfigUtil.DEFAULT_CLIENT);
-        AdminPermissionManagement management = AdminPermissions.management(session, realm);
-        management.clients().setPermissionsEnabled(adminCli, true);
-        ClientPolicyRepresentation clientRep = new ClientPolicyRepresentation();
-        clientRep.setName("to");
-        clientRep.addClient(tokenexclient.getId());
-        ResourceServer server = management.realmResourceServer();
-        Policy clientPolicy = management.authz().getStoreFactory().getPolicyStore().create(server, clientRep);
-        management.clients().exchangeToPermission(adminCli).addAssociatedPolicy(clientPolicy);
     }
 
     public static class FineGrainedAdminServerConf implements KeycloakServerConfig {

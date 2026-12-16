@@ -7,7 +7,6 @@ export type IdentityProviderTab =
   | "settings"
   | "mappers"
   | "organizations"
-  | "permissions"
   | "events";
 
 export type IdentityProviderParams = {

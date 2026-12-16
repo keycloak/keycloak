@@ -16,7 +16,6 @@ public class TokenExchangeRequest extends AbstractHttpPostRequest<TokenExchangeR
     private String actorToken;
     private String actorTokenType;
     private String requestedTokenType;
-    private String requestedSubject;
     private List<String> audience;
 
     TokenExchangeRequest(String subjectToken, String subjectTokenType, AbstractOAuthClient<?> client) {
@@ -32,11 +31,6 @@ public class TokenExchangeRequest extends AbstractHttpPostRequest<TokenExchangeR
 
     public TokenExchangeRequest requestedTokenType(String requestedTokenType) {
         this.requestedTokenType = requestedTokenType;
-        return this;
-    }
-
-    public TokenExchangeRequest requestedSubject(String requestedSubject) {
-        this.requestedSubject = requestedSubject;
         return this;
     }
 
@@ -73,10 +67,6 @@ public class TokenExchangeRequest extends AbstractHttpPostRequest<TokenExchangeR
 
         if (requestedTokenType != null) {
             parameter(OAuth2Constants.REQUESTED_TOKEN_TYPE, requestedTokenType);
-        }
-
-        if (requestedSubject != null) {
-            parameter(OAuth2Constants.REQUESTED_SUBJECT, requestedSubject);
         }
 
         if (actorToken != null) {

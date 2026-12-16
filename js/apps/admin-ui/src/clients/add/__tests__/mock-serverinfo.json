@@ -33,7 +33,6 @@
         "DOCKER",
         "UPLOAD_SCRIPTS",
         "ACCOUNT_API",
-        "TOKEN_EXCHANGE",
         "ACCOUNT2",
         "SCRIPTS",
         "ADMIN_FINE_GRAINED_AUTHZ",
@@ -42,7 +41,6 @@
      ],
      "previewFeatures":[
         "ACCOUNT_API",
-        "TOKEN_EXCHANGE",
         "ACCOUNT2",
         "SCRIPTS",
         "ADMIN_FINE_GRAINED_AUTHZ",

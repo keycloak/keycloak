@@ -41,6 +41,11 @@ For more details, see link:{adminguide_base_link}/realm-access#_extending-group-
 
 = Security and Standards
 
+== Legacy Token Exchange V1 removed
+
+Applications using Legacy Token Exchange V1 must migrate before upgrading to {project_name} 27.
+See the link:{securing_apps_token_exchange_migration_link}[Token Exchange migration guide] for the available alternatives and examples.
+
 == Post-quantum WebAuthn signatures (experimental)
 
 {project_name} introduces experimental support for `ML-DSA-44`, `ML-DSA-65`, and `ML-DSA-87` in WebAuthn policies.

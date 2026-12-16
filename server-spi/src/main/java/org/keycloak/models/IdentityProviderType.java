@@ -13,7 +13,6 @@ public enum IdentityProviderType {
     USER_AUTHENTICATION(USER_LINKING),
     CLIENT_ASSERTION,
     TRUST_MATERIAL,
-    EXCHANGE_EXTERNAL_TOKEN(USER_LINKING),
     JWT_AUTHORIZATION_GRANT(USER_LINKING);
 
     private final Set<IdentityProviderCapability> capabilities;

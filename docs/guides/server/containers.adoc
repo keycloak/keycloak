@@ -40,7 +40,7 @@ docker build -f Containerfile -t mykeycloak .
 
 </@profile.ifCommunity>
 
-The following `Containerfile` creates a pre-configured {project_name} image that enables the health and metrics endpoints, enables the token exchange feature, and uses a PostgreSQL database.
+The following `Containerfile` creates a pre-configured {project_name} image that enables the health and metrics endpoints and uses a PostgreSQL database.
 
 .Containerfile:
 [source,dockerfile,subs="attributes+"]
@@ -266,14 +266,13 @@ podman|docker run --name mykeycloak -p 127.0.0.1:8080:8080 \
         -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=change_me \
         quay.io/keycloak/keycloak:{containerlabel} \
         start \
-        --hostname=localhost --http-enabled=true
-        --db=postgres --features=token-exchange \
+        --hostname=localhost --http-enabled=true --db=postgres \
         --db-url=<JDBC-URL> --db-username=<DB-USER> --db-password=<DB-PASSWORD> \
         --https-key-store-file=<file> --https-key-store-password=<password>
 ----
 
 Running this command starts a {project_name} server that detects and applies the build options first.
-In the example, the line  `--db=postgres --features=token-exchange` sets the database vendor to PostgreSQL and enables the token exchange feature.
+In the example, `--db=postgres` sets the database vendor to PostgreSQL.
 
 {project_name} then starts up and applies the configuration for the specific environment.
 This approach significantly increases startup time and creates an image that is mutable, which is not the best practice.

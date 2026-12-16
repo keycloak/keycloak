@@ -21,7 +21,6 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.cert.X509Certificate;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -37,7 +36,6 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriBuilder;
 import jakarta.ws.rs.core.UriInfo;
@@ -48,10 +46,7 @@ import org.keycloak.authentication.AuthenticationProcessor;
 import org.keycloak.broker.provider.AbstractIdentityProvider;
 import org.keycloak.broker.provider.AuthenticationRequest;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
-import org.keycloak.broker.provider.ExchangeExternalToken;
-import org.keycloak.broker.provider.ExchangeTokenToIdentityProviderToken;
 import org.keycloak.broker.provider.IdentityBrokerException;
-import org.keycloak.broker.provider.UserAuthenticationIdentityProvider;
 import org.keycloak.broker.provider.util.IdentityBrokerState;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.common.util.SecretGenerator;
@@ -82,26 +77,17 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
-import org.keycloak.protocol.oidc.AccessTokenIntrospectionProviderFactory;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
-import org.keycloak.protocol.oidc.OIDCLoginProtocolService;
-import org.keycloak.protocol.oidc.TokenExchangeContext;
-import org.keycloak.protocol.oidc.TokenExchangeProvider;
 import org.keycloak.protocol.oidc.endpoints.AuthorizationEndpoint;
-import org.keycloak.protocol.oidc.endpoints.TokenIntrospectionEndpoint;
 import org.keycloak.protocol.oidc.utils.PkceUtils;
 import org.keycloak.representations.AccessTokenResponse;
 import org.keycloak.representations.JsonWebToken;
 import org.keycloak.representations.idm.ErrorRepresentation;
-import org.keycloak.representations.oidc.TokenMetadataRepresentation;
 import org.keycloak.services.ErrorPage;
-import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.Urls;
 import org.keycloak.services.managers.ClientSessionCode;
 import org.keycloak.services.messages.Messages;
-import org.keycloak.services.resources.RealmsResource;
 import org.keycloak.sessions.AuthenticationSessionModel;
-import org.keycloak.urls.UrlType;
 import org.keycloak.util.Booleans;
 import org.keycloak.util.JsonSerialization;
 import org.keycloak.utils.JsonUtils;
@@ -118,7 +104,7 @@ import org.jboss.logging.Logger;
 /**
  * @author Pedro Igor
  */
-public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityProviderConfig> extends AbstractIdentityProvider<C> implements ExchangeTokenToIdentityProviderToken, ExchangeExternalToken {
+public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityProviderConfig> extends AbstractIdentityProvider<C> {
     protected static final Logger logger = Logger.getLogger(AbstractOAuth2IdentityProvider.class);
 
     public static final String OAUTH2_GRANT_TYPE_REFRESH_TOKEN = "refresh_token";
@@ -494,73 +480,6 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
             }
         }
 
-        return null;
-    }
-
-    @Override
-    public Response exchangeFromToken(UriInfo uriInfo, EventBuilder event, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject, MultivaluedMap<String, String> params) {
-        // check to see if we have a token exchange in session
-        // in other words check to see if this session was created by an external exchange
-        Response tokenResponse = hasExternalExchangeToken(event, tokenUserSession, params);
-        if (tokenResponse != null) return tokenResponse;
-
-        // going further we only support access token type?  Why?
-        String requestedType = params.getFirst(OAuth2Constants.REQUESTED_TOKEN_TYPE);
-        if (requestedType != null && !requestedType.equals(OAuth2Constants.ACCESS_TOKEN_TYPE)) {
-            event.detail(Details.REASON, "requested_token_type unsupported");
-            event.error(Errors.INVALID_REQUEST);
-            return exchangeUnsupportedRequiredType();
-        }
-        if (Booleans.isFalse(getConfig().isStoreToken())) {
-            // if token isn't stored, we need to see if this session has been linked
-            String brokerId = tokenUserSession.getNote(Details.IDENTITY_PROVIDER);
-            brokerId = brokerId == null ? tokenUserSession.getNote(UserAuthenticationIdentityProvider.EXTERNAL_IDENTITY_PROVIDER) : brokerId;
-            if (brokerId == null || !brokerId.equals(getConfig().getAlias())) {
-                event.detail(Details.REASON, "requested_issuer has not linked");
-                event.error(Errors.INVALID_REQUEST);
-                return exchangeNotLinkedNoStore(uriInfo, authorizedClient, tokenUserSession, tokenSubject);
-            }
-            return exchangeSessionToken(uriInfo, event, authorizedClient, tokenUserSession, tokenSubject);
-        } else {
-            return exchangeStoredToken(uriInfo, event, authorizedClient, tokenUserSession, tokenSubject);
-        }
-    }
-
-    /**
-     * check to see if we have a token exchange in session
-     * in other words check to see if this session was created by an external exchange
-     * @param tokenUserSession
-     * @param params
-     * @return
-     */
-    protected Response hasExternalExchangeToken(EventBuilder event, UserSessionModel tokenUserSession, MultivaluedMap<String, String> params) {
-        if (getConfig().getAlias().equals(tokenUserSession.getNote(OIDCIdentityProvider.EXCHANGE_PROVIDER))) {
-            String requestedType = params.getFirst(OAuth2Constants.REQUESTED_TOKEN_TYPE);
-            if ((requestedType == null || requestedType.equals(OAuth2Constants.ACCESS_TOKEN_TYPE))) {
-                String accessToken = getFederatedAccessToken(tokenUserSession);
-                if (accessToken != null) {
-                    AccessTokenResponse tokenResponse = new AccessTokenResponse();
-                    tokenResponse.setToken(accessToken);
-                    return buildTokenResponse(session.getContext().getUri(), event, null, tokenUserSession, tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
-                }
-            } else if (OAuth2Constants.ID_TOKEN_TYPE.equals(requestedType)) {
-                String idToken = getFederatedIdToken(tokenUserSession);
-                if (idToken != null) {
-                    AccessTokenResponse tokenResponse = new AccessTokenResponse();
-                    tokenResponse.setToken(null);
-                    tokenResponse.setIdToken(idToken);
-                    tokenResponse.setRefreshToken(null);
-                    tokenResponse.setRefreshExpiresIn(0);
-                    tokenResponse.setExpiresIn(0);
-                    tokenResponse.getOtherClaims().clear();
-                    tokenResponse.getOtherClaims().put(OAuth2Constants.ISSUED_TOKEN_TYPE, OAuth2Constants.ID_TOKEN_TYPE);
-                    event.success();
-                    return Response.ok(tokenResponse).type(MediaType.APPLICATION_JSON_TYPE).build();
-                }
-
-            }
-
-        }
         return null;
     }
 
@@ -1144,225 +1063,8 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
 
     }
 
-    protected String getProfileEndpointForValidation(EventBuilder event) {
-        event.detail(Details.REASON, "exchange unsupported");
-        event.error(Errors.INVALID_TOKEN);
-        throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-    }
-
     protected BrokeredIdentityContext extractIdentityFromProfile(EventBuilder event, JsonNode node) {
         return null;
-    }
-
-    protected BrokeredIdentityContext validateExternalTokenThroughUserInfo(EventBuilder event, String subjectToken, String subjectTokenType) {
-        event.detail("validation_method", "user info");
-
-        JsonNode profile;
-        try {
-            String userInfoUrl = getProfileEndpointForValidation(event);
-            try (SimpleHttpResponse response = buildUserInfoRequest(subjectToken, userInfoUrl).asResponse()) {
-                if (response.getStatus() != 200) {
-                    logger.debugf("Failed to invoke user info status: %d", response.getStatus());
-                    event.detail(Details.REASON, "user info call failure");
-                    event.error(Errors.INVALID_TOKEN);
-                    throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-                }
-                profile = response.asJson();
-            }
-        } catch (IOException e) {
-            logger.debug("Failed to invoke user info for external exchange", e);
-            event.detail(Details.REASON, "user info call failure");
-            event.error(Errors.INVALID_TOKEN);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-        }
-        BrokeredIdentityContext context = extractIdentityFromProfile(event, profile);
-        if (context.getId() == null) {
-            event.detail(Details.REASON, "user info call failure");
-            event.error(Errors.INVALID_TOKEN);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-        }
-        return context;
-    }
-
-    protected SimpleHttpRequest buildUserInfoRequest(String subjectToken, String userInfoUrl) {
-        return SimpleHttp.create(session).doGet(userInfoUrl)
-                  .header("Authorization", "Bearer " + subjectToken);
-    }
-
-
-    protected boolean supportsExternalExchange() {
-        return false;
-    }
-
-    @Override
-    public boolean isIssuer(String issuer, MultivaluedMap<String, String> params) {
-        if (!supportsExternalExchange()) return false;
-        String requestedIssuer = params.getFirst(OAuth2Constants.SUBJECT_ISSUER);
-        if (requestedIssuer == null) requestedIssuer = issuer;
-        return requestedIssuer.equals(getConfig().getAlias());
-    }
-
-    @Override
-    final public BrokeredIdentityContext exchangeExternal(TokenExchangeProvider tokenExchangeProvider, TokenExchangeContext tokenExchangeContext) {
-        if (!supportsExternalExchange()) return null;
-
-        BrokeredIdentityContext context = exchangeExternalImpl(tokenExchangeContext.getEvent(), tokenExchangeContext.getFormParams());
-
-        if (context != null) {
-            context.setIdp(this);
-        }
-        return context;
-    }
-
-    /**
-     * Usage with external-internal token-exchange
-     *
-     * @param event event builder
-     * @param params parameters of the token-exchange request
-     * @return brokered identity context with the details about user from the IDP
-     */
-    protected BrokeredIdentityContext exchangeExternalImpl(EventBuilder event, MultivaluedMap<String, String> params) {
-        return exchangeExternalUserInfoValidationOnly(event, params);
-
-    }
-
-    /**
-     * Called usually during external-internal token exchange for validation of external token, which is the token issued by the IDP.
-     * The validation of external token is done by calling OAuth2 introspection endpoint on the IDP side and validate if the response contains all the necessary claims
-     * and token is authorized for the token exchange (including validating of claims like aud from introspection response)
-     *
-     * @param tokenExchangeContext token exchange context with the external token (subject token) and other details related to token exchange
-     * @throws ErrorResponseException in case that validation failed for any reason
-     */
-    protected void validateExternalTokenWithIntrospectionEndpoint(TokenExchangeContext tokenExchangeContext) {
-        EventBuilder event = tokenExchangeContext.getEvent();
-
-        TokenMetadataRepresentation tokenMetadata = sendTokenIntrospectionRequest(tokenExchangeContext.getParams().getSubjectToken(), event);
-
-        boolean clientValid = false;
-        String tokenClientId = tokenMetadata.getClientId();
-        List<String> tokenAudiences = null;
-        if (tokenClientId != null && tokenClientId.equals(getConfig().getClientId())) {
-            // Consider external token valid if issued to same client, which was configured as the client on IDP side
-            clientValid = true;
-        } else if (tokenMetadata.getAudience() != null && tokenMetadata.getAudience().length > 0) {
-            tokenAudiences = Arrays.stream(tokenMetadata.getAudience()).toList();
-            if (tokenAudiences.contains(getConfig().getClientId())) {
-                // Consider external token valid if client configured as the IDP client included in token audience
-                clientValid = true;
-            } else {
-                // Consider valid introspection also if token contains audience where URL is Keycloak server (either as issuer or as token-endpoint URL).
-                // Aligned with https://datatracker.ietf.org/doc/html/rfc7523#section-3 - point 3
-                UriInfo frontendUriInfo = session.getContext().getUri(UrlType.FRONTEND);
-                UriInfo backendUriInfo = session.getContext().getUri(UrlType.BACKEND);
-                RealmModel realm = session.getContext().getRealm();
-                String realmIssuer = Urls.realmIssuer(frontendUriInfo.getBaseUri(), realm.getName());
-                String realmTokenUrl = RealmsResource.protocolUrl(backendUriInfo).clone()
-                        .path(OIDCLoginProtocolService.class, "token")
-                        .build(realm.getName(), OIDCLoginProtocol.LOGIN_PROTOCOL).toString();
-                if (tokenAudiences.contains(realmIssuer) || tokenAudiences.contains(realmTokenUrl)) {
-                    clientValid = true;
-                }
-            }
-        }
-        if (!clientValid) {
-            logger.debugf("Token not authorized for token exchange. Token client Id: %s, Token audiences: %s", tokenClientId, tokenAudiences);
-            throwErrorResponse(event, Errors.INVALID_TOKEN, OAuthErrorException.INVALID_TOKEN, "Token not authorized for token exchange");
-        }
-    }
-
-    /**
-     * Send introspection request as specified in the OAuth2 token introspection specification. It requires
-     *
-     * @param idpAccessToken access token issued by the IDP
-     * @param event event builder
-     * @return token metadata in case that token introspection was successful and token is valid and active
-     * @throws ErrorResponseException in case that introspection response was not correct for any reason (other status than 200) or the token was not active
-     */
-    protected TokenMetadataRepresentation sendTokenIntrospectionRequest(String idpAccessToken, EventBuilder event) {
-        String introspectionEndointUrl = getConfig().getTokenIntrospectionUrl();
-        if (introspectionEndointUrl == null) {
-            throwErrorResponse(event, Errors.INVALID_CONFIG, OAuthErrorException.INVALID_REQUEST, "Introspection endpoint not configured for IDP");
-        }
-
-        try {
-
-            // Supporting only access-tokens for now
-            SimpleHttpRequest introspectionRequest = SimpleHttp.create(session).doPost(introspectionEndointUrl)
-                    .param(TokenIntrospectionEndpoint.PARAM_TOKEN, idpAccessToken)
-                    .param(TokenIntrospectionEndpoint.PARAM_TOKEN_TYPE_HINT, AccessTokenIntrospectionProviderFactory.ACCESS_TOKEN_TYPE);
-            introspectionRequest = authenticateTokenRequest(introspectionRequest);
-
-            try (SimpleHttpResponse introspectionResponse = introspectionRequest.asResponse()) {
-                int status = introspectionResponse.getStatus();
-
-                if (status != 200) {
-                    try {
-                        logger.warnf("Failed to invoke introspection endpoint. Status: %d, Introspection response details: %s", status, introspectionResponse.asString());
-                    } catch (Exception ioe) {
-                        logger.warnf("Failed to invoke introspection endpoint. Status: %d", status);
-                    }
-                    throwErrorResponse(event, Errors.INVALID_REQUEST, OAuthErrorException.INVALID_REQUEST, "Introspection endpoint call failure. Introspection response status: " + status);
-                }
-
-                TokenMetadataRepresentation tokenMetadata = null;
-                try {
-                    tokenMetadata = introspectionResponse.asJson(TokenMetadataRepresentation.class);
-                } catch (IOException e) {
-                    throwErrorResponse(event, Errors.INVALID_TOKEN, OAuthErrorException.INVALID_TOKEN, "Invalid format of the introspection response");
-                }
-
-                if (!tokenMetadata.isActive()) {
-                    throwErrorResponse(event, Errors.INVALID_TOKEN, OAuthErrorException.INVALID_TOKEN, "Token not active");
-                }
-
-                return tokenMetadata;
-            }
-        } catch (IOException e) {
-            logger.debug("Failed to invoke introspection endpoint", e);
-            throwErrorResponse(event, Errors.INVALID_TOKEN, OAuthErrorException.INVALID_TOKEN, "Failed to invoke introspection endpoint");
-            return null; // Unreachable
-        }
-    }
-
-    private void throwErrorResponse(EventBuilder event, String eventError, String oauthError, String errorDetails) {
-        event.detail(Details.REASON, errorDetails);
-        event.error(eventError);
-        throw new ErrorResponseException(oauthError, errorDetails, Response.Status.BAD_REQUEST);
-    }
-
-    protected BrokeredIdentityContext exchangeExternalUserInfoValidationOnly(EventBuilder event, MultivaluedMap<String, String> params) {
-        String subjectToken = params.getFirst(OAuth2Constants.SUBJECT_TOKEN);
-        if (subjectToken == null) {
-            event.detail(Details.REASON, OAuth2Constants.SUBJECT_TOKEN + " param unset");
-            event.error(Errors.INVALID_TOKEN);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "token not set", Response.Status.BAD_REQUEST);
-        }
-        String subjectTokenType = params.getFirst(OAuth2Constants.SUBJECT_TOKEN_TYPE);
-        if (subjectTokenType == null) {
-            subjectTokenType = OAuth2Constants.ACCESS_TOKEN_TYPE;
-        }
-        if (!OAuth2Constants.ACCESS_TOKEN_TYPE.equals(subjectTokenType)) {
-            event.detail(Details.REASON, OAuth2Constants.SUBJECT_TOKEN_TYPE + " invalid");
-            event.error(Errors.INVALID_TOKEN_TYPE);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token type", Response.Status.BAD_REQUEST);
-        }
-        return validateExternalTokenThroughUserInfo(event, subjectToken, subjectTokenType);
-    }
-
-    @Override
-    public void exchangeExternalComplete(UserSessionModel userSession, BrokeredIdentityContext context, MultivaluedMap<String, String> params) {
-        if (getConfig().isStoreTokenInSession()) {
-            if (context.getContextData().containsKey(OIDCIdentityProvider.VALIDATED_ACCESS_TOKEN)) {
-                String subjectToken = params.getFirst(OAuth2Constants.SUBJECT_TOKEN);
-                setFederatedAccessToken(userSession, subjectToken);
-            }
-            if (context.getContextData().containsKey(OIDCIdentityProvider.VALIDATED_ID_TOKEN)) {
-                String subjectToken = params.getFirst(OAuth2Constants.SUBJECT_TOKEN);
-                setFederatedIdToken(userSession, subjectToken);
-            }
-            userSession.setNote(OIDCIdentityProvider.EXCHANGE_PROVIDER, getConfig().getAlias());
-        }
     }
 
     @Override

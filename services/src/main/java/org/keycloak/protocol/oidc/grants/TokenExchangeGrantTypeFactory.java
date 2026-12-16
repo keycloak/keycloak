@@ -17,7 +17,6 @@
 
 package org.keycloak.protocol.oidc.grants;
 
-
 import org.keycloak.Config;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.common.Profile;
@@ -49,8 +48,7 @@ public class TokenExchangeGrantTypeFactory implements OAuth2GrantTypeFactory, En
 
     @Override
     public boolean isSupported(Config.Scope config) {
-        return     Profile.isFeatureEnabled(Profile.Feature.TOKEN_EXCHANGE)
-                || Profile.isFeatureEnabled(Profile.Feature.TOKEN_EXCHANGE_STANDARD_V2);
+        return Profile.isFeatureEnabled(Profile.Feature.TOKEN_EXCHANGE_STANDARD_V2);
     }
 
     @Override

@@ -98,19 +98,8 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
 
     }
 
-    public Response exchangeNotSupported() {
-        Map<String, String> error = new HashMap<>();
-        error.put("error", "invalid_target");
-        error.put("error_description", "target_exchange_unsupported");
-        return  Response.status(400).entity(error).type(MediaType.APPLICATION_JSON_TYPE).build();
-    }
-
     public Response exchangeNotLinked(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject) {
         return exchangeErrorResponse(uriInfo, authorizedClient, tokenUserSession, "not_linked", "identity provider is not linked");
-    }
-
-    public Response exchangeNotLinkedNoStore(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject) {
-        return exchangeErrorResponse(uriInfo, authorizedClient, tokenUserSession, "not_linked", "identity provider is not linked, can only link to current user session");
     }
 
     protected Response exchangeErrorResponse(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, String errorCode, String reason) {
@@ -122,13 +111,6 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
 
     public Response exchangeTokenExpired(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject) {
         return exchangeErrorResponse(uriInfo, authorizedClient, tokenUserSession, "token_expired", "linked token is expired");
-    }
-
-    public Response exchangeUnsupportedRequiredType() {
-        Map<String, String> error = new HashMap<>();
-        error.put("error", "invalid_target");
-        error.put("error_description", "response_token_type_unsupported");
-        return Response.status(400).entity(error).type(MediaType.APPLICATION_JSON_TYPE).build();
     }
 
     @Override
@@ -159,7 +141,6 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
     protected void updateEmail(UserModel user, BrokeredIdentityContext context) {
         AuthenticationSessionModel authSession = context.getAuthenticationSession();
 
-        // Could be the case during external-internal token exchange
         if (authSession == null) {
             return;
         }
@@ -221,9 +202,6 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
         }
         // Fallback to un-namespaced key for backward compatibility
         String brokerId = userSession.getNote(Details.IDENTITY_PROVIDER);
-        if (brokerId == null) {
-            brokerId = userSession.getNote(EXTERNAL_IDENTITY_PROVIDER);
-        }
         if (getConfig().getAlias().equals(brokerId)) {
             return userSession.getNote(legacyKey);
         }

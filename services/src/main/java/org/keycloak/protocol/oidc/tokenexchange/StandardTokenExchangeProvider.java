@@ -407,13 +407,6 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
         }
     }
 
-    @Override
-    protected Response exchangeClientToSAML2Client(UserModel targetUser, UserSessionModel targetUserSession, String requestedTokenType, List<ClientModel> targetAudienceClients) {
-        event.detail(Details.REASON, "requested_token_type unsupported");
-        event.error(Errors.INVALID_REQUEST);
-        throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_REQUEST, "requested_token_type unsupported", Response.Status.BAD_REQUEST);
-    }
-
     /**
      * Limits the lifetime of the exchanged token to the lifetime of the subject token, unless the client explicitly
      * allows the exchanged token to outlive it. The ID token inherits the expiration from the access token.
@@ -454,8 +447,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
             return requestedTokenType;
         }
         if (requestedTokenType.equals(OAuth2Constants.ACCESS_TOKEN_TYPE)
-                || requestedTokenType.equals(OAuth2Constants.ID_TOKEN_TYPE)
-                || requestedTokenType.equals(OAuth2Constants.SAML2_TOKEN_TYPE)) {
+                || requestedTokenType.equals(OAuth2Constants.ID_TOKEN_TYPE)) {
             return requestedTokenType;
         }
         OIDCAdvancedConfigWrapper oidcClient = OIDCAdvancedConfigWrapper.fromClientModel(client);
