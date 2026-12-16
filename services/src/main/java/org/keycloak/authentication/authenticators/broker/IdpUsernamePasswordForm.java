@@ -77,14 +77,6 @@ public class IdpUsernamePasswordForm extends UsernamePasswordForm {
         return createLoginForm(form);
     }
 
-    @Override
-    protected boolean validateForm(AuthenticationFlowContext context, MultivaluedMap<String, String> formData) {
-        Optional<UserModel> existingUser = getExistingUser(context);
-        existingUser.ifPresent(context::setUser);
-
-        return validateUserAndPassword(context, formData);
-    }
-
     protected LoginFormsProvider setupForm(AuthenticationFlowContext context, MultivaluedMap<String, String> formData, Optional<UserModel> existingUser) {
         SerializedBrokeredIdentityContext serializedCtx = SerializedBrokeredIdentityContext.readFromAuthenticationSession(context.getAuthenticationSession(), AbstractIdpAuthenticator.BROKERED_CONTEXT_NOTE);
         if (serializedCtx == null) {

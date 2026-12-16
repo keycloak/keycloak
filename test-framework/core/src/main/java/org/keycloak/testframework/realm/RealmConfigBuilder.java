@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.keycloak.email.EmailSenderProvider;
 import org.keycloak.representations.idm.AuthenticationFlowRepresentation;
 import org.keycloak.representations.idm.ClientPoliciesRepresentation;
 import org.keycloak.representations.idm.ClientPolicyRepresentation;
@@ -233,6 +234,7 @@ public class RealmConfigBuilder {
         config.put("host", host);
         config.put("port", Integer.toString(port));
         config.put("from", from);
+        config.put(EmailSenderProvider.CONFIG_ALLOW_UTF8, Boolean.TRUE.toString());
         rep.setSmtpServer(config);
         return this;
     }

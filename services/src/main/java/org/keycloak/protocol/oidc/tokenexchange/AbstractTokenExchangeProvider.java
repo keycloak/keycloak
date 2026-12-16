@@ -293,6 +293,12 @@ public abstract class AbstractTokenExchangeProvider implements TokenExchangeProv
             event.error(Errors.NOT_ALLOWED);
             throw new CorsErrorResponseException(cors, OAuthErrorException.ACCESS_DENIED, "Client not allowed to exchange", Response.Status.FORBIDDEN);
         }
+        if (Booleans.isTrue(externalExchangeContext.idpModel().isLinkOnly())) {
+            // a link only provider can only be used to link an existing account, never to authenticate the linked user
+            event.detail(Details.REASON, "identity provider is not allowed to perform a login");
+            event.error(Errors.NOT_ALLOWED);
+            throw new CorsErrorResponseException(cors, OAuthErrorException.ACCESS_DENIED, "Identity provider not allowed to exchange", Response.Status.FORBIDDEN);
+        }
         BrokeredIdentityContext context = externalExchangeContext.provider().exchangeExternal(this, this.context);
         if (context == null) {
             event.error(Errors.INVALID_ISSUER);

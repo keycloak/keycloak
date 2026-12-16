@@ -89,15 +89,16 @@ import org.apache.http.impl.client.BasicCookieStore;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.http.util.EntityUtils;
-import org.hamcrest.MatcherAssert;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.Cookie;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
 
 /**
  * Tests Undertow Adapter
@@ -289,7 +290,7 @@ public class ImpersonationTest {
             client.realms().realm(managedRealm.getName()).users().get(realmAdminId).impersonate();
             Assertions.fail("Impersonation of higher-privileged user should be denied");
         } catch (ClientErrorException e) {
-            MatcherAssert.assertThat(e.getMessage(), containsString("403 Forbidden"));
+            assertThat(e.getMessage(), containsString("403 Forbidden"));
         }
     }
 
@@ -320,7 +321,7 @@ public class ImpersonationTest {
             client.realm(Config.getAdminRealm()).users().get(adminId).impersonate();
             Assertions.fail("Impersonation of master admin should be denied");
         } catch (ClientErrorException e) {
-            MatcherAssert.assertThat(e.getMessage(), containsString("403 Forbidden"));
+            assertThat(e.getMessage(), containsString("403 Forbidden"));
         }
     }
 
@@ -346,7 +347,50 @@ public class ImpersonationTest {
             client.realm(managedRealm.getName()).users().get(realmAdminId).impersonate();
             Assertions.fail("Cross-realm impersonation of higher-privileged user should be denied");
         } catch (ClientErrorException e) {
-            MatcherAssert.assertThat(e.getMessage(), containsString("403 Forbidden"));
+            assertThat(e.getMessage(), containsString("403 Forbidden"));
+        }
+    }
+
+    @Test
+    public void testImpersonateOtherRealmAdminDeniedForMasterImpersonator() {
+        String impersonatorId;
+        try (Response response = masterRealm.admin().users().create(UserConfigBuilder.create().username("master-only-impersonator").build())) {
+            impersonatorId = ApiUtil.getCreatedId(response);
+        }
+        masterRealm.cleanup().add(r -> r.users().delete(impersonatorId).close());
+
+        UserResource impersonatorUser = masterRealm.admin().users().get(impersonatorId);
+        impersonatorUser.resetPassword(CredentialBuilder.create().password("password").build());
+
+        ClientResource masterRealmClient = AdminApiUtil.findClientByClientId(masterRealm.admin(), "master-realm");
+        assertThat(masterRealmClient, notNullValue());
+
+        impersonatorUser.roles().clientLevel(masterRealmClient.toRepresentation().getId()).add(List.of(
+                AdminApiUtil.findClientRoleByName(masterRealmClient, AdminRoles.IMPERSONATION).toRepresentation(),
+                AdminApiUtil.findClientRoleByName(masterRealmClient, AdminRoles.VIEW_USERS).toRepresentation()));
+
+        String adminId;
+        try (Response response = masterRealm.admin().users().create(UserConfigBuilder.create().username("other-realm-admin").build())) {
+            adminId = ApiUtil.getCreatedId(response);
+        }
+        masterRealm.cleanup().add(r -> r.users().delete(adminId).close());
+
+        UserResource adminUser = masterRealm.admin().users().get(adminId);
+        adminUser.resetPassword(CredentialBuilder.create().password("password").build());
+
+        ClientResource testRealmClient = AdminApiUtil.findClientByClientId(masterRealm.admin(), managedRealm.getName() + "-realm");
+        assertThat(testRealmClient, notNullValue());
+
+        adminUser.roles().clientLevel(testRealmClient.toRepresentation().getId()).add(List.of(
+                AdminApiUtil.findClientRoleByName(testRealmClient, AdminRoles.MANAGE_REALM).toRepresentation(),
+                AdminApiUtil.findClientRoleByName(testRealmClient, AdminRoles.MANAGE_USERS).toRepresentation(),
+                AdminApiUtil.findClientRoleByName(testRealmClient, AdminRoles.MANAGE_CLIENTS).toRepresentation()));
+
+        try (Keycloak client = createAdminClient(Config.getAdminRealm(), Constants.ADMIN_CLI_CLIENT_ID, "master-only-impersonator")) {
+            client.realm(Config.getAdminRealm()).users().get(adminId).impersonate();
+            Assertions.fail("Cross-realm impersonation of higher-privileged user should be denied");
+        } catch (ClientErrorException e) {
+            assertThat(e.getMessage(), containsString("403 Forbidden"));
         }
     }
 
@@ -414,7 +458,7 @@ public class ImpersonationTest {
                     .collect(Collectors.toSet());
 
             Assertions.assertNotNull(cookies);
-            MatcherAssert.assertThat(cookies, is(not(empty())));
+            assertThat(cookies, is(not(empty())));
             httpClient.close();
 
             return cookies;
@@ -428,7 +472,7 @@ public class ImpersonationTest {
             client.realms().realm(managedRealm.getName()).users().get(managedUser.getId()).impersonate();
             Assertions.fail("Expected ClientErrorException wasn't thrown.");
         } catch (ClientErrorException e) {
-            MatcherAssert.assertThat(e.getMessage(), containsString("403 Forbidden"));
+            assertThat(e.getMessage(), containsString("403 Forbidden"));
         }
     }
 
@@ -520,7 +564,7 @@ public class ImpersonationTest {
                     .collect(Collectors.toSet());
 
             Assertions.assertNotNull(cookies);
-            MatcherAssert.assertThat(cookies, is(not(empty())));
+            assertThat(cookies, is(not(empty())));
             httpClient.close();
 
             return cookies;

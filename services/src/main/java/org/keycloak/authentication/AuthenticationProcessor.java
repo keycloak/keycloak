@@ -24,7 +24,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
@@ -301,7 +300,7 @@ public class AuthenticationProcessor {
     }
 
     public void clearAuthenticatedUser() {
-        getAuthenticationSession().setAuthenticatedUser(null);
+        resetFlow();
     }
 
     private String getClientData() {
@@ -348,6 +347,7 @@ public class AuthenticationProcessor {
         String eventDetails;
         String userErrorMessage;
         Map<Class<?>, Object> state;
+        private boolean userReset;
 
         private Result(AuthenticationExecutionModel execution, Authenticator authenticator, List<AuthenticationExecutionModel> currentExecutions) {
             this.execution = execution;
@@ -403,7 +403,7 @@ public class AuthenticationProcessor {
 
         @Override
         public FlowStatus getStatus() {
-            return status;
+            return userReset ? FlowStatus.FLOW_RESET : status;
         }
 
         public ClientAuthenticator getClientAuthenticator() {
@@ -500,6 +500,7 @@ public class AuthenticationProcessor {
         @Override
         public void clearUser() {
             clearAuthenticatedUser();
+            userReset = true;
         }
 
         @Override
@@ -995,6 +996,8 @@ public class AuthenticationProcessor {
 
     public void resetFlow() {
         resetFlow(authenticationSession, flowPath);
+        userSession = null;
+        session.getContext().setUserSession(null);
 
         if (afterResetListener != null) {
             afterResetListener.run();
@@ -1004,15 +1007,7 @@ public class AuthenticationProcessor {
     public static void resetFlow(AuthenticationSessionModel authSession, String flowPath) {
         logger.debug("RESET FLOW");
         authSession.getParentSession().setTimestamp(Time.currentTime());
-        authSession.setAuthenticatedUser(null);
-        authSession.clearExecutionStatus();
-        authSession.clearUserSessionNotes();
-        authSession.clearAuthNotes();
-
-        Set<String> requiredActions = authSession.getRequiredActions();
-        for (String reqAction : requiredActions) {
-            authSession.removeRequiredAction(reqAction);
-        }
+        authSession.resetAuthentication();
 
         authSession.setAction(CommonClientSessionModel.Action.AUTHENTICATE.name());
 

@@ -20,6 +20,8 @@ package org.keycloak.protocol.oidc.endpoints;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -64,6 +66,7 @@ import org.keycloak.protocol.oidc.LogoutTokenValidationCode;
 import org.keycloak.protocol.oidc.LogoutTokenValidationContext;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
+import org.keycloak.protocol.oidc.OIDCProviderConfig;
 import org.keycloak.protocol.oidc.TokenManager;
 import org.keycloak.protocol.oidc.utils.AuthorizeClientUtil;
 import org.keycloak.protocol.oidc.utils.LogoutUtil;
@@ -127,6 +130,15 @@ public class LogoutEndpoint {
         this.headers = session.getContext().getRequestHeaders();
     }
 
+    private String findOversizedParam(Map<String, String> params) {
+        OIDCProviderConfig config = ((OIDCLoginProtocol) session.getProvider(LoginProtocol.class, OIDCLoginProtocol.LOGIN_PROTOCOL)).getConfig();
+        return params.entrySet().stream()
+                .filter(e -> config.isLongerThanAllowed(e.getKey(), e.getValue()))
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElse(null);
+    }
+
     @Path("/")
     @OPTIONS
     public Response issueUserInfoPreflight() {
@@ -168,6 +180,20 @@ public class LogoutEndpoint {
             logger.warnf(errorMessage);
             return ErrorPage.error(session, null, Response.Status.BAD_REQUEST, Messages.MISSING_PARAMETER,
                     OIDCLoginProtocol.ID_TOKEN_HINT);
+        }
+
+        // post_logout_redirect_uri, state, ui_locales and initiating_idp are stored in the logout authentication session,
+        // so oversized values are rejected
+        String oversizedParam = findOversizedParam(
+                Map.of(OIDCLoginProtocol.POST_LOGOUT_REDIRECT_URI_PARAM, Objects.toString(postLogoutRedirectUri, ""),
+                        OIDCLoginProtocol.STATE_PARAM, Objects.toString(state, ""),
+                        OIDCLoginProtocol.UI_LOCALES_PARAM, Objects.toString(uiLocales, ""),
+                        AuthenticationManager.INITIATING_IDP_PARAM, Objects.toString(initiatingIdp, "")));
+        if (oversizedParam != null) {
+            event.event(EventType.LOGOUT);
+            event.detail(Details.REASON, "Parameter " + oversizedParam + " is too long");
+            event.error(Errors.INVALID_REQUEST);
+            return ErrorPage.error(session, null, Response.Status.BAD_REQUEST, Messages.INVALID_PARAMETER, oversizedParam);
         }
 
         boolean confirmationNeeded = true;

@@ -28,7 +28,8 @@ import org.junit.platform.suite.api.Suite;
         "org.keycloak.tests.tracing",
         "org.keycloak.tests.transactions",
         "org.keycloak.tests.welcomepage",
-        "org.keycloak.tests.workflow"
+        "org.keycloak.tests.workflow",
+        "org.keycloak.tests.x509"
 })
 public class Base2TestSuite {
 }
