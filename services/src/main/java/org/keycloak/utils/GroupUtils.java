@@ -1,7 +1,9 @@
 package org.keycloak.utils;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -250,12 +252,16 @@ public class GroupUtils {
      * Throws {@link jakarta.ws.rs.ForbiddenException} if the group carries admin roles the caller cannot map.
      */
     public static void checkAdminGroupRoles(GroupModel group, AdminPermissionEvaluator auth) {
-        if (!AdminRoles.groupHasAdminRoles(group)) {
+        if (group == null || !AdminRoles.groupHasAdminRoles(group)) {
             return;
         }
         GroupModel current = group;
-        while (current != null) {
-            current.getRoleMappingsStream().forEach(role -> requireMapRoleRecursive(role, auth, new HashSet<>()));
+        Set<String> visitedRoles = new HashSet<>();
+        Set<String> visitedGroups = new HashSet<>();
+        while (current != null && visitedGroups.add(current.getId())) {
+            try (Stream<RoleModel> roleMappingsStream = current.getRoleMappingsStream()) {
+                roleMappingsStream.forEach(role -> requireMapRoleRecursive(role, auth, visitedRoles));
+            }
             current = current.getParent();
         }
     }
@@ -266,6 +272,9 @@ public class GroupUtils {
      * Throws {@link jakarta.ws.rs.ForbiddenException} if the group, its parents or any of its descendants carry admin roles the caller cannot map.
      */
     public static void checkAdminGroupRolesInSubtree(KeycloakSession session, GroupModel group, AdminPermissionEvaluator auth) {
+        if (group == null) {
+            return;
+        }
         checkAdminGroupRoles(group, auth);
         // The traversal must see every descendant, not only the ones the caller can view (FGAP partial evaluation filters
         // the subgroup queries when the realm cache is disabled). The role checks below are explicit and stay active.
@@ -274,14 +283,38 @@ public class GroupUtils {
             collectDescendantRoleMappings(group, roles);
             return roles;
         });
-        descendantRoles.forEach(role -> requireMapRoleRecursive(role, auth, new HashSet<>()));
+        Set<String> visited = new HashSet<>();
+        descendantRoles.forEach(role -> requireMapRoleRecursive(role, auth, visited));
     }
 
     private static void collectDescendantRoleMappings(GroupModel group, List<RoleModel> roles) {
-        group.getSubGroupsStream().forEach(child -> {
-            child.getRoleMappingsStream().forEach(roles::add);
-            collectDescendantRoleMappings(child, roles);
-        });
+        Deque<GroupModel> queue = new ArrayDeque<>();
+        Set<String> visitedGroups = new HashSet<>();
+        Set<String> visitedRoles = new HashSet<>();
+        try (Stream<GroupModel> subGroupsStream = group.getSubGroupsStream()) {
+            subGroupsStream.forEach(g -> {
+                if (visitedGroups.add(g.getId())) {
+                    queue.add(g);
+                }
+            });
+        }
+        while (!queue.isEmpty()) {
+            GroupModel current = queue.poll();
+            try (Stream<RoleModel> roleMappingsStream = current.getRoleMappingsStream()) {
+                roleMappingsStream.forEach(role -> {
+                    if (visitedRoles.add(role.getId())) {
+                        roles.add(role);
+                    }
+                });
+            }
+            try (Stream<GroupModel> subGroupsStream = current.getSubGroupsStream()) {
+                subGroupsStream.forEach(g -> {
+                    if (visitedGroups.add(g.getId())) {
+                        queue.add(g);
+                    }
+                });
+            }
+        }
     }
 
     private static void requireMapRoleRecursive(RoleModel role, AdminPermissionEvaluator auth, Set<String> visited) {
@@ -292,7 +325,9 @@ public class GroupUtils {
             auth.roles().requireMapRole(role);
         }
         if (role.isComposite()) {
-            role.getCompositesStream().forEach(child -> requireMapRoleRecursive(child, auth, visited));
+            try (Stream<RoleModel> compositesStream = role.getCompositesStream()) {
+                compositesStream.forEach(child -> requireMapRoleRecursive(child, auth, visited));
+            }
         }
     }
 
