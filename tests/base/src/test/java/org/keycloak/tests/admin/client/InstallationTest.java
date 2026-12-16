@@ -33,6 +33,8 @@ import javax.xml.parsers.ParserConfigurationException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 
+import org.keycloak.common.util.CertificateUtils;
+import org.keycloak.common.util.PemUtils;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
@@ -352,23 +354,25 @@ public class InstallationTest {
 
     @Test
     public void testPemsInModAuthMellonExportShouldBeFormattedInRfc7468() throws IOException {
+        // Keycloak no longer generates client keys, so configure a certificate for this export test.
+        String certificate = PemUtils.encodeCertificate(CertificateUtils.generateV1SelfSignedCertificate(
+                org.keycloak.common.util.KeyUtils.generateRsaKeyPair(2048), SAML_NAME));
+        samlClient.updateWithCleanup(c ->
+                c.attribute(SamlConfigAttributes.SAML_SIGNING_CERTIFICATE_ATTRIBUTE, certificate));
+
         Response response = samlClient.admin().getInstallationProviderAsResponse("mod-auth-mellon");
         byte[] result = response.readEntity(byte[].class);
 
-        String clientPrivateKey = null;
         String clientCert = null;
         try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(result))) {
             ZipEntry entry;
             while ((entry = zis.getNextEntry()) != null) {
-                if (entry.getName().endsWith("client-private-key.pem")) {
-                    clientPrivateKey = new String(zis.readAllBytes(), StandardCharsets.US_ASCII);
-                } else if (entry.getName().endsWith("client-cert.pem")) {
+                if (entry.getName().endsWith("client-cert.pem")) {
                     clientCert = new String(zis.readAllBytes(), StandardCharsets.US_ASCII);
                 }
             }
         }
 
-        Assertions.assertNull(clientPrivateKey, "private key should not be included in export");
         Assertions.assertNotNull(clientCert, "certificate should be included in export");
         assertRfc7468Cert(clientCert);
     }

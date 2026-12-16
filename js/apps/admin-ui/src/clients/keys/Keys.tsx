@@ -1,5 +1,4 @@
 import type CertificateRepresentation from "@keycloak/keycloak-admin-client/lib/defs/certificateRepresentation";
-import type KeyStoreConfig from "@keycloak/keycloak-admin-client/lib/defs/keystoreConfig";
 import { TextControl, useAlerts, useFetch } from "@keycloak/keycloak-ui-shared";
 import {
   ActionGroup,
@@ -13,7 +12,6 @@ import {
   Content,
 } from "@patternfly/react-core";
 import { SyncAltIcon } from "@patternfly/react-icons";
-import { saveAs } from "file-saver";
 import { useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -24,13 +22,18 @@ import { convertAttributeNameToForm } from "../../util";
 import useToggle from "../../utils/useToggle";
 import { FormFields } from "../ClientDetails";
 import { KeyInfoArea } from "./Certificate";
-import { GenerateKeyDialog, getFileExtension } from "./GenerateKeyDialog";
 import { ImportFile, ImportKeyDialog } from "./ImportKeyDialog";
 
 type KeysProps = {
   save: () => void;
   refresh: () => void;
   clientId: string;
+  realm?: string;
+  runClientMutation?: <T>(mutation: () => Promise<T>) => Promise<T>;
+  updateClientCredentialInfo?: (
+    attributePrefix: string,
+    info: CertificateRepresentation,
+  ) => void;
   hasConfigureAccess?: boolean;
 };
 
@@ -40,21 +43,25 @@ export const Keys = ({
   clientId,
   save,
   refresh: refreshParent,
+  realm,
+  runClientMutation,
+  updateClientCredentialInfo,
   hasConfigureAccess,
 }: KeysProps) => {
   const { adminClient } = useAdminClient();
+  const effectiveRealm = realm ?? adminClient.realmName;
+  const runMutation = <T,>(mutation: () => Promise<T>) =>
+    runClientMutation ? runClientMutation(mutation) : mutation();
 
   const { t } = useTranslation();
   const {
     control,
-    getValues,
+    setValue,
     formState: { isDirty },
   } = useFormContext<FormFields>();
   const { addAlert, addError } = useAlerts();
 
   const [keyInfo, setKeyInfo] = useState<CertificateRepresentation>();
-  const [openGenerateKeys, toggleOpenGenerateKeys, setOpenGenerateKeys] =
-    useToggle();
   const [openImportKeys, toggleOpenImportKeys, setOpenImportKeys] = useToggle();
   const [key, setKey] = useState(0);
   const refresh = () => {
@@ -71,36 +78,19 @@ export const Keys = ({
   useFetch(
     async () => {
       try {
-        return await adminClient.clients.getKeyInfo({ id: clientId, attr });
+        return await adminClient.clients.getKeyInfo({
+          id: clientId,
+          attr,
+          realm: effectiveRealm,
+        });
       } catch (error) {
         addError("getKeyInfoError", error);
         return {} as CertificateRepresentation;
       }
     },
     (info) => setKeyInfo(info),
-    [key],
+    [clientId, effectiveRealm, key],
   );
-
-  const generate = async (config: KeyStoreConfig) => {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-deprecated
-      const keyStore = await adminClient.clients.generateAndDownloadKey(
-        {
-          id: clientId,
-          attr,
-        },
-        config,
-      );
-      saveAs(
-        new Blob([keyStore], { type: "application/octet-stream" }),
-        `keystore.${getFileExtension(config.format ?? "")}`,
-      );
-      addAlert(t("generateSuccess"), AlertVariant.success);
-      refresh();
-    } catch (error) {
-      addError("generateError", error);
-    }
-  };
 
   const importKey = async (importFile: ImportFile) => {
     try {
@@ -112,12 +102,45 @@ export const Keys = ({
       }
 
       formData.append("file", file);
-      await adminClient.clients.uploadCertificate(
-        { id: clientId, attr },
-        formData,
-      );
+      await runMutation(async () => {
+        const uploaded = await adminClient.clients.uploadCertificate(
+          { id: clientId, attr, realm: effectiveRealm },
+          formData,
+        );
+        const info: CertificateRepresentation = uploaded.jwks
+          ? { jwks: uploaded.jwks }
+          : uploaded;
+        for (const [suffix, value] of [
+          ["certificate", info.certificate],
+          ["public.key", info.publicKey],
+          ["kid", info.kid],
+        ] as const) {
+          setValue(
+            convertAttributeNameToForm<FormFields>(
+              `attributes.${attr}.${suffix}`,
+            ),
+            value as never,
+            { shouldDirty: false },
+          );
+        }
+        setValue(
+          convertAttributeNameToForm<FormFields>("attributes.jwks.string"),
+          info.jwks as never,
+          { shouldDirty: false },
+        );
+        setValue(
+          convertAttributeNameToForm<FormFields>("attributes.use.jwks.string"),
+          (info.jwks ? "true" : undefined) as never,
+          { shouldDirty: false },
+        );
+        updateClientCredentialInfo?.(attr, info);
+      });
       addAlert(t("importSuccess"), AlertVariant.success);
-      refresh();
+      if (updateClientCredentialInfo) {
+        setKey((current) => current + 1);
+      } else {
+        refresh();
+      }
     } catch (error) {
       addError("importError", error);
     }
@@ -125,13 +148,6 @@ export const Keys = ({
 
   return (
     <PageSection hasBodyWrapper={false} className="keycloak__form">
-      {openGenerateKeys && (
-        <GenerateKeyDialog
-          clientId={getValues("clientId")!}
-          toggleDialog={toggleOpenGenerateKeys}
-          save={generate}
-        />
-      )}
       {openImportKeys && (
         <ImportKeyDialog toggleDialog={toggleOpenImportKeys} save={importKey} />
       )}
@@ -177,13 +193,6 @@ export const Keys = ({
                 isDisabled={!isDirty}
               >
                 {t("save")}
-              </Button>
-              <Button
-                data-testid="generate"
-                variant="secondary"
-                onClick={() => setOpenGenerateKeys(true)}
-              >
-                {t("generateNewKeys")}
               </Button>
               <Button
                 data-testid="import"
