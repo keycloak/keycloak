@@ -26,7 +26,6 @@ import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
-import org.keycloak.sessions.StickySessionEncoderProvider;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.mail.MailServer;
 import org.keycloak.testframework.mail.annotations.InjectMailServer;
@@ -128,7 +127,7 @@ public class KcOidcBrokerTest extends AbstractKcOidcBrokerTest {
         resetPasswordPage.changePassword(username);
 
         loginPage.assertCurrent();
-        assertEquals("You should receive an email shortly with further instructions.", loginPage.getSuccessMessage());
+        assertEquals("You should receive an email shortly with further instructions.", loginPage.getSuccessMessage().orElse(null));
         assertEquals(receivedMessages, mailServer.getReceivedMessages().length);
         assertTrue(loginPage.isUsernameInputPresent());
         assertAuthenticationSessionUser("kc-form-login", null);
@@ -324,8 +323,7 @@ public class KcOidcBrokerTest extends AbstractKcOidcBrokerTest {
         String cookie = webDriver.cookies().get(CookieType.AUTH_SESSION_ID).getValue();
         runOnServer.run(session -> {
             RealmModel realm = session.getContext().getRealm();
-            String rootId = new AuthenticationSessionManager(session).decodeBase64AndValidateSignature(
-                    session.getProvider(StickySessionEncoderProvider.class).decodeSessionIdAndRoute(cookie).sessionId());
+            String rootId = new AuthenticationSessionManager(session).decodeBase64AndValidateSignature(cookie);
             assertNotNull(rootId);
             RootAuthenticationSessionModel root = session.authenticationSessions().getRootAuthenticationSession(realm, rootId);
             assertNotNull(root);

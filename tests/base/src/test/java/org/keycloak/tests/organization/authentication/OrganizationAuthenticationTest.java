@@ -71,7 +71,6 @@ import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.services.validation.Validation;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
-import org.keycloak.sessions.StickySessionEncoderProvider;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.oauth.OAuthClient;
@@ -1496,8 +1495,7 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
         assertFalse(loginPage.isUsernameInputPresent());
         runOnServer.run(session -> {
             RealmModel realm = session.getContext().getRealm();
-            String rootId = new AuthenticationSessionManager(session).decodeBase64AndValidateSignature(
-                    session.getProvider(StickySessionEncoderProvider.class).decodeSessionIdAndRoute(authSessionCookie).sessionId());
+            String rootId = new AuthenticationSessionManager(session).decodeBase64AndValidateSignature(authSessionCookie);
             assertNotNull(rootId);
             RootAuthenticationSessionModel root = session.authenticationSessions().getRootAuthenticationSession(realm, rootId);
             assertNotNull(root);
