@@ -53,6 +53,7 @@ import org.keycloak.authentication.authenticators.broker.IdpConfirmOverrideLinkA
 import org.keycloak.authentication.authenticators.broker.util.PostBrokerLoginConstants;
 import org.keycloak.authentication.authenticators.broker.util.SerializedBrokeredIdentityContext;
 import org.keycloak.authentication.authenticators.browser.AbstractUsernameFormAuthenticator;
+import org.keycloak.authentication.requiredactions.DeleteCredentialAction;
 import org.keycloak.broker.provider.AuthenticationRequest;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.ExchangeTokenToIdentityProviderToken;
@@ -1103,6 +1104,7 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
         this.event.user(federatedUser);
 
         context.getIdp().authenticationFinished(authSession, context);
+        DeleteCredentialAction.recordAuthentication(authSession, authSession.getClientNote(AuthenticationManager.AUTH_TIME_BROKER));
         authSession.setUserSessionNote(Details.IDENTITY_PROVIDER, providerAlias);
         authSession.setUserSessionNote(Details.IDENTITY_PROVIDER_USERNAME, context.getUsername());
 
