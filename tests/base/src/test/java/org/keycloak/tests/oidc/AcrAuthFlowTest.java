@@ -626,6 +626,36 @@ public class AcrAuthFlowTest {
         logout(userId, tokens);
     }
 
+
+    @Test
+    public void testAuthFlowReplacedByLaterPolicyDoesNotKeepLoa() {
+        setAcrClientPolicy(adminClient, managedRealm.getName(), null, PASSWORD_FLOW_ALIAS);
+        setAcrClientPolicy(adminClient, managedRealm.getName(), "acr-otp", PASSWORD_OTP_FLOW_ALIAS, 3);
+
+        loginWithAcr(List.of("acr-otp"));
+
+        authenticatePassword(PASSWORD);
+        Tokens tokens = assertLoginWithAcr(userId, "default");
+
+        logout(userId, tokens);
+    }
+
+    @Test
+    public void testAuthFlowReplacedByLaterPolicyDoesNotKeepLoaEssential() {
+        setAcrClientPolicy(adminClient, managedRealm.getName(), null, PASSWORD_FLOW_ALIAS);
+        setAcrClientPolicy(adminClient, managedRealm.getName(), "acr-otp", PASSWORD_OTP_FLOW_ALIAS, 3);
+
+        loginWithAcr(List.of("acr-otp"), true);
+        authenticatePassword(PASSWORD);
+
+        errorPage.assertCurrent();
+        Assertions.assertEquals("Authentication requirements not fulfilled", errorPage.getError());
+        EventAssertion.assertError(events.poll())
+                .type(EventType.LOGIN_ERROR)
+                .error(Errors.GENERIC_AUTHENTICATION_ERROR)
+                .details(Details.AUTHENTICATION_ERROR_DETAIL, "Forced level of authentication did not meet the requirements. Requested level: 3, Fulfilled level: 1");
+    }
+
     /**
      * The level of the selected flow applies also when the flow contains a level condition which is skipped.
      * Expected: ACR = "acr-otp" for a user without OTP
