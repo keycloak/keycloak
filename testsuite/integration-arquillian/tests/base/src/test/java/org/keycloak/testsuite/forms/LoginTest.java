@@ -62,6 +62,7 @@ import org.keycloak.testsuite.pages.ErrorPage;
 import org.keycloak.testsuite.pages.LoginConfigTotpPage;
 import org.keycloak.testsuite.pages.LoginPage;
 import org.keycloak.testsuite.pages.LoginPasswordUpdatePage;
+import org.keycloak.testsuite.pages.OAuthGrantPage;
 import org.keycloak.testsuite.updaters.RealmAttributeUpdater;
 import org.keycloak.testsuite.util.AccountHelper;
 import org.keycloak.testsuite.util.AdminClientUtil;
@@ -153,6 +154,9 @@ public class LoginTest extends AbstractChangeImportedUserPasswordsTest {
 
     @Page
     protected LoginConfigTotpPage configTotpPage;
+
+    @Page
+    protected OAuthGrantPage grantPage;
 
     @Rule
     public InfinispanTestTimeServiceRule ispnTestTimeService = new InfinispanTestTimeServiceRule(this);
@@ -1141,4 +1145,90 @@ public class LoginTest extends AbstractChangeImportedUserPasswordsTest {
            Assert.assertNotNull(session.authenticationSessions().getRootAuthenticationSession(session.getContext().getRealm(), authSessionId));
         });
    }
+
+    @Test
+    public void testUserDisabledDuringRequiredAction() {
+        String kcUserId = AccountHelper.getUserRepresentation(adminClient.realm("test"), "keycloak-user@localhost").getId();
+        UserRepresentation kcUser = adminClient.realm("test").users().get(kcUserId).toRepresentation();
+        kcUser.setRequiredActions(List.of(RequiredAction.UPDATE_PASSWORD.name()));
+        adminClient.realm("test").users().get(kcUserId).update(kcUser);
+
+        try {
+            oauth.openLoginForm();
+            loginPage.login("keycloak-user@localhost", getPassword("keycloak-user@localhost"));
+
+            updatePasswordPage.assertCurrent();
+
+            setUserEnabled(kcUserId, false);
+
+            updatePasswordPage.changePassword("newPassword123", "newPassword123");
+
+            errorPage.assertCurrent();
+            assertThat(errorPage.getError(), containsString("Account is disabled"));
+
+            // ensure password change didnt go through
+            setUserEnabled(kcUserId, true);
+            oauth.openLoginForm();
+            loginPage.login("keycloak-user@localhost", getPassword("keycloak-user@localhost"));
+            updatePasswordPage.assertCurrent();
+        } finally {
+            kcUser.setEnabled(true);
+            kcUser.setRequiredActions(List.of());
+            adminClient.realm("test").users().get(kcUserId).update(kcUser);
+        }
+    }
+
+    @Test
+    public void testUserDisabledDuringGrantConsent() {
+        ClientResource clientResource = findClientByClientId(adminClient.realm("test"), oauth.getClientId());
+        ClientRepresentation clientRep = clientResource.toRepresentation();
+        boolean wasConsentRequired = clientRep.isConsentRequired();
+        clientRep.setConsentRequired(true);
+        clientResource.update(clientRep);
+
+        try {
+            oauth.openLoginForm();
+            loginPage.login("login-test", getPassword("login-test"));
+            grantPage.assertCurrent();
+
+            setUserEnabled(userId, false);
+
+            grantPage.accept();
+
+            errorPage.assertCurrent();
+            assertTrue(errorPage.getError().toLowerCase().contains("account is disabled"));
+        } finally {
+            setUserEnabled(userId, true);
+            clientRep.setConsentRequired(wasConsentRequired);
+            clientResource.update(clientRep);
+        }
+    }
+
+    @Test
+    public void testClientDisabledDuringGrantConsent() {
+        ClientResource clientResource = findClientByClientId(adminClient.realm("test"), oauth.getClientId());
+        ClientRepresentation clientRep = clientResource.toRepresentation();
+        boolean wasConsentRequired = clientRep.isConsentRequired();
+        boolean wasEnabled = clientRep.isEnabled();
+        clientRep.setConsentRequired(true);
+        clientResource.update(clientRep);
+
+        try {
+            oauth.openLoginForm();
+            loginPage.login("login-test", getPassword("login-test"));
+            grantPage.assertCurrent();
+
+            clientRep.setEnabled(false);
+            clientResource.update(clientRep);
+
+            grantPage.accept();
+
+            errorPage.assertCurrent();
+            assertTrue(errorPage.getError().toLowerCase().contains("requester not enabled"));
+        } finally {
+            clientRep.setConsentRequired(wasConsentRequired);
+            clientRep.setEnabled(wasEnabled);
+            clientResource.update(clientRep);
+        }
+    }
 }
