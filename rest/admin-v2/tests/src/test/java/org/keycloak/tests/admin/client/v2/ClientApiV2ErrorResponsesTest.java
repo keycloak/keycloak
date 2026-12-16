@@ -35,6 +35,7 @@ import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.util.JsonSerialization;
 
 import org.apache.http.Header;
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpEntityEnclosingRequestBase;
 import org.apache.http.client.methods.HttpUriRequest;
@@ -95,6 +96,8 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
 
     private ResponseData execute(String method, String url, boolean auth, String accept, String contentType, String body) throws IOException {
         GenericHttpRequest req = new GenericHttpRequest(method, url);
+        // the client must not collapse double slashes or dot segments, as the server is expected to reject them
+        req.setConfig(RequestConfig.custom().setNormalizeUri(false).build());
         if (auth) {
             setAuthHeader(req);
         }
@@ -116,17 +119,20 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
             String ct = contentTypeHeader != null ? contentTypeHeader.getValue() : null;
             Header authHeader = r.getFirstHeader(HttpHeaders.WWW_AUTHENTICATE);
             String authenticate = authHeader != null ? authHeader.getValue() : null;
-            Header allowHeader = r.getFirstHeader(HttpHeaders.ALLOW);
-            String allow = allowHeader != null ? allowHeader.getValue() : null;
+            Header frameOptionsHeader = r.getFirstHeader("X-Frame-Options");
+            String frameOptions = frameOptionsHeader != null ? frameOptionsHeader.getValue() : null;
+            Header contentTypeOptionsHeader = r.getFirstHeader("X-Content-Type-Options");
+            String contentTypeOptions = contentTypeOptionsHeader != null ? contentTypeOptionsHeader.getValue() : null;
             String entity = r.getEntity() != null ? EntityUtils.toString(r.getEntity(), StandardCharsets.UTF_8) : null;
             ProblemDetail problem = entity != null && ct != null && ct.startsWith(ProblemDetail.MEDIA_TYPE)
                     ? JsonSerialization.readValue(entity, ProblemDetail.class)
                     : null;
-            return new ResponseData(status, ct, authenticate, allow, entity, problem);
+            return new ResponseData(status, ct, authenticate, frameOptions, contentTypeOptions, entity, problem);
         }
     }
 
-    private record ResponseData(int status, String contentType, String wwwAuthenticate, String allow, String rawBody, ProblemDetail problem) {}
+    private record ResponseData(int status, String contentType, String wwwAuthenticate, String xFrameOptions,
+                                String xContentTypeOptions, String rawBody, ProblemDetail problem) {}
 
     @Test
     public void validationFailedReturns400WithViolations() throws Exception {
@@ -283,6 +289,18 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
     }
 
     @Test
+    public void errorResponsesHaveSecurityHeaders() throws Exception {
+        for (ResponseData res : List.of(
+                execute("GET", CLIENTS_URL, false, "application/json", null, null),
+                execute("GET", CLIENTS_URL + "/non-existent-client-id", true, null, null, null),
+                execute("POST", CLIENTS_URL, true, "application/json", "application/json", "{invalid json"))) {
+            assertEquals(ProblemDetail.MEDIA_TYPE, res.contentType());
+            assertEquals("SAMEORIGIN", res.xFrameOptions());
+            assertEquals("nosniff", res.xContentTypeOptions());
+        }
+    }
+
+    @Test
     public void notFoundReturns404ProblemDetail() throws Exception {
         ResponseData resClient = execute("GET", CLIENTS_URL + "/non-existent-client-id", true, null, null, null);
         assertEquals(404, resClient.status());
@@ -313,32 +331,26 @@ public class ClientApiV2ErrorResponsesTest extends AbstractClientApiV2Test {
         assertNotNull(resDeleteCollection.problem());
         assertEquals(ProblemType.METHOD_NOT_ALLOWED.getType(), resDeleteCollection.problem().type());
         assertEquals("Method not allowed", resDeleteCollection.problem().title());
-        assertNotNull(resDeleteCollection.allow(), "Allow header must be present on 405");
-        assertTrue(resDeleteCollection.allow().contains("GET"), "Allow header must list GET");
-        assertTrue(resDeleteCollection.allow().contains("POST"), "Allow header must list POST");
 
         ResponseData resPutCollection = execute("PUT", CLIENTS_URL, true, null, "application/json", "{}");
         assertEquals(405, resPutCollection.status());
         assertEquals(ProblemDetail.MEDIA_TYPE, resPutCollection.contentType());
-        assertNotNull(resPutCollection.problem());
         assertEquals(ProblemType.METHOD_NOT_ALLOWED.getType(), resPutCollection.problem().type());
-        assertNotNull(resPutCollection.allow(), "Allow header must be present on 405");
-        assertTrue(resPutCollection.allow().contains("GET"), "Allow header must list GET");
-        assertTrue(resPutCollection.allow().contains("POST"), "Allow header must list POST");
-
-        // a client id with an encoded slash is a single path segment
-        ResponseData resEncodedSlash = execute("POST", CLIENTS_URL + "/https%3A%2F%2Fsp.example.com%2Fsaml", true, null, "application/json", "{}");
-        assertEquals(405, resEncodedSlash.status());
-        assertNotNull(resEncodedSlash.allow(), "Allow header must be present on 405");
-        assertTrue(resEncodedSlash.allow().contains("GET"), "Allow header must list GET");
-        assertTrue(resEncodedSlash.allow().contains("PUT"), "Allow header must list PUT");
-        assertTrue(resEncodedSlash.allow().contains("DELETE"), "Allow header must list DELETE");
     }
 
     @Test
     public void nonNormalizedPathReturnsProblemDetail() throws Exception {
         // the HTTP client normalizes dot segments itself, so a matrix parameter is used to reach the path filter
         ResponseData res = execute("GET", CLIENTS_URL + ";x=1", true, null, null, null);
+        assertEquals(400, res.status());
+        assertEquals(ProblemDetail.MEDIA_TYPE, res.contentType());
+        assertNotNull(res.problem());
+        assertEquals(ProblemType.VALIDATION_FAILED.getType(), res.problem().type());
+    }
+
+    @Test
+    public void doubleSlashPathReturnsProblemDetail() throws Exception {
+        ResponseData res = execute("GET", "http://localhost:8080//admin/api/master/clients/v2", true, null, null, null);
         assertEquals(400, res.status());
         assertEquals(ProblemDetail.MEDIA_TYPE, res.contentType());
         assertNotNull(res.problem());

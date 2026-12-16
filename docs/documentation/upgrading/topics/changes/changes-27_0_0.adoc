@@ -54,7 +54,6 @@ This covers bean validation, unknown fields, an unsupported protocol, a mismatch
 Creating a client with an existing UUID now returns HTTP `409 Conflict` with `type: "urn:keycloak:admin-api:v2:problem:conflict"` rather than HTTP `400 Bad Request`.
 
 The error format no longer depends on the `Accept` header of the request; error responses consistently return Problem Details in JSON format.
-An HTTP `405 Method Not Allowed` response now includes the `Allow` header listing the supported methods.
 
 Clients that parse the previous error shapes, in particular `error` and `error_description`, must be updated to read `type`, `title`, `status`, `detail` and `violations` instead.
 The `kcadm` command-line tool now prints the `detail` of the problem for Admin API v2 errors, followed by one line per violation in the form `<field>: <message>`.

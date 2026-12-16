@@ -63,7 +63,7 @@ public class RejectNonNormalizedPathFilter implements Handler<RoutingContext> {
     private static void reject(RoutingContext routingContext, String error, String description, String metricsTemplatePath) {
         String contentType = "application/json; charset=UTF-8";
         Object body = new OAuth2ErrorRepresentation(error, description);
-        if (isAdminApiV2Path(routingContext.request().path())) {
+        if (isAdminApiV2Path(routingContext.normalizedPath())) {
             // the Admin API v2 reports every error as an RFC 9457 problem
             contentType = ProblemDetail.MEDIA_TYPE;
             body = new ProblemDetail(ProblemType.VALIDATION_FAILED.getType(), ProblemType.VALIDATION_FAILED.getTitle(),
@@ -81,7 +81,8 @@ public class RejectNonNormalizedPathFilter implements Handler<RoutingContext> {
     }
 
     /**
-     * The path of the request still includes the configured relative path of the server.
+     * The path must be normalized, otherwise a request such as {@code //admin/api/...} would not be recognized.
+     * It still includes the configured relative path of the server.
      */
     private static boolean isAdminApiV2Path(String path) {
         String relativePath = Configuration.getConfigValue(HttpOptions.HTTP_RELATIVE_PATH).getValue();

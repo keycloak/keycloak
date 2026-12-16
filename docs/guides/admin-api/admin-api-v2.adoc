@@ -133,7 +133,7 @@ Error responses follow a structured JSON schema:
 
 | 405
 | `urn:keycloak:admin-api:v2:problem:method-not-allowed`
-| HTTP method is not supported on the target resource.
+| HTTP method is not supported on the target resource. The response does not yet include the `Allow` header that lists the supported methods.
 
 | 409
 | `urn:keycloak:admin-api:v2:problem:conflict`

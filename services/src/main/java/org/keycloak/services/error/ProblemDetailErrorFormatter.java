@@ -3,22 +3,19 @@ package org.keycloak.services.error;
 import java.io.IOException;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Set;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriInfo;
 
-import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelDuplicateException;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.ModelValidationException;
+import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.services.ServiceException;
 import org.keycloak.util.JsonSerialization;
-import org.keycloak.utils.KeycloakSessionUtil;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
@@ -31,7 +28,7 @@ import org.jboss.logging.Logger;
  * into the response, because it can expose framework internals or echo input. Only a {@link ProblemException} and the
  * constraint violations carry text that was written for the client.
  */
-public class ProblemDetailErrorFormatter implements AdminApiV2ErrorFormatter {
+public final class ProblemDetailErrorFormatter {
 
     private static final Logger logger = Logger.getLogger(ProblemDetailErrorFormatter.class);
 
@@ -41,13 +38,10 @@ public class ProblemDetailErrorFormatter implements AdminApiV2ErrorFormatter {
     static final String VALIDATION_DETAIL = "Provided data is invalid";
     static final String BEARER = "Bearer";
 
-    @Override
-    public Response toResponse(Throwable throwable) {
-        return toResponse(null, throwable);
+    private ProblemDetailErrorFormatter() {
     }
 
-    @Override
-    public Response toResponse(KeycloakSession session, Throwable throwable) {
+    public static Response toResponse(Throwable throwable) {
         ProblemDetail problem = toProblem(throwable);
 
         if (problem.status() >= 500) {
@@ -72,43 +66,7 @@ public class ProblemDetailErrorFormatter implements AdminApiV2ErrorFormatter {
             // RFC 9110: a 401 response must carry a challenge
             response.header(HttpHeaders.WWW_AUTHENTICATE, BEARER);
         }
-        if (problem.status() == Response.Status.METHOD_NOT_ALLOWED.getStatusCode()) {
-            // RFC 9110 §15.5.6: a 405 response MUST include an Allow header
-            Set<String> allowedMethods = allowedMethods(session, throwable);
-            if (!allowedMethods.isEmpty()) {
-                response.allow(allowedMethods);
-            }
-        }
         return response.build();
-    }
-
-    private static Set<String> allowedMethods(KeycloakSession session, Throwable throwable) {
-        if (throwable instanceof WebApplicationException e) {
-            Set<String> allowedMethods = e.getResponse().getAllowedMethods();
-            if (allowedMethods != null && !allowedMethods.isEmpty()) {
-                return allowedMethods;
-            }
-        }
-        // RESTEasy Reactive does not report the allowed methods, so they are derived from the resource annotations
-        if (session == null) {
-            session = KeycloakSessionUtil.getKeycloakSession();
-        }
-        if (session == null || session.getContext() == null || session.getContext().getHttpRequest() == null) {
-            return Set.of();
-        }
-        // UriInfo#getPath decodes the path, so a client id such as a%2Fb would look like two segments, and
-        // RESTEasy Reactive does not support getPath(false), so the encoded path is taken from the request URI
-        // and the JAX-RS base path (the http-relative-path) is removed from it
-        UriInfo uriInfo = session.getContext().getHttpRequest().getUri();
-        String path = uriInfo.getRequestUri().getRawPath();
-        String basePath = uriInfo.getBaseUri().getRawPath();
-        if (path == null) {
-            return Set.of();
-        }
-        if (basePath != null && path.startsWith(basePath)) {
-            path = path.substring(basePath.length());
-        }
-        return AllowedMethods.forPath(path);
     }
 
     static ProblemDetail toProblem(Throwable throwable) {
@@ -125,7 +83,7 @@ public class ProblemDetailErrorFormatter implements AdminApiV2ErrorFormatter {
         if (throwable instanceof ConstraintViolationException e) {
             return validationFailed(e);
         }
-        if (throwable instanceof org.keycloak.scim.protocol.ForbiddenException) {
+        if (throwable instanceof ForbiddenException) {
             return of(ProblemType.FORBIDDEN, null);
         }
         if (throwable instanceof UnrecognizedPropertyException e) {

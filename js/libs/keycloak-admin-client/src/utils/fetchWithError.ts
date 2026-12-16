@@ -1,4 +1,6 @@
 const ERROR_FIELDS = ["error", "errorMessage"];
+// RFC 9457 problem details, returned by Admin API v2 as application/problem+json
+const PROBLEM_FIELDS = ["detail", "title"];
 
 export type FetchLike = typeof globalThis.fetch;
 
@@ -68,13 +70,40 @@ function getErrorMessage(data: unknown): string {
     return "Unable to determine error message.";
   }
 
+  const record = data as Record<string, unknown>;
+
   for (const key of ERROR_FIELDS) {
-    const value = (data as Record<string, unknown>)[key];
+    const value = record[key];
 
     if (typeof value === "string") {
       return value;
     }
   }
 
+  for (const key of PROBLEM_FIELDS) {
+    const value = record[key];
+
+    if (typeof value === "string") {
+      return appendViolations(value, record.violations);
+    }
+  }
+
   return "Network response was not OK.";
+}
+
+function appendViolations(message: string, violations: unknown): string {
+  if (!Array.isArray(violations)) {
+    return message;
+  }
+
+  const lines = violations
+    .filter(
+      (violation): violation is Record<string, unknown> =>
+        typeof violation === "object" && violation !== null,
+    )
+    .map(({ field, message }) =>
+      typeof field === "string" ? `${field}: ${message}` : `${message}`,
+    );
+
+  return lines.length > 0 ? `${message}\n${lines.join("\n")}` : message;
 }

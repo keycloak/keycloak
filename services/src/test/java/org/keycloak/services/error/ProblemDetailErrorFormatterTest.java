@@ -1,12 +1,9 @@
 package org.keycloak.services.error;
 
-import java.lang.reflect.Proxy;
-import java.net.URI;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BiFunction;
 
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
@@ -22,11 +19,7 @@ import jakarta.ws.rs.NotSupportedException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
-import jakarta.ws.rs.core.UriInfo;
 
-import org.keycloak.http.HttpRequest;
-import org.keycloak.models.KeycloakContext;
-import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelDuplicateException;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.ModelValidationException;
@@ -67,8 +60,6 @@ public class ProblemDetailErrorFormatterTest {
     private static final Validator VALIDATOR = Validation.byProvider(HibernateValidator.class).configure()
             .messageInterpolator(new ParameterMessageInterpolator())
             .buildValidatorFactory().getValidator();
-
-    private final ProblemDetailErrorFormatter formatter = new ProblemDetailErrorFormatter();
 
     private static ConstraintViolationException invalidPayload() {
         return new ConstraintViolationException(VALIDATOR.validate(new Payload("", List.of(""))));
@@ -210,7 +201,7 @@ public class ProblemDetailErrorFormatterTest {
 
     @Test
     void responseIsProblemJsonAndOmitsAbsentMembers() throws Exception {
-        Response response = formatter.toResponse(new ProblemException(ProblemType.NOT_FOUND, "Cannot find the specified client"));
+        Response response = ProblemDetailErrorFormatter.toResponse(new ProblemException(ProblemType.NOT_FOUND, "Cannot find the specified client"));
 
         assertEquals(404, response.getStatus());
         assertEquals("application/problem+json", response.getMediaType().toString());
@@ -226,7 +217,7 @@ public class ProblemDetailErrorFormatterTest {
 
     @Test
     void unauthorizedResponseCarriesAChallenge() {
-        Response response = formatter.toResponse(new NotAuthorizedException("Bearer"));
+        Response response = ProblemDetailErrorFormatter.toResponse(new NotAuthorizedException("Bearer"));
 
         assertEquals(401, response.getStatus());
         assertEquals("Bearer", response.getHeaderString(HttpHeaders.WWW_AUTHENTICATE));
@@ -244,59 +235,8 @@ public class ProblemDetailErrorFormatterTest {
     }
 
     @Test
-    void methodNotAllowedResponseCarriesAllowHeader() {
-        Response response = formatter.toResponse(new NotAllowedException("GET", new String[]{"POST"}));
-
-        assertEquals(405, response.getStatus());
-        Set<String> allowed = response.getAllowedMethods();
-        assertTrue(allowed.contains("GET"), "Allow header must contain GET");
-        assertTrue(allowed.contains("POST"), "Allow header must contain POST");
-        assertEquals(1, response.getStringHeaders().get(HttpHeaders.ALLOW).size(), "the Allow header must not be repeated");
-    }
-
-    @Test
-    void methodNotAllowedAllowHeaderIgnoresServerPrefixContainingApiPath() {
-        // the http-relative-path itself contains /admin/api
-        Response response = formatter.toResponse(
-                session("http://localhost/admin/api-proxy/", "http://localhost/admin/api-proxy/admin/api/master/clients/v2/my-client"),
-                new WebApplicationException(405));
-
-        assertEquals(405, response.getStatus());
-        assertEquals(Set.of("GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"), response.getAllowedMethods());
-    }
-
-    @Test
-    void methodNotAllowedAllowHeaderKeepsEncodedSlashInClientId() {
-        Response response = formatter.toResponse(
-                session("http://localhost/", "http://localhost/admin/api/master/clients/v2/a%2Fb"),
-                new WebApplicationException(405));
-
-        assertTrue(response.getAllowedMethods().containsAll(Set.of("GET", "PUT", "PATCH", "DELETE")), response.getAllowedMethods().toString());
-    }
-
-    private static KeycloakSession session(String baseUri, String requestUri) {
-        UriInfo uriInfo = stub(UriInfo.class, (name, args) -> switch (name) {
-            case "getBaseUri" -> URI.create(baseUri);
-            case "getRequestUri" -> URI.create(requestUri);
-            default -> null;
-        });
-        HttpRequest request = stub(HttpRequest.class, (name, args) -> "getUri".equals(name) ? uriInfo : null);
-        KeycloakContext context = stub(KeycloakContext.class, (name, args) -> "getHttpRequest".equals(name) ? request : null);
-        return stub(KeycloakSession.class, (name, args) -> "getContext".equals(name) ? context : null);
-    }
-
-    private static <T> T stub(Class<T> type, BiFunction<String, Object[], Object> answer) {
-        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type }, (proxy, method, args) -> switch (method.getName()) {
-            case "equals" -> proxy == args[0];
-            case "hashCode" -> System.identityHashCode(proxy);
-            case "toString" -> type.getSimpleName();
-            default -> answer.apply(method.getName(), args);
-        }));
-    }
-
-    @Test
     void validationResponseSerializesViolationsAsObjects() throws Exception {
-        Response response = formatter.toResponse(invalidPayload());
+        Response response = ProblemDetailErrorFormatter.toResponse(invalidPayload());
 
         var body = JsonSerialization.mapper.readTree((String) response.getEntity());
         assertNotNull(body.get("violations"));

@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
-import java.util.ServiceLoader;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -65,17 +64,6 @@ public class KeycloakErrorHandler implements ExceptionMapper<Throwable> {
         return getResponse(session, throwable);
     }
 
-    /**
-     * Holder for the optional Admin API v2 formatter, which lives in a module this one cannot depend on.
-     */
-    private static class AdminApiV2ErrorFormatterHolder {
-        private static final AdminApiV2ErrorFormatter INSTANCE = ServiceLoader
-                .load(AdminApiV2ErrorFormatter.class, KeycloakErrorHandler.class.getClassLoader())
-                .findFirst()
-                .or(() -> ServiceLoader.load(AdminApiV2ErrorFormatter.class, Thread.currentThread().getContextClassLoader()).findFirst())
-                .orElse(null);
-    }
-
     private static boolean isAdminApiV2Request(KeycloakSession session) {
         return isAdminApiV2Path(session.getContext().getUri().getPath());
     }
@@ -99,9 +87,8 @@ public class KeycloakErrorHandler implements ExceptionMapper<Throwable> {
         tx.setRollbackOnly();
 
         // Admin API v2 documents a single error format (RFC 9457), regardless of the Accept header
-        AdminApiV2ErrorFormatter v2Formatter = AdminApiV2ErrorFormatterHolder.INSTANCE;
-        if (v2Formatter != null && isAdminApiV2Request(session)) {
-            return v2Formatter.toResponse(session, throwable);
+        if (isAdminApiV2Request(session)) {
+            return ProblemDetailErrorFormatter.toResponse(throwable);
         }
 
         Response.Status responseStatus = getResponseStatus(throwable);
