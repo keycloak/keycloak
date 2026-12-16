@@ -31,7 +31,11 @@ import java.util.concurrent.TimeUnit;
 import jakarta.ws.rs.core.NewCookie;
 
 import org.keycloak.admin.client.resource.ClientResource;
+import org.keycloak.common.util.KeycloakUriBuilder;
 import org.keycloak.cookie.CookieType;
+import org.keycloak.events.Details;
+import org.keycloak.events.Errors;
+import org.keycloak.events.EventType;
 import org.keycloak.http.HttpResponse;
 import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.jose.jws.JWSInputException;
@@ -43,9 +47,12 @@ import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
+import org.keycloak.testframework.annotations.InjectEvents;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.events.EventAssertion;
+import org.keycloak.testframework.events.Events;
 import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.TestApp;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
@@ -59,6 +66,7 @@ import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.ui.annotations.InjectPage;
 import org.keycloak.testframework.ui.annotations.InjectWebDriver;
+import org.keycloak.testframework.ui.page.ErrorPage;
 import org.keycloak.testframework.ui.page.LogoutConfirmPage;
 import org.keycloak.testframework.ui.webdriver.ManagedWebDriver;
 import org.keycloak.tests.utils.admin.AdminApiUtil;
@@ -68,6 +76,8 @@ import org.keycloak.testsuite.util.oauth.AuthorizationEndpointResponse;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.openqa.selenium.By;
+import org.openqa.selenium.WebElement;
 
 /**
  * Tests the logout (root) authentication session that
@@ -106,6 +116,12 @@ public class LogoutSessionReuseTest {
 
     @InjectPage
     LogoutConfirmPage logoutConfirmPage;
+
+    @InjectPage
+    ErrorPage errorPage;
+
+    @InjectEvents
+    Events events;
 
     @InjectTestApp
     TestApp testApp;
@@ -368,6 +384,28 @@ public class LogoutSessionReuseTest {
     }
 
     /** Records the names of the cookies that are written during a request. Static so it does not capture the test instance. */
+    /**
+     * The logout session created for a browser without a session has no login protocol. Restarting it must show an
+     * error page instead of failing with an unhandled exception.
+     */
+    @Test
+    void restartFromLogoutConfirmationIsRejected() {
+        oauth.logoutForm().open();
+        logoutConfirmPage.assertCurrent();
+        WebElement form = driver.findElement(By.tagName("form"));
+        String actionUrl = form.getAttribute("action");
+        Assertions.assertNotNull(actionUrl);
+
+        driver.open(realm.getBaseUrl() + "/login-actions/restart?" + KeycloakUriBuilder.fromUri(actionUrl, false).getQuery());
+
+        errorPage.assertCurrent();
+        Assertions.assertEquals("An error occurred, please login again through your application.", errorPage.getError());
+        EventAssertion.assertError(events.poll())
+                .type(EventType.RESTART_AUTHENTICATION_ERROR)
+                .error(Errors.INVALID_CODE)
+                .details(Details.REASON, "Unsupported login protocol");
+    }
+
     private static class CookieRecordingHttpResponse implements HttpResponse {
 
         private final List<String> cookieNames;

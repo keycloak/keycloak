@@ -246,7 +246,14 @@ public class LoginActionsService {
 
         event.user(authSession.getAuthenticatedUser());
         event.detail(Details.USERNAME, authSession.getAuthNote(AbstractUsernameFormAuthenticator.ATTEMPTED_USERNAME));
-        event.detail(Details.AUTH_METHOD, authSession.getProtocol());
+        String protocol = authSession.getProtocol();
+        event.detail(Details.AUTH_METHOD, protocol);
+        if (protocol == null || protocol.isBlank()
+                || session.getKeycloakSessionFactory().getProviderFactory(LoginProtocol.class, protocol) == null) {
+            event.detail(Details.REASON, "Unsupported login protocol");
+            event.error(Errors.INVALID_CODE);
+            return ErrorPage.error(session, null, Response.Status.BAD_REQUEST, Messages.INVALID_CODE);
+        }
 
         String flowPath = authSession.getClientNote(AuthorizationEndpointBase.APP_INITIATED_FLOW);
         if (flowPath == null) {
