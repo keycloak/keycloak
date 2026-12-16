@@ -31,12 +31,17 @@ import org.keycloak.authentication.authenticators.browser.WebAuthnAuthenticatorF
 import org.keycloak.authentication.authenticators.client.ClientIdAndSecretAuthenticator;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
+import org.keycloak.models.AuthenticationExecutionModel;
+import org.keycloak.models.AuthenticationFlowModel;
+import org.keycloak.models.RealmModel;
 import org.keycloak.representations.idm.AuthenticationExecutionInfoRepresentation;
 import org.keycloak.representations.idm.AuthenticationExecutionRepresentation;
 import org.keycloak.representations.idm.AuthenticationFlowRepresentation;
 import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.AdminEventAssertion;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.tests.utils.admin.AdminEventPaths;
@@ -52,6 +57,9 @@ import static org.hamcrest.Matchers.hasItems;
  */
 @KeycloakIntegrationTest
 public class ExecutionTest extends AbstractAuthenticationTest {
+
+    @InjectRunOnServer(permittedPackages = "org.keycloak.tests.admin.authentication")
+    RunOnServerClient runOnServer;
 
     // KEYCLOAK-7975
     @Test
@@ -348,6 +356,43 @@ public class ExecutionTest extends AbstractAuthenticationTest {
         Assertions.assertNotNull(rep);
         authMgmtResource.deleteFlow(rep.getId());
         AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.authFlowPath(rep.getId()), ResourceType.AUTH_FLOW);
+    }
+
+    // #55794
+    @Test
+    public void testGetExecutionsWithExecutionOfMissingFlow() {
+        // copy built-in flow so we get a new editable flow
+        HashMap<String, Object> params = new HashMap<>();
+        params.put("newName", "new-browser-flow");
+        try (Response response = authMgmtResource.copy("browser", params)) {
+            AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.CREATE, AdminEventPaths.authCopyFlowPath("browser"), params, ResourceType.AUTH_FLOW);
+            Assertions.assertEquals(201, response.getStatus(), "Copy flow");
+        }
+
+        // a sub-flow added to or removed from the same flow by a concurrent request can leave an execution behind that
+        // points to a flow which does not exist, which used to fail the request with a 500
+        String missingFlowId = "missing-flow-id";
+        runOnServer.run(session -> {
+            RealmModel realm = session.getContext().getRealm();
+            AuthenticationFlowModel flow = realm.getFlowByAlias("new-browser-flow");
+            if (flow == null) {
+                throw new IllegalStateException("Flow 'new-browser-flow' does not exist");
+            }
+
+            AuthenticationExecutionModel execution = new AuthenticationExecutionModel();
+            execution.setParentFlow(flow.getId());
+            execution.setFlowId(missingFlowId);
+            execution.setRequirement(AuthenticationExecutionModel.Requirement.DISABLED);
+            execution.setAuthenticatorFlow(true);
+            execution.setPriority(100);
+            realm.addAuthenticatorExecution(execution);
+        });
+
+        List<AuthenticationExecutionInfoRepresentation> executionReps = authMgmtResource.getExecutions("new-browser-flow");
+
+        Assertions.assertFalse(executionReps.isEmpty(), "Executions of the flow should be returned");
+        Assertions.assertTrue(executionReps.stream().noneMatch(execution -> missingFlowId.equals(execution.getFlowId())),
+                "The execution of the missing flow should be skipped");
     }
 
     private void addExecutionCheckReq(String flow, String providerID, HashMap<String, Object> params, String expectedRequirement) {
