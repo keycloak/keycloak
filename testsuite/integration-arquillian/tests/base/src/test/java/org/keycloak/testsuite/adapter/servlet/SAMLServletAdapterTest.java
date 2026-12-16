@@ -32,6 +32,7 @@ import java.security.PublicKey;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
@@ -204,7 +205,10 @@ import org.junit.Test;
 import org.junit.jupiter.api.Assertions;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Cookie;
+import org.openqa.selenium.JavascriptException;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.htmlunit.HtmlUnitDriver;
+import org.openqa.selenium.support.ui.WebDriverWait;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
@@ -526,11 +530,8 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
 
     private void assertForbidden(AbstractPage page, String expectedNotContains) {
         page.navigateTo();
+        assertOnForbiddenPage();
         waitUntilElement(By.xpath("//body")).text().not().contains(expectedNotContains);
-        //Different 403 status page on EAP and Wildfly
-        Assertions.assertTrue(driver.getPageSource().contains("Forbidden")
-                || driver.getPageSource().contains(FORBIDDEN_TEXT)
-                || driver.getPageSource().contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
     }
 
     private void assertSuccessfullyLoggedIn(AbstractPage page, String expectedText) {
@@ -540,13 +541,11 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
 
     private void assertForbiddenLogin(AbstractPage page, String username, String password, String expectedNotContains) {
         page.navigateTo();
+        waitForPageToLoad();
         loginPage.assertCurrent();
         loginPage.login(username, password);
+        assertOnForbiddenPage();
         waitUntilElement(By.xpath("//body")).text().not().contains(expectedNotContains);
-        //Different 403 status page on EAP and Wildfly
-        Assertions.assertTrue(driver.getPageSource().contains("Forbidden")
-                || driver.getPageSource().contains(FORBIDDEN_TEXT)
-                || driver.getPageSource().contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
     }
 
     private void assertFailedLogin(AbstractPage page, UserRepresentation user) {
@@ -640,12 +639,10 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
         badRealmSalesPostSigServletPage.navigateTo();
         loginPage.login(bburkeUser.getUsername(), PASSWORD);
 
+        assertOnForbiddenPage();
         waitUntilElement(By.xpath("//body")).text().not().contains("principal=");
-        //Different 403 status page on EAP and Wildfly
-        Assertions.assertTrue(driver.getPageSource().contains("Forbidden")
-                || driver.getPageSource().contains(FORBIDDEN_TEXT)
-                || driver.getPageSource().contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
     }
+
 
     @Test
     public void employee2Test() {
@@ -1161,16 +1158,14 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
         samlidpInitiatedLoginPage.navigateTo();
         loginPage.login("unauthorized", "password");
 
+        assertOnForbiddenPage();
         waitUntilElement(By.xpath("//body")).text().not().contains("bburke");
-        //Different 403 status page on EAP and Wildfly
-        Assertions.assertTrue(driver.getPageSource().contains("Forbidden")
-                || driver.getPageSource().contains(FORBIDDEN_TEXT)
-                || driver.getPageSource().contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
 
         assertForbidden(employee2ServletPage, "principal=");
         employee2ServletPage.logout();
         checkLoggedOut(employee2ServletPage);
     }
+
 
     @Test
     public void testSavedPostRequest() {
@@ -2145,11 +2140,14 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
     }
 
     private void assertOnForbiddenPage() {
-        waitUntilElement(By.xpath("//body")).is().present();
-
-        //Different 403 status page on EAP and Wildfly
-        Assertions.assertTrue(driver.getPageSource().contains("Forbidden")
-                || driver.getPageSource().contains(FORBIDDEN_TEXT)
-                || driver.getPageSource().contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
+        new WebDriverWait(driver, Duration.ofSeconds(10))
+                .ignoring(JavascriptException.class, StaleElementReferenceException.class)
+                .withMessage("Expected 403 Forbidden page was not displayed")
+                .until(d -> {
+                    String pageSource = d.getPageSource();
+                    return pageSource != null && (pageSource.contains("Forbidden")
+                            || pageSource.contains(FORBIDDEN_TEXT)
+                            || pageSource.contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
+                });
     }
 }
