@@ -12,7 +12,7 @@
   "dependencies": {
     "@keycloak/keycloak-account-ui": "{{version}}",
     "@keycloak/keycloak-ui-shared": "{{version}}",
-    "@patternfly/react-core": "5.0.0",
+    "@patternfly/react-core": "^6.7.0",
     "i18next": "^23.10.1",
     "i18next-http-backend": "^2.5.0",
     "react": "^19.3.1",
