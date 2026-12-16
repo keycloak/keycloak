@@ -318,6 +318,9 @@ test.describe.serial("Clients SAML tests", () => {
   });
 
   test("should enable Encryption keys config", async ({ page }) => {
+    // Multi-step keys/settings round-trip + generate API; default 30s is too tight in CI.
+    test.setTimeout(90_000);
+
     // enable encryption on keys tab
     await goToKeysTab(page);
     await clickEncryptionAssertions(page);
