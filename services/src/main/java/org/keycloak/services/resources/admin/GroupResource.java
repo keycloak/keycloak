@@ -297,6 +297,7 @@ public class GroupResource {
             adminEvent.resourcePath(session.getContext().getUri()).representation(rep).success();
 
             GroupRepresentation childRep = GroupUtils.toRepresentation(auth.groups(), child, true);
+            GroupUtils.filterRolesInRepresentation(childRep, realm, session, auth);
             return builder.type(MediaType.APPLICATION_JSON_TYPE).entity(childRep).build();
         } catch (ModelDuplicateException e) {
             throw ErrorResponse.exists("Sibling group named '" + groupName + "' already exists.");
