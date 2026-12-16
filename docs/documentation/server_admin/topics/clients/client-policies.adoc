@@ -204,3 +204,9 @@ Keycloak, with client policies, provides specific executors to protect the vario
 * *Secure Client URIs*: A generic executor that enforces all client URIs to only accept HTTPS and to not accept any wildcards.
 * *Secure Redirect URIs Enforcer*: An executor that allows different levels of validations for redirect URIs, such as IPv4 and IPv6 loopback addresses, HTTP scheme, wildcards, only permitted domains, or ensuring OAuth 2.1 compliance.
 * *Secure Client URIs Pattern Executor*: This executor is the most generic and flexible for validating client URLs. It allows you to select from a list only the URIs you want to validate, and then validates them providing a list of permitted pattern using regular expressions. Explore this <<ssrf,dedicated section>> to see how this executor can be used to prevent an SSRF attack.
+
+The *Allow IPv4 loopback address* and *Allow IPv6 loopback address* options of *Secure Redirect URIs Enforcer* apply only to literal IP addresses.
+Hostnames, including `localhost`, must match *Allow permitted domains* when it is configured, regardless of the addresses they resolve to.
+The executor continues to reject `localhost` when *OAuth 2.1 Compliant* is enabled.
+If the executor rejects a redirect URI during authorization, {project_name} displays an error page instead of redirecting to that URI.
+Review previously registered redirect URIs when upgrading: this validation does not remove existing client configuration.

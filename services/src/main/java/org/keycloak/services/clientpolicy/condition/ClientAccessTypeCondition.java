@@ -69,6 +69,7 @@ public class ClientAccessTypeCondition extends AbstractClientPolicyConditionProv
     @Override
     public ClientPolicyVote applyPolicy(ClientPolicyContext context) throws ClientPolicyException {
         switch (context.getEvent()) {
+            case AUTHORIZATION_REQUEST_REDIRECT_URI:
             case AUTHORIZATION_REQUEST:
             case RESOURCE_OWNER_PASSWORD_CREDENTIALS_REQUEST:
             case TOKEN_REQUEST:
