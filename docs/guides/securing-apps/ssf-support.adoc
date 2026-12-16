@@ -411,6 +411,11 @@ Two authorized call paths exist:
 Stream-internal lifecycle event types (`stream-verification`, `stream-updated`) cannot be emitted, as they are
 reserved to the transmitter so external callers cannot forge transmitter behavior toward a receiver.
 
+The subject of an emitted event is the `sub_id` of the request. A `subject` inside the event payload, the location
+used before SSF 1.0, is rejected with `invalid_event_data`. Other fields of the event payload are passed to the
+receiver as supplied, so the caller is responsible for not placing user identifiers in them that the receiver must
+not see, such as the internal user ID for a receiver with a pairwise subject identifier mapper.
+
 == Specifications
 
 The {project_name} SSF Transmitter targets conformance with:
