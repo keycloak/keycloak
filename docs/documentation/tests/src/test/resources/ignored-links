@@ -107,6 +107,7 @@ https://www.keycloak.org/server-admin/managing-clients#_client-saml-configuratio
 https://www.keycloak.org/server-admin/managing-clients#client_scopes_evaluate
 https://www.keycloak.org/server-admin/managing-clients#dpop-bound-tokens
 https://www.keycloak.org/server-admin/managing-clients#_full_scope_disabled_policy
+https://www.keycloak.org/server-admin/managing-clients#_oidc_token_role_attributes
 https://www.keycloak.org/server-admin/managing-clients#parameterized_client_scopes
 https://www.keycloak.org/server-admin/managing-clients#_secret_rotation
 https://www.keycloak.org/server-admin/managing-sessions#offline-access

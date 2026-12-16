@@ -39,6 +39,16 @@ A subgroup can still override an inherited permission with a permission of its o
 
 For more details, see link:{adminguide_base_link}/realm-access#_extending-group-permissions-to-subgroups[Extending group permissions to subgroups] in the {adminguide_name}.
 
+== Role attributes in tokens
+// https://github.com/keycloak/keycloak/issues/10002
+
+The new *Role Attribute* protocol mapper adds attributes of the user's roles to OpenID Connect tokens.
+It uses the user's roles, limited by the client's role scope mappings.
+It can add the values of one attribute, merged from the user's realm roles and the user's roles of one client, by default the client that requests the token.
+It can also add all attributes of one role, or all attributes of the user's roles grouped by realm and client.
+
+For more details, see link:{adminguide_base_link}/managing-clients#_oidc_token_role_attributes[Role attributes in the token] in the {adminguide_name}.
+
 = Security and Standards
 
 == Post-quantum WebAuthn signatures (experimental)
