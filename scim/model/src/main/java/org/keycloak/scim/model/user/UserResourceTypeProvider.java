@@ -186,8 +186,8 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
             return;
         }
 
-        // managing a user does not imply resetting its password, as with the reset password endpoint of the admin
-        // API. Creating a user is stricter than the admin API, which only requires manage for a user with credentials.
+        // managing a user does not imply resetting its password: as the admin API requires reset-password both on the
+        // reset password endpoint and when it creates a user with a password credential, so do POST, PUT and PATCH.
         // Checked first, so that a caller without the permission learns nothing about the value it sent
         if (!hasPermission(recorder.getDelegate(), getRealmResourceType(), AdminPermissionsSchema.RESET_PASSWORD)) {
             recorder.setPassword(null);

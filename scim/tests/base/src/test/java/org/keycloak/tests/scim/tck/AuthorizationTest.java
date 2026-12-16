@@ -655,8 +655,8 @@ public class AuthorizationTest extends AbstractScimTest {
         User created = noAccessClient.users().create(user);
         assertEquals(1, realm.admin().users().get(created.getId()).credentials().size());
 
-        // once one is defined the scope is evaluated, and it is not granted to the SCIM client. Stricter than the
-        // admin API, which only requires manage to create a user with credentials
+        // once one is defined the scope is evaluated, and it is not granted to the SCIM client, as the admin API
+        // requires reset-password to create a user with a password credential
         ScopePermissionRepresentation resetPassword = createPermission(AdminPermissionsSchema.USERS_RESOURCE_TYPE,
                 Set.of(),
                 Set.of(AdminPermissionsSchema.RESET_PASSWORD),
