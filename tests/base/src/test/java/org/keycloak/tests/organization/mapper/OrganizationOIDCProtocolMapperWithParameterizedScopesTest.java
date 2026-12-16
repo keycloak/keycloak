@@ -6,6 +6,7 @@ import jakarta.ws.rs.core.Response.Status;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.admin.client.resource.ClientResource;
+import org.keycloak.admin.client.resource.OrganizationResource;
 import org.keycloak.common.Profile;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.OIDCLoginProtocolFactory;
@@ -14,12 +15,10 @@ import org.keycloak.representations.IDToken;
 import org.keycloak.representations.idm.ClientScopeRepresentation;
 import org.keycloak.representations.idm.MemberRepresentation;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
-import org.keycloak.testframework.annotations.InjectOrganization;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.ClientScopeBuilder;
-import org.keycloak.testframework.realm.ManagedOrganization;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.ui.annotations.InjectPage;
@@ -53,30 +52,29 @@ public class OrganizationOIDCProtocolMapperWithParameterizedScopesTest extends A
     @InjectPage
     LoginPage loginPage;
 
-    @InjectOrganization(ref = "org-a")
-    ManagedOrganization orga;
-
-    @InjectOrganization(ref = "org-b")
-    ManagedOrganization orgb;
-
+    private OrganizationResource orga;
+    private OrganizationResource orgb;
     private MemberRepresentation member;
 
     @BeforeEach
     public void onBefore() {
+        orga = realm.admin().organizations().get(createOrganization("org-a").getId());
+        orgb = realm.admin().organizations().get(createOrganization("org-b").getId());
+
         // a member of multiple organizations only gets the organization claim pinned through the scope
-        member = addMember(orga.admin());
-        orgb.admin().members().addMember(member.getId()).close();
+        member = addMember(orga);
+        orgb.members().addMember(member.getId()).close();
     }
 
     @Test
     public void testSpecificOrganizationScope() {
-        String orgaAlias = orga.admin().toRepresentation().getAlias();
+        String orgaAlias = orga.toRepresentation().getAlias();
         assertScopeAndClaims("organization:" + orgaAlias, orgaAlias);
     }
 
     @Test
     public void testSpecificOrganizationScopeWithAuthorizationCodeFlow() {
-        String orgaAlias = orga.admin().toRepresentation().getAlias();
+        String orgaAlias = orga.toRepresentation().getAlias();
         String orgScope = "organization:" + orgaAlias;
         oauth.scope("openid " + orgScope);
         oauth.openLoginForm();
@@ -92,7 +90,7 @@ public class OrganizationOIDCProtocolMapperWithParameterizedScopesTest extends A
 
     @Test
     public void testAllOrganizationsScope() {
-        assertScopeAndClaims("organization:*", orga.admin().toRepresentation().getAlias(), orgb.admin().toRepresentation().getAlias());
+        assertScopeAndClaims("organization:*", orga.toRepresentation().getAlias(), orgb.toRepresentation().getAlias());
     }
 
     @Test
@@ -100,7 +98,7 @@ public class OrganizationOIDCProtocolMapperWithParameterizedScopesTest extends A
         setOrganizationAsDefaultClientScope();
 
         // the default organization scope must not be granted alongside the parameterized one
-        String orgaAlias = orga.admin().toRepresentation().getAlias();
+        String orgaAlias = orga.toRepresentation().getAlias();
         assertScopeAndClaims("organization:" + orgaAlias, orgaAlias);
     }
 
@@ -130,7 +128,7 @@ public class OrganizationOIDCProtocolMapperWithParameterizedScopesTest extends A
                 .findAny()
                 .orElseThrow();
         orgMapper.setId(null);
-        String orgaAlias = orga.admin().toRepresentation().getAlias();
+        String orgaAlias = orga.toRepresentation().getAlias();
         addOptionalClientScope(ParameterizedScopeBuilder.create("org-id").parameterizedScopeType("integer").mappers(orgMapper).build());
 
         oauth.scope("openid org-id:" + orgaAlias);
@@ -158,14 +156,14 @@ public class OrganizationOIDCProtocolMapperWithParameterizedScopesTest extends A
         setOrganizationAsDefaultClientScope();
         addOptionalClientScope(otherScope);
         // a single organization so that the default organization scope maps it
-        orgb.admin().members().member(member.getId()).delete().close();
+        orgb.members().member(member.getId()).delete().close();
 
         oauth.scope("openid " + requestedScope);
         AccessTokenResponse response = oauth.doPasswordGrantRequest(memberEmail, memberPassword);
         assertThat(Status.fromStatusCode(response.getStatusCode()), is(Status.OK));
         assertThat(List.of(response.getScope().split(" ")), hasItem(OIDCLoginProtocolFactory.ORGANIZATION));
         AccessToken accessToken = oauth.verifyToken(response.getAccessToken());
-        assertThat((List<String>) accessToken.getOtherClaims().get(OAuth2Constants.ORGANIZATION), containsInAnyOrder(orga.admin().toRepresentation().getAlias()));
+        assertThat((List<String>) accessToken.getOtherClaims().get(OAuth2Constants.ORGANIZATION), containsInAnyOrder(orga.toRepresentation().getAlias()));
     }
 
     private String getOrganizationClientScopeId() {
