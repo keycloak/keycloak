@@ -38,8 +38,8 @@ public class CryptoIntegration {
         }
 
         if (logger.isTraceEnabled()) {
-            logger.tracef(dumpJavaSecurityProviders());
-            logger.tracef(dumpSecurityProperties());
+            logger.trace(dumpJavaSecurityProviders());
+            logger.trace(dumpSecurityProperties());
         }
     }
 
@@ -70,7 +70,7 @@ public class CryptoIntegration {
                 for (int i = 1 ; i < foundProviders.size() ; i++) {
                     builder.append(foundProviders.get(i).getClass().getName() + ", ");
                 }
-                logger.debugf(builder.toString());
+                logger.debug(builder.toString());
             }
             return foundProviders.get(0);
         }

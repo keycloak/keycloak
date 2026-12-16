@@ -95,7 +95,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
                     .setParameter("realmIds", realmIds)
                     .setParameter("eventTime", currentTimeMillis - (expiration * 1000))
                     .executeUpdate();
-            logger.tracef("Deleted %d events for the expiration %d", currentNumDeleted, expiration);
+            logger.tracef("Deleted %s events for the expiration %s", currentNumDeleted, expiration);
             numDeleted += currentNumDeleted;
         }
         logger.debugf("Cleared %d expired events in all realms", numDeleted);
@@ -255,7 +255,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
                     .setParameter("realmIds", realmIds)
                     .setParameter("eventTime", current - (key * 1000))
                     .executeUpdate();
-            logger.tracef("Deleted %d admin events for the expiration %d", currentNumDeleted, key);
+            logger.tracef("Deleted %s admin events for the expiration %s", currentNumDeleted, key);
         });
     }
 
