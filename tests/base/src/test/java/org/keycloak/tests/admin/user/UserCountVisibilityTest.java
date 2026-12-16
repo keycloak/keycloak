@@ -26,9 +26,9 @@ import org.keycloak.testframework.annotations.InjectAdminClientFactory;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ManagedRealm;
-import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
-import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testframework.realm.RealmConfigBuilder;
+import org.keycloak.testframework.realm.UserConfigBuilder;
 import org.keycloak.testframework.util.ApiUtil;
 
 import org.junit.jupiter.api.Test;
@@ -103,7 +103,7 @@ public class UserCountVisibilityTest {
     }
 
     private void createVisibleUsers() {
-        UserRepresentation user1 = UserBuilder.create()
+        UserRepresentation user1 = UserConfigBuilder.create()
                 .username("count-user1")
                 .email("count-user1@example.com")
                 .name("CountFirst1", "CountLast1")
@@ -113,7 +113,7 @@ public class UserCountVisibilityTest {
         String user1Id = ApiUtil.getCreatedId(realm.admin().users().create(user1));
         realm.cleanup().add(r -> r.users().get(user1Id).remove());
 
-        UserRepresentation user2 = UserBuilder.create()
+        UserRepresentation user2 = UserConfigBuilder.create()
                 .username("count-user2")
                 .email("count-user2@example.com")
                 .name("CountFirst2", "CountLast2")
@@ -136,18 +136,18 @@ public class UserCountVisibilityTest {
 
     public static class UserCountVisibilityRealmConfig implements RealmConfig {
         @Override
-        public RealmBuilder configure(RealmBuilder realm) {
-            realm.users(UserBuilder.create("query-users-admin")
+        public RealmConfigBuilder configure(RealmConfigBuilder realm) {
+            realm.addUser("query-users-admin")
                     .password("password")
                     .name("Query", "Users")
                     .email("query-users-admin@localhost")
-                    .clientRoles(Constants.REALM_MANAGEMENT_CLIENT_ID, AdminRoles.QUERY_USERS));
+                    .clientRoles(Constants.REALM_MANAGEMENT_CLIENT_ID, AdminRoles.QUERY_USERS);
 
-            realm.users(UserBuilder.create("view-users-admin")
+            realm.addUser("view-users-admin")
                     .password("password")
                     .name("View", "Users")
                     .email("view-users-admin@localhost")
-                    .clientRoles(Constants.REALM_MANAGEMENT_CLIENT_ID, AdminRoles.VIEW_USERS));
+                    .clientRoles(Constants.REALM_MANAGEMENT_CLIENT_ID, AdminRoles.VIEW_USERS);
 
             return realm;
         }
