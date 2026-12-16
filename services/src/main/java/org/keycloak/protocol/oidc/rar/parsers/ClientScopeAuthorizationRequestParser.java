@@ -27,7 +27,6 @@ import java.util.stream.Collectors;
 
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
-import org.keycloak.models.ClientScopeDecorator;
 import org.keycloak.models.ClientScopeModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.UserModel;
@@ -86,24 +85,27 @@ public class ClientScopeAuthorizationRequestParser implements AuthorizationReque
 
     @Override
     public AuthorizationRequestContext parseScopes(UserModel user, ClientModel client, AuthenticatedClientSessionModel clientSession, String scopeParam) {
-        Set<IntermediaryScopeRepresentation> intermediaryScopeRepresentations = new HashSet<>();
-        if (scopeParam != null) {
-            OrganizationScope orgScope = TokenManager.tryResolveOrganizationScope(session, scopeParam, user);
-            // Go through the parsed requested scopes and attempt to match them against the optional scopes list
-            intermediaryScopeRepresentations = TokenManager.parseScopeParameter(scopeParam).collect(Collectors.toSet()).stream()
-                    .map((String requestScope) -> getMatchingClientScope(user, requestScope, client.getClientScopes(false).values(), clientSession)
-                            .or(() -> getMatchingOrganizationScope(user, requestScope, orgScope)))
-                    .filter(Optional::isPresent)
-                    .map(Optional::get)
-                    .collect(Collectors.toSet());
-        }
+        final Set<IntermediaryScopeRepresentation> intermediaryScopeRepresentations = new HashSet<>();
+        final Set<String> requestedOrganizationScopeIds = new HashSet<>();
 
-        // organization scopes requested with a value (e.g. organization:<alias>) are resolved as decorators of the organization client scope
-        Set<String> requestedOrganizationScopeIds = intermediaryScopeRepresentations.stream()
-                .map(IntermediaryScopeRepresentation::getScope)
-                .filter(ClientScopeDecorator.class::isInstance)
-                .map(ClientScopeModel::getId)
-                .collect(Collectors.toSet());
+        if (scopeParam != null) {
+            OrganizationScope orgScope = OrganizationScope.tryResolveOrganizationScope(session, scopeParam, user);
+            Collection<ClientScopeModel> optionalScopes = client.getClientScopes(false).values();
+            // Match requested scopes against the client's optional scopes first.
+            for (String requestScope : TokenManager.parseScopeParameter(scopeParam).toList()) {
+                Optional<IntermediaryScopeRepresentation> matchingScope = getMatchingClientScope(user, requestScope, optionalScopes, clientSession);
+                if (matchingScope.isPresent()) {
+                    intermediaryScopeRepresentations.add(matchingScope.get());
+                    continue;
+                }
+
+                // Organization scope values resolve to decorators that retain the backing client scope ID.
+                getMatchingOrganizationScope(user, requestScope, orgScope).ifPresent(organizationScope -> {
+                    intermediaryScopeRepresentations.add(organizationScope);
+                    requestedOrganizationScopeIds.add(organizationScope.getScope().getId());
+                });
+            }
+        }
 
         // Process all the default ClientScopeModels for the current client, and maps them to the IntermediaryScopeRepresentation to make use of a HashSet
         // Skip the organization scopes requested with a value, we don't want parameterized and default client scopes duplicated
