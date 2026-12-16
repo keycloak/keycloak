@@ -292,11 +292,17 @@ public class DeviceEndpoint extends AuthorizationEndpointBase implements RealmRe
      * failure messages.
      *
      * @param error
+     * @param clientId the client that started the flow, used to resolve the login theme of the client
      * @return
      */
     @Path("status")
     @GET
-    public Response status(@QueryParam("error") String error) {
+    public Response status(@QueryParam("error") String error, @QueryParam(Constants.CLIENT_ID) String clientId) {
+        ClientModel client = clientId == null ? null : realm.getClientByClientId(clientId);
+        if (client != null) {
+            session.getContext().setClient(client);
+        }
+
         if (!StringUtil.isNullOrEmpty(error)) {
             String message;
             switch (error) {
