@@ -142,7 +142,7 @@ You can customize several fields using the Keycloak CRD. For a basic deployment,
 
 Create YAML file `example-kc.yaml`:
 
-:check-lb-forwarded-header: pass:quotes[Check your load balancer or reverse proxy configuration to determine whether it utilizes the `Forwarded` (RFC 7239) or `X-Forwarded-*` (e.g., `X-Forwarded-For`) mechanism for header propagation.]
+:check-lb-forwarded-header: pass:quotes[Ensure your trusted load balancer or reverse proxy sets and overwrites the selected `Forwarded` (RFC 7239) or `X-Forwarded-*` (e.g., `X-Forwarded-For`) headers.]
 
 [source,yaml]
 ----
@@ -165,10 +165,12 @@ spec:
     tlsSecret: example-tls-secret
   hostname:
     hostname: test.keycloak.org
-  proxy:
-    headers: xforwarded # <1>
 ----
-<1> {check-lb-forwarded-header}
+
+With TLS passthrough, TLS terminates directly at {project_name}, so the Ingress cannot inspect or overwrite HTTP forwarding headers.
+Do not enable `proxy.headers` for a passthrough configuration.
+Only enable `proxy.headers` when {project_name} is behind a trusted reverse proxy or Ingress controller that terminates TLS (such as edge or reencrypt) and actively sets or overwrites forwarding headers.
+For TLS termination and trusted proxy header configuration, see the edge and reencrypt examples later in this guide.
 
 Apply the changes:
 
@@ -471,8 +473,9 @@ NOTE: If the `proxy.headers` field is not specified, the Operator falls back to 
 `proxy=passthrough` by default. This results in deprecation warnings in the server log. This fallback will be removed
 in a future release.
 
-WARNING: When using the `proxy.headers` field, make sure your Ingress properly sets and overwrites the `Forwarded` or `X-Forwarded-*` headers respectively. To set these headers, consult the documentation for your Ingress Controller. Consider configuring it for
-either reencrypt or edge TLS termination as passthrough TLS doesn't allow the Ingress to modify the requests headers.
+WARNING: When using the `proxy.headers` field, make sure your Ingress properly sets and overwrites the `Forwarded` or `X-Forwarded-*` headers respectively.
+To set these headers, consult the documentation for your Ingress Controller.
+Configure it for either reencrypt or edge TLS termination, since with TLS passthrough the Ingress cannot inspect or overwrite HTTP headers.
 Misconfiguration will leave {project_name} exposed to security vulnerabilities.
 
 For more details refer to the <@links.server id="reverseproxy"/> guide.
