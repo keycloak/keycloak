@@ -218,8 +218,13 @@ public class LogoutEndpoint {
             }
         }
         if (client != null) {
-            session.getContext().setClient(client);
             event.client(client);
+            if (!client.isEnabled()) {
+                event.event(EventType.LOGOUT);
+                event.error(Errors.CLIENT_DISABLED);
+                return ErrorPage.error(session, null, Response.Status.BAD_REQUEST, Messages.CLIENT_DISABLED);
+            }
+            session.getContext().setClient(client);
         }
 
         String validatedRedirectUri = null;
