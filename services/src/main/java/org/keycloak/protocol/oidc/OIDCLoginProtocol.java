@@ -534,17 +534,19 @@ public class OIDCLoginProtocol implements LoginProtocol {
     }
 
     protected boolean isAuthTimeExpired(UserSessionModel userSession, AuthenticationSessionModel authSession) {
-        if (userSession == null) {
-            return false;
-        }
-        String authTime = userSession.getNote(AuthenticationManager.AUTH_TIME);
         String maxAge = authSession.getClientNote(OIDCLoginProtocol.MAX_AGE_PARAM);
         if (maxAge == null) {
             return false;
         }
 
-        int authTimeInt = authTime == null ? 0 : Integer.parseInt(authTime);
         int maxAgeInt = Integer.parseInt(maxAge);
+        if (userSession == null) {
+            // max_age=0 is equivalent to prompt=login and does not depend on a previous authentication
+            return maxAgeInt == 0;
+        }
+
+        String authTime = userSession.getNote(AuthenticationManager.AUTH_TIME);
+        int authTimeInt = authTime == null ? 0 : Integer.parseInt(authTime);
 
         if ((long) authTimeInt + maxAgeInt < Time.currentTime()) {
             logger.debugf("Authentication time is expired, needs to reauthenticate. userSession=%s, clientId=%s, maxAge=%d, authTime=%d", userSession.getId(),

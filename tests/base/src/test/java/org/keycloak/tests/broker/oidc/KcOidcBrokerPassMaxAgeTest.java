@@ -1,6 +1,13 @@
 package org.keycloak.tests.broker.oidc;
 
+import java.util.Optional;
+
+import org.keycloak.OAuthErrorException;
+import org.keycloak.events.Details;
+import org.keycloak.events.EventType;
 import org.keycloak.models.IdentityProviderModel;
+import org.keycloak.protocol.oidc.OIDCLoginProtocol;
+import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -10,8 +17,6 @@ import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
 import org.keycloak.testframework.remote.timeoffset.InjectTimeOffSet;
 import org.keycloak.testframework.remote.timeoffset.TimeOffSet;
-import org.keycloak.testframework.ui.annotations.InjectPage;
-import org.keycloak.testframework.ui.page.ErrorPage;
 import org.keycloak.tests.broker.AbstractKcOidcBrokerTest;
 import org.keycloak.tests.common.CustomProvidersServerConfig;
 import org.keycloak.tests.providers.broker.oidc.TestKeycloakOidcIdentityProviderFactory;
@@ -27,9 +32,6 @@ public class KcOidcBrokerPassMaxAgeTest extends AbstractKcOidcBrokerTest {
     @InjectRealm(ref = "consumer", lifecycle = LifeCycle.METHOD,
             config = PassMaxAgeConsumerRealmConfig.class)
     ManagedRealm consumerRealm;
-
-    @InjectPage
-    ErrorPage errorPage;
 
     @InjectTimeOffSet
     TimeOffSet timeOffSet;
@@ -102,6 +104,7 @@ public class KcOidcBrokerPassMaxAgeTest extends AbstractKcOidcBrokerTest {
         IdentityProviderRepresentation idpRep = consumerRealm.admin()
                 .identityProviders().get(getIdpAlias()).toRepresentation();
         TestKeycloakOidcIdentityProviderFactory.setIgnoreMaxAgeParam(idpRep);
+        TestKeycloakOidcIdentityProviderFactory.setIgnorePromptParam(idpRep);
         consumerRealm.admin().identityProviders().get(getIdpAlias()).update(idpRep);
 
         timeOffSet.set(2);
@@ -114,9 +117,35 @@ public class KcOidcBrokerPassMaxAgeTest extends AbstractKcOidcBrokerTest {
 
         logInWithBroker();
 
-        errorPage.assertCurrent();
-        Assertions.assertEquals("Unexpected error when authenticating with identity provider",
-                errorPage.getError());
+        loginPage.assertCurrent();
+        Assertions.assertEquals(Optional.of("The identity provider did not ask you to sign in again. Please try again."),
+                loginPage.getErrorMessage());
+    }
+
+    @Test
+    void testEnforceMaxAgeWithoutConsumerSession() {
+        logInAsUserInIDP();
+        updateAccountInformation();
+        assertUserCreatedInConsumerRealm();
+
+        // keeps the provider session when the consumer session is removed, so the consumer does not require
+        // re-authentication and only the max_age check applies
+        IdentityProviderRepresentation idpRep = consumerRealm.admin()
+                .identityProviders().get(getIdpAlias()).toRepresentation();
+        TestKeycloakOidcIdentityProviderFactory.setIgnoreMaxAgeParam(idpRep);
+        idpRep.getConfig().put("backchannelSupported", "false");
+        consumerRealm.admin().identityProviders().get(getIdpAlias()).update(idpRep);
+        AccountHelper.logout(consumerRealm.admin(), getUserLogin());
+
+        timeOffSet.set(2);
+
+        oauth.loginForm().maxAge(1).open();
+        loginPage.assertCurrent();
+        logInWithBroker();
+
+        loginPage.assertCurrent();
+        Assertions.assertEquals(Optional.of("The identity provider did not ask you to sign in again. Please try again."),
+                loginPage.getErrorMessage());
     }
 
     @Test
@@ -144,6 +173,42 @@ public class KcOidcBrokerPassMaxAgeTest extends AbstractKcOidcBrokerTest {
                 "Should be logged in; a huge max_age must not overflow and wrongly reject the response");
     }
 
+    @Test
+    void testPassiveLoginWithExpiredMaxAgeReturnsLoginRequired() {
+        logInAsUserInIDP();
+        updateAccountInformation();
+        assertUserCreatedInConsumerRealm();
+
+        // without a consumer session the client's max_age is only checked through Pass max_age, so the passive login
+        // is forwarded to the provider, which keeps its session
+        IdentityProviderRepresentation idpRep = consumerRealm.admin()
+                .identityProviders().get(getIdpAlias()).toRepresentation();
+        TestKeycloakOidcIdentityProviderFactory.setIgnoreMaxAgeParam(idpRep);
+        idpRep.getConfig().put("acceptsPromptNoneForwardFromClient", "true");
+        idpRep.getConfig().put("backchannelSupported", "false");
+        consumerRealm.admin().identityProviders().get(getIdpAlias()).update(idpRep);
+        AccountHelper.logout(consumerRealm.admin(), getUserLogin());
+
+        consumerRealm.admin().clearEvents();
+        timeOffSet.set(2);
+
+        oauth.loginForm()
+                .maxAge(1)
+                .prompt(OIDCLoginProtocol.PROMPT_VALUE_NONE)
+                .param("kc_idp_hint", getIdpAlias())
+                .open();
+
+        Assertions.assertEquals(OAuthErrorException.LOGIN_REQUIRED, oauth.parseLoginResponse().getError());
+
+        EventRepresentation event = consumerRealm.admin().getEvents().stream()
+                .filter(e -> EventType.IDENTITY_PROVIDER_LOGIN_ERROR.name().equals(e.getType()))
+                .findFirst()
+                .orElse(null);
+        Assertions.assertNotNull(event, "The identity provider must have rejected the login");
+        Assertions.assertEquals(getIdpAlias(), event.getDetails().get(Details.IDENTITY_PROVIDER));
+        Assertions.assertEquals("User not re-authenticated by the target OpenID Provider", event.getDetails().get(Details.REASON));
+    }
+
     static class PassMaxAgeConsumerRealmConfig implements RealmConfig {
         @Override
         public RealmBuilder configure(RealmBuilder realm) {
@@ -155,7 +220,9 @@ public class KcOidcBrokerPassMaxAgeTest extends AbstractKcOidcBrokerTest {
                             // Legacy KcOidcBrokerConfigurationWithPassMaxAge removed the "prompt" attribute so the
                             // broker does not force an interactive login; without this the provider always shows its
                             // login page and the ignore-max-age error path is never exercised.
-                            .attribute("prompt", null));
+                            .attribute("prompt", null))
+                    .eventsEnabled(true)
+                    .enabledEventTypes(EventType.IDENTITY_PROVIDER_LOGIN_ERROR.name());
         }
     }
 }

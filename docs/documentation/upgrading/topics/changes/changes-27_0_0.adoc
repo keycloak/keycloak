@@ -915,6 +915,28 @@ This affects custom extensions that use these internal APIs:
 * The `initContainerManaged(...)`, `initEmbedded()`, `getKeysCacheConfig()` and `getCrlCacheConfig()` methods of `DefaultInfinispanConnectionProviderFactory`. Override `createEmbeddedCacheManager(KeycloakSession)` to customize the cache manager.
 * The constructor of `InfinispanClusterProvider` without the clock skew threshold parameter.
 
+=== Re-authentication is forwarded to identity providers
+// https://github.com/keycloak/keycloak/issues/56280
+
+When re-authentication is required and the user logs in through an identity provider, {project_name} now asks the identity provider to re-authenticate the user as well.
+Re-authentication is required when the client sends `prompt=login` or `max_age=0`, when the {project_name} session of the user is older than the `max_age` sent by the client, when a SAML client sends `ForceAuthn`, or when an application-initiated action requires a recent login.
+OpenID Connect and OAuth 2.0 identity providers receive a single `prompt=login`, or `login consent` if the configured *Prompt* contains `consent`, which replaces any `prompt` of the authorization URL or the forwarded parameters.
+SAML identity providers receive `ForceAuthn="true"`.
+
+Logins that worked before can fail now:
+
+* A SAML identity provider that ignores `ForceAuthn` and returns an `AuthnInstant` older than the request is rejected.
+* An OpenID Connect identity provider that ignores `prompt=login` and returns an `auth_time` older than the request, or in the future, is rejected.
+An `auth_time` that is not a JSON number of seconds is rejected, also with *Pass max_age*.
+* A passive request with `prompt=none` that requires re-authentication returns `login_required` to the client instead of being forwarded to the identity provider.
+* Custom identity providers that override `performLogin` or `createAuthorizationUrl` must call the implementation of the superclass, because the login is rejected if the request did not ask for re-authentication.
+Identity providers that cannot accept `prompt=login` can override `supportsPromptLogin()` to return `false`, as the Google identity provider does.
+
+Clock differences up to the larger of the *Allowed clock skew* and 10 seconds are tolerated in both directions.
+The re-authentication check accepts an ID token without `auth_time` and an assertion without `AuthnStatement`.
+After an identity provider error, a member of an organization is no longer redirected to the identity provider of the organization automatically.
+When *Pass max_age* rejects a login, the login page now shows that the identity provider did not ask the user to sign in again.
+
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
 

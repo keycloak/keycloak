@@ -73,7 +73,13 @@ public class CookieAuthenticator implements Authenticator {
                 authSession.setAuthNote(AuthenticationManager.FORCED_REAUTHENTICATION, "true");
                 context.setForwardedInfoMessage(Messages.REAUTHENTICATE);
                 context.attempted();
-            } else if(AuthenticatorUtil.isForkedFlow(authSession)){
+                return;
+            }
+
+            // a requirement kept from an earlier evaluation of this flow no longer applies to the current session
+            authSession.removeAuthNote(AuthenticationManager.FORCED_REAUTHENTICATION);
+
+            if (AuthenticatorUtil.isForkedFlow(authSession)) {
                 context.attempted();
             } else {
                 String topLevelFlowId = context.getTopLevelFlow().getId();

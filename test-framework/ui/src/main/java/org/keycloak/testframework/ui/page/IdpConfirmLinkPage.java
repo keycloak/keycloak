@@ -10,6 +10,9 @@ public class IdpConfirmLinkPage extends AbstractLoginPage {
     @FindBy(id = "linkAccount")
     private WebElement linkAccountButton;
 
+    @FindBy(id = "updateProfile")
+    private WebElement reviewProfileButton;
+
     public IdpConfirmLinkPage(ManagedWebDriver driver) {
         super(driver);
     }
@@ -21,5 +24,9 @@ public class IdpConfirmLinkPage extends AbstractLoginPage {
 
     public void clickLinkAccount() {
         linkAccountButton.click();
+    }
+
+    public void clickReviewProfile() {
+        reviewProfileButton.click();
     }
 }

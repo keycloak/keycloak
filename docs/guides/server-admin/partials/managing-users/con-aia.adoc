@@ -54,6 +54,8 @@ when configuring the particular required action. If the policy is not configured
 actively re-authenticate as described in the OIDC specification. Note that using `max_age` for a longer value than the default five minutes (or the one specifically configured for the required action) is not supported.
 The `max_age` can be currently used only to make the value shorter than the default five minutes.
 
+* If the user has a {project_name} session and re-authenticates through an identity provider, {project_name} asks the identity provider to re-authenticate the user as well.
+
 * If <@links.serveradmin id="authentication" anchor="_step-up-flow" title="Step-up authentication"/> is enabled and the action is to add or delete a credential, authentication is required with the level corresponding
 to the given credential. This requirement exists in case the user already has the credential of the particular level. For example, if `otp` and `webauthn` are configured in the authentication flow as 2nd-factor authenticators
 (both in the authentication flow at level 2) and the user already has a 2nd-factor credential (`otp` or `webauthn` in this case), the user is required to authenticate with an existing 2nd-factor credential to add another 2nd-level credential.

@@ -51,6 +51,7 @@ import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.ExchangeExternalToken;
 import org.keycloak.broker.provider.ExchangeTokenToIdentityProviderToken;
 import org.keycloak.broker.provider.IdentityBrokerException;
+import org.keycloak.broker.provider.IdentityProviderReauthentication;
 import org.keycloak.broker.provider.UserAuthenticationIdentityProvider;
 import org.keycloak.broker.provider.util.IdentityBrokerState;
 import org.keycloak.common.ClientConnection;
@@ -104,6 +105,7 @@ import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.urls.UrlType;
 import org.keycloak.util.Booleans;
 import org.keycloak.util.JsonSerialization;
+import org.keycloak.util.TokenUtil;
 import org.keycloak.utils.JsonUtils;
 import org.keycloak.utils.StringUtil;
 import org.keycloak.vault.VaultStringSecret;
@@ -811,15 +813,21 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
             uriBuilder.queryParam(OIDCLoginProtocol.UI_LOCALES_PARAM, session.getContext().resolveLocale(null).toLanguageTag());
         }
 
-        boolean forwardedPassiveLogin = "true".equals(
-                authenticationSession.getAuthNote(AuthenticationProcessor.FORWARDED_PASSIVE_LOGIN));
+        boolean forwardedPassiveLogin = isForwardedPassiveLogin(authenticationSession);
         String prompt = forwardedPassiveLogin ? "none" : getConfig().getPrompt();
         if (prompt == null || prompt.isEmpty()) {
             prompt = authenticationSession.getClientNote(OAuth2Constants.PROMPT);
         }
+        boolean promptLoginRequired = isPromptLoginRequired(authenticationSession);
+        if (promptLoginRequired && !TokenUtil.hasPrompt(prompt, OIDCLoginProtocol.PROMPT_VALUE_LOGIN)) {
+            prompt = TokenUtil.hasPrompt(prompt, OIDCLoginProtocol.PROMPT_VALUE_CONSENT)
+                    ? OIDCLoginProtocol.PROMPT_VALUE_LOGIN + " " + OIDCLoginProtocol.PROMPT_VALUE_CONSENT
+                    : OIDCLoginProtocol.PROMPT_VALUE_LOGIN;
+        }
         if (prompt != null) {
             uriBuilder.queryParam(OAuth2Constants.PROMPT, prompt);
         }
+        IdentityProviderReauthentication.setRequested(authenticationSession, getConfig().getAlias(), promptLoginRequired);
 
         if (getConfig().isPkceEnabled()) {
             String codeVerifier = PkceUtils.generateCodeVerifier();
@@ -833,8 +841,39 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
         }
 
         appendForwardedParameters(authenticationSession, uriBuilder);
+        if (promptLoginRequired) {
+            // the authorization URL and the forwarded parameters must not add another prompt
+            uriBuilder.replaceQueryParam(OAuth2Constants.PROMPT, prompt);
+        }
 
         return uriBuilder;
+    }
+
+    /**
+     * Returns whether the provider accepts {@code prompt=login}. If it does, {@code prompt=login} is sent when the user
+     * must re-authenticate. If it does not, OpenID Connect providers also skip the check that the {@code auth_time} of
+     * the ID token is not older than the authentication request.
+     *
+     * @return {@code true} if the provider accepts {@code prompt=login}
+     */
+    protected boolean supportsPromptLogin() {
+        return true;
+    }
+
+    /**
+     * Checks if {@code prompt=login} is sent to the provider because the user must re-authenticate.
+     *
+     * @param authenticationSession the authentication session of the login
+     * @return {@code true} if {@code prompt=login} is sent
+     */
+    protected boolean isPromptLoginRequired(AuthenticationSessionModel authenticationSession) {
+        return supportsPromptLogin()
+                && !isForwardedPassiveLogin(authenticationSession)
+                && IdentityProviderReauthentication.isRequired(session, authenticationSession);
+    }
+
+    private static boolean isForwardedPassiveLogin(AuthenticationSessionModel authenticationSession) {
+        return "true".equals(authenticationSession.getAuthNote(AuthenticationProcessor.FORWARDED_PASSIVE_LOGIN));
     }
 
     private void appendForwardedParameters(AuthenticationSessionModel authenticationSession, UriBuilder uriBuilder) {
@@ -1070,6 +1109,10 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
             } catch (WebApplicationException e) {
                 return e.getResponse();
             } catch (IdentityBrokerException e) {
+                if (Messages.IDENTITY_PROVIDER_NOT_REAUTHENTICATED.equals(e.getMessageCode())) {
+                    return IdentityProviderReauthentication.notReauthenticated(callback, providerConfig, event,
+                            session.getContext().getAuthenticationSession(), e.getMessage());
+                }
                 if (e.getMessageCode() != null) {
                     return errorIdentityProviderLogin(Response.Status.BAD_GATEWAY, e.getMessageCode());
                 }

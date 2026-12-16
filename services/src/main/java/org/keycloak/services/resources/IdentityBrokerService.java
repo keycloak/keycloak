@@ -148,6 +148,14 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
     // Authentication session note, which references identity provider that is currently linked
     public static final String LINKING_IDENTITY_PROVIDER = "LINKING_IDENTITY_PROVIDER";
 
+    /**
+     * Session attribute set when the authentication flow is shown again after an error of an identity provider. The
+     * organization authenticator checks it instead of the forwarded error message, as the Identity Provider Redirector
+     * does, because that message is also set when the login times out, and a member of an organization must still be
+     * sent to the identity provider of the organization then.
+     */
+    public static final String IDENTITY_PROVIDER_ERROR_FORWARDED = "IDENTITY_PROVIDER_ERROR_FORWARDED";
+
     private static final Logger logger = Logger.getLogger(IdentityBrokerService.class);
 
     private final RealmModel realmModel;
@@ -1546,7 +1554,10 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
                 .setSession(session)
                 .setUriInfo(session.getContext().getUri())
                 .setRequest(request);
-        if (errorMessage != null) processor.setForwardedErrorMessage(new FormMessage(null, errorMessage, parameters));
+        if (errorMessage != null) {
+            processor.setForwardedErrorMessage(new FormMessage(null, errorMessage, parameters));
+            session.setAttribute(IDENTITY_PROVIDER_ERROR_FORWARDED, Boolean.TRUE);
+        }
 
         try {
             CacheControlUtil.noBackButtonCacheControlHeader(session);

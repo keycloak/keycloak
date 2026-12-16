@@ -55,6 +55,7 @@ import jakarta.ws.rs.core.UriInfo;
 
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.IdentityBrokerException;
+import org.keycloak.broker.provider.IdentityProviderReauthentication;
 import org.keycloak.broker.provider.UserAuthenticationIdentityProvider;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.common.Profile;
@@ -128,6 +129,7 @@ import org.keycloak.services.ErrorPage;
 import org.keycloak.services.Urls;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.messages.Messages;
+import org.keycloak.services.resources.IdentityBrokerService;
 import org.keycloak.services.util.CacheControlUtil;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.util.Booleans;
@@ -735,6 +737,18 @@ public class SAMLEndpoint {
                         break;
                     }
                 }
+                // the user already authenticated when an identity provider is linked to the account
+                if (authSession.getAuthNote(IdentityBrokerService.LINKING_IDENTITY_PROVIDER) == null
+                        && IdentityProviderReauthentication.isRequired(session, authSession)) {
+                    Long authnInstant = getLatestAuthnInstant(assertion);
+
+                    if (!IdentityProviderReauthentication.isReauthenticated(authSession, config.getAlias(), authnInstant, config.getAllowedClockSkew())) {
+                        logger.warnf("Identity provider '%s' did not re-authenticate the user: AuthnInstant %s, re-authentication requested at %s",
+                                config.getAlias(), authnInstant, IdentityProviderReauthentication.getRequestedAt(authSession, config.getAlias()));
+                        return IdentityProviderReauthentication.notReauthenticated(callback, config, event, authSession,
+                                "User not re-authenticated by the SAML identity provider");
+                    }
+                }
                 if (assertion.getAttributeStatements() != null ) {
                     String email = getX500Attribute(assertion, X500SAMLProfileConstants.EMAIL);
                     if (email != null)
@@ -757,6 +771,17 @@ public class SAMLEndpoint {
             }
         }
 
+
+        private Long getLatestAuthnInstant(AssertionType assertion) {
+            return assertion.getStatements().stream()
+                    .filter(AuthnStatementType.class::isInstance)
+                    .map(AuthnStatementType.class::cast)
+                    .map(AuthnStatementType::getAuthnInstant)
+                    .filter(Objects::nonNull)
+                    .map(instant -> instant.toGregorianCalendar().getTimeInMillis() / 1000)
+                    .max(Long::compare)
+                    .orElse(null);
+        }
 
         /**
          * If there is a client whose SAML IDP-initiated SSO URL name is set to the

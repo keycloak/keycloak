@@ -86,6 +86,10 @@ itself.
 
 |Force Authentication
 |The user must enter their credentials at the external IDP even when the user is already logged in.
+{project_name} also sets `ForceAuthn` when the user must re-authenticate, for example because the client sent `prompt=login` or `ForceAuthn`, or the {project_name} session of the user is older than the `max_age` sent by the client.
+In that case, {project_name} rejects the login if the latest `AuthnInstant` of the assertion is older than the authentication request, also when the identity provider ignored `ForceAuthn`.
+The larger of the *Allowed clock skew* and 10 seconds is tolerated.
+An assertion without an `AuthnStatement` is accepted.
 
 |Validate Signature
 |When *ON*, the realm expects SAML requests and responses from the external IDP to be digitally signed.
