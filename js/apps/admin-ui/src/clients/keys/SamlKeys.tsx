@@ -156,7 +156,7 @@ const KeySection = ({
           </FormGroup>
         </FormAccess>
       </FormPanel>
-      {section === "true" && (
+      {useMetadataDescriptorUrl !== "true" && section === "true" && (
         <Card>
           <CardBody className="kc-form-panel__body">
             <Form isHorizontal>
