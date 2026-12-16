@@ -285,6 +285,7 @@ public class OrganizationGroupResource {
 
                 // Move the group if it's not already a child of this group
                 if (!Objects.equals(child.getParentId(), group.getId())) {
+                    GroupUtils.checkAdminGroupRolesInSubtree(session, child, auth);
                     GroupUtils.checkAdminGroupRoles(group, auth);
                     session.groups().moveGroup(realm, child, group);
                 }

@@ -252,7 +252,7 @@ public class GroupUtils {
      * Throws {@link jakarta.ws.rs.ForbiddenException} if the group carries admin roles the caller cannot map.
      */
     public static void checkAdminGroupRoles(GroupModel group, AdminPermissionEvaluator auth) {
-        if (group == null || !AdminRoles.groupHasAdminRoles(group)) {
+        if (group == null) {
             return;
         }
         GroupModel current = group;

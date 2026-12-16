@@ -135,6 +135,7 @@ public class OrganizationGroupsResource {
 
                 // Move the group if it's not already a top-level group
                 if (!Objects.equals(group.getParentId(), internalGroup.getId())) {
+                    GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
                     session.groups().moveGroup(realm, group, internalGroup);
                 }
 

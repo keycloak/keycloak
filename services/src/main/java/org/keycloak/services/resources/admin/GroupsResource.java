@@ -237,6 +237,7 @@ public class GroupsResource {
                 }
                 if (child.getParentId() != null) {
                     auth.groups().requireManage(child);
+                    GroupUtils.checkAdminGroupRolesInSubtree(session, child, auth);
                     realm.moveGroup(child, null);
                 }
                 adminEvent.operation(OperationType.UPDATE).resourcePath(session.getContext().getUri());

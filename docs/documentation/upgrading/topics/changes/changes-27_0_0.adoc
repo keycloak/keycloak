@@ -212,6 +212,31 @@ Previously `manage-clients` was sufficient, even though these lists determine wh
 Administrators who hold only `manage-clients` can still create, update, and delete individual client scopes, and can still read the realm-level lists; they can no longer change which of them are realm defaults.
 If you have automation that manages realm default client scopes with a `manage-clients` account, grant it `manage-realm` or run it with an account that already has it.
 
+=== Renaming, moving, or deleting groups mapped to admin roles requires permission to grant those roles
+// https://github.com/keycloak/keycloak/issues/56102
+
+Renaming, moving, or deleting a group through the Admin REST API now requires the caller to be allowed to grant every admin role mapped to the group, whether directly, through a composite role, or inherited from a parent group.
+The same check applies to all descendants of the group, because renaming, moving, or deleting a group changes the path of, or removes, the groups nested under it.
+For realm groups, callers still need the `manage-users` role or the `manage` permission on the group.
+For organization groups, callers still need permission to view and manage the organization.
+The `manage-organizations` and `manage-realm` roles each satisfy both checks; a caller who relies on the fine-grained `manage` permission also needs the `view` permission on the organization or the `view-organizations` role.
+Moving a realm group continues to require the `manage` permission on both the moved group and its destination.
+Moving a realm group to the top level requires the `manage` permission on the moved group and on the realm's groups as a whole.
+Previously, a delegated administrator with that permission could rename, move, or delete such groups without being allowed to grant the admin roles mapped to them, which could change the effective membership of groups carrying admin roles.
+
+After upgrading, delegated administrators and automation that rename, move, or delete a group receive an HTTP 403 response if the group, one of its ancestors, or one of its descendants is mapped to an admin role the caller is not allowed to grant, even if the group itself has no such mapping.
+Updates that do not change the group name, such as updating only the description or attributes, are not affected.
+
+When a group is moved under a new parent, the caller must also be allowed to grant every admin role mapped to the new parent and its ancestors.
+Moving a group can therefore return an HTTP 403 response even if the moved group and its descendants pass the check.
+Moving a group to the top level adds no destination role check, but still checks the moved group, its current ancestors, and its descendants.
+
+The check uses the same rules as mapping that role to a user or group directly, so the accounts that pass it depend on how the realm is configured.
+For example, without Fine-Grained Admin Permissions (FGAP) v2 an account with `manage-users` can grant an admin role that it holds, and in some cases an equivalent privilege, such as granting `query-groups` without holding it.
+FGAP v1 can also authorize role mapping through the role's `map-role` permission.
+With FGAP v2 enabled for the realm, holding the mapped admin roles is not enough: only realm administrators and server administrators can grant them.
+Before switching automation to a different account, verify that the account is allowed to map the roles involved, otherwise it still receives an HTTP 403 response.
+
 === Client scope management restored for per-client delegated administrators
 // https://github.com/keycloak/keycloak/issues/54002
 
