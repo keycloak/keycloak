@@ -230,6 +230,41 @@ public class SsfTransmitterPairwiseSubjectTests {
     }
 
     @Test
+    public void emittedEvent_conflictingPairwiseMappers_reportsDeliveryFailure() throws Exception {
+        // A second pairwise mapper with another salt makes the receiver's
+        // pairwise subject ambiguous, so the SET cannot be shaped for it.
+        // The emitter must learn about that instead of getting a jti for
+        // an event that was never queued.
+        ClientResource receiverClient = realm.admin().clients()
+                .get(findClientByClientId(PAIRWISE_RECEIVER).getId());
+        String conflictingMapperId;
+        try (Response created = receiverClient.getProtocolMappers()
+                .createMapper(pairwiseSubMapper("conflicting pairwise subject identifier", "another-salt"))) {
+            Assertions.assertEquals(201, created.getStatus(), "test setup: the second pairwise mapper must be created");
+            conflictingMapperId = ApiUtil.getCreatedId(created);
+        }
+
+        try (SimpleHttpResponse res = http.doPost(emitEndpointUrl(PAIRWISE_RECEIVER))
+                .auth(adminClient.tokenManager().getAccessTokenString())
+                .json(Map.of(
+                        "eventType", "CaepSessionRevoked",
+                        "sub_id", Map.of("format", "iss_sub", "iss", realm.getBaseUrl(), "sub", testUserId),
+                        "event", Map.of("event_timestamp", System.currentTimeMillis() / 1000)))
+                .asResponse()) {
+            Assertions.assertEquals(500, res.getStatus(), () -> "emit must report the failure; body=" + safeBody(res));
+            JsonNode body = res.asJson();
+            Assertions.assertEquals("delivery_failed", body.get("error").asText());
+            Assertions.assertFalse(body.toString().contains("pairwise"),
+                    "the response must not disclose the receiver's mapper configuration");
+        } finally {
+            receiverClient.getProtocolMappers().delete(conflictingMapperId);
+        }
+
+        Assertions.assertNull(pairwisePushes.poll(2, TimeUnit.SECONDS),
+                "nothing must reach the receiver when the pairwise subject is ambiguous");
+    }
+
+    @Test
     public void userDeleted_pairwiseReceiver_purgeCarriesPairwiseSubject() throws Exception {
         // The user row is gone before the event that drives account-purged
         // fires, so both the default_subjects=NONE gate and the pairwise
@@ -526,12 +561,16 @@ public class SsfTransmitterPairwiseSubjectTests {
         }
 
         private static ProtocolMapperRepresentation pairwiseSubMapper() {
-            ProtocolMapperRepresentation mapper = new ProtocolMapperRepresentation();
-            mapper.setName("pairwise subject identifier");
-            mapper.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
-            mapper.setProtocolMapper("oidc-sha256-pairwise-sub-mapper");
-            mapper.setConfig(Map.of(PairwiseSubMapperHelper.PAIRWISE_SUB_ALGORITHM_SALT, "pairwise-test-salt"));
-            return mapper;
+            return SsfTransmitterPairwiseSubjectTests.pairwiseSubMapper("pairwise subject identifier", "pairwise-test-salt");
         }
+    }
+
+    static ProtocolMapperRepresentation pairwiseSubMapper(String name, String salt) {
+        ProtocolMapperRepresentation mapper = new ProtocolMapperRepresentation();
+        mapper.setName(name);
+        mapper.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
+        mapper.setProtocolMapper("oidc-sha256-pairwise-sub-mapper");
+        mapper.setConfig(Map.of(PairwiseSubMapperHelper.PAIRWISE_SUB_ALGORITHM_SALT, salt));
+        return mapper;
     }
 }

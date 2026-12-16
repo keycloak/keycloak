@@ -360,9 +360,13 @@ public class SecurityEventTokenDispatcher {
      * accept/reject outcome inline, so use
      * {@link #deliverEventSync(SsfSecurityEventToken, StreamConfig)}
      * instead, which bypasses the outbox and pushes synchronously.
+     *
+     * @return {@code true} if the signed SET was enqueued,
+     *         {@code false} if it could not be shaped for the receiver,
+     *         signed or enqueued — the cause is logged.
      */
-    public void deliverEvent(SsfSecurityEventToken eventToken, StreamConfig stream) {
-        deliverEventInternal(eventToken, stream, true);
+    public boolean deliverEvent(SsfSecurityEventToken eventToken, StreamConfig stream) {
+        return deliverEventInternal(eventToken, stream, true);
     }
 
     /**

@@ -286,7 +286,12 @@ public class EventEmitterService {
         // Filters above mirror what dispatcher.dispatchEvent would run,
         // so deliverEvent is the right entry point — same async outbox
         // path native events take, no double filtering.
-        eventTokenDispatcher.deliverEvent(token, stream);
+        // The dispatcher logs the cause. It stays out of the result:
+        // emit is callable by role-scoped service accounts, which must
+        // not learn about the receiver's configuration.
+        if (!eventTokenDispatcher.deliverEvent(token, stream)) {
+            return EmitEventResult.dropped(EmitEventStatus.DELIVERY_FAILED);
+        }
 
         log.debugf("SSF synthetic event dispatched. receiverClientId=%s streamId=%s eventType=%s jti=%s",
                 receiverClient.getClientId(), stream.getStreamId(), eventTypeUri, token.getJti());

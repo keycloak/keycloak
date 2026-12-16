@@ -254,6 +254,8 @@ export const EmitEventsTab = ({
         return t("ssfEmitErrorInvalidRequest", { detail });
       case "no_delivery_config":
         return t("ssfEmitErrorNoDeliveryConfig");
+      case "delivery_failed":
+        return t("ssfEmitErrorDeliveryFailed");
       default:
         return t("ssfEmitErrorUnknown", { detail });
     }
