@@ -72,6 +72,14 @@ public class LDAPEmbeddedServer {
     private static final Logger log = Logger.getLogger(LDAPEmbeddedServer.class);
     private static final int PAGE_SIZE = 30;
 
+    /**
+     * Protocols enabled on the LDAPS transport. ApacheDS {@code LdapsInitializer} falls back to
+     * {@code TLSv1, TLSv1.1, TLSv1.2} when the transport does not declare any, which caps the LDAPS
+     * listener at TLS 1.2 and rejects TLS 1.3 clients outright. This matches the set
+     * {@link TLS13StartTlsHandler} uses for StartTLS.
+     */
+    private static final List<String> ENABLED_SSL_PROTOCOLS = List.of("TLSv1.2", "TLSv1.3");
+
     public static final String PROPERTY_BASE_DN = "ldap.baseDN";
     public static final String PROPERTY_BIND_HOST = "ldap.host";
     public static final String PROPERTY_BIND_PORT = "ldap.port";
@@ -319,11 +327,12 @@ public class LDAPEmbeddedServer {
             ldapServer.setKeystoreFile(keystoreFile);
             ldapServer.setCertificatePassword(certPassword);
             if (enableSSL) {
-                Transport ldaps = new TcpTransport(this.bindHost, this.bindLdapsPort, 3, 50);
+                TcpTransport ldaps = new TcpTransport(this.bindHost, this.bindLdapsPort, 3, 50);
                 ldaps.setEnableSSL(true);
+                ldaps.setEnabledProtocols(ENABLED_SSL_PROTOCOLS);
                 ldapServer.addTransports( ldaps );
                 if (ldaps.isSSLEnabled()) {
-                    log.info("Enabled SSL support on the LDAP server.");
+                    log.infof("Enabled SSL support on the LDAP server (protocols=%s).", ENABLED_SSL_PROTOCOLS);
                 }
             }
             if (enableStartTLS) {

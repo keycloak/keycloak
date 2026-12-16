@@ -275,7 +275,7 @@ public class AuthenticationManager {
               .withChecks(VALIDATE_IDENTITY_COOKIE);
 
             String kid = verifier.getHeader().getKeyId();
-            String algorithm = verifier.getHeader().getAlgorithm().name();
+            String algorithm = verifier.getHeader().getRawAlgorithm();
 
             SignatureVerifierContext signatureVerifier = CryptoUtils.getSignatureProvider(session, algorithm).verifier(kid);
             verifier.verifierContext(signatureVerifier);
@@ -1099,15 +1099,7 @@ public class AuthenticationManager {
             return false;
         }
 
-        if (cookie.equals(sha384UrlEncodedHash(sessionId))) return true;
-
-        // Backwards compatibility
-        String[] split = cookie.split("/");
-        if (split.length >= 3) {
-            String oldSessionId = split[2];
-            return sessionId.equals(oldSessionId);
-        }
-        return false;
+        return cookie.equals(sha384UrlEncodedHash(sessionId));
     }
 
     public static boolean isSSOAuthentication(AuthenticatedClientSessionModel clientSession) {
@@ -1660,7 +1652,7 @@ public class AuthenticationManager {
             }
 
             String kid = verifier.getHeader().getKeyId();
-            String algorithm = verifier.getHeader().getAlgorithm().name();
+            String algorithm = verifier.getHeader().getRawAlgorithm();
 
             SignatureProvider signatureProvider = session.getProvider(SignatureProvider.class, algorithm);
             if (signatureProvider == null) {

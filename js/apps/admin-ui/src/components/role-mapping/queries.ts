@@ -6,6 +6,7 @@ import type { Clients } from "@keycloak/keycloak-admin-client/lib/resources/clie
 import type { Groups } from "@keycloak/keycloak-admin-client/lib/resources/groups";
 import type { Roles } from "@keycloak/keycloak-admin-client/lib/resources/roles";
 import type { Users } from "@keycloak/keycloak-admin-client/lib/resources/users";
+import type { AdminClient } from "../../admin-client";
 import {
   deleteRoleMappings,
   getAllEffectiveRoles,
@@ -97,7 +98,7 @@ const mapping: ResourceMapping = {
 };
 
 export const deleteMapping = (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   type: ResourcesKey,
   id: string,
   rows: Row[],
@@ -112,7 +113,7 @@ export const deleteMapping = (
 };
 
 export const getMapping = async (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   type: ResourcesKey,
   id: string,
   groupsResource?: any,
@@ -134,7 +135,7 @@ export const getMapping = async (
 };
 
 export const getEffectiveRoles = async (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   type: ResourcesKey,
   id: string,
 ): Promise<Row[]> => {
@@ -151,7 +152,7 @@ export const getEffectiveRoles = async (
 };
 
 export const getAvailableRoles = async (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   type: ResourcesKey,
   params: Record<string, string | number>,
   groupsResource?: any,

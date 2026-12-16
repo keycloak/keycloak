@@ -1,0 +1,83 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Integrating identity providers"
+priority=90
+summary="Configure social logins and identity providers using OIDC, SAML, and OAuth protocols.">
+
+[[identity_broker]]
+
+An Identity Broker is an intermediary service connecting service providers with identity providers. The identity broker creates a relationship with an external identity provider to use the provider's identities to access the internal services the service provider exposes.
+
+From a user perspective, identity brokers provide a user-centric, centralized way to manage identities for security domains and realms. You can link an account with one or more identities from identity providers or create an account based on the identity information from them.
+
+An identity provider derives from a specific protocol used to authenticate and send authentication and authorization information to users. It can be:
+
+* A social provider such as Facebook, Google, or X.
+* A business partner whose users need to access your services.
+* A cloud-based identity service you want to integrate.
+
+Typically, {project_name} bases identity providers on the following protocols:
+
+* `SAML v2.0`
+* `OpenID Connect v1.0`
+* `OAuth v2.0`
+
+<#include "partials/identity-brokering/overview.adoc">
+
+<#include "partials/identity-brokering/default-provider.adoc">
+
+<#include "partials/identity-brokering/configuration.adoc">
+
+<#include "partials/identity-brokering/social-login.adoc">
+
+<#include "partials/identity-brokering/social/bitbucket.adoc">
+
+<#include "partials/identity-brokering/social/facebook.adoc">
+
+<#include "partials/identity-brokering/social/github.adoc">
+
+<#include "partials/identity-brokering/social/gitlab.adoc">
+
+<#include "partials/identity-brokering/social/google.adoc">
+
+<#include "partials/identity-brokering/social/instagram.adoc">
+
+<#include "partials/identity-brokering/social/linked-in.adoc">
+
+<#include "partials/identity-brokering/social/microsoft.adoc">
+
+<#include "partials/identity-brokering/social/openshift.adoc">
+
+<#include "partials/identity-brokering/social/paypal.adoc">
+
+<#include "partials/identity-brokering/social/stack-overflow.adoc">
+
+<#include "partials/identity-brokering/oidc.adoc">
+
+<#include "partials/identity-brokering/oauth2.adoc">
+
+<#include "partials/identity-brokering/saml.adoc">
+
+<#include "partials/identity-brokering/spiffe.adoc">
+
+<#include "partials/identity-brokering/kubernetes.adoc">
+
+<#include "partials/identity-brokering/suggested.adoc">
+
+<#include "partials/identity-brokering/mappers.adoc">
+
+<#include "partials/identity-brokering/session-data.adoc">
+
+<#include "partials/identity-brokering/first-login-flow.adoc">
+
+<#include "partials/identity-brokering/post-login-flow.adoc">
+
+<#include "partials/identity-brokering/tokens.adoc">
+
+<#include "partials/identity-brokering/client-initiated-account-linking.adoc">
+
+<#include "partials/identity-brokering/logout.adoc">
+
+</@tmpl.guide>

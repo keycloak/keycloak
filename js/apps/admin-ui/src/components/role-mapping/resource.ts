@@ -1,10 +1,10 @@
 import type UserRepresentation from "@keycloak/keycloak-admin-client/lib/defs/userRepresentation";
 
+import type { AdminClient } from "../../admin-client";
 import {
   fetchAdminUI,
   postAdminUI,
 } from "../../context/auth/admin-ui-endpoint";
-import KeycloakAdminClient from "@keycloak/keycloak-admin-client";
 
 type IDQuery = {
   id: string;
@@ -41,7 +41,7 @@ export type EffectiveRole = {
 };
 
 const fetchEndpoint = async (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   { id, type, first, max, search, endpoint }: Query,
 ): Promise<any> =>
   fetchAdminUI(
@@ -55,19 +55,19 @@ const fetchEndpoint = async (
   );
 
 export const getAvailableClientRoles = (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   query: PaginatingQuery,
 ): Promise<ClientRole[]> =>
   fetchEndpoint(adminClient, { ...query, endpoint: "available-roles" });
 
 export const getEffectiveClientRoles = (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   query: EffectiveClientRolesQuery,
 ): Promise<ClientRole[]> =>
   fetchEndpoint(adminClient, { ...query, endpoint: "effective-roles" });
 
 export const getAllEffectiveRoles = (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   query: EffectiveClientRolesQuery,
 ): Promise<EffectiveRole[]> =>
   fetchEndpoint(adminClient, { ...query, endpoint: "effective-roles-all" });
@@ -93,7 +93,7 @@ export type RoleMappingRepresentation = {
 };
 
 export const getRoleMappings = async (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   id: string,
 ): Promise<RoleMappingRepresentation> =>
   fetchAdminUI(
@@ -109,7 +109,7 @@ export type RoleDeleteRequest = {
 };
 
 export const deleteRoleMappings = async (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   type: string,
   id: string,
   roles: RoleDeleteRequest[],
@@ -140,7 +140,7 @@ export type BruteUser = UserRepresentation & {
 };
 
 export const findUsers = (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   query: UserQuery,
 ): Promise<BruteUser[]> =>
   fetchAdminUI(
@@ -160,7 +160,7 @@ export type UsedByReference = {
 };
 
 export const fetchUsedBy = (
-  adminClient: KeycloakAdminClient,
+  adminClient: AdminClient,
   query: PaginatingQuery,
 ): Promise<UsedByReference[]> =>
   fetchEndpoint(adminClient, {

@@ -103,6 +103,7 @@ import org.keycloak.quarkus.runtime.services.health.KeycloakClusterReadyHealthCh
 import org.keycloak.quarkus.runtime.services.health.KeycloakReadyHealthCheck;
 import org.keycloak.quarkus.runtime.storage.database.jpa.NamedJpaConnectionProviderFactory;
 import org.keycloak.quarkus.runtime.themes.FlatClasspathThemeResourceProviderFactory;
+import org.keycloak.quarkus.runtime.tls.HybridKeyExchange;
 import org.keycloak.representations.provider.ScriptProviderDescriptor;
 import org.keycloak.representations.provider.ScriptProviderMetadata;
 import org.keycloak.services.DefaultKeycloakSessionFactory;
@@ -1045,8 +1046,16 @@ class KeycloakProcessor {
     @Record(ExecutionTime.STATIC_INIT)
     void initCrypto(KeycloakRecorder recorder) {
         FipsMode fipsMode = getFipsMode();
+        boolean hybridKeyExchange = HybridKeyExchange.isEnabled();
+        if (hybridKeyExchange) {
+            // needs to be done before anything initializes JSSE
+            recorder.configureTlsHybridKeyExchange();
+        }
         recorder.setCryptoProvider(fipsMode);
         recorder.configureTruststore(fipsMode);
+        if (hybridKeyExchange) {
+            recorder.verifyTlsHybridKeyExchange();
+        }
     }
 
     private FipsMode getFipsMode() {

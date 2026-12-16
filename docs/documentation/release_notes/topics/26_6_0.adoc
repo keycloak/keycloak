@@ -39,11 +39,11 @@ See https://www.keycloak.org/nightly/securing-apps/dpop[Securing applications wi
 
 A new preview version 2 for the Identity Brokering APIs is introduced in this release. When brokering is used during the authentication process, {project_name} allows you to store tokens and responses issued by the external Identity Provider. Applications can call a specific endpoint to retrieve those tokens, which, in turn, can be used to get extra user information or invoke endpoints in the external trust domain. The new version improves the token retrieval endpoint to substitute the internal to external Token Exchange (use case for the link:{securing_apps_token_exchange_link}#_legacy-token-exchange[legacy Token Exchange V1]).
 
-For more information, see the chapter link:{developerguide_link}#identity-brokering-apis[Identity Brokering APIs] in the {developerguide_name}.
+For more information, see the chapter link:{securing_apps_identitybrokering_link}[{securing_apps_identitybrokering_name}] guide.
 
 == Step-up authentication for SAML (preview)
 
-The feature `step-up-authentication-saml` extends the step-up authentication to include the SAML protocol and clients. This feature is in preview mode. Additional information is available in the link:{adminguide_link}#_step-up-authentication-saml[{adminguide_name}].
+The feature `step-up-authentication-saml` extends the step-up authentication to include the SAML protocol and clients. This feature is in preview mode. Additional information is available in the link:{adminguide_base_link}/authentication#_step-up-authentication-saml[{adminguide_name}].
 
 
 == OAuth Client ID Metadata Document (experimental)
@@ -64,13 +64,13 @@ Workflows allow administrators to automate and orchestrate realm administrative 
 
 In this release, Workflows is promoted from preview to supported. This release also includes new built-in steps, a troubleshooting guide, and various improvements to the workflow engine.
 
-For more details, see the link:{adminguide_link}#managing_workflows[Managing workflows] chapter in the {adminguide_name}.
+For more details, see the link:{adminguide_base_link}/workflows#managing_workflows[Managing workflows] chapter in the {adminguide_name}.
 
 == Organization groups
 
 Organizations now support isolated group hierarchies, allowing each organization to manage its own teams and departments without naming conflicts across the realm. This update includes Identity Provider mappers to automatically assign federated users to organization groups based on external claims. Group membership is automatically included in OIDC tokens and SAML assertions when an organization context is requested.
 
-For more details, see the link:{adminguide_link}#pass:a[_managing_groups_][Managing organization groups] guide.
+For more details, see the link:{adminguide_base_link}/organizations#pass:a[_managing_groups_][Managing organization groups] guide.
 
 == New Groups scope for user membership changes
 

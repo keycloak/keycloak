@@ -407,6 +407,16 @@ public class ClientTest {
     }
 
     @Test
+    public void testCreateClientWithControlCharInClientId() {
+        ClientRepresentation rep = ClientBuilder.create()
+                .clientId("client\u001B")
+                .build();
+        try (Response response = managedRealm.admin().clients().create(rep)) {
+            assertEquals(400, response.getStatus());
+        }
+    }
+
+    @Test
     public void testCreateClientWithSpecialUrls() {
         // Client with rootUrl set to AUTH_ADMIN_URL_PROP
         ClientRepresentation rep = ClientBuilder.create()

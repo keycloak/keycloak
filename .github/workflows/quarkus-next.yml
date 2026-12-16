@@ -23,7 +23,7 @@ env:
   # Quarkus branch to build snapshots from. Update when quarkus-next should track a different release stream.
   QUARKUS_BRANCH: main
   # QOSDK branch to build from. Must track a branch compatible with the Quarkus version above.
-  QOSDK_BRANCH: next
+  QOSDK_BRANCH: main
 
 jobs:
   build-quarkus-snapshot:

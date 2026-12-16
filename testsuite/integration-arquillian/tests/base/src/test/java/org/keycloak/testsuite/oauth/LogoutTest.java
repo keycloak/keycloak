@@ -311,17 +311,17 @@ public class LogoutTest extends AbstractKeycloakTest {
         String idTokenString = tokenResponse.getIdToken();
 
         JWSHeader header = new JWSInput(tokenResponse.getAccessToken()).getHeader();
-        assertEquals(expectedAccessAlg, header.getAlgorithm().name());
+        assertEquals(expectedAccessAlg, header.getRawAlgorithm());
         assertEquals("JWT", header.getType());
         assertNull(header.getContentType());
 
         header = new JWSInput(tokenResponse.getIdToken()).getHeader();
-        assertEquals(expectedIdTokenAlg, header.getAlgorithm().name());
+        assertEquals(expectedIdTokenAlg, header.getRawAlgorithm());
         assertEquals("JWT", header.getType());
         assertNull(header.getContentType());
 
         header = new JWSInput(tokenResponse.getRefreshToken()).getHeader();
-        assertEquals(expectedRefreshAlg, header.getAlgorithm().name());
+        assertEquals(expectedRefreshAlg, header.getRawAlgorithm());
         assertEquals("JWT", header.getType());
         assertNull(header.getContentType());
 

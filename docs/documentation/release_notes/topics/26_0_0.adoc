@@ -171,9 +171,9 @@ Based on the community feedback, we decided to undeprecate `https-trust-store-*`
 
 = The `java-keystore` key provider supports more algorithms and vault secrets
 
-The `java-keystore` key provider, which allows loading a realm key from an external java keystore file, has been modified to manage all {project_name} algorithms. Besides, the keystore and key secrets, needed to retrieve the actual key from the store, can be configured using the link:{adminguide_link}#_vault-administration[vault]. Therefore a {project_name} realm can externalize any key to the encrypted file without sensitive data stored in the database.
+The `java-keystore` key provider, which allows loading a realm key from an external java keystore file, has been modified to manage all {project_name} algorithms. Besides, the keystore and key secrets, needed to retrieve the actual key from the store, can be configured using the link:{adminguide_base_link}/vault#_vault-administration[vault]. Therefore a {project_name} realm can externalize any key to the encrypted file without sensitive data stored in the database.
 
-For more information about this subject, see link:{adminguide_link}#realm_keys[Configuring realm keys].
+For more information about this subject, see link:{adminguide_base_link}/configuring-realms#realm_keys[Configuring realm keys].
 
 = Adding support for ECDH-ES encryption key management algorithms
 
@@ -227,7 +227,7 @@ https://www.keycloak.org/operator/realm-import[Operator Realm Import].
 
 In this release, the LDAP connection pool configuration relies solely on system properties.
 
-For more details, see link:{adminguide_link}#_ldap_connection_pool[Configuring the connection pool].
+For more details, see link:{adminguide_base_link}/user-federation#_ldap_connection_pool[Configuring the connection pool].
 
 = Infinispan marshalling changes to Infinispan Protostream
 

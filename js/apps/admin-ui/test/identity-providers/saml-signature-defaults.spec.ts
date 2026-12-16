@@ -7,7 +7,7 @@ import { goToIdentityProviders } from "../utils/sidebar.ts";
 import { clickTableRowItem } from "../utils/table.ts";
 
 const realmName = `idp-saml-defaults-${uuid()}`;
-const addSamlProviderUrl = `${SERVER_URL}/admin/master/console/#/${realmName}/identity-providers/saml/add`;
+const addSamlProviderUrl = `${SERVER_URL}/admin/master/console/${realmName}/identity-providers/saml/add`;
 const samlDescriptorUrl = `${SERVER_URL}/realms/${realmName}/protocol/saml/descriptor`;
 
 test.beforeAll(() => adminClient.createRealm(realmName));

@@ -146,24 +146,6 @@ public class ClientScopeDecorator implements ClientScopeModel {
         return delegate.getParameterizedScopeRegexp();
     }
 
-    @Deprecated
-    @Override
-    public boolean isDynamicScope() {
-        return isParameterizedScope();
-    }
-
-    @Deprecated
-    @Override
-    public void setIsDynamicScope(boolean isDynamicScope) {
-        setIsParameterizedScope(isDynamicScope);
-    }
-
-    @Deprecated
-    @Override
-    public String getDynamicScopeRegexp() {
-        return getParameterizedScopeRegexp();
-    }
-
     @Override
     public Stream<ProtocolMapperModel> getProtocolMappersStream() {
         return delegate.getProtocolMappersStream();

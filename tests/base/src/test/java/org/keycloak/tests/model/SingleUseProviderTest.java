@@ -72,6 +72,32 @@ public class SingleUseProviderTest {
     }
 
     @TestOnServer
+    public void testConsumedEntryBehavesAsAbsentAndCanBeReused(KeycloakSession session) {
+        String key = "consumed-entry-" + java.util.UUID.randomUUID();
+        Map<String, String> notes = Map.of("code", "value");
+        var factory = session.getKeycloakSessionFactory();
+
+        KeycloakModelUtils.runJobInTransaction(factory, s -> s.singleUseObjects().put(key, 60, notes));
+        KeycloakModelUtils.runJobInTransaction(factory, s ->
+                Assertions.assertEquals(notes, s.singleUseObjects().remove(key)));
+
+        KeycloakModelUtils.runJobInTransaction(factory, s -> {
+            SingleUseObjectProvider store = s.singleUseObjects();
+            Assertions.assertNull(store.get(key));
+            Assertions.assertNull(store.remove(key));
+            Assertions.assertFalse(store.contains(key));
+            Assertions.assertFalse(store.replace(key, notes));
+            Assertions.assertTrue(store.putIfAbsent(key, 60));
+        });
+
+        KeycloakModelUtils.runJobInTransaction(factory, s -> {
+            SingleUseObjectProvider store = s.singleUseObjects();
+            Assertions.assertEquals(Map.of(), store.get(key));
+            Assertions.assertEquals(Map.of(), store.remove(key));
+        });
+    }
+
+    @TestOnServer
     public void testConcurrentRemoveFromSingleUseCacheShouldFail(KeycloakSession session) throws Exception {
         Map<Integer, Tracker> tracker = new ConcurrentHashMap<>();
 

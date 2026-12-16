@@ -87,17 +87,6 @@ public class KerberosConstants {
      */
     public static final String RESPONSE_TOKEN = "SpnegoResponseToken";
 
-
-    /**
-     * Internal attribute used in "userSession.note" map and in accessToken claims . Contains credential from SPNEGO/Kerberos successful authentication
-     */
-    public static final String GSS_DELEGATION_CREDENTIAL = "gss_delegation_credential";
-
-    /**
-     * Display name for the above in admin console and consent screens
-     */
-    public static final String GSS_DELEGATION_CREDENTIAL_DISPLAY_NAME = "gss delegation credential";
-
     /**
      * Attribute attached to the credential, which contains authenticated SPNEGO context. This is used in case that some LDAP/Kerberos provider was able to authenticate user via SPNEGO, but wasn't able
      * to lookup it in his LDAP tree. In this case, LDAP lookup might be performed by other providers in the chain.

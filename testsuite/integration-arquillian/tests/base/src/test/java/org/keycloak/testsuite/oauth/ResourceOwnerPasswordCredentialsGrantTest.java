@@ -399,12 +399,12 @@ public class ResourceOwnerPasswordCredentialsGrantTest extends AbstractKeycloakT
         RefreshToken refreshToken = oauth.parseRefreshToken(response.getRefreshToken());
         JWSHeader header = new JWSInput(response.getAccessToken()).getHeader();
 
-        assertEquals(expectedAccessAlg, header.getAlgorithm().name());
+        assertEquals(expectedAccessAlg, header.getRawAlgorithm());
         assertEquals("JWT", header.getType());
         assertNull(header.getContentType());
 
         header = new JWSInput(response.getRefreshToken()).getHeader();
-        assertEquals(expectedRefreshAlg, header.getAlgorithm().name());
+        assertEquals(expectedRefreshAlg, header.getRawAlgorithm());
         assertEquals("JWT", header.getType());
         assertNull(header.getContentType());
 

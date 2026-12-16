@@ -6,11 +6,10 @@ import {
   JumpLinksItem,
   PageSection,
 } from "@patternfly/react-core";
-import { Fragment, ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useMemo } from "react";
 import { FormPanel } from "./FormPanel";
+import { FormSectionStack } from "./FormSections";
 import { ScrollPanel } from "./ScrollPanel";
-
-import style from "./scroll-form.module.css";
 
 export const mainPageContentId = "kc-main-content-page-container";
 
@@ -41,75 +40,55 @@ export const ScrollForm = ({
     [sections],
   );
 
-  const [activeSection, setActiveSection] = useState(0);
+  const panels = shownSections.map(({ title, panel }) => {
+    const scrollId = spacesToHyphens(title.toLowerCase());
 
-  useEffect(() => {
-    const scroller = document.getElementById(mainPageContentId);
-    if (!scroller) return;
-
-    const offset = 100;
-    const updateActive = () => {
-      const scrollTop = scroller.scrollTop + offset;
-      let active = 0;
-      shownSections.forEach(({ title }, index) => {
-        const id = spacesToHyphens(title.toLowerCase());
-        const el = document.getElementById(id);
-        if (el && scrollTop >= el.offsetTop) {
-          active = index;
-        }
-      });
-      setActiveSection(active);
-    };
-
-    updateActive();
-    scroller.addEventListener("scroll", updateActive);
-    return () => scroller.removeEventListener("scroll", updateActive);
-  }, [shownSections]);
+    return borders ? (
+      <FormPanel
+        key={title}
+        scrollId={scrollId}
+        title={title}
+        className="pf-v6-u-mt-lg"
+      >
+        {panel}
+      </FormPanel>
+    ) : (
+      <ScrollPanel key={title} scrollId={scrollId} title={title}>
+        {panel}
+      </ScrollPanel>
+    );
+  });
 
   return (
     <Grid hasGutter {...rest}>
       <GridItem md={8} sm={12}>
-        {shownSections.map(({ title, panel }) => {
-          const scrollId = spacesToHyphens(title.toLowerCase());
-
-          return (
-            <Fragment key={title}>
-              {borders ? (
-                <FormPanel
-                  scrollId={scrollId}
-                  title={title}
-                  className={style.panel}
-                >
-                  {panel}
-                </FormPanel>
-              ) : (
-                <ScrollPanel scrollId={scrollId} title={title}>
-                  {panel}
-                </ScrollPanel>
-              )}
-            </Fragment>
-          );
-        })}
+        {borders ? (
+          panels
+        ) : (
+          <FormSectionStack className="pf-v6-u-pt-lg">
+            {panels}
+          </FormSectionStack>
+        )}
       </GridItem>
       <GridItem md={4} sm={12} order={{ default: "-1", md: "1" }}>
-        <PageSection className={style.sticky}>
-          <JumpLinks isVertical label={label}>
-            {shownSections.map(({ title }, index) => {
+        <PageSection hasBodyWrapper={false} className="pf-m-sticky-top-base">
+          <JumpLinks
+            isVertical
+            scrollableSelector={`#${mainPageContentId}`}
+            label={label}
+            offset={100}
+          >
+            {shownSections.map(({ title }) => {
               const scrollId = spacesToHyphens(title.toLowerCase());
+              // PatternFly resolves `node` with querySelector; escape so titles
+              // with CSS metacharacters (e.g. French apostrophes) still match.
+              const scrollSelector = `#${CSS.escape(scrollId)}`;
 
               return (
                 <JumpLinksItem
                   key={title}
-                  isActive={activeSection === index}
-                  onClick={() => {
-                    const element = document.getElementById(scrollId);
-                    if (element) {
-                      element.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
-                      });
-                    }
-                  }}
+                  href={`#${scrollId}`}
+                  node={scrollSelector}
                   data-testid={`jump-link-${scrollId}`}
                 >
                   {title}

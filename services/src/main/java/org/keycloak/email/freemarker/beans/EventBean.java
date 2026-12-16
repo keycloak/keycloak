@@ -39,7 +39,7 @@ public class EventBean {
     }
 
     public String getEvent() {
-        return event.getType().toString().toLowerCase().replace("_", " ");
+        return event.getType().name().toLowerCase().replace("_", " ");
     }
 
     public String getClient() {

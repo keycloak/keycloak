@@ -50,9 +50,6 @@ import org.keycloak.models.UserModel;
  * <p>A database-only locking approach would also require inserting a login failure row on the first login
  * of every user (before knowing if it is a success or failure) in order to have a row to lock. This would
  * significantly increase the number of rows and the IOPS on the login failure table.
- *
- * <p>This improves on the base {@link DefaultBruteForceProtector}, which processes failures asynchronously
- * and would reject concurrent login attempts entirely during that window.
  */
 public class DefaultLockingBruteForceProtector extends DefaultBruteForceProtector {
 

@@ -1,4 +1,4 @@
-import { fetchWithError } from "@keycloak/keycloak-admin-client";
+import { fetchWithError } from "../../utils/fetchWithError";
 import { HelpItem, useFetch, useHelp } from "@keycloak/keycloak-ui-shared";
 import {
   Form,
@@ -73,6 +73,7 @@ export const DownloadDialog = ({
               await adminClient.getAccessToken(),
             ),
           },
+          adminClient.getFetch(),
         );
 
         return response.arrayBuffer();
@@ -115,7 +116,7 @@ export const DownloadDialog = ({
             <FormGroup
               fieldId="type"
               label={t("formatOption")}
-              labelIcon={
+              labelHelp={
                 <HelpItem
                   helpText={t("downloadType")}
                   fieldLabelId="formatOption"
@@ -165,7 +166,7 @@ export const DownloadDialog = ({
               <FormGroup
                 fieldId="details"
                 label={t("details")}
-                labelIcon={
+                labelHelp={
                   <HelpItem
                     helpText={t("detailsHelp")}
                     fieldLabelId="details"

@@ -8,4 +8,4 @@ Previously the reset credentials flow (*forgot password* feature) kept the user 
 
 For this reason now the authenticator `reset-credential-email` (*Send Reset Email*) has a new configuration option called `force-login` (*Force login after reset*) with values `true` (always force the login), `false` (previous behavior that keeps the user logged in if the same authentication session is used), and `only-federated` (default value that forces federated users to authenticate again and keeps previous behavior for users stored in {project_name}'s internal database).
 
-For more information about changing this option, see link:{adminguide_link}#enabling-forgot-password[Enable forgot password].
+For more information about changing this option, see link:{adminguide_base_link}/configuring-realms#enabling-forgot-password[Enable forgot password].

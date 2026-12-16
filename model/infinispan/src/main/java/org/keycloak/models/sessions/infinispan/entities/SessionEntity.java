@@ -18,7 +18,6 @@
 package org.keycloak.models.sessions.infinispan.entities;
 
 import org.keycloak.common.util.MultiSiteUtils;
-import org.keycloak.models.sessions.infinispan.changes.SessionEntityWrapper;
 
 import org.infinispan.api.annotations.indexing.Basic;
 import org.infinispan.protostream.annotations.ProtoField;
@@ -54,16 +53,6 @@ public abstract class SessionEntity {
 
     protected SessionEntity(String realmId) {
         this.realmId = realmId;
-    }
-
-    @Deprecated(since = "26.4", forRemoval = true)
-    //no longer used
-    public SessionEntityWrapper mergeRemoteEntityWithLocalEntity(SessionEntityWrapper localEntityWrapper) {
-        if (localEntityWrapper == null) {
-            return new SessionEntityWrapper<>(this);
-        } else {
-            return new SessionEntityWrapper<>(localEntityWrapper.getLocalMetadata(), this);
-        }
     }
 
     @Override

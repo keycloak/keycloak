@@ -2,15 +2,13 @@ package org.keycloak.testsuite.util.oauth;
 
 import java.io.IOException;
 
-import org.keycloak.utils.MediaType;
-
 import org.apache.http.client.methods.CloseableHttpResponse;
 
 public class IntrospectionRequest extends AbstractHttpPostRequest<IntrospectionRequest, IntrospectionResponse> {
 
     private final String token;
     private String tokenTypeHint;
-    private boolean jwtResponse = false;
+    private String accept;
 
     IntrospectionRequest(String token, AbstractOAuthClient<?> client) {
         super(client);
@@ -27,8 +25,8 @@ public class IntrospectionRequest extends AbstractHttpPostRequest<IntrospectionR
         return this;
     }
 
-    public IntrospectionRequest jwtResponse() {
-        this.jwtResponse = true;
+    public IntrospectionRequest accept(String accept) {
+        this.accept = accept;
         return this;
     }
 
@@ -44,6 +42,6 @@ public class IntrospectionRequest extends AbstractHttpPostRequest<IntrospectionR
 
     @Override
     protected String getAccept() {
-        return jwtResponse ? MediaType.APPLICATION_JWT : super.getAccept();
+        return accept != null ? accept : super.getAccept();
     }
 }

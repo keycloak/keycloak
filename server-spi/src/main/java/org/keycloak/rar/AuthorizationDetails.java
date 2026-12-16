@@ -94,18 +94,6 @@ public class AuthorizationDetails implements Serializable {
         return null;
     }
 
-    /** @deprecated Use {@link #isParameterizedScope()} instead. */
-    @Deprecated
-    public boolean isDynamicScope() {
-        return isParameterizedScope();
-    }
-
-    /** @deprecated Use {@link #getParameterizedScopeParam()} instead. */
-    @Deprecated
-    public String getDynamicScopeParam() {
-        return getParameterizedScopeParam();
-    }
-
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

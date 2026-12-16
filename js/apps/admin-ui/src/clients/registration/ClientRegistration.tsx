@@ -1,6 +1,6 @@
 import { Tab, TabTitleText } from "@patternfly/react-core";
-import { useTranslation } from "react-i18next";
 import { HelpItem } from "@keycloak/keycloak-ui-shared";
+import { useTranslation } from "react-i18next";
 import {
   RoutableTabs,
   useRoutableTab,
@@ -24,6 +24,7 @@ export const ClientRegistration = () => {
 
   return (
     <RoutableTabs
+      aria-label={t("clientRegistration")}
       defaultLocation={toClientRegistration({ realm, subTab: "anonymous" })}
       mountOnEnter
       unmountOnExit

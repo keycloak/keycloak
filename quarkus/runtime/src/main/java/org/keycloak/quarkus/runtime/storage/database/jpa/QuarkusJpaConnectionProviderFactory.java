@@ -33,7 +33,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 
 import org.keycloak.ServerStartupError;
-import org.keycloak.common.Profile;
 import org.keycloak.common.Version;
 import org.keycloak.common.util.Environment;
 import org.keycloak.config.DatabaseOptions;
@@ -109,8 +108,9 @@ public class QuarkusJpaConnectionProviderFactory extends AbstractJpaConnectionPr
         }
 
         checkMySQLWaitTimeout();
-        checkMySQLBinlogFormat();
         checkGaleraSyncWait();
+        checkIsolationLevel();
+        checkMySQLBinlogFormat();
         checkMSSQLIsolationLevel();
         checkUtf8Encoding();
 
@@ -352,7 +352,7 @@ public class QuarkusJpaConnectionProviderFactory extends AbstractJpaConnectionPr
                 var waitTimeout = rs.getInt(2);
                 var poolMaxLifetime = DurationConverter.parseDuration(Configuration.getConfigValue(DatabaseOptions.DB_POOL_MAX_LIFETIME).getValue());
                 if (poolMaxLifetime.getSeconds() >= waitTimeout) {
-                    logger.warnf("%1$s 'wait_timeout=%2$d' is less than or equal to the configured '%3$s' duration. " +
+                    logger.warnf("%1$s 'wait_timeout=%2$d' is less than or equal to the configured '%3$s=%4$s' duration. " +
                                 "This can cause 'No operations allowed after connection closed' exceptions, which can impact Keycloak operations. " +
                                 "To avoid such issues, set '%3$s' to a duration smaller than '%2$d' seconds.",
                           vendor, waitTimeout, DatabaseOptions.DB_POOL_MAX_LIFETIME.getKey(), poolMaxLifetime);
@@ -364,11 +364,6 @@ public class QuarkusJpaConnectionProviderFactory extends AbstractJpaConnectionPr
     }
 
     private void checkMySQLBinlogFormat() {
-        if (!Profile.isFeatureEnabled(Profile.Feature.STATELESS)) {
-            // Only when we switch on stateless, the transaction isolation level for MySQL is set to READ COMMITTED,
-            // and only then we need to check the binlog format.
-            return;
-        }
         String db = Configuration.getConfigValue(DatabaseOptions.DB).getValue();
         Database.Vendor vendor = Database.getVendor(db).orElseThrow();
         if (!(Database.Vendor.MYSQL == vendor || Database.Vendor.MARIADB == vendor)) {
@@ -379,7 +374,7 @@ public class QuarkusJpaConnectionProviderFactory extends AbstractJpaConnectionPr
              Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery("SHOW VARIABLES LIKE 'binlog_format'")) {
             if (rs.next() && "STATEMENT".equalsIgnoreCase(rs.getString(2))) {
-                logger.errorf("%s 'binlog_format' is set to 'STATEMENT', which is incompatible with the READ COMMITTED transaction isolation level used by the stateless feature. "
+                logger.errorf("%s 'binlog_format' is set to 'STATEMENT', which is incompatible with the READ COMMITTED transaction isolation level. "
                         + "Change it to 'ROW' or 'MIXED' by running: SET GLOBAL binlog_format = 'ROW'", vendor);
             }
         } catch (SQLException e) {
@@ -414,6 +409,24 @@ public class QuarkusJpaConnectionProviderFactory extends AbstractJpaConnectionPr
         }
     }
 
+    private void checkIsolationLevel() {
+        String db = Configuration.getConfigValue(DatabaseOptions.DB).getValue();
+        Database.Vendor vendor = Database.getVendor(db).orElseThrow();
+
+        try (Connection connection = getConnection()) {
+            int isolation = connection.getTransactionIsolation();
+            if (isolation != Connection.TRANSACTION_READ_COMMITTED) {
+                throw new ServerStartupError(String.format(
+                        "%s transaction isolation level is %d, but Keycloak requires READ COMMITTED (%d). "
+                                + "Check the database configuration and the 'transaction-isolation-level' JDBC setting.",
+                        vendor, isolation, Connection.TRANSACTION_READ_COMMITTED), false);
+            }
+        } catch (SQLException e) {
+            logger.warnf(e, "Unable to validate %s transaction isolation level due to database exception", vendor);
+            throw new ServerStartupError(String.format("Unable to validate %s transaction isolation level", vendor), false);
+        }
+    }
+
     private void checkMSSQLIsolationLevel() {
         String db = Configuration.getConfigValue(DatabaseOptions.DB).getValue();
         Database.Vendor vendor = Database.getVendor(db).orElseThrow();
@@ -432,11 +445,11 @@ public class QuarkusJpaConnectionProviderFactory extends AbstractJpaConnectionPr
                 String option = rs.getString(1);
                 String value = rs.getString(2);
                 if ("isolation level".equalsIgnoreCase(option) && (!"read committed snapshot".equalsIgnoreCase(value))) {
-                    logger.warnf("%s 'isolation level' for database '%s' is set to '%s'. Keycloak recommends 'read committed snapshot' isolation level to avoid deadlocks under high load. Please adjust the isolation level by executing 'ALTER DATABASE %s SET READ_COMMITTED_SNAPSHOT ON'.", vendor, dbName, rs.getString(2), dbName);
+                    throw new ServerStartupError(String.format("%s 'isolation level' for database '%s' is set to '%s'. Keycloak requires 'read committed snapshot' isolation level to avoid deadlocks under high load. Please adjust the isolation level by executing 'ALTER DATABASE %s SET READ_COMMITTED_SNAPSHOT ON'.", vendor, dbName, rs.getString(2), dbName), false);
                 }
             }
         } catch (SQLException e) {
-            logger.warnf(e, "Unable to validate %s 'isolation level' due to database exception", vendor);
+            throw new ServerStartupError(String.format("Unable to validate %s 'isolation level' due to database exception: %s", vendor, e.getMessage()));
         }
     }
 

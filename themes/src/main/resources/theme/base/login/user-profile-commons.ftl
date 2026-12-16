@@ -25,15 +25,13 @@
 						<#else>
 							<#assign groupHeaderText=group.name!"">
 						</#if>
-						<div class="${properties.kcContentWrapperClass!}">
-							<label id="header-${attribute.group.name}" class="${kcFormGroupHeader!}">${groupHeaderText}</label>
-						</div>
+						<label id="header-${group.name}" class="${properties.kcFormGroupHeader!}">${groupHeaderText}</label>
 
 						<#assign groupDisplayDescription=group.displayDescription!"">
 						<#if groupDisplayDescription != "">
 							<#assign groupDescriptionText=advancedMsg(groupDisplayDescription)!"">
 							<div class="${properties.kcLabelWrapperClass!}">
-								<label id="description-${group.name}" class="${properties.kcLabelClass!}">${groupDescriptionText}</label>
+								<label id="description-${group.name}" class="${properties.kcLabelClass!} ${properties.kcFormGroupDescription!}">${groupDescriptionText}</label>
 							</div>
 						</#if>
 					</div>
@@ -88,7 +86,7 @@
 </#macro>
 
 <#macro inputTag attribute value>
-	<span class="${properties.kcInputClass!} <#if messagesPerField.existsError(attribute.name)>${properties.kcError!}</#if>">
+	<span class="${properties.kcInputClass!}<#if messagesPerField.existsError(attribute.name)> ${properties.kcError!}</#if><#if attribute.readOnly> ${properties.kcFormDisabledClass!}</#if>">
 		<input type="<@inputTagType attribute=attribute/>" id="${attribute.name}" name="${attribute.name}" value="${(value!'')}"
 			<#if messagesPerField.existsError(attribute.name)>aria-invalid="true" aria-describedby="input-error-${attribute.name}"</#if>
 			data-kc-multivalued-action-class="${properties.kcMultivaluedActionClass!}"
@@ -127,7 +125,7 @@
 </#macro>
 
 <#macro textareaTag attribute>
-	<span class="${properties.kcInputClass!} ${properties.kcInputTextareaClass!} <#if messagesPerField.existsError(attribute.name)>${properties.kcError!}</#if>">
+	<span class="${properties.kcInputClass!} ${properties.kcInputTextareaClass!}<#if messagesPerField.existsError(attribute.name)> ${properties.kcError!}</#if><#if attribute.readOnly> ${properties.kcFormDisabledClass!}</#if>">
 	<textarea id="${attribute.name}" name="${attribute.name}"
 		<#if messagesPerField.existsError(attribute.name)>aria-invalid="true" aria-describedby="input-error-${attribute.name}"</#if>
 		<#if attribute.readOnly>disabled</#if>
@@ -140,7 +138,7 @@
 </#macro>
 
 <#macro selectTag attribute>
-	<div class="${properties.kcInputClass!} <#if messagesPerField.existsError(attribute.name)>${properties.kcError!}</#if>">
+	<div class="${properties.kcInputClass!}<#if messagesPerField.existsError(attribute.name)> ${properties.kcError!}</#if><#if attribute.readOnly> ${properties.kcFormDisabledClass!}</#if>">
 		<select id="${attribute.name}" name="${attribute.name}"
 			<#if messagesPerField.existsError(attribute.name)>aria-invalid="true" aria-describedby="input-error-${attribute.name}"</#if>
 			<#if attribute.readOnly>disabled</#if>

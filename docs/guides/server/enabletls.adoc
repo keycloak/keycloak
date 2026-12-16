@@ -73,6 +73,9 @@ However, as a temporary work-around, you can enable deprecated protocols by runn
 
 For example to only enable TLSv1.3, use a command such as the following: `kc.sh start --https-protocols=TLSv1.3`.
 
+== Post-quantum hybrid key exchange
+To prefer post-quantum hybrid key exchange groups in TLS connections, see <@links.server id="post-quantum-cryptography"/>.
+
 == Switching the HTTPS port
 {project_name} listens for HTTPS traffic on port `8443`. To change this port, use the following command:
 <@kc.start parameters="--https-port=<port>"/>

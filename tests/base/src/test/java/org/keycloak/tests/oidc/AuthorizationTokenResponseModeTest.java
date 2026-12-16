@@ -17,12 +17,14 @@
 package org.keycloak.tests.oidc;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
+import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.protocol.oidc.utils.OIDCResponseMode;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.AuthorizationResponseToken;
@@ -35,6 +37,8 @@ import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.tests.common.BasicRealmWithUserConfig;
 import org.keycloak.testsuite.util.oauth.AuthorizationEndpointResponse;
 
+import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.By;
@@ -51,12 +55,20 @@ public class AuthorizationTokenResponseModeTest extends AbstractOIDCScopeTest {
     private static final String USERNAME =  "basic-user";
     private static final String PASSWORD = "password";
     private static final String STATE = "OpenIdConnect.AuthenticationProperties=2302984sdlk";
+    private static final String LEGACY_EXCLUDE_ISSUER_ATTRIBUTE = "exclude.issuer.from.auth.response";
+    private static final JsonMapper STRICT_DUPLICATE_MAPPER = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .build();
 
     @InjectRealm(config = BasicRealmWithUserConfig.class, lifecycle = LifeCycle.METHOD)
     ManagedRealm managedRealm;
 
     @Test
-    public void authorizationRequestQueryJWTResponseMode() {
+    public void authorizationRequestQueryJWTResponseMode() throws Exception {
+        // obsolete attribute must be ignored
+        managedRealm.updateClientWithCleanup(oauth.getClientId(), c -> c.attribute(LEGACY_EXCLUDE_ISSUER_ATTRIBUTE, "true"));
+        String expectedIssuer = oauth.doWellKnownRequest().getIssuer();
+
         oauth.responseType(OAuth2Constants.CODE);
         oauth.responseMode(OIDCResponseMode.QUERY_JWT.value());
         oauth.loginForm().state(STATE).open();
@@ -67,6 +79,8 @@ public class AuthorizationTokenResponseModeTest extends AbstractOIDCScopeTest {
         assertTrue(response.isRedirected());
         AuthorizationResponseToken responseToken = oauth.verifyAuthorizationResponseToken(response.getResponse());
 
+        assertEquals(expectedIssuer, responseToken.getIssuer());
+        assertSingleIssuerClaim(response.getResponse(), expectedIssuer);
         assertEquals(oauth.getClientId(), responseToken.getAudience()[0]);
         Assertions.assertNotNull(responseToken.getOtherClaims().get("code"));
         assertEquals(STATE, responseToken.getOtherClaims().get("state"));
@@ -230,8 +244,11 @@ public class AuthorizationTokenResponseModeTest extends AbstractOIDCScopeTest {
     }
 
     @Test
-    public void testErrorObjectExpectedClaims() {
-        managedRealm.updateClientWithCleanup(oauth.getClientId(), c -> c.implicitFlowEnabled(true));
+    public void testErrorObjectExpectedClaims() throws Exception {
+        // obsolete attribute must be ignored
+        managedRealm.updateClientWithCleanup(oauth.getClientId(), c -> c.implicitFlowEnabled(true)
+                .attribute(LEGACY_EXCLUDE_ISSUER_ATTRIBUTE, "true"));
+        String expectedIssuer = oauth.doWellKnownRequest().getIssuer();
         oauth.responseMode("query.jwt");
         oauth.responseType("code id_token");
         oauth.loginForm().state(STATE).nonce("123456").open();
@@ -240,7 +257,8 @@ public class AuthorizationTokenResponseModeTest extends AbstractOIDCScopeTest {
 
         AuthorizationResponseToken responseToken = oauth.verifyAuthorizationResponseToken(errorResponse.getResponse());
 
-        assertNotNull(responseToken.getIssuer());
+        assertEquals(expectedIssuer, responseToken.getIssuer());
+        assertSingleIssuerClaim(errorResponse.getResponse(), expectedIssuer);
         assertNotNull(responseToken.getExp());
         assertNotNull(responseToken.getAudience());
         assertNotEquals(0, responseToken.getAudience().length);
@@ -248,5 +266,26 @@ public class AuthorizationTokenResponseModeTest extends AbstractOIDCScopeTest {
         assertTrue(responseToken.getOtherClaims().containsKey("error_description"));
 
         EventAssertion.assertError(events.poll()).type(EventType.LOGIN_ERROR).error(Errors.INVALID_REQUEST).userId(null).sessionId(null);
+    }
+
+    @Test
+    public void testJWTResponseHasSingleIssuerClaim() throws Exception {
+        String expectedIssuer = oauth.doWellKnownRequest().getIssuer();
+        oauth.responseType(OAuth2Constants.CODE);
+        oauth.responseMode(OIDCResponseMode.QUERY_JWT.value());
+        oauth.loginForm().state(STATE).open();
+
+        authenticatePassword(USERNAME, PASSWORD);
+        AuthorizationEndpointResponse response = oauth.parseLoginResponse();
+
+        assertTrue(response.isRedirected());
+        assertSingleIssuerClaim(response.getResponse(), expectedIssuer);
+
+        EventAssertion.expectLoginSuccess(events.poll());
+    }
+
+    private static void assertSingleIssuerClaim(String signedResponse, String expectedIssuer) throws Exception {
+        String payload = new String(new JWSInput(signedResponse).getContent(), StandardCharsets.UTF_8);
+        assertEquals(expectedIssuer, STRICT_DUPLICATE_MAPPER.readTree(payload).path("iss").asText());
     }
 }

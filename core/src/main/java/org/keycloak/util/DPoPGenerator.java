@@ -80,7 +80,7 @@ public class DPoPGenerator {
         dpop.setHttpUri(htu);
         dpop.iat(iat);
         if (accessToken != null) {
-            dpop.setAccessTokenHash(HashUtils.accessTokenHash(OAuth2Constants.DPOP_DEFAULT_ALGORITHM.toString(), accessToken, true));
+            dpop.setAccessTokenHash(HashUtils.accessTokenHash(OAuth2Constants.DPOP_DEFAULT_ALGORITHM, accessToken, true));
         }
         return dpop;
     }

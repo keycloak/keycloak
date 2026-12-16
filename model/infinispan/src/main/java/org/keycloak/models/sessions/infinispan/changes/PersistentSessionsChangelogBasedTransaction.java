@@ -257,29 +257,6 @@ abstract public class PersistentSessionsChangelogBasedTransaction<K, V extends S
         }
     }
 
-    // method not currently in use, remove in the next major.
-    @Deprecated(forRemoval = true, since = "26.4")
-    public void reloadEntityInCurrentTransaction(RealmModel realm, K key, SessionEntityWrapper<V> entity) {
-        if (entity == null) {
-            throw new IllegalArgumentException("Null entity not allowed");
-        }
-        boolean offline = entity.getEntity().isOffline();
-
-        SessionEntityWrapper<V> latestEntity = getCache(offline).get(key);
-        if (latestEntity == null) {
-            return;
-        }
-
-        SessionUpdatesList<V> newUpdates = new SessionUpdatesList<>(realm, latestEntity);
-
-        SessionUpdatesList<V> existingUpdates = getUpdates(entity.getEntity().isOffline()).get(key);
-        if (existingUpdates != null) {
-            newUpdates.setUpdateTasks(existingUpdates.getUpdateTasks());
-        }
-
-        getUpdates(entity.getEntity().isOffline()).put(key, newUpdates);
-    }
-
     /**
      * Imports a session from an external source into the {@link Cache}.
      * <p>

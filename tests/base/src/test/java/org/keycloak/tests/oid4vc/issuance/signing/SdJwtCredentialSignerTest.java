@@ -297,7 +297,6 @@ public class SdJwtCredentialSignerTest extends OID4VCTest {
             TokenVerifier<JsonWebToken> verifier = TokenVerifier
                     .create(jwt, JsonWebToken.class)
                     .verifierContext(verifierContext);
-            verifier.publicKey((PublicKey) keyWrapper.getPublicKey());
 
             try {
                 verifier.verify();
@@ -388,7 +387,6 @@ public class SdJwtCredentialSignerTest extends OID4VCTest {
         TokenVerifier<JsonWebToken> verifier = TokenVerifier
                 .create(jwt, JsonWebToken.class)
                 .verifierContext(verifierContext);
-        verifier.publicKey((PublicKey) keyWrapper.getPublicKey());
         try {
             verifier.verify();
         } catch (VerificationException e) {

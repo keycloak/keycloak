@@ -1,4 +1,4 @@
-import { fetchWithError } from "@keycloak/keycloak-admin-client";
+import { fetchWithError } from "../utils/fetchWithError";
 import type RequiredActionProviderRepresentation from "@keycloak/keycloak-admin-client/lib/defs/requiredActionProviderRepresentation";
 import type RequiredActionProviderSimpleRepresentation from "@keycloak/keycloak-admin-client/lib/defs/requiredActionProviderSimpleRepresentation";
 import { useAlerts, useFetch } from "@keycloak/keycloak-ui-shared";
@@ -49,6 +49,7 @@ export const RequiredActions = () => {
         method: "GET",
         headers: getAuthorizationHeaders(await adminClient.getAccessToken()),
       },
+      adminClient.getFetch(),
     );
 
     return (await requiredActionsRequest.json()) as DataType[];
@@ -174,8 +175,7 @@ export const RequiredActions = () => {
             cellRenderer: (row) => (
               <Switch
                 id={`enable-${toKey(row.name || "")}`}
-                label={t("on")}
-                labelOff={t("off")}
+                label={row.enabled ? t("on") : t("off")}
                 isChecked={row.enabled}
                 onChange={async () => {
                   await updateAction(row.data, "enabled");
@@ -192,9 +192,14 @@ export const RequiredActions = () => {
             cellRenderer: (row) => (
               <Switch
                 id={`default-${toKey(row.name || "")}`}
-                label={t("on")}
+                label={
+                  !row.enabled
+                    ? t("disabledOff")
+                    : row.defaultAction
+                      ? t("on")
+                      : t("off")
+                }
                 isDisabled={!row.enabled}
-                labelOff={!row.enabled ? t("disabledOff") : t("off")}
                 isChecked={row.defaultAction}
                 onChange={async () => {
                   await updateAction(row.data, "defaultAction");
@@ -210,12 +215,11 @@ export const RequiredActions = () => {
             cellRenderer: (row) =>
               row.data.configurable ? (
                 <Button
+                  icon={<CogIcon />}
                   variant="plain"
                   aria-label={t("settings")}
                   onClick={() => setSelectedAction(row.data)}
-                >
-                  <CogIcon />
-                </Button>
+                />
               ) : undefined,
             width: 10,
           },

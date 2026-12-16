@@ -125,9 +125,7 @@ public class InfinispanUserSessionProviderFactory implements UserSessionProvider
                 tx.sessionTx,
                 tx.offlineSessionTx,
                 tx.clientSessionTx,
-                tx.offlineClientSessionTx,
-                SessionTimeouts::getOfflineSessionLifespanMs,
-                SessionTimeouts::getOfflineClientSessionLifespanMs
+                tx.offlineClientSessionTx
         );
     }
 

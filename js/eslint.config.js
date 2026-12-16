@@ -155,4 +155,74 @@ export default tseslint.config(
       "@typescript-eslint/no-empty-object-type": "off",
     },
   },
+  {
+    // Authenticated console traffic must go through DPoP-aware fetch
+    // (createKeycloakFetch / keycloak.fetch / adminClient.getFetch()).
+    files: ["apps/admin-ui/src/**", "apps/account-ui/src/**"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "fetch",
+          message:
+            "Use keycloak.fetch, createKeycloakFetch, or adminClient.getFetch() for authenticated calls. For Admin UI helpers, import fetchWithError from utils/fetchWithError.",
+        },
+      ],
+    },
+  },
+  {
+    files: ["apps/admin-ui/src/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "react",
+              importNames: ["default"],
+            },
+            {
+              name: "@keycloak/keycloak-admin-client",
+              importNames: ["fetchWithError"],
+              message:
+                "Import fetchWithError from utils/fetchWithError so the DPoP-aware fetch argument is required.",
+            },
+            {
+              name: "@keycloak/keycloak-admin-client/lib/utils/fetchWithError",
+              importNames: ["fetchWithError"],
+              message:
+                "Import fetchWithError from utils/fetchWithError so the DPoP-aware fetch argument is required.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Unauthenticated static asset loads; DPoP does not apply.
+    files: [
+      "apps/admin-ui/src/realm-settings/themes/QuickTheme.tsx",
+      "apps/account-ui/src/content/fetchContent.ts",
+    ],
+    rules: {
+      "no-restricted-globals": "off",
+    },
+  },
+  {
+    // Thin wrapper that re-exports the library helper with a required DpopAwareFetch.
+    files: ["apps/admin-ui/src/utils/fetchWithError.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "react",
+              importNames: ["default"],
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

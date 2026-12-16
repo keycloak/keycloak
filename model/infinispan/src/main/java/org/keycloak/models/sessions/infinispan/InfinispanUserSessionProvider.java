@@ -17,7 +17,6 @@
 
 package org.keycloak.models.sessions.infinispan;
 
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -25,19 +24,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 import org.keycloak.cluster.ClusterProvider;
 import org.keycloak.common.Profile;
 import org.keycloak.common.Profile.Feature;
-import org.keycloak.common.util.Retry;
 import org.keycloak.common.util.Time;
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.models.AuthenticatedClientSessionModel;
@@ -60,7 +54,6 @@ import org.keycloak.models.sessions.infinispan.changes.UserSessionInfinispanChan
 import org.keycloak.models.sessions.infinispan.changes.sessions.PersisterLastSessionRefreshStore;
 import org.keycloak.models.sessions.infinispan.entities.AuthenticatedClientSessionEntity;
 import org.keycloak.models.sessions.infinispan.entities.EmbeddedClientSessionKey;
-import org.keycloak.models.sessions.infinispan.entities.SessionEntity;
 import org.keycloak.models.sessions.infinispan.entities.UserSessionEntity;
 import org.keycloak.models.sessions.infinispan.events.RealmRemovedSessionEvent;
 import org.keycloak.models.sessions.infinispan.events.RemoveUserSessionsEvent;
@@ -68,9 +61,7 @@ import org.keycloak.models.sessions.infinispan.events.SessionEventsSenderTransac
 import org.keycloak.models.sessions.infinispan.stream.CollectionToStreamMapper;
 import org.keycloak.models.sessions.infinispan.stream.GroupAndCountCollectorSupplier;
 import org.keycloak.models.sessions.infinispan.stream.Mappers;
-import org.keycloak.models.sessions.infinispan.stream.SessionWrapperPredicate;
 import org.keycloak.models.sessions.infinispan.stream.UserSessionPredicate;
-import org.keycloak.models.sessions.infinispan.util.FuturesHelper;
 import org.keycloak.models.sessions.infinispan.util.SessionExpirationPredicates;
 import org.keycloak.models.sessions.infinispan.util.SessionTimeouts;
 import org.keycloak.utils.StreamsUtil;
@@ -106,18 +97,14 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
 
     protected final PersisterLastSessionRefreshStore persisterLastSessionRefreshStore;
 
-    protected final SessionFunction<UserSessionEntity> offlineSessionCacheEntryLifespanAdjuster;
 
-    protected final SessionFunction<AuthenticatedClientSessionEntity> offlineClientSessionCacheEntryLifespanAdjuster;
 
     public InfinispanUserSessionProvider(KeycloakSession session,
                                          PersisterLastSessionRefreshStore persisterLastSessionRefreshStore,
                                          UserSessionInfinispanChangelogBasedTransaction<String, UserSessionEntity> sessionTx,
                                          UserSessionInfinispanChangelogBasedTransaction<String, UserSessionEntity> offlineSessionTx,
                                          UserSessionInfinispanChangelogBasedTransaction<EmbeddedClientSessionKey, AuthenticatedClientSessionEntity> clientSessionTx,
-                                         UserSessionInfinispanChangelogBasedTransaction<EmbeddedClientSessionKey, AuthenticatedClientSessionEntity> offlineClientSessionTx,
-                                         SessionFunction<UserSessionEntity> offlineSessionCacheEntryLifespanAdjuster,
-                                         SessionFunction<AuthenticatedClientSessionEntity> offlineClientSessionCacheEntryLifespanAdjuster) {
+                                         UserSessionInfinispanChangelogBasedTransaction<EmbeddedClientSessionKey, AuthenticatedClientSessionEntity> offlineClientSessionTx) {
         this.session = session;
 
         this.sessionTx = sessionTx;
@@ -128,8 +115,6 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
         this.clusterEventsSenderTx = new SessionEventsSenderTransaction(session);
 
         this.persisterLastSessionRefreshStore = persisterLastSessionRefreshStore;
-        this.offlineSessionCacheEntryLifespanAdjuster = offlineSessionCacheEntryLifespanAdjuster;
-        this.offlineClientSessionCacheEntryLifespanAdjuster = offlineClientSessionCacheEntryLifespanAdjuster;
 
         session.getTransactionManager().enlistAfterCompletion(clusterEventsSenderTx);
     }
@@ -153,11 +138,6 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
     @Override
     public PersisterLastSessionRefreshStore getPersisterLastSessionRefreshStore() {
         return persisterLastSessionRefreshStore;
-    }
-
-    @Override
-    public KeycloakSession getKeycloakSession() {
-        return session;
     }
 
     @Override
@@ -286,7 +266,7 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
 
         var userSessionEntityToImport = UserSessionEntity.createFromModel(persistentUserSession);
 
-        long lifespan = offlineSessionCacheEntryLifespanAdjuster.apply(realm, null, userSessionEntityToImport);
+        long lifespan = SessionTimeouts.getOfflineSessionLifespanMs(realm, null, userSessionEntityToImport);
         long maxIdle = SessionTimeouts.getOfflineSessionMaxIdleMs(realm, null, userSessionEntityToImport);
 
         if (lifespan == SessionTimeouts.ENTRY_EXPIRED_FLAG || maxIdle == SessionTimeouts.ENTRY_EXPIRED_FLAG) {
@@ -308,7 +288,7 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
         log.debugf("Attempting to import the client-sessions for user-session with sessionId=%s offline=true", sessionId);
 
         var clientSessionsById = computeClientSessionsToImport(persistentUserSession, userSessionEntityToImport);
-        getClientSessionTransaction(true).importSessionsConcurrently(realm, clientSessionsById, offlineClientSessionCacheEntryLifespanAdjuster, SessionTimeouts::getOfflineClientSessionMaxIdleMs);
+        getClientSessionTransaction(true).importSessionsConcurrently(realm, clientSessionsById, SessionTimeouts::getOfflineClientSessionLifespanMs, SessionTimeouts::getOfflineClientSessionMaxIdleMs);
 
         return userSessionEntityToImport;
     }
@@ -438,35 +418,6 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
     public UserSessionModel getUserSessionByBrokerSessionId(RealmModel realm, String brokerSessionId) {
         return this.getUserSessionsStream(realm, UserSessionPredicate.create(realm.getId()).brokerSessionId(brokerSessionId), false)
                 .findFirst().orElse(null);
-    }
-
-    @Override
-    public Stream<UserSessionModel> getUserSessionsStream(RealmModel realm, ClientModel client) {
-        return getUserSessionsStream(realm, client, -1, -1);
-    }
-
-    @Override
-    public Stream<UserSessionModel> getUserSessionsStream(RealmModel realm, ClientModel client, Integer firstResult, Integer maxResults) {
-        return getUserSessionsStream(realm, client, firstResult, maxResults, false);
-    }
-
-    protected Stream<UserSessionModel> getUserSessionsStream(final RealmModel realm, ClientModel client, Integer firstResult, Integer maxResults, final boolean offline) {
-        if (offline) {
-            // fetch the actual offline user session count from the database
-            UserSessionPersisterProvider persister = session.getProvider(UserSessionPersisterProvider.class);
-            return persister.loadUserSessionsStream(realm, client, true, firstResult, maxResults)
-                    .map(persistentUserSession -> getUserSessionEntityFromCacheOrImportIfNecessary(realm, persistentUserSession))
-                    .filter(Objects::nonNull)
-                    .map(userSessionEntity -> (UserSessionModel) wrap(realm, userSessionEntity, true))
-                    .filter(Objects::nonNull);
-        }
-
-        UserSessionPredicate predicate = UserSessionPredicate.create(realm.getId()).client(client.getId());
-
-        // If the sorted stream is used within a flatMap (like in SessionsResource), it will not terminate early unless wrapped with
-        // StreamsUtil.prepareSortedStreamToWorkInsideOfFlatMapWithTerminalOperations causing unnecessary operations.
-        return paginatedStream(StreamsUtil.prepareSortedStreamToWorkInsideOfFlatMapWithTerminalOperations(getUserSessionsStream(realm, predicate, false)
-                .sorted(Comparator.comparing(UserSessionModel::getLastSessionRefresh))), firstResult, maxResults);
     }
 
     @Override
@@ -609,33 +560,12 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
 
     // public for usage in the testsuite
     public void removeLocalUserSessions(String realmId, boolean offline) {
-        FuturesHelper futures = new FuturesHelper();
-
         Cache<String, SessionEntityWrapper<UserSessionEntity>> localCache = CacheDecorators.localCache(getCache(offline));
         var localClientSessionCache = CacheDecorators.localCache(getClientSessionCache(offline));
 
-        final AtomicInteger userSessionsSize = new AtomicInteger();
+        int removed = LocalSessionRemoval.removeUserSessionsByRealm(realmId, localCache, localClientSessionCache);
 
-        localCache
-                .entrySet()
-                .stream()
-                .filter(SessionWrapperPredicate.create(realmId))
-                .forEach(userSessionEntity -> {
-                    userSessionsSize.incrementAndGet();
-
-                    // Remove session from remoteCache too. Use removeAsync for better perf
-                    Future<?> future = localCache.removeAsync(userSessionEntity.getKey());
-                    futures.addTask(future);
-                    userSessionEntity.getValue().getEntity().getClientSessions().forEach(clientUUID -> {
-                        Future<?> f = localClientSessionCache.removeAsync(new EmbeddedClientSessionKey(userSessionEntity.getKey(), clientUUID));
-                        futures.addTask(f);
-                    });
-                });
-
-
-        futures.waitForAllToFinish();
-
-        log.debugf("Removed %d sessions in realm %s. Offline: %b", (Object) userSessionsSize.get(), realmId, offline);
+        log.debugf("Removed %d sessions in realm %s. Offline: %b", (Object) removed, realmId, offline);
     }
 
     @Override
@@ -812,90 +742,6 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
         return getUserSessionsCount(realm, client, true);
     }
 
-    @Override
-    public Stream<UserSessionModel> getOfflineUserSessionsStream(RealmModel realm, ClientModel client, Integer first, Integer max) {
-        return getUserSessionsStream(realm, client, first, max, true);
-    }
-
-
-    @SuppressWarnings("removal")
-    @Override
-    @Deprecated(forRemoval = true, since = "25.0")
-    public void importUserSessions(Collection<UserSessionModel> persistentUserSessions, boolean offline) {
-        if (persistentUserSessions == null || persistentUserSessions.isEmpty()) {
-            return;
-        }
-
-        Map<EmbeddedClientSessionKey, SessionEntityWrapper<AuthenticatedClientSessionEntity>> clientSessionsById = new HashMap<>();
-
-        Map<String, SessionEntityWrapper<UserSessionEntity>> sessionsById = persistentUserSessions.stream()
-                .map((UserSessionModel persistentUserSession) -> {
-
-                    UserSessionEntity userSessionEntityToImport = UserSessionEntity.createFromModel(persistentUserSession);
-                    Set<String> clientSessions = userSessionEntityToImport.getClientSessions();
-                    String userSessionId = userSessionEntityToImport.getId();
-
-                    for (Map.Entry<String, AuthenticatedClientSessionModel> entry : persistentUserSession.getAuthenticatedClientSessions().entrySet()) {
-                        String clientUUID = entry.getKey();
-                        AuthenticatedClientSessionModel clientSession = entry.getValue();
-                        AuthenticatedClientSessionEntity clientSessionToImport = createAuthenticatedClientSessionInstance(clientSession,
-                                userSessionEntityToImport.getRealmId(), clientUUID);
-
-                        // Update timestamp to same value as userSession. LastSessionRefresh of userSession from DB will have correct value
-                        clientSessionToImport.setTimestamp(userSessionEntityToImport.getLastSessionRefresh());
-
-                        clientSessionsById.put(new EmbeddedClientSessionKey(userSessionId, clientUUID), new SessionEntityWrapper<>(clientSessionToImport));
-
-                        // Update userSession entity with the clientSession
-                        clientSessions.add(clientUUID);
-                    }
-
-                    return userSessionEntityToImport;
-                })
-                .map(SessionEntityWrapper::new)
-                .collect(Collectors.toMap(sessionEntityWrapper -> sessionEntityWrapper.getEntity().getId(), Function.identity()));
-
-        // Directly put all entities to the infinispan cache
-        Cache<String, SessionEntityWrapper<UserSessionEntity>> cache = getCache(offline);
-
-        boolean importWithExpiration = sessionsById.size() == 1;
-        if (importWithExpiration) {
-            importSessionsWithExpiration(sessionsById, cache,
-                    offline ? offlineSessionCacheEntryLifespanAdjuster : SessionTimeouts::getUserSessionLifespanMs,
-                    offline ? SessionTimeouts::getOfflineSessionMaxIdleMs : SessionTimeouts::getUserSessionMaxIdleMs);
-        } else {
-            Retry.executeWithBackoff((int iteration) -> cache.putAll(sessionsById), 10, 10);
-        }
-
-        // Import client sessions
-        var clientSessCache = getClientSessionCache(offline);
-
-        if (importWithExpiration) {
-            importSessionsWithExpiration(clientSessionsById, clientSessCache,
-                    offline ? offlineClientSessionCacheEntryLifespanAdjuster : SessionTimeouts::getClientSessionLifespanMs,
-                    offline ? SessionTimeouts::getOfflineClientSessionMaxIdleMs : SessionTimeouts::getClientSessionMaxIdleMs);
-        } else {
-            Retry.executeWithBackoff((int iteration) -> clientSessCache.putAll(clientSessionsById), 10, 10);
-        }
-    }
-
-    private <K, T extends SessionEntity> void importSessionsWithExpiration(Map<K, SessionEntityWrapper<T>> sessionsById,
-                                                                        Cache<K, SessionEntityWrapper<T>> cache, SessionFunction<T> lifespanMsCalculator,
-                                                                        SessionFunction<T> maxIdleTimeMsCalculator) {
-        sessionsById.forEach((id, sessionEntityWrapper) -> {
-
-            T sessionEntity = sessionEntityWrapper.getEntity();
-            RealmModel currentRealm = session.realms().getRealm(sessionEntity.getRealmId());
-            ClientModel client = sessionEntityWrapper.getClientIfNeeded(currentRealm);
-            long lifespan = lifespanMsCalculator.apply(currentRealm, client, sessionEntity);
-            long maxIdle = maxIdleTimeMsCalculator.apply(currentRealm, client, sessionEntity);
-
-            if (lifespan != SessionTimeouts.ENTRY_EXPIRED_FLAG
-                    && maxIdle != SessionTimeouts.ENTRY_EXPIRED_FLAG) {
-                cache.put(id, sessionEntityWrapper, lifespan, TimeUnit.MILLISECONDS, maxIdle, TimeUnit.MILLISECONDS);
-            }
-        });
-    }
 
     // Imports just userSession without it's clientSessions
     protected UserSessionAdapter<InfinispanUserSessionProvider> importUserSession(UserSessionModel userSession) {
@@ -922,7 +768,7 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
 
         if (checkExpiration) {
             if (SessionTimeouts.getOfflineClientSessionMaxIdleMs(sessionToImportInto.getRealm(), clientSession.getClient(), entity) == SessionTimeouts.ENTRY_EXPIRED_FLAG
-                    || offlineClientSessionCacheEntryLifespanAdjuster.apply(sessionToImportInto.getRealm(), clientSession.getClient(), entity) == SessionTimeouts.ENTRY_EXPIRED_FLAG) {
+                    || SessionTimeouts.getOfflineClientSessionLifespanMs(sessionToImportInto.getRealm(), clientSession.getClient(), entity) == SessionTimeouts.ENTRY_EXPIRED_FLAG) {
                 return null;
             }
         }

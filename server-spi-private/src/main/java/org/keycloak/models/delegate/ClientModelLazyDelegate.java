@@ -441,11 +441,6 @@ public class ClientModelLazyDelegate implements ClientModel {
     }
 
     @Override
-    public ClientScopeModel getDynamicClientScope(String scope) {
-        return getDelegate().getDynamicClientScope(scope);
-    }
-
-    @Override
     public ClientScopeModel getParameterizedClientScope(String scope) {
         return getDelegate().getParameterizedClientScope(scope);
     }

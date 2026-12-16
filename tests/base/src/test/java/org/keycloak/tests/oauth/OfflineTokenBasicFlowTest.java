@@ -769,19 +769,19 @@ public class OfflineTokenBasicFlowTest {
         String refreshToken = tokenResponse.getRefreshToken();
         if (idToken != null) {
             header = new JWSInput(idToken).getHeader();
-            assertEquals(expectedIdTokenAlg, header.getAlgorithm().name());
+            assertEquals(expectedIdTokenAlg, header.getRawAlgorithm());
             assertEquals("JWT", header.getType());
             assertNull(header.getContentType());
         }
         if (accessToken != null) {
             header = new JWSInput(accessToken).getHeader();
-            assertEquals(expectedAccessAlg, header.getAlgorithm().name());
+            assertEquals(expectedAccessAlg, header.getRawAlgorithm());
             assertEquals("JWT", header.getType());
             assertNull(header.getContentType());
         }
         if (refreshToken != null) {
             header = new JWSInput(refreshToken).getHeader();
-            assertEquals(expectedRefreshAlg, header.getAlgorithm().name());
+            assertEquals(expectedRefreshAlg, header.getRawAlgorithm());
             assertEquals("JWT", header.getType());
             assertNull(header.getContentType());
         }
@@ -847,19 +847,19 @@ public class OfflineTokenBasicFlowTest {
         String refreshToken = tokenResponse.getRefreshToken();
         if (idToken != null) {
             header = new JWSInput(idToken).getHeader();
-            assertEquals(expectedIdTokenAlg, header.getAlgorithm().name());
+            assertEquals(expectedIdTokenAlg, header.getRawAlgorithm());
             assertEquals("JWT", header.getType());
             assertNull(header.getContentType());
         }
         if (accessToken != null) {
             header = new JWSInput(accessToken).getHeader();
-            assertEquals(expectedAccessAlg, header.getAlgorithm().name());
+            assertEquals(expectedAccessAlg, header.getRawAlgorithm());
             assertEquals("JWT", header.getType());
             assertNull(header.getContentType());
         }
         if (refreshToken != null) {
             header = new JWSInput(refreshToken).getHeader();
-            assertEquals(expectedRefreshAlg, header.getAlgorithm().name());
+            assertEquals(expectedRefreshAlg, header.getRawAlgorithm());
             assertEquals("JWT", header.getType());
             assertNull(header.getContentType());
         }

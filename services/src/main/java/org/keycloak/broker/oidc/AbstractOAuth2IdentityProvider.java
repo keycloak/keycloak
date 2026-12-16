@@ -770,7 +770,7 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
                     context.setToken(response);
                 }
             } catch (IOException e) {
-                logger.debugf("Can't store expiration date in JSON token", e);
+                logger.debugf(e, "Can't store expiration date in JSON token");
             }
         } else {
             context.getContextData().put(FEDERATED_TOKEN_EXPIRATION, 0L);

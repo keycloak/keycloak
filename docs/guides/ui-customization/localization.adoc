@@ -10,7 +10,7 @@ summary="Learn how to localize strings in the UIs.">
 
 .Prerequisites
 
-* You enable internationalization for a realm in the `Realm settings` section of the Admin Console. See {adminguide_link}#enabling-internationalization[Enabling internationalization].
+* You enable internationalization for a realm in the `Realm settings` section of the Admin Console. See <@links.serveradmin id="configuring-realms" anchor="enabling-internationalization" title="Enabling internationalization"/>.
 
 == Localizing messages in a theme
 
@@ -84,7 +84,7 @@ Entries in `messages_zh_Hant.properties` take precedence over entries in `messag
 
 [role="_additional-resources"]
 .Additional resources
-* For details on how the current locale is selected, see {developerguide_link}#_locale_selector[Locale Selector].
+* For details on how the current locale is selected, see <@links.uicustomization id="themes" anchor="locale-selector" title="Locale Selector"/>.
 
 == Overriding localized text for an entire realm
 

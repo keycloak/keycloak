@@ -45,10 +45,6 @@ public class AuthorizationDetailsJSONRepresentation implements Serializable {
     // The internal Keycloak's type for parameterized scopes as a RAR request object
     public static final String PARAMETERIZED_SCOPE_RAR_TYPE = "https://keycloak.org/auth-type/parameterized-oauth2-scope";
 
-    /** @deprecated Use {@link #PARAMETERIZED_SCOPE_RAR_TYPE} instead. Kept for backward compatibility with existing data. */
-    @Deprecated
-    public static final String DYNAMIC_SCOPE_RAR_TYPE = "https://keycloak.org/auth-type/dynamic-oauth2-scope";
-
     @JsonProperty("type")
     private String type;
     @JsonProperty("locations")
@@ -158,14 +154,14 @@ public class AuthorizationDetailsJSONRepresentation implements Serializable {
 
     @JsonIgnore
     public String getParameterizedScopeParamFromCustomData() {
-        if(isParameterizedScopeRarType(this.getType())) {
+        if (isParameterizedScopeRarType(this.getType())) {
             return (String) this.customData.get("scope_parameter");
         }
         return null;
     }
 
     private static boolean isParameterizedScopeRarType(String type) {
-        return type.equalsIgnoreCase(PARAMETERIZED_SCOPE_RAR_TYPE) || type.equalsIgnoreCase(DYNAMIC_SCOPE_RAR_TYPE);
+        return type.equalsIgnoreCase(PARAMETERIZED_SCOPE_RAR_TYPE);
     }
 
     @Override

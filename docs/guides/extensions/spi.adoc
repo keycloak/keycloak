@@ -1,0 +1,61 @@
+<#import "/templates/guide.adoc" as tmpl>
+<#import "/templates/links.adoc" as links>
+
+<@tmpl.guide
+title="Custom SPI"
+summary="Implement custom extension points.">
+
+A custom SPI is especially useful with Custom REST endpoints. Use this procedure to add your own SPI
+
+.Procedure
+
+. implement the interface `org.keycloak.provider.Spi` and define the ID of your SPI and the `ProviderFactory` and `Provider` classes. That looks like this:
++
+[source,java]
+----
+public class ExampleSpi implements Spi {
+
+    @Override
+    public boolean isInternal() {
+        return false;
+    }
+
+    @Override
+    public String getName() {
+        return "example";
+    }
+
+    @Override
+    public Class<? extends Provider> getProviderClass() {
+        return ExampleService.class;
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public Class<? extends ProviderFactory> getProviderFactoryClass() {
+        return ExampleServiceProviderFactory.class;
+    }
+
+}
+----
+
+. Create the file `META-INF/services/org.keycloak.provider.Spi` and add the class of your SPI to it. For example:
++
+[source]
+----
+ExampleSpi
+----
+
+. Create the interfaces `ExampleServiceProviderFactory`, which extends from `ProviderFactory` and `ExampleService`, which extends from `Provider`.
+The `ExampleService` will usually contain the business methods you need for your use case. Note that the `ExampleServiceProviderFactory` instance
+is always scoped per application, however `ExampleService` is scoped per-request (or more accurately per `KeycloakSession` lifecycle).
+. Create the file `META-INF/services/com.acme.ExampleServiceProviderFactory` and add the factory implementation class to it. For example:
++
+[source]
+----
+com.acme.ExampleServiceProviderFactoryImpl
+----
+
+. Finally you need to implement your providers in the same manner as described in the <@links.extensions id="providers"/> chapter.
+
+</@tmpl.guide>

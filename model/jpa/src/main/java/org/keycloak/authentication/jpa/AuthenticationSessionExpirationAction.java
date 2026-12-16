@@ -84,7 +84,7 @@ public enum AuthenticationSessionExpirationAction implements ExpirationAction {
                 int updated = em.createNamedQuery("setRootAuthSessionTimestampCoarseToExact")
                         .setParameter("ids", nearMissIds)
                         .executeUpdate();
-                logger.debugf("Set coarse to exact for %d near-miss auth sessions in realm %s bucket %d", (Object) updated, realmId, bucket);
+                logger.debugf("Set coarse to exact for %s near-miss auth sessions in realm %s bucket %s", (Object) updated, realmId, bucket);
             }
 
             if (rows.size() >= bucketLimit) {

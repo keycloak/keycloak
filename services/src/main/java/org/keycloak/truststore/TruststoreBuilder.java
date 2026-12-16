@@ -287,7 +287,7 @@ public class TruststoreBuilder {
                 try {
                     return loadStore(path, KeyStore.getDefaultType(), "changeit", null);
                 } catch (Exception e1) {
-                    LOGGER.debugf("Could not load jre truststore %s with default password", path, e1);
+                    LOGGER.debugf(e1, "Could not load jre truststore %s with default password", path);
                     // didn't work either - just let the original exception happen
                 }
             }
@@ -311,7 +311,7 @@ public class TruststoreBuilder {
                 try {
                     return KeystoreUtil.loadKeyStore(path, password, type, "SUN");
                 } catch (Exception e1) {
-                    LOGGER.debugf("Could not load passwordless %s with SUN provider", path, e1);
+                    LOGGER.debugf(e1, "Could not load passwordless %s with SUN provider", path);
                     // didn't work either - just let the original exception happen
                 }
             }

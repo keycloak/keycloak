@@ -149,7 +149,8 @@ public class UriValidator extends AbstractSimpleValidator implements ConfiguredP
             throws MalformedURLException {
 
         boolean valid = true;
-        if (uri.getScheme() != null && !allowedSchemes.contains(uri.getScheme())) {
+        // schemes are case-insensitive (RFC 3986, section 3.1)
+        if (uri.getScheme() != null && allowedSchemes.stream().noneMatch(uri.getScheme()::equalsIgnoreCase)) {
             context.addError(new ValidationError(ID, inputHint, MESSAGE_INVALID_SCHEME, uri, uri.getScheme()));
             valid = false;
         }

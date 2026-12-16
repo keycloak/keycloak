@@ -114,7 +114,7 @@ by the LDAP provider.
 
 The *Condition - sub-flow executed* and *Condition - client scope* are new conditional authenticators in {project_name}. The condition *Condition - sub-flow executed* checks if a previous sub-flow was
 executed (or not executed) successfully during the authentication flow execution. The condition *Condition - client scope* checks if a configured client scope is present as a client scope of the
-client requesting authentication. For more details, see link:{adminguide_link}#conditions-in-conditional-flows[Conditions in conditional flows].
+client requesting authentication. For more details, see link:{adminguide_base_link}/authentication#conditions-in-conditional-flows[Conditions in conditional flows].
 
 = Defining dependencies between provider factories
 

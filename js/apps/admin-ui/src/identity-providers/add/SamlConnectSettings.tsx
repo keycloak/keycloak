@@ -1,12 +1,13 @@
-import { fetchWithError } from "@keycloak/keycloak-admin-client";
+import { fetchWithError } from "../../utils/fetchWithError";
 import type IdentityProviderRepresentation from "@keycloak/keycloak-admin-client/lib/defs/identityProviderRepresentation";
 import {
   FormErrorText,
   HelpItem,
   TextControl,
+  TitledFormSection,
   useEnvironment,
 } from "@keycloak/keycloak-ui-shared";
-import { FormGroup, Title } from "@patternfly/react-core";
+import { FormGroup } from "@patternfly/react-core";
 import { useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
@@ -63,6 +64,7 @@ export const SamlConnectSettings = () => {
           body: formData,
           headers: getAuthorizationHeaders(await adminClient.getAccessToken()),
         },
+        adminClient.getFetch(),
       );
       if (response.ok) {
         const result = await response.json();
@@ -82,11 +84,7 @@ export const SamlConnectSettings = () => {
   };
 
   return (
-    <>
-      <Title headingLevel="h2" size="xl" className="kc-form-panel__title">
-        {t("samlSettings")}
-      </Title>
-
+    <TitledFormSection title={t("samlSettings")}>
       <TextControl
         name="config.entityId"
         label={t("serviceProviderEntityId")}
@@ -103,7 +101,7 @@ export const SamlConnectSettings = () => {
           <FormGroup
             label={t("importConfig")}
             fieldId="kc-import-config"
-            labelIcon={
+            labelHelp={
               <HelpItem
                 helpText={t("importConfigHelp")}
                 fieldLabelId="importConfig"
@@ -128,6 +126,6 @@ export const SamlConnectSettings = () => {
       >
         {(readonly) => <DescriptorSettings readOnly={readonly} />}
       </DiscoveryEndpointField>
-    </>
+    </TitledFormSection>
   );
 };

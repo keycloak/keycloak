@@ -105,7 +105,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
                     query -> query.setParameter("realmId", realmId).setParameter("eventTime", eventTime),
                     "delete from EventEntity event where event.id in :eventIds",
                     deadline);
-            logger.tracef("Deleted %d events for realm %s with expiration %d", (Object) currentNumDeleted, realmId, expiration);
+            logger.tracef("Deleted %s events for realm %s with expiration %s", (Object) currentNumDeleted, realmId, expiration);
             numDeleted += currentNumDeleted;
         }
         logger.debugf("Cleared %d expired events in all realms", numDeleted);
@@ -149,7 +149,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
         EventEntity eventEntity = new EventEntity();
         eventEntity.setId(event.getId() == null ? UUID.randomUUID().toString() : event.getId());
         eventEntity.setTime(event.getTime());
-        eventEntity.setType(event.getType().toString());
+        eventEntity.setType(event.getType().name());
         eventEntity.setRealmId(event.getRealmId());
         eventEntity.setClientId(event.getClientId());
         eventEntity.setUserId(event.getUserId());
@@ -164,7 +164,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
         Event event = new Event();
         event.setId(eventEntity.getId() == null ? UUID.randomUUID().toString() : eventEntity.getId());
         event.setTime(eventEntity.getTime());
-        event.setType(EventType.valueOf(eventEntity.getType()));
+        event.setType(EventType.resolve(eventEntity.getType()));
         event.setRealmId(eventEntity.getRealmId());
         event.setClientId(eventEntity.getClientId());
         event.setUserId(eventEntity.getUserId());
@@ -270,7 +270,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
                     queryBuilder -> queryBuilder.setParameter("realmId", realmId).setParameter("eventTime", eventTime),
                     "delete from AdminEventEntity event where event.id in :eventIds",
                     deadline);
-            logger.tracef("Deleted %d admin events for realm %s with expiration %d", (Object) currentNumDeleted, realmId, expiration);
+            logger.tracef("Deleted %s admin events for realm %s with expiration %s", (Object) currentNumDeleted, realmId, expiration);
             numDeleted += currentNumDeleted;
         }
         logger.debugf("Cleared %d expired admin events in all realms", numDeleted);

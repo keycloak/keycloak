@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.keycloak.component.ComponentModel;
@@ -38,6 +40,7 @@ import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.junit.Assert.assertEquals;
 
 public class MigrateTo27_0_0Test {
 
@@ -45,6 +48,7 @@ public class MigrateTo27_0_0Test {
 
     @Test
     public void migrateImportUpdatesBuiltinLoginThemes() {
+        assertLoginThemeMigrated("keycloak", "keycloak.v3");
         assertLoginThemeMigrated("keycloak.v2", "keycloak.v3");
         assertLoginThemeMigrated("rh-sso.v2", "keycloak.v3");
     }
@@ -69,6 +73,22 @@ public class MigrateTo27_0_0Test {
     @Test
     public void migrateImportLeavesUnsetAccountTheme() {
         assertAccountThemeMigrated(null, null);
+    }
+
+    @Test
+    public void migrateImportUpdatesBuiltinAdminThemes() {
+        assertAdminThemeMigrated("keycloak.v2", "keycloak.v3");
+        assertAdminThemeMigrated("rh-sso.v2", "keycloak.v3");
+    }
+
+    @Test
+    public void migrateImportLeavesCustomAdminTheme() {
+        assertAdminThemeMigrated("my-custom-admin-theme", "my-custom-admin-theme");
+    }
+
+    @Test
+    public void migrateImportLeavesNullAdminTheme() {
+        assertAdminThemeMigrated(null, null);
     }
 
     @Test
@@ -163,7 +183,87 @@ public class MigrateTo27_0_0Test {
             public void removeComponent(ComponentModel component) {
                 components.remove(component);
             }
+
+            @Override
+            public Stream<ClientModel> getClientsStream() {
+                throw new AssertionError("Persisted realm migration must not scan clients");
+            }
+
+            @Override
+            public Stream<String> getEnabledEventTypesStream() {
+                return Stream.empty();
+            }
         };
+    }
+
+    @Test
+    public void migrateEventTypesEmpty() {
+        migrateEventTypes(Set.of(), Set.of());
+    }
+
+    @Test
+    public void migrateEventTypesNotPresent() {
+        migrateEventTypes(Set.of("LOGIN", "LOGIN_ERROR"), Set.of("LOGIN", "LOGIN_ERROR"));
+    }
+
+    @Test
+    public void migrateEventTypesAll() {
+        migrateEventTypes(Set.of("VALIDATE_ACCESS_TOKEN", "VALIDATE_ACCESS_TOKEN_ERROR", "UPDATE_PASSWORD",
+                "UPDATE_PASSWORD_ERROR", "UPDATE_TOTP", "UPDATE_TOTP_ERROR", "REMOVE_TOTP", "REMOVE_TOTP_ERROR"),
+                Set.of("UPDATE_CREDENTIAL", "UPDATE_CREDENTIAL_ERROR", "REMOVE_CREDENTIAL", "REMOVE_CREDENTIAL_ERROR"));
+    }
+
+    @Test
+    public void migrateEventTypesSuccess() {
+        migrateEventTypes(Set.of("LOGIN", "UPDATE_PASSWORD", "UPDATE_TOTP", "REMOVE_TOTP"),
+                Set.of("LOGIN", "UPDATE_CREDENTIAL", "REMOVE_CREDENTIAL"));
+    }
+
+    @Test
+    public void migrateEventTypesError() {
+        migrateEventTypes(Set.of("LOGIN", "UPDATE_PASSWORD_ERROR", "UPDATE_TOTP_ERROR", "REMOVE_TOTP_ERROR"),
+                Set.of("LOGIN", "UPDATE_CREDENTIAL_ERROR", "REMOVE_CREDENTIAL_ERROR"));
+    }
+
+    @Test
+    public void migrateEventTypesUpdatesOnly() {
+        migrateEventTypes(Set.of("LOGIN", "UPDATE_PASSWORD", "UPDATE_PASSWORD_ERROR"),
+                Set.of("LOGIN", "UPDATE_CREDENTIAL", "UPDATE_CREDENTIAL_ERROR"));
+    }
+
+    @Test
+    public void migrateEventTypesRemovesOnly() {
+        migrateEventTypes(Set.of("LOGIN", "REMOVE_TOTP_ERROR", "REMOVE_TOTP"),
+                Set.of("LOGIN", "REMOVE_CREDENTIAL", "REMOVE_CREDENTIAL_ERROR"));
+    }
+
+    @Test
+    public void migrateEventTypeAlreadyPresent() {
+        migrateEventTypes(Set.of("LOGIN", "UPDATE_CREDENTIAL", "UPDATE_CREDENTIAL_ERROR", "VALIDATE_ACCESS_TOKEN",
+                "REMOVE_CREDENTIAL", "REMOVE_CREDENTIAL_ERROR", "VALIDATE_ACCESS_TOKEN_ERROR", "UPDATE_PASSWORD",
+                "UPDATE_PASSWORD_ERROR", "UPDATE_TOTP", "UPDATE_TOTP_ERROR", "REMOVE_TOTP", "REMOVE_TOTP_ERROR"),
+                Set.of("LOGIN", "UPDATE_CREDENTIAL", "UPDATE_CREDENTIAL_ERROR", "REMOVE_CREDENTIAL", "REMOVE_CREDENTIAL_ERROR"));
+    }
+
+    public void migrateEventTypes(Set<String> enabledEventTypes, Set<String> expectedEventTypes) {
+        RealmModel realm = new RealmModelDelegate(null) {
+
+            private Set<String> set = Set.copyOf(enabledEventTypes);
+
+            @Override
+            public Stream<String> getEnabledEventTypesStream() {
+                return set.stream();
+            }
+
+            @Override
+            public void setEnabledEventTypes(Set<String> enabledEventTypes) {
+                this.set = enabledEventTypes;
+            }
+
+        };
+
+        migrator.migrateEventTypes(realm);
+        assertEquals(expectedEventTypes, realm.getEnabledEventTypesStream().collect(Collectors.toSet()));
     }
 
     private void assertLoginThemeMigrated(String before, String after) {
@@ -179,6 +279,16 @@ public class MigrateTo27_0_0Test {
             assertThat(realm.getAccountTheme(), nullValue());
         } else {
             assertThat(realm.getAccountTheme(), is(equalTo(after)));
+        }
+    }
+
+    private void assertAdminThemeMigrated(String before, String after) {
+        RealmModel realm = realmWithAdminTheme(before);
+        migrator.migrateImport(null, realm, new RealmRepresentation(), false);
+        if (after == null) {
+            assertThat(realm.getAdminTheme(), nullValue());
+        } else {
+            assertThat(realm.getAdminTheme(), is(equalTo(after)));
         }
     }
 
@@ -208,7 +318,53 @@ public class MigrateTo27_0_0Test {
             }
 
             @Override
+            public String getAdminTheme() {
+                return null;
+            }
+
+            @Override
             public Stream<ClientModel> getClientsStream() {
+                return Stream.empty();
+            }
+
+            @Override
+            public Stream<String> getEnabledEventTypesStream() {
+                return Stream.empty();
+            }
+        };
+    }
+
+    private static RealmModel realmWithAdminTheme(String adminTheme) {
+        return new RealmModelDelegate(null) {
+            private String theme = adminTheme;
+
+            @Override
+            public String getAdminTheme() {
+                return theme;
+            }
+
+            @Override
+            public void setAdminTheme(String theme) {
+                this.theme = theme;
+            }
+
+            @Override
+            public String getLoginTheme() {
+                return null;
+            }
+
+            @Override
+            public String getAccountTheme() {
+                return null;
+            }
+
+            @Override
+            public Stream<ClientModel> getClientsStream() {
+                return Stream.empty();
+            }
+
+            @Override
+            public Stream<String> getEnabledEventTypesStream() {
                 return Stream.empty();
             }
         };
@@ -227,8 +383,18 @@ public class MigrateTo27_0_0Test {
             }
 
             @Override
+            public String getAdminTheme() {
+                return null;
+            }
+
+            @Override
             public Stream<ClientModel> getClientsStream() {
                 return clients;
+            }
+
+            @Override
+            public Stream<String> getEnabledEventTypesStream() {
+                return Stream.empty();
             }
         };
     }

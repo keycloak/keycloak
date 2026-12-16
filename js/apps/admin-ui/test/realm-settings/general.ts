@@ -1,5 +1,5 @@
 import { Page, expect } from "@playwright/test";
-import { selectItem } from "../utils/form.ts";
+import { selectItem, selectMultiItem } from "../utils/form.ts";
 
 export async function clickSaveRealm(page: Page) {
   await page.getByTestId("realmSettingsGeneralTab-save").click();
@@ -16,21 +16,11 @@ export function getAllowedMapperTypesLocator(page: Page) {
   return page.locator(allowedMapperTypesSelect);
 }
 
-export async function openAllowedMapperTypesDropdown(page: Page) {
-  await getAllowedMapperTypesLocator(page).click();
-}
-
 export async function selectAllowedMapperTypes(
   page: Page,
   mapperIds: string[],
 ) {
-  // Open the dropdown once; for typeaheadMulti it stays open after each selection.
-  await openAllowedMapperTypesDropdown(page);
-  for (const id of mapperIds) {
-    await page.getByRole("option", { name: id, exact: true }).click();
-  }
-  // Close the dropdown so it doesn't obscure the Save button.
-  await openAllowedMapperTypesDropdown(page);
+  await selectMultiItem(page, allowedMapperTypesSelect, ...mapperIds);
 }
 
 export async function clearAllowedMapperTypes(page: Page) {
@@ -43,7 +33,8 @@ export async function clearAllowedMapperTypes(page: Page) {
 /** Returns the text of every chip currently shown in the multi-select. */
 export async function getAllowedMapperTypeChips(page: Page): Promise<string[]> {
   const toggle = getAllowedMapperTypesLocator(page);
-  const chips = toggle.locator(".pf-v5-c-chip__text");
+  // PF6 replaced Chip with Label; selections render as .pf-v6-c-label__text.
+  const chips = toggle.locator(".pf-v6-c-label__text");
   // Wait for at least one chip to be visible before collecting all text.
   await chips.first().waitFor({ state: "visible" });
   const texts = await chips.allTextContents();
