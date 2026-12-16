@@ -163,6 +163,25 @@ public class PathMatcherTest {
     }
 
     @Test
+    public void testBackslashTreatedAsPathSeparator() {
+        // containers that accept a backslash (e.g. Tomcat with allowBackslash=true) route it as a path separator,
+        // so /api%5cadmin must not fall through to a broader path than the one the container serves
+        PathMatcher<String> matcher = createMatcher("/api/admin", "/*");
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5cadmin"));
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5Cadmin"));
+        Assertions.assertEquals("/api/admin", matcher.matches("/api\\admin"));
+        Assertions.assertEquals("/api/admin", matcher.matches("/api/foo%5c..%5cadmin"));
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5c%5cadmin%5c"));
+    }
+
+    @Test
+    public void testBackslashMatchesSeparatedPathWithoutCatchAll() {
+        PathMatcher<String> matcher = createMatcher("/api/admin");
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5cadmin"));
+        Assertions.assertNull(matcher.matches("/apiadmin"));
+    }
+
+    @Test
     public void testDoubleEncodedSlashNotFurtherDecoded() {
         // a double-encoded slash ("%252F") decodes exactly once, to the literal text "%2F" - it must not be
         // decoded a second time into a real path separator. Servlet containers only ever decode one layer, so

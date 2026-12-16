@@ -440,8 +440,10 @@ public abstract class PathMatcher<P> {
             }
         }
 
-        // strip matrix params — prevents bypass via /api/admin;x=1 which Servlet/JAX-RS silently ignores when routing
-        String result = stripMatrixParams(path);
+        // strip matrix params — prevents bypass via /api/admin;x=1 which Servlet/JAX-RS silently ignores when routing.
+        // A backslash is treated as a path separator first - containers that accept it (e.g. Tomcat with
+        // allowBackslash=true) route /api\admin to /api/admin, so it must not read as a different path here
+        String result = stripMatrixParams(path.replace('\\', '/'));
 
         // collapse double slashes before URI parsing — //foo is interpreted as a URI authority, not a path
         while (result.contains("//")) {
@@ -465,8 +467,9 @@ public abstract class PathMatcher<P> {
         }
 
         // repeat cleanup on decoded result - %3B decodes to ; and %2F decodes to / (introducing new // when
-        // adjacent to existing slashes or after matrix param stripping removes content between two slashes)
-        result = stripMatrixParams(result);
+        // adjacent to existing slashes or after matrix param stripping removes content between two slashes),
+        // and %5C decodes to a backslash, which is a path separator as above
+        result = stripMatrixParams(result.replace('\\', '/'));
         while (result.contains("//")) {
             result = result.replace("//", "/");
         }
