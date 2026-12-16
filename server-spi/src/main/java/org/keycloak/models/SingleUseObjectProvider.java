@@ -68,6 +68,7 @@ public interface SingleUseObjectProvider extends Provider {
 
     /**
      * Replaces data associated with the given key in the store if the store contains the key.
+     * If the previous record contains expiration is it respected
      *
      * @param key   identifier for the single-use object. Must not be {@code null}.
      * @param notes new data to be stored.
