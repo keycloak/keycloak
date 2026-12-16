@@ -1,13 +1,16 @@
 package org.keycloak.tests.broker.oidc;
 
 import java.net.URI;
+import java.util.Map;
 
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.resource.AuthenticationManagementResource;
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.admin.client.resource.ClientScopeResource;
+import org.keycloak.authentication.AuthenticationFlow;
 import org.keycloak.authentication.authenticators.broker.IdpEmailVerificationAuthenticatorFactory;
+import org.keycloak.authentication.authenticators.browser.UsernamePasswordFormFactory;
 import org.keycloak.common.util.UriUtils;
 import org.keycloak.cookie.CookieType;
 import org.keycloak.models.IdentityProviderModel;
@@ -24,12 +27,15 @@ import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.AuthenticationSessionManager;
+import org.keycloak.services.resources.LoginActionsService;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
 import org.keycloak.sessions.StickySessionEncoderProvider;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.mail.MailServer;
 import org.keycloak.testframework.mail.annotations.InjectMailServer;
+import org.keycloak.testframework.realm.AuthenticationFlowBuilder;
+import org.keycloak.testframework.realm.FederatedIdentityBuilder;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
@@ -50,6 +56,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.openqa.selenium.By;
 
 import static org.keycloak.models.AuthenticationExecutionModel.Requirement.DISABLED;
+import static org.keycloak.models.AuthenticationExecutionModel.Requirement.REQUIRED;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -111,6 +118,54 @@ public class KcOidcBrokerTest extends AbstractKcOidcBrokerTest {
         assertEquals(userId, oauth.verifyToken(tokens.getAccessToken()).getSubject());
         assertNumFederatedIdentities("consumer", "consumer".equals(username) ? 1 : 0);
         assertNumFederatedIdentities("other-user", "other-user".equals(username) ? 1 : 0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void testPostBrokerLoginWithPasswordReset(boolean resetPassword) {
+        configurePostBrokerPasswordFlow();
+
+        String providerUserId = AdminApiUtil.findUserByUsername(providerRealm.admin(), getUserLogin()).getId();
+        consumerRealm.addUser(UserBuilder.create("consumer").email(getUserEmail()).emailVerified(true)
+                .password("consumer-password").name("Consumer", "User")
+                .federatedLink(FederatedIdentityBuilder.create(getIdpAlias(), providerUserId, getUserLogin())));
+        consumerRealm.updateWithCleanup(realm -> realm.smtp(MailServerConfiguration.HOST,
+                Integer.parseInt(MailServerConfiguration.PORT), MailServerConfiguration.FROM));
+
+        logInAsUserInIDP();
+        loginPage.assertCurrent();
+        String postBrokerUrl = webDriver.getCurrentUrl();
+        assertTrue(URI.create(postBrokerUrl).getPath().endsWith("/" + LoginActionsService.POST_BROKER_LOGIN_PATH));
+        if (resetPassword) {
+            loginPage.resetPassword();
+            resetPasswordPage.assertCurrent();
+            resetPasswordPage.changePassword("consumer");
+            loginPage.assertCurrent();
+            assertTrue(mailServer.waitForIncomingEmail(1));
+
+            // Returning to the original post-broker URL should restart browser authentication.
+            webDriver.open(postBrokerUrl);
+            loginPage.assertCurrent();
+            assertTrue(URI.create(webDriver.getCurrentUrl()).getPath().endsWith("/" + LoginActionsService.AUTHENTICATE_PATH));
+            assertAuthenticationSessionUser("kc-form-login", null);
+
+            AccountHelper.logout(providerRealm.admin(), getUserLogin());
+            logInWithBroker();
+            logInAsUserInIDPForFirstTime();
+            loginPage.assertCurrent();
+            assertTrue(URI.create(webDriver.getCurrentUrl()).getPath().endsWith("/" + LoginActionsService.POST_BROKER_LOGIN_PATH));
+        }
+
+        assertAuthenticationSessionUser("kc-form-login", "consumer");
+        loginPage.fillPassword("consumer-password");
+        loginPage.submit();
+
+        var response = oauth.parseLoginResponse();
+        assertTrue(response.isSuccess());
+        AccessTokenResponse tokens = oauth.doAccessTokenRequest(response.getCode());
+        assertEquals(200, tokens.getStatusCode());
+        String consumerId = AdminApiUtil.findUserByUsername(consumerRealm.admin(), "consumer").getId();
+        assertEquals(consumerId, oauth.verifyToken(tokens.getAccessToken()).getSubject());
     }
 
     @ParameterizedTest
@@ -294,6 +349,21 @@ public class KcOidcBrokerTest extends AbstractKcOidcBrokerTest {
         Response response = client.getProtocolMappers().createMapper(mapper);
         // asserts the 201 status and closes the response
         ApiUtil.getCreatedId(response);
+    }
+
+    private void configurePostBrokerPasswordFlow() {
+        String flow = "post-broker-password";
+        AuthenticationManagementResource flows = consumerRealm.admin().flows();
+        ApiUtil.getCreatedId(flows.createFlow(AuthenticationFlowBuilder.create(flow, "Post-broker password check",
+                AuthenticationFlow.BASIC_FLOW, true, false).build()));
+        flows.addExecution(flow, Map.of("provider", UsernamePasswordFormFactory.PROVIDER_ID));
+        AuthenticationExecutionInfoRepresentation passwordForm = flows.getExecutions(flow).get(0);
+        passwordForm.setRequirement(REQUIRED.name());
+        flows.updateExecutions(flow, passwordForm);
+
+        IdentityProviderRepresentation idp = consumerRealm.admin().identityProviders().get(getIdpAlias()).toRepresentation();
+        idp.setPostBrokerLoginFlowAlias(flow);
+        consumerRealm.admin().identityProviders().get(getIdpAlias()).update(idp);
     }
 
     private void startAccountLinking() {
