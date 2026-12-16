@@ -21,3 +21,26 @@ Existing registrations are not automatically rewritten or removed.
 This change affects realms with client policies that use the `auth-flow-enforcer` executor.
 Existing SSO sessions must now meet its configured authentication level, even when the client does not request an ACR.
 If the selected flow does not record an authentication level that can be reused for SSO, users may need to authenticate again on a later sign-in, even if they previously completed the flow.
+
+// ------------------------ Notable changes ------------------------ //
+== Notable changes
+
+Notable changes may include internal behavior changes that prevent common misconfigurations, bugs that are fixed, or changes to simplify running {project_name}.
+It also lists significant changes to internal APIs.
+
+=== SCIM PATCH removes the members or groups listed in the operation value
+// https://github.com/keycloak/keycloak/issues/55307
+
+A SCIM `PATCH` with `"op": "remove"` and a list in `value` now removes the listed entries.
+On a group, `"path": "members"` removes the listed members; on a user, `"path": "groups"` removes the user from the listed groups.
+Previously, {project_name} answered `200 OK` and changed nothing.
+Microsoft Entra ID uses this form to remove a member from a provisioned group, so groups it manages may still hold members it already recorded as removed.
+The upgrade does not remove them; review the membership of such groups after upgrading.
+
+If a listed user or group does not exist, the request now fails with `400 Bad Request` and removes nothing.
+For group members, this matches the filter form `members[value eq "<id>"]`.
+A `remove` that has both a filter in its `path` and a `value` is now rejected with `400 Bad Request` for every attribute of a user or a group; previously the `value` was ignored.
+An entry without a `value` is also rejected with `400 Bad Request`: a member in an `add` or a `remove` on a group, and a group in an `add`, a `remove` or a `PUT` on a user.
+In an `add` or a `remove` on a multi-valued complex attribute such as `members` or `groups`, an entry that is not an object, for example `null` or a bare id, and an entry whose fields cannot be read, for example `{"value": {}}`, are now rejected with `400 Bad Request` instead of failing with `500 Internal Server Error`.
+Simple multi-valued attributes, such as a custom attribute that holds strings, still accept string entries.
+An `add` or a `remove` that spells such an attribute in another case, for example `"path": "Members"`, with a single object in `value` now works as the lowercase spelling does, instead of failing with `500 Internal Server Error`.
