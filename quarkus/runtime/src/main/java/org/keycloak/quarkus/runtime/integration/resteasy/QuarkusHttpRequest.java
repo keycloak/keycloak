@@ -73,7 +73,7 @@ public final class QuarkusHttpRequest implements HttpRequest {
                 return EMPTY_FORM_PARAM;
             }
 
-            decodedFormParameters = new QuarkusMultivaluedHashMap<>();
+            MultivaluedMap<String, String> decoded = new QuarkusMultivaluedHashMap<>();
 
             for (String name : parameters) {
                 Deque<FormValue> values = parameters.get(name);
@@ -86,9 +86,10 @@ public final class QuarkusHttpRequest implements HttpRequest {
                     if (value.isFileItem()) {
                         throw new WebApplicationException("Form parameter " + name + " is a file item", Response.Status.BAD_REQUEST);
                     }
-                    decodedFormParameters.add(name, value.getValue());
+                    decoded.add(name, value.getValue());
                 }
             }
+            decodedFormParameters = decoded;
         }
 
         return decodedFormParameters;
