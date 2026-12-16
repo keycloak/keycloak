@@ -63,11 +63,13 @@ jobs:
         id: auroradb-tests
         run: |
           RUN_AURORADB_TESTS=false
-          if [[ $GITHUB_EVENT_NAME != "pull_request" && -n "${{ secrets.AWS_SECRET_ACCESS_KEY }}" ]]; then
+          if [[ $GITHUB_EVENT_NAME != "pull_request" && -n "${AWS_AURORA_ROLE_ARN}" ]]; then
             RUN_AURORADB_TESTS=true
           fi
           echo "run-aurora-tests=$RUN_AURORADB_TESTS" >> $GITHUB_OUTPUT
 
+        env:
+          AWS_AURORA_ROLE_ARN: ${{ secrets.AWS_AURORA_ROLE_ARN }}
       - name: Azure conditional check
         id: azure-tests
         run: |
@@ -459,6 +461,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      id-token: write
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
 
@@ -466,15 +469,19 @@ jobs:
         name: Node cache
         uses: ./.github/actions/node-cache
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_AURORA_ROLE_ARN }}
+          mask-aws-account-id: true
+          aws-region: us-east-1
+          role-duration-seconds: 10800
+
       - id: aurora-init
         name: Initialize Aurora environment
         run: |
           AWS_REGION=us-east-1
           echo "AWS Region: ${AWS_REGION}"
-
-          aws configure set aws_access_key_id ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws configure set aws_secret_access_key ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws configure set region ${AWS_REGION}
 
           AURORA_CLUSTER_NAME="gh-action-$(git rev-parse --short HEAD)-${{ github.run_id }}-${{ github.run_attempt }}"
           PASS=$(tr -dc A-Za-z0-9 </dev/urandom | head -c 13; echo)
