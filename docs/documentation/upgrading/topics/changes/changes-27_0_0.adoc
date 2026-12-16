@@ -444,6 +444,31 @@ Consult the https://www.patternfly.org/get-started/develop/[PatternFly documenta
 
 The built-in quick-theme generator now produces admin themes with `parent=keycloak.v3`. Download a new quick theme after upgrading if you previously generated one for `keycloak.v2`.
 
+=== Admin and Account Consoles upgraded to React 19
+// https://github.com/keycloak/keycloak/issues/35692
+
+The Admin and Account Consoles now use React 19.
+Custom admin or account themes that override `index.ftl` must update their import map so the newly externalized `react-dom/client` module resolves.
+Without this entry, the console fails to load after upgrade.
+
+Add the following mapping alongside the existing `react`, `react/jsx-runtime`, and `react-dom` imports:
+
+[source,html]
+----
+<script type="importmap">
+  {
+    "imports": {
+      "react": "${resourceCommonUrl}/vendor/react/react.production.min.js",
+      "react/jsx-runtime": "${resourceCommonUrl}/vendor/react/react-jsx-runtime.production.min.js",
+      "react-dom": "${resourceCommonUrl}/vendor/react-dom/react-dom.production.min.js",
+      "react-dom/client": "${resourceCommonUrl}/vendor/react-dom/react-dom-client.production.min.js"
+    }
+  }
+</script>
+----
+
+Custom themes that build their own React components must also upgrade `react`, `react-dom`, `@types/react`, and `@types/react-dom` to React 19 so they match the UI packages shipped with {project_name}.
+
 === Login v1 theme removed
 // https://github.com/keycloak/keycloak/issues/43241
 
