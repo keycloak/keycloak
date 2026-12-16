@@ -279,7 +279,7 @@ public class ResetPasswordTest {
         resetPasswordPage.changePassword(username);
 
         loginPage.assertCurrent();
-        assertEquals("You should receive an email shortly with further instructions.", loginPage.getSuccessMessage());
+        assertEquals("You should receive an email shortly with further instructions.", loginPage.getSuccessMessage().orElse(null));
         assertEquals(receivedMessages, mailServer.getReceivedMessages().length);
         assertTrue(loginPage.isUsernameInputPresent());
     }

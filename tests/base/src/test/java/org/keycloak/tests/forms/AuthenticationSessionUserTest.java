@@ -18,7 +18,6 @@ import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
-import org.keycloak.sessions.StickySessionEncoderProvider;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.injection.LifeCycle;
@@ -186,8 +185,7 @@ public class AuthenticationSessionUserTest {
         String tabId = UriUtils.parseQueryParameters(URI.create(actionUrl).getRawQuery(), true).getFirst("tab_id");
         assertNotNull(tabId, "Missing tab_id in authentication form action");
         String cookie = driver.cookies().get(CookieType.AUTH_SESSION_ID).getValue();
-        String rootId = runOnServer.fetchString(session -> new AuthenticationSessionManager(session).decodeBase64AndValidateSignature(
-                session.getProvider(StickySessionEncoderProvider.class).decodeSessionIdAndRoute(cookie).sessionId()));
+        String rootId = runOnServer.fetchString(session -> new AuthenticationSessionManager(session).decodeBase64AndValidateSignature(cookie));
         assertNotNull(rootId);
         return new String[] {rootId, tabId};
     }
