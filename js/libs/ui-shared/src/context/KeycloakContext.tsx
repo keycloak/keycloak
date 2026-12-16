@@ -21,10 +21,12 @@ const ACTION_UPDATE = "action-update";
 /**
  * keycloak-js updates the URL with `history.replaceState` after an OAuth
  * callback (query cleanup with `responseMode: "query"`, or hash restore for
- * hash routers). That does not fire `popstate`, so React Router keeps the
- * pre-callback location — including stale `code`/`state` search params that
- * later `setSearchParams` calls can re-apply. Notify the router without
- * rewriting the URL or pushing history.
+ * hash routers). That does not fire `popstate`, so a React Router created
+ * before authentication keeps the pre-callback location — including stale
+ * `code`/`state` search params that later `setSearchParams` calls can
+ * re-apply. Prefer creating the router after this provider authenticates
+ * (as Admin and Account Consoles do). This popstate is a safety net for
+ * embeddings that still mount a router earlier.
  * Remove once https://github.com/keycloak/keycloak-js/issues/388 is fixed.
  */
 function syncRouterAfterReplaceState() {
