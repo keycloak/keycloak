@@ -415,6 +415,49 @@ public class ImpersonationTest {
     }
 
     @Test
+    public void testImpersonateOtherRealmAdminDeniedForMasterImpersonator() {
+        String impersonatorId;
+        try (Response response = masterRealm.admin().users().create(UserBuilder.create().username("master-only-impersonator").build())) {
+            impersonatorId = ApiUtil.getCreatedId(response);
+        }
+        masterRealm.cleanup().add(r -> r.users().delete(impersonatorId).close());
+
+        UserResource impersonatorUser = masterRealm.admin().users().get(impersonatorId);
+        impersonatorUser.resetPassword(CredentialBuilder.password("password").build());
+
+        ClientResource masterRealmClient = AdminApiUtil.findClientByClientId(masterRealm.admin(), "master-realm");
+        assertThat(masterRealmClient, notNullValue());
+
+        impersonatorUser.roles().clientLevel(masterRealmClient.toRepresentation().getId()).add(List.of(
+                AdminApiUtil.findClientRoleByName(masterRealmClient, AdminRoles.IMPERSONATION).toRepresentation(),
+                AdminApiUtil.findClientRoleByName(masterRealmClient, AdminRoles.VIEW_USERS).toRepresentation()));
+
+        String adminId;
+        try (Response response = masterRealm.admin().users().create(UserBuilder.create().username("other-realm-admin").build())) {
+            adminId = ApiUtil.getCreatedId(response);
+        }
+        masterRealm.cleanup().add(r -> r.users().delete(adminId).close());
+
+        UserResource adminUser = masterRealm.admin().users().get(adminId);
+        adminUser.resetPassword(CredentialBuilder.password("password").build());
+
+        ClientResource testRealmClient = AdminApiUtil.findClientByClientId(masterRealm.admin(), managedRealm.getName() + "-realm");
+        assertThat(testRealmClient, notNullValue());
+
+        adminUser.roles().clientLevel(testRealmClient.toRepresentation().getId()).add(List.of(
+                AdminApiUtil.findClientRoleByName(testRealmClient, AdminRoles.MANAGE_REALM).toRepresentation(),
+                AdminApiUtil.findClientRoleByName(testRealmClient, AdminRoles.MANAGE_USERS).toRepresentation(),
+                AdminApiUtil.findClientRoleByName(testRealmClient, AdminRoles.MANAGE_CLIENTS).toRepresentation()));
+
+        try (Keycloak client = createAdminClient(Config.getAdminRealm(), Constants.ADMIN_CLI_CLIENT_ID, "master-only-impersonator")) {
+            client.realm(Config.getAdminRealm()).users().get(adminId).impersonate();
+            Assertions.fail("Cross-realm impersonation of higher-privileged user should be denied");
+        } catch (ClientErrorException e) {
+            assertThat(e.getMessage(), containsString("403 Forbidden"));
+        }
+    }
+
+    @Test
     public void testCrossRealmImpersonateRealmAdminByMasterAdmin() {
         String realmAdminId = managedRealm.admin().users().search("realm-admin", true).get(0).getId();
         try (Keycloak client = login("admin", Config.getAdminRealm())) {

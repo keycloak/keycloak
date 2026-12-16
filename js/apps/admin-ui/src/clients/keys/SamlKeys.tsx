@@ -1,13 +1,7 @@
 import type CertificateRepresentation from "@keycloak/keycloak-admin-client/lib/defs/certificateRepresentation";
-import {
-  FormPanel,
-  HelpItem,
-  useAlerts,
-  useFetch,
-} from "@keycloak/keycloak-ui-shared";
+import { FormPanel, HelpItem, useFetch } from "@keycloak/keycloak-ui-shared";
 import {
   ActionGroup,
-  AlertVariant,
   Button,
   Card,
   CardBody,
@@ -17,31 +11,41 @@ import {
   Switch,
   Content,
 } from "@patternfly/react-core";
-import { saveAs } from "file-saver";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Controller, useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { FormAccess } from "../../components/form/FormAccess";
 import { convertAttributeNameToForm } from "../../util";
-import useToggle from "../../utils/useToggle";
-import { FormFields } from "../ClientDetails";
+import type { FormFields, SaveOptions } from "../ClientDetails";
 import { Certificate } from "./Certificate";
-import { ExportSamlKeyDialog } from "./ExportSamlKeyDialog";
 import { SamlImportKeyDialog } from "./SamlImportKeyDialog";
-import { SamlKeysDialog } from "./SamlKeysDialog";
+import {
+  runClientMutationDirectly,
+  SamlKeysDialog,
+  type ClientMutationRunner,
+} from "./SamlKeysDialog";
 
 type SamlKeysProps = {
   clientId: string;
-  save: () => void;
+  save: () => void | boolean | Promise<void | boolean>;
+  realm?: string;
+  saveWithValues?: (
+    options: SaveOptions,
+  ) => void | boolean | Promise<void | boolean>;
+  runClientMutation?: ClientMutationRunner;
+  hasConfigureAccess?: boolean;
+  updateClientCertificateAttribute?: (
+    attributePrefix: string,
+    certificate: string,
+  ) => void;
 };
 
 type KeyMapping = {
   name: string;
   title: string;
   key: string;
-  regenerateKey: string;
   relatedKeys: string[];
 };
 
@@ -53,14 +57,12 @@ const KEYS_MAPPING: { [key in KeyTypes]: KeyMapping } = {
     name: convertAttributeNameToForm("attributes.saml.client.signature"),
     title: "signingKeysConfig",
     key: "clientSignature",
-    regenerateKey: "reGenerateSigning",
     relatedKeys: [],
   },
   "saml.encryption": {
     name: convertAttributeNameToForm("attributes.saml.encrypt"),
     title: "encryptionKeysConfig",
     key: "encryptAssertions",
-    regenerateKey: "reGenerateEncryption",
     relatedKeys: [
       convertAttributeNameToForm("attributes.saml.encryption.algorithm"),
       convertAttributeNameToForm("attributes.saml.encryption.keyAlgorithm"),
@@ -77,27 +79,26 @@ type KeySectionProps = {
   keyInfo?: CertificateRepresentation;
   attr: KeyTypes;
   onChanged: (key: KeyTypes) => void;
-  onGenerate: (key: KeyTypes, regenerate: boolean) => void;
+  onDisable: (key: KeyTypes) => void;
   onImport: (key: KeyTypes) => void;
   save: () => void;
+  hasConfigureAccess?: boolean;
 };
 
 const KeySection = ({
-  clientId,
   keyInfo,
   attr,
   onChanged,
-  onGenerate,
+  onDisable,
   onImport,
   save,
+  hasConfigureAccess,
 }: KeySectionProps) => {
   const { t } = useTranslation();
   const { control, watch } = useFormContext<FormFields>();
   const title = KEYS_MAPPING[attr].title;
   const key = KEYS_MAPPING[attr].key;
   const name = KEYS_MAPPING[attr].name;
-
-  const [showImportDialog, toggleImportDialog] = useToggle();
 
   const section = watch(name as keyof FormFields);
 
@@ -110,18 +111,15 @@ const KeySection = ({
 
   return (
     <>
-      {showImportDialog && (
-        <ExportSamlKeyDialog
-          keyType={attr}
-          clientId={clientId}
-          close={toggleImportDialog}
-        />
-      )}
       <FormPanel title={t(title)} className="kc-form-panel__panel">
         <Content className="pf-v6-u-pb-lg">
           <Content component="p">{t(`${title}Explain`)}</Content>
         </Content>
-        <FormAccess role="manage-clients" isHorizontal>
+        <FormAccess
+          role="manage-clients"
+          fineGrainedAccess={hasConfigureAccess}
+          isHorizontal
+        >
           <FormGroup
             labelHelp={
               <HelpItem helpText={t(`${key}Help`)} fieldLabelId={key} />
@@ -147,9 +145,8 @@ const KeySection = ({
                       save();
                     } else if (v === "true") {
                       onChanged(attr);
-                      field.onChange(v);
                     } else {
-                      onGenerate(attr, false);
+                      onDisable(attr);
                     }
                   }}
                   aria-label={t(key)}
@@ -159,39 +156,44 @@ const KeySection = ({
           </FormGroup>
         </FormAccess>
       </FormPanel>
-      {useMetadataDescriptorUrl !== "true" &&
-        keyInfo?.certificate &&
-        section === "true" && (
-          <Card>
-            <CardBody className="kc-form-panel__body">
-              <Form isHorizontal>
+      {useMetadataDescriptorUrl !== "true" && section === "true" && (
+        <Card>
+          <CardBody className="kc-form-panel__body">
+            <Form isHorizontal>
+              {useMetadataDescriptorUrl !== "true" && keyInfo?.certificate && (
                 <Certificate
                   helpTextKey={`saml${key}CertificateHelp`}
                   keyInfo={keyInfo}
                 />
+              )}
+              <FormAccess
+                role="manage-clients"
+                fineGrainedAccess={hasConfigureAccess}
+                unWrap
+              >
                 <ActionGroup>
-                  <Button
-                    variant="secondary"
-                    onClick={() => onGenerate(attr, true)}
-                  >
-                    {t("regenerate")}
-                  </Button>
                   <Button variant="secondary" onClick={() => onImport(attr)}>
                     {t("importKey")}
                   </Button>
-                  <Button variant="tertiary" onClick={toggleImportDialog}>
-                    {t("export")}
-                  </Button>
                 </ActionGroup>
-              </Form>
-            </CardBody>
-          </Card>
-        )}
+              </FormAccess>
+            </Form>
+          </CardBody>
+        </Card>
+      )}
     </>
   );
 };
 
-export const SamlKeys = ({ clientId, save }: SamlKeysProps) => {
+export const SamlKeys = ({
+  clientId,
+  save,
+  realm,
+  saveWithValues,
+  runClientMutation = runClientMutationDirectly,
+  hasConfigureAccess,
+  updateClientCertificateAttribute,
+}: SamlKeysProps) => {
   const { adminClient } = useAdminClient();
 
   const { t } = useTranslation();
@@ -201,49 +203,54 @@ export const SamlKeys = ({ clientId, save }: SamlKeysProps) => {
   const [openImport, setImportOpen] = useState<KeyTypes>();
   const [refresh, setRefresh] = useState(0);
 
-  const { setValue } = useFormContext();
-  const { addAlert, addError } = useAlerts();
+  const { getValues, setValue } = useFormContext();
+  const fallbackFormValues = useRef<Record<string, unknown>>();
+
+  const restoreFallbackFormValues = () => {
+    Object.entries(fallbackFormValues.current ?? {}).forEach(
+      ([name, value]) => {
+        setValue(name, value as never, { shouldDirty: true });
+      },
+    );
+    fallbackFormValues.current = undefined;
+  };
+
+  const updateImportedCertificate = (
+    attributePrefix: KeyTypes,
+    certificate: string,
+  ) => {
+    setValue(
+      convertAttributeNameToForm<FormFields>(
+        `attributes.${attributePrefix}.certificate`,
+      ),
+      certificate,
+    );
+    for (const suffix of ["public.key", "kid"]) {
+      setValue(
+        convertAttributeNameToForm<FormFields>(
+          `attributes.${attributePrefix}.${suffix}`,
+        ),
+        undefined as never,
+      );
+    }
+    updateClientCertificateAttribute?.(attributePrefix, certificate);
+    setRefresh((current) => current + 1);
+  };
 
   useFetch(
     () =>
       Promise.all(
         KEYS.map((attr) =>
-          adminClient.clients.getKeyInfo({ id: clientId, attr }),
+          adminClient.clients.getKeyInfo({
+            id: clientId,
+            attr,
+            ...(realm ? { realm } : {}),
+          }),
         ),
       ),
     (info) => setKeyInfo(info),
-    [refresh],
+    [clientId, realm, refresh],
   );
-
-  const generate = async (attr: KeyTypes) => {
-    const index = KEYS.indexOf(attr);
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-deprecated
-      const generatedKey = await adminClient.clients.generateKey({
-        id: clientId,
-        attr,
-      });
-
-      saveAs(
-        new Blob([generatedKey.privateKey!], {
-          type: "application/octet-stream",
-        }),
-        "private.key",
-      );
-
-      const serverInfo = await adminClient.clients.getKeyInfo({
-        id: clientId,
-        attr,
-      });
-      const info = [...(keyInfo || [])];
-      info[index] = serverInfo;
-      setKeyInfo(info);
-
-      addAlert(t("generateSuccess"), AlertVariant.success);
-    } catch (error) {
-      addError("generateError", error);
-    }
-  };
 
   const key = selectedType ? KEYS_MAPPING[selectedType].key : "";
   const [toggleDisableDialog, DisableConfirm] = useConfirmDialog({
@@ -260,20 +267,7 @@ export const SamlKeys = ({ clientId, save }: SamlKeysProps) => {
       for (const key of KEYS_MAPPING[selectedType!].relatedKeys) {
         setValue(key, ""); // remove related attributes when disabled
       }
-      save();
-    },
-  });
-
-  const regenerateKey = selectedType
-    ? KEYS_MAPPING[selectedType].regenerateKey
-    : "";
-  const [toggleReGenerateDialog, ReGenerateConfirm] = useConfirmDialog({
-    titleKey: regenerateKey,
-    messageKey: regenerateKey + "Explain",
-    continueButtonLabel: "yes",
-    cancelButtonLabel: "no",
-    onConfirm: async () => {
-      await generate(selectedType!);
+      void save();
     },
   });
 
@@ -282,32 +276,75 @@ export const SamlKeys = ({ clientId, save }: SamlKeysProps) => {
       {isChanged && (
         <SamlKeysDialog
           id={clientId}
+          realm={realm}
           attr={isChanged}
           localeKey={key}
-          onClose={() => {
-            setIsChanged(undefined);
+          runClientMutation={runClientMutation}
+          hasExistingCertificate={Boolean(
+            keyInfo?.[KEYS.indexOf(isChanged)]?.certificate,
+          )}
+          onCertificateImported={(certificate) =>
+            updateImportedCertificate(isChanged, certificate)
+          }
+          onClose={async () => {
+            const formValues: Record<string, string> = {
+              [KEYS_MAPPING[selectedType!].name]: "true",
+            };
             for (const key of KEYS_MAPPING[selectedType!].relatedKeys) {
-              setValue(key, ""); // take defaults when enabled
+              formValues[key] = "";
             }
-            save();
-            setRefresh(refresh + 1);
+            let saved: void | boolean;
+            if (saveWithValues) {
+              saved = await saveWithValues({ formValues });
+            } else {
+              const names = [
+                KEYS_MAPPING[selectedType!].name,
+                ...KEYS_MAPPING[selectedType!].relatedKeys,
+              ];
+              fallbackFormValues.current = Object.fromEntries(
+                names.map((name) => [name, getValues(name)]),
+              );
+              Object.entries(formValues).forEach(([name, value]) => {
+                setValue(name, value, { shouldDirty: true });
+              });
+              try {
+                saved = await save();
+              } catch (error) {
+                restoreFallbackFormValues();
+                throw error;
+              }
+              if (saved === false) {
+                restoreFallbackFormValues();
+                return false;
+              }
+              fallbackFormValues.current = undefined;
+            }
+            if (saved === false) {
+              return false;
+            }
+            setIsChanged(undefined);
+            setRefresh((current) => current + 1);
+            return true;
           }}
           onCancel={() => {
-            setValue(KEYS_MAPPING[selectedType!].name, "false");
+            restoreFallbackFormValues();
             setIsChanged(undefined);
           }}
         />
       )}
       <DisableConfirm />
-      <ReGenerateConfirm />
       {KEYS.map((attr, index) => (
         <Fragment key={attr}>
           {openImport === attr && (
             <SamlImportKeyDialog
               id={clientId}
+              realm={realm}
               attr={attr}
+              runClientMutation={runClientMutation}
               onClose={() => setImportOpen(undefined)}
-              onImported={() => setRefresh(refresh + 1)}
+              onImported={(certificate) => {
+                updateImportedCertificate(attr, certificate);
+              }}
             />
           )}
           <KeySection
@@ -318,16 +355,13 @@ export const SamlKeys = ({ clientId, save }: SamlKeysProps) => {
               setIsChanged(type);
               setSelectedType(type);
             }}
-            onGenerate={(type, isNew) => {
+            onDisable={(type) => {
               setSelectedType(type);
-              if (!isNew) {
-                toggleDisableDialog();
-              } else {
-                toggleReGenerateDialog();
-              }
+              toggleDisableDialog();
             }}
             onImport={() => setImportOpen(attr)}
             save={save}
+            hasConfigureAccess={hasConfigureAccess}
           />
         </Fragment>
       ))}

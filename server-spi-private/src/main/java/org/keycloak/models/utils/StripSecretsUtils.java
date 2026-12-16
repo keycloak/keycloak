@@ -188,7 +188,6 @@ public class StripSecretsUtils {
     }
 
     protected static CertificateRepresentation stripCertificate(CertificateRepresentation rep) {
-        rep.setPrivateKey(maskNonVaultValue(rep.getPrivateKey()));
         rep.setJwks(maskNonVaultValue(rep.getJwks()));
         return rep;
     }

@@ -208,6 +208,57 @@ public class KcOidcBrokerTokenExchangeTest extends AbstractInitializedBaseBroker
     }
 
     @Test
+    public void testExternalInternalTokenExchangeWithLinkOnlyIdentityProvider() throws Exception {
+        RealmResource providerRealm = realmsResouce().realm(bc.providerRealmName());
+        ClientRepresentation brokerApp = providerRealm.clients().findByClientId("brokerapp").get(0);
+        brokerApp.setDirectAccessGrantsEnabled(true);
+        providerRealm.clients().get(brokerApp.getId()).update(brokerApp);
+
+        RealmResource consumerRealm = realmsResouce().realm(bc.consumerRealmName());
+        IdentityProviderResource identityProviderResource = consumerRealm.identityProviders().get(bc.getIDPAlias());
+        IdentityProviderRepresentation representation = identityProviderResource.toRepresentation();
+        Map<String, String> originalConfig = new HashMap<>(representation.getConfig());
+        representation.getConfig().put("isAccessTokenJWT", Boolean.FALSE.toString());
+        representation.getConfig().put("validateSignature", Boolean.TRUE.toString());
+        // if auth.server.host != auth.server.host2 we need to update the issuer in the IDP config
+        if (!representation.getConfig().get("issuer").startsWith(ServerURLs.getAuthServerContextRoot())) {
+            representation.getConfig().put("issuer", ServerURLs.getAuthServerContextRoot() + "/auth/realms/provider");
+        }
+        representation.setLinkOnly(true);
+        identityProviderResource.update(representation);
+        getCleanup().addCleanup(() -> {
+            IdentityProviderRepresentation current = identityProviderResource.toRepresentation();
+            current.setLinkOnly(false);
+            current.setConfig(new HashMap<>(originalConfig));
+            identityProviderResource.update(current);
+        });
+
+        org.keycloak.testsuite.util.oauth.AccessTokenResponse tokenResponse = oauth.realm(bc.providerRealmName()).client(brokerApp.getClientId(), brokerApp.getSecret()).doPasswordGrantRequest(bc.getUserLogin(), bc.getUserPassword());
+        assertThat(tokenResponse.getIdToken(), notNullValue());
+
+        testingClient.server(BrokerTestConstants.REALM_CONS_NAME).run(KcOidcBrokerTokenExchangeTest::setupRealm);
+
+        try (Client httpClient = AdminClientUtil.createResteasyClient()) {
+            WebTarget exchangeUrl = getConsumerTokenEndpoint(httpClient);
+
+            // a link only provider cannot be used to obtain a token for the linked user
+            try (Response response = sendExternalInternalTokenExchangeRequest(exchangeUrl, tokenResponse.getIdToken(), OAuth2Constants.ID_TOKEN_TYPE)) {
+                assertThat(response.getStatus(), equalTo(Status.FORBIDDEN.getStatusCode()));
+            }
+            assertThat(consumerRealm.users().search(bc.getUserLogin()).size(), equalTo(0));
+
+            // the same exchange is accepted once the provider is no longer link only
+            representation.setLinkOnly(false);
+            identityProviderResource.update(representation);
+            try (Response response = sendExternalInternalTokenExchangeRequest(exchangeUrl, tokenResponse.getIdToken(), OAuth2Constants.ID_TOKEN_TYPE)) {
+                assertThat(response.getStatus(), equalTo(Status.OK.getStatusCode()));
+                UserRepresentation user = consumerRealm.users().search(bc.getUserLogin()).get(0);
+                getCleanup(bc.consumerRealmName()).addUserId(user.getId());
+            }
+        }
+    }
+
+    @Test
     public void testExternalInternalTokenExchangeFilteredByClaims() throws Exception {
         assertExternalToInternalExchangeFilteredByClaims(true);
     }

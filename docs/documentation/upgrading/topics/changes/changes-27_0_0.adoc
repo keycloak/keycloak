@@ -215,6 +215,16 @@ The original issuer cannot be recovered from those links, so {project_name} cann
 Configure a separate provider alias for every additional issuer and establish links to the intended local users after verifying account ownership.
 Update applications that select a provider alias, including callers of legacy external-to-internal token exchange, and grant the appropriate exchange permissions to the new providers.
 
+=== JWT authorization grants respect the Account linking only setting (CVE-2026-133222)
+// https://github.com/keycloak/keycloak/issues/56243
+
+{project_name} now rejects JWT authorization grants that use an identity provider with *Account linking only* enabled.
+Previously, this setting blocked browser login but did not apply to the JWT authorization grant.
+Users can still link their existing accounts to the provider.
+
+If your applications rely on the JWT authorization grant with this provider, disable *Account linking only* before upgrading.
+Disabling this setting also allows users to log in through the provider in a browser.
+
 === Authorization endpoint JSON errors
 // https://github.com/keycloak/keycloak/issues/54134
 
@@ -407,6 +417,19 @@ Updates that change other settings, or that use a `${vault.<key>}` expression as
 Custom identity providers whose secret is sent to a destination derived from provider-specific configuration can take part in this check by overriding `IdentityProviderModel#canReuseMaskedClientSecret` in the model returned by `IdentityProviderFactory#createConfig()`.
 Providers extending `OAuth2IdentityProviderConfig` can instead override `getClientSecretDestinationConfigKeys()` and `isClientSecretDestinationChanged()`.
 
+=== Public clients cannot push claims with `claim_token` in UMA ticket requests
+// https://github.com/keycloak/keycloak/issues/55746
+
+Public clients are no longer allowed to push claims to the token endpoint using the `claim_token` parameter when requesting permissions with a UMA permission ticket.
+Previously, only requests without a ticket were rejected, and the unsigned claims sent by a public client along with a ticket were made available to authorization policies.
+Because public clients cannot be authenticated, these claims cannot be trusted.
+
+Such requests are now rejected with a `403` response and the `invalid_grant` error, the same response returned for public clients that send a `claim_token` without a ticket.
+A public client can still send an ID token as `claim_token` with the `claim_token_format` set to `http://openid.net/specs/openid-connect-core-1_0.html#IDToken` together with a ticket.
+In this case, the token is validated and used only to identify the requesting party.
+
+If your policies depend on claims pushed by a public client, set those claims in the permission ticket when the resource server creates it, or use a confidential client to request permissions.
+
 === Account Console moved to `keycloak.v4` and PatternFly 6
 // https://github.com/keycloak/keycloak/issues/52344
 
@@ -570,6 +593,36 @@ The following related APIs have also been removed:
 
 To create a client from a SAML entity descriptor, convert the descriptor with the Admin REST API (`POST /admin/realms/<realm>/client-description-converter`), then create the returned client representation (`POST /admin/realms/<realm>/clients`).
 The conversion endpoint itself is not affected by this change.
+
+=== Client private key endpoints removed
+
+The following Admin REST API endpoints have been removed.
+They were deprecated in Keycloak 26.x:
+
+* `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/generate`
+* `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/download`
+* `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/generate-and-download`
+
+To replace the certificate-only keystore download, retrieve the client certificate with `GET /admin/realms/{realm}/clients/{id}/certificates/{attr}` and build the keystore locally.
+If the old download included the realm certificate (the default), a user with realm view permission can retrieve it with `GET /admin/realms/{realm}/keys`: find the entry in `keys` whose `kid` matches `active.RS256` and add its `certificate` to the keystore under the previous realm alias (the realm name by default).
+
+Clients should generate their own key pairs and use `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/upload-certificate` to upload the public key or certificate.
+For SAML clients, upload the X.509 certificate that matches the private key held by the service provider; a bare public key is not sufficient for SAML request signature verification or assertion encryption.
+For these SAML uses, provide a currently valid X.509 certificate; an assertion-encryption certificate must contain an RSA public key.
+
+When using local certificates, provide the required certificate in the client creation request if you explicitly enable client signature verification or assertion encryption.
+Alternatively, create the client with the setting disabled, upload the certificate, and then enable the setting.
+
+OIDC clients can upload a public key or certificate, according to their configured key use.
+
+The `privateKey` field has been removed from `CertificateRepresentation`, including the Java and JavaScript Admin Client types. The Java Admin Client no longer exposes `generate()`, `getKeystore()`, or `generateAndGetKeystore()` on `ClientAttributeCertificateResource`. The JavaScript Admin Client no longer exposes `clients.generateKey()`, `clients.downloadKey()`, or `clients.generateAndDownloadKey()`.
+
+A database migration automatically removes previously stored client private key attributes from the `CLIENT_ATTRIBUTES` table.
+
+Before upgrading, ensure that you have copies of the private keys used by SAML clients to sign requests or decrypt assertions.
+The Mod Auth Mellon installation archive no longer includes the service provider's private key, so keep the matching key in your own key store or generate a new key pair locally and upload its certificate to the client.
+The removed database attributes and the removed key-generation and download endpoints cannot be used to recover these keys after the upgrade.
+If a key is missing, recover it from your own backup or key store, and upload the matching public certificate to the client after upgrading.
 
 === Default client registration provider removed
 // https://github.com/keycloak/keycloak/issues/53478
@@ -1588,3 +1641,20 @@ Remove those mappers to stop emitting the claim, or invalidate affected sessions
 
 Applications can no longer obtain delegated Kerberos credentials from new sessions.
 If your application requires access to subsequent services, you must migrate to standard OIDC access token patterns.
+
+=== Audience-check backwards compatibility options removed
+// https://github.com/keycloak/keycloak/issues/49168
+
+The backwards compatibility options that allowed skipping the token audience check have been removed:
+
+* The per-client *Allow token introspection without audience check* option and the server-wide `allow-token-introspection-without-audience-check` option.
+* The per-client *Allow UserInfo with lightweight access token* option and the server-wide `allow-userinfo-with-lightweight-access-token` option.
+
+Access-token introspection now always requires the authenticated client to be present in the access token's `aud` claim, and the UserInfo endpoint now always rejects lightweight access tokens.
+
+A client attribute set by one of the removed per-client options is no longer read and has no effect; it is retained as an unused attribute on the client.
+A leftover server-wide `--spi-login-protocol--openid-connect--allow-token-introspection-without-audience-check` or `--spi-login-protocol--openid-connect--allow-userinfo-with-lightweight-access-token` startup option does not prevent the server from starting, but it is no longer read and has no effect.
+
+After upgrading, a client that relied on one of these options to introspect an access token outside its audience gets an inactive (`"active": false`) response instead, and a client that relied on the UserInfo option receives an HTTP 401 response for a lightweight access token.
+To introspect an access token, add the introspecting client to the token's audience, for example with an _Audience_ protocol mapper or the _Audience Resolve_ protocol mapper.
+To call UserInfo with a lightweight access token, exchange it for a full access token with link:{securing_apps_token_exchange_link}[Token Exchange], or call the token introspection endpoint instead.
