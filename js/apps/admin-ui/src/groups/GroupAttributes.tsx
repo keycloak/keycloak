@@ -26,7 +26,7 @@ export const GroupAttributes = () => {
   const location = useLocation();
   const id = getLastId(location.pathname)!;
   const [currentGroup, setCurrentGroup] = useState<GroupRepresentation>();
-  // Gate the form until the group is loaded so a late useFetch reset cannot
+  // Disable the form until the group is loaded so a late useFetch reset cannot
   // remount KeyValueInput rows the user already started editing (E2E flake:
   // "element was detached from the DOM" while filling attributes.0.key).
   const [loaded, setLoaded] = useState(false);
@@ -58,14 +58,11 @@ export const GroupAttributes = () => {
     }
   };
 
-  if (!loaded) {
-    return null;
-  }
-
   return (
     <PageSection hasBodyWrapper={false}>
       <AttributesForm
         form={form}
+        isDisabled={!loaded}
         hasSavedAttributes={Object.values(currentGroup?.attributes ?? {}).some(
           (values) => Array.isArray(values) && values.length > 0,
         )}

@@ -85,9 +85,7 @@ function DataTableSkeleton({
           )}
           {columns.map((column, index) => (
             <Th
-              screenReaderText={
-                columnLabels[index] ? undefined : t("expandRow")
-              }
+              screenReaderText={columnLabels[index] ? undefined : t("loading")}
               key={column.displayKey || column.name}
             >
               {columnLabels[index]}
