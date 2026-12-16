@@ -50,3 +50,5 @@ https://hosted.weblate.org/projects/keycloak/
 https://docs.redhat.com/*
 # Blocks automated HTTP requests from CI runners (returns 403), but loads fine in a browser.
 https://developer.linkedin.com*
+https://www.keycloak.org/securing-apps/nodejs-adapter
+https://www.keycloak.org/securing-apps/nodejs-adapter#_upgrade_nodejs_adapter
