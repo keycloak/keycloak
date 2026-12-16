@@ -161,6 +161,8 @@ type DataTableProps<T> = {
   canSelect: boolean;
   isNotCompact?: boolean;
   isRadio?: boolean;
+  /** Changes when paginated/search results change so index-based expand state resets. */
+  resultsKey?: string;
 };
 
 type CellRendererProps = {
@@ -215,6 +217,7 @@ function DataTable<T>({
   canSelect,
   isNotCompact,
   isRadio,
+  resultsKey,
   ...props
 }: DataTableProps<T>) {
   const { t } = useTranslation();
@@ -223,6 +226,12 @@ function DataTable<T>({
   );
   const [selectedRows, setSelectedRows] = useState<T[]>(selected || []);
   const [expandedRows, setExpandedRows] = useState<boolean[]>([]);
+
+  // Expansion is stored by row index; clear it when the page of results changes
+  // so "Next" does not leave an unrelated row expanded.
+  useEffect(() => {
+    setExpandedRows([]);
+  }, [resultsKey]);
 
   const rowsSelectedOnPage = useMemo(
     () =>
@@ -772,6 +781,8 @@ export function KeycloakDataTable<T>({
           {!noData && (
             <DataTable
               {...props}
+              aria-busy={loading || undefined}
+              resultsKey={`${first}|${max}|${search}|${key}`}
               canSelectAll={canSelectAll}
               canSelect={!!onSelect}
               selected={selected}

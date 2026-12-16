@@ -20,9 +20,8 @@ export async function fillAttributeData(
   name: string = "attributes",
   index: number = 0,
 ) {
-  const addRow = page.getByTestId(`${name}-add-row`);
-  await expect(addRow).toBeVisible();
-  await addRow.click();
+  // click() auto-waits until the button is visible/enabled (e.g. after group fetch).
+  await page.getByTestId(`${name}-add-row`).click();
 
   const keyInput = getAttribute(page, index, "key", name);
   const valueInput = getAttribute(page, index, "value", name);
