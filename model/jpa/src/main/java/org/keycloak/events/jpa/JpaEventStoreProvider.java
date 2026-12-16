@@ -105,7 +105,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
                     query -> query.setParameter("realmId", realmId).setParameter("eventTime", eventTime),
                     "delete from EventEntity event where event.id in :eventIds",
                     deadline);
-            logger.tracef("Deleted %d events for realm %s with expiration %d", (Object) currentNumDeleted, realmId, expiration);
+            logger.tracef("Deleted %s events for realm %s with expiration %s", (Object) currentNumDeleted, realmId, expiration);
             numDeleted += currentNumDeleted;
         }
         logger.debugf("Cleared %d expired events in all realms", numDeleted);
@@ -270,7 +270,7 @@ public class JpaEventStoreProvider implements EventStoreProvider {
                     queryBuilder -> queryBuilder.setParameter("realmId", realmId).setParameter("eventTime", eventTime),
                     "delete from AdminEventEntity event where event.id in :eventIds",
                     deadline);
-            logger.tracef("Deleted %d admin events for realm %s with expiration %d", (Object) currentNumDeleted, realmId, expiration);
+            logger.tracef("Deleted %s admin events for realm %s with expiration %s", (Object) currentNumDeleted, realmId, expiration);
             numDeleted += currentNumDeleted;
         }
         logger.debugf("Cleared %d expired admin events in all realms", numDeleted);

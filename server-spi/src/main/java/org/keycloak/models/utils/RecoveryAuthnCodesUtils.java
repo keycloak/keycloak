@@ -45,7 +45,7 @@ public class RecoveryAuthnCodesUtils {
             byte[] savedCode = Base64.getMimeDecoder().decode(hashedSavedRecoveryCode);
             return MessageDigest.isEqual(hashedInputBackupCode, savedCode);
         } catch (IllegalArgumentException iae) {
-            logger.warnf("Error when decoding saved recovery code", iae);
+            logger.warnf(iae, "Error when decoding saved recovery code");
             return false;
         }
     }

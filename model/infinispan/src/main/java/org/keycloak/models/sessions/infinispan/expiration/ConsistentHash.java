@@ -114,7 +114,7 @@ class ConsistentHash {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException | TimeoutException e) {
-            log.debugf("Exception caught during stop", e);
+            log.debugf(e, "Exception caught during stop");
         }
     }
 

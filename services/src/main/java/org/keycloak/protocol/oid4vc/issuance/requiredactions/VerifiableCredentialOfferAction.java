@@ -195,7 +195,7 @@ public class VerifiableCredentialOfferAction implements RequiredActionProvider, 
     @Override
     public void processAction(RequiredActionContext context) {
         // Just continue to the login once user consumed his credential offer
-        logger.tracef("Process action invoked for: " + context.getAction());
+        logger.tracef("Process action invoked for: %s", context.getAction());
         context.success();
     }
 
