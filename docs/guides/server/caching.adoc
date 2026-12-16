@@ -317,7 +317,7 @@ If you are using a transport stack based on `UDP` or `TCP_NIO2`, proceed as foll
 . Follow the documentation in http://jgroups.org/manual5/index.html#ENCRYPT[JGroups Encryption documentation] and {infinispan_embedding_docs}#secure-cluster-transport[Encrypting cluster transport].
 ====
 
-With TLS enabled, {project_name} auto-generates a self-signed RSA 2048 bit certificate to secure the connection and uses TLS 1.3 to secure the communication.
+With TLS enabled, {project_name} auto-generates a self-signed RSA 3072 bit certificate to secure the connection and uses TLS 1.3 to secure the communication.
 The keys and the certificate are stored in the database so they are available to all nodes.
 By default, the certificate is valid for 60 days and is rotated at runtime every 30 days.
 Use the option `cache-embedded-mtls-rotation-interval-days` to change this.
