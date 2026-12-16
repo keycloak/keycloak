@@ -21,6 +21,7 @@ import {
   useWatch,
 } from "react-hook-form";
 import { Trans, useTranslation } from "react-i18next";
+import { useAccess } from "../../../context/access/Access";
 import { useRealm } from "../../../context/realm-context/RealmContext";
 import { beerify, debeerify } from "../../../util";
 import useToggle from "../../../utils/useToggle";
@@ -82,6 +83,8 @@ type TranslatableFieldProps = {
   predefinedAttributes?: string[];
   inputType?: "text" | "textarea";
   rules?: RegisterOptions;
+  /** Injected by FormAccess when the surrounding form is read-only. */
+  isDisabled?: boolean;
 };
 
 function hasTranslation(value: string, t: TFunction) {
@@ -95,13 +98,17 @@ export const TranslatableField = ({
   predefinedAttributes,
   inputType = "text",
   rules,
+  isDisabled = false,
 }: TranslatableFieldProps) => {
   const { t } = useTranslation();
   const { realmRepresentation: realm } = useRealm();
+  const { hasAccess } = useAccess();
   const { control, getFieldState, setValue, register, unregister } =
     useFormContext();
   const [open, toggle] = useToggle();
 
+  // Localization writes require manage-realm; plain-text edits stay available.
+  const canEditTranslations = hasAccess("manage-realm");
   const freeForm = !prefix;
   const attributeValue = useWatch({
     control,
@@ -186,7 +193,7 @@ export const TranslatableField = ({
             {...register(requiredTranslationName, { required: t("required") })}
           />
         )}
-      {open && (
+      {open && canEditTranslations && (
         <AddTranslationsDialog
           orgKey={freeForm ? (fieldValue ?? "") : attributeValue}
           translationKey={
@@ -206,7 +213,9 @@ export const TranslatableField = ({
           <Input
             id={`kc-attribute-${fieldName}`}
             data-testid={freeForm ? fieldName : `attributes-${fieldName}`}
-            isDisabled={!freeForm && realm.internationalizationEnabled}
+            isDisabled={
+              isDisabled || (!freeForm && realm.internationalizationEnabled)
+            }
             validated={validated}
             {...field}
             value={field.value ?? ""}
@@ -220,6 +229,7 @@ export const TranslatableField = ({
               data-testid={`addAttribute${fieldName}TranslationBtn`}
               aria-label={t("addAttributeTranslation", { fieldName })}
               onClick={toggle}
+              isDisabled={isDisabled || !canEditTranslations}
               icon={<GlobeRouteIcon />}
             />
           </InputGroupItem>

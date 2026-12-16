@@ -41,6 +41,14 @@ type AddTranslationsDialogProps = {
   plainValue?: string;
 };
 
+type DraftByKey = Partial<Record<string, Partial<Record<string, string>>>>;
+
+type DialogSnapshot = {
+  keepKey?: string;
+  valuesByKey: Record<string, TranslationForm[] | undefined>;
+  draftByKey: DraftByKey;
+};
+
 export const AddTranslationsDialog = ({
   orgKey,
   translationKey,
@@ -65,11 +73,72 @@ export const AddTranslationsDialog = ({
   const [defaultLocaleError, setDefaultLocaleError] = useState(false);
   const sessionKeys = useRef(new Set<string>());
   const fetchedByKey = useRef<Partial<Record<string, TranslationForm[]>>>({});
+  // Locale values survive filter/pagination so default-locale validation stays accurate.
+  const draftByLocale = useRef<
+    Partial<Record<string, Partial<Record<string, string>>>>
+  >({});
+  const openSnapshot = useRef<DialogSnapshot | null>(null);
 
   const activeKey = freeForm ? committedKey : translationKey;
   const prefix = activeKey ? `translation.${beerify(activeKey)}` : "";
 
   const { register, setValue, getValues, unregister } = useFormContext();
+
+  const readFormRows = (key: string): TranslationForm[] | undefined => {
+    if (!key) {
+      return undefined;
+    }
+    const rows = getValues(`translation.${beerify(key)}`);
+    return Array.isArray(rows) ? (rows as TranslationForm[]) : undefined;
+  };
+
+  const captureDraftFromRows = (key: string, rows: TranslationForm[]) => {
+    if (!key) {
+      return;
+    }
+    const draft = { ...(draftByLocale.current[key] ?? {}) };
+    for (const row of rows) {
+      if (row.locale) {
+        draft[row.locale] = row.value;
+      }
+    }
+    draftByLocale.current[key] = draft;
+  };
+
+  const setDraftValue = (key: string, locale: string, value: string) => {
+    if (!key || !locale) {
+      return;
+    }
+    draftByLocale.current[key] = {
+      ...(draftByLocale.current[key] ?? {}),
+      [locale]: value,
+    };
+  };
+
+  const migrateDraft = (fromKey: string, toKey: string) => {
+    if (!fromKey || !toKey || fromKey === toKey) {
+      return;
+    }
+    draftByLocale.current[toKey] = {
+      ...(draftByLocale.current[fromKey] ?? {}),
+      ...(draftByLocale.current[toKey] ?? {}),
+    };
+    delete draftByLocale.current[fromKey];
+  };
+
+  const getDefaultLocaleValue = (key: string): string | undefined => {
+    const defaultLocale = realm.defaultLocale;
+    if (!defaultLocale || !key) {
+      return undefined;
+    }
+    const fromDraft = draftByLocale.current[key]?.[defaultLocale];
+    if (typeof fromDraft === "string") {
+      return fromDraft;
+    }
+    const formRows = readFormRows(key);
+    const hit = formRows?.find((row) => row.locale === defaultLocale);
+    return hit && typeof hit.value === "string" ? hit.value : undefined;
+  };
 
   useEffect(() => {
     if (freeForm) {
@@ -81,25 +150,39 @@ export const AddTranslationsDialog = ({
     }
   }, [freeForm, translationKey]);
 
-  const commitKey = (value: string = editableKey) => {
-    const next = value.trim();
-    if (next) {
-      sessionKeys.current.add(next);
+  // Snapshot confirmed form state once when the dialog opens so Cancel can restore it.
+  useEffect(() => {
+    if (openSnapshot.current !== null) {
+      return;
     }
-    setCommittedKey(next);
-    setKeyError(!next);
-  };
+    const keepKey = translationKey.trim() || undefined;
+    const valuesByKey: Record<string, TranslationForm[] | undefined> = {};
+    if (keepKey) {
+      const raw = getValues(`translation.${beerify(keepKey)}`);
+      const rows = Array.isArray(raw) ? (raw as TranslationForm[]) : undefined;
+      valuesByKey[keepKey] = rows?.map((row) => ({ ...row }));
+      if (rows) {
+        captureDraftFromRows(keepKey, rows);
+      }
+    }
+    openSnapshot.current = {
+      keepKey,
+      valuesByKey,
+      draftByKey: structuredClone(draftByLocale.current),
+    };
+  }, [translationKey, getValues]);
 
   const clearSessionKeysExcept = (keep?: string) => {
     for (const key of sessionKeys.current) {
       if (key && key !== keep) {
         unregister(`translation.${beerify(key)}`);
+        delete draftByLocale.current[key];
       }
     }
     sessionKeys.current = new Set(keep ? [keep] : []);
   };
 
-  const restoreFetchedValues = (key: string, rows: TranslationForm[]) => {
+  const restoreRows = (key: string, rows: TranslationForm[]) => {
     if (!key) {
       return;
     }
@@ -108,6 +191,45 @@ export const AddTranslationsDialog = ({
       setValue(`${formPrefix}.${rowIndex}.locale`, row.locale || "");
       setValue(`${formPrefix}.${rowIndex}.value`, row.value || "");
     });
+    captureDraftFromRows(key, rows);
+  };
+
+  const migrateValuesToKey = (fromKey: string, toKey: string) => {
+    if (!toKey || fromKey === toKey) {
+      return;
+    }
+    const fromPrefix = fromKey ? `translation.${beerify(fromKey)}` : "";
+    const toPrefix = `translation.${beerify(toKey)}`;
+    const fromDraft = draftByLocale.current[fromKey] ?? {};
+    const locales =
+      translations.length > 0
+        ? translations
+        : Object.entries(fromDraft).map(([locale, value]) => ({
+            locale,
+            value: value ?? "",
+          }));
+
+    locales.forEach((row, rowIndex) => {
+      const drafted = row.locale ? fromDraft[row.locale] : undefined;
+      const value = fromPrefix
+        ? getValues(`${fromPrefix}.${rowIndex}.value`)
+        : drafted || "";
+      const nextValue =
+        (typeof value === "string" && value) ||
+        drafted ||
+        row.value ||
+        (row.locale === realm.defaultLocale && plainValue ? plainValue : "") ||
+        "";
+      setValue(`${toPrefix}.${rowIndex}.locale`, row.locale || "");
+      setValue(`${toPrefix}.${rowIndex}.value`, nextValue);
+      if (row.locale) {
+        setDraftValue(toKey, row.locale, nextValue);
+      }
+    });
+    if (fromKey) {
+      unregister(`translation.${beerify(fromKey)}`);
+    }
+    sessionKeys.current.add(toKey);
   };
 
   const setupForm = (translation: Translation, key: string) => {
@@ -118,23 +240,45 @@ export const AddTranslationsDialog = ({
     translation[key].forEach((row, rowIndex) => {
       const valueKey = `${formPrefix}.${rowIndex}.value`;
       const existing = getValues(valueKey);
+      const fromDraft = row.locale
+        ? draftByLocale.current[key]?.[row.locale]
+        : undefined;
       const fallback =
         row.locale === realm.defaultLocale && plainValue
           ? plainValue
           : t(orgKey) !== orgKey
             ? t(orgKey)
             : "";
-      setValue(`${formPrefix}.${rowIndex}.locale`, row.locale || "");
-      setValue(
-        valueKey,
+      const value =
         (typeof existing === "string" && existing !== ""
           ? existing
           : undefined) ||
-          row.value ||
-          fallback ||
-          "",
-      );
+        (typeof fromDraft === "string" && fromDraft !== ""
+          ? fromDraft
+          : undefined) ||
+        row.value ||
+        fallback ||
+        "";
+      setValue(`${formPrefix}.${rowIndex}.locale`, row.locale || "");
+      setValue(valueKey, value);
+      if (row.locale) {
+        setDraftValue(key, row.locale, value);
+      }
     });
+  };
+
+  const commitKey = (value: string = editableKey) => {
+    const next = value.trim();
+    const previous = committedKey;
+    if (next) {
+      sessionKeys.current.add(next);
+    }
+    if (previous && next && previous !== next) {
+      migrateValuesToKey(previous, next);
+      migrateDraft(previous, next);
+    }
+    setCommittedKey(next);
+    setKeyError(!next);
   };
 
   useFetch(
@@ -178,49 +322,30 @@ export const AddTranslationsDialog = ({
     [combinedLocales, first, max, filter, activeKey],
   );
 
-  const migrateValuesToKey = (fromKey: string, toKey: string) => {
-    if (!toKey || fromKey === toKey) {
-      return;
-    }
-    const fromPrefix = fromKey ? `translation.${beerify(fromKey)}` : "";
-    const toPrefix = `translation.${beerify(toKey)}`;
-    translations.forEach((row, rowIndex) => {
-      const value = fromPrefix
-        ? getValues(`${fromPrefix}.${rowIndex}.value`)
-        : "";
-      setValue(`${toPrefix}.${rowIndex}.locale`, row.locale || "");
-      setValue(
-        `${toPrefix}.${rowIndex}.value`,
-        (typeof value === "string" && value) ||
-          row.value ||
-          (row.locale === realm.defaultLocale && plainValue
-            ? plainValue
-            : "") ||
-          "",
-      );
-    });
-    if (fromKey) {
-      unregister(`translation.${beerify(fromKey)}`);
-    }
-    sessionKeys.current.add(toKey);
-  };
-
   const handleCancel = () => {
+    const snapshot = openSnapshot.current;
+    const keepKey = snapshot?.keepKey;
+
     if (freeForm) {
-      // Drop everything typed in this session; keep only the original key if any
-      clearSessionKeysExcept(translationKey.trim() || undefined);
-      if (translationKey.trim()) {
-        const snapshot = fetchedByKey.current[translationKey.trim()];
-        if (snapshot) {
-          restoreFetchedValues(translationKey.trim(), snapshot);
+      clearSessionKeysExcept(keepKey);
+    } else if (activeKey && activeKey !== keepKey) {
+      unregister(`translation.${beerify(activeKey)}`);
+    }
+
+    if (snapshot) {
+      draftByLocale.current = structuredClone(snapshot.draftByKey);
+      for (const [key, rows] of Object.entries(snapshot.valuesByKey)) {
+        if (key && rows) {
+          restoreRows(key, rows);
         }
       }
-    } else if (activeKey) {
-      const snapshot = fetchedByKey.current[activeKey];
-      if (snapshot) {
-        restoreFetchedValues(activeKey, snapshot);
+    } else if (keepKey) {
+      const serverRows = fetchedByKey.current[keepKey];
+      if (serverRows) {
+        restoreRows(keepKey, serverRows);
       }
     }
+
     toggleDialog();
   };
 
@@ -245,8 +370,9 @@ export const AddTranslationsDialog = ({
     setTranslations(rows);
     fetchedByKey.current[key] = rows.map((row) => ({ ...row }));
 
-    if (previousKey && previousKey !== key && translations.length > 0) {
+    if (previousKey && previousKey !== key) {
       migrateValuesToKey(previousKey, key);
+      migrateDraft(previousKey, key);
     } else {
       setupForm({ [key]: rows }, key);
     }
@@ -263,21 +389,18 @@ export const AddTranslationsDialog = ({
     }
 
     const previousKey = committedKey;
-    const rows = freeForm
-      ? await ensureRowsForKey(key, previousKey)
-      : translations;
+    if (freeForm) {
+      await ensureRowsForKey(key, previousKey);
+    }
 
-    const formPrefix = `translation.${beerify(key)}`;
-    const defaultIndex = rows.findIndex(
-      (row) => row.locale === realm.defaultLocale,
-    );
-    const defaultValue =
-      defaultIndex >= 0
-        ? getValues(`${formPrefix}.${defaultIndex}.value`)
-        : undefined;
-    if (typeof defaultValue !== "string" || defaultValue.trim() === "") {
-      setDefaultLocaleError(true);
-      return;
+    // Only require a default translation when a default locale is configured.
+    // Resolve it from the draft map so filter/pagination cannot hide it.
+    if (realm.defaultLocale) {
+      const defaultValue = getDefaultLocaleValue(key);
+      if (typeof defaultValue !== "string" || defaultValue.trim() === "") {
+        setDefaultLocaleError(true);
+        return;
+      }
     }
 
     if (freeForm) {
@@ -428,13 +551,23 @@ export const AddTranslationsDialog = ({
                                   }
                                   {...register(`${prefix}.${index}.value`, {
                                     required: {
-                                      value:
-                                        translation.locale ===
-                                        realm.defaultLocale,
+                                      value: Boolean(
+                                        realm.defaultLocale &&
+                                          translation.locale ===
+                                            realm.defaultLocale,
+                                      ),
                                       message: t("required"),
                                     },
-                                    onChange: () =>
-                                      setDefaultLocaleError(false),
+                                    onChange: (event) => {
+                                      setDefaultLocaleError(false);
+                                      if (activeKey && translation.locale) {
+                                        setDraftValue(
+                                          activeKey,
+                                          translation.locale,
+                                          event.target.value,
+                                        );
+                                      }
+                                    },
                                   })}
                                 />
                               </Td>
