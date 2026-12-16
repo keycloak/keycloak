@@ -186,6 +186,16 @@ The original issuer cannot be recovered from those links, so {project_name} cann
 Configure a separate provider alias for every additional issuer and establish links to the intended local users after verifying account ownership.
 Update applications that select a provider alias, including callers of legacy external-to-internal token exchange, and grant the appropriate exchange permissions to the new providers.
 
+=== JWT authorization grants respect the Account linking only setting (CVE-2026-133222)
+// https://github.com/keycloak/keycloak/issues/56243
+
+{project_name} now rejects JWT authorization grants that use an identity provider with *Account linking only* enabled.
+Previously, this setting blocked browser login but did not apply to the JWT authorization grant.
+Users can still link their existing accounts to the provider.
+
+If your applications rely on the JWT authorization grant with this provider, disable *Account linking only* before upgrading.
+Disabling this setting also allows users to log in through the provider in a browser.
+
 === Authorization endpoint JSON errors
 // https://github.com/keycloak/keycloak/issues/54134
 
