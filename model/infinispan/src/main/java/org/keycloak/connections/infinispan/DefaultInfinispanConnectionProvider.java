@@ -37,13 +37,11 @@ import org.infinispan.util.concurrent.BlockingManager;
  * @author <a href="mailto:sthorger@redhat.com">Stian Thorgersen</a>
  */
 public record DefaultInfinispanConnectionProvider(EmbeddedCacheManager cacheManager,
-                                                  TopologyInfo topologyInfo,
                                                   NodeInfo nodeInfo) implements InfinispanConnectionProvider {
 
 
     public DefaultInfinispanConnectionProvider {
         Objects.requireNonNull(cacheManager);
-        Objects.requireNonNull(topologyInfo);
         Objects.requireNonNull(nodeInfo);
     }
 
@@ -63,11 +61,6 @@ public record DefaultInfinispanConnectionProvider(EmbeddedCacheManager cacheMana
     @Override
     public <K, V> RemoteCache<K, V> getRemoteCache(String cacheName) {
         throw new IllegalStateException("Remote stores cannot be used with Embedded Infinispan.");
-    }
-
-    @Override
-    public TopologyInfo getTopologyInfo() {
-        return topologyInfo;
     }
 
     @Override
