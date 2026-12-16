@@ -3,13 +3,17 @@ import { type Locator, type Page, expect } from "@playwright/test";
 // The realm list can load slowly while parallel workers create and delete realms.
 const TABLE_LOAD_TIMEOUT_MS = 15_000;
 
+/** Real data tables only — skip KeycloakDataTable skeleton (`aria-busy="true"`). */
+function readyTableBody(page: Page): Locator {
+  return page.locator('table:not([aria-busy="true"]) tbody');
+}
+
 export async function searchItem(
   page: Page,
   placeHolder: string,
   itemName: string,
 ) {
-  await page
-    .locator("table tbody")
+  await readyTableBody(page)
     // Use first() because some pages have multiple <tbody> elements (e.g. drag-and-drop rows).
     .first()
     .waitFor({ state: "visible", timeout: TABLE_LOAD_TIMEOUT_MS });
@@ -26,7 +30,7 @@ function escapeRegex(value: string) {
 }
 
 export async function clickTableRowItem(page: Page, itemName: string) {
-  const tableBody = page.locator("table tbody");
+  const tableBody = readyTableBody(page);
   await tableBody
     // Use first() because some pages have multiple <tbody> elements (e.g. drag-and-drop rows).
     .first()
@@ -46,8 +50,8 @@ export async function clickTableRowItem(page: Page, itemName: string) {
 }
 
 export function getRowByCellText(page: Page, cellText: string): Locator {
-  return page
-    .locator("table tbody tr")
+  return readyTableBody(page)
+    .locator("tr")
     .filter({ has: page.getByText(cellText, { exact: true }) });
 }
 
@@ -73,7 +77,7 @@ export async function assertRowExists(
   itemName: string,
   exist = true,
 ) {
-  const row = page.locator("table tbody").getByRole("row", { name: itemName });
+  const row = readyTableBody(page).getByRole("row", { name: itemName });
   if (exist) {
     await expect(row.first()).toBeVisible();
   } else {
@@ -182,9 +186,12 @@ export async function assertTableRowsLength(
 }
 
 async function getTableRows(page: Page, name: string): Promise<Locator> {
+  // Exclude skeleton tables (`aria-busy="true"`) so readiness checks do not
+  // treat placeholder rows as real data (see KeycloakDataTable loading state).
   const table = page
     .getByRole("grid")
-    .and(page.getByLabel(name, { exact: true }));
+    .and(page.getByLabel(name, { exact: true }))
+    .and(page.locator(':not([aria-busy="true"])'));
   await table
     .locator("tbody")
     .waitFor({ state: "visible", timeout: TABLE_LOAD_TIMEOUT_MS });
