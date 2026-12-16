@@ -241,12 +241,15 @@ public class RefreshTokenTest {
         try {
             oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
             AccessTokenResponse tokens = loginForRefreshToken();
+
             user.admin().logout();
 
             AccessTokenResponse response = oauth.doRefreshTokenRequest(tokens.getRefreshToken());
-            assertThat(response.getStatusCode(), is(200));
-            assertThat(response.getAccessToken(), notNullValue());
-            assertThat(response.getRefreshToken(), notNullValue());
+            assertThat(response.getStatusCode(), is(400));
+            assertThat(response.getAccessToken(), nullValue());
+            assertThat(response.getRefreshToken(), nullValue());
+            assertThat(response.getError(), is("invalid_grant"));
+            assertThat(response.getErrorDescription(), is("Offline user session not found"));
         } finally {
             oauth.scope(null);
         }
