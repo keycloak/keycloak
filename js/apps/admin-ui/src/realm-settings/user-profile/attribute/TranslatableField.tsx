@@ -205,7 +205,7 @@ export const TranslatableField = ({
         <InputGroupItem isFill>
           <Input
             id={`kc-attribute-${fieldName}`}
-            data-testid={`attributes-${fieldName}`}
+            data-testid={freeForm ? fieldName : `attributes-${fieldName}`}
             isDisabled={!freeForm && realm.internationalizationEnabled}
             validated={validated}
             {...field}
