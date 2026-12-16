@@ -103,7 +103,7 @@
                 timeZoneName: 'short'
             };
 
-            return dt.toLocaleString('en-US', options);
+            return dt.toLocaleString('${lang}', options);
         }
 
         function parseRecoveryCodeList() {
