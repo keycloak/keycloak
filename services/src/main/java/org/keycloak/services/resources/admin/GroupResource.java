@@ -146,11 +146,12 @@ public class GroupResource {
         }
 
         if (!Objects.equals(groupName, group.getName())) {
-            // renaming changes the path of every descendant
-            GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
             if (Validation.containsControlCharacters(groupName)) {
                 throw ErrorResponse.error("Group name contains control characters", Response.Status.BAD_REQUEST);
             }
+
+            // renaming changes the path of every descendant
+            GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
 
             boolean exists = siblings().filter(s -> !Objects.equals(s.getId(), group.getId()))
                     .anyMatch(s -> Objects.equals(s.getName(), groupName));
@@ -183,7 +184,7 @@ public class GroupResource {
         groupRepresentation.setId(group.getId());
         groupRepresentation.setName(group.getName());
 
-        realm.removeGroup(group);
+        AdminPermissionsSchema.runWithoutAuthorization(session, () -> realm.removeGroup(group));
         adminEvent.operation(OperationType.DELETE).representation(groupRepresentation).resourcePath(session.getContext().getUri()).success();
     }
 
@@ -278,6 +279,7 @@ public class GroupResource {
                     throw ErrorResponse.error("Cannot move group '" + child.getName() + "' under itself or its descendants", Response.Status.BAD_REQUEST);
                 }
                 if (!Objects.equals(child.getParentId(), group.getId())) {
+                    GroupUtils.checkAdminGroupRolesInSubtree(session, child, auth);
                     GroupUtils.checkAdminGroupRoles(group, auth);
                     realm.moveGroup(child, group);
                 }

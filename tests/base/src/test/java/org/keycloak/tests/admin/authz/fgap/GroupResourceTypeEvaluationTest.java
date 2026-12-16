@@ -53,6 +53,7 @@ import org.keycloak.testframework.remote.providers.runonserver.FetchOnServer;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.util.ApiUtil;
+import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.utils.GroupUtils;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -186,7 +187,15 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
         RoleRepresentation realmAdminRole = realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
         realm.admin().groups().group(adminGroup.getId()).roles().clientLevel(realmManagementId).add(List.of(realmAdminRole));
 
-        // Renaming non-admin group succeeds
+        // Map an ordinary role the delegated admin is not allowed to grant to the non-admin group
+        realm.admin().roles().create(new RoleRepresentation("ordinary-role", null, false));
+        RoleRepresentation ordinaryRole = realm.admin().roles().get("ordinary-role").toRepresentation();
+        realm.cleanup().add(r -> r.roles().deleteRole("ordinary-role"));
+        realm.admin().groups().group(safeGroup.getId()).roles().realmLevel().add(List.of(ordinaryRole));
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName()).groups().group(safeGroup.getId())
+                .roles().realmLevel().add(List.of(ordinaryRole)));
+
+        // Renaming non-admin group succeeds, as only admin roles require permission to be granted
         safeGroup.setName("renamed-safe-group");
         realmAdminClient.realm(realm.getName()).groups().group(safeGroup.getId()).update(safeGroup);
         assertEquals("renamed-safe-group", realm.admin().groups().group(safeGroup.getId()).toRepresentation().getName());
@@ -242,6 +251,7 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
     }
 
     @Test
+    @DatabaseTest
     public void testSubtreeCheckSeesHiddenAdminChildWhenSubgroupsAreNotCached() {
         GroupRepresentation parent = createGroup("parent");
         GroupRepresentation child = new GroupRepresentation();
@@ -263,6 +273,31 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
         String result = runOnServer.fetch(SubtreeCheck.uncached(realm.getName(), realm.admin().users().search("myadmin").get(0).getId(), parent.getId()), String.class);
 
         assertThat(result, equalTo("visibleChildren=0,check=forbidden"));
+    }
+
+    @Test
+    @DatabaseTest
+    public void testAllowedDeleteRemovesEntireSubtreeIncludingHiddenChildren() {
+        GroupRepresentation parent = createGroup("parent-to-delete");
+        GroupRepresentation child = new GroupRepresentation();
+        child.setName("hidden-child");
+        try (Response response = realm.admin().groups().group(parent.getId()).subGroup(child)) {
+            assertThat(response.getStatus(), equalTo(Response.Status.CREATED.getStatusCode()));
+            child.setId(ApiUtil.getCreatedId(response));
+        }
+
+        // Parent is manageable by myadmin, but child is hidden from myadmin (not in any policy/permission)
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createGroupPermission(parent, Set.of(VIEW, MANAGE), policy);
+
+        // Delete parent group via realmAdminClient
+        realmAdminClient.realm(realm.getName()).groups().group(parent.getId()).remove();
+
+        // Verify parent is removed
+        assertThrows(NotFoundException.class, () -> realm.admin().groups().group(parent.getId()).toRepresentation());
+        // Verify hidden child is also removed from database, not orphaned!
+        assertThrows(NotFoundException.class, () -> realm.admin().groups().group(child.getId()).toRepresentation());
     }
 
     @Test

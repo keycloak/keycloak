@@ -2188,15 +2188,17 @@ public class RealmAdminAccessTest extends AbstractAdminRBACTest {
         RealmResource testRealm = createRealm(adminClient, realmName);
         UserRepresentation attacker = createUser(testRealm, "limited-admin");
         grantRealmManagementRole(testRealm, attacker.getUsername(), AdminRoles.MANAGE_USERS);
-        UserRepresentation realmAdmin = createUser(testRealm, "realm-admin");
-        grantRealmManagementRole(testRealm, realmAdmin.getUsername(), AdminRoles.REALM_ADMIN);
+        // holds the role mapped to the child, so it is allowed to grant it without being a full realm admin
+        UserRepresentation delegatedAdmin = createUser(testRealm, "delegated-admin");
+        grantRealmManagementRole(testRealm, delegatedAdmin.getUsername(), AdminRoles.MANAGE_USERS);
+        grantRealmManagementRole(testRealm, delegatedAdmin.getUsername(), AdminRoles.VIEW_REALM);
 
         // role-free parent containing a group mapped to an admin role
         GroupRepresentation parentGroup = GroupBuilder.create("container").build();
         parentGroup.setId(ApiUtil.getCreatedId(testRealm.groups().add(parentGroup)));
         GroupRepresentation adminChild = GroupBuilder.create("staff").build();
         adminChild.setId(ApiUtil.getCreatedId(testRealm.groups().group(parentGroup.getId()).subGroup(adminChild)));
-        grantRealmManagementRole(testRealm, adminChild, AdminRoles.REALM_ADMIN);
+        grantRealmManagementRole(testRealm, adminChild, AdminRoles.VIEW_REALM);
 
         // Attacker cannot rename the parent, as that changes the path of the admin child
         parentGroup.setName("renamed-container");
@@ -2211,15 +2213,58 @@ public class RealmAdminAccessTest extends AbstractAdminRBACTest {
         });
         assertNotNull(testRealm.groups().group(adminChild.getId()).toRepresentation());
 
-        // Realm admin can rename and delete the parent
-        runAs(realmName, realmAdmin.getUsername(), client -> {
+        // An admin that is allowed to grant the mapped role can rename and delete the parent
+        runAs(realmName, delegatedAdmin.getUsername(), client -> {
             client.realm(realmName).groups().group(parentGroup.getId()).update(parentGroup);
         });
         assertEquals("renamed-container", testRealm.groups().group(parentGroup.getId()).toRepresentation().getName());
-        runAs(realmName, realmAdmin.getUsername(), client -> {
+        runAs(realmName, delegatedAdmin.getUsername(), client -> {
             client.realm(realmName).groups().group(parentGroup.getId()).remove();
         });
         assertThrows(NotFoundException.class, () -> testRealm.groups().group(parentGroup.getId()).toRepresentation());
+    }
+
+    @Test
+    public void testManageUsersAdminCannotModifyParentOfGroupWithAdminRoleViaComposite() {
+        String realmName = "test-realm";
+        RealmResource testRealm = createRealm(adminClient, realmName);
+        UserRepresentation attacker = createUser(testRealm, "limited-admin");
+        grantRealmManagementRole(testRealm, attacker.getUsername(), AdminRoles.MANAGE_USERS);
+
+        // the admin role is only reachable through a composite whose name does not look like an admin role
+        String realmManagementId = testRealm.clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        RoleRepresentation realmAdminRole = testRealm.clients().get(realmManagementId).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        testRealm.roles().create(RoleBuilder.create().name("staff-role").build());
+        testRealm.roles().get("staff-role").addComposites(List.of(realmAdminRole));
+
+        // container > middle > staff, only the grandchild carries the composite
+        GroupRepresentation container = GroupBuilder.create("container").build();
+        container.setId(ApiUtil.getCreatedId(testRealm.groups().add(container)));
+        GroupRepresentation middle = GroupBuilder.create("middle").build();
+        middle.setId(ApiUtil.getCreatedId(testRealm.groups().group(container.getId()).subGroup(middle)));
+        GroupRepresentation staff = GroupBuilder.create("staff").build();
+        staff.setId(ApiUtil.getCreatedId(testRealm.groups().group(middle.getId()).subGroup(staff)));
+        testRealm.groups().group(staff.getId()).roles().realmLevel().add(List.of(testRealm.roles().get("staff-role").toRepresentation()));
+
+        GroupRepresentation destination = GroupBuilder.create("destination").build();
+        destination.setId(ApiUtil.getCreatedId(testRealm.groups().add(destination)));
+
+        runAs(realmName, attacker.getUsername(), client -> {
+            // rename
+            container.setName("renamed-container");
+            assertThrows(ForbiddenException.class, () -> client.realm(realmName).groups().group(container.getId()).update(container));
+            // move
+            try (Response response = client.realm(realmName).groups().group(destination.getId()).subGroup(container)) {
+                assertEquals(Status.FORBIDDEN.getStatusCode(), response.getStatus());
+            }
+            // delete
+            assertThrows(ForbiddenException.class, () -> client.realm(realmName).groups().group(container.getId()).remove());
+        });
+
+        GroupRepresentation unchanged = testRealm.groups().group(container.getId()).toRepresentation();
+        assertEquals("container", unchanged.getName());
+        assertNull(unchanged.getParentId());
+        assertNotNull(testRealm.groups().group(staff.getId()).toRepresentation());
     }
 
     @Test
@@ -2260,6 +2305,84 @@ public class RealmAdminAccessTest extends AbstractAdminRBACTest {
                     .group(parentGroup.getId()).delete());
         });
         assertNotNull(organization.groups().group(adminChild.getId()).toRepresentation(false));
+    }
+
+    @Test
+    public void testManageUsersAdminCannotMoveGroupWithAdminDescendant() {
+        String realmName = "test-realm";
+        RealmResource testRealm = createRealm(adminClient, realmName);
+        UserRepresentation attacker = createUser(testRealm, "limited-admin");
+        grantRealmManagementRole(testRealm, attacker.getUsername(), AdminRoles.MANAGE_USERS);
+
+        // outer > container > staff, only the grandchild carries realm-admin
+        GroupRepresentation outer = GroupBuilder.create("outer").build();
+        outer.setId(ApiUtil.getCreatedId(testRealm.groups().add(outer)));
+        GroupRepresentation container = GroupBuilder.create("container").build();
+        container.setId(ApiUtil.getCreatedId(testRealm.groups().group(outer.getId()).subGroup(container)));
+        GroupRepresentation staff = GroupBuilder.create("staff").build();
+        staff.setId(ApiUtil.getCreatedId(testRealm.groups().group(container.getId()).subGroup(staff)));
+        grantRealmManagementRole(testRealm, staff, AdminRoles.REALM_ADMIN);
+
+        GroupRepresentation ordinaryParent = GroupBuilder.create("ordinary-parent").build();
+        ordinaryParent.setId(ApiUtil.getCreatedId(testRealm.groups().add(ordinaryParent)));
+
+        runAs(realmName, attacker.getUsername(), client -> {
+            // move under another parent
+            try (Response response = client.realm(realmName).groups().group(ordinaryParent.getId()).subGroup(container)) {
+                assertEquals(Status.FORBIDDEN.getStatusCode(), response.getStatus());
+            }
+            // promote to top level
+            try (Response response = client.realm(realmName).groups().add(container)) {
+                assertEquals(Status.FORBIDDEN.getStatusCode(), response.getStatus());
+            }
+        });
+
+        assertEquals(outer.getId(), testRealm.groups().group(container.getId()).toRepresentation().getParentId());
+    }
+
+    @Test
+    public void testDelegatedAdminCannotMoveOrganizationGroupWithAdminDescendant() {
+        String realmName = "test-realm";
+        RealmResource testRealm = createRealm(adminClient, realmName);
+        RealmRepresentation rep = testRealm.toRepresentation();
+        rep.setOrganizationsEnabled(true);
+        testRealm.update(rep);
+
+        UserRepresentation attacker = createUser(testRealm, "limited-admin");
+        grantRealmManagementRole(testRealm, attacker.getUsername(), AdminRoles.MANAGE_USERS);
+        grantRealmManagementRole(testRealm, attacker.getUsername(), AdminRoles.MANAGE_ORGANIZATIONS);
+
+        String organizationId = ApiUtil.getCreatedId(testRealm.organizations().create(OrganizationBuilder.create("test-org").build()));
+        OrganizationResource organization = testRealm.organizations().get(organizationId);
+
+        // outer > container > staff, only the grandchild carries realm-admin
+        GroupRepresentation outer = GroupBuilder.create("outer").build();
+        outer.setId(ApiUtil.getCreatedId(organization.groups().addTopLevelGroup(outer)));
+        GroupRepresentation container = GroupBuilder.create("container").build();
+        container.setId(ApiUtil.getCreatedId(organization.groups().group(outer.getId()).addSubGroup(container)));
+        GroupRepresentation staff = GroupBuilder.create("staff").build();
+        staff.setId(ApiUtil.getCreatedId(organization.groups().group(container.getId()).addSubGroup(staff)));
+        ClientRepresentation realmManagement = testRealm.clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0);
+        RoleRepresentation realmAdmin = testRealm.clients().get(realmManagement.getId()).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        organization.groups().group(staff.getId()).roles().clientLevel(realmManagement.getId()).add(List.of(realmAdmin));
+
+        GroupRepresentation ordinaryParent = GroupBuilder.create("ordinary-parent").build();
+        ordinaryParent.setId(ApiUtil.getCreatedId(organization.groups().addTopLevelGroup(ordinaryParent)));
+
+        runAs(realmName, attacker.getUsername(), client -> {
+            // move under another parent
+            try (Response response = client.realm(realmName).organizations().get(organizationId).groups()
+                    .group(ordinaryParent.getId()).addSubGroup(container)) {
+                assertEquals(Status.FORBIDDEN.getStatusCode(), response.getStatus());
+            }
+            // promote to top level
+            try (Response response = client.realm(realmName).organizations().get(organizationId).groups()
+                    .addTopLevelGroup(container)) {
+                assertEquals(Status.FORBIDDEN.getStatusCode(), response.getStatus());
+            }
+        });
+
+        assertEquals(outer.getId(), organization.groups().group(container.getId()).toRepresentation(false).getParentId());
     }
 
     private void addAdminApiScope(RealmResource realm, String clientDbId) {
