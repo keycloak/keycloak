@@ -536,6 +536,36 @@ public class AcrAuthFlowTest extends AbstractOIDCScopeTest{
         logout(userId, tokens);
     }
 
+    @Test
+    public void testAuthFlowReplacedByLaterPolicyDoesNotKeepLoa() {
+        setAcrClientPolicy(adminClient, TEST_REALM_NAME, null, PASSWORD_FLOW_ALIAS);
+        setAcrClientPolicy(adminClient, TEST_REALM_NAME, "acr-otp", PASSWORD_OTP_FLOW_ALIAS, 3);
+
+        loginWithAcr(List.of("acr-otp"));
+
+        authenticatePassword("test-user", PASSWORD);
+        Tokens tokens = assertLoginWithAcr(userId, "default");
+
+        logout(userId, tokens);
+    }
+
+    @Test
+    public void testAuthFlowReplacedByLaterPolicyDoesNotKeepLoaEssential() {
+        setAcrClientPolicy(adminClient, TEST_REALM_NAME, null, PASSWORD_FLOW_ALIAS);
+        setAcrClientPolicy(adminClient, TEST_REALM_NAME, "acr-otp", PASSWORD_OTP_FLOW_ALIAS, 3);
+
+        loginWithAcr(List.of("acr-otp"), true);
+        authenticatePassword("test-user", PASSWORD);
+
+        errorPage.assertCurrent();
+        Assert.assertEquals("Authentication requirements not fulfilled", errorPage.getError());
+        events.expect(EventType.LOGIN_ERROR)
+                .user((String) null)
+                .error(Errors.GENERIC_AUTHENTICATION_ERROR)
+                .detail(Details.AUTHENTICATION_ERROR_DETAIL, "Forced level of authentication did not meet the requirements. Requested level: 3, Fulfilled level: 1")
+                .assertEvent();
+    }
+
     /**
      * The level of the selected flow applies also when the flow contains a level condition which is skipped.
      * Expected: ACR = "acr-otp" for a user without OTP
