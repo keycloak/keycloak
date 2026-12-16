@@ -287,7 +287,7 @@ public class ProtectionApiTest {
             permission.addPolicy(reference);
 
             RuntimeException exception = assertThrows(RuntimeException.class,
-                    () -> alice.policy(aliceResource.getId()).create(permission));
+                    () -> authzClient.protection("alice", "password").policy(aliceResource.getId()).create(permission));
             assertEquals(Status.BAD_REQUEST.getStatusCode(), ((HttpResponseException) exception.getCause()).getStatusCode());
         }
 
@@ -299,7 +299,7 @@ public class ProtectionApiTest {
         created.addUser("alice");
         created.addPolicy(sharedId);
         RuntimeException exception = assertThrows(RuntimeException.class,
-                () -> alice.policy(aliceResource.getId()).update(created));
+                () -> authzClient.protection("alice", "password").policy(aliceResource.getId()).update(created));
         assertEquals(Status.BAD_REQUEST.getStatusCode(), ((HttpResponseException) exception.getCause()).getStatusCode());
 
         assertEquals(Set.of(martaId), resourceServer.admin().authorization().policies().user().findById(sharedId).toRepresentation().getUsers());
