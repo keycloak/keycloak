@@ -191,12 +191,6 @@ public class RequiredActionTotpSetupTest extends AbstractTestRealmKeycloakTest {
 
         totpPage.configure(totp.generateTOTP(totpPage.getTotpSecret()));
 
-        String authSessionId1 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP)
-                .userId(userId)
-                .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
-                .details(Details.USERNAME, "setuptotp").getEvent()
-                .getDetails().get(Details.CODE_ID);
-
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
 
         EventRepresentation updateCredentialEvent = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
@@ -212,7 +206,7 @@ public class RequiredActionTotpSetupTest extends AbstractTestRealmKeycloakTest {
 
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
 
-        EventAssertion.expectLoginSuccess(events.poll()).sessionId(authSessionId1).userId(userId).details(Details.USERNAME, "setuptotp");
+        EventAssertion.expectLoginSuccess(events.poll()).sessionId(updateCredentialEvent.getDetails().get(Details.CODE_ID)).userId(userId).details(Details.USERNAME, "setuptotp");
     }
 
     @Test
@@ -416,22 +410,18 @@ public class RequiredActionTotpSetupTest extends AbstractTestRealmKeycloakTest {
 
         totpPage.configure(firstCode);
 
-        String authSessionId1 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP)
-                .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE).getEvent()
-                .getDetails().get(Details.CODE_ID);
-        String authSessionId2 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
+        String authSessionId = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                 .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE).getEvent()
                 .getDetails().get(Details.CODE_ID);
 
-        assertEquals(authSessionId1, authSessionId2);
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
 
-        EventRepresentation loginEvent = EventAssertion.expectLoginSuccess(events.poll()).sessionId(authSessionId1).getEvent();
+        EventRepresentation loginEvent = EventAssertion.expectLoginSuccess(events.poll()).sessionId(authSessionId).getEvent();
 
         AccessTokenResponse tokenResponse = sendTokenRequestAndGetResponse(loginEvent);
         oauth.logoutForm().idTokenHint(tokenResponse.getIdToken()).withRedirect().open();
 
-        EventAssertion.expectLogoutSuccess(events.poll()).sessionId(authSessionId1);
+        EventAssertion.expectLogoutSuccess(events.poll()).sessionId(authSessionId);
 
         oauth.openLoginForm();
         loginPage.login("test-user@localhost", "password");
@@ -496,10 +486,6 @@ public class RequiredActionTotpSetupTest extends AbstractTestRealmKeycloakTest {
             // After totp config, user should be on the app page
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
 
-            EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP)
-                    .userId(userId)
-                    .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
-                    .details(Details.USERNAME, "setuptotp2");
             EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                     .userId(userId)
                     .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
@@ -542,21 +528,15 @@ public class RequiredActionTotpSetupTest extends AbstractTestRealmKeycloakTest {
             totpPage.assertCurrent();
             totpPage.configure(totp.generateTOTP(totpPage.getTotpSecret()));
 
-            String sessionId1 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP)
-                    .userId(userId)
-                    .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
-                    .details(Details.USERNAME, "setupTotp2").getEvent()
-                    .getDetails().get(Details.CODE_ID);
-            String sessionId2 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
+            String sessionId = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                     .userId(userId)
                     .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
                     .details(Details.USERNAME, "setupTotp2").getEvent()
                     .getDetails().get(Details.CODE_ID);
 
-            assertEquals(sessionId1, sessionId2);
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
 
-            EventAssertion.expectLoginSuccess(events.poll()).sessionId(sessionId1).userId(userId).details(Details.USERNAME, "setupTotp2");
+            EventAssertion.expectLoginSuccess(events.poll()).sessionId(sessionId).userId(userId).details(Details.USERNAME, "setupTotp2");
         } finally {
             setOTPAuthRequirement(AuthenticationExecutionModel.Requirement.CONDITIONAL, AuthenticationExecutionModel.Requirement.ALTERNATIVE);
         }
@@ -586,17 +566,13 @@ public class RequiredActionTotpSetupTest extends AbstractTestRealmKeycloakTest {
         TimeBasedOTP timeBased = new TimeBasedOTP(HmacOTP.HMAC_SHA1, 8, 30, 1);
         totpPage.configure(timeBased.generateTOTP(totpSecret));
 
-        String sessionId1 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP)
-                .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE).getEvent()
-                .getDetails().get(Details.CODE_ID);
-        String sessionId2 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
+        String sessionId = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                 .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE).getEvent()
                 .getDetails().get(Details.CODE_ID);
 
-        assertEquals(sessionId1, sessionId2);
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
 
-        EventRepresentation loginEvent = EventAssertion.expectLoginSuccess(events.poll()).sessionId(sessionId1).getEvent();
+        EventRepresentation loginEvent = EventAssertion.expectLoginSuccess(events.poll()).sessionId(sessionId).getEvent();
 
         AccessTokenResponse tokenResponse = sendTokenRequestAndGetResponse(loginEvent);
         oauth.logoutForm().idTokenHint(tokenResponse.getIdToken()).withRedirect().open();
@@ -646,17 +622,13 @@ public class RequiredActionTotpSetupTest extends AbstractTestRealmKeycloakTest {
         HmacOTP otpgen = new HmacOTP(6, HmacOTP.HMAC_SHA1, 1);
         totpPage.configure(otpgen.generateHOTP(totpSecret, 0));
         String uri = driver.getCurrentUrl();
-        String sessionId1 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP)
-                .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE).getEvent()
-                .getDetails().get(Details.CODE_ID);
-        String sessionId2 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
+        String sessionId = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                 .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE).getEvent()
                 .getDetails().get(Details.CODE_ID);
 
-        assertEquals(sessionId1, sessionId2);
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
 
-        EventRepresentation loginEvent = EventAssertion.expectLoginSuccess(events.poll()).sessionId(sessionId1).getEvent();
+        EventRepresentation loginEvent = EventAssertion.expectLoginSuccess(events.poll()).sessionId(sessionId).getEvent();
 
         AccessTokenResponse tokenResponse = sendTokenRequestAndGetResponse(loginEvent);
         oauth.logoutForm().idTokenHint(tokenResponse.getIdToken()).withRedirect().open();
@@ -751,25 +723,21 @@ public class RequiredActionTotpSetupTest extends AbstractTestRealmKeycloakTest {
                     .details(Details.LOGOUT_TRIGGERED_BY_REQUIRED_ACTION, UserModel.RequiredAction.CONFIGURE_TOTP.name());
         }
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_TOTP)
-                .userId(event1.getUserId())
-                .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
-                .details(Details.USERNAME, "test-user@localhost");
-        EventRepresentation event2 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
+        EventRepresentation event = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                 .userId(event1.getUserId())
                 .details(Details.CREDENTIAL_TYPE, OTPCredentialModel.TYPE)
                 .details(Details.USERNAME, "test-user@localhost").getEvent();
-        event2 = EventAssertion.expectLoginSuccess(events.poll()).sessionId(event2.getDetails().get(Details.CODE_ID)).userId(event2.getUserId()).details(Details.USERNAME, "test-user@localhost").getEvent();
+        event = EventAssertion.expectLoginSuccess(events.poll()).sessionId(event.getDetails().get(Details.CODE_ID)).userId(event.getUserId()).details(Details.USERNAME, "test-user@localhost").getEvent();
 
         // assert old session is gone or is maintained
         List<UserSessionRepresentation> sessions = testUser.getUserSessions();
         if (logoutOtherSessions) {
             assertEquals(1, sessions.size());
-            assertEquals(event2.getSessionId(), sessions.iterator().next().getId());
+            assertEquals(event.getSessionId(), sessions.iterator().next().getId());
         } else {
             assertEquals(2, sessions.size());
             MatcherAssert.assertThat(sessions.stream().map(UserSessionRepresentation::getId).collect(Collectors.toList()),
-                    Matchers.containsInAnyOrder(event1.getSessionId(), event2.getSessionId()));
+                    Matchers.containsInAnyOrder(event1.getSessionId(), event.getSessionId()));
         }
     }
 

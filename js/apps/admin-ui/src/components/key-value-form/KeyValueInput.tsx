@@ -2,9 +2,6 @@ import {
   ActionList,
   ActionListItem,
   Button,
-  EmptyState,
-  EmptyStateBody,
-  EmptyStateFooter,
   Grid,
   GridItem,
   HelperText,
@@ -20,6 +17,7 @@ import {
   useWatch,
 } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { AttributeEmptyState } from "./AttributeEmptyState";
 
 export type DefaultValue = {
   key: string;
@@ -40,6 +38,7 @@ type KeyValueInputProps = PropsWithChildren & {
   name: string;
   label?: string;
   isDisabled?: boolean;
+  isEmptyStateCompact?: boolean;
   keyLabel?: string;
   valueLabel?: string;
   KeyComponent?: FunctionComponent<Field>;
@@ -51,6 +50,7 @@ export const KeyValueInput = ({
   name,
   label = "attributes",
   isDisabled = false,
+  isEmptyStateCompact = true,
   keyLabel = "key",
   valueLabel = "value",
   KeyComponent,
@@ -84,11 +84,11 @@ export const KeyValueInput = ({
   return fields.length > 0 ? (
     <>
       <Grid hasGutter>
-        <GridItem className="pf-v5-c-form__label" span={5}>
-          <span className="pf-v5-c-form__label-text">{t(keyLabel)}</span>
+        <GridItem className="pf-v6-c-form__label" span={5}>
+          <span className="pf-v6-c-form__label-text">{t(keyLabel)}</span>
         </GridItem>
-        <GridItem className="pf-v5-c-form__label" span={7}>
-          <span className="pf-v5-c-form__label-text">{t(valueLabel)}</span>
+        <GridItem className="pf-v6-c-form__label" span={7}>
+          <span className="pf-v6-c-form__label-text">{t(valueLabel)}</span>
         </GridItem>
         {fields.map((attribute, index) => {
           if (filterKeys?.includes(values[index]?.key)) return null;
@@ -151,14 +151,13 @@ export const KeyValueInput = ({
               </GridItem>
               <GridItem span={2}>
                 <Button
+                  icon={<MinusCircleIcon />}
                   variant="link"
                   title={t("removeAttribute")}
                   onClick={() => remove(index)}
                   data-testid={`${name}-remove`}
                   isDisabled={isDisabled}
-                >
-                  <MinusCircleIcon />
-                </Button>
+                ></Button>
               </GridItem>
             </Fragment>
           );
@@ -168,7 +167,6 @@ export const KeyValueInput = ({
         <ActionListItem>
           <Button
             data-testid={`${name}-add-row`}
-            className="pf-v5-u-px-0 pf-v5-u-mt-sm"
             variant="link"
             icon={<PlusCircleIcon />}
             onClick={appendNew}
@@ -180,24 +178,12 @@ export const KeyValueInput = ({
       </ActionList>
     </>
   ) : (
-    <EmptyState
-      data-testid={`${name}-empty-state`}
-      className="pf-v5-u-p-0"
-      variant="xs"
-    >
-      <EmptyStateBody>{t("missingAttributes", { label })}</EmptyStateBody>
-      <EmptyStateFooter>
-        <Button
-          data-testid={`${name}-add-row`}
-          variant="link"
-          icon={<PlusCircleIcon />}
-          size="sm"
-          onClick={appendNew}
-          isDisabled={isDisabled}
-        >
-          {t("addAttribute", { label })}
-        </Button>
-      </EmptyStateFooter>
-    </EmptyState>
+    <AttributeEmptyState
+      name={name}
+      label={label}
+      onAdd={appendNew}
+      isDisabled={isDisabled}
+      isCompact={isEmptyStateCompact}
+    />
   );
 };

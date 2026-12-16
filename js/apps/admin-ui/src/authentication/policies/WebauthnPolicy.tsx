@@ -5,23 +5,21 @@ import {
   AlertVariant,
   Button,
   ButtonVariant,
-  Divider,
   FormGroup,
   PageSection,
   Popover,
-  Text,
-  TextContent,
-  Title,
 } from "@patternfly/react-core";
 import { QuestionCircleIcon } from "@patternfly/react-icons";
 import { ReactNode, useEffect } from "react";
 import { FormProvider, useForm, Validate } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import {
+  FormSectionStack,
   HelpItem,
   SelectControl,
   SwitchControl,
   TextControl,
+  TitledFormSection,
   useHelp,
 } from "@keycloak/keycloak-ui-shared";
 import { useAlerts } from "@keycloak/keycloak-ui-shared";
@@ -34,7 +32,6 @@ import { convertFormValuesToObject, convertToFormValues } from "../../util";
 import useIsFeatureEnabled, { Feature } from "../../utils/useIsFeatureEnabled";
 
 import { useAdminClient } from "../../admin-client";
-import "./webauthn-policy.css";
 
 const ATTESTATION_PREFERENCE = [
   "not specified",
@@ -162,15 +159,149 @@ export const WebauthnPolicy = ({
     "not specified",
   );
 
+  const policyFields = (
+    <>
+      <TextControl
+        name={`${namePrefix}RpEntityName`}
+        label={t("webAuthnPolicyRpEntityName")}
+        labelIcon={t("webAuthnPolicyRpEntityNameHelp")}
+        rules={{ required: t("required") }}
+      />
+      <WebauthnSelect
+        name={`${namePrefix}SignatureAlgorithms`}
+        label={t("webAuthnPolicySignatureAlgorithms")}
+        labelIcon={t("webAuthnPolicySignatureAlgorithmsHelp")}
+        options={cryptoInfo?.webAuthnSignatureAlgorithms ?? []}
+        isMultiSelect
+      />
+      <TextControl
+        name={`${namePrefix}RpId`}
+        label={t("webAuthnPolicyRpId")}
+        labelIcon={t("webAuthnPolicyRpIdHelp")}
+      />
+      <WebauthnSelect
+        name={`${namePrefix}AttestationConveyancePreference`}
+        label={t("webAuthnPolicyAttestationConveyancePreference")}
+        labelIcon={t("webAuthnPolicyAttestationConveyancePreferenceHelp")}
+        options={ATTESTATION_PREFERENCE}
+        labelPrefix="attestationPreference"
+        validate={(value) => {
+          const hasValidAAGUIDs = acceptableAAGUIDs.some(
+            (guid: string) => guid.trim().length > 0,
+          );
+
+          if (
+            (value === "none" || value === "not specified") &&
+            hasValidAAGUIDs
+          ) {
+            return t("acceptableAAGUIDsRequiresAttestation");
+          }
+        }}
+      />
+      <WebauthnSelect
+        name={`${namePrefix}AuthenticatorAttachment`}
+        label={t("webAuthnPolicyAuthenticatorAttachment")}
+        labelIcon={t("webAuthnPolicyAuthenticatorAttachmentHelp")}
+        options={AUTHENTICATOR_ATTACHMENT}
+        labelPrefix="authenticatorAttachment"
+      />
+      <WebauthnSelect
+        name={`${namePrefix}ResidentKey`}
+        label={t("webAuthnPolicyResidentKey")}
+        labelIcon={t("webAuthnPolicyResidentKeyHelp")}
+        options={RESIDENT_KEY_REQUIREMENT}
+        labelPrefix="residentKeyRequirement"
+      />
+      <WebauthnSelect
+        name={`${namePrefix}RequireResidentKey`}
+        label={t("webAuthnPolicyRequireResidentKey")}
+        labelIcon={
+          <HelpItem
+            helpText={t("webAuthnPolicyRequireResidentKeyHelp")}
+            fieldLabelId={`${namePrefix}RequireResidentKey`}
+            isRecommendation={requireResidentKey !== "not specified"}
+          />
+        }
+        options={RESIDENT_KEY_OPTIONS}
+        labelPrefix="residentKey"
+      />
+      <WebauthnSelect
+        name={`${namePrefix}UserVerificationRequirement`}
+        label={t("webAuthnPolicyUserVerificationRequirement")}
+        labelIcon={t("webAuthnPolicyUserVerificationRequirementHelp")}
+        options={USER_VERIFY}
+        labelPrefix="userVerify"
+      />
+      <TimeSelectorControl
+        name={`${namePrefix}CreateTimeout`}
+        label={t("webAuthnPolicyCreateTimeout")}
+        labelIcon={t("webAuthnPolicyCreateTimeoutHelp")}
+        units={["second", "minute", "hour"]}
+        controller={{
+          defaultValue: 0,
+          rules: {
+            min: 0,
+            max: {
+              value: 31536,
+              message: t("webAuthnPolicyCreateTimeoutHint"),
+            },
+          },
+        }}
+      />
+      <SwitchControl
+        name={`${namePrefix}AvoidSameAuthenticatorRegister`}
+        label={t("webAuthnPolicyAvoidSameAuthenticatorRegister")}
+        labelIcon={t("webAuthnPolicyAvoidSameAuthenticatorRegisterHelp")}
+        labelOn={t("on")}
+        labelOff={t("off")}
+      />
+      <FormGroup
+        label={t("webAuthnPolicyAcceptableAaguids")}
+        fieldId="webAuthnPolicyAcceptableAaguids"
+        labelHelp={
+          <HelpItem
+            helpText={t("webAuthnPolicyAcceptableAaguidsHelp")}
+            fieldLabelId="webAuthnPolicyAcceptableAaguids"
+          />
+        }
+      >
+        <MultiLineInput
+          name={`${namePrefix}AcceptableAaguids`}
+          aria-label={t("webAuthnPolicyAcceptableAaguids")}
+          addButtonLabel="addAaguids"
+        />
+      </FormGroup>
+      <FormGroup
+        label={t("webAuthnPolicyExtraOrigins")}
+        fieldId="webAuthnPolicyExtraOrigins"
+        labelHelp={
+          <HelpItem
+            helpText={t("webAuthnPolicyExtraOriginsHelp")}
+            fieldLabelId="webAuthnPolicyExtraOrigins"
+          />
+        }
+      >
+        <MultiLineInput
+          name={`${namePrefix}ExtraOrigins`}
+          aria-label={t("webAuthnPolicyExtraOrigins")}
+          addButtonLabel="addOrigins"
+        />
+      </FormGroup>
+    </>
+  );
+
   return (
-    <PageSection variant="light">
+    <PageSection hasBodyWrapper={false}>
       {enabled && (
         <Popover bodyContent={t(`${namePrefix}FormHelp`)}>
-          <TextContent className="keycloak__section_intro__help">
-            <Text>
-              <QuestionCircleIcon /> {t("webauthnIntro")}
-            </Text>
-          </TextContent>
+          <Button
+            variant={ButtonVariant.link}
+            isInline
+            icon={<QuestionCircleIcon />}
+            className="pf-v6-u-align-self-flex-start"
+          >
+            {t("webauthnIntro")}
+          </Button>
         </Popover>
       )}
 
@@ -178,162 +309,35 @@ export const WebauthnPolicy = ({
         role="manage-realm"
         isHorizontal
         onSubmit={handleSubmit(onSubmit)}
-        className="keycloak__webauthn_policies_authentication__form"
       >
         <FormProvider {...form}>
-          {isPasswordLess && isFeatureEnabled(Feature.Passkeys) && (
-            <>
-              <Title headingLevel="h2" size="lg">
-                {t("passkeys")}
-              </Title>
-              <SwitchControl
-                name={`${namePrefix}PasskeysEnabled`}
-                label={t("webAuthnPolicyPasskeysEnabled")}
-                labelIcon={t("webAuthnPolicyPasskeysEnabledHelp")}
-                labelOn={t("on")}
-                labelOff={t("off")}
-              />
-              {watch(`${namePrefix}PasskeysEnabled`) && (
-                <WebauthnSelect
-                  name={`${namePrefix}Mediation`}
-                  label={t("webAuthnPolicyMediation")}
-                  labelIcon={t("webAuthnPolicyMediationHelp")}
-                  options={MEDIATION_OPTIONS}
-                  labelPrefix="mediation"
+          {isPasswordLess && isFeatureEnabled(Feature.Passkeys) ? (
+            <FormSectionStack>
+              <TitledFormSection title={t("passkeys")}>
+                <SwitchControl
+                  name={`${namePrefix}PasskeysEnabled`}
+                  label={t("webAuthnPolicyPasskeysEnabled")}
+                  labelIcon={t("webAuthnPolicyPasskeysEnabledHelp")}
+                  labelOn={t("on")}
+                  labelOff={t("off")}
                 />
-              )}
-              <Divider className="pf-v5-u-mb-lg pf-v5-u-mt-lg" />
-              <Title headingLevel="h2" size="lg">
-                {t("webauthnPasswordlessPolicy")}
-              </Title>
-            </>
+                {watch(`${namePrefix}PasskeysEnabled`) && (
+                  <WebauthnSelect
+                    name={`${namePrefix}Mediation`}
+                    label={t("webAuthnPolicyMediation")}
+                    labelIcon={t("webAuthnPolicyMediationHelp")}
+                    options={MEDIATION_OPTIONS}
+                    labelPrefix="mediation"
+                  />
+                )}
+              </TitledFormSection>
+              <TitledFormSection title={t("webauthnPasswordlessPolicy")}>
+                {policyFields}
+              </TitledFormSection>
+            </FormSectionStack>
+          ) : (
+            policyFields
           )}
-          <TextControl
-            name={`${namePrefix}RpEntityName`}
-            label={t("webAuthnPolicyRpEntityName")}
-            labelIcon={t("webAuthnPolicyRpEntityNameHelp")}
-            rules={{ required: t("required") }}
-          />
-          <WebauthnSelect
-            name={`${namePrefix}SignatureAlgorithms`}
-            label={t("webAuthnPolicySignatureAlgorithms")}
-            labelIcon={t("webAuthnPolicySignatureAlgorithmsHelp")}
-            options={cryptoInfo?.webAuthnSignatureAlgorithms ?? []}
-            isMultiSelect
-          />
-          <TextControl
-            name={`${namePrefix}RpId`}
-            label={t("webAuthnPolicyRpId")}
-            labelIcon={t("webAuthnPolicyRpIdHelp")}
-          />
-          <WebauthnSelect
-            name={`${namePrefix}AttestationConveyancePreference`}
-            label={t("webAuthnPolicyAttestationConveyancePreference")}
-            labelIcon={t("webAuthnPolicyAttestationConveyancePreferenceHelp")}
-            options={ATTESTATION_PREFERENCE}
-            labelPrefix="attestationPreference"
-            validate={(value) => {
-              const hasValidAAGUIDs = acceptableAAGUIDs.some(
-                (guid: string) => guid.trim().length > 0,
-              );
-
-              if (
-                (value === "none" || value === "not specified") &&
-                hasValidAAGUIDs
-              ) {
-                return t("acceptableAAGUIDsRequiresAttestation");
-              }
-            }}
-          />
-          <WebauthnSelect
-            name={`${namePrefix}AuthenticatorAttachment`}
-            label={t("webAuthnPolicyAuthenticatorAttachment")}
-            labelIcon={t("webAuthnPolicyAuthenticatorAttachmentHelp")}
-            options={AUTHENTICATOR_ATTACHMENT}
-            labelPrefix="authenticatorAttachment"
-          />
-          <WebauthnSelect
-            name={`${namePrefix}ResidentKey`}
-            label={t("webAuthnPolicyResidentKey")}
-            labelIcon={t("webAuthnPolicyResidentKeyHelp")}
-            options={RESIDENT_KEY_REQUIREMENT}
-            labelPrefix="residentKeyRequirement"
-          />
-          <WebauthnSelect
-            name={`${namePrefix}RequireResidentKey`}
-            label={t("webAuthnPolicyRequireResidentKey")}
-            labelIcon={
-              <HelpItem
-                helpText={t("webAuthnPolicyRequireResidentKeyHelp")}
-                fieldLabelId={`${namePrefix}RequireResidentKey`}
-                isRecommendation={requireResidentKey !== "not specified"}
-              />
-            }
-            options={RESIDENT_KEY_OPTIONS}
-            labelPrefix="residentKey"
-          />
-          <WebauthnSelect
-            name={`${namePrefix}UserVerificationRequirement`}
-            label={t("webAuthnPolicyUserVerificationRequirement")}
-            labelIcon={t("webAuthnPolicyUserVerificationRequirementHelp")}
-            options={USER_VERIFY}
-            labelPrefix="userVerify"
-          />
-          <TimeSelectorControl
-            name={`${namePrefix}CreateTimeout`}
-            label={t("webAuthnPolicyCreateTimeout")}
-            labelIcon={t("webAuthnPolicyCreateTimeoutHelp")}
-            units={["second", "minute", "hour"]}
-            controller={{
-              defaultValue: 0,
-              rules: {
-                min: 0,
-                max: {
-                  value: 31536,
-                  message: t("webAuthnPolicyCreateTimeoutHint"),
-                },
-              },
-            }}
-          />
-          <SwitchControl
-            name={`${namePrefix}AvoidSameAuthenticatorRegister`}
-            label={t("webAuthnPolicyAvoidSameAuthenticatorRegister")}
-            labelIcon={t("webAuthnPolicyAvoidSameAuthenticatorRegisterHelp")}
-            labelOn={t("on")}
-            labelOff={t("off")}
-          />
-          <FormGroup
-            label={t("webAuthnPolicyAcceptableAaguids")}
-            fieldId="webAuthnPolicyAcceptableAaguids"
-            labelIcon={
-              <HelpItem
-                helpText={t("webAuthnPolicyAcceptableAaguidsHelp")}
-                fieldLabelId="webAuthnPolicyAcceptableAaguids"
-              />
-            }
-          >
-            <MultiLineInput
-              name={`${namePrefix}AcceptableAaguids`}
-              aria-label={t("webAuthnPolicyAcceptableAaguids")}
-              addButtonLabel="addAaguids"
-            />
-          </FormGroup>
-          <FormGroup
-            label={t("webAuthnPolicyExtraOrigins")}
-            fieldId="webAuthnPolicyExtraOrigins"
-            labelIcon={
-              <HelpItem
-                helpText={t("webAuthnPolicyExtraOriginsHelp")}
-                fieldLabelId="webAuthnPolicyExtraOrigins"
-              />
-            }
-          >
-            <MultiLineInput
-              name={`${namePrefix}ExtraOrigins`}
-              aria-label={t("webAuthnPolicyExtraOrigins")}
-              addButtonLabel="addOrigins"
-            />
-          </FormGroup>
         </FormProvider>
 
         <ActionGroup>

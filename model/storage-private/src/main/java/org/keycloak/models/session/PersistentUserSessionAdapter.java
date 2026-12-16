@@ -37,6 +37,7 @@ import org.keycloak.models.utils.RealmExpiration;
 import org.keycloak.models.utils.SessionExpirationUtils;
 import org.keycloak.util.JsonSerialization;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import static org.keycloak.models.Constants.SESSION_NOTE_LIGHTWEIGHT_USER;
@@ -63,7 +64,6 @@ public class PersistentUserSessionAdapter implements OfflineUserSessionModel {
         data.setBrokerUserId(other.getBrokerUserId());
         data.setIpAddress(other.getIpAddress());
         data.setNotes(other.getNotes());
-        data.setRememberMe(other.isRememberMe());
         if (other.getState() != null) {
             data.setState(other.getState().toString());
         }
@@ -267,7 +267,7 @@ public class PersistentUserSessionAdapter implements OfflineUserSessionModel {
 
     @Override
     public boolean isRememberMe() {
-        return model.isRememberMe() || getData().isRememberMe();
+        return model.isRememberMe();
     }
 
     @Override
@@ -407,12 +407,10 @@ public class PersistentUserSessionAdapter implements OfflineUserSessionModel {
     }
 
     public void setRememberMe(boolean rememberMe) {
-        getData().setRememberMe(rememberMe);
         model.setRememberMe(rememberMe);
     }
 
     public void setStarted(int started) {
-        getData().setStarted(started);
         model.setStarted(started);
     }
 
@@ -429,10 +427,7 @@ public class PersistentUserSessionAdapter implements OfflineUserSessionModel {
         this.clientSessionsLoader = Objects.requireNonNullElse(clientSessionsLoader, this.clientSessionsLoader);
     }
 
-    public boolean requiresRememberMeMigration() {
-        return model.isRememberMe() != getData().isRememberMe();
-    }
-
+    @JsonIgnoreProperties({"rememberMe", "started"})
     protected static class PersistentUserSessionData {
 
         @JsonProperty("brokerSessionId")
@@ -446,13 +441,6 @@ public class PersistentUserSessionAdapter implements OfflineUserSessionModel {
 
         @JsonProperty("authMethod")
         private String authMethod;
-
-        @JsonProperty("rememberMe")
-        private boolean rememberMe;
-
-        // TODO: Keeping those just for backwards compatibility. @JsonIgnoreProperties doesn't work on Wildfly - probably due to classloading issues
-        @JsonProperty("started")
-        private int started;
 
         @JsonProperty("notes")
         private Map<String, String> notes;
@@ -493,26 +481,6 @@ public class PersistentUserSessionAdapter implements OfflineUserSessionModel {
 
         public void setAuthMethod(String authMethod) {
             this.authMethod = authMethod;
-        }
-
-        @Deprecated(since = "26.5", forRemoval = true)
-        public boolean isRememberMe() {
-            return rememberMe;
-        }
-
-        @Deprecated(since = "26.5", forRemoval = true)
-        public void setRememberMe(boolean rememberMe) {
-            this.rememberMe = rememberMe;
-        }
-
-        @Deprecated(since = "26.5", forRemoval = true)
-        public int getStarted() {
-            return started;
-        }
-
-        @Deprecated(since = "26.5", forRemoval = true)
-        public void setStarted(int started) {
-            this.started = started;
         }
 
         public Map<String, String> getNotes() {

@@ -5,16 +5,11 @@ import {
   AlertVariant,
   Button,
   ButtonVariant,
-  Divider,
   EmptyState,
   EmptyStateActions,
   EmptyStateBody,
   EmptyStateFooter,
-  EmptyStateHeader,
-  EmptyStateIcon,
   PageSection,
-  Toolbar,
-  ToolbarContent,
   ToolbarItem,
   Select,
   MenuToggle,
@@ -25,8 +20,9 @@ import { PlusCircleIcon } from "@patternfly/react-icons";
 import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
-import { useAlerts } from "@keycloak/keycloak-ui-shared";
+import { TableToolbar, useAlerts } from "@keycloak/keycloak-ui-shared";
 import { FormAccess } from "../../components/form/FormAccess";
 import { useRealm } from "../../context/realm-context/RealmContext";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
@@ -57,6 +53,7 @@ const PolicySelect = ({ onSelect, selectedPolicies }: PolicySelectProps) => {
         onSelect(selection as PasswordPolicyTypeRepresentation);
         setOpen(false);
       }}
+      onOpenChange={(isOpen) => setOpen(isOpen)}
       toggle={(ref) => (
         <MenuToggle
           ref={ref}
@@ -83,7 +80,7 @@ const PolicySelect = ({ onSelect, selectedPolicies }: PolicySelectProps) => {
 };
 
 type PasswordPolicyProps = {
-  realm: RealmRepresentation;
+  realm?: RealmRepresentation;
   realmUpdated: (realm: RealmRepresentation) => void;
 };
 
@@ -117,16 +114,26 @@ export const PasswordPolicy = ({
 
   const setupForm = (realm: RealmRepresentation) => {
     reset();
-    const values = parsePolicy(realm.passwordPolicy || "", passwordPolicies!);
+    const values = parsePolicy(
+      realm.passwordPolicy || "",
+      passwordPolicies ?? [],
+    );
     values.forEach((v) => {
       setValue(v.id!, v.value!);
     });
     setRows(values);
   };
 
-  useEffect(() => setupForm(realm), []);
+  useEffect(() => {
+    if (realm) {
+      setupForm(realm);
+    }
+  }, [realm]);
 
   const save = async (values: SubmittedValues) => {
+    if (!realm) {
+      return;
+    }
     const updatedRealm = {
       ...realm,
       passwordPolicy: serializePolicy(rows, values),
@@ -142,22 +149,23 @@ export const PasswordPolicy = ({
     }
   };
 
+  if (!realm) {
+    return null;
+  }
+
   return (
-    <PageSection variant="light" className="pf-v5-u-p-0">
+    <AdminPageContent>
       {(rows.length !== 0 || realm.passwordPolicy) && (
-        <>
-          <Toolbar>
-            <ToolbarContent>
-              <ToolbarItem>
-                <PolicySelect onSelect={onSelect} selectedPolicies={rows} />
-              </ToolbarItem>
-            </ToolbarContent>
-          </Toolbar>
-          <Divider />
-          <PageSection variant="light">
+        <TableToolbar
+          toolbarItem={
+            <ToolbarItem>
+              <PolicySelect onSelect={onSelect} selectedPolicies={rows} />
+            </ToolbarItem>
+          }
+        >
+          <PageSection hasBodyWrapper={false}>
             <FormProvider {...form}>
               <FormAccess
-                className="keycloak__policies_authentication__form"
                 role="manage-realm"
                 isHorizontal
                 onSubmit={handleSubmit(save)}
@@ -184,6 +192,7 @@ export const PasswordPolicy = ({
                   <Button
                     data-testid="reload"
                     variant={ButtonVariant.link}
+                    type="button"
                     onClick={() => setupForm(realm)}
                   >
                     {t("reload")}
@@ -192,15 +201,16 @@ export const PasswordPolicy = ({
               </FormAccess>
             </FormProvider>
           </PageSection>
-        </>
+        </TableToolbar>
       )}
       {!rows.length && !realm.passwordPolicy && (
-        <EmptyState data-testid="empty-state" variant="lg">
-          <EmptyStateHeader
-            titleText={<>{t("noPasswordPolicies")}</>}
-            icon={<EmptyStateIcon icon={PlusCircleIcon} />}
-            headingLevel="h1"
-          />
+        <EmptyState
+          headingLevel="h1"
+          icon={PlusCircleIcon}
+          titleText={t("noPasswordPolicies")}
+          data-testid="empty-state"
+          variant="lg"
+        >
           <EmptyStateBody>{t("noPasswordPoliciesInstructions")}</EmptyStateBody>
           <EmptyStateFooter>
             <EmptyStateActions>
@@ -209,6 +219,6 @@ export const PasswordPolicy = ({
           </EmptyStateFooter>
         </EmptyState>
       )}
-    </PageSection>
+    </AdminPageContent>
   );
 };

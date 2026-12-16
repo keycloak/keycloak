@@ -44,12 +44,6 @@ import org.infinispan.protostream.annotations.ProtoTypeId;
 )
 public class AuthenticatedClientSessionEntity extends SessionEntity {
 
-    // Metadata attribute, which contains the last timestamp available on remoteCache. Used in decide whether we need to write to remoteCache (DC) or not
-    @Deprecated(since = "26.4", forRemoval = true)
-    public static final String LAST_TIMESTAMP_REMOTE = "lstr";
-    @Deprecated(since = "26.4", forRemoval = true)
-    public static final String CLIENT_ID_NOTE = "clientId";
-
     private String authMethod;
     private String redirectUri;
     private volatile int timestamp;
@@ -112,7 +106,6 @@ public class AuthenticatedClientSessionEntity extends SessionEntity {
     }
 
     public void setClientId(String clientId) {
-        getNotes().put(CLIENT_ID_NOTE, clientId);
         this.clientId = clientId;
     }
 

@@ -1099,15 +1099,7 @@ public class AuthenticationManager {
             return false;
         }
 
-        if (cookie.equals(sha384UrlEncodedHash(sessionId))) return true;
-
-        // Backwards compatibility
-        String[] split = cookie.split("/");
-        if (split.length >= 3) {
-            String oldSessionId = split[2];
-            return sessionId.equals(oldSessionId);
-        }
-        return false;
+        return cookie.equals(sha384UrlEncodedHash(sessionId));
     }
 
     public static boolean isSSOAuthentication(AuthenticatedClientSessionModel clientSession) {

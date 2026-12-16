@@ -28,7 +28,6 @@ import org.keycloak.cache.LocalCache;
 import org.keycloak.cache.LocalCacheConfiguration;
 import org.keycloak.cache.LocalCacheProvider;
 import org.keycloak.common.Profile;
-import org.keycloak.common.constants.KerberosConstants;
 import org.keycloak.common.constants.ServiceAccountConstants;
 import org.keycloak.common.util.UriUtils;
 import org.keycloak.events.EventBuilder;
@@ -166,10 +165,6 @@ public class OIDCLoginProtocolFactory extends AbstractLoginProtocolFactory {
      */
     public static final String CONFIG_ALLOW_OIDC_PARAMS_IN_REDIRECT_URIS = "allow-oidc-params-in-redirect-uris";
 
-    public static final String CONFIG_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK = "allow-token-introspection-without-audience-check";
-
-    public static final String CONFIG_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN = "allow-userinfo-with-lightweight-access-token";
-
     /**
      * @deprecated To be removed in Keycloak 27
      */
@@ -248,20 +243,6 @@ public class OIDCLoginProtocolFactory extends AbstractLoginProtocolFactory {
         if (this.providerConfig.isAllowMultipleAudiencesForJwtClientAuthentication()) {
             logger.warnf("It is allowed to have multiple audiences for the JWT client authentication. This option is not recommended and will be removed in one of the future releases."
                     + " It is recommended to update your OAuth/OIDC clients to rather use single audience in the JWT token used for the client authentication.");
-        }
-
-        if (this.providerConfig.isAllowTokenIntrospectionWithoutAudienceCheck()) {
-            logger.warnf("Token introspection audience check is disabled globally. " +
-                    "Any authenticated client can introspect any token. " +
-                    "Enable per-client settings and disable this option: %s=false",
-                    CONFIG_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK);
-        }
-
-        if (this.providerConfig.isAllowUserinfoWithLightweightAccessToken()) {
-            logger.warnf("UserInfo endpoint accepts lightweight access tokens globally. " +
-                    "Lightweight tokens should use token introspection instead. " +
-                    "Enable per-client settings and disable this option: %s=false",
-                    CONFIG_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN);
         }
 
         if (this.providerConfig.isAllowClientInitiatedAccountLinking()) {
@@ -365,12 +346,6 @@ public class OIDCLoginProtocolFactory extends AbstractLoginProtocolFactory {
 
         ProtocolMapperModel address = AddressMapper.createAddressMapper();
         builtins.put(ADDRESS, address);
-
-        model = UserSessionNoteMapper.createClaimMapper(KerberosConstants.GSS_DELEGATION_CREDENTIAL_DISPLAY_NAME,
-                KerberosConstants.GSS_DELEGATION_CREDENTIAL,
-                KerberosConstants.GSS_DELEGATION_CREDENTIAL, "String",
-                true, false, true);
-        builtins.put(KerberosConstants.GSS_DELEGATION_CREDENTIAL, model);
 
         model = UserRealmRoleMappingMapper.create(null, REALM_ROLES, "realm_access.roles", true, false, true, true);
         builtins.put(REALM_ROLES, model);
@@ -872,18 +847,6 @@ public class OIDCLoginProtocolFactory extends AbstractLoginProtocolFactory {
                     .helpText("Maximum number of distinct OIDC parameter names for which the resolved max-length configuration is memoized in memory. " +
                             "Standard OIDC parameter names are a small, fixed set, so this limit is not expected to be reached in practice.")
                     .defaultValue(DEFAULT_REQ_PARAMS_MAX_LENGTH_CACHE_SIZE)
-                    .add()
-                .property()
-                    .name(CONFIG_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK)
-                    .type("boolean")
-                    .helpText("Allows token introspection without audience validation for any client. This option is deprecated and will be removed in some future release.")
-                    .defaultValue(OIDCProviderConfig.DEFAULT_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK)
-                    .add()
-                .property()
-                    .name(CONFIG_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN)
-                    .type("boolean")
-                    .helpText("Allows lightweight access tokens to be used with the UserInfo endpoint. This option is deprecated and will be removed in some future release.")
-                    .defaultValue(OIDCProviderConfig.DEFAULT_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN)
                     .add()
                 .property()
                     .name(CONFIG_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING)

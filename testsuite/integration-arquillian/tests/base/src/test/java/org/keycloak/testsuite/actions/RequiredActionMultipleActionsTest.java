@@ -77,12 +77,9 @@ public class RequiredActionMultipleActionsTest extends AbstractTestRealmKeycloak
     public String updatePassword(String codeId) {
         changePasswordPage.changePassword("new-password", "new-password");
 
-        EventRepresentation eventRep1 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).getEvent();
+        EventRepresentation eventRep = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).getEvent();
 
-        EventRepresentation eventRep2 = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).getEvent();
-
-        Assertions.assertEquals(eventRep1.getDetails().get(Details.CODE_ID), eventRep2.getDetails().get(Details.CODE_ID));
-        return eventRep2.getDetails().get(Details.CODE_ID);
+        return eventRep.getDetails().get(Details.CODE_ID);
     }
 
     public String updateProfile(String codeId) {

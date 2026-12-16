@@ -1,13 +1,7 @@
 import type EvaluationResultRepresentation from "@keycloak/keycloak-admin-client/lib/defs/evaluationResultRepresentation";
 import { DecisionEffect } from "@keycloak/keycloak-admin-client/lib/defs/policyRepresentation";
 import type PolicyResultRepresentation from "@keycloak/keycloak-admin-client/lib/defs/policyResultRepresentation";
-import {
-  capitalize,
-  DescriptionList,
-  TextContent,
-  TextList,
-  TextListItem,
-} from "@patternfly/react-core";
+import { capitalize, DescriptionList, Content } from "@patternfly/react-core";
 import { ExpandableRowContent, Tbody, Td, Tr } from "@patternfly/react-table";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -47,7 +41,10 @@ export const AuthorizationEvaluateResourcePolicies = ({
             onToggle: () => setExpanded((prev) => !prev),
           }}
         />
-        <Td data-testid={`name-column-${resource.resource}`}>
+        <Td
+          dataLabel={t("permission")}
+          data-testid={`name-column-${resource.resource}`}
+        >
           <Link
             to={toPermissionDetails({
               realm,
@@ -59,17 +56,19 @@ export const AuthorizationEvaluateResourcePolicies = ({
             {outerPolicy.policy?.name}
           </Link>
         </Td>
-        <Td id={outerPolicy.status?.toLowerCase()}>
+        <Td dataLabel={t("results")} id={outerPolicy.status?.toLowerCase()}>
           {t(outerPolicy.status?.toLowerCase() as string)}
         </Td>
-        <Td>{t(`${outerPolicy.policy?.decisionStrategy?.toLowerCase()}`)}</Td>
-        <Td>
+        <Td dataLabel={t("decisionStrategy")}>
+          {t(`${outerPolicy.policy?.decisionStrategy?.toLowerCase()}`)}
+        </Td>
+        <Td dataLabel={t("grantedScopes")}>
           {outerPolicy.status === DecisionEffect.Permit &&
           outerPolicy.policy?.scopes?.length
             ? outerPolicy.policy.scopes.join(", ")
             : "-"}
         </Td>
-        <Td>
+        <Td dataLabel={t("deniedScopes")}>
           {outerPolicy.status === DecisionEffect.Deny &&
           outerPolicy.scopes?.length
             ? outerPolicy.scopes.join(", ")
@@ -85,10 +84,13 @@ export const AuthorizationEvaluateResourcePolicies = ({
                 isHorizontal
                 className="keycloak_resource_details"
               >
-                <TextContent>
-                  <TextList>
+                <Content>
+                  <Content component="ul">
                     {outerPolicy.associatedPolicies?.map((item) => (
-                      <TextListItem key="policyDetails">
+                      <Content
+                        component="li"
+                        key={item.policy?.id ?? item.policy?.name}
+                      >
                         <Link
                           to={toPolicyDetails({
                             realm,
@@ -102,10 +104,10 @@ export const AuthorizationEvaluateResourcePolicies = ({
                         {t("votedToStatus", {
                           status: capitalize(item.status as string),
                         })}
-                      </TextListItem>
+                      </Content>
                     ))}
-                  </TextList>
-                </TextContent>
+                  </Content>
+                </Content>
               </DescriptionList>
             </ExpandableRowContent>
           )}

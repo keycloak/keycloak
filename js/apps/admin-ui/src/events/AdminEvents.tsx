@@ -11,8 +11,6 @@ import {
 import {
   ActionGroup,
   Button,
-  Chip,
-  ChipGroup,
   DatePicker,
   DescriptionList,
   DescriptionListDescription,
@@ -22,7 +20,11 @@ import {
   FlexItem,
   Form,
   FormGroup,
+  Label,
+  LabelGroup,
   Modal,
+  ModalBody,
+  ModalHeader,
   ModalVariant,
   SelectOption,
 } from "@patternfly/react-core";
@@ -78,11 +80,12 @@ const DisplayDialog = ({
   return (
     <Modal
       variant={ModalVariant.medium}
-      title={t(titleKey)}
       isOpen={true}
       onClose={onClose}
+      aria-label={t(titleKey)}
     >
-      {children}
+      <ModalHeader title={t(titleKey)} />
+      <ModalBody>{children}</ModalBody>
     </Modal>
   );
 };
@@ -258,20 +261,24 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
             </Thead>
             <Tbody>
               <Tr>
-                <Td>{t("realm")}</Td>
-                <Td>{authEvent.authDetails?.realmId}</Td>
+                <Td dataLabel={t("attribute")}>{t("realm")}</Td>
+                <Td dataLabel={t("value")}>{authEvent.authDetails?.realmId}</Td>
               </Tr>
               <Tr>
-                <Td>{t("client")}</Td>
-                <Td>{authEvent.authDetails?.clientId}</Td>
+                <Td dataLabel={t("attribute")}>{t("client")}</Td>
+                <Td dataLabel={t("value")}>
+                  {authEvent.authDetails?.clientId}
+                </Td>
               </Tr>
               <Tr>
-                <Td>{t("user")}</Td>
-                <Td>{authEvent.authDetails?.userId}</Td>
+                <Td dataLabel={t("attribute")}>{t("user")}</Td>
+                <Td dataLabel={t("value")}>{authEvent.authDetails?.userId}</Td>
               </Tr>
               <Tr>
-                <Td>{t("ipAddress")}</Td>
-                <Td>{authEvent.authDetails?.ipAddress}</Td>
+                <Td dataLabel={t("attribute")}>{t("ipAddress")}</Td>
+                <Td dataLabel={t("value")}>
+                  {authEvent.authDetails?.ipAddress}
+                </Td>
               </Tr>
             </Tbody>
           </Table>
@@ -331,7 +338,7 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
                             className="keycloak__events_search__type_select"
                             data-testid="resource-types-searchField"
                             chipGroupProps={{
-                              numChips: 1,
+                              numLabels: 1,
                               expandedText: t("hide"),
                               collapsedText: t("showRemaining"),
                             }}
@@ -357,11 +364,12 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
                             isOpen={selectResourceTypesOpen}
                             aria-labelledby={"resourceTypes"}
                             chipGroupComponent={
-                              <ChipGroup>
+                              <LabelGroup>
                                 {field.value.map((chip: string) => (
-                                  <Chip
+                                  <Label
+                                    variant="outline"
                                     key={chip}
-                                    onClick={(resource) => {
+                                    onClose={(resource) => {
                                       resource.stopPropagation();
                                       field.onChange(
                                         field.value.filter(
@@ -371,9 +379,9 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
                                     }}
                                   >
                                     {chip}
-                                  </Chip>
+                                  </Label>
                                 ))}
-                              </ChipGroup>
+                              </LabelGroup>
                             }
                           >
                             {resourceTypes?.map((option) => (
@@ -398,7 +406,7 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
                             className="keycloak__events_search__type_select"
                             data-testid="operation-types-searchField"
                             chipGroupProps={{
-                              numChips: 1,
+                              numLabels: 1,
                               expandedText: t("hide"),
                               collapsedText: t("showRemaining"),
                             }}
@@ -424,11 +432,12 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
                             isOpen={selectOperationTypesOpen}
                             aria-labelledby={"operationTypes"}
                             chipGroupComponent={
-                              <ChipGroup>
+                              <LabelGroup>
                                 {field.value.map((chip: string) => (
-                                  <Chip
+                                  <Label
+                                    variant="outline"
                                     key={chip}
-                                    onClick={(operation) => {
+                                    onClose={(operation) => {
                                       operation.stopPropagation();
                                       field.onChange(
                                         field.value.filter(
@@ -438,9 +447,9 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
                                     }}
                                   >
                                     {chip}
-                                  </Chip>
+                                  </Label>
                                 ))}
-                              </ChipGroup>
+                              </LabelGroup>
                             }
                           >
                             {operationTypes?.map((option) => (
@@ -472,7 +481,7 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
                         control={control}
                         render={({ field }) => (
                           <DatePicker
-                            className="pf-v5-u-w-100"
+                            className="pf-v6-u-w-100"
                             value={field.value}
                             onChange={(_, value) => field.onChange(value)}
                             inputProps={{ id: "kc-dateFrom" }}
@@ -490,7 +499,7 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
                         control={control}
                         render={({ field }) => (
                           <DatePicker
-                            className="pf-v5-u-w-100"
+                            className="pf-v6-u-w-100"
                             value={field.value}
                             onChange={(_, value) => field.onChange(value)}
                             inputProps={{ id: "kc-dateTo" }}
@@ -520,7 +529,7 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
               </FlexItem>
               <FlexItem>
                 {Object.entries(activeFilters).length > 0 && (
-                  <div className="keycloak__searchChips pf-v5-u-ml-md">
+                  <div className="keycloak__searchChips pf-v6-u-ml-md">
                     {Object.entries(activeFilters).map((filter) => {
                       const [key, value] = filter as [
                         keyof AdminEventSearchForm,
@@ -532,25 +541,26 @@ export const AdminEvents = ({ resourcePath }: AdminEventsProps) => {
                       }
 
                       return (
-                        <ChipGroup
-                          className="pf-v5-u-mt-md pf-v5-u-mr-md"
+                        <LabelGroup
+                          className="pf-v6-u-mt-md pf-v6-u-mr-md"
                           key={key}
                           categoryName={filterLabels[key]}
                           onClick={() => removeFilter(key)}
                         >
                           {typeof value === "string" ? (
-                            <Chip isReadOnly>{value}</Chip>
+                            <Label variant="outline">{value}</Label>
                           ) : (
                             value.map((entry) => (
-                              <Chip
+                              <Label
+                                variant="outline"
                                 key={entry}
-                                onClick={() => removeFilterValue(key, entry)}
+                                onClose={() => removeFilterValue(key, entry)}
                               >
                                 {entry}
-                              </Chip>
+                              </Label>
                             ))
                           )}
-                        </ChipGroup>
+                        </LabelGroup>
                       );
                     })}
                   </div>

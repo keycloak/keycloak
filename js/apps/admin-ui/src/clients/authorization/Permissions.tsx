@@ -16,7 +16,6 @@ import {
   DropdownItem,
   DropdownList,
   MenuToggle,
-  PageSection,
   ToolbarItem,
 } from "@patternfly/react-core";
 import {
@@ -31,6 +30,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { KeycloakSpinner } from "@keycloak/keycloak-ui-shared";
@@ -185,7 +185,7 @@ export const AuthorizationPermissions = ({
   const noData = permissions.length === 0;
   const searching = Object.keys(search).length !== 0;
   return (
-    <PageSection variant="light" className="pf-v5-u-p-0">
+    <AdminPageContent>
       <DeleteConfirm />
       {(!noData || searching) && (
         <PaginatingTableToolbar
@@ -259,7 +259,7 @@ export const AuthorizationPermissions = ({
                       {t("createScopeBasedPermission")}
                       {disabledCreate?.scopes && (
                         <Alert
-                          className="pf-v5-u-mt-sm"
+                          className="pf-v6-u-mt-sm"
                           variant="warning"
                           isInline
                           isPlain
@@ -302,7 +302,10 @@ export const AuthorizationPermissions = ({
                         },
                       }}
                     />
-                    <Td data-testid={`name-column-${permission.name}`}>
+                    <Td
+                      dataLabel={t("name")}
+                      data-testid={`name-column-${permission.name}`}
+                    >
                       <Link
                         to={toPermissionDetails({
                           realm,
@@ -314,16 +317,18 @@ export const AuthorizationPermissions = ({
                         {permission.name}
                       </Link>
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("type")}>
                       {
                         policyProviders?.find((p) => p.type === permission.type)
                           ?.name
                       }
                     </Td>
-                    <Td>
+                    <Td dataLabel={t("associatedPolicy")}>
                       <AssociatedPoliciesRenderer row={permission} />
                     </Td>
-                    <Td>{permission.description || "—"}</Td>
+                    <Td dataLabel={t("description")}>
+                      {permission.description || "—"}
+                    </Td>
                     <Td
                       actions={{
                         items: [
@@ -388,6 +393,6 @@ export const AuthorizationPermissions = ({
           instructions={t("noSearchResultsInstructions")}
         />
       )}
-    </PageSection>
+    </AdminPageContent>
   );
 };

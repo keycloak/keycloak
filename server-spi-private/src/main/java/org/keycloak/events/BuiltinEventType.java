@@ -42,13 +42,6 @@ public enum BuiltinEventType implements EventType, EnumWithStableIndex {
     REFRESH_TOKEN(5, false),
     REFRESH_TOKEN_ERROR(0x10000 + REFRESH_TOKEN.getStableIndex(), false),
 
-    /**
-     * @deprecated see KEYCLOAK-2266
-     */
-    @Deprecated
-    VALIDATE_ACCESS_TOKEN(6, false),
-    @Deprecated
-    VALIDATE_ACCESS_TOKEN_ERROR(0x10000 + VALIDATE_ACCESS_TOKEN.getStableIndex(), false),
     INTROSPECT_TOKEN(7, false),
     INTROSPECT_TOKEN_ERROR(0x10000 + INTROSPECT_TOKEN.getStableIndex(), false),
 
@@ -63,24 +56,10 @@ public enum BuiltinEventType implements EventType, EnumWithStableIndex {
     UPDATE_PROFILE(11, true),
     UPDATE_PROFILE_ERROR(0x10000 + UPDATE_PROFILE.getStableIndex(), true),
 
-    @Deprecated
-    UPDATE_PASSWORD(12, true),
-    @Deprecated
-    UPDATE_PASSWORD_ERROR(0x10000 + UPDATE_PASSWORD.getStableIndex(), true),
-
-    @Deprecated
-    UPDATE_TOTP(13, true),
-    @Deprecated
-    UPDATE_TOTP_ERROR(0x10000 + UPDATE_TOTP.getStableIndex(), true),
     VERIFY_EMAIL(14, true),
     VERIFY_EMAIL_ERROR(0x10000 + VERIFY_EMAIL.getStableIndex(), true),
     VERIFY_PROFILE(15, true),
     VERIFY_PROFILE_ERROR(0x10000 + VERIFY_PROFILE.getStableIndex(), true),
-
-    @Deprecated
-    REMOVE_TOTP(16, true),
-    @Deprecated
-    REMOVE_TOTP_ERROR(0x10000 + REMOVE_TOTP.getStableIndex(), true),
 
     GRANT_CONSENT(17, true),
     GRANT_CONSENT_ERROR(0x10000 + GRANT_CONSENT.getStableIndex(), true),

@@ -83,7 +83,7 @@ public final class HybridKeyExchange {
      * @return the hybrid groups as defined by Vert.x
      */
     public static List<String> getHybridGroups() {
-        return SslEngineUtils.getPqCompliantGroups();
+        return SslEngineUtils.resolveKeyExchangeGroups(null, PqcEnforcementPolicy.STRICT);
     }
 
     /**

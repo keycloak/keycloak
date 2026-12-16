@@ -14,6 +14,7 @@ import { useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
+import { AdminPageContent } from "../components/page/AdminPage";
 import { useAdminClient } from "../admin-client";
 import {
   RoutableTabs,
@@ -105,21 +106,20 @@ export default function UserFederationLdapSettings() {
         editMode={component.config?.editMode}
         save={() => form.handleSubmit(onSubmit)()}
       />
-      <PageSection variant="light" className="pf-v5-u-p-0">
+      <AdminPageContent>
         <RoutableTabs
           defaultLocation={toUserFederationLdap({
             realm,
             id: id!,
             tab: "settings",
           })}
-          isBox
         >
           <Tab
             id="settings"
             title={<TabTitleText>{t("settings")}</TabTitleText>}
             {...settingsTab}
           >
-            <PageSection variant="light">
+            <PageSection hasBodyWrapper={false}>
               <UserFederationLdapForm id={id} onSubmit={onSubmit} />
             </PageSection>
           </Tab>
@@ -145,7 +145,7 @@ export default function UserFederationLdapSettings() {
             />
           </Tab>
         </RoutableTabs>
-      </PageSection>
+      </AdminPageContent>
     </FormProvider>
   );
 }

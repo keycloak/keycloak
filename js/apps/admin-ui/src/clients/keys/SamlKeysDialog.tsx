@@ -1,44 +1,51 @@
 import KeycloakAdminClient from "@keycloak/keycloak-admin-client";
 import type CertificateRepresentation from "@keycloak/keycloak-admin-client/lib/defs/certificateRepresentation";
-import type KeyStoreConfig from "@keycloak/keycloak-admin-client/lib/defs/keystoreConfig";
 import {
+  Alert,
   AlertVariant,
   Button,
   ButtonVariant,
-  Flex,
-  FlexItem,
-  Form,
-  FormGroup,
+  Content,
   Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
   ModalVariant,
-  Radio,
-  Split,
-  SplitItem,
-  Text,
-  TextContent,
   Title,
 } from "@patternfly/react-core";
-import { saveAs } from "file-saver";
-import { useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { HelpItem } from "@keycloak/keycloak-ui-shared";
 import { useAdminClient } from "../../admin-client";
 import { useAlerts } from "@keycloak/keycloak-ui-shared";
-import { Certificate } from "./Certificate";
 import { KeyForm } from "./GenerateKeyDialog";
 import type { KeyTypes } from "./SamlKeys";
 
 type SamlKeysDialogProps = {
   id: string;
+  realm?: string;
   attr: KeyTypes;
   localeKey: string;
-  onClose: () => void;
+  onClose: () => void | boolean | Promise<void | boolean>;
   onCancel: () => void;
+  runClientMutation?: ClientMutationRunner;
+  onCertificateImported?: (certificate: string) => void;
+  hasExistingCertificate?: boolean;
 };
 
-export type SamlKeysDialogForm = KeyStoreConfig & {
+export type ClientMutationRunner = <T>(
+  mutation: () => Promise<T>,
+) => Promise<T>;
+
+export const runClientMutationDirectly: ClientMutationRunner = (mutation) =>
+  mutation();
+
+export type SamlKeysDialogForm = {
   file: File;
+  format: string;
+  keyAlias: string;
+  storePassword: string;
+  keyPassword: string;
 };
 
 export const submitForm = async (
@@ -46,75 +53,73 @@ export const submitForm = async (
   form: SamlKeysDialogForm,
   id: string,
   attr: KeyTypes,
-  callback: (error?: unknown) => void,
-) => {
-  try {
-    const formData = new FormData();
-    const { file, ...rest } = form;
-    Object.entries(rest).map(([key, value]) =>
-      formData.append(
-        key === "format" ? "keystoreFormat" : key,
-        value.toString(),
-      ),
-    );
-    formData.append("file", file);
+  realm?: string,
+): Promise<CertificateRepresentation> => {
+  const formData = new FormData();
+  const { file, ...rest } = form;
+  Object.entries(rest).forEach(([key, value]) =>
+    formData.append(key === "format" ? "keystoreFormat" : key, value),
+  );
+  formData.append("file", file);
 
-    await adminClient.clients.uploadCertificate({ id, attr }, formData);
-    callback();
-  } catch (error) {
-    callback(error);
+  const certificate = await adminClient.clients.uploadCertificate(
+    { id, attr, ...(realm ? { realm } : {}) },
+    formData,
+  );
+  if (!certificate.certificate) {
+    throw new Error("The uploaded file does not contain an X.509 certificate");
   }
+  return certificate;
 };
 
 export const SamlKeysDialog = ({
   id,
+  realm,
   attr,
   localeKey,
   onClose,
   onCancel,
+  runClientMutation = runClientMutationDirectly,
+  onCertificateImported,
+  hasExistingCertificate = false,
 }: SamlKeysDialogProps) => {
   const { adminClient } = useAdminClient();
 
   const { t } = useTranslation();
-  const [type, setType] = useState(false);
-  const [keys, setKeys] = useState<CertificateRepresentation>();
+  const [isSavingClient, setIsSavingClient] = useState(false);
+  const [certificateUploaded, setCertificateUploaded] = useState(false);
   const form = useForm<SamlKeysDialogForm>({ mode: "onChange" });
   const {
     handleSubmit,
-    formState: { isValid },
+    formState: { isValid, isSubmitting },
   } = form;
+  const hasSelectedFile = Boolean(form.watch("file"));
 
   const { addAlert, addError } = useAlerts();
 
   const submit = async (form: SamlKeysDialogForm) => {
-    await submitForm(adminClient, form, id, attr, (error) => {
-      if (error) {
-        addError("importError", error);
-      } else {
-        addAlert(t("importSuccess"), AlertVariant.success);
-      }
-    });
+    try {
+      await runClientMutation(async () => {
+        const certificate = await submitForm(
+          adminClient,
+          form,
+          id,
+          attr,
+          realm,
+        );
+        onCertificateImported?.(certificate.certificate!);
+        setCertificateUploaded(true);
+      });
+      addAlert(t("importSuccess"), AlertVariant.success);
+    } catch (error) {
+      addError("importError", error);
+      throw error;
+    }
   };
 
-  const generate = async () => {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-deprecated
-      const key = await adminClient.clients.generateKey({
-        id,
-        attr,
-      });
-      saveAs(
-        new Blob([key.privateKey!], {
-          type: "application/octet-stream",
-        }),
-        "private.key",
-      );
-      // Clear private key from display state — it is not stored on server
-      setKeys({ ...key, privateKey: undefined });
-
-      addAlert(t("generateSuccess"), AlertVariant.success);
-    } catch (error) {
-      addError("generateError", error);
+  const cancel = () => {
+    if (!isSubmitting && !isSavingClient) {
+      onCancel();
     }
   };
 
@@ -122,107 +127,95 @@ export const SamlKeysDialog = ({
     <Modal
       variant={ModalVariant.medium}
       aria-label={t("enableClientSignatureRequiredModal")}
-      header={
-        <TextContent>
+      isOpen={true}
+      onClose={cancel}
+    >
+      <ModalHeader>
+        <Content>
           <Title headingLevel="h1">
             {t("enableClientSignatureRequired", {
               key: t(localeKey),
             })}
           </Title>
-          <Text>
+          <Content component="p">
             {t("enableClientSignatureRequiredExplain", {
               key: t(localeKey),
             })}
-          </Text>
-        </TextContent>
-      }
-      isOpen={true}
-      onClose={onClose}
-      actions={[
+          </Content>
+        </Content>
+      </ModalHeader>
+      <ModalBody>
+        <FormProvider {...form}>
+          {certificateUploaded && (
+            <Alert
+              variant={AlertVariant.info}
+              title={t("certificateImportedEnableRetryTitle")}
+            >
+              {t("certificateImportedEnableRetry")}
+            </Alert>
+          )}
+          {!certificateUploaded && hasExistingCertificate && (
+            <Alert
+              variant={AlertVariant.info}
+              title={t("samlCertificateAlreadyConfigured")}
+            />
+          )}
+          {!certificateUploaded && <KeyForm useFile hasPem />}
+        </FormProvider>
+      </ModalBody>
+      <ModalFooter>
         <Button
           id="modal-confirm"
           key="confirm"
           data-testid="confirm"
           variant="primary"
-          isDisabled={!isValid && !keys}
+          isDisabled={
+            (!certificateUploaded &&
+              (hasSelectedFile ? !isValid : !hasExistingCertificate)) ||
+            isSubmitting ||
+            isSavingClient
+          }
           onClick={async () => {
-            if (type) {
-              await handleSubmit(submit)();
+            setIsSavingClient(true);
+            try {
+              const saveClient = async () => {
+                try {
+                  await onClose();
+                } catch (error) {
+                  addError("clientSaveError", error);
+                }
+              };
+
+              if (certificateUploaded) {
+                await saveClient();
+              } else if (hasExistingCertificate && !hasSelectedFile) {
+                await saveClient();
+              } else {
+                await handleSubmit(async (values) => {
+                  await submit(values);
+                  await saveClient();
+                })();
+              }
+            } catch {
+              // Keep the dialog open; submit has already shown the import error.
+            } finally {
+              setIsSavingClient(false);
             }
-            onClose();
           }}
         >
           {t("confirm")}
-        </Button>,
+        </Button>
         <Button
           id="modal-cancel"
           key="cancel"
           data-testid="cancel"
           variant={ButtonVariant.link}
-          onClick={onCancel}
+          isDisabled={isSubmitting || isSavingClient}
+          onClick={cancel}
         >
           {t("cancel")}
-        </Button>,
-      ]}
-    >
-      <FormProvider {...form}>
-        <Form isHorizontal>
-          <FormGroup
-            label={t("selectMethod")}
-            fieldId="selectMethod"
-            hasNoPaddingTop
-          >
-            <Flex>
-              <FlexItem>
-                <Radio
-                  isChecked={!type}
-                  name="selectMethodType"
-                  onChange={() => setType(false)}
-                  label={t("selectMethodType.generate")}
-                  id="selectMethodType-generate"
-                />
-              </FlexItem>
-              <FlexItem>
-                <Radio
-                  isChecked={type}
-                  name="selectMethodType"
-                  onChange={() => setType(true)}
-                  label={t("selectMethodType.import")}
-                  id="selectMethodType-import"
-                />
-              </FlexItem>
-            </Flex>
-          </FormGroup>
-          {!type && (
-            <FormGroup
-              label={t("certificate")}
-              fieldId="certificate"
-              labelIcon={
-                <HelpItem
-                  helpText={t(`saml${localeKey}CertificateHelp`)}
-                  fieldLabelId="certificate"
-                />
-              }
-            >
-              <Split hasGutter>
-                <SplitItem isFilled>
-                  <Certificate plain keyInfo={keys} />
-                </SplitItem>
-                <SplitItem>
-                  <Button
-                    variant="secondary"
-                    data-testid="generate"
-                    onClick={generate}
-                  >
-                    {t("generate")}
-                  </Button>
-                </SplitItem>
-              </Split>
-            </FormGroup>
-          )}
-        </Form>
-        {type && <KeyForm useFile hasPem />}
-      </FormProvider>
+        </Button>
+      </ModalFooter>
     </Modal>
   );
 };

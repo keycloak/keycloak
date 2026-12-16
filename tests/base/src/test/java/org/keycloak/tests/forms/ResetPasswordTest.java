@@ -256,14 +256,6 @@ public class ResetPasswordTest {
         assertEquals("You need to change your password.", updatePasswordPage.getFeedbackMessage());
         updatePasswordPage.changePassword("resetPassword", "resetPassword");
 
-        EventRepresentation updatePasswordEvent = events.poll();
-        EventAssertion.assertSuccess(updatePasswordEvent)
-            .type(EventType.UPDATE_PASSWORD)
-            .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
-            .details(Details.USERNAME, USER_LOGIN)
-            .userId(user.getId());
-
-
         EventRepresentation updateCredentialEvent = events.poll();
         EventAssertion.assertSuccess(updateCredentialEvent)
             .type(EventType.UPDATE_CREDENTIAL)
@@ -380,9 +372,6 @@ public class ResetPasswordTest {
         updatePasswordPage.assertCurrent();
         updatePasswordPage.changePassword("resetPassword", "resetPassword");
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD)
-                .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).clientId(oauth.getClientId())
-                .userId(userId).details(Details.USERNAME, USER_LOGIN).details(Details.REDIRECT_URI, redirectUri);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                 .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).clientId(oauth.getClientId())
                 .userId(userId).details(Details.USERNAME, USER_LOGIN).details(Details.REDIRECT_URI, redirectUri);
@@ -453,20 +442,9 @@ public class ResetPasswordTest {
                 .error(Errors.PASSWORD_REJECTED)
                 .userId(userId)
                 .details(Details.USERNAME, USER_LOGIN);
-        EventAssertion.assertError(events.poll())
-                .type(EventType.UPDATE_PASSWORD_ERROR)
-                .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
-                .error(Errors.PASSWORD_REJECTED)
-                .userId(userId)
-                .details(Details.USERNAME, USER_LOGIN);
 
         updatePasswordPage.changePassword("resetPasswordWithPasswordPolicy", "resetPasswordWithPasswordPolicy");
 
-        EventAssertion.expectRequiredAction(events.poll())
-                .type(EventType.UPDATE_PASSWORD)
-                .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
-                .userId(userId)
-                .details(Details.USERNAME, USER_LOGIN);
         EventAssertion.expectRequiredAction(events.poll())
                 .type(EventType.UPDATE_CREDENTIAL)
                 .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
@@ -721,11 +699,6 @@ public class ResetPasswordTest {
         updatePasswordPage.changePassword(password, password);
 
         EventAssertion.expectRequiredAction(events.poll())
-                .type(EventType.UPDATE_PASSWORD)
-                .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
-                .userId(userId)
-                .details(Details.USERNAME, username.trim());
-        EventAssertion.expectRequiredAction(events.poll())
                 .type(EventType.UPDATE_CREDENTIAL)
                 .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
                 .userId(userId)
@@ -794,12 +767,6 @@ public class ResetPasswordTest {
 
         EventAssertion.assertError(events.poll())
                 .type(EventType.UPDATE_CREDENTIAL_ERROR)
-                .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
-                .error(Errors.PASSWORD_REJECTED)
-                .userId(userId)
-                .details(Details.USERNAME, USER_LOGIN);
-        EventAssertion.assertError(events.poll())
-                .type(EventType.UPDATE_PASSWORD_ERROR)
                 .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
                 .error(Errors.PASSWORD_REJECTED)
                 .userId(userId)

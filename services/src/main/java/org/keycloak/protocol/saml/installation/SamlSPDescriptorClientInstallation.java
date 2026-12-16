@@ -20,6 +20,7 @@ package org.keycloak.protocol.saml.installation;
 import java.io.StringWriter;
 import java.net.URI;
 import java.util.Collections;
+import java.util.List;
 import javax.xml.stream.XMLStreamWriter;
 
 import jakarta.ws.rs.core.MediaType;
@@ -94,15 +95,19 @@ public class SamlSPDescriptorClientInstallation implements ClientInstallationPro
 
             String nameIdFormat = samlClient.getNameIDFormat();
             if (nameIdFormat == null) nameIdFormat = SamlProtocol.SAML_DEFAULT_NAMEID_FORMAT;
-            KeyDescriptorType spCertificate = SPMetadataDescriptor.buildKeyDescriptorType(
-                    SPMetadataDescriptor.buildKeyInfoElement(null, samlClient.getClientSigningCertificate()),
-                    KeyTypes.SIGNING,
-                    null);
+            List<KeyDescriptorType> signingCertificates = Collections.emptyList();
+            String signingCertificate = samlClient.getClientSigningCertificate();
+            if (signingCertificate != null) {
+                signingCertificates = Collections.singletonList(SPMetadataDescriptor.buildKeyDescriptorType(
+                        SPMetadataDescriptor.buildKeyInfoElement(null, signingCertificate), KeyTypes.SIGNING, null));
+            }
 
-            KeyDescriptorType encCertificate = SPMetadataDescriptor.buildKeyDescriptorType(
-                    SPMetadataDescriptor.buildKeyInfoElement(null, samlClient.getClientEncryptingCertificate()),
-                    KeyTypes.ENCRYPTION,
-                    null);
+            List<KeyDescriptorType> encryptionCertificates = Collections.emptyList();
+            String encryptionCertificate = samlClient.getClientEncryptingCertificate();
+            if (encryptionCertificate != null) {
+                encryptionCertificates = Collections.singletonList(SPMetadataDescriptor.buildKeyDescriptorType(
+                        SPMetadataDescriptor.buildKeyInfoElement(null, encryptionCertificate), KeyTypes.ENCRYPTION, null));
+            }
 
             StringWriter sw = new StringWriter();
             XMLStreamWriter writer = StaxUtil.getXMLStreamWriter(sw);
@@ -111,7 +116,7 @@ public class SamlSPDescriptorClientInstallation implements ClientInstallationPro
             EntityDescriptorType entityDescriptor = SPMetadataDescriptor.buildSPDescriptor(
                 loginBinding, logoutBinding, new URI(assertionUrl), new URI(logoutUrl), 
                 samlClient.requiresClientSignature(), samlClient.requiresAssertionSignature(), samlClient.requiresEncryption(), 
-                client.getClientId(), nameIdFormat, Collections.singletonList(spCertificate), Collections.singletonList(encCertificate));
+                client.getClientId(), nameIdFormat, signingCertificates, encryptionCertificates);
             
             metadataWriter.writeEntityDescriptor(entityDescriptor);
 
