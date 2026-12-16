@@ -349,38 +349,13 @@ public class TokenManager {
 
 
     // Will throw OAuthErrorException if validation fails
-    public void validateTokenReuse(KeycloakSession session, RealmModel realm, AccessToken refreshToken, AuthenticatedClientSessionModel clientSession, boolean refreshFlag) throws OAuthErrorException {
+    public void validateTokenReuse(RealmModel realm, AccessToken refreshToken, AuthenticatedClientSessionModel clientSession) throws OAuthErrorException {
         String key = getReuseIdKey(refreshToken);
-        String refreshTokenId = clientSession.getRefreshToken(key);
-        String latestRefreshTokenId = clientSession.getLatestGeneratedRefreshToken(key);
-        int lastRefresh = clientSession.getRefreshTokenLastRefresh(key);
-
-        //check if a more recent refresh token is already used on this tab, if yes the refresh token is invalid
-        if (refreshTokenId != null && !refreshToken.getId().equals(refreshTokenId)) {
-            // When latestRefreshTokenId tracking is present, use <= to catch same-second replays.
-            // When absent (pre-upgrade sessions), fall back to strict < to avoid rejecting valid tokens.
-            if (latestRefreshTokenId != null) {
-                if (!refreshToken.getId().equals(latestRefreshTokenId) && refreshToken.getIat() <= lastRefresh) {
-                    throw new OAuthErrorException(OAuthErrorException.INVALID_GRANT, "Stale token");
-                }
-            } else if (refreshToken.getIat() < lastRefresh) {
-                throw new OAuthErrorException(OAuthErrorException.INVALID_GRANT, "Stale token");
-            }
-        }
-
-        if (!refreshToken.getId().equals(refreshTokenId)) {
-            if (refreshFlag) {
-                clientSession.setRefreshToken(key, refreshToken.getId());
-                clientSession.setRefreshTokenUseCount(key, 0);
-            } else {
-                return;
-            }
-        }
-
-        int currentCount = clientSession.getRefreshTokenUseCount(key);
-        if (currentCount > realm.getRefreshTokenMaxReuse()) {
-            throw new OAuthErrorException(OAuthErrorException.INVALID_GRANT, "Maximum allowed refresh token reuse exceeded",
-                "Maximum allowed refresh token reuse exceeded");
+        try {
+            org.keycloak.models.utils.RefreshTokenUseCommand.validate(clientSession, key, refreshToken.getId(),
+                    refreshToken.getIat(), realm.getRefreshTokenMaxReuse());
+        } catch (org.keycloak.models.RefreshTokenReuseException e) {
+            throw new OAuthErrorException(OAuthErrorException.INVALID_GRANT, e.getMessage());
         }
     }
 
@@ -1359,9 +1334,6 @@ public class TokenManager {
             generateRefreshToken(offlineTokenRequested);
             if (realm.isRevokeRefreshToken()) {
                 refreshToken.getOtherClaims().put(Constants.REUSE_ID, reuseId);
-                String key = tokenManager.getReuseIdKey(oldRefreshToken);
-                clientSession.setRefreshTokenLastRefresh(key, refreshToken.getIat().intValue());
-                clientSession.setLatestGeneratedRefreshToken(key, refreshToken.getId());
             }
             refreshToken.setScope(scope);
             return this;

@@ -119,8 +119,7 @@ public class TokenRevocationEndpoint {
         RefreshTokenProvider refreshTokenProvider = refreshTokenType ? resolveRefreshTokenProvider() : null;
 
         if (refreshTokenType) {
-            // Must run before checkUser(), which is the first read of session state. Taking the lock afterwards
-            // would leave the read outside the serialized region and defeat the purpose.
+            // Providers with separate rotation state may need to lock it before reading session state.
             refreshTokenProvider.lockForRevocation((RefreshToken) token);
         }
         checkUser();
@@ -223,8 +222,7 @@ public class TokenRevocationEndpoint {
         }
 
         if (TokenUtil.TOKEN_TYPE_REFRESH.equals(token.getType()) || TokenUtil.TOKEN_TYPE_OFFLINE.equals(token.getType())) {
-            // The refresh path keys its serialization lock on RefreshToken#getSessionId(), which falls back to the
-            // legacy "session_state" claim. Decode into the same type so both paths compute the same lock id.
+            // The refresh-token provider uses the same decoded token type for refresh and revocation.
             token = session.tokens().decode(encodedToken, RefreshToken.class);
         }
     }

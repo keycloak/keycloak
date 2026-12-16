@@ -145,6 +145,14 @@ public class AuthenticatedClientSessionUpdater extends BaseUpdater<ClientSession
     }
 
     @Override
+    public void recordRefreshTokenUse(String reuseId, String presentedTokenId, long presentedIssuedAt,
+                                      String issuedTokenId, long issuedAt, int maxReuse, String attemptId) {
+        var command = new org.keycloak.models.utils.RefreshTokenUseCommand(reuseId, presentedTokenId, presentedIssuedAt,
+                issuedTokenId, issuedAt, maxReuse, attemptId);
+        addAndApplyChange(entity -> command.apply(entity.getNotes()));
+    }
+
+    @Override
     public UserSessionModel getUserSession() {
         return userSession;
     }

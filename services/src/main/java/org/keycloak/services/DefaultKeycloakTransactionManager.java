@@ -164,17 +164,16 @@ public class DefaultKeycloakTransactionManager implements KeycloakTransactionMan
                 }
             }
 
-            // Don't commit "afterCompletion" if commit of some main transaction failed
-            if (exception == null) {
-                for (KeycloakTransaction tx : afterCompletion) {
+            // Once a completion step fails, roll back the remaining callbacks. This lets failure handlers
+            // run after a session-store commit rejects a refresh-token use.
+            for (KeycloakTransaction tx : afterCompletion) {
+                if (exception == null) {
                     try {
                         commitWithTracing(tx, tracing);
                     } catch (RuntimeException e) {
-                        exception = exception == null ? e : exception;
+                        exception = e;
                     }
-                }
-            } else {
-                for (KeycloakTransaction tx : afterCompletion) {
+                } else {
                     try {
                         tx.rollback();
                     } catch (RuntimeException e) {
