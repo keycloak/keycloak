@@ -50,11 +50,13 @@ pnpm install -g create-keycloak-theme
 ----
 
 Create a project.
-This example creates an Account Console theme; for Admin, use `-t admin`.
+This example creates an Account Console theme; for Admin, pass `admin` instead of `account`.
+With `npm create`, prefer the positional type (npm treats `-t` as its own `--tag` flag).
 [source,bash]
 ----
-pnpm create keycloak-theme my-theme -t account
+pnpm create keycloak-theme my-theme account
 ----
+
 
 Install dependencies.
 [source,bash]
@@ -102,7 +104,7 @@ import {
   UserRepresentation,
   getPersonalInfo,
   savePersonalInfo,
-  useAlerts,
+  useAccountAlerts,
   useEnvironment,
   usePromise,
 } from "@keycloak/keycloak-account-ui";
@@ -185,7 +187,7 @@ import {
   SessionRepresentation,
   deleteSession,
   getDevices,
-  useAlerts,
+  useAccountAlerts,
   useEnvironment,
 } from "@keycloak/keycloak-account-ui";
 ----
