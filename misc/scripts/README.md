@@ -42,13 +42,16 @@ Keycloak-specific rewrite step.
 What it does:
 
 - Resolves your custom login theme path
+- Also migrates a sibling `common/` directory when present (many themes use `import=common/<theme>`)
 - Runs PatternFly migration tools on a staged copy:
-  - `@patternfly/pf-codemods` (`tokens-update`)
-  - `@patternfly/css-vars-updater`
+  - `@patternfly/pf-codemods` (`tokens-update`, only when JS/TS sources exist)
+  - `@patternfly/css-vars-updater` (after expanding single-line CSS rules that contain `--pf-v5-*`)
   - `@patternfly/class-name-updater`
-- Rewrites `theme.properties` from `patternfly-v5` references to `patternfly-v6`
+- Rewrites `theme.properties` from `patternfly-v5` / `keycloak.v2` references to PatternFly 6 / `keycloak.v3`
 - Produces markdown/json reports in `misc/scripts/reports`
 - Supports dry-run by default; applies changes only with `--apply`
+
+Review report residuals after a run: `--pf-t--temp--dev--tbd` markers need manual mapping to final PatternFly 6 tokens.
 
 Example:
 
@@ -81,8 +84,8 @@ Keycloak-specific report step.
 What it does:
 
 - Runs PatternFly migration tools on a staged copy of `js/apps/account-ui`:
-  - `@patternfly/pf-codemods` (`--v6`)
-  - `@patternfly/css-vars-updater`
+  - `@patternfly/pf-codemods` (`--v6`, only when JS/TS sources exist)
+  - `@patternfly/css-vars-updater` (after expanding single-line CSS rules that contain `--pf-v5-*`)
   - `@patternfly/class-name-updater`
 - Produces markdown/json reports in `misc/scripts/reports`
 - Supports dry-run by default; applies changes only with `--apply`
@@ -111,3 +114,19 @@ Useful options:
 - `--skip-pf-codemods`, `--skip-css-vars-updater`, `--skip-class-updater` for partial runs
 
 The script prints `REPORT_READY:<path>` when done so the generated report can be consumed by automation.
+
+# migrate-admin-ui-pf5-to-pf6.mjs
+
+Same pipeline as the Account UI script, for Admin UI source packages whose
+`package.json` name is `@keycloak/keycloak-admin-ui`.
+
+```bash
+# Dry-run (default)
+node misc/scripts/migrate-admin-ui-pf5-to-pf6.mjs
+
+# Apply changes and keep a backup copy
+node misc/scripts/migrate-admin-ui-pf5-to-pf6.mjs \
+  --app-path /path/to/keycloak-admin-ui \
+  --apply \
+  --fail-on-unresolved
+```

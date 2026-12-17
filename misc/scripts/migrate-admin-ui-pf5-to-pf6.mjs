@@ -1,11 +1,19 @@
 #!/usr/bin/env node
 
-import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile, cp, rm, access, readdir } from "node:fs/promises";
-import { constants as fsConstants } from "node:fs";
+import { mkdtemp, mkdir, readFile, writeFile, cp, rm, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  copyFilter,
+  directoryHasFiles,
+  formatTimestamp,
+  HEAVY_DIR_NAMES,
+  listFilesRecursive,
+  pathExists,
+  prepareCssFilesForVarsUpdater,
+  runCommand,
+} from "./pf6-migrate-lib.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "..", "..");
@@ -19,7 +27,8 @@ function usage() {
   node misc/scripts/migrate-admin-ui-pf5-to-pf6.mjs [options]
 
 Options:
-  --app-path <path>          Admin UI app root (default: js/apps/admin-ui)
+  --app-path <path>          Admin UI source package root (default: js/apps/admin-ui;
+                             package.json name must be @keycloak/keycloak-admin-ui)
   --apply                    Apply changes to the source app (default: dry-run)
   --report-dir <path>        Directory for markdown/json reports
   --backup-dir <path>        Directory for apply-mode backups
@@ -82,15 +91,6 @@ function parseArgs(argv) {
   return options;
 }
 
-async function pathExists(targetPath) {
-  try {
-    await access(targetPath, fsConstants.F_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function resolveAppDir(appPath) {
   const absolute = path.resolve(appPath);
   const packageJson = path.join(absolute, "package.json");
@@ -99,59 +99,15 @@ async function resolveAppDir(appPath) {
     throw new Error(`Could not find admin-ui app at '${absolute}'. Expected package.json.`);
   }
 
-  return absolute;
-}
-
-async function runCommand(command, args, cwd) {
-  const startedAt = Date.now();
-  const env = { ...process.env, NODE_OPTIONS: "--max-old-space-size=4096" };
-
-  return await new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, env });
-    let stdout = "";
-    let stderr = "";
-
-    child.stdout.on("data", (data) => {
-      stdout += data.toString();
-    });
-    child.stderr.on("data", (data) => {
-      stderr += data.toString();
-    });
-
-    child.on("close", (code) => {
-      resolve({
-        command: [command, ...args].join(" "),
-        exitCode: code ?? 1,
-        stdout,
-        stderr,
-        elapsedMs: Date.now() - startedAt,
-      });
-    });
-  });
-}
-
-async function listFilesRecursive(rootPath) {
-  const files = [];
-  const stack = [rootPath];
-
-  while (stack.length > 0) {
-    const current = stack.pop();
-    const entries = await readdir(current, { withFileTypes: true });
-
-    for (const entry of entries) {
-      const fullPath = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name === "node_modules" || entry.name === "target" || entry.name === "lib") {
-          continue;
-        }
-        stack.push(fullPath);
-      } else if (entry.isFile()) {
-        files.push(fullPath);
-      }
-    }
+  const { name } = JSON.parse(await readFile(packageJson, "utf8"));
+  if (name !== "@keycloak/keycloak-admin-ui") {
+    throw new Error(
+      `Expected an Admin UI source package named '@keycloak/keycloak-admin-ui' at '${absolute}', found '${name ?? "unknown"}'. ` +
+        "Installed or inherited theme directories are not supported; pass a fork/checkout of js/apps/admin-ui.",
+    );
   }
 
-  return files;
+  return absolute;
 }
 
 async function scanResiduals(appDir) {
@@ -160,7 +116,11 @@ async function scanResiduals(appDir) {
 
   for (const filePath of filePaths) {
     const ext = path.extname(filePath).toLowerCase();
-    if (![".css", ".scss", ".less", ".js", ".jsx", ".ts", ".tsx", ".md", ".json", ".ftl", ".properties"].includes(ext)) {
+    if (
+      ![".css", ".scss", ".less", ".js", ".jsx", ".ts", ".tsx", ".md", ".json", ".ftl", ".properties"].includes(
+        ext,
+      )
+    ) {
       continue;
     }
 
@@ -180,11 +140,6 @@ async function scanResiduals(appDir) {
   return residuals;
 }
 
-function formatTimestamp(date = new Date()) {
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
-}
-
 function toMarkdownReport(report) {
   const stepLines = report.steps
     .map((step) => {
@@ -198,10 +153,7 @@ function toMarkdownReport(report) {
       ? "No unresolved PF5 markers or temporary PF6 tokens found."
       : report.residuals
           .slice(0, 200)
-          .map(
-            (item) =>
-              `- \`${item.file}:${item.line}\` ${item.text.trim()}`,
-          )
+          .map((item) => `- \`${item.file}:${item.line}\` ${item.text.trim()}`)
           .join("\n");
 
   return `# Admin UI PF5 -> PF6 Migration Report
@@ -234,29 +186,18 @@ async function main() {
   const runTimestamp = formatTimestamp();
   const tempRoot = await mkdtemp(path.join(tmpdir(), "kc-pf6-admin-migrate-"));
   try {
-  const stagedAppDir = path.join(tempRoot, "admin-ui");
-  await cp(appDir, stagedAppDir, { recursive: true });
+    const stagedAppDir = path.join(tempRoot, "admin-ui");
+    await cp(appDir, stagedAppDir, { recursive: true, filter: copyFilter });
 
-  const steps = [];
-  const stagedAppDirRelative = "admin-ui";
-  const stagedSrcDir = path.join(stagedAppDir, "src");
-  const stagedTestDir = path.join(stagedAppDir, "test");
+    const steps = [];
+    const stagedAppDirRelative = "admin-ui";
+    const stagedSrcDir = path.join(stagedAppDir, "src");
+    const stagedTestDir = path.join(stagedAppDir, "test");
 
-  if (!options.skipPfCodemods && (await pathExists(stagedSrcDir))) {
-    steps.push(
-      await runCommand(
-        "npx",
-        [
-          "@patternfly/pf-codemods@latest",
-          "--v6",
-          "--fix",
-          path.join(stagedAppDirRelative, "src"),
-        ],
-        tempRoot,
-      ),
-    );
-
-    if (await pathExists(stagedTestDir)) {
+    if (
+      !options.skipPfCodemods &&
+      (await directoryHasFiles(stagedSrcDir, [".js", ".jsx", ".ts", ".tsx"]))
+    ) {
       steps.push(
         await runCommand(
           "npx",
@@ -264,135 +205,152 @@ async function main() {
             "@patternfly/pf-codemods@latest",
             "--v6",
             "--fix",
-            path.join(stagedAppDirRelative, "test"),
+            path.join(stagedAppDirRelative, "src"),
+          ],
+          tempRoot,
+        ),
+      );
+
+      if (await directoryHasFiles(stagedTestDir, [".js", ".jsx", ".ts", ".tsx"])) {
+        steps.push(
+          await runCommand(
+            "npx",
+            [
+              "@patternfly/pf-codemods@latest",
+              "--v6",
+              "--fix",
+              path.join(stagedAppDirRelative, "test"),
+            ],
+            tempRoot,
+          ),
+        );
+      }
+    }
+
+    if (!options.skipCssVarsUpdater) {
+      const cssTargets = [];
+      if (await pathExists(stagedSrcDir)) {
+        await prepareCssFilesForVarsUpdater(stagedSrcDir);
+        cssTargets.push(path.join(stagedAppDirRelative, "src"));
+      }
+      if (await pathExists(stagedTestDir)) {
+        await prepareCssFilesForVarsUpdater(stagedTestDir);
+        cssTargets.push(path.join(stagedAppDirRelative, "test"));
+      }
+
+      if (cssTargets.length > 0) {
+        steps.push(
+          await runCommand(
+            "npx",
+            ["@patternfly/css-vars-updater@latest", ...cssTargets, "--fix"],
+            tempRoot,
+          ),
+        );
+      }
+    }
+
+    if (!options.skipClassUpdater) {
+      const classUpdaterTargets = [stagedAppDirRelative];
+      if (await pathExists(path.join(stagedAppDir, "src"))) {
+        classUpdaterTargets.length = 0;
+        classUpdaterTargets.push(path.join(stagedAppDirRelative, "src"));
+        if (await pathExists(stagedTestDir)) {
+          classUpdaterTargets.push(path.join(stagedAppDirRelative, "test"));
+        }
+        const stagedMavenResourcesDir = path.join(stagedAppDir, "maven-resources");
+        if (await pathExists(stagedMavenResourcesDir)) {
+          classUpdaterTargets.push(path.join(stagedAppDirRelative, "maven-resources"));
+        }
+      }
+
+      steps.push(
+        await runCommand(
+          "npx",
+          [
+            "@patternfly/class-name-updater@latest",
+            "--v6",
+            "--extensions",
+            "css,scss,less,html,js,jsx,ts,tsx,md,ftl,properties",
+            ...classUpdaterTargets,
+            "--fix",
           ],
           tempRoot,
         ),
       );
     }
-  }
 
-  if (!options.skipCssVarsUpdater) {
-    const cssTargets = [];
-    if (await pathExists(stagedSrcDir)) {
-      cssTargets.push(path.join(stagedAppDirRelative, "src"));
-    }
-    if (await pathExists(stagedTestDir)) {
-      cssTargets.push(path.join(stagedAppDirRelative, "test"));
+    const residuals = await scanResiduals(stagedAppDir);
+    const failedStep = steps.find((step) => step.exitCode !== 0);
+    const hasUnresolvedResiduals = options.failOnUnresolved && residuals.length > 0;
+
+    let backupPath;
+    let applied = false;
+
+    if (!failedStep && options.apply && !hasUnresolvedResiduals) {
+      await mkdir(options.backupDir, { recursive: true });
+      backupPath = path.join(options.backupDir, `admin-ui-${runTimestamp}`);
+      await cp(appDir, backupPath, { recursive: true, filter: copyFilter });
+
+      const entries = await readdir(appDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (HEAVY_DIR_NAMES.has(entry.name)) {
+          continue;
+        }
+        await rm(path.join(appDir, entry.name), { recursive: true, force: true });
+      }
+
+      const stagedEntries = await readdir(stagedAppDir, { withFileTypes: true });
+      for (const entry of stagedEntries) {
+        if (HEAVY_DIR_NAMES.has(entry.name)) {
+          continue;
+        }
+        await cp(path.join(stagedAppDir, entry.name), path.join(appDir, entry.name), {
+          recursive: true,
+        });
+      }
+      applied = true;
     }
 
-    if (cssTargets.length > 0) {
-      steps.push(
-        await runCommand(
-          "npx",
-          ["@patternfly/css-vars-updater@latest", ...cssTargets, "--fix"],
-          tempRoot,
-        ),
+    const report = {
+      timestamp: new Date().toISOString(),
+      mode: options.apply ? "apply" : "dry-run",
+      appPath: appDir,
+      backupPath,
+      steps,
+      residuals,
+      applied,
+      success: !failedStep && (!options.failOnUnresolved || residuals.length === 0),
+    };
+
+    await mkdir(options.reportDir, { recursive: true });
+    const reportPrefix = `admin-ui-pf5-to-pf6-${runTimestamp}`;
+    const reportJsonPath = path.join(options.reportDir, `${reportPrefix}.json`);
+    const reportMdPath = path.join(options.reportDir, `${reportPrefix}.md`);
+
+    await writeFile(reportJsonPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+    await writeFile(reportMdPath, toMarkdownReport(report), "utf8");
+
+    if (failedStep) {
+      console.error(`Migration step failed: ${failedStep.command}`);
+      console.error(`Report: ${reportMdPath}`);
+      console.error(`REPORT_READY:${reportMdPath}`);
+      process.exitCode = 1;
+      return;
+    }
+
+    if (options.failOnUnresolved && residuals.length > 0) {
+      console.error(
+        `Found ${residuals.length} unresolved PF5/PF6-temp markers (use report for details): ${reportMdPath}`,
       );
-    }
-  }
-
-  if (!options.skipClassUpdater) {
-    const classUpdaterTargets = [stagedAppDirRelative];
-    if (await pathExists(path.join(stagedAppDir, "src"))) {
-      classUpdaterTargets.length = 0;
-      classUpdaterTargets.push(path.join(stagedAppDirRelative, "src"));
-      if (await pathExists(stagedTestDir)) {
-        classUpdaterTargets.push(path.join(stagedAppDirRelative, "test"));
-      }
-      const stagedMavenResourcesDir = path.join(stagedAppDir, "maven-resources");
-      if (await pathExists(stagedMavenResourcesDir)) {
-        classUpdaterTargets.push(path.join(stagedAppDirRelative, "maven-resources"));
-      }
+      console.error(`REPORT_READY:${reportMdPath}`);
+      process.exitCode = 2;
+      return;
     }
 
-    steps.push(
-      await runCommand(
-        "npx",
-        [
-          "@patternfly/class-name-updater@latest",
-          "--v6",
-          "--extensions",
-          "css,scss,less,html,js,jsx,ts,tsx,md,ftl,properties",
-          ...classUpdaterTargets,
-          "--fix",
-        ],
-        tempRoot,
-      ),
-    );
-  }
-
-  const residuals = await scanResiduals(stagedAppDir);
-  const failedStep = steps.find((step) => step.exitCode !== 0);
-  const hasUnresolvedResiduals =
-    options.failOnUnresolved && residuals.length > 0;
-
-  let backupPath;
-  let applied = false;
-
-  if (!failedStep && options.apply && !hasUnresolvedResiduals) {
-    await mkdir(options.backupDir, { recursive: true });
-    backupPath = path.join(options.backupDir, `admin-ui-${runTimestamp}`);
-    await cp(appDir, backupPath, { recursive: true });
-
-    const entries = await readdir(appDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.name === "node_modules" || entry.name === "target" || entry.name === "lib") {
-        continue;
-      }
-      await rm(path.join(appDir, entry.name), { recursive: true, force: true });
-    }
-
-    const stagedEntries = await readdir(stagedAppDir, { withFileTypes: true });
-    for (const entry of stagedEntries) {
-      if (entry.name === "node_modules" || entry.name === "target" || entry.name === "lib") {
-        continue;
-      }
-      await cp(path.join(stagedAppDir, entry.name), path.join(appDir, entry.name), {
-        recursive: true,
-      });
-    }
-    applied = true;
-  }
-
-  const report = {
-    timestamp: new Date().toISOString(),
-    mode: options.apply ? "apply" : "dry-run",
-    appPath: appDir,
-    backupPath,
-    steps,
-    residuals,
-    applied,
-    success: !failedStep && (!options.failOnUnresolved || residuals.length === 0),
-  };
-
-  await mkdir(options.reportDir, { recursive: true });
-  const reportPrefix = `admin-ui-pf5-to-pf6-${runTimestamp}`;
-  const reportJsonPath = path.join(options.reportDir, `${reportPrefix}.json`);
-  const reportMdPath = path.join(options.reportDir, `${reportPrefix}.md`);
-
-  await writeFile(reportJsonPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
-  await writeFile(reportMdPath, toMarkdownReport(report), "utf8");
-
-  if (failedStep) {
-    console.error(`Migration step failed: ${failedStep.command}`);
-    console.error(`Report: ${reportMdPath}`);
-    console.error(`REPORT_READY:${reportMdPath}`);
-    process.exit(1);
-  }
-
-  if (options.failOnUnresolved && residuals.length > 0) {
-    console.error(
-      `Found ${residuals.length} unresolved PF5/PF6-temp markers (use report for details): ${reportMdPath}`,
-    );
-    console.error(`REPORT_READY:${reportMdPath}`);
-    process.exit(2);
-  }
-
-  console.log(`Migration ${options.apply ? "applied" : "analyzed"} successfully.`);
-  console.log(`Residual findings: ${residuals.length}`);
-  console.log(`Report: ${reportMdPath}`);
-  console.log(`REPORT_READY:${reportMdPath}`);
+    console.log(`Migration ${options.apply ? "applied" : "analyzed"} successfully.`);
+    console.log(`Residual findings: ${residuals.length}`);
+    console.log(`Report: ${reportMdPath}`);
+    console.log(`REPORT_READY:${reportMdPath}`);
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
   }
@@ -400,5 +358,5 @@ async function main() {
 
 main().catch((error) => {
   console.error(error.message);
-  process.exit(1);
+  process.exitCode = 1;
 });
