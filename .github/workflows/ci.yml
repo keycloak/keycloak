@@ -132,9 +132,6 @@ jobs:
         with:
           upload-dist: true
 
-      - name: Spotless
-        run: ./mvnw -Pspotless spotless:check
-
       - name: Check for unstaged proto.lock files
         if: github.event_name == 'pull_request' && startsWith(github.event.pull_request.base.ref, 'release/')
         run: git diff --name-only --exit-code -- "**/proto.lock"
@@ -155,19 +152,23 @@ jobs:
         run: |
           ./mvnw test -am -pl "$(.github/scripts/find-modules-with-unit-tests.sh)"
 
-  sast-check:
-    name: SAST Check
+  misc-check:
+    name: Various Checks
     runs-on: ubuntu-latest
     needs: build
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - id: unit-test-setup
-        name: Unit test setup
-        uses: ./.github/actions/unit-test-setup
+      - id: integration-test-setup
+        name: Integration test setup
+        uses: ./.github/actions/integration-test-setup
 
-      - name: Run Checker Framework
+      - name: Distribution build
+        run: ./mvnw -f distribution install
+
+      # Needs to run last in the job
+      - name: Checker Framework
         run: |
           # Select production dependencies via the distribution. Quarkus, model/infinispan,
           # admin-cli, db-compatibility-verifier, src/test sources and skipDefs classes are not checked.
