@@ -32,16 +32,10 @@ import jakarta.persistence.criteria.Predicate;
 
 import org.keycloak.Config;
 import org.keycloak.authorization.AuthorizationProvider;
-import org.keycloak.authorization.Decision;
-import org.keycloak.authorization.Decision.Effect;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.authorization.fgap.evaluation.GroupMemberDecision;
 import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.Outcome;
 import org.keycloak.authorization.model.Policy;
-import org.keycloak.authorization.permission.ResourcePermission;
-import org.keycloak.authorization.policy.evaluation.DefaultEvaluation;
-import org.keycloak.authorization.policy.evaluation.Evaluation;
-import org.keycloak.authorization.policy.evaluation.EvaluationContext;
 import org.keycloak.authorization.policy.provider.PolicyProvider;
 import org.keycloak.common.Profile;
 import org.keycloak.models.AdminRoles;
@@ -64,9 +58,6 @@ public final class PartialEvaluator {
     private static final String PARTIAL_EVALUATION_CONTEXT_CACHE = "kc.authz.fgap.partial.evaluation.cache";
 
     private static final String AGGREGATE_POLICY_TYPE = "aggregate";
-
-    // The effect of a context condition is read back from the evaluation itself, so the decision sink is a no-op.
-    private static final Decision<Evaluation> NO_OP_DECISION = evaluation -> {};
 
     private final ExtendChildrenPartialEvaluator extendChildrenEvaluator = new ExtendChildrenPartialEvaluator();
 
@@ -225,17 +216,11 @@ public final class PartialEvaluator {
         } else if (runtime instanceof PartialEvaluationPolicyProvider provider) {
             outcome = provider.evaluateOutcome(authorization.getKeycloakSession(), policy, admin);
         } else {
-            if (!evaluateConditions || !runtime.supportsResourceIndependentEvaluation()) {
-                return Outcome.SKIP;
-            }
-            // The runtime has already applied the condition's logic.
-            outcome = switch (evaluateResourceIndependentPolicy(authorization, runtime, policy)) {
-                case PERMIT -> Outcome.GRANT;
-                case DENY -> Outcome.DENY;
-                case INVALID -> Outcome.INVALID;
-            };
-            decisions.put(policy.getId(), outcome);
-            return outcome;
+            // A context condition (time, client, script, regex) is not evaluated during partial evaluation.
+            // A positive condition degrades to a miss; a negative condition fails closed.
+            Outcome fallback = policy.getLogic() == Logic.NEGATIVE ? Outcome.FORCE_DENY : Outcome.SKIP;
+            decisions.put(policy.getId(), fallback);
+            return fallback;
         }
 
         if (policy.getLogic() == Logic.NEGATIVE) {
@@ -456,30 +441,12 @@ public final class PartialEvaluator {
             return GroupMemberDecision.INDETERMINATE;
         }
         if (!(provider instanceof PartialEvaluationPolicyProvider partial)) {
-            return switch (evaluateResourceIndependentPolicy(authorization, provider, policy)) {
-                case PERMIT -> GroupMemberDecision.GRANT;
-                case DENY -> GroupMemberDecision.EXPLICIT_DENY;
-                case INVALID -> GroupMemberDecision.INDETERMINATE;
-            };
+            // A context condition (time, client, script, regex) is not evaluated during partial evaluation.
+            // A positive condition degrades to a miss; a negative condition fails closed across paths.
+            return policy.getLogic() == Logic.NEGATIVE ? GroupMemberDecision.INDETERMINATE : GroupMemberDecision.NO_GRANT;
         }
         Outcome outcome = partial.evaluateMemberOutcome(session, policy, admin);
         return GroupMemberDecision.ofMemberOutcome(outcome, policy.getLogic() == Logic.NEGATIVE, AGGREGATE_POLICY_TYPE.equals(policy.getType()));
-    }
-
-    /**
-     * Returns the policy's effect for the bound admin request, including policy logic. If the policy needs a
-     * target or the request context is unavailable, the caller must treat the result as undecidable.
-     */
-    public static Effect evaluateResourceIndependentPolicy(AuthorizationProvider authorization, PolicyProvider provider, Policy policy) {
-        EvaluationContext context = AdminPermissionsSchema.getAdminEvaluationContext(authorization.getKeycloakSession());
-        if (context == null || !provider.supportsResourceIndependentEvaluation()) {
-            return Effect.INVALID;
-        }
-        ResourcePermission permission = new ResourcePermission(null, List.of(), policy.getResourceServer());
-        DefaultEvaluation evaluation = new DefaultEvaluation(permission, context, null, policy, NO_OP_DECISION, authorization, new HashMap<>());
-        provider.evaluate(evaluation);
-        evaluation.denyIfNoEffect();
-        return evaluation.getEffect();
     }
 
     private List<Predicate> getStorageFilters(PartialEvaluationContext context) {

@@ -20,7 +20,6 @@ package org.keycloak.authorization.policy.provider.clientscope;
 import java.util.Set;
 import java.util.function.BiFunction;
 
-import org.keycloak.OAuth2Constants;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.Decision.Effect;
 import org.keycloak.authorization.identity.Identity;
@@ -32,7 +31,6 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.representations.idm.authorization.ClientScopePolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ClientScopePolicyRepresentation.ClientScopeDefinition;
 import org.keycloak.representations.idm.authorization.Logic;
-import org.keycloak.util.TokenUtil;
 
 import org.jboss.logging.Logger;
 
@@ -65,11 +63,6 @@ public class ClientScopePolicyProvider implements PolicyProvider {
             }
         }
         return hasScope;
-    }
-
-    @Override
-    public boolean supportsResourceIndependentEvaluation() {
-        return true;
     }
 
     @Override
@@ -116,8 +109,13 @@ public class ClientScopePolicyProvider implements PolicyProvider {
     }
 
     private boolean hasClientScope(Identity identity, ClientScopeModel clientScope) {
-        var scope = identity.getAttributes().getValue(OAuth2Constants.SCOPE);
-        return scope != null && !scope.isEmpty() && TokenUtil.hasScope(scope.asString(0), clientScope.getName());
+        String clientScopeName = clientScope.getName();
+        String[] clientScopes = identity.getAttributes().getValue("scope").asString(0).split(" ");
+        for (String scope : clientScopes) {
+            if (clientScopeName.equals(scope))
+                return true;
+        }
+        return false;
     }
 
 }

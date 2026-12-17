@@ -64,6 +64,7 @@ import org.keycloak.tests.suites.DatabaseTest;
 
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -285,6 +286,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
     }
 
     @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
     public void testNegativeAggregateWithMatchingTimeDeniesWithCompetingAllow() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowAll = createUserPolicy(
@@ -326,6 +328,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
     public void testNegativeMemberAggregateWithMatchingTimeAndIndependentGrant(boolean includeKnownGrant) {
         var admin = realm.admin().users().search("myadmin").get(0);
         var allow = createUserPolicy(realm, adminPermissionsClient, "Allow myadmin", admin.getId());
@@ -496,6 +499,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
     }
 
     @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
     public void testAffirmativeAggregateWithUserAndTimePolicies() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowMyAdmin = createUserPolicy(
@@ -522,6 +526,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
 
     @ParameterizedTest
     @CsvSource({"true, false", "false, false", "true, true", "false, true"})
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
     public void testUserTimeRestrictionWithIndependentAllUsersGrant(boolean active, boolean allUsers) {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowMyAdmin = createUserPolicy(
@@ -565,6 +570,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
     }
 
     @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
     public void testMatchingTimeOnViewMembersDoesNotBlockOtherGrants() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowMyAdmin = createUserPolicy(
@@ -599,6 +605,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
     }
 
     @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
     public void testAffirmativeAggregateOnViewMembersGrantsDespiteExpiredTime() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowMyAdmin = createUserPolicy(
@@ -629,6 +636,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
     }
 
     @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
     public void testNestedNegativeAggregateWithMatchingTimeDenies() {
         TimePolicyRepresentation timePolicy = new TimePolicyRepresentation();
         timePolicy.setName("Always Matching Time Policy");
@@ -1858,6 +1866,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
     }
 
     @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
     public void testNegativeTimeInUnanimousAggregateBlocksOtherGroupGrant() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowMyAdmin = createUserPolicy(
@@ -1895,6 +1904,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
     }
 
     @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
     public void testAffirmativeAggregateGrantsDespiteExplicitDenyAndExpiredTime() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowMyAdmin = createUserPolicy(

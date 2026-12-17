@@ -36,11 +36,6 @@ public class ClientPolicyProvider implements PolicyProvider {
     }
 
     @Override
-    public boolean supportsResourceIndependentEvaluation() {
-        return true;
-    }
-
-    @Override
     public void evaluate(Evaluation evaluation) {
         Policy policy = evaluation.getPolicy();
         AuthorizationProvider authorizationProvider = evaluation.getAuthorizationProvider();

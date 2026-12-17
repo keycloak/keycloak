@@ -59,8 +59,10 @@ Review separate `view` permissions on all users as well.
 An allowlist that selects only other administrators no longer overrides an independent grant to view users.
 This exception applies only to `view`, even when the same permission also covers `manage`.
 
-User search and count now evaluate request conditions such as time windows on Users `view` and Groups `view-members` permissions.
-If you use deployed JavaScript policies, review the requirements for `supportsResourceIndependentEvaluation` in the link:{developerguide_jsproviders_link}[{developerguide_jsproviders_name}].
+User search and count do not evaluate request conditions, such as time windows, requesting client, regular expressions on token claims, or JavaScript policies, because those queries have no request context or target resource.
+A positive condition on a Users `view` or Groups `view-members` permission is treated as a miss, so a member it gates stays reachable by direct lookup but is not returned by search or count.
+A negative condition fails closed and hides the member from search and count across every one of the member's groups, even one that is independently granted.
+Review group member permissions that rely on such a condition.
 
 === Group member permissions no longer extend to subgroup members by default
 // https://github.com/keycloak/keycloak/issues/54405

@@ -376,12 +376,10 @@ For user queries, it considers the permissions for `view` on Users and `view-mem
 For other resource types, it pre-fetches view-related permissions that reference the administrator directly or indirectly.
 
 User search and count evaluate `User`, `Group`, `Role`, and `Aggregated` policies.
-For both Users `view` and Groups `view-members`, queries can also evaluate conditions based on the administrator's request, such as a time window or a regular expression on a token claim.
-For example, if a permission on an individual user requires both a matching administrator and a time window, a request outside the window excludes that user even when a group grants access.
-
-For a deployed JavaScript policy, the script provider must declare `supportsResourceIndependentEvaluation` in its deployment descriptor before these queries can use it.
+A context condition, such as a time window, a requesting client, a regular expression on a token claim, or a JavaScript policy, is not evaluated during search and count, because those queries have no request context or target resource.
+A positive context condition is therefore treated as a miss: the member remains reachable by direct lookup while the condition holds, but is not returned by search or count.
+A negative context condition fails closed: it hides the member from search and count across every membership, even one that is independently granted.
 If a user query cannot determine whether a permission grants access without reading the target resource, the query treats that permission as denied.
-For the requirements for declaring a script safe to evaluate during queries, see <@links.extensions id="providers" anchor="script-providers" title="JavaScript Providers"/>.
 
 For queries on other resource types, use `User`, `Group`, `Role`, or nested `Aggregated` policies.
 If an aggregate includes a condition that the query cannot evaluate, the query can use the aggregate only when that condition cannot change the result.

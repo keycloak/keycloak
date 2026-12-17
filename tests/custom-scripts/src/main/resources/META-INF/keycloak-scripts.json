@@ -7,23 +7,7 @@
     {
       "name": "Default Policy",
       "fileName": "scripts/default-policy.js",
-      "description": "A policy that grants access only for users within this realm",
-      "supportsResourceIndependentEvaluation": true
-    },
-    {
-      "name": "Deny Policy",
-      "fileName": "scripts/deny-policy.js",
-      "supportsResourceIndependentEvaluation": true
-    },
-    {
-      "name": "Last Decision Policy",
-      "fileName": "scripts/last-decision-policy.js",
-      "supportsResourceIndependentEvaluation": true
-    },
-    {
-      "name": "Resource Policy",
-      "fileName": "scripts/resource-policy.js",
-      "description": "Grants access to the evaluated user's own Users resource"
+      "description": "A policy that grants access only for users within this realm"
     }
   ]
 }

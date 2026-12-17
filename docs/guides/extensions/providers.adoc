@@ -530,12 +530,6 @@ An optional text that better describes the intend of the script file
 +
 The name of the script file. This property is *mandatory* and should map to a file within the JAR.
 
-Entries in `policies` also accept the optional boolean `supportsResourceIndependentEvaluation`, which defaults to `false`.
-Set it to `true` only if the script can decide access from the administrator's identity and request context alone.
-Fine-grained admin permissions can then reuse the script's decision when filtering users by Users `view` or Groups `view-members` permissions.
-Every candidate user must receive the same decision from that script for that request.
-Leave the default for a script that reads the target resource, requested scopes, or the enclosing permission.
-
 ==== Deploy the script JAR
 
 Once you have a JAR file with a descriptor and the scripts you want to deploy, you just need to copy the JAR to the {project_name} `providers/` directory, then run `bin/kc.[sh|bat] build`.

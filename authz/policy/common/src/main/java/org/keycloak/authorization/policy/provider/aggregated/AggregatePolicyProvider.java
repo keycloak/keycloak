@@ -148,8 +148,9 @@ public class AggregatePolicyProvider implements PolicyProvider, PartialEvaluatio
                 Outcome outcome = selector.evaluateMemberOutcome(session, child, subject);
                 return new MemberResult(outcome, true, selector.identifies(session, child, subject));
             }
-            Decision.Effect effect = PartialEvaluator.evaluateResourceIndependentPolicy(authorization, provider, child);
-            return memberResult(child, effect, false);
+            // A context condition (time, client, script, regex) is not evaluated during partial evaluation.
+            // A positive condition degrades to a non-voting miss; a negative condition fails the aggregate closed.
+            return child.getLogic() == Logic.NEGATIVE ? MemberResult.INVALID : new MemberResult(Outcome.SKIP, false, false);
         }).outcome();
     }
 

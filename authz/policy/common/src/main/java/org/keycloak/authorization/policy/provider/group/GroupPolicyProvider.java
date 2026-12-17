@@ -31,14 +31,12 @@ import java.util.stream.Stream;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.Decision.Effect;
 import org.keycloak.authorization.attribute.Attributes.Entry;
-import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider;
 import org.keycloak.authorization.identity.Identity;
 import org.keycloak.authorization.identity.UserModelIdentity;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.policy.evaluation.Evaluation;
-import org.keycloak.authorization.policy.evaluation.EvaluationContext;
 import org.keycloak.authorization.policy.provider.PolicyProvider;
 import org.keycloak.authorization.store.PolicyStore;
 import org.keycloak.authorization.store.StoreFactory;
@@ -214,14 +212,9 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
         RealmModel realm = session.getContext().getRealm();
         AuthorizationProvider authorizationProvider = session.getProvider(AuthorizationProvider.class);
         GroupPolicyRepresentation groupPolicy = representationFunction.apply(policy, authorizationProvider);
-        EvaluationContext context = AdminPermissionsSchema.getAdminEvaluationContext(session);
-        Identity identity = context == null ? null : context.getIdentity();
-        String identityId = identity == null ? null : identity.getId();
-        // A resource server's identity can be the client ID of its service account.
-        if (identityId == null || !(identityId.equals(subject.getId()) || identityId.equals(subject.getServiceAccountClientLink()))) {
-            identity = null;
-        }
-        Entry groups = resolveGroups(groupPolicy.getGroupsClaim(), identity, () -> resolveSubjectGroupPaths(session, subject));
+        // Partial evaluation has no bound request context, so a group policy resolves against the subject's actual
+        // memberships rather than a token claim.
+        Entry groups = new Entry(groupPolicy.getGroupsClaim(), resolveSubjectGroupPaths(session, subject));
         return evaluateGroups(session, realm, groupPolicy, groups, Logic.NEGATIVE.equals(policy.getLogic()));
     }
 
