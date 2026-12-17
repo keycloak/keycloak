@@ -17,11 +17,10 @@
 
 package org.keycloak.adapters.spi;
 
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.jboss.logging.Logger;
 
@@ -35,71 +34,84 @@ public class InMemorySessionIdMapper implements SessionIdMapper {
 
     private static final Logger LOG = Logger.getLogger(InMemorySessionIdMapper.class.getName());
 
-    private final Map<String, Set<String>> ssoToSessions = new HashMap<>();
-    private final Map<String, String> sessionToSso = new HashMap<>();
-    private final Map<String, Set<String>> principalToSessions = new HashMap<>();
-    private final Map<String, String> sessionToPrincipal = new HashMap<>();
+    private final Map<String, Set<String>> ssoToSessions = new ConcurrentHashMap<>();
+    private final Map<String, String> sessionToSso = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> principalToSessions = new ConcurrentHashMap<>();
+    private final Map<String, String> sessionToPrincipal = new ConcurrentHashMap<>();
+    // Tracks every mapped session, including local sessions without an SSO or principal.
+    // ConcurrentHashMap does not permit null values, so membership cannot rely on sessionToSso alone.
+    private final Set<String> sessions = ConcurrentHashMap.newKeySet();
 
     @Override
-    public synchronized boolean hasSession(String id) {
-        return sessionToSso.containsKey(id);
+    public boolean hasSession(String id) {
+        return sessions.contains(id);
     }
 
     @Override
-    public synchronized void clear() {
+    public void clear() {
         ssoToSessions.clear();
         sessionToSso.clear();
         principalToSessions.clear();
         sessionToPrincipal.clear();
+        sessions.clear();
     }
 
     @Override
-    public synchronized Set<String> getUserSessions(String principal) {
+    public Set<String> getUserSessions(String principal) {
         Set<String> sessions = principalToSessions.get(principal);
-        return sessions == null ? null : new HashSet<>(sessions);
+        return sessions == null ? null : Set.copyOf(sessions);
     }
 
     @Override
-    public synchronized Set<String> getSessionsFromSSO(String sso) {
+    public Set<String> getSessionsFromSSO(String sso) {
         Set<String> sessions = ssoToSessions.get(sso);
         return sessions == null ? Set.of() : Set.copyOf(sessions);
     }
 
     @Override
-    public synchronized void map(String sso, String principal, String session) {
+    public void map(String sso, String principal, String session) {
         LOG.debugf("Adding mapping (%s, %s, %s)", sso, principal, session);
 
         Objects.requireNonNull(session, "session");
         unmap(session);
         // The local session is still authenticated when the assertion has no SessionIndex or NameID.
-        sessionToSso.put(session, sso);
+        sessions.add(session);
         if (sso != null) {
-            ssoToSessions.computeIfAbsent(sso, key -> new HashSet<>()).add(session);
+            sessionToSso.put(session, sso);
+            ssoToSessions.compute(sso, (key, mapped) -> addSession(mapped, session));
         }
         if (principal != null) {
-            principalToSessions.computeIfAbsent(principal, key -> new HashSet<>()).add(session);
             sessionToPrincipal.put(session, principal);
+            principalToSessions.compute(principal, (key, mapped) -> addSession(mapped, session));
         }
     }
 
     @Override
-    public synchronized void removeSession(String session) {
+    public void removeSession(String session) {
         LOG.debugf("Removing session %s", session);
         unmap(session);
     }
 
     private void unmap(String session) {
+        sessions.remove(session);
         removeMapping(ssoToSessions, sessionToSso.remove(session), session);
         removeMapping(principalToSessions, sessionToPrincipal.remove(session), session);
     }
 
+    private static Set<String> addSession(Set<String> sessions, String session) {
+        if (sessions == null) {
+            sessions = ConcurrentHashMap.newKeySet();
+        }
+        sessions.add(session);
+        return sessions;
+    }
+
     private static void removeMapping(Map<String, Set<String>> index, String key, String session) {
         if (key != null) {
-            Set<String> sessions = index.get(key);
-            sessions.remove(session);
-            if (sessions.isEmpty()) {
-                index.remove(key);
-            }
+            index.computeIfPresent(key, (k, sessions) -> {
+                sessions.remove(session);
+                return sessions.isEmpty() ? null : sessions;
+            });
         }
     }
 }
