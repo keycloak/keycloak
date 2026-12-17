@@ -206,6 +206,9 @@ public abstract class CacheManager {
     public void clear() {
         cache.clear();
         revisions.clear();
+        // Advance the counter so that in-flight requests with a pre-clear startupRevision
+        // are fenced out by the rev > startupRevision check in addRevisioned().
+        counter.next();
     }
 
     public void addInvalidations(Predicate<Map.Entry<String, Revisioned>> predicate, Set<String> invalidations) {
