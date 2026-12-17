@@ -1,6 +1,8 @@
 import { NetworkError } from "@keycloak/keycloak-admin-client";
 
 const ERROR_FIELDS = ["error", "errorMessage"];
+// RFC 9457 problem details, returned by Admin API v2
+const PROBLEM_FIELDS = ["detail", "title"];
 const ERROR_DESCRIPTION_FIELD = "error_description";
 
 export function getErrorMessage(error: unknown) {
@@ -46,6 +48,14 @@ export function getNetworkErrorMessage(data: unknown) {
   }
 
   for (const key of ERROR_FIELDS) {
+    const value = (data as Record<string, unknown>)[key];
+
+    if (typeof value === "string") {
+      return value;
+    }
+  }
+
+  for (const key of PROBLEM_FIELDS) {
     const value = (data as Record<string, unknown>)[key];
 
     if (typeof value === "string") {

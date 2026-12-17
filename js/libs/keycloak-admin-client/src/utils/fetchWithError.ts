@@ -65,7 +65,7 @@ export async function parseResponse(response: Response): Promise<any> {
   }
 }
 
-function getErrorMessage(data: unknown): string {
+export function getErrorMessage(data: unknown): string {
   if (typeof data !== "object" || data === null) {
     return "Unable to determine error message.";
   }
