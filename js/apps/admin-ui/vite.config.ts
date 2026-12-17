@@ -10,7 +10,12 @@ import { configDefaults } from "vitest/config";
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const external = ["react", "react/jsx-runtime", "react-dom"];
+  const external = [
+    "react",
+    "react/jsx-runtime",
+    "react-dom",
+    "react-dom/client",
+  ];
   const plugins = [
     react(),
     checker({ typescript: true }),

@@ -34,6 +34,7 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 
 import org.keycloak.authorization.AuthorizationProvider;
+import org.keycloak.authorization.UserManagedPermissionUtil;
 import org.keycloak.authorization.jpa.entities.PermissionTicketEntity;
 import org.keycloak.authorization.model.PermissionTicket;
 import org.keycloak.authorization.model.Resource;
@@ -178,9 +179,11 @@ public class JPAPermissionTicketStore implements PermissionTicketStore {
 
     @Override
     public void delete(String id) {
-        PermissionTicketEntity policy = entityManager.find(PermissionTicketEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
-        if (policy != null) {
-            this.entityManager.remove(policy);
+        PermissionTicketEntity entity = entityManager.find(PermissionTicketEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
+        if (entity != null) {
+            PermissionTicket permission = new PermissionTicketAdapter(entity, entityManager, provider.getStoreFactory());
+            this.entityManager.remove(entity);
+            UserManagedPermissionUtil.removePolicy(permission, provider.getStoreFactory());
         }
     }
 

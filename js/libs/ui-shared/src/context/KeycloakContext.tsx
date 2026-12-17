@@ -83,7 +83,7 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
   const calledOnce = useRef(false);
   const [init, setInit] = useState(!!externalKeycloak);
   const [error, setError] = useState<unknown>();
-  const pendingActionUpdate = useRef<ActionUpdate>();
+  const pendingActionUpdate = useRef<ActionUpdate | undefined>(undefined);
   const actionUpdates = useRef(new EventTarget());
   const subscribeActionUpdate = useCallback(
     (listener: (update: ActionUpdate) => void) => {
