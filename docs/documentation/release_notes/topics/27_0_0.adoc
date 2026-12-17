@@ -96,6 +96,10 @@ The legacy account linking endpoints have been removed.
 Applications can link an existing account to an identity provider by adding `kc_action=idp_link:<provider-alias>` to an OpenID Connect authorization request.
 See link:{securing_apps_identitybrokering_clientlink_link}[{securing_apps_identitybrokering_clientlink_name}] for an example.
 
+== Authorization Services cache key collisions fixed
+
+Resource type names containing cache key delimiters can no longer cause permissions to leak across resource owners.
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6
