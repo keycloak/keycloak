@@ -12,6 +12,7 @@ import org.keycloak.organization.OrganizationProvider;
 import org.keycloak.representations.idm.MembershipType;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
@@ -32,7 +33,8 @@ import static org.hamcrest.Matchers.nullValue;
 @KeycloakIntegrationTest
 public class OrganizationMembershipTypeChangeTest {
 
-    @InjectRealm(config = OrganizationMembershipTypeChangeRealmConfig.class)
+    // a realm for each test, so that the organizations and users of a test are removed with it
+    @InjectRealm(config = OrganizationMembershipTypeChangeRealmConfig.class, lifecycle = LifeCycle.METHOD)
     ManagedRealm realm;
 
     @TestOnServer

@@ -2,7 +2,6 @@ package org.keycloak.tests.organization.member;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 import jakarta.persistence.EntityManager;
@@ -15,6 +14,7 @@ import org.keycloak.organization.OrganizationProvider;
 import org.keycloak.representations.idm.MembershipType;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
@@ -33,7 +33,8 @@ public class OrganizationManagedMemberQueryCountTest {
 
     private static final int ORGANIZATIONS = 10;
 
-    @InjectRealm(config = OrganizationManagedMemberQueryCountRealmConfig.class)
+    // a realm for each test, so that the organizations and users of a test are removed with it
+    @InjectRealm(config = OrganizationManagedMemberQueryCountRealmConfig.class, lifecycle = LifeCycle.METHOD)
     ManagedRealm realm;
 
     @TestOnServer
@@ -108,16 +109,36 @@ public class OrganizationManagedMemberQueryCountTest {
     }
 
     private static long countQueries(KeycloakSession session, Supplier<?> work) {
-        // counts the statements of this session only, other work on the server does not change the result
-        AtomicLong count = new AtomicLong();
-        getEntityManager(session).unwrap(Session.class).addEventListeners(new SessionEventListener() {
-            @Override
-            public void jdbcPrepareStatementStart() {
-                count.incrementAndGet();
-            }
-        });
+        StatementCounter counter = getStatementCounter(session);
+        long before = counter.count;
         work.get();
-        return count.get();
+        return counter.count - before;
+    }
+
+    private static StatementCounter getStatementCounter(KeycloakSession session) {
+        StatementCounter counter = session.getAttribute(StatementCounter.class.getName(), StatementCounter.class);
+
+        if (counter == null) {
+            // a listener cannot be removed from the session, so one is added and used for every measured block
+            counter = new StatementCounter();
+            getEntityManager(session).unwrap(Session.class).addEventListeners(counter);
+            session.setAttribute(StatementCounter.class.getName(), counter);
+        }
+
+        return counter;
+    }
+
+    /**
+     * Counts the statements of one session, so that other work on the server does not change the result.
+     */
+    private static class StatementCounter implements SessionEventListener {
+
+        private long count;
+
+        @Override
+        public void jdbcPrepareStatementStart() {
+            count++;
+        }
     }
 
     private static class OrganizationManagedMemberQueryCountRealmConfig implements RealmConfig {
