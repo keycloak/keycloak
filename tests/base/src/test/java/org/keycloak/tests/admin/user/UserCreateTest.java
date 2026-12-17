@@ -36,6 +36,7 @@ import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.AdminEventAssertion;
 import org.keycloak.testframework.injection.LifeCycle;
+import org.keycloak.testframework.realm.GroupBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RoleBuilder;
 import org.keycloak.testframework.realm.UserBuilder;
@@ -113,6 +114,28 @@ public class UserCreateTest extends AbstractUserTest {
             ErrorRepresentation error = response.readEntity(ErrorRepresentation.class);
             Assertions.assertEquals("User exists with same username", error.getErrorMessage());
         }
+    }
+
+    @Test
+    public void createUserWithUnknownGroupPath() {
+        assertUnknownGroupPathRejected(UserBuilder.create().username("user1").groups("/nope").build());
+    }
+
+    @Test
+    public void createUserWithKnownAndUnknownGroupPath() {
+        managedRealm.admin().groups().add(GroupBuilder.create().name("g1").build()).close();
+        adminEvents.clear();
+
+        assertUnknownGroupPathRejected(UserBuilder.create().username("user1").groups("/g1", "/nope").build());
+    }
+
+    private void assertUnknownGroupPathRejected(UserRepresentation user) {
+        try (Response response = managedRealm.admin().users().create(user)) {
+            assertEquals(400, response.getStatus());
+            assertEquals("Unable to find group specified by path: /nope", response.readEntity(ErrorRepresentation.class).getErrorMessage());
+        }
+        Assertions.assertTrue(managedRealm.admin().users().search(user.getUsername(), true).isEmpty());
+        Assertions.assertNull(adminEvents.poll());
     }
 
     @Test
