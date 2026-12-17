@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ import org.keycloak.operator.crds.v2beta1.CRDUtils;
 import org.keycloak.operator.crds.v2beta1.deployment.Keycloak;
 import org.keycloak.operator.crds.v2beta1.deployment.KeycloakSpec;
 import org.keycloak.operator.crds.v2beta1.deployment.ValueOrSecret;
+import org.keycloak.operator.crds.v2beta1.deployment.spec.BootstrapAdminSpec;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.CacheSpec;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.HttpManagementSpec;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.HttpSpec;
@@ -59,7 +61,6 @@ import io.fabric8.kubernetes.api.model.EnvVarSourceBuilder;
 import io.fabric8.kubernetes.api.model.PodSpecFluent;
 import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import io.fabric8.kubernetes.api.model.Secret;
-import io.fabric8.kubernetes.api.model.SecretKeySelector;
 import io.fabric8.kubernetes.api.model.VolumeBuilder;
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder;
 import io.fabric8.kubernetes.api.model.apps.StatefulSet;
@@ -482,13 +483,24 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
         var envVars = new ArrayList<>(varMap.values());
         baseDeployment.getSpec().getTemplate().getSpec().getContainers().get(0).setEnv(envVars);
 
-        // watch the secrets used by secret key - we don't currently expect configmaps or watch the initial-admin
+        // watch the secrets used by secret key - we don't currently expect configmaps or watch the bootstrap admin secrets
         // the tracking secret is not watched, it is written by the operator
-        String trackingSecretName = SecretTracker.keycloakTrackingSecretName(keycloakCR);
+        Set<String> unwatchedSecretNames = new HashSet<>();
+        unwatchedSecretNames.add(SecretTracker.keycloakTrackingSecretName(keycloakCR));
+        unwatchedSecretNames.add(KeycloakAdminSecretDependentResource.getName(keycloakCR));
+        Optional.ofNullable(keycloakCR.getSpec().getBootstrapAdminSpec()).ifPresent(bootstrap -> {
+            Optional.ofNullable(bootstrap.getUser()).map(BootstrapAdminSpec.User::getSecret).ifPresent(unwatchedSecretNames::add);
+            Optional.ofNullable(bootstrap.getService()).map(BootstrapAdminSpec.Service::getSecret).ifPresent(unwatchedSecretNames::add);
+        });
         getProxyCredentialValues().forEach(allSecrets::addSecretData);
-        TreeSet<String> serverConfigSecretsNames = envVars.stream().map(EnvVar::getValueFrom).filter(Objects::nonNull)
+        TreeSet<String> serverConfigSecretsNames = new TreeSet<>();
+        envVars.stream().map(EnvVar::getValueFrom).filter(Objects::nonNull)
                 .map(EnvVarSource::getSecretKeyRef).filter(Objects::nonNull)
-                .filter(s -> !trackingSecretName.equals(s.getName())).peek(s -> allSecrets.add(s.getName(), s.getOptional())).map(SecretKeySelector::getName).collect(Collectors.toCollection(TreeSet::new));
+                .filter(s -> !unwatchedSecretNames.contains(s.getName()))
+                .forEach(s -> {
+                    allSecrets.add(s.getName(), s.getOptional());
+                    serverConfigSecretsNames.add(s.getName());
+                });
 
         Log.debugf("Found config secrets names: %s", serverConfigSecretsNames);
     }

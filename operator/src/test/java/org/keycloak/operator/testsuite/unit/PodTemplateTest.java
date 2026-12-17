@@ -965,7 +965,23 @@ public class PodTemplateTest {
         envVar = env.get("SECRET");
         assertEquals("key", envVar.getValueFrom().getSecretKeyRef().getKey());
 
-        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "instance-initial-admin", "my-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "my-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testCustomBootstrapAdminSecretsAreNotWatched() {
+        var bootstrap = new org.keycloak.operator.crds.v2beta1.deployment.spec.BootstrapAdminSpec();
+        var user = new org.keycloak.operator.crds.v2beta1.deployment.spec.BootstrapAdminSpec.User();
+        user.setSecret("custom-admin-user-secret");
+        bootstrap.setUser(user);
+        var service = new org.keycloak.operator.crds.v2beta1.deployment.spec.BootstrapAdminSpec.Service();
+        service.setSecret("custom-admin-service-secret");
+        bootstrap.setService(service);
+
+        getDeployment(null, null, builder -> builder.withBootstrapAdminSpec(bootstrap)
+                .addToEnv(new ValueOrSecret("SECRET", new SecretKeySelector("key", "my-secret", null))));
+
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "my-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
     }
 
     private StatefulSet getDeploymentWithOperatorEnv(Map<String, String> operatorEnv) {
@@ -1005,7 +1021,7 @@ public class PodTemplateTest {
         assertFalse(yaml.contains("other:secret"));
 
         // the tracking secret is not itself watched
-        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "instance-initial-admin")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
     }
 
     @Test
@@ -1017,7 +1033,7 @@ public class PodTemplateTest {
         assertEquals("http://proxy:3128", env.get("HTTP_PROXY").getValue());
         assertEquals("localhost", env.get("NO_PROXY").getValue());
         assertNull(env.get("HTTPS_PROXY"));
-        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "instance-initial-admin")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
     }
 
     @Test
