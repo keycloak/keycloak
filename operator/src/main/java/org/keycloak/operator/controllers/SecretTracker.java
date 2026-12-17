@@ -185,6 +185,17 @@ public final class SecretTracker {
     }
 
     /**
+     * Deletes the tracking Secret if it exists and is owned by the owner.
+     */
+    public static void delete(KubernetesClient client, HasMetadata owner, String secretName) {
+        Secret existing = client.resources(Secret.class).inNamespace(owner.getMetadata().getNamespace())
+                .withName(secretName).get();
+        if (existing != null && isOwned(existing, owner)) {
+            client.resource(existing).delete();
+        }
+    }
+
+    /**
      * @return true if the tracking Secret exists and is owned by the owner. Used to clear the data that is stored
      *         along with the hash when there is nothing left to track.
      */

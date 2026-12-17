@@ -40,7 +40,6 @@ import org.keycloak.operator.crds.v2beta1.CRDUtils;
 import org.keycloak.operator.crds.v2beta1.deployment.Keycloak;
 import org.keycloak.operator.crds.v2beta1.deployment.KeycloakSpec;
 import org.keycloak.operator.crds.v2beta1.deployment.ValueOrSecret;
-import org.keycloak.operator.crds.v2beta1.deployment.spec.BootstrapAdminSpec;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.CacheSpec;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.HttpManagementSpec;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.HttpSpec;
@@ -484,19 +483,18 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
         baseDeployment.getSpec().getTemplate().getSpec().getContainers().get(0).setEnv(envVars);
 
         // watch the secrets used by secret key - we don't currently expect configmaps or watch the bootstrap admin secrets
+        // the bootstrap admin references are excluded by env var rather than by secret name, so that a secret that is
+        // also used by another setting is still watched
         // the tracking secret is not watched, it is written by the operator
-        Set<String> unwatchedSecretNames = new HashSet<>();
-        unwatchedSecretNames.add(SecretTracker.keycloakTrackingSecretName(keycloakCR));
-        unwatchedSecretNames.add(KeycloakAdminSecretDependentResource.getName(keycloakCR));
-        Optional.ofNullable(keycloakCR.getSpec().getBootstrapAdminSpec()).ifPresent(bootstrap -> {
-            Optional.ofNullable(bootstrap.getUser()).map(BootstrapAdminSpec.User::getSecret).ifPresent(unwatchedSecretNames::add);
-            Optional.ofNullable(bootstrap.getService()).map(BootstrapAdminSpec.Service::getSecret).ifPresent(unwatchedSecretNames::add);
-        });
+        Set<String> unwatchedEnvNames = KeycloakDistConfigurator.BOOTSTRAP_ADMIN_OPTIONS.stream()
+                .map(o -> getKeycloakOptionEnvVarName(o)).collect(Collectors.toSet());
+        String trackingSecretName = SecretTracker.keycloakTrackingSecretName(keycloakCR);
         getProxyCredentialValues().forEach(allSecrets::addSecretData);
         TreeSet<String> serverConfigSecretsNames = new TreeSet<>();
-        envVars.stream().map(EnvVar::getValueFrom).filter(Objects::nonNull)
+        envVars.stream().filter(e -> !unwatchedEnvNames.contains(e.getName()))
+                .map(EnvVar::getValueFrom).filter(Objects::nonNull)
                 .map(EnvVarSource::getSecretKeyRef).filter(Objects::nonNull)
-                .filter(s -> !unwatchedSecretNames.contains(s.getName()))
+                .filter(s -> !trackingSecretName.equals(s.getName()))
                 .forEach(s -> {
                     allSecrets.add(s.getName(), s.getOptional());
                     serverConfigSecretsNames.add(s.getName());
@@ -635,24 +633,32 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
      * and there is nowhere else to get them from.
      */
     public static List<EnvVar> hideProxyValues(List<EnvVar> env, Keycloak keycloakCR) {
+        return hideProxyValues(env, keycloakCR, System::getenv);
+    }
+
+    public static List<EnvVar> hideProxyValues(List<EnvVar> env, Keycloak keycloakCR, Function<String, String> envLookup) {
         if (env == null) {
             return null;
         }
-        var userDefined = userDefinedEnv(keycloakCR);
+        var userDefinedNames = userDefinedEnvNames(keycloakCR, envLookup);
         return env.stream()
                 .map(e -> e.getValue() != null && hasCredentials(e.getName(), e.getValue())
-                        && userDefined.stream().noneMatch(u -> e.getName().equals(u.getName()) && e.getValue().equals(u.getValue()))
+                        && !userDefinedNames.contains(e.getName())
                                 ? proxySecretRef(e.getName(), keycloakCR) : e)
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
-    private static List<EnvVar> userDefinedEnv(Keycloak keycloakCR) {
-        List<EnvVar> result = new ArrayList<>();
-        Optional.ofNullable(keycloakCR.getSpec().getEnv()).orElse(List.of()).stream()
-                .filter(v -> v.getValue() != null)
-                .forEach(v -> result.add(new EnvVarBuilder().withName(v.getName()).withValue(v.getValue()).build()));
+    private static Set<String> userDefinedEnvNames(Keycloak keycloakCR, Function<String, String> envLookup) {
+        Set<String> result = new HashSet<>();
+        // podTemplate has higher precedence than operator environment
         getPodTemplateSpec(keycloakCR).map(t -> t.getSpec()).map(s -> s.getContainers())
-                .flatMap(c -> c.stream().findFirst()).map(c -> c.getEnv()).ifPresent(result::addAll);
+                .flatMap(c -> c.stream().findFirst()).map(Container::getEnv)
+                .ifPresent(list -> list.stream().map(EnvVar::getName).forEach(result::add));
+        // spec.env only applies if the operator has not set the environment variable
+        Optional.ofNullable(keycloakCR.getSpec().getEnv()).orElse(List.of()).stream()
+                .map(ValueOrSecret::getName)
+                .filter(name -> envLookup.apply(name) == null)
+                .forEach(result::add);
         return result;
     }
 

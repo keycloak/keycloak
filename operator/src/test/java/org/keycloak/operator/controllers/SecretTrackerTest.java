@@ -187,6 +187,25 @@ public class SecretTrackerTest {
     }
 
     @Test
+    public void testDeleteRemovesOwnedSecret() {
+        var fake = new FakeSecretClient(NAMESPACE);
+        Keycloak owner = keycloak("kc", "uid");
+
+        SecretTracker.track(fake.client, owner, "kc-tracking", "1");
+        assertTrue(fake.secrets.containsKey("kc-tracking"));
+
+        // delete when owned
+        SecretTracker.delete(fake.client, owner, "kc-tracking");
+        assertFalse(fake.secrets.containsKey("kc-tracking"));
+
+        // foreign secret is not deleted
+        fake.secrets.put("kc-tracking", new SecretBuilder().withNewMetadata().withName("kc-tracking")
+                .addNewOwnerReference().withUid("other").endOwnerReference().endMetadata().build());
+        SecretTracker.delete(fake.client, owner, "kc-tracking");
+        assertTrue(fake.secrets.containsKey("kc-tracking"));
+    }
+
+    @Test
     public void testNames() {
         assertEquals("kc-tracking", SecretTracker.keycloakTrackingSecretName(keycloak("kc", "uid")));
         assertEquals("kc-oidc-hash", SecretTracker.oidcClientTrackingSecretName(keycloak("kc", "uid")));

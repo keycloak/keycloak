@@ -86,10 +86,12 @@ public class KeycloakOIDCClientController extends KeycloakClientBaseController<K
         // the hash is published in the status, so it is computed before the secret value is inlined,
         // and only includes a nonce that tracks changes to the secret value
         String hash;
+        HasMetadata primary = context.getPrimaryResource();
         if (secretValue == null) {
+            SecretTracker.delete(context.getClient(), primary,
+                    SecretTracker.oidcClientTrackingSecretName(primary));
             hash = Utils.hash(List.of(targetRepresentation));
         } else {
-            HasMetadata primary = context.getPrimaryResource();
             String nonce = SecretTracker.track(context.getClient(), primary,
                     SecretTracker.oidcClientTrackingSecretName(primary), Utils.hash(secretValue));
             hash = Utils.hash(List.of(targetRepresentation, nonce));

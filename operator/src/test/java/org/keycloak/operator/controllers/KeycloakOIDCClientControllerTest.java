@@ -94,6 +94,25 @@ public class KeycloakOIDCClientControllerTest {
         assertTrue(fake.secrets.containsKey("client-oidc-hash"));
     }
 
+    @Test
+    public void testTrackingSecretIsDeletedWhenNoSecretRef() {
+        // prepare with a secret creates the tracking secret
+        prepare("first-value", new OIDCClientRepresentation());
+        assertTrue(fake.secrets.containsKey("client-oidc-hash"));
+
+        // prepare without a secretRef deletes the tracking secret
+        var cr = new KeycloakOIDCClientRepresentation();
+        var target = new OIDCClientRepresentation();
+        Context<KeycloakOIDCClient> context = Mockito.mock(Context.class);
+        Mockito.when(context.getClient()).thenReturn(fake.client);
+        Mockito.when(context.getPrimaryResource()).thenReturn(new KeycloakOIDCClientBuilder().withNewMetadata()
+                .withNamespace(NAMESPACE).withName("client").withUid("uid").endMetadata().build());
+
+        PreparedClient prepared = controller.prepareRepresentation(cr, target, context);
+        assertFalse(prepared.poll());
+        assertFalse(fake.secrets.containsKey("client-oidc-hash"));
+    }
+
     private PreparedClient prepare(String value, OIDCClientRepresentation target) {
         return prepare(fake, value, target);
     }

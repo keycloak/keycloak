@@ -56,6 +56,11 @@ public class FakeSecretClient {
             NamespaceableResource<Secret> resource = Mockito.mock(NamespaceableResource.class);
             Mockito.when(resource.create()).thenAnswer(c -> write(secret));
             Mockito.when(resource.update()).thenAnswer(c -> write(secret));
+            Mockito.when(resource.delete()).thenAnswer(c -> {
+                writes++;
+                secrets.remove(secret.getMetadata().getName());
+                return java.util.List.of();
+            });
             return resource;
         });
     }
