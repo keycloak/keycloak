@@ -6,14 +6,16 @@ title="Using the npm UI packages"
 priority=80
 summary="Learn how to use UI modules in your own application.">
 
-A final approach to customization is to just take pieces of the Admin Console or Account Console and use it in your own React application.
+Another approach is to reuse pieces of the Admin Console or Account Console inside your own React application, or to assemble a custom console that keeps using the library pages for everything you do not replace.
 
-To fully customize these consoles, you can use the aformentioned React based npm packages.
-Two packages exist:
+Use these React npm packages:
 
-* `@keycloak/keycloak-admin-ui`: This is the base theme for the Admin Console.
-* `@keycloak/keycloak-account-ui`: This is the base theme for the Account Console.
+* `@keycloak/keycloak-admin-ui`: building blocks for the Admin Console
+* `@keycloak/keycloak-account-ui`: building blocks for the Account Console
+
 Both packages are available in the public npm repository.
+Prefer importing pages and APIs from the packages over copying Keycloak source into your project.
+For Admin-only extensions that do not need custom React, see Declarative UI in <@links.uicustomization id="creating-your-own-console"/>.
 
 == Installing the packages
 
@@ -65,5 +67,5 @@ backend: {
 
 == Using the pages
 
-To see how to further integrate the pages, we recommend that you take a look at the output of the tool in the <@links.uicustomization id="creating-your-own-console"/> {section}.
+To see how to add pages and extend routes while reusing library components, see the scaffold produced by `create-keycloak-theme` in the <@links.uicustomization id="creating-your-own-console"/> {section}.
 </@tmpl.guide>
