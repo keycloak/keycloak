@@ -11,7 +11,6 @@ import {
   AlertVariant,
   Button,
   DescriptionList,
-  PageSection,
   ToolbarItem,
 } from "@patternfly/react-core";
 import {
@@ -26,6 +25,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { KeycloakSpinner } from "@keycloak/keycloak-ui-shared";
@@ -35,7 +35,7 @@ import useToggle from "../../utils/useToggle";
 import { toCreatePolicy } from "../routes/NewPolicy";
 import { toPermissionDetails } from "../routes/PermissionDetails";
 import { toPolicyDetails } from "../routes/PolicyDetails";
-import { DetailDescriptionLink } from "./DetailDescription";
+import { DetailDescription, DetailDescriptionLink } from "./DetailDescription";
 import { MoreLabel } from "./MoreLabel";
 import { NewPolicyDialog } from "./NewPolicyDialog";
 import { SearchDropdown, SearchForm } from "./SearchDropdown";
@@ -141,11 +141,11 @@ export const AuthorizationPolicies = ({
               isPlain
               component="p"
               title={t("deletePolicyWarning")}
-              className="pf-v5-u-pt-lg"
+              className="pf-v6-u-pt-lg"
             >
-              <p className="pf-v5-u-pt-xs">
+              <p className="pf-v6-u-pt-xs">
                 {selectedPolicy.dependentPolicies.map((policy) => (
-                  <strong key={policy.id} className="pf-v5-u-pr-md">
+                  <strong key={policy.id} className="pf-v6-u-pr-md">
                     {policy.name}
                   </strong>
                 ))}
@@ -176,7 +176,7 @@ export const AuthorizationPolicies = ({
   const noData = policies.length === 0;
   const searching = Object.keys(search).length !== 0;
   return (
-    <PageSection variant="light" className="pf-v5-u-p-0">
+    <AdminPageContent>
       <DeleteConfirm />
       {(!noData || searching) && (
         <>
@@ -266,7 +266,10 @@ export const AuthorizationPolicies = ({
                           },
                         }}
                       />
-                      <Td data-testid={`name-column-${policy.name}`}>
+                      <Td
+                        dataLabel={t("name")}
+                        data-testid={`name-column-${policy.name}`}
+                      >
                         {isAdminPermissionsClient ? (
                           <Link
                             to={toPermissionPolicyDetails({
@@ -291,11 +294,11 @@ export const AuthorizationPolicies = ({
                           </Link>
                         )}
                       </Td>
-                      <Td>{toUpperCase(policy.type!)}</Td>
-                      <Td>
+                      <Td dataLabel={t("type")}>{toUpperCase(policy.type!)}</Td>
+                      <Td dataLabel={t("dependentPermission")}>
                         <DependentPoliciesRenderer row={policy} />
                       </Td>
-                      <Td>{policy.description}</Td>
+                      <Td dataLabel={t("description")}>{policy.description}</Td>
                       {!isDisabled && (
                         <Td
                           actions={{
@@ -340,18 +343,13 @@ export const AuthorizationPolicies = ({
                             </DescriptionList>
                           )}
                           {policy.isExpanded && isAdminPermissionsClient && (
-                            <>
-                              <Th>{t("dependentPermission")}</Th>
-                              {policy.dependentPolicies!.map(
-                                (dependentPolicy, index) => (
-                                  <Td key={index}>
-                                    <span style={{ marginLeft: "8px" }}>
-                                      {dependentPolicy.name}
-                                    </span>
-                                  </Td>
-                                ),
-                              )}
-                            </>
+                            <DescriptionList isHorizontal>
+                              <DetailDescription
+                                name="dependentPermission"
+                                array={policy.dependentPolicies}
+                                convert={(permission) => permission.name!}
+                              />
+                            </DescriptionList>
                           )}
                         </ExpandableRowContent>
                       </Td>
@@ -413,6 +411,6 @@ export const AuthorizationPolicies = ({
           />
         </>
       )}
-    </PageSection>
+    </AdminPageContent>
   );
 };

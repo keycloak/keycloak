@@ -6,11 +6,12 @@ import {
   ListEmptyState,
   useAlerts,
 } from "@keycloak/keycloak-ui-shared";
-import { ButtonVariant, PageSection } from "@patternfly/react-core";
+import { ButtonVariant } from "@patternfly/react-core";
 import { ExternalLinkAltIcon } from "@patternfly/react-icons";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { AdminPageContent } from "../../components/page/AdminPage";
 import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { useRealm } from "../../context/realm-context/RealmContext";
@@ -40,7 +41,7 @@ export const IdpOrganizationsTab = ({
   const refresh = () => setKey(key + 1);
   const [selectedOrg, setSelectedOrg] = useState<OrgWithLink>();
   const [editOpen, toggleEditOpen] = useToggle();
-  const idpRef = useRef<IdentityProviderRepresentation>();
+  const idpRef = useRef<IdentityProviderRepresentation | undefined>(undefined);
 
   const loader = async (): Promise<OrgWithLink[]> => {
     const idp = await adminClient.identityProviders.findOne({ alias });
@@ -88,7 +89,7 @@ export const IdpOrganizationsTab = ({
   });
 
   return (
-    <PageSection variant="light">
+    <AdminPageContent>
       <UnlinkConfirm />
       {editOpen && selectedOrg && (
         <LinkIdentityProviderModal
@@ -159,6 +160,6 @@ export const IdpOrganizationsTab = ({
           />
         }
       />
-    </PageSection>
+    </AdminPageContent>
   );
 };

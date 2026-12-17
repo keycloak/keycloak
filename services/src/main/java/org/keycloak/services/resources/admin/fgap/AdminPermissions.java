@@ -16,8 +16,11 @@
  */
 package org.keycloak.services.resources.admin.fgap;
 
+import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.common.Profile;
+import org.keycloak.models.AdminRoles;
 import org.keycloak.models.ClientModel;
+import org.keycloak.models.Constants;
 import org.keycloak.models.GroupModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
@@ -59,6 +62,20 @@ public class AdminPermissions {
              return new MgmtPermissionsV2(session, realm);
         }
         return new MgmtPermissions(session, realm);
+    }
+
+    public static boolean isInternalClient(RealmModel realm, ClientModel client) {
+        if (client == null) {
+            return false;
+        }
+        if (AdminPermissionsSchema.SCHEMA.isAdminPermissionClient(realm, client.getId())) {
+            return true;
+        }
+        String clientId = client.getClientId();
+        if (Constants.REALM_MANAGEMENT_CLIENT_ID.equals(clientId)) {
+            return !AdminRoles.isAdminRealm(realm.getName());
+        }
+        return AdminRoles.isAdminClient(realm, clientId);
     }
 
     public static void registerListener(ProviderEventManager manager) {

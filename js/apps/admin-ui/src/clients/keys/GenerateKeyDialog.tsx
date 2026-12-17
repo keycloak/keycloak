@@ -6,24 +6,20 @@ import {
   FileUploadControl,
 } from "@keycloak/keycloak-ui-shared";
 import {
+  Alert,
   Button,
   ButtonVariant,
   Form,
   Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
   ModalVariant,
-  Text,
-  TextContent,
 } from "@patternfly/react-core";
-import { FormProvider, useForm, useFormContext } from "react-hook-form";
+import { useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
 import { StoreSettings } from "./StoreSettings";
-
-type GenerateKeyDialogProps = {
-  clientId: string;
-  toggleDialog: () => void;
-  save: (keyStoreConfig: KeyStoreConfig) => void;
-};
 
 type KeyFormProps = {
   useFile?: boolean;
@@ -63,7 +59,7 @@ export const KeyForm = ({
   const keySizes = ["4096", "3072", "2048"];
 
   return (
-    <Form className="pf-v5-u-pt-lg">
+    <Form className="pf-v6-u-pt-lg">
       <SelectControl
         name="format"
         label={t("archiveFormat")}
@@ -120,62 +116,26 @@ export const KeyForm = ({
   );
 };
 
+/** @deprecated Client private keys must be generated and managed outside Keycloak. */
 export const GenerateKeyDialog = ({
-  clientId,
-  save,
   toggleDialog,
-}: GenerateKeyDialogProps) => {
-  const { t } = useTranslation();
-  const form = useForm<KeyStoreConfig>({
-    defaultValues: { keyAlias: clientId },
-    mode: "onChange",
-  });
-
-  const {
-    handleSubmit,
-    formState: { isValid },
-  } = form;
-
-  return (
-    <Modal
-      variant={ModalVariant.medium}
-      title={t("generateKeys")}
-      isOpen
-      onClose={toggleDialog}
-      actions={[
-        <Button
-          id="modal-confirm"
-          key="confirm"
-          data-testid="confirm"
-          isDisabled={!isValid}
-          onClick={async () => {
-            await handleSubmit((config) => {
-              save(config);
-              toggleDialog();
-            })();
-          }}
-        >
-          {t("generate")}
-        </Button>,
-        <Button
-          id="modal-cancel"
-          key="cancel"
-          data-testid="cancel"
-          variant={ButtonVariant.link}
-          onClick={() => {
-            toggleDialog();
-          }}
-        >
-          {t("cancel")}
-        </Button>,
-      ]}
-    >
-      <TextContent>
-        <Text>{t("generateKeysDescription")}</Text>
-      </TextContent>
-      <FormProvider {...form}>
-        <KeyForm />
-      </FormProvider>
-    </Modal>
-  );
-};
+}: {
+  clientId: string;
+  toggleDialog: () => void;
+  save: (keyStoreConfig: KeyStoreConfig) => void;
+}) => (
+  <Modal variant={ModalVariant.medium} isOpen onClose={toggleDialog}>
+    <ModalHeader title="Client key generation removed" />
+    <ModalBody>
+      <Alert variant="warning" title="Manage the private key outside Keycloak">
+        Generate and store the private key in your application, then import only
+        its certificate into Keycloak.
+      </Alert>
+    </ModalBody>
+    <ModalFooter>
+      <Button variant={ButtonVariant.primary} onClick={toggleDialog}>
+        Close
+      </Button>
+    </ModalFooter>
+  </Modal>
+);

@@ -27,7 +27,6 @@ import java.util.Set;
 
 import jakarta.ws.rs.ForbiddenException;
 
-import org.keycloak.Config;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.common.ClientModelIdentity;
 import org.keycloak.authorization.common.DefaultEvaluationContext;
@@ -43,7 +42,6 @@ import org.keycloak.authorization.store.ResourceStore;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientScopeModel;
-import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.representations.AccessToken;
@@ -717,18 +715,6 @@ class ClientPermissions implements ClientPermissionEvaluator,  ClientPermissionM
     }
 
     protected boolean isInternal(ClientModel client) {
-        if (client == null) {
-            return false;
-        }
-
-        if (AdminPermissionsSchema.SCHEMA.isAdminPermissionClient(realm, client.getId())) {
-            return true;
-        }
-
-        if (realm.getName().equals(Config.getAdminRealm())) {
-            return client.getClientId().endsWith(AdminRoles.APP_SUFFIX);
-        }
-
-        return Constants.REALM_MANAGEMENT_CLIENT_ID.equals(client.getClientId());
+        return AdminPermissions.isInternalClient(realm, client);
     }
 }

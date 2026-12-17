@@ -19,19 +19,16 @@ package org.keycloak.jose.jws;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.security.PrivateKey;
 import java.security.cert.CertificateEncodingException;
 import java.security.cert.X509Certificate;
 import java.util.Base64;
 import java.util.List;
 import java.util.stream.Collectors;
-import javax.crypto.SecretKey;
 
 import org.keycloak.common.util.Base64Url;
+import org.keycloak.crypto.Algorithm;
 import org.keycloak.crypto.SignatureSignerContext;
 import org.keycloak.jose.jwk.JWK;
-import org.keycloak.jose.jws.crypto.HMACProvider;
-import org.keycloak.jose.jws.crypto.RSAProvider;
 import org.keycloak.json.KeycloakJsonMapperFactory;
 
 
@@ -154,10 +151,6 @@ public class JWSBuilder {
         return encoding.toString();
     }
 
-    protected void encode(Algorithm alg, byte[] data, StringBuilder encoding) {
-        encode(alg.name(), data, encoding);
-    }
-
     protected void encode(String sigAlgName, byte[] data, StringBuilder encoding) {
         encoding.append(encodeHeader(sigAlgName));
         encoding.append('.');
@@ -190,84 +183,6 @@ public class JWSBuilder {
             byte[] data = marshalContent();
             encode(Algorithm.none, data, buffer);
             return encodeAll(buffer, null);
-        }
-
-        @Deprecated
-        public String sign(Algorithm algorithm, PrivateKey privateKey) {
-            StringBuilder buffer = new StringBuilder();
-            byte[] data = marshalContent();
-            encode(algorithm, data, buffer);
-            byte[] signature = RSAProvider.sign(buffer.toString().getBytes(StandardCharsets.UTF_8), algorithm, privateKey);
-            return encodeAll(buffer, signature);
-        }
-
-        @Deprecated
-        public String rsa256(PrivateKey privateKey) {
-            return sign(Algorithm.RS256, privateKey);
-        }
-
-        @Deprecated
-        public String rsa384(PrivateKey privateKey) {
-            return sign(Algorithm.RS384, privateKey);
-        }
-
-        @Deprecated
-        public String rsa512(PrivateKey privateKey) {
-            return sign(Algorithm.RS512, privateKey);
-        }
-
-        @Deprecated
-        public String hmac256(byte[] sharedSecret) {
-            StringBuilder buffer = new StringBuilder();
-            byte[] data = marshalContent();
-            encode(Algorithm.HS256, data, buffer);
-            byte[] signature = HMACProvider.sign(buffer.toString().getBytes(StandardCharsets.UTF_8), Algorithm.HS256, sharedSecret);
-            return encodeAll(buffer, signature);
-        }
-
-        @Deprecated
-        public String hmac384(byte[] sharedSecret) {
-            StringBuilder buffer = new StringBuilder();
-            byte[] data = marshalContent();
-            encode(Algorithm.HS384, data, buffer);
-            byte[] signature = HMACProvider.sign(buffer.toString().getBytes(StandardCharsets.UTF_8), Algorithm.HS384, sharedSecret);
-            return encodeAll(buffer, signature);
-        }
-
-        @Deprecated
-        public String hmac512(byte[] sharedSecret) {
-            StringBuilder buffer = new StringBuilder();
-            byte[] data = marshalContent();
-            encode(Algorithm.HS512, data, buffer);
-            byte[] signature = HMACProvider.sign(buffer.toString().getBytes(StandardCharsets.UTF_8), Algorithm.HS512, sharedSecret);
-            return encodeAll(buffer, signature);
-        }
-
-        @Deprecated
-        public String hmac256(SecretKey sharedSecret) {
-            StringBuilder buffer = new StringBuilder();
-            byte[] data = marshalContent();
-            encode(Algorithm.HS256, data, buffer);
-            byte[] signature = HMACProvider.sign(buffer.toString().getBytes(StandardCharsets.UTF_8), Algorithm.HS256, sharedSecret);
-            return encodeAll(buffer, signature);
-        }
-
-        @Deprecated
-        public String hmac384(SecretKey sharedSecret) {
-            StringBuilder buffer = new StringBuilder();
-            byte[] data = marshalContent();
-            encode(Algorithm.HS384, data, buffer);
-            byte[] signature = HMACProvider.sign(buffer.toString().getBytes(StandardCharsets.UTF_8), Algorithm.HS384, sharedSecret);
-            return encodeAll(buffer, signature);
-        }
-
-        @Deprecated
-        public String hmac512(SecretKey sharedSecret) {
-            StringBuilder buffer = new StringBuilder();
-            byte[] data = marshalContent();
-            encode(Algorithm.HS512, data, buffer);
-            byte[] signature = HMACProvider.sign(buffer.toString().getBytes(StandardCharsets.UTF_8), Algorithm.HS512, sharedSecret);
-            return encodeAll(buffer, signature);
         }
     }
 }

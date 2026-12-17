@@ -17,18 +17,12 @@
 package org.keycloak.services.managers;
 
 
-import java.security.cert.X509Certificate;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Collections;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
 
-import jakarta.ws.rs.core.HttpHeaders;
-import jakarta.ws.rs.core.MultivaluedHashMap;
-import jakarta.ws.rs.core.MultivaluedMap;
-import jakarta.ws.rs.core.NewCookie;
 import jakarta.ws.rs.core.UriInfo;
 
 import org.keycloak.common.ClientConnection;
@@ -36,10 +30,6 @@ import org.keycloak.common.util.Time;
 import org.keycloak.events.Details;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.events.EventType;
-import org.keycloak.executors.ExecutorsProvider;
-import org.keycloak.http.FormPartValue;
-import org.keycloak.http.HttpRequest;
-import org.keycloak.http.HttpResponse;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.RealmModel;
@@ -48,7 +38,6 @@ import org.keycloak.models.UserModel;
 import org.keycloak.models.credential.OTPCredentialModel;
 import org.keycloak.models.credential.PasswordCredentialModel;
 import org.keycloak.models.credential.RecoveryAuthnCodesCredentialModel;
-import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.storage.ReadOnlyException;
 
@@ -57,12 +46,12 @@ import org.jboss.logging.Logger;
 import static org.keycloak.models.UserModel.DISABLED_REASON;
 
 /**
- * A single thread will log failures.  This is so that we can avoid concurrent writes as we want an accurate failure count
+ * Base class for brute force protection, tracking login failures per user.
  *
  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
  * @version $Revision: 1 $
  */
-public class DefaultBruteForceProtector implements BruteForceProtector {
+public abstract class DefaultBruteForceProtector implements BruteForceProtector {
     private static final Logger logger = Logger.getLogger(DefaultBruteForceProtector.class);
 
     public static final Set<String> ALLOWED_AUTHENTICATION_CATEGORIES = Set.of(
@@ -206,8 +195,6 @@ public class DefaultBruteForceProtector implements BruteForceProtector {
         builder.success();
     }
 
-    public void shutdown() {}
-
     protected void success(KeycloakSession session, RealmModel realm, String userId, Set<String> categories) {
         UserLoginFailureModel userLoginFailure = getUserFailureModel(session, realm, userId);
         if(userLoginFailure == null) return;
@@ -231,11 +218,7 @@ public class DefaultBruteForceProtector implements BruteForceProtector {
             return;
         }
         processLogin(realm, user, clientConnection, uriInfo, false, authenticationCategories);
-        // wait a minimum of seconds for type to process so that a hacker
-        // cannot flood with failed logins and overwhelm the queue and not have notBefore updated to block next requests
-        // todo failure HTTP responses should be queued via async HTTP
-        //event.latch.await(5, TimeUnit.SECONDS);
-        logger.trace("sent failure event");
+        logger.trace("processed failure");
     }
 
     @Override
@@ -245,27 +228,10 @@ public class DefaultBruteForceProtector implements BruteForceProtector {
             return;
         }
         processLogin(realm, user, clientConnection, uriInfo, true, authenticationCategories);
-        logger.trace("sent success event");
+        logger.trace("processed success");
     }
 
-    protected void processLogin(RealmModel realm, UserModel user, ClientConnection clientConnection, UriInfo uriInfo, boolean success, Set<String> categories) {
-        ExecutorService executor = KeycloakModelUtils.runJobInTransactionWithResult(factory, session -> {
-            ExecutorsProvider provider = session.getProvider(ExecutorsProvider.class);
-            return provider.getExecutor("bruteforce");
-        });
-        final HttpRequest bruteForceHttpRequest = new BruteForceHttpRequest(uriInfo);
-        final HttpResponse bruteForceHttpResponse = new BruteForceHttpResponse();
-        executor.execute(() -> KeycloakModelUtils.runJobInTransaction(factory, s -> {
-            s.getContext().setRealm(s.realms().getRealm(realm.getId()));
-            s.getContext().setHttpRequest(bruteForceHttpRequest);
-            s.getContext().setHttpResponse(bruteForceHttpResponse);
-            if (success) {
-                success(s, realm, user.getId(), categories);
-            } else {
-                failure(s, realm, user.getId(), clientConnection.getRemoteHost(), Time.currentTimeMillis(), categories);
-            }
-        }));
-    }
+    protected abstract void processLogin(RealmModel realm, UserModel user, ClientConnection clientConnection, UriInfo uriInfo, boolean success, Set<String> categories);
 
     @Override
     public boolean isTemporarilyDisabled(KeycloakSession session, RealmModel realm, UserModel user) {
@@ -310,71 +276,4 @@ public class DefaultBruteForceProtector implements BruteForceProtector {
 
     @Override
     public void close() {}
-
-    private static class BruteForceHttpRequest implements HttpRequest {
-
-        private final UriInfo uriInfo;
-
-        BruteForceHttpRequest(UriInfo uriInfo) {
-            this.uriInfo = uriInfo;
-        }
-
-        @Override
-        public String getHttpMethod() {
-            return "";
-        }
-
-        @Override
-        public MultivaluedMap<String, String> getDecodedFormParameters() {
-            return new MultivaluedHashMap<>();
-        }
-
-        @Override
-        public MultivaluedMap<String, FormPartValue> getMultiPartFormParameters() {
-             return new MultivaluedHashMap<>();
-        }
-
-        @Override
-        public HttpHeaders getHttpHeaders() {
-            return null;
-        }
-
-        @Override
-        public X509Certificate[] getClientCertificateChain() {
-            return null;
-        }
-
-        @Override
-        public UriInfo getUri() {
-            return uriInfo;
-        }
-
-        @Override
-        public boolean isProxyTrusted() {
-            return true;
-        }
-    }
-
-    private static class BruteForceHttpResponse implements HttpResponse {
-        @Override
-        public int getStatus() {
-            return -1;
-        }
-
-        @Override
-        public void setStatus(int statusCode) {
-        }
-
-        @Override
-        public void addHeader(String name, String value) {
-        }
-
-        @Override
-        public void setHeader(String name, String value) {
-        }
-
-        @Override
-        public void setCookieIfAbsent(NewCookie cookie) {
-        }
-    }
 }

@@ -37,7 +37,8 @@ public class OIDCProviderConfig {
      * then the value specified by the {@link OIDCLoginProtocolFactory#CONFIG_OIDC_REQ_PARAMS_DEFAULT_MAX_SIZE} is used
      */
     private Map<String, Integer> DEFAULT_MAX_PARAMS_SIZES = Map.of(
-            OIDCLoginProtocol.LOGIN_HINT_PARAM, 255 // Aligned with user-profile configuration for username and email
+            OIDCLoginProtocol.LOGIN_HINT_PARAM, 255, // Aligned with user-profile configuration for username and email
+            OIDCLoginProtocol.REQUEST_URI_PARAM, 512 // Stored in the authentication session by the authorization endpoint
     );
 
     /**
@@ -65,7 +66,7 @@ public class OIDCProviderConfig {
     public static final int DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_SIZE = 2000;
 
     /**
-     * Max size of additional request parameters value copied into client session note to prevent DoS attacks.
+     * Max size of an additional request parameter name or value copied into client session note to prevent DoS attacks.
      */
     private final int additionalReqParamsMaxSize;
 
@@ -100,7 +101,7 @@ public class OIDCProviderConfig {
     public static final int DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_OVERALL_SIZE = Integer.MAX_VALUE;
 
     /**
-     * Max size of all additional request parameters value copied into client session note to prevent DoS attacks.
+     * Max size of all additional request parameter names and values together copied into client session note to prevent DoS attacks.
      */
     private final int additionalReqParamsMaxOverallSize;
 
@@ -114,14 +115,6 @@ public class OIDCProviderConfig {
      * @deprecated To be removed in Keycloak 27
      */
     private final boolean allowMultipleAudiencesForJwtClientAuthentication;
-
-    public static final boolean DEFAULT_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK = false;
-
-    private final boolean allowTokenIntrospectionWithoutAudienceCheck;
-
-    public static final boolean DEFAULT_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN = false;
-
-    private final boolean allowUserinfoWithLightweightAccessToken;
 
     public static final boolean DEFAULT_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING = false;
 
@@ -170,8 +163,6 @@ public class OIDCProviderConfig {
         this.additionalReqTokenParamsFailFast = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_OIDC_ADD_REQ_TOKEN_PARAMS_FAIL_FAST, DEFAULT_ADDITIONAL_REQ_TOKEN_PARAMS_FAIL_FAST);
 
         this.allowMultipleAudiencesForJwtClientAuthentication = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_OIDC_ALLOW_MULTIPLE_AUDIENCES_FOR_JWT_CLIENT_AUTHENTICATION, DEFAULT_ALLOW_MULTIPLE_AUDIENCES_FOR_JWT_CLIENT_AUTHENTICATION);
-        this.allowTokenIntrospectionWithoutAudienceCheck = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK, DEFAULT_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK);
-        this.allowUserinfoWithLightweightAccessToken = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN, DEFAULT_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN);
         this.allowClientInitiatedAccountLinking = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING, DEFAULT_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING);
         this.allowOidcParamsInRedirectUris = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_OIDC_PARAMS_IN_REDIRECT_URIS, DEFAULT_ALLOW_OIDC_PARAMS_IN_REDIRECT_URIS);
         this.allowInitiatingIdpLogoutParam = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_INITIATING_IDP_LOGOUT_PARAM, DEFAULT_ALLOW_INITIATING_IDP_LOGOUT_PARAM);
@@ -197,16 +188,8 @@ public class OIDCProviderConfig {
         return allowMultipleAudiencesForJwtClientAuthentication;
     }
 
-    public boolean isAllowTokenIntrospectionWithoutAudienceCheck() {
-        return allowTokenIntrospectionWithoutAudienceCheck;
-    }
-
     public boolean isAllowOidcParamsInRedirectUris() {
         return allowOidcParamsInRedirectUris;
-    }
-
-    public boolean isAllowUserinfoWithLightweightAccessToken() {
-        return allowUserinfoWithLightweightAccessToken;
     }
 
     public boolean isAllowClientInitiatedAccountLinking() {
@@ -215,6 +198,31 @@ public class OIDCProviderConfig {
 
     public boolean isAllowInitiatingIdpLogoutParam() {
         return allowInitiatingIdpLogoutParam;
+    }
+
+    /**
+     * Verifies that a parameter value does not exceed its maximum length. Intended for values that are stored in an
+     * authentication session, where an oversized value is always rejected rather than silently ignored: dropping it
+     * would change how the request is interpreted.
+     *
+     * @param paramName the parameter name, used to resolve the configured limit
+     * @param value the parameter value, may be {@code null}
+     * @throws IllegalArgumentException if the value is longer than allowed
+     */
+    public void checkParameterLength(String paramName, String value) {
+        if (isLongerThanAllowed(paramName, value)) {
+            throw new IllegalArgumentException("The size of OIDC parameter '" + paramName
+                    + "' is longer (" + value.length() + ") than allowed (" + getMaxLengthForTheParameter(paramName, false) + ").");
+        }
+    }
+
+    /**
+     * @param paramName the parameter name, used to resolve the configured limit
+     * @param value the parameter value, may be {@code null}
+     * @return {@code true} if the value is longer than the maximum length configured for the parameter
+     */
+    public boolean isLongerThanAllowed(String paramName, String value) {
+        return value != null && value.length() > getMaxLengthForTheParameter(paramName, false);
     }
 
     /**

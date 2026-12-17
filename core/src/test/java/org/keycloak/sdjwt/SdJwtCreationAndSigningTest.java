@@ -243,7 +243,7 @@ public abstract class SdJwtCreationAndSigningTest {
 
         // validate object content
         {
-            Assert.assertEquals(Algorithm.ES256, sdJwt.getIssuerSignedJWT().getJwsHeader().getAlgorithm().name());
+            Assert.assertEquals(Algorithm.ES256, sdJwt.getIssuerSignedJWT().getJwsHeader().getRawAlgorithm());
             Assert.assertEquals(VCFormat.SD_JWT_VC, sdJwt.getIssuerSignedJWT().getJwsHeader().getType());
             Assert.assertEquals(issuerKeyPair.getKid(), sdJwt.getIssuerSignedJWT().getJwsHeader().getKeyId());
             Assert.assertEquals(3,
@@ -297,7 +297,7 @@ public abstract class SdJwtCreationAndSigningTest {
 
             Assert.assertEquals(holderKeyPair.getKid(), sdJwt.getKeybindingJwt().getJwsHeader().getKeyId());
             Assert.assertEquals(OID4VCConstants.KEYBINDING_JWT_TYP, sdJwt.getKeybindingJwt().getJwsHeader().getType());
-            Assert.assertEquals(Algorithm.ES256, sdJwt.getKeybindingJwt().getJwsHeader().getAlgorithm().name());
+            Assert.assertEquals(Algorithm.ES256, sdJwt.getKeybindingJwt().getJwsHeader().getRawAlgorithm());
             Assert.assertEquals(3,
                                 JsonSerialization.mapper.convertValue(sdJwt.getKeybindingJwt().getJwsHeader(),
                                                                       ObjectNode.class).size());

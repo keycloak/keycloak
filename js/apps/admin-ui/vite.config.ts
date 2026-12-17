@@ -10,7 +10,12 @@ import { configDefaults } from "vitest/config";
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const external = ["react", "react/jsx-runtime", "react-dom"];
+  const external = [
+    "react",
+    "react/jsx-runtime",
+    "react-dom",
+    "react-dom/client",
+  ];
   const plugins = [
     react(),
     checker({ typescript: true }),
@@ -28,7 +33,7 @@ export default defineConfig(({ mode }) => {
           if (process.env.NODE_ENV === "development") {
             properties = getProperties(
               readFileSync(
-                "./maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties",
+                "./maven-resources/theme/keycloak.v3/admin/messages/messages_en.properties",
               ),
             );
           }
@@ -56,7 +61,7 @@ export default defineConfig(({ mode }) => {
         },
       }
     : {
-        outDir: "target/classes/theme/keycloak.v2/admin/resources",
+        outDir: "target/classes/theme/keycloak.v3/admin/resources",
         external: ["src/index.ts"],
       };
   return {

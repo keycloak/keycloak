@@ -109,8 +109,7 @@ public class UpdatePassword implements RequiredActionProvider, RequiredActionFac
         MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();
 
         event.event(EventType.UPDATE_CREDENTIAL);
-        event.detail(Details.CREDENTIAL_TYPE, PasswordCredentialModel.PASSWORD);
-        EventBuilder deprecatedEvent = event.clone().event(EventType.UPDATE_PASSWORD);
+        event.detail(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE);
 
         String passwordNew = formData.getFirst("password-new");
         String passwordConfirm = formData.getFirst("password-confirm");
@@ -118,7 +117,6 @@ public class UpdatePassword implements RequiredActionProvider, RequiredActionFac
         EventBuilder errorEvent = event.clone().event(EventType.UPDATE_CREDENTIAL_ERROR)
                 .client(authSession.getClient())
                 .user(authSession.getAuthenticatedUser());
-        EventBuilder deprecatedErrorEvent = errorEvent.clone().event(EventType.UPDATE_PASSWORD_ERROR);
 
         if (Validation.isBlank(passwordNew)) {
             Response challenge = context.form()
@@ -127,7 +125,6 @@ public class UpdatePassword implements RequiredActionProvider, RequiredActionFac
                     .createResponse(UserModel.RequiredAction.UPDATE_PASSWORD);
             context.challenge(challenge);
             errorEvent.error(Errors.PASSWORD_MISSING);
-            deprecatedErrorEvent.error(Errors.PASSWORD_MISSING);
             return;
         } else if (!passwordNew.equals(passwordConfirm)) {
             Response challenge = context.form()
@@ -136,7 +133,6 @@ public class UpdatePassword implements RequiredActionProvider, RequiredActionFac
                     .createResponse(UserModel.RequiredAction.UPDATE_PASSWORD);
             context.challenge(challenge);
             errorEvent.error(Errors.PASSWORD_CONFIRM_ERROR);
-            deprecatedErrorEvent.error(Errors.PASSWORD_CONFIRM_ERROR);
             return;
         }
 
@@ -150,10 +146,8 @@ public class UpdatePassword implements RequiredActionProvider, RequiredActionFac
                     .ifPresent(credential -> event.detail(Details.CREDENTIAL_ID, credential.getId()));
 
             context.success();
-            deprecatedEvent.success();
         } catch (ModelException me) {
             errorEvent.detail(Details.REASON, me.getMessage()).error(Errors.PASSWORD_REJECTED);
-            deprecatedErrorEvent.detail(Details.REASON, me.getMessage()).error(Errors.PASSWORD_REJECTED);
             Response challenge = context.form()
                     .setAttribute("username", authSession.getAuthenticatedUser().getUsername())
                     .setError(me.getMessage(), me.getParameters())
@@ -161,7 +155,6 @@ public class UpdatePassword implements RequiredActionProvider, RequiredActionFac
             context.challenge(challenge);
         } catch (Exception ape) {
             errorEvent.detail(Details.REASON, ape.getMessage()).error(Errors.PASSWORD_REJECTED);
-            deprecatedErrorEvent.detail(Details.REASON, ape.getMessage()).error(Errors.PASSWORD_REJECTED);
             Response challenge = context.form()
                     .setAttribute("username", authSession.getAuthenticatedUser().getUsername())
                     .setError(ape.getMessage())

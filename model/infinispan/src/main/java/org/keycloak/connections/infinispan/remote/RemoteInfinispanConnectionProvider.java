@@ -24,7 +24,6 @@ import java.util.concurrent.ScheduledExecutorService;
 
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.connections.infinispan.NodeInfo;
-import org.keycloak.connections.infinispan.TopologyInfo;
 
 import org.infinispan.Cache;
 import org.infinispan.client.hotrod.RemoteCache;
@@ -40,13 +39,11 @@ import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.s
 
 public record RemoteInfinispanConnectionProvider(EmbeddedCacheManager embeddedCacheManager,
                                                  RemoteCacheManager remoteCacheManager,
-                                                 TopologyInfo topologyInfo,
                                                  NodeInfo nodeInfo) implements InfinispanConnectionProvider {
 
     public RemoteInfinispanConnectionProvider {
         Objects.requireNonNull(embeddedCacheManager);
         Objects.requireNonNull(remoteCacheManager);
-        Objects.requireNonNull(topologyInfo);
         Objects.requireNonNull(nodeInfo);
     }
 
@@ -61,11 +58,6 @@ public record RemoteInfinispanConnectionProvider(EmbeddedCacheManager embeddedCa
     }
 
     @Override
-    public TopologyInfo getTopologyInfo() {
-        return topologyInfo;
-    }
-
-    @Override
     public NodeInfo getNodeInfo() {
         return nodeInfo;
     }
@@ -75,7 +67,7 @@ public record RemoteInfinispanConnectionProvider(EmbeddedCacheManager embeddedCa
         // Only the CacheStore (persistence) stores data in binary format and needs to be deleted.
         // We assume rolling-upgrade between KC 25 and KC 26 is not available, in other words, KC 25 and KC 26 servers are not present in the same cluster.
         var stage = CompletionStages.aggregateCompletionStage();
-        skipSessionsCacheIfRequired(Arrays.stream(CLUSTERED_CACHE_NAMES))
+        skipSessionsCacheIfRequired(Arrays.stream(REMOTE_CACHE_NAMES))
                 .map(this::getRemoteCache)
                 .map(RemoteCache::clearAsync)
                 .forEach(stage::dependsOn);

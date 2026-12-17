@@ -51,10 +51,10 @@ For more information about Standard Token Exchange, see <@links.securingapps id=
 
 This client will also be the client configured in `domainb` for the identity provider access. Go to **Clients** and click **Create Client**.
 
-* **Client ID**: http://localhost:8080/realms/domainb (issuer for `domainb`).
+* **Client ID**: `+http://localhost:8080/realms/domainb+` (issuer for `domainb`).
 * **Name**: domainb
 * Enable **Client authentication**. The credential will be used to configure the Identity Provider in `domainb`.
-* **Valid redirect URIs**: http://localhost:8080/realms/domainb/broker/domaina/endpoint/* (IdP endpoint in `domainb`)
+* **Valid redirect URIs**: `+http://localhost:8080/realms/domainb/broker/domaina/endpoint/*+` (IdP endpoint in `domainb`)
 * **Valid post logout redirect URIs**: `+`
 
 .Client that represents domainb in domaina
@@ -75,7 +75,7 @@ In the **Mappers** tab, click **Configure a new mapper** and select **Audience**
 
 * **Mapper type**: Audience
 * **Name**: domainb-audience
-* **Included Client Audience**:  http://localhost:8080/realms/domainb
+* **Included Client Audience**:  `+http://localhost:8080/realms/domainb+`
 * **Add to access token**: On
 
 .Client scope mapper for domainb audience
@@ -152,8 +152,8 @@ For more information about JWT Authorization Grant, see <@links.securingapps id=
 Create a Identity Provider to establish the trust relationship with `domaina`. In **Identity providers**, click the **OpenID Connect v1.0** type.
 
 * **Alias**: domaina
-* **Discovery endpoint**: http://localhost:8080/realms/domaina/.well-known/openid-configuration (load OpenID metadata from the discovery endpoint of `domaina`)
-* **Client ID**: http://localhost:8080/realms/domainb (client created in `domaina` that represents `domainb`)
+* **Discovery endpoint**: `+http://localhost:8080/realms/domaina/.well-known/openid-configuration+` (load OpenID metadata from the discovery endpoint of `domaina`)
+* **Client ID**: `+http://localhost:8080/realms/domainb+` (client created in `domaina` that represents `domainb`)
 * **Client Secret**: <copy the secret for the client>
 
 .Identity Provider for domaina
@@ -180,7 +180,7 @@ image::jwt-authorization-grant-oidc-clientb.png[Client for JWT authorization gra
 
 To test the JWT Authorization Grant, the sample user created in `domaina` should be linked in `domainb`. You can just access to the account page in `domainb`:
 
-* In a browser go to the account page in `domainb`: http://localhost:8080/realms/domainb/account
+* In a browser go to the account page in `domainb`: `+http://localhost:8080/realms/domainb/account+`
 * Click `domaina` button to use the Identity Provider to login.
 * The browser is redirected to login page in `domaina`.
 * Log in using the test user and the password assigned previously.

@@ -19,6 +19,7 @@ package org.keycloak.models.sessions.infinispan.entities;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 import org.keycloak.marshalling.Marshalling;
 import org.keycloak.models.SingleUseObjectValueModel;
@@ -34,9 +35,17 @@ import org.infinispan.protostream.annotations.ProtoTypeId;
 public class SingleUseObjectValueEntity implements SingleUseObjectValueModel {
 
     private final Map<String, String> notes;
+    private final String id;
+    private final boolean tombstone;
+
+    public SingleUseObjectValueEntity(Map<String, String> notes) {
+        this(notes, UUID.randomUUID().toString(), false);
+    }
 
     @ProtoFactory
-    public SingleUseObjectValueEntity(Map<String, String> notes) {
+    public SingleUseObjectValueEntity(Map<String, String> notes, String id, boolean tombstone) {
+        this.id = id;
+        this.tombstone = tombstone;
         if (notes == null || notes.isEmpty()) {
             this.notes = Map.of();
             return;
@@ -53,6 +62,20 @@ public class SingleUseObjectValueEntity implements SingleUseObjectValueModel {
         return notes;
     }
 
+    @ProtoField(2)
+    public String getId() {
+        return id;
+    }
+
+    @ProtoField(3)
+    public boolean isTombstone() {
+        return tombstone;
+    }
+
+    public static SingleUseObjectValueEntity tombstone() {
+        return new SingleUseObjectValueEntity(null, UUID.randomUUID().toString(), true);
+    }
+
     @Override
     public String getNote(String name) {
         return notes.get(name);
@@ -60,7 +83,7 @@ public class SingleUseObjectValueEntity implements SingleUseObjectValueModel {
 
     @Override
     public String toString() {
-        return String.format("SingleUseObjectValueEntity [ notes=%s ]", notes.toString());
+        return String.format("SingleUseObjectValueEntity [ notes=%s, id=%s, tombstone=%s ]", notes, id, tombstone);
     }
 
     @Override
@@ -68,11 +91,11 @@ public class SingleUseObjectValueEntity implements SingleUseObjectValueModel {
         if (o == null || getClass() != o.getClass()) return false;
 
         SingleUseObjectValueEntity that = (SingleUseObjectValueEntity) o;
-        return notes.equals(that.notes);
+        return tombstone == that.tombstone && notes.equals(that.notes) && Objects.equals(id, that.id);
     }
 
     @Override
     public int hashCode() {
-        return notes.hashCode();
+        return Objects.hash(notes, id, tombstone);
     }
 }

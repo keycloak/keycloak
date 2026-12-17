@@ -41,7 +41,11 @@ public class AuthzEndpointQueryStringParser extends AuthzEndpointRequestParser {
     private String invalidRequestMessage = null;
 
     public AuthzEndpointQueryStringParser(KeycloakSession keycloakSession, MultivaluedMap<String, String> requestParams, boolean isResponseTypeParameterRequired) {
-        super(keycloakSession);
+        this(keycloakSession, requestParams, isResponseTypeParameterRequired, false);
+    }
+
+    public AuthzEndpointQueryStringParser(KeycloakSession keycloakSession, MultivaluedMap<String, String> requestParams, boolean isResponseTypeParameterRequired, boolean forceFailFast) {
+        super(keycloakSession, forceFailFast);
         this.requestParams = requestParams;
         this.isResponseTypeParameterRequired = isResponseTypeParameterRequired;
     }

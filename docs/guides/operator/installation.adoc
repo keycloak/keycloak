@@ -11,6 +11,12 @@ summary="Install the {project_name} Operator on Kubernetes and OpenShift.">
 == Installing the {project_name} Operator
 This {section} describes how to install the {project_name} Operator in a Kubernetes or OpenShift cluster.
 
+=== Operator container filesystem
+
+Every installation method sets `securityContext.readOnlyRootFilesystem: true` on the Operator container and mounts an `emptyDir` volume at `/tmp`.
+
+`/tmp` is the only path the Operator writes to. The JVM keeps its performance data file and the Vert.x file cache there. If you build your own manifests from the published ones, keep that volume, or the Operator fails on startup with `Unable to create folder at path '/tmp/vertx-cache/...': Read-only file system`.
+
 === Installing by using the Operator Lifecycle Manager
 
 The recommended way to install the {project_name} Operator in Kubernetes environments is to use the Operator Lifecycle Manager (OLM).

@@ -17,18 +17,25 @@
 
 package org.keycloak;
 
+import java.nio.charset.StandardCharsets;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 
 import org.keycloak.common.VerificationException;
 import org.keycloak.common.util.PemUtils;
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.AsymmetricSignatureSignerContext;
+import org.keycloak.crypto.AsymmetricSignatureVerifierContext;
+import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.jose.jws.JWSInput;
-import org.keycloak.jose.jws.crypto.RSAProvider;
 
 /**
+ * @deprecated Do not use, will be removed in the future
+ *
  * @author <a href="mailto:sthorger@redhat.com">Stian Thorgersen</a>
  */
+@Deprecated(forRemoval = true)
 public class KeyPairVerifier {
 
     public static void verify(String privateKeyPem, String publicKeyPem) throws VerificationException {
@@ -47,10 +54,23 @@ public class KeyPairVerifier {
         }
 
         try {
-            String jws = new JWSBuilder().content("content".getBytes()).rsa256(privateKey);
-            if (!RSAProvider.verify(new JWSInput(jws), publicKey)) {
+            KeyWrapper signingKey = KeyWrapper.create().algorithm(Algorithm.RS256).privateKey(privateKey).build();
+            AsymmetricSignatureSignerContext signer = new AsymmetricSignatureSignerContext(signingKey);
+
+            String jws = new JWSBuilder().content("content".getBytes(StandardCharsets.UTF_8)).sign(signer);
+
+            KeyWrapper verifyKey = new KeyWrapper();
+            verifyKey.setAlgorithm(Algorithm.RS256);
+            verifyKey.setPublicKey(publicKey);
+            AsymmetricSignatureVerifierContext verifier = new AsymmetricSignatureVerifierContext(verifyKey);
+
+            JWSInput input = new JWSInput(jws);
+            if (!verifier.verify(
+                    input.getEncodedSignatureInput().getBytes(StandardCharsets.UTF_8), input.getSignature())) {
                 throw new VerificationException("Keys don't match");
             }
+        } catch (VerificationException e) {
+            throw e;
         } catch (Exception e) {
             throw new VerificationException("Keys don't match");
         }

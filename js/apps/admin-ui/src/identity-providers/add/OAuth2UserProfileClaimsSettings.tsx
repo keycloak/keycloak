@@ -1,15 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { TextControl } from "@keycloak/keycloak-ui-shared";
-import { Form, Title } from "@patternfly/react-core";
+import { TextControl, TitledFormSection } from "@keycloak/keycloak-ui-shared";
 
 export const UserProfileClaimsSettings = () => {
   const { t } = useTranslation();
 
   return (
-    <Form isHorizontal className="pf-v5-u-py-lg">
-      <Title headingLevel="h2" size="xl" className="kc-form-panel__title">
-        {t("userProfileClaims")}
-      </Title>
+    <TitledFormSection title={t("userProfileClaims")}>
       <TextControl
         name="config.userIDClaim"
         label={t("userIDClaim")}
@@ -55,6 +51,6 @@ export const UserProfileClaimsSettings = () => {
         labelIcon={t("familyNameClaimHelp")}
         defaultValue={"family_name"}
       />
-    </Form>
+    </TitledFormSection>
   );
 };

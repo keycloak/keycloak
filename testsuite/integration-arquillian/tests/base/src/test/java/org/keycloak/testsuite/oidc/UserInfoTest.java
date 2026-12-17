@@ -48,6 +48,8 @@ import org.keycloak.common.util.Time;
 import org.keycloak.crypto.AesCbcHmacShaContentEncryptionProvider;
 import org.keycloak.crypto.AesGcmContentEncryptionProvider;
 import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.AsymmetricSignatureVerifierContext;
+import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.crypto.RsaCekManagementProvider;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
@@ -60,7 +62,6 @@ import org.keycloak.jose.jwe.alg.JWEAlgorithmProvider;
 import org.keycloak.jose.jwe.enc.JWEEncryptionProvider;
 import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.jose.jws.JWSInputException;
-import org.keycloak.jose.jws.crypto.RSAProvider;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
@@ -507,7 +508,9 @@ public class UserInfoTest extends AbstractKeycloakTest {
             response.close();
 
             JWSInput jwsInput = new JWSInput(signedResponse);
-            Assertions.assertTrue(RSAProvider.verify(jwsInput, publicKey));
+            KeyWrapper verifyKey = KeyWrapper.create().algorithm(Algorithm.RS256).publicKey(publicKey).build();
+            Assertions.assertTrue(new AsymmetricSignatureVerifierContext(verifyKey)
+                    .verify(jwsInput.getEncodedSignatureInput().getBytes(java.nio.charset.StandardCharsets.UTF_8), jwsInput.getSignature()));
 
             UserInfo userInfo = JsonSerialization.readValue(jwsInput.getContent(), UserInfo.class);
 
@@ -1081,7 +1084,7 @@ public class UserInfoTest extends AbstractKeycloakTest {
 
                 JWSInput jwsInput = new JWSInput(signedResponse);
 
-                assertEquals(sigAlg, jwsInput.getHeader().getAlgorithm().name());
+                assertEquals(sigAlg, jwsInput.getHeader().getRawAlgorithm());
 
                 UserInfo userInfo = JsonSerialization.readValue(jwsInput.getContent(), UserInfo.class);
 

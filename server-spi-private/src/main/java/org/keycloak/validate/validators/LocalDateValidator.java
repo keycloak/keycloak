@@ -17,7 +17,7 @@
 package org.keycloak.validate.validators;
 
 import java.text.DateFormat;
-import java.text.ParseException;
+import java.text.ParsePosition;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -59,9 +59,10 @@ public class LocalDateValidator extends AbstractStringValidator implements Confi
 
         formatter.setLenient(false);
 
-        try {
-            formatter.parse(value);
-        } catch (ParseException e) {
+        // DateFormat.parse(String) accepts a valid date followed by any text, so require the whole value to be consumed
+        ParsePosition position = new ParsePosition(0);
+
+        if (formatter.parse(value, position) == null || position.getIndex() != value.length()) {
             context.addError(new ValidationError(ID, inputHint, MESSAGE_INVALID_DATE));
         }
     }

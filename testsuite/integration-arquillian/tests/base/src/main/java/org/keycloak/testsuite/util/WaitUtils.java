@@ -17,15 +17,8 @@
 package org.keycloak.testsuite.util;
 
 import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-
-import org.keycloak.executors.ExecutorsProvider;
-import org.keycloak.testsuite.client.KeycloakTestingClient;
 
 import org.jboss.arquillian.graphene.wait.ElementBuilder;
 import org.openqa.selenium.By;
@@ -40,8 +33,6 @@ import org.openqa.selenium.support.ui.WebDriverWait;
 import static org.keycloak.testsuite.util.DroneUtils.getCurrentDriver;
 
 import static org.jboss.arquillian.graphene.Graphene.waitGui;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.openqa.selenium.support.ui.ExpectedConditions.javaScriptThrowsNoExceptions;
 import static org.openqa.selenium.support.ui.ExpectedConditions.not;
 import static org.openqa.selenium.support.ui.ExpectedConditions.urlToBe;
@@ -168,35 +159,4 @@ public final class WaitUtils {
         waitUntilElementIsNotPresent(By.className("modal-backdrop"));
     }
 
-    /**
-     * Wait for the brute force executor to finish processing all pending login failure tasks.
-     * Needed because {@code DefaultBlockingBruteForceProtector} processes failure counting asynchronously.
-     * Without this wait, a subsequent login request may race with the in-flight task and miss incrementing
-     * the failure counter (see <a href="https://github.com/keycloak/keycloak/issues/52428">#52428</a>).
-     * Once <a href="https://github.com/keycloak/keycloak/issues/52128">#52128</a> makes brute force processing synchronous, this method becomes unnecessary.
-     */
-    public static void waitForBruteForceExecutors(KeycloakTestingClient testingClient) {
-        testingClient.server().run(session -> {
-            ExecutorsProvider provider = session.getProvider(ExecutorsProvider.class);
-            ExecutorService executor = provider.getExecutor("bruteforce");
-            ThreadPoolExecutor threadPoolExecutor = (ThreadPoolExecutor) executor;
-            try {
-                CompletableFuture.runAsync(() -> {
-                    do {
-                        try {
-                            Thread.sleep(100);
-                        } catch (InterruptedException e) {
-                            throw new RuntimeException(e);
-                        }
-                    } while (!threadPoolExecutor.getQueue().isEmpty() || threadPoolExecutor.getActiveCount() > 0);
-                }).get(30, TimeUnit.SECONDS);
-            } catch (java.util.concurrent.TimeoutException te) {
-                fail("Timeout while waiting for brute force executors!");
-            } catch (Exception e) {
-                e.printStackTrace();
-                fail("Unexpected error while waiting for brute force executors!");
-            }
-            assertEquals(0, threadPoolExecutor.getActiveCount());
-        });
-    }
 }

@@ -14,6 +14,35 @@ This change affects realms with client policies that use the `auth-flow-enforcer
 Existing SSO sessions must now meet its configured authentication level, even when the client does not request an ACR.
 If the selected flow does not record an authentication level that can be reused for SSO, users may need to authenticate again on a later sign-in, even if they previously completed the flow.
 
+=== Handling of remember-me sessions from 26.4 and earlier
+// https://github.com/keycloak/keycloak/issues/55986
+
+To preserve remember-me settings for legacy sessions, run 26.8.4 or 26.6.11 (or a later patch release containing the migration) and allow its periodic session-expiration task to finish migrating all realms before updating to 27.0.0.
+Before proceeding, verify that no rows with `REMEMBER_ME IS NULL` remain in `OFFLINE_USER_SESSION`.
+Otherwise, the migration to 27.0.0 discards the remember-me setting of any remaining legacy sessions, and those sessions will time out like any other regular session.
+
+The migration updates the remaining values in the `OFFLINE_USER_SESSION` table in a single statement.
+Depending on the number of not-yet migrated sessions, this may take a long time and could extend the total upgrade time for this release.
+For databases already updated to 26.5 or later, you can run the following statement before migrating to 27.0.
+The `REMEMBER_ME` column does not exist in earlier versions.
+This statement can be run multiple times and does not affect sessions that have already been migrated.
+
+For PostgreSQL, MySQL, and MariaDB:
+
+[source,sql]
+----
+UPDATE OFFLINE_USER_SESSION SET REMEMBER_ME = FALSE WHERE REMEMBER_ME IS NULL
+----
+
+For Microsoft SQL Server and Oracle:
+
+[source,sql]
+----
+UPDATE OFFLINE_USER_SESSION SET REMEMBER_ME = 0 WHERE REMEMBER_ME IS NULL
+----
+
+This statement also discards the remember-me setting of any unmigrated sessions.
+
 === Authorization policies with deleted references
 
 Role policies with a missing required role and negative role, group, user, client, or client scope policies with unresolved references now evaluate as invalid.
@@ -185,6 +214,16 @@ Before enabling a migrated provider, verify the selected issuer and review its e
 The original issuer cannot be recovered from those links, so {project_name} cannot automatically assign them to separate providers.
 Configure a separate provider alias for every additional issuer and establish links to the intended local users after verifying account ownership.
 Update applications that select a provider alias, including callers of legacy external-to-internal token exchange, and grant the appropriate exchange permissions to the new providers.
+
+=== JWT authorization grants respect the Account linking only setting (CVE-2026-133222)
+// https://github.com/keycloak/keycloak/issues/56243
+
+{project_name} now rejects JWT authorization grants that use an identity provider with *Account linking only* enabled.
+Previously, this setting blocked browser login but did not apply to the JWT authorization grant.
+Users can still link their existing accounts to the provider.
+
+If your applications rely on the JWT authorization grant with this provider, disable *Account linking only* before upgrading.
+Disabling this setting also allows users to log in through the provider in a browser.
 
 === Authorization endpoint JSON errors
 // https://github.com/keycloak/keycloak/issues/54134
@@ -378,6 +417,19 @@ Updates that change other settings, or that use a `${vault.<key>}` expression as
 Custom identity providers whose secret is sent to a destination derived from provider-specific configuration can take part in this check by overriding `IdentityProviderModel#canReuseMaskedClientSecret` in the model returned by `IdentityProviderFactory#createConfig()`.
 Providers extending `OAuth2IdentityProviderConfig` can instead override `getClientSecretDestinationConfigKeys()` and `isClientSecretDestinationChanged()`.
 
+=== Public clients cannot push claims with `claim_token` in UMA ticket requests
+// https://github.com/keycloak/keycloak/issues/55746
+
+Public clients are no longer allowed to push claims to the token endpoint using the `claim_token` parameter when requesting permissions with a UMA permission ticket.
+Previously, only requests without a ticket were rejected, and the unsigned claims sent by a public client along with a ticket were made available to authorization policies.
+Because public clients cannot be authenticated, these claims cannot be trusted.
+
+Such requests are now rejected with a `403` response and the `invalid_grant` error, the same response returned for public clients that send a `claim_token` without a ticket.
+A public client can still send an ID token as `claim_token` with the `claim_token_format` set to `http://openid.net/specs/openid-connect-core-1_0.html#IDToken` together with a ticket.
+In this case, the token is validated and used only to identify the requesting party.
+
+If your policies depend on claims pushed by a public client, set those claims in the permission ticket when the resource server creates it, or use a confidential client to request permissions.
+
 === Account Console moved to `keycloak.v4` and PatternFly 6
 // https://github.com/keycloak/keycloak/issues/52344
 
@@ -399,10 +451,75 @@ node misc/scripts/migrate-account-ui-pf5-to-pf6.mjs --app-path /path/to/keycloak
 ----
 
 Run the script in dry-run mode first, review the generated report, and then rerun with `--apply` when ready.
-The codemods update source and styles only; after `--apply`, bump `@patternfly/*` dependencies to v6 and replace `@keycloak/keycloak-ui-shared` with `@keycloak/keycloak-ui-shared-pf6` in `package.json` (and refresh the lockfile) before the app will build.
+The codemods update source and styles only; after `--apply`, bump `@patternfly/*` dependencies to v6 and refresh the lockfile before the app will build. Shared UI components are provided by `@keycloak/keycloak-ui-shared` (PatternFly 6).
 For CSS-only custom themes that only override resources of `keycloak.v3`, update PatternFly 5 classes and CSS variables to PatternFly 6 manually; the helper does not process those theme directories.
 If you explicitly enable `account:v3` (for example `--features=account:v3` or `KC_FEATURES=account:v3`), replace it with `account:v4`, or remove the entry because `account:v4` is enabled by default.
 Servers that still request `account:v3` fail feature validation at startup.
+
+=== Admin console migrated to PatternFly 6
+
+The admin console has been upgraded to PatternFly 6 and the built-in admin theme has been renamed from `keycloak.v2` to `keycloak.v3`. Realms that explicitly use the built-in admin theme are migrated automatically. Custom admin themes must be updated manually.
+
+==== Rename the admin theme parent
+
+If your custom admin theme extends the built-in theme, update `theme.properties`:
+
+[source,properties]
+----
+# Before
+parent=keycloak.v2
+
+# After
+parent=keycloak.v3
+----
+
+If your theme extends `rh-sso.v2`, change the parent to `rh-sso.v3` if available in your distribution, or extend `keycloak.v3` instead.
+
+==== Update admin console feature flags
+
+If you explicitly enable the admin console version through startup features, replace `admin:v2` with `admin:v3` in `--features` (or remove the entry when `admin:v3` is the default).
+To disable the admin console, use the unversioned flag `--features-disabled=admin`.
+Versioned keys are rejected in `--features-disabled`.
+The `admin:v2` feature flag was removed with the PatternFly 6 admin console migration.
+
+==== Update PatternFly dependencies and imports
+
+The admin console now uses PatternFly 6 React components and design tokens. Custom admin themes that bundle their own React components should:
+
+* Upgrade `@patternfly/react-core` and related packages to PatternFly 6.
+* Replace deprecated PatternFly 5 APIs removed during the migration, including modal variants, `Chip` (use `Label`), and drag-and-drop helpers that depended on removed packages.
+* Update CSS class prefixes from `pf-v5-*` to `pf-v6-*` and replace `--pf-v5-global--*` variables with the corresponding `--pf-t--global--*` tokens where applicable.
+
+Consult the https://www.patternfly.org/get-started/develop/[PatternFly documentation] for component and token changes between major versions.
+
+==== Quick theme downloads
+
+The built-in quick-theme generator now produces admin themes with `parent=keycloak.v3`. Download a new quick theme after upgrading if you previously generated one for `keycloak.v2`.
+
+=== Admin and Account Consoles upgraded to React 19
+// https://github.com/keycloak/keycloak/issues/35692
+
+The Admin and Account Consoles now use React 19.
+Custom admin or account themes that override `index.ftl` must update their import map so the newly externalized `react-dom/client` module resolves.
+Without this entry, the console fails to load after upgrade.
+
+Add the following mapping alongside the existing `react`, `react/jsx-runtime`, and `react-dom` imports:
+
+[source,html]
+----
+<script type="importmap">
+  {
+    "imports": {
+      "react": "${resourceCommonUrl}/vendor/react/react.production.min.js",
+      "react/jsx-runtime": "${resourceCommonUrl}/vendor/react/react-jsx-runtime.production.min.js",
+      "react-dom": "${resourceCommonUrl}/vendor/react-dom/react-dom.production.min.js",
+      "react-dom/client": "${resourceCommonUrl}/vendor/react-dom/react-dom-client.production.min.js"
+    }
+  }
+</script>
+----
+
+Custom themes that build their own React components must also upgrade `react`, `react-dom`, `@types/react`, and `@types/react-dom` to React 19 so they match the UI packages shipped with {project_name}.
 
 === Login v1 theme removed
 // https://github.com/keycloak/keycloak/issues/43241
@@ -502,6 +619,36 @@ The following related APIs have also been removed:
 To create a client from a SAML entity descriptor, convert the descriptor with the Admin REST API (`POST /admin/realms/<realm>/client-description-converter`), then create the returned client representation (`POST /admin/realms/<realm>/clients`).
 The conversion endpoint itself is not affected by this change.
 
+=== Client private key endpoints removed
+
+The following Admin REST API endpoints have been removed.
+They were deprecated in Keycloak 26.x:
+
+* `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/generate`
+* `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/download`
+* `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/generate-and-download`
+
+To replace the certificate-only keystore download, retrieve the client certificate with `GET /admin/realms/{realm}/clients/{id}/certificates/{attr}` and build the keystore locally.
+If the old download included the realm certificate (the default), a user with realm view permission can retrieve it with `GET /admin/realms/{realm}/keys`: find the entry in `keys` whose `kid` matches `active.RS256` and add its `certificate` to the keystore under the previous realm alias (the realm name by default).
+
+Clients should generate their own key pairs and use `POST /admin/realms/{realm}/clients/{id}/certificates/{attr}/upload-certificate` to upload the public key or certificate.
+For SAML clients, upload the X.509 certificate that matches the private key held by the service provider; a bare public key is not sufficient for SAML request signature verification or assertion encryption.
+For these SAML uses, provide a currently valid X.509 certificate; an assertion-encryption certificate must contain an RSA public key.
+
+When using local certificates, provide the required certificate in the client creation request if you explicitly enable client signature verification or assertion encryption.
+Alternatively, create the client with the setting disabled, upload the certificate, and then enable the setting.
+
+OIDC clients can upload a public key or certificate, according to their configured key use.
+
+The `privateKey` field has been removed from `CertificateRepresentation`, including the Java and JavaScript Admin Client types. The Java Admin Client no longer exposes `generate()`, `getKeystore()`, or `generateAndGetKeystore()` on `ClientAttributeCertificateResource`. The JavaScript Admin Client no longer exposes `clients.generateKey()`, `clients.downloadKey()`, or `clients.generateAndDownloadKey()`.
+
+A database migration automatically removes previously stored client private key attributes from the `CLIENT_ATTRIBUTES` table.
+
+Before upgrading, ensure that you have copies of the private keys used by SAML clients to sign requests or decrypt assertions.
+The Mod Auth Mellon installation archive no longer includes the service provider's private key, so keep the matching key in your own key store or generate a new key pair locally and upload its certificate to the client.
+The removed database attributes and the removed key-generation and download endpoints cannot be used to recover these keys after the upgrade.
+If a key is missing, recover it from your own backup or key store, and upload the matching public certificate to the client after upgrading.
+
 === Default client registration provider removed
 // https://github.com/keycloak/keycloak/issues/53478
 
@@ -542,7 +689,7 @@ The same applied to the SAML *User Session Note* mapper, which copied the note i
 Both mappers now refuse to read the session notes that hold identity provider tokens: `FEDERATED_ACCESS_TOKEN`, `FEDERATED_REFRESH_TOKEN`, `FEDERATED_TOKEN_EXPIRATION`, and `FEDERATED_ID_TOKEN`, together with the per-provider forms such as `FEDERATED_ACCESS_TOKEN:my-idp`.
 They also refuse to read `keycloak.userModel`, which holds the serialized user model when the experimental transient-users feature is used.
 This internal representation includes user attributes, role and group identifiers, and consent data, and must not be copied wholesale to application tokens.
-The documented Kerberos GSS credential delegation mapper and ordinary application session notes remain supported.
+Ordinary application session notes remain supported.
 
 Creating or updating a client with such a mapper is rejected with a `400 Bad Request`, and so is importing a realm that contains one.
 A mapper that already exists, because it was configured before upgrading, is retained but no longer produces a claim or an attribute, and {project_name} logs a warning naming the mapper and the client.
@@ -585,6 +732,23 @@ WARNING: With *Allow exchange token expiration after subject token expiration* o
 See the link:{securing_apps_token_exchange_link}#_standard-token-exchange-expiration[{securing_apps_token_exchange_name}] for more information.
 
 === User Interface
+
+==== Admin Console uses browser routing
+// https://github.com/keycloak/keycloak/issues/32979
+
+The Admin Console no longer uses hash routing.
+Deep links are real paths under `/admin/\{realm\}/console/...`, for example `/admin/master/console/master/clients`.
+
+Bookmarks that still use the legacy `#/...` form continue to work: the console rewrites them to the equivalent pathname on load.
+Treat those hash URLs as deprecated and re-save bookmarks before the rewrite is removed in a future release.
+
+Because deep links now reach the server as ordinary paths:
+
+* Reverse proxies or allowlists that previously exposed only the console root must allow the full `/admin/\{realm\}/console/**` tree.
+* If the `security-admin-console` client's Valid Redirect URIs were narrowed from the default `/admin/\{realm\}/console/*`, logging in from a deep link fails until that pattern (or an equivalent) is restored.
+* Custom admin themes or extensions that build `#/` URLs or route on `location.hash` must switch to pathname-based URLs.
+
+A selected realm named `logout` cannot be opened by deep-linking to `/admin/\{login-realm\}/console/logout`, because that path remains the console logout helper.
 
 ==== New Base login theme
 // https://github.com/keycloak/keycloak/issues/54546
@@ -778,6 +942,43 @@ The Admin Console shows the name of a custom event type as its label, unless the
 An `Event` is still written to JSON with the name of its event type, for example `"type":"LOGIN"`.
 Define custom event types as an enum to keep this format, as other implementations of `EventType` are written as a JSON object.
 Reading an `Event` from JSON fails for a custom event type that is not registered, for example when the extension that provides it is not deployed or when the event is read outside of {project_name}.
+
+The deprecated user event types (`VALIDATE_ACCESS_TOKEN`, `UPDATE_PASSWORD`, `UPDATE_TOTP`, `REMOVE_TOTP`, and their associated error types) have been removed as well for this release.
+
+=== Deprecated `org.keycloak.jose.jws.Algorithm` enum, `AlgorithmType` enum, and legacy JWS crypto providers removed
+
+The following deprecated classes in the `keycloak-core` module have been removed:
+
+* `org.keycloak.jose.jws.Algorithm` — the JWS algorithm enum, replaced by `org.keycloak.crypto.Algorithm` string constants
+* `org.keycloak.jose.jws.AlgorithmType` — the algorithm family grouping enum
+* `org.keycloak.jose.jws.crypto.RSAProvider` — legacy RSA sign/verify, replaced by the `SignatureProvider` SPI
+* `org.keycloak.jose.jws.crypto.HMACProvider` — legacy HMAC sign/verify, replaced by the `SignatureProvider` SPI
+* `org.keycloak.jose.jws.crypto.ECDSAProvider` — legacy ECDSA verify, replaced by the `SignatureProvider` SPI
+* `org.keycloak.jose.jws.crypto.SignatureProvider` — the legacy signature provider interface
+
+`JWSHeader.getAlgorithm()` has been removed.
+Code that called `header.getAlgorithm().name()` should use `header.getRawAlgorithm()` instead.
+Code that referenced `Algorithm.none`, `Algorithm.RS256`, or other enum constants should use the equivalent `org.keycloak.crypto.Algorithm` string constants (for example `org.keycloak.crypto.Algorithm.none` or `org.keycloak.crypto.Algorithm.RS256`).
+
+The deprecated convenience methods on `JWSBuilder` (`rsa256`, `rsa384`, `rsa512`, `hmac256`, `hmac384`, `hmac512`, and `sign(Algorithm, PrivateKey)`) have also been removed.
+Use `JWSBuilder.sign(SignatureSignerContext)` with the appropriate `SignatureSignerContext` implementation instead.
+
+`CibaConfig.getBackchannelAuthRequestSigningAlg()` now returns `String` instead of the removed enum.
+Custom CIBA extensions that call this method must update their code accordingly.
+
+`TokenVerifier` no longer accepts a `publicKey(PublicKey)` or `secretKey(SecretKey)` for direct signature verification.
+Use `verifierContext(SignatureVerifierContext)` instead.
+
+=== Deprecated Infinispan SPI methods removed
+// https://github.com/keycloak/keycloak/issues/56219
+
+Classes and methods in the `keycloak-model-infinispan` module that were deprecated in {project_name} 26.x have been removed.
+This affects custom extensions that use these internal APIs:
+
+* `TopologyInfo` and `InfinispanConnectionProvider.getTopologyInfo()`. Use `InfinispanConnectionProvider.getNodeInfo()` to get the node and site name.
+* The `InfinispanUtil` methods `getTopologyInfo()`, `configureTransport(...)`, `createCacheConfigurationBuilder()`, `getActionTokenCacheConfig()`, `getCrlCacheConfig()` and `getRevisionCacheConfig(long)`. Use the equivalent methods in `CacheConfigurator` where available.
+* The `initContainerManaged(...)`, `initEmbedded()`, `getKeysCacheConfig()` and `getCrlCacheConfig()` methods of `DefaultInfinispanConnectionProviderFactory`. Override `createEmbeddedCacheManager(KeycloakSession)` to customize the cache manager.
+* The constructor of `InfinispanClusterProvider` without the clock skew threshold parameter.
 
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
@@ -1230,6 +1431,16 @@ The `invite-user` and `invite-existing-user` admin client overloads that do not 
 
 End of Life features have been previously deprecated and are removed in this release.
 
+=== In-memory login failures (`login-failures:v1`) removed
+// https://github.com/keycloak/keycloak/issues/52129
+
+The `login-failures:v1` feature and its embedded Infinispan login failure provider have been removed.
+Login failures are now always stored in the database (`login-failures:v2`).
+The embedded `loginFailures` cache is no longer created for single-site deployments.
+
+If you had `--features=login-failures:v1` in your configuration, remove it before upgrading.
+Multi-site deployments that use an external Infinispan server are not affected; they continue to use the remote login failure provider.
+
 === Cache stack CLI option removed
 // https://github.com/keycloak/keycloak/issues/53461
 
@@ -1344,6 +1555,30 @@ These methods were deprecated in favor of keyed methods that support refresh tok
 The removed methods were default no-op implementations that returned `null` or `0` and had no production callers.
 Custom implementations of `AuthenticatedClientSessionModel` that override these methods must remove the overrides and use the keyed replacement methods instead.
 
+=== Deprecated methods removed from `UserSessionProvider`
+// https://github.com/keycloak/keycloak/issues/55362
+
+The following deprecated methods have been removed from the `UserSessionProvider` interface:
+
+* `getKeycloakSession()`
+* `getClientSession(UserSessionModel, ClientModel, UUID, boolean)` and `getClientSession(UserSessionModel, ClientModel, String, boolean)` - use `getClientSession(UserSessionModel, ClientModel, boolean)` instead
+* `createUserSession(RealmModel, UserModel, String, String, String, boolean, String, String)` - use `createUserSession(String, RealmModel, UserModel, String, String, String, boolean, String, String, UserSessionModel.SessionPersistenceState)` instead, passing `null` as the id to have it generated and `UserSessionModel.SessionPersistenceState.PERSISTENT` as the persistence state to get the previous behavior
+* `importUserSessions(Collection<UserSessionModel>, boolean)` - preloading of offline sessions was removed in {project_name} 25
+* `getUserSessionsStream(RealmModel, ClientModel)` and `getUserSessionsStream(RealmModel, ClientModel, Integer, Integer)` - use `readOnlyStreamUserSessions(RealmModel, ClientModel, int, int)` instead
+* `getOfflineUserSessionsStream(RealmModel, ClientModel, Integer, Integer)` - use `readOnlyStreamOfflineUserSessions(RealmModel, ClientModel, int, int)` instead
+* `removeAllExpired()` and `removeExpired(RealmModel)` - removed without replacement, as the providers purge expired entries themselves
+
+Custom implementations of `UserSessionProvider` must remove the overrides of these methods and implement `readOnlyStreamUserSessions(RealmModel, ClientModel, int, int)` and `readOnlyStreamOfflineUserSessions(RealmModel, ClientModel, int, int)`, which are now abstract. Callers must switch to the replacements.
+
+=== Cluster scheduled task `ClearExpiredUserSessions` removed
+// https://github.com/keycloak/keycloak/issues/55362
+
+The scheduled task `ClearExpiredUserSessions`, deprecated in {project_name} 26.5, has been removed.
+The `AuthenticationSessionProvider` and `UserSessionProvider` purge expired entries with their own internal mechanism.
+
+The deprecated methods `removeAllExpired()` and `removeExpired(RealmModel)` have been removed from `AuthenticationSessionProvider` without replacement.
+Custom implementations must remove their overrides.
+
 === X.509 user authenticator provider option `legacy-critical-behavior` is removed
 
 The legacy startup option for X.509 user authenticators, `--spi-authenticator--auth-x509-client-username-form--legacy-critical-behavior`, has been removed in this release. This option was originally introduced because {project_name} incorrectly validated the configured purposes for key usage and extended key usage extensions in user certificates. Although that behavior was a bug, the provider option was added as a fallback to maintain backward compatibility. Starting with this release, the option is removed, and certificate key and extended key usages are always validated correctly.
@@ -1399,3 +1634,52 @@ The method `String encode(String rawPassword, int iterations)` on the interface 
 It was deprecated since {project_name} 25.
 Use `encodedCredential(String rawPassword, int iterations)` instead.
 Custom password hash providers that override the removed method must remove the override.
+
+=== Old format of the `KEYCLOAK_SESSION` cookie no longer accepted
+// https://github.com/keycloak/keycloak/issues/34772
+
+{project_name} 26.1 changed the value of the `KEYCLOAK_SESSION` cookie from `realmName/userId/userSessionId` to a hash of the user session ID, and still accepted the old format for backwards compatibility.
+The old format is no longer accepted.
+This affects only browsers that still hold a cookie issued by a {project_name} version older than 26.1.
+Such a cookie no longer matches the user session until the next authentication request replaces it.
+
+=== Deprecated user event types have been removed
+// https://github.com/keycloak/keycloak/issues/32685
+
+The deprecated user event types (`VALIDATE_ACCESS_TOKEN`, `UPDATE_PASSWORD`, `UPDATE_TOTP`, `REMOVE_TOTP`, and their associated error types) have been removed. `VALIDATE_ACCESS_TOKEN` was deprecated a long time ago and is never triggered by {project_name}. The other types were replaced in version 26.0 by the generic credential variants (`UPDATE_CREDENTIAL` and `REMOVE_CREDENTIAL`). Until this release, both the specific and generic events (for example, `UPDATE_PASSWORD` and `UPDATE_CREDENTIAL`) were fired, but moving forward, only the generic types are used.
+
+The associated email template files for the removed events have also been removed. If you customized email messages for these events, you must now update them to use the generic credential counterparts (applicable for both text and HTML formats):
+
+* `event-update_credential.ftl`
+* `event-remove_credential.ftl`
+
+=== GSS Credential Delegation Session Note and associated Built-in Mapper Removed
+// https://github.com/keycloak/keycloak/issues/52952
+
+GSS credential delegation is a feature that allows applications to reuse Kerberos tickets with other secured services.
+In previous versions, {project_name} saved delegated Kerberos credentials in a user session note, allowing them to be forwarded to the application via a protocol mapper.
+{project_name} no longer saves these credentials during authentication.
+
+Additionally, the built-in OIDC user session note mapper template (`gss delegation credential`) has been removed.
+Existing configured mappers remain and can still emit credentials stored in persistent sessions created before the upgrade.
+Remove those mappers to stop emitting the claim, or invalidate affected sessions to remove the stored credentials.
+
+Applications can no longer obtain delegated Kerberos credentials from new sessions.
+If your application requires access to subsequent services, you must migrate to standard OIDC access token patterns.
+
+=== Audience-check backwards compatibility options removed
+// https://github.com/keycloak/keycloak/issues/49168
+
+The backwards compatibility options that allowed skipping the token audience check have been removed:
+
+* The per-client *Allow token introspection without audience check* option and the server-wide `allow-token-introspection-without-audience-check` option.
+* The per-client *Allow UserInfo with lightweight access token* option and the server-wide `allow-userinfo-with-lightweight-access-token` option.
+
+Access-token introspection now always requires the authenticated client to be present in the access token's `aud` claim, and the UserInfo endpoint now always rejects lightweight access tokens.
+
+A client attribute set by one of the removed per-client options is no longer read and has no effect; it is retained as an unused attribute on the client.
+A leftover server-wide `--spi-login-protocol--openid-connect--allow-token-introspection-without-audience-check` or `--spi-login-protocol--openid-connect--allow-userinfo-with-lightweight-access-token` startup option does not prevent the server from starting, but it is no longer read and has no effect.
+
+After upgrading, a client that relied on one of these options to introspect an access token outside its audience gets an inactive (`"active": false`) response instead, and a client that relied on the UserInfo option receives an HTTP 401 response for a lightweight access token.
+To introspect an access token, add the introspecting client to the token's audience, for example with an _Audience_ protocol mapper or the _Audience Resolve_ protocol mapper.
+To call UserInfo with a lightweight access token, exchange it for a full access token with link:{securing_apps_token_exchange_link}[Token Exchange], or call the token introspection endpoint instead.

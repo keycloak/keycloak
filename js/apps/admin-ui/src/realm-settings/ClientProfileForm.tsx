@@ -23,8 +23,9 @@ import {
   FlexItem,
   Label,
   PageSection,
-  Text,
-  TextVariants,
+  Stack,
+  Content,
+  ContentVariants,
 } from "@patternfly/react-core";
 import { PlusCircleIcon, TrashIcon } from "@patternfly/react-icons";
 import { Fragment, useMemo, useState } from "react";
@@ -220,9 +221,9 @@ export default function ClientProfileForm() {
             : undefined
         }
       />
-      <PageSection variant="light">
+      <PageSection hasBodyWrapper={false}>
         <FormProvider {...form}>
-          <FormAccess isHorizontal role="view-realm" className="pf-v5-u-mt-lg">
+          <FormAccess isHorizontal role="view-realm" className="pf-v6-u-mt-lg">
             <TextControl
               name="name"
               label={t("newClientProfileName")}
@@ -276,16 +277,19 @@ export default function ClientProfileForm() {
               )}
             </ActionGroup>
             {editMode && (
-              <>
+              <Stack hasGutter>
                 <Flex>
                   <FlexItem>
-                    <Text className="kc-executors" component={TextVariants.h1}>
+                    <Content
+                      className="kc-executors"
+                      component={ContentVariants.h1}
+                    >
                       {t("executors")}
                       <HelpItem
                         helpText={t("executorsHelpText")}
                         fieldLabelId="executors"
                       />
-                    </Text>
+                    </Content>
                   </FlexItem>
                   {!isGlobalProfile && (
                     <FlexItem align={{ default: "alignRight" }}>
@@ -410,15 +414,15 @@ export default function ClientProfileForm() {
                 {profileExecutors.length === 0 && (
                   <>
                     <Divider />
-                    <Text
+                    <Content
                       className="kc-emptyExecutors"
-                      component={TextVariants.h2}
+                      component={ContentVariants.p}
                     >
                       {t("emptyExecutors")}
-                    </Text>
+                    </Content>
                   </>
                 )}
-              </>
+              </Stack>
             )}
           </FormAccess>
         </FormProvider>

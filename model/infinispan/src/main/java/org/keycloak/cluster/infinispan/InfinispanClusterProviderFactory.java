@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import org.keycloak.Config;
@@ -44,8 +45,11 @@ import org.keycloak.timer.TimerProvider;
 import org.infinispan.Cache;
 import org.infinispan.configuration.cache.CacheMode;
 import org.infinispan.context.Flag;
+import org.infinispan.distribution.ch.ConsistentHash;
 import org.infinispan.lifecycle.ComponentStatus;
 import org.infinispan.notifications.Listener;
+import org.infinispan.notifications.cachelistener.annotation.TopologyChanged;
+import org.infinispan.notifications.cachelistener.event.TopologyChangedEvent;
 import org.infinispan.notifications.cachemanagerlistener.annotation.Merged;
 import org.infinispan.notifications.cachemanagerlistener.annotation.ViewChanged;
 import org.infinispan.notifications.cachemanagerlistener.event.MergeEvent;
@@ -83,10 +87,14 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
     });
 
     private ViewChangeListener workCacheListener;
+    private WorkCacheTopologyListener workCacheTopologyListener;
     private Object workCacheEntryListener;
     protected long clockSkewThresholdMillis;
     protected long clockSkewSampleIntervalSeconds;
     protected boolean clockSkewDetectionEnabled;
+
+    // Set when a JGroups merge is seen; cleared once the work cache topology includes every member of the merged view.
+    private final AtomicBoolean clearAfterMergePending = new AtomicBoolean();
 
     @Override
     public ClusterProvider create(KeycloakSession session) {
@@ -105,6 +113,9 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
 
             workCacheListener = new ViewChangeListener();
             workCache.getCacheManager().addListener(workCacheListener);
+
+            workCacheTopologyListener = new WorkCacheTopologyListener();
+            workCache.addListener(workCacheTopologyListener);
 
             var clusterStartupTime = initClusterStartupTime(session);
             var cp = new InfinispanClusterProvider(clusterStartupTime, ispnConnections.getNodeInfo(), workCache, localExecutor, clockSkewThresholdMillis);
@@ -209,6 +220,10 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
     @Override
     public void close() {
         synchronized (this) {
+            if (workCache != null && workCacheTopologyListener != null) {
+                workCache.removeListener(workCacheTopologyListener);
+                workCacheTopologyListener = null;
+            }
             if (workCache != null && workCacheListener != null) {
                 workCache.getCacheManager().removeListener(workCacheListener);
                 workCacheListener = null;
@@ -258,36 +273,13 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
             // During split-brain only Keycloak instances contained within the same partition will receive updates via
             // the work cache. On split-brain healing, it's necessary for us to clear all local caches so that potentially
             // stale values are invalidated and subsequent requests are forced to read from the DB.
-            localExecutor.execute(() ->
-                    DefaultInfinispanConnectionProviderFactory.runWithReadLockOnCacheManager(() -> {
-                        if (workCache.getStatus() != ComponentStatus.RUNNING) {
-                            logger.warn("work cache is not running, ignoring merge event for local caches");
-                            return;
-                        }
-                        Arrays.stream(InfinispanConnectionProvider.LOCAL_CACHE_NAMES)
-                                .filter(workCache.getCacheManager()::cacheExists)
-                                .map(name -> workCache.getCacheManager().getCache(name))
-                                .filter(cache -> cache.getCacheConfiguration().clustering().cacheMode() == CacheMode.LOCAL)
-                                .forEach(Cache::clear);
-                    })
-            );
-
-            if (Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
-                // If persistent user sessions are enabled, the reasoning from above is true for the user and client sessions as well.
-                // As the session caches are distributed caches and as this runs on every node, run it locally on each node.
-                localExecutor.execute(() ->
-                        DefaultInfinispanConnectionProviderFactory.runWithReadLockOnCacheManager(() -> {
-                            if (workCache.getStatus() != ComponentStatus.RUNNING) {
-                                logger.warn("work cache is not running, ignoring merge event for session caches");
-                                return;
-                            }
-                            Arrays.stream(InfinispanConnectionProvider.USER_AND_CLIENT_SESSION_CACHES)
-                                    .filter(workCache.getCacheManager()::cacheExists)
-                                    .map(name -> workCache.getCacheManager().getCache(name).getAdvancedCache().withFlags(Flag.CACHE_MODE_LOCAL))
-                                    .forEach(Cache::clear);
-                        })
-                );
-            }
+            //
+            // The merged JGroups view arrives before the work cache topology is merged. Until every node has installed a
+            // work cache topology that contains the other partitions, invalidation events are still replicated only
+            // within the old partition, and are lost for the nodes that already cleared here. Clear again once the
+            // work cache topology covers the whole merged view (see WorkCacheTopologyListener).
+            clearAfterMergePending.set(true);
+            clearLocalCaches();
         }
 
         @ViewChanged
@@ -324,6 +316,65 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
 
         private Set<String> convertAddresses(Collection<Address> addresses) {
             return addresses.stream().map(Object::toString).collect(Collectors.toSet());
+        }
+    }
+
+    private void clearLocalCaches() {
+        localExecutor.execute(() ->
+                DefaultInfinispanConnectionProviderFactory.runWithReadLockOnCacheManager(() -> {
+                    if (workCache.getStatus() != ComponentStatus.RUNNING) {
+                        logger.warn("work cache is not running, ignoring cache clear for local caches");
+                        return;
+                    }
+                    Arrays.stream(InfinispanConnectionProvider.LOCAL_CACHE_NAMES)
+                            .filter(workCache.getCacheManager()::cacheExists)
+                            .map(name -> workCache.getCacheManager().getCache(name))
+                            .filter(cache -> cache.getCacheConfiguration().clustering().cacheMode() == CacheMode.LOCAL)
+                            .forEach(Cache::clear);
+                })
+        );
+
+        if (Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
+            // If persistent user sessions are enabled, the reasoning from above is true for the user and client sessions as well.
+            // As the session caches are distributed caches and as this runs on every node, run it locally on each node.
+            localExecutor.execute(() ->
+                    DefaultInfinispanConnectionProviderFactory.runWithReadLockOnCacheManager(() -> {
+                        if (workCache.getStatus() != ComponentStatus.RUNNING) {
+                            logger.warn("work cache is not running, ignoring cache clear for session caches");
+                            return;
+                        }
+                        Arrays.stream(InfinispanConnectionProvider.USER_AND_CLIENT_SESSION_CACHES)
+                                .filter(workCache.getCacheManager()::cacheExists)
+                                .map(name -> workCache.getCacheManager().getCache(name).getAdvancedCache().withFlags(Flag.CACHE_MODE_LOCAL))
+                                .forEach(Cache::clear);
+                    })
+            );
+        }
+    }
+
+    /**
+     * Completes the cache clearing after a merge. The coordinator only moves the work cache rebalance to a phase whose
+     * read consistent hash contains the joining nodes after every member has confirmed the previous phase, in which all
+     * members already write to all nodes. From then on, every invalidation sent by any node reaches this node, and every
+     * invalidation sent earlier in a partition-local topology belongs to a database change that is already committed.
+     */
+    @Listener(observation = Listener.Observation.POST)
+    public class WorkCacheTopologyListener {
+
+        @TopologyChanged
+        public void topologyChanged(TopologyChangedEvent<?, ?> event) {
+            if (event.isPre() || !clearAfterMergePending.get()) {
+                return;
+            }
+            ConsistentHash readConsistentHash = event.getReadConsistentHashAtEnd();
+            List<Address> viewMembers = workCache.getCacheManager().getMembers();
+            if (readConsistentHash == null || viewMembers == null || !readConsistentHash.getMembers().containsAll(viewMembers)) {
+                return;
+            }
+            if (clearAfterMergePending.compareAndSet(true, false)) {
+                logger.debugf("Work cache topology %d covers the merged cluster view %s. Clearing local caches.", event.getNewTopologyId(), viewMembers);
+                clearLocalCaches();
+            }
         }
     }
 }

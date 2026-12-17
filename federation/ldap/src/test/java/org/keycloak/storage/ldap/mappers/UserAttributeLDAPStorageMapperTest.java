@@ -76,4 +76,37 @@ public class UserAttributeLDAPStorageMapperTest {
 
         Assert.assertEquals("581f7154-d23a-4ac3-ab97-d344ed178cdc", decodedGuid);
     }
+
+    @Test
+    public void testAlwaysReadEmailAndUsernameFromLdap() {
+        Assert.assertEquals("user@new.com", proxyAlwaysRead(UserModel.EMAIL, "mail", "user@new.com").getEmail());
+        Assert.assertEquals("newuser", proxyAlwaysRead(UserModel.USERNAME, "uid", "newuser").getUsername());
+    }
+
+    private UserModel proxyAlwaysRead(String userModelAttribute, String ldapAttribute, String ldapValue) {
+        LDAPIdentityStore ldapIdentityStore = new LDAPIdentityStore(null, new LDAPConfig(new MultivaluedHashMap<>()));
+        LDAPStorageProvider ldapProvider = new LDAPStorageProvider(null, null, new ComponentModel(), ldapIdentityStore);
+
+        ComponentModel mapperModel = new ComponentModel();
+        mapperModel.getConfig().putSingle(UserAttributeLDAPStorageMapper.USER_MODEL_ATTRIBUTE, userModelAttribute);
+        mapperModel.getConfig().putSingle(UserAttributeLDAPStorageMapper.LDAP_ATTRIBUTE, ldapAttribute);
+        mapperModel.getConfig().putSingle(UserAttributeLDAPStorageMapper.ALWAYS_READ_VALUE_FROM_LDAP, "true");
+        mapperModel.getConfig().putSingle(UserAttributeLDAPStorageMapper.READ_ONLY, "true");
+
+        LDAPObject ldapUser = new LDAPObject();
+        ldapUser.setSingleAttribute(ldapAttribute, ldapValue);
+
+        UserModel delegate = new UserModelDelegate(null) {
+            @Override
+            public String getEmail() {
+                return "user@old.com";
+            }
+
+            @Override
+            public String getUsername() {
+                return "olduser";
+            }
+        };
+        return new UserAttributeLDAPStorageMapper(mapperModel, ldapProvider).proxy(ldapUser, delegate, null);
+    }
 }

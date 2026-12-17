@@ -109,6 +109,23 @@ class AdminClient {
     ).at(0);
   }
 
+  async updateClient(
+    clientName: string,
+    payload: ClientRepresentation,
+    realmName: string = this.#client.realmName,
+  ) {
+    const client = await this.getClient(clientName, realmName);
+    if (!client?.id) {
+      throw new Error(
+        `Client ${clientName} was not found in realm ${realmName}`,
+      );
+    }
+    await this.#client.clients.update(
+      { id: client.id, realm: realmName },
+      { ...client, ...payload },
+    );
+  }
+
   async deleteClient(
     clientName: string,
     realmName: string = this.#client.realmName,
@@ -516,6 +533,34 @@ class AdminClient {
       alias: idpAlias,
       realm,
     });
+  }
+
+  async isAdminV3ThemeAvailable(
+    realm: string = this.#client.realmName,
+  ): Promise<boolean> {
+    await this.#login();
+    const serverInfo = await this.#client.serverInfo.find({ realm });
+    const adminV3Enabled =
+      serverInfo.features?.some(
+        (feature) => feature.enabled && feature.name === "ADMIN_V3",
+      ) ?? false;
+    const v3Theme = serverInfo.themes?.admin.find(
+      (theme) => theme.name === "keycloak.v3",
+    );
+
+    return adminV3Enabled && v3Theme !== undefined;
+  }
+
+  async isGermanThemeLocalizationAvailable(
+    realm: string = this.#client.realmName,
+  ): Promise<boolean> {
+    await this.#login();
+    const serverInfo = await this.#client.serverInfo.find({ realm });
+    const v3Theme = serverInfo.themes?.admin.find(
+      (theme) => theme.name === "keycloak.v3",
+    );
+
+    return v3Theme?.locales?.includes("de") ?? false;
   }
 
   async deleteIdentityProvider(

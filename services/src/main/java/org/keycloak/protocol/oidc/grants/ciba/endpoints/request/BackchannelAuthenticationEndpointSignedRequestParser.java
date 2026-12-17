@@ -21,11 +21,11 @@ package org.keycloak.protocol.oidc.grants.ciba.endpoints.request;
 import java.util.HashSet;
 import java.util.Set;
 
+import org.keycloak.crypto.Algorithm;
 import org.keycloak.crypto.SignatureProvider;
 import org.keycloak.jose.JOSE;
 import org.keycloak.jose.JOSEParser;
 import org.keycloak.jose.jwe.JWE;
-import org.keycloak.jose.jws.Algorithm;
 import org.keycloak.jose.jws.JWSHeader;
 import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.models.CibaConfig;
@@ -44,6 +44,7 @@ class BackchannelAuthenticationEndpointSignedRequestParser extends BackchannelAu
     private final JsonNode requestParams;
 
     public BackchannelAuthenticationEndpointSignedRequestParser(KeycloakSession session, String signedAuthReq, ClientModel client, CibaConfig config) throws Exception {
+        super(session);
         JOSE jwt = JOSEParser.parse(signedAuthReq);
 
         if (jwt instanceof JWE) {
@@ -52,24 +53,24 @@ class BackchannelAuthenticationEndpointSignedRequestParser extends BackchannelAu
 
         JWSInput input = (JWSInput) jwt;
         JWSHeader header = input.getHeader();
-        Algorithm headerAlgorithm = header.getAlgorithm();
+        String headerAlgorithm = header.getRawAlgorithm();
 
-        Algorithm requestedSignatureAlgorithm = config.getBackchannelAuthRequestSigningAlg(client);
+        String requestedSignatureAlgorithm = config.getBackchannelAuthRequestSigningAlg(client);
 
         if (headerAlgorithm == null) {
             throw new RuntimeException("Signed algorithm not specified");
         }
-        if (header.getAlgorithm() == Algorithm.none) {
+        if (Algorithm.none.equals(headerAlgorithm)) {
             throw new RuntimeException("None signed algorithm is not allowed");
         }
-        SignatureProvider signatureProvider = session.getProvider(SignatureProvider.class, headerAlgorithm.name());
+        SignatureProvider signatureProvider = session.getProvider(SignatureProvider.class, headerAlgorithm);
         if (signatureProvider == null) {
-            throw new RuntimeException("Not found provider for the algorithm " + headerAlgorithm.name());
+            throw new RuntimeException("Not found provider for the algorithm " + headerAlgorithm);
         }
         if (!signatureProvider.isAsymmetricAlgorithm()) {
             throw new RuntimeException("Signed algorithm is not allowed");
         }
-        if (requestedSignatureAlgorithm == null || requestedSignatureAlgorithm != headerAlgorithm) {
+        if (requestedSignatureAlgorithm == null || !requestedSignatureAlgorithm.equals(headerAlgorithm)) {
             throw new RuntimeException("Client requested algorithm not registered in advance or request signed with different algorithm other than client requested algorithm");
         }
 
@@ -79,6 +80,13 @@ class BackchannelAuthenticationEndpointSignedRequestParser extends BackchannelAu
         }
 
         session.setAttribute(BackchannelAuthenticationEndpointRequestParser.CIBA_SIGNED_AUTHENTICATION_REQUEST, requestParams);
+    }
+
+    @Override
+    protected boolean rejectOversizedParameters() {
+        // The signed request is parsed after the unsigned form body: ignoring an oversized claim would keep the
+        // unsigned body value instead of the signed one.
+        return true;
     }
 
     @Override

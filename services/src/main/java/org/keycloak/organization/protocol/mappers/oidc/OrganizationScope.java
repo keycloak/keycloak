@@ -27,6 +27,7 @@ import java.util.stream.Stream;
 
 import jakarta.ws.rs.BadRequestException;
 
+import org.keycloak.common.Profile;
 import org.keycloak.common.util.TriFunction;
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
@@ -302,6 +303,19 @@ public enum OrganizationScope {
         }
 
         return null;
+    }
+
+    public static OrganizationScope tryResolveOrganizationScope(KeycloakSession session, String scopeParam, UserModel user) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.ORGANIZATION)) {
+            return null;
+        }
+
+        OrganizationScope orgScope = valueOfScope(session, scopeParam);
+        if (orgScope == null || (user != null && orgScope.resolveOrganizations(user, scopeParam, session).findAny().isEmpty())) {
+            return null;
+        }
+
+        return orgScope;
     }
 
     /**
