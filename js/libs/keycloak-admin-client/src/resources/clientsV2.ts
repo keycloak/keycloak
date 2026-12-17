@@ -1,6 +1,7 @@
 import {
   type AuthenticationProvider,
   type RequestInformation,
+  type RequestOption,
 } from "@microsoft/kiota-abstractions";
 import {
   FetchRequestAdapter,
@@ -54,8 +55,12 @@ class KeycloakAuthProvider implements AuthenticationProvider {
 class NetworkErrorHandler implements Middleware {
   next: Middleware | undefined;
 
-  async execute(url: string, requestInit: RequestInit): Promise<Response> {
-    const response = await this.next!.execute(url, requestInit);
+  async execute(
+    url: string,
+    requestInit: RequestInit,
+    requestOptions?: Record<string, RequestOption>,
+  ): Promise<Response> {
+    const response = await this.next!.execute(url, requestInit, requestOptions);
     if (response.status < 400) {
       return response;
     }

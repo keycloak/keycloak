@@ -27,6 +27,19 @@ describe("getNetworkErrorMessage", () => {
       "Not found",
     );
   });
+
+  it("appends the violations of a problem details response", () => {
+    expect(
+      getNetworkErrorMessage({
+        ...problem,
+        detail: "Validation failed",
+        violations: [
+          { field: "clientId", message: "must not be blank" },
+          { message: "is invalid" },
+        ],
+      }),
+    ).toBe("Validation failed: clientId must not be blank; is invalid");
+  });
 });
 
 describe("getErrorMessage", () => {

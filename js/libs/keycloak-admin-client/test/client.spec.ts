@@ -1,3 +1,4 @@
+import { RetryHandlerOptions } from "@microsoft/kiota-http-fetchlibrary";
 import { expect } from "chai";
 import { once } from "node:events";
 import { Server, createServer } from "node:http";
@@ -152,6 +153,38 @@ describe("Client", () => {
 
       expect(calls).to.have.length(1);
       expect(String(calls[0].input)).to.include("/admin/api/test/clients/v2");
+    });
+
+    it("applies per-request middleware options to v2 requests", async () => {
+      let attempts = 0;
+      const fetchImpl: typeof fetch = async () => {
+        attempts++;
+        return new Response("{}", {
+          status: 503,
+          headers: { "content-type": "application/problem+json" },
+        });
+      };
+      const client = withToken(
+        new KeycloakAdminClient({
+          baseUrl: "http://example.test",
+          realmName: "test",
+          enableExperimentalApis: true,
+          fetch: fetchImpl,
+        }),
+      );
+
+      try {
+        await client.clients
+          .v2()
+          .byId("any")
+          .get({
+            options: [new RetryHandlerOptions({ delay: 0, maxRetries: 1 })],
+          });
+        expect.fail("expected the request to fail");
+      } catch (error) {
+        expect(error).to.be.instanceOf(NetworkError);
+      }
+      expect(attempts).to.equal(2);
     });
 
     it("reports a failed v2 request as a NetworkError with the problem details", async () => {

@@ -3,6 +3,7 @@ import { NetworkError } from "@keycloak/keycloak-admin-client";
 const ERROR_FIELDS = ["error", "errorMessage"];
 // RFC 9457 problem details, returned by Admin API v2
 const PROBLEM_FIELDS = ["detail", "title"];
+const VIOLATIONS_FIELD = "violations";
 const ERROR_DESCRIPTION_FIELD = "error_description";
 
 export function getErrorMessage(error: unknown) {
@@ -59,7 +60,29 @@ export function getNetworkErrorMessage(data: unknown) {
     const value = (data as Record<string, unknown>)[key];
 
     if (typeof value === "string") {
-      return value;
+      const violations = getViolations(data);
+      return violations ? `${value}: ${violations}` : value;
     }
   }
+}
+
+function getViolations(data: object) {
+  const violations = (data as Record<string, unknown>)[VIOLATIONS_FIELD];
+
+  if (!Array.isArray(violations)) {
+    return;
+  }
+
+  const messages = violations
+    .filter(
+      (violation): violation is { field?: unknown; message: string } =>
+        typeof violation === "object" &&
+        violation !== null &&
+        typeof violation.message === "string",
+    )
+    .map(({ field, message }) =>
+      typeof field === "string" && field ? `${field} ${message}` : message,
+    );
+
+  return messages.length > 0 ? messages.join("; ") : undefined;
 }
