@@ -427,7 +427,7 @@ Previously, only requests without a ticket were rejected, and the unsigned claim
 Because public clients cannot be authenticated, these claims cannot be trusted.
 
 Such requests are now rejected with a `403` response and the `invalid_grant` error, the same response returned for public clients that send a `claim_token` without a ticket.
-A public client can still send an ID token as `claim_token` with the `claim_token_format` set to `http://openid.net/specs/openid-connect-core-1_0.html#IDToken` together with a ticket.
+A public client can still send an ID token as `claim_token` with the `claim_token_format` set to `+http://openid.net/specs/openid-connect-core-1_0.html#IDToken+` together with a ticket.
 In this case, the token is validated and used only to identify the requesting party.
 
 If your policies depend on claims pushed by a public client, set those claims in the permission ticket when the resource server creates it, or use a confidential client to request permissions.
