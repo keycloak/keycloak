@@ -205,6 +205,19 @@ public class AdminEventTest {
     }
 
     @Test
+    public void testFilterAdminEventsWithUnknownTypes() {
+        BadRequestException e = Assertions.assertThrows(BadRequestException.class, () ->
+                managedRealm.admin().getAdminEvents(List.of("UNKNOWN"), null, null, null, null, null, null, null, null, null));
+        Assertions.assertEquals(400, e.getResponse().getStatus());
+        Assertions.assertTrue(e.getResponse().readEntity(String.class).contains("operationTypes"));
+
+        e = Assertions.assertThrows(BadRequestException.class, () ->
+                managedRealm.admin().getAdminEvents(null, null, null, null, null, null, List.of("UNKNOWN"), null, null, null, null, null));
+        Assertions.assertEquals(400, e.getResponse().getStatus());
+        Assertions.assertTrue(e.getResponse().readEntity(String.class).contains("resourceTypes"));
+    }
+
+    @Test
     public void defaultMaxResults() {
         RealmResource realm = managedRealm.admin();
         String realmId = managedRealm.getId();
