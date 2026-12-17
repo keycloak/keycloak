@@ -35,7 +35,6 @@ import io.smallrye.config.ConfigSourceInterceptorContext;
 import io.smallrye.config.ConfigValue;
 import io.smallrye.config.Expressions;
 
-import static org.keycloak.quarkus.runtime.Environment.isRebuildCheck;
 import static org.keycloak.quarkus.runtime.configuration.KeycloakConfigSourceProvider.isKeyStoreConfigSource;
 
 public final class PropertyMappers {
@@ -141,8 +140,8 @@ public final class PropertyMappers {
     /**
      * Removes all disabled mappers from the runtime/buildtime mappers
      */
-    public static void sanitizeDisabledMappers(AbstractCommand command) {
-        MAPPERS.sanitizeDisabledMappers(command);
+    public static void sanitizeDisabledMappers(AbstractCommand command, boolean rebuildCheck) {
+        MAPPERS.sanitizeDisabledMappers(command, rebuildCheck);
     }
 
     public static String maskValue(String value, PropertyMapper<?> mapper) {
@@ -313,10 +312,10 @@ public final class PropertyMappers {
             return Collections.unmodifiableSet(wildcardConfig.wildcardMappers);
         }
 
-        public void sanitizeDisabledMappers(AbstractCommand command) {
+        public void sanitizeDisabledMappers(AbstractCommand command, boolean rebuildCheck) {
             // For a build (explicit, or a potential auto-build) the feature profile and the enabled state of the
             // mappers must not be influenced by the persisted values, so disable the Persisted CS
-            boolean build = isRebuildCheck() || Build.NAME.equals(command.getName());
+            boolean build = rebuildCheck || Build.NAME.equals(command.getName());
 
             Supplier<Void> sanitize = () -> {
                 // Initialize profile in order to check state of features

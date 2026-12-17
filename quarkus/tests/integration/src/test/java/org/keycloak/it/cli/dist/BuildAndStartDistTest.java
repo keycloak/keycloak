@@ -25,6 +25,7 @@ import org.keycloak.it.junit5.extension.StopServer;
 import org.keycloak.it.junit5.extension.StopServer.Mode;
 import org.keycloak.it.junit5.extension.WithEnvVars;
 import org.keycloak.it.utils.RawKeycloakDistribution;
+import org.keycloak.quarkus.runtime.Messages;
 
 import io.quarkus.test.junit.main.Launch;
 import io.quarkus.test.junit.main.LaunchResult;
@@ -50,9 +51,14 @@ public class BuildAndStartDistTest {
         // start using based on the build options set via CLI
         CLIResult cliResult = runner.run("build", "--db=dev-file");
         cliResult.assertBuild();
-        cliResult = runner.run("start", "--http-enabled=true", "--hostname-strict=false", OPTIMIZED_BUILD_OPTION_LONG);
+        cliResult = runner.run("start", "--db=dev-file", "--http-enabled=true", "--hostname-strict=false");
         cliResult.assertNoBuild();
         assertTrue(cliResult.getErrorOutput().isBlank());
+
+        // the optimized flag is unsupported - it is ignored with a warning
+        cliResult = runner.run("start", "--db=dev-file", "--http-enabled=true", "--hostname-strict=false", OPTIMIZED_BUILD_OPTION_LONG);
+        cliResult.assertNoBuild();
+        cliResult.assertMessage(Messages.optimizedUnsupported());
 
         // start using based on the build options set via conf file
         rawDist.setProperty("http-enabled", "true");
@@ -61,10 +67,6 @@ public class BuildAndStartDistTest {
         rawDist.setProperty("db", "dev-file");
         cliResult = runner.run("build");
         cliResult.assertBuild();
-        cliResult = runner.run("start", OPTIMIZED_BUILD_OPTION_LONG);
-        cliResult.assertNoBuild();
-        assertTrue(cliResult.getErrorOutput().isBlank(), cliResult.getErrorOutput());
-        // running start without optimized flag should not cause a build
         cliResult = runner.run("start");
         cliResult.assertNoBuild();
         assertTrue(cliResult.getErrorOutput().isBlank());

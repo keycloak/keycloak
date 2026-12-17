@@ -22,6 +22,7 @@ import org.keycloak.it.junit5.extension.DistributionTest;
 import org.keycloak.it.junit5.extension.KeycloakRunner;
 import org.keycloak.it.junit5.extension.RawDistOnly;
 import org.keycloak.it.junit5.extension.TestProvider;
+import org.keycloak.it.junit5.extension.WithEnvVars;
 
 import com.acme.provider.legacy.jpa.entity.CustomJpaEntityProvider;
 import io.quarkus.test.junit.main.Launch;
@@ -41,13 +42,14 @@ public class CustomJpaEntityProviderDistTest {
     private static final String MULTIPLE_DATASOURCES_MSG = "Multiple datasources are specified: explicit-custom-store, <default>, client-store, new-user-store, pu-without-dialect-store";
 
     @Test
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
     void dbKindSpecifiedInBuildTime(KeycloakRunner runner) {
         var result = runner.run("build", "--db=dev-file", "--db-kind-new-user-store=dev-mem", "--db-kind-pu-without-dialect-store=dev-mem", "--db-kind-explicit-custom-store=dev-mem");
         result.assertMessage(MULTIPLE_DATASOURCES_MSG);
         result.assertMessage("You have set DB kind for 'client-store' datasource via a Quarkus property. This approach is deprecated and you should use the Keycloak 'db-kind-client-store' property.");
         result.assertBuild();
 
-        result = runner.run("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
+        result = runner.run("start", "--http-enabled=true", "--hostname-strict=false");
         result.assertNoError("Detected additional named datasources. You need to explicitly set the DB kind for the datasource(s) to properly work as: db-kind-user-store");
 
         result.assertMessage("Datasource 'client-store' is not active, so the 'client-store' persistence unit is skipped");

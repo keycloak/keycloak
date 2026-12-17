@@ -528,6 +528,7 @@ public class PodTemplateTest {
         assertNotNull(container);
         assertThat(container.getArgs()).doesNotContain(KeycloakDeploymentDependentResource.OPTIMIZED_ARG);
         assertThat(container.getArgs()).contains("-Djgroups.bind.address=$(POD_IP)");
+        assertThat(container.getEnv()).noneMatch(envVar -> envVar.getName().equals(Constants.KC_AUTO_BUILD));
 
         var envVars = container.getEnv();
         assertThat(envVars.stream()).anyMatch(envVar -> envVar.getName().equals(KeycloakDeploymentDependentResource.KC_TELEMETRY_SERVICE_NAME));
@@ -681,7 +682,23 @@ public class PodTemplateTest {
                 .getSpec().getTemplate();
 
         // Assert
-        assertThat(podTemplate.getSpec().getContainers().get(0).getArgs()).contains(KeycloakDeploymentDependentResource.OPTIMIZED_ARG);
+        var container = podTemplate.getSpec().getContainers().get(0);
+        assertThat(container.getArgs()).contains(KeycloakDeploymentDependentResource.OPTIMIZED_ARG);
+        assertThat(container.getEnv()).filteredOn(envVar -> envVar.getName().equals(Constants.KC_AUTO_BUILD))
+                .singleElement().extracting(EnvVar::getValue).isEqualTo("false");
+    }
+
+    @Test
+    public void testImageForceOptimizedDoesNotOverrideAutoBuild() {
+        // Act
+        var container = getDeployment(null, null,
+                s -> s.withStartOptimized(true).withAdditionalOptions(new ValueOrSecret("auto-build", "true")))
+                .getSpec().getTemplate().getSpec().getContainers().get(0);
+
+        // Assert
+        assertThat(container.getArgs()).contains(KeycloakDeploymentDependentResource.OPTIMIZED_ARG);
+        assertThat(container.getEnv()).filteredOn(envVar -> envVar.getName().equals(Constants.KC_AUTO_BUILD))
+                .singleElement().extracting(EnvVar::getValue).isEqualTo("true");
     }
 
     @Test
@@ -872,7 +889,7 @@ public class PodTemplateTest {
     }
 
     @Test
-    public void testUpdateJobSchedulingDefault() {
+    public void testUpdateJobDefaults() {
         Consumer<KeycloakSpecBuilder> addJobScheduling = builder -> {};
 
         Job job = getUpdateJob(addJobScheduling, addJobScheduling, builder -> {});
@@ -880,6 +897,23 @@ public class PodTemplateTest {
         // nothing should be set
         assertNull(job.getSpec().getTemplate().getSpec().getTopologySpreadConstraints());
         assertNull(job.getSpec().getTemplate().getSpec().getAffinity());
+
+        // the auto-build setting of the deployment is preserved, not forced
+        assertThat(job.getSpec().getTemplate().getSpec().getContainers().get(0).getEnv())
+                .noneMatch(env -> env.getName().equals(Constants.KC_AUTO_BUILD));
+    }
+
+    @Test
+    public void testUpdateJobPreservesAutoBuildSetting() {
+        Consumer<KeycloakSpecBuilder> optimized = builder -> builder.withStartOptimized(true);
+
+        Job job = getUpdateJob(optimized, optimized, builder -> {});
+
+        var spec = job.getSpec().getTemplate().getSpec();
+        assertThat(spec.getInitContainers().get(0).getEnv()).filteredOn(env -> env.getName().equals(Constants.KC_AUTO_BUILD))
+                .singleElement().extracting(EnvVar::getValue).isEqualTo("false");
+        assertThat(spec.getContainers().get(0).getEnv()).filteredOn(env -> env.getName().equals(Constants.KC_AUTO_BUILD))
+                .singleElement().extracting(EnvVar::getValue).isEqualTo("false");
     }
 
     @Test
@@ -919,6 +953,16 @@ public class PodTemplateTest {
                 + "operator: \"value1\"\n"
                 + "tolerationSeconds: 10\n"
                 + "value: \"in\"\n", Serialization.asYaml(job.getSpec().getTemplate().getSpec().getTolerations().get(0)));
+    }
+
+    @Test
+    public void testRealmImportJobDefaults() {
+        Job job = getImportJob(
+                builder -> {},
+                builder -> {},
+                builder -> {});
+        assertEquals("true", job.getSpec().getTemplate().getSpec().getContainers().get(0).getEnv().stream()
+                .filter(env -> env.getName().equals(Constants.KC_AUTO_BUILD)).findFirst().orElseThrow().getValue());
     }
 
     @Test

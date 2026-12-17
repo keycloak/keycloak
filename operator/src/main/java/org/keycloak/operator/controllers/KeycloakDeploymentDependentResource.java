@@ -470,6 +470,12 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
         LinkedHashMap<String, EnvVar> varMap = Stream.concat(Stream.concat(unsupportedEnv.stream(), firstClasssEnvVars.stream()), Stream.concat(additionalEnvVars.stream(), env))
                 .collect(Collectors.toMap(EnvVar::getName, Function.identity(), (e1, e2) -> e1, LinkedHashMap::new));
 
+        // Optimized starts should not auto-build - unless the user has chosen otherwise
+        var container = baseDeployment.getSpec().getTemplate().getSpec().getContainers().get(0);
+        if (Optional.ofNullable(container.getArgs()).orElse(List.of()).contains(OPTIMIZED_ARG)) {
+            varMap.putIfAbsent(Constants.KC_AUTO_BUILD, new EnvVarBuilder().withName(Constants.KC_AUTO_BUILD).withValue("false").build());
+        }
+
         // Turn Kubernetes CA autodiscovery off
         if (Boolean.FALSE.equals(keycloakCR.getSpec().getAutomountServiceAccountToken())) {
             varMap.putIfAbsent(KC_TRUSTSTORE_KUBERNETES_ENABLED, new EnvVarBuilder().withName(KC_TRUSTSTORE_KUBERNETES_ENABLED).withValue("false").build());

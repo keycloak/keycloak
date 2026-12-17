@@ -20,6 +20,7 @@ package org.keycloak.it.storage.database.dist;
 import org.keycloak.it.junit5.extension.CLIResult;
 import org.keycloak.it.junit5.extension.DistributionTest;
 import org.keycloak.it.junit5.extension.WithDatabase;
+import org.keycloak.it.junit5.extension.WithEnvVars;
 
 import io.quarkus.test.junit.main.Launch;
 import org.junit.jupiter.api.Tag;
@@ -28,10 +29,11 @@ import org.junit.jupiter.api.Test;
 @DistributionTest
 @WithDatabase(alias = "mssql-no-rcsi", buildOptions = {"db=mssql"})
 @Tag(DistributionTest.STORAGE)
+@WithEnvVars({"KC_AUTO_BUILD", "false"})
 public class MssqlIsolationLevelDistTest {
 
     @Test
-    @Launch({"start", "--optimized", "--http-enabled=true", "--hostname-strict=false"})
+    @Launch({"start", "--http-enabled=true", "--hostname-strict=false"})
     void testFailsWithoutReadCommittedSnapshot(CLIResult cliResult) {
         cliResult.assertMessage("Keycloak requires 'read committed snapshot' isolation level");
         cliResult.assertNoMessage("Listening on:");

@@ -21,6 +21,7 @@ import org.keycloak.it.junit5.extension.CLIResult;
 import org.keycloak.it.junit5.extension.DistributionTest;
 import org.keycloak.it.junit5.extension.RawDistOnly;
 import org.keycloak.it.junit5.extension.StopServer.Mode;
+import org.keycloak.it.junit5.extension.WithEnvVars;
 
 import io.quarkus.test.junit.main.Launch;
 import io.quarkus.test.junit.main.LaunchResult;
@@ -97,7 +98,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--log-level=io.opentelemetry:fine"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--log-level=io.opentelemetry:fine"})
     void enabled(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -108,7 +110,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--tracing-sampler-ratio=0.0", "--log-level=io.opentelemetry:fine"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--tracing-sampler-ratio=0.0", "--log-level=io.opentelemetry:fine"})
     void samplingDisabledViaRatioZero(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -118,7 +121,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--tracing-endpoint=http://endpoint:8888", "--log-level=io.opentelemetry:fine"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--tracing-endpoint=http://endpoint:8888", "--log-level=io.opentelemetry:fine"})
     void differentEndpoint(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -127,7 +131,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--tracing-endpoint="})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--tracing-endpoint="})
     void emptyEndpoint(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -135,7 +140,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--tracing-endpoint=ht://wrong"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--tracing-endpoint=ht://wrong"})
     void invalidUrl(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -143,7 +149,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--tracing-protocol=http/protobuf", "--log-level=io.opentelemetry:fine"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--tracing-protocol=http/protobuf", "--log-level=io.opentelemetry:fine"})
     void protocolHttpProtobuf(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -151,7 +158,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--tracing-protocol=wrong"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--tracing-protocol=wrong"})
     void unknownProtocol(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -159,7 +167,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--tracing-sampler-ratio=1.1"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--tracing-sampler-ratio=1.1"})
     void wrongSamplerRatio(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -167,7 +176,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--tracing-compression=wrong"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--tracing-compression=wrong"})
     void wrongCompression(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -175,7 +185,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--log-console-include-trace=false"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--log-console-include-trace=false"})
     void hideTracingInfoInConsoleLog(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -185,7 +196,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--log-level=io.opentelemetry:fine", "--tracing-service-name=my-service"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--log-level=io.opentelemetry:fine", "--tracing-service-name=my-service"})
     void differentServiceName(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -197,7 +209,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--log-level=io.opentelemetry:fine", "--tracing-resource-attributes=service.name=new-service"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--log-level=io.opentelemetry:fine", "--tracing-resource-attributes=service.name=new-service"})
     void serviceNameResourceAttributes(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -208,7 +221,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--log-level=io.opentelemetry:fine", "--tracing-resource-attributes=some.key1=some.val1,some.key2=some.val2",})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--log-level=io.opentelemetry:fine", "--tracing-resource-attributes=some.key1=some.val1,some.key2=some.val2",})
     void resourceAttributes(LaunchResult result) {
         CLIResult cliResult = (CLIResult) result;
 
@@ -221,7 +235,8 @@ public class TracingDistTest {
     }
 
     @Test
-    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--optimized", "--log-level=io.opentelemetry:fine", "--tracing-header-Authorization=\"Bearer asdlkfjadsflkj\"", "--tracing-header-Host=localhost:8080"})
+    @WithEnvVars({"KC_AUTO_BUILD", "false"})
+    @Launch({"start", "--hostname-strict=false", "--http-enabled=true", "--log-level=io.opentelemetry:fine", "--tracing-header-Authorization=\"Bearer asdlkfjadsflkj\"", "--tracing-header-Host=localhost:8080"})
     void headers(CLIResult cliResult) {
         assertTracingEnabled(cliResult);
 

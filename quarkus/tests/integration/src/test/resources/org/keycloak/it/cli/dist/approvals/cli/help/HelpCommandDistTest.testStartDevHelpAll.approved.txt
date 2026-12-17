@@ -1039,5 +1039,8 @@ Bootstrap Admin:
 
 Do NOT start the server using this command when deploying to production.
 
+This command runs a 'build' if needed before starting the server. The
+`auto-build` configuration option is ignored in development mode.
+
 Use 'kc.sh start-dev --help-all' to list all available options, including build
 options.

@@ -28,6 +28,7 @@ import picocli.CommandLine.Command;
             "%nUse this command if you want to run the server locally for development or testing purposes.",
         },
         footer = "%nDo NOT start the server using this command when deploying to production.%n%n"
+                + "This command runs a 'build' if needed before starting the server. The `auto-build` configuration option is ignored in development mode.%n%n"
                 + "Use '${PARENT-COMMAND-FULL-NAME:-$PARENTCOMMAND} ${COMMAND-NAME} --help-all' to list all available options, including build options.")
 public final class StartDev extends AbstractAutoBuildCommand {
 

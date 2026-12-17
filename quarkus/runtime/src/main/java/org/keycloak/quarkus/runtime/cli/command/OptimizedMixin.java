@@ -26,6 +26,7 @@ public final class OptimizedMixin {
 
     @CommandLine.Option(names = {OPTIMIZED_BUILD_OPTION_LONG},
             description = "Use this option to achieve an optimal startup time if you have previously built a server image using the 'build' command.",
+            hidden = true,
             paramLabel = NO_PARAM_LABEL,
             order = 1)
     boolean optimized;

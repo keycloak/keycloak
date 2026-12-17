@@ -31,7 +31,6 @@ import org.keycloak.it.utils.RawKeycloakDistribution;
 import io.quarkus.test.junit.main.Launch;
 import org.junit.jupiter.api.Test;
 
-import static org.keycloak.quarkus.runtime.cli.command.AbstractAutoBuildCommand.OPTIMIZED_BUILD_OPTION_LONG;
 import static org.keycloak.quarkus.runtime.cli.command.Main.CONFIG_FILE_LONG_NAME;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -100,7 +99,7 @@ class BuildCommandDistTest {
         cliResult.assertBuild();
         rawDist.removeProperty("db-url");
 
-        CLIResult result = runner.run("start", "--hostname=mykeycloak", "--cache=local", "--http-enabled=true", OPTIMIZED_BUILD_OPTION_LONG);
+        CLIResult result = runner.run("start", "--hostname=mykeycloak", "--cache=local", "--http-enabled=true");
         result.assertStarted();
     }
 
