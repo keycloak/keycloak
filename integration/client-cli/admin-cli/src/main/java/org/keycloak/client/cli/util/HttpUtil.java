@@ -268,7 +268,7 @@ public class HttpUtil {
     }
 
     public static String urlencodePathSegment(String value) {
-        return urlencode(value).replace("+", "%20");
+        return org.keycloak.common.util.Encode.encodePathSegmentAsIs(value).replace("+", "%2B");
     }
 
     public static void setTruststore(File file, String password) throws CertificateException, NoSuchAlgorithmException, KeyStoreException, IOException, KeyManagementException {
