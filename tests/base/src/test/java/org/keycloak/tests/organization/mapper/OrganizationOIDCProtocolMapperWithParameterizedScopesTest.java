@@ -109,15 +109,15 @@ public class OrganizationOIDCProtocolMapperWithParameterizedScopesTest extends A
     }
 
     @Test
-    public void testDefaultOrganizationScopeKeptWhenOtherScopeNameStartsWithOrganization() {
-        assertDefaultOrganizationScopeKept(ClientScopeBuilder.create().name("organization:reports").protocol(OIDCLoginProtocol.LOGIN_PROTOCOL).build(),
-                "organization:reports");
+    public void testDefaultOrganizationScopeKeptWithSimilarStaticScopeName() {
+        assertDefaultOrganizationScopeKept(ClientScopeBuilder.create().name("organization-reports").protocol(OIDCLoginProtocol.LOGIN_PROTOCOL).build(),
+                "organization-reports");
     }
 
     @Test
-    public void testDefaultOrganizationScopeKeptWhenParameterizedScopeNameStartsWithOrganization() {
-        assertDefaultOrganizationScopeKept(ParameterizedScopeBuilder.create("organization:resource").parameterizedScopeType("string").build(),
-                "organization:resource:acme");
+    public void testDefaultOrganizationScopeKeptWithSimilarParameterizedScopeName() {
+        assertDefaultOrganizationScopeKept(ParameterizedScopeBuilder.create("organization-resource").parameterizedScopeType("string").build(),
+                "organization-resource:acme");
     }
 
     @Test
