@@ -53,7 +53,8 @@
         "imports": {
           "react": "${resourceCommonUrl}/vendor/react/react.production.min.js",
           "react/jsx-runtime": "${resourceCommonUrl}/vendor/react/react-jsx-runtime.production.min.js",
-          "react-dom": "${resourceCommonUrl}/vendor/react-dom/react-dom.production.min.js"
+          "react-dom": "${resourceCommonUrl}/vendor/react-dom/react-dom.production.min.js",
+          "react-dom/client": "${resourceCommonUrl}/vendor/react-dom/react-dom-client.production.min.js"
         }
       }
     </script>

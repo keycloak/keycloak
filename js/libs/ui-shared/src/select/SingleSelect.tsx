@@ -26,7 +26,7 @@ export const SingleSelect = ({
   ["data-testid"]: dataTestId,
   ...props
 }: SingleSelectProps) => {
-  const ref = useRef<HTMLElement>();
+  const ref = useRef<HTMLElement>(null);
   const toggle = () => {
     onToggle(!isOpen);
   };

@@ -449,7 +449,7 @@ export function KeycloakDataTable<T>({
   const [searchInput, setSearchInput] = useState("");
 
   const [key, setKey] = useState(0);
-  const prevKey = useRef<number>();
+  const prevKey = useRef<number | undefined>(undefined);
   const refresh = () => setKey(key + 1);
   const id = useId();
 

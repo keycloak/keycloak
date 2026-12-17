@@ -6,7 +6,7 @@ import {
   type TextInputProps,
 } from "@patternfly/react-core";
 import { EyeIcon, EyeSlashIcon } from "@patternfly/react-icons";
-import { MutableRefObject, Ref, forwardRef, useState } from "react";
+import { Ref, RefObject, forwardRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export type PasswordInputProps = TextInputProps & {
@@ -44,7 +44,10 @@ const PasswordInputBase = ({
 
 export const PasswordInput = forwardRef(
   (props: PasswordInputProps, ref: Ref<HTMLInputElement>) => (
-    <PasswordInputBase {...props} innerRef={ref as MutableRefObject<any>} />
+    <PasswordInputBase
+      {...props}
+      innerRef={ref as RefObject<HTMLInputElement>}
+    />
   ),
 );
 PasswordInput.displayName = "PasswordInput";

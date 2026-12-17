@@ -7,7 +7,7 @@ import {
   PageSidebar,
   PageSidebarBody,
 } from "@patternfly/react-core";
-import { FormEvent, useId } from "react";
+import { SyntheticEvent, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAccess } from "./context/access/Access";
@@ -81,7 +81,7 @@ export const PageNav = () => {
     groupId: number | string;
     itemId: number | string;
     to: string;
-    event: FormEvent<HTMLInputElement>;
+    event: SyntheticEvent<HTMLInputElement>;
   };
 
   const onSelect = (item: SelectedItem) => {
