@@ -2,6 +2,7 @@ package org.keycloak.tests.organization.member;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 import jakarta.persistence.EntityManager;
@@ -19,8 +20,8 @@ import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
 import org.keycloak.testframework.remote.annotations.TestOnServer;
 
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
+import org.hibernate.Session;
+import org.hibernate.SessionEventListener;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -107,17 +108,16 @@ public class OrganizationManagedMemberQueryCountTest {
     }
 
     private static long countQueries(KeycloakSession session, Supplier<?> work) {
-        Statistics stats = getEntityManager(session)
-                .getEntityManagerFactory()
-                .unwrap(SessionFactory.class)
-                .getStatistics();
-        boolean wasEnabled = stats.isStatisticsEnabled();
-        stats.setStatisticsEnabled(true);
-        stats.clear();
+        // counts the statements of this session only, other work on the server does not change the result
+        AtomicLong count = new AtomicLong();
+        getEntityManager(session).unwrap(Session.class).addEventListeners(new SessionEventListener() {
+            @Override
+            public void jdbcPrepareStatementStart() {
+                count.incrementAndGet();
+            }
+        });
         work.get();
-        long count = stats.getPrepareStatementCount();
-        stats.setStatisticsEnabled(wasEnabled);
-        return count;
+        return count.get();
     }
 
     private static class OrganizationManagedMemberQueryCountRealmConfig implements RealmConfig {
