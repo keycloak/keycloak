@@ -24,6 +24,7 @@ import jakarta.ws.rs.core.Response;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationProcessor;
 import org.keycloak.authentication.Authenticator;
+import org.keycloak.broker.provider.IdentityProviderReauthentication;
 import org.keycloak.constants.AdapterConstants;
 import org.keycloak.models.AuthenticatorConfigModel;
 import org.keycloak.models.IdentityProviderModel;
@@ -108,6 +109,12 @@ public class IdentityProviderAuthenticator implements Authenticator {
             // will forward the request to the IDP with prompt=none if the IDP accepts forwards with prompt=none.
             if ("none".equals(context.getAuthenticationSession().getClientNote(OIDCLoginProtocol.PROMPT_PARAM)) &&
                     Boolean.parseBoolean(idp.getConfig().get(ACCEPTS_PROMPT_NONE))) {
+                // a passive login at the identity provider cannot satisfy a required re-authentication
+                if (IdentityProviderReauthentication.isRequired(context.getSession(), context.getAuthenticationSession())) {
+                    LOG.debugf("Not forwarding the passive login to %s because the user must re-authenticate", providerId);
+                    context.attempted();
+                    return;
+                }
                 context.getAuthenticationSession().setAuthNote(AuthenticationProcessor.FORWARDED_PASSIVE_LOGIN, "true");
             }
             LOG.debugf("Redirecting to %s", providerId);

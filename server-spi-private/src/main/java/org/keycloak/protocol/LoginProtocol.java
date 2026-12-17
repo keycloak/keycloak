@@ -129,7 +129,7 @@ public interface LoginProtocol extends Provider {
     Response finishBrowserLogout(UserSessionModel userSession, AuthenticationSessionModel logoutSession);
 
     /**
-     * @param userSession
+     * @param userSession the user session, or {@code null} to check only the request of the client, for example before the user is sent to an identity provider
      * @param authSession
      * @return true if SSO cookie authentication can't be used. User will need to "actively" reauthenticate
      */

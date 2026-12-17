@@ -58,6 +58,7 @@ import org.keycloak.organization.utils.Organizations;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.messages.Messages;
+import org.keycloak.services.resources.IdentityBrokerService;
 import org.keycloak.services.validation.Validation;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.util.Booleans;
@@ -335,6 +336,11 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
     }
 
     private boolean tryRedirectBroker(AuthenticationFlowContext context, OrganizationModel organization, UserModel user, String username, String domain) {
+        // an identity provider returned an error, so show it instead of sending the user back to the identity provider
+        if (context.getSession().getAttribute(IdentityBrokerService.IDENTITY_PROVIDER_ERROR_FORWARDED) != null) {
+            return false;
+        }
+
         // an existing SSO session must be honoured as-is; redirecting to the broker under prompt=none
         // would produce login_required even though the user is already authenticated (see #53154)
         if (isSSOAuthentication(context.getAuthenticationSession())) {

@@ -57,6 +57,13 @@ Only a single issuer is supported. Configure a separate identity provider for ea
 
 |Prompt
 |The prompt parameter in the OIDC specification. Through this parameter, you can force re-authentication and other options. See the specification for more details.
+When the user must re-authenticate, {project_name} sends `prompt=login` instead of the configured value, or `login consent` if the configured value contains `consent`.
+The user must re-authenticate when the client sends `prompt=login` or `max_age=0`, when the {project_name} session of the user is older than the `max_age` sent by the client, when a SAML client sends `ForceAuthn`, or when an application-initiated action requires a recent login.
+Without a {project_name} session, for example in a new browser, only `prompt=login`, `max_age=0`, and `ForceAuthn` are forwarded; to forward other `max_age` values, enable *Pass max_age*.
+Passive requests with `prompt=none` are not changed, unless re-authentication is required, in which case the client receives `login_required`.
+When {project_name} sends `prompt=login` for this reason, it rejects the login if the ID token contains an `auth_time` claim that is not a JSON number of seconds, is in the future, or is older than the authentication request, or if the login was not started with `prompt=login`.
+The larger of the *Allowed clock skew* and 10 seconds is tolerated.
+This check accepts an ID token without `auth_time`, but *Pass max_age* rejects it when the client sends `max_age`, because the claim is required in that case.
 
 |Accepts prompt=none forward from client
 |Specifies if the IDP accepts forwarded authentication requests containing the `prompt=none` query parameter. If a realm receives an auth request with `prompt=none`, the realm checks if the user is currently authenticated and returns a `login_required` error if the user has not logged in. When {project_name} determines a default IDP for the auth request (using the `kc_idp_hint` query parameter or having a default IDP for the realm), you can forward the auth request with `prompt=none` to the default IDP. The default IDP checks the authentication of the user there. Because not all IDPs support requests with `prompt=none`, {project_name} uses this switch to indicate that the default IDP supports the parameter before redirecting the authentication request.

@@ -125,6 +125,12 @@ public class GoogleIdentityProvider extends OIDCIdentityProvider implements Soci
     }
 
     @Override
+    protected boolean supportsPromptLogin() {
+        // Google does not support prompt=login, it documents only none, consent and select_account
+        return false;
+    }
+
+    @Override
     protected JsonWebToken validateToken(final String encodedToken, final boolean ignoreAudience) {
         JsonWebToken token = super.validateToken(encodedToken, ignoreAudience);
         Object receivedHdParam = token.getOtherClaims().get(OIDC_PARAMETER_HOSTED_DOMAINS);

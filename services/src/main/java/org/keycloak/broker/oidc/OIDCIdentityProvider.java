@@ -46,6 +46,7 @@ import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.ClientAssertionIdentityProvider;
 import org.keycloak.broker.provider.ExchangeExternalToken;
 import org.keycloak.broker.provider.IdentityBrokerException;
+import org.keycloak.broker.provider.IdentityProviderReauthentication;
 import org.keycloak.broker.provider.JWTAuthorizationGrantProvider;
 import org.keycloak.broker.provider.TrustMaterialIdentityProvider;
 import org.keycloak.broker.provider.TrustMaterialRequest;
@@ -345,15 +346,39 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
         String encodedIdToken = tokenResponse.getIdToken();
 
         JsonWebToken idToken = validateToken(encodedIdToken);
+        AuthenticationSessionModel authSession = session.getContext().getAuthenticationSession();
+        boolean passMaxAge = Booleans.isTrue(getConfig().isPassMaxAge());
+        // the user already authenticated when an identity provider is linked to the account
+        boolean reauthenticationRequired = authSession != null && isPromptLoginRequired(authSession)
+                && authSession.getAuthNote(IdentityBrokerService.LINKING_IDENTITY_PROVIDER) == null;
+        Long authTime = null;
 
-        if (Booleans.isTrue(getConfig().isPassMaxAge())) {
-            AuthenticationSessionModel authSession = session.getContext().getAuthenticationSession();
-
-            if (isAuthTimeExpired(idToken, authSession)) {
-                throw new IdentityBrokerException("User not re-authenticated by the target OpenID Provider");
+        if (idToken.getOtherClaims().containsKey(IDToken.AUTH_TIME) && (passMaxAge || reauthenticationRequired)) {
+            Object claim = idToken.getOtherClaims().get(IDToken.AUTH_TIME);
+            long latest = Integer.MAX_VALUE;
+            // a time in the future is rejected when the time of authentication is checked
+            if (reauthenticationRequired || authSession.getClientNote(OIDCLoginProtocol.MAX_AGE_PARAM) != null) {
+                latest = Math.min(latest, Time.currentTimeSeconds() + IdentityProviderReauthentication.getTolerance(getConfig().getAllowedClockSkew()));
             }
+            authTime = parseAuthTime(claim, latest);
 
-            Object authTime = idToken.getOtherClaims().get(IDToken.AUTH_TIME);
+            if (authTime == null) {
+                logger.warnf("Identity provider '%s' returned an invalid auth_time claim '%s'", getConfig().getAlias(), claim);
+                throw notReauthenticated();
+            }
+        }
+
+        if (reauthenticationRequired
+                && !IdentityProviderReauthentication.isReauthenticated(authSession, getConfig().getAlias(), authTime, getConfig().getAllowedClockSkew())) {
+            logger.warnf("Identity provider '%s' did not re-authenticate the user: auth_time %s, re-authentication requested at %s",
+                    getConfig().getAlias(), authTime, IdentityProviderReauthentication.getRequestedAt(authSession, getConfig().getAlias()));
+            throw notReauthenticated();
+        }
+
+        if (passMaxAge) {
+            if (isAuthTimeExpired(idToken, authSession)) {
+                throw notReauthenticated();
+            }
 
             if (authTime != null) {
                 authSession.setClientNote(AuthenticationManager.AUTH_TIME_BROKER, authTime.toString());
@@ -434,16 +459,42 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
             return false;
         }
 
-        String authTime = idToken.getOtherClaims().getOrDefault(IDToken.AUTH_TIME, "0").toString();
-        int authTimeInt = authTime == null ? 0 : Integer.parseInt(authTime);
+        Long authTime = parseAuthTime(idToken.getOtherClaims().get(IDToken.AUTH_TIME), Integer.MAX_VALUE);
+        long authTimeValue = authTime == null ? 0 : authTime;
         int maxAgeInt = Integer.parseInt(maxAge);
 
-        if ((long) authTimeInt + maxAgeInt < Time.currentTime()) {
-            logger.debugf("Invalid auth_time claim. User not re-authenticated by the target OP.");
+        if (authTimeValue + maxAgeInt < Time.currentTimeSeconds()) {
+            logger.warnf("Identity provider '%s' did not re-authenticate the user: auth_time %s, max_age %d",
+                    getConfig().getAlias(), authTime, maxAgeInt);
             return true;
         }
 
         return false;
+    }
+
+    /**
+     * @param authTime the value of the {@code auth_time} claim, which is a JSON number
+     * @param latest the latest time of authentication that is accepted, in seconds
+     * @return the time of authentication in seconds, without fraction, or {@code null} if the value is not a number
+     *         between 0 and {@code latest}
+     */
+    static Long parseAuthTime(Object authTime, long latest) {
+        if (!(authTime instanceof Number number)) {
+            return null;
+        }
+
+        double value = number.doubleValue();
+
+        if (!(value >= 0 && value <= latest)) {
+            return null;
+        }
+
+        return number.longValue();
+    }
+
+    private static IdentityBrokerException notReauthenticated() {
+        return new IdentityBrokerException("User not re-authenticated by the target OpenID Provider")
+                .withMessageCode(Messages.IDENTITY_PROVIDER_NOT_REAUTHENTICATED);
     }
 
     private static final MediaType APPLICATION_JWT_TYPE = MediaType.valueOf("application/jwt");

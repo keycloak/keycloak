@@ -23,11 +23,16 @@ public class TestKeycloakOidcIdentityProviderFactory extends KeycloakOIDCIdentit
 
     public static final String ID = "test-keycloak-oidc";
     public static final String IGNORE_MAX_AGE_PARAM = "ignore-max-age-param";
+    public static final String IGNORE_PROMPT_PARAM = "ignore-prompt-param";
     public static final String USE_SINGLE_REFRESH_TOKEN = "use-single-refresh-token";
     public static final String PREFERRED_USERNAME = "preferred-username";
 
     public static void setIgnoreMaxAgeParam(IdentityProviderRepresentation rep) {
         rep.getConfig().put(IGNORE_MAX_AGE_PARAM, Boolean.TRUE.toString());
+    }
+
+    public static void setIgnorePromptParam(IdentityProviderRepresentation rep) {
+        rep.getConfig().put(IGNORE_PROMPT_PARAM, Boolean.TRUE.toString());
     }
 
     @Override
@@ -72,7 +77,11 @@ public class TestKeycloakOidcIdentityProviderFactory extends KeycloakOIDCIdentit
                     if (isIgnoreMaxAgeParam()) {
                         authSession.removeClientNote(OIDCLoginProtocol.MAX_AGE_PARAM);
                     }
-                    return super.createAuthorizationUrl(request);
+                    UriBuilder uriBuilder = super.createAuthorizationUrl(request);
+                    if (isIgnorePromptParam()) {
+                        uriBuilder.replaceQueryParam(OIDCLoginProtocol.PROMPT_PARAM);
+                    }
+                    return uriBuilder;
                 } finally {
                     authSession.setClientNote(OIDCLoginProtocol.MAX_AGE_PARAM, maxAge);
                 }
@@ -80,6 +89,10 @@ public class TestKeycloakOidcIdentityProviderFactory extends KeycloakOIDCIdentit
 
             private boolean isIgnoreMaxAgeParam() {
                 return Boolean.parseBoolean(model.getConfig().getOrDefault(IGNORE_MAX_AGE_PARAM, Boolean.FALSE.toString()));
+            }
+
+            private boolean isIgnorePromptParam() {
+                return Boolean.parseBoolean(model.getConfig().getOrDefault(IGNORE_PROMPT_PARAM, Boolean.FALSE.toString()));
             }
 
             private String getPreferredUsername() {

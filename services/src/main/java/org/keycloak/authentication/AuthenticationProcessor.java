@@ -621,6 +621,9 @@ public class AuthenticationProcessor {
             if (getForwardedErrorMessage() != null) {
                 provider.addError(getForwardedErrorMessage());
                 forwardedErrorMessageStore.removeForwardedMessage();
+                // the error takes precedence, a later form of the same flow must not replace it with a success or info message
+                forwardedSuccessMessageStore.removeForwardedMessage();
+                forwardedInfoMessageStore.removeForwardedMessage();
             } else if (getForwardedSuccessMessage() != null) {
                 provider.addSuccess(getForwardedSuccessMessage());
                 forwardedSuccessMessageStore.removeForwardedMessage();
@@ -1002,7 +1005,12 @@ public class AuthenticationProcessor {
         authSession.setAuthenticatedUser(null);
         authSession.clearExecutionStatus();
         authSession.clearUserSessionNotes();
+        boolean forcedReauthentication = AuthenticatorUtil.isForcedReauthentication(authSession);
         authSession.clearAuthNotes();
+        // the request of the client still requires re-authentication, also when the user session was logged out
+        if (forcedReauthentication) {
+            authSession.setAuthNote(AuthenticationManager.FORCED_REAUTHENTICATION, "true");
+        }
 
         Set<String> requiredActions = authSession.getRequiredActions();
         for (String reqAction : requiredActions) {
@@ -1025,6 +1033,9 @@ public class AuthenticationProcessor {
         for (Map.Entry<String, String> clientNote : authSession.getClientNotes().entrySet()) {
             newAuthSession.setClientNote(clientNote.getKey(), clientNote.getValue());
         }
+        if (AuthenticatorUtil.isForcedReauthentication(authSession)) {
+            newAuthSession.setAuthNote(AuthenticationManager.FORCED_REAUTHENTICATION, "true");
+        }
 
         authenticationSessionManager.removeAuthenticationSession(authSession.getRealm(), authSession, true);
         RestartLoginCookie.setRestartCookie(session, authSession);
@@ -1043,6 +1054,9 @@ public class AuthenticationProcessor {
         }
 
         clone.setAuthNote(FORKED_FROM, authSession.getTabId());
+        if (AuthenticatorUtil.isForcedReauthentication(authSession)) {
+            clone.setAuthNote(AuthenticationManager.FORCED_REAUTHENTICATION, "true");
+        }
         if (authSession.getAuthNote(AuthenticationManager.END_AFTER_REQUIRED_ACTIONS) != null) {
             clone.setAuthNote(AuthenticationManager.END_AFTER_REQUIRED_ACTIONS, authSession.getAuthNote(AuthenticationManager.END_AFTER_REQUIRED_ACTIONS));
         }
