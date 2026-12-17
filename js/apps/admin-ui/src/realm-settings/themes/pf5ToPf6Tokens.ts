@@ -1,18 +1,17 @@
 /**
- * Maps Quick Theme PF5 global variable suffixes (without `--pf-v5-global--`) to
- * PatternFly 6 semantic token suffixes (without `--pf-t--global--`).
+ * Maps Quick Theme form variable suffixes (legacy PF5 global names without a
+ * `--pf-v5-global--` prefix) to PatternFly 6 semantic token suffixes (without
+ * `--pf-t--global--`).
  *
- * PF6 has no 1:1 replacement for PF5 globals — choose the semantic token that
- * matches the Quick Theme control's purpose (see PatternflyVars.ts). Prefer
- * semantic tokens (no trailing number) over palette/base tokens.
+ * PF6 has no 1:1 replacement for those legacy globals — choose the semantic
+ * token that matches the Quick Theme control's purpose (see PatternflyVars.ts).
+ * Prefer semantic tokens (no trailing number) over palette/base tokens.
  *
  * Light vs dark is not encoded in these names. `BackgroundColor--dark-*` is a
- * PF5 palette shade used in the light theme (e.g. nav/header). Dark mode is
+ * palette shade used in the light theme (e.g. nav/header). Dark mode is
  * applied separately by writing `styles.dark` under `.pf-v6-theme-dark`.
  *
- * Login/admin previews and JAR export use PF6 tokens via `pf5VarsToPf6Css`.
- * JAR export may still emit PF5 variables via `pf5VarsToPf5Css` for compatibility
- * with older custom themes that still reference `--pf-v5-global--*`.
+ * Login/admin previews and JAR export emit PF6 tokens via `pf5VarsToPf6Css`.
  *
  * @see https://www.patternfly.org/foundations-and-styles/design-tokens/develop/
  * @see https://www.patternfly.org/foundations-and-styles/colors/
@@ -28,7 +27,7 @@ const PF5_TO_PF6_TOKEN_MAP: Record<string, string> = {
   // Brand / actions (primaryColor, hover, active)
   "primary-color--100": "color--brand--default",
   "primary-color--200": "color--brand--hover",
-  // Dark-theme primary uses PF5's 300 shade; same brand role in PF6
+  // Dark-theme primary uses the 300 shade; same brand role in PF6
   "primary-color--300": "color--brand--default",
   "active-color--100": "color--brand--clicked",
 
@@ -56,7 +55,7 @@ const PF5_TO_PF6_TOKEN_MAP: Record<string, string> = {
   "Color--light-200": "icon--color--inverse",
 };
 
-/** PF5 suffixes that must not share a global PF6 text token with Color--100. */
+/** Form suffixes that must not share a global PF6 text token with Color--100. */
 const PF5_TO_PF6_COMPONENT_OVERRIDES: Record<string, string[]> = {
   // inputTextColor: keep distinct from text--color--regular
   "Color--dark-100": ["--pf-v6-c-form-control--Color"],
@@ -78,12 +77,5 @@ export function pf5VarsToPf6Css(obj?: object): string {
       const cssVar = toPf6CssVar(key);
       return cssVar ? [`${cssVar}: ${value};`] : [];
     })
-    .join("\n");
-}
-
-/** Emit PF5 variables for older custom themes that still consume `--pf-v5-global--*`. */
-export function pf5VarsToPf5Css(obj?: object): string {
-  return Object.entries(obj || {})
-    .map(([key, value]) => `--pf-v5-global--${key}: ${value};`)
     .join("\n");
 }

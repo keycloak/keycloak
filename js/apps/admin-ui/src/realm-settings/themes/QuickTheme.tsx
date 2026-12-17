@@ -6,7 +6,7 @@ import { LogoContext } from "./LogoContext";
 import { ThemeColors } from "./ThemeColors";
 import { BackgroundContext } from "./BackgroundContext";
 import type { Environment } from "../../environment-types";
-import { pf5VarsToPf5Css, pf5VarsToPf6Css } from "./pf5ToPf6Tokens";
+import { pf5VarsToPf6Css } from "./pf5ToPf6Tokens";
 
 export type ThemeRealmRepresentation = RealmRepresentation & {
   themeName?: string;
@@ -214,11 +214,7 @@ styles=css/styles.css css/theme-styles.css
         ${logo ? `--keycloak-logo-url: url('../${logoName}');` : ""}
         --keycloak-logo-height: ${realm.logoHeight};
         --keycloak-logo-width: ${realm.logoWidth};
-        ${pf5VarsToPf5Css(styles.light)}
         ${pf5VarsToPf6Css(styles.light)}
-      }
-      .pf-v5-theme-dark {
-        ${pf5VarsToPf5Css(styles.dark)}
       }
       .pf-v6-theme-dark {
         ${pf5VarsToPf6Css(styles.dark)}

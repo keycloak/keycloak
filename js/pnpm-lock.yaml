@@ -472,9 +472,6 @@ importers:
       '@noble/hashes':
         specifier: ^2.0.1
         version: 2.0.1
-      '@patternfly-v5/patternfly':
-        specifier: npm:@patternfly/patternfly@^5.4.2
-        version: '@patternfly/patternfly@5.4.2'
       '@patternfly-v6/patternfly':
         specifier: npm:@patternfly/patternfly@^6.6.1
         version: '@patternfly/patternfly@6.7.0'
@@ -1194,9 +1191,6 @@ packages:
   '@opentelemetry/api@1.9.1':
     resolution: {integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==}
     engines: {node: '>=8.0.0'}
-
-  '@patternfly/patternfly@5.4.2':
-    resolution: {integrity: sha512-+BaokNR8/AmTYMESxby9UtQXPGACg449BXQd0KejAvW/uGxlgO6mY1X1205DeBEHoK3e/vXkYXjvZPpv/tcxSA==}
 
   '@patternfly/patternfly@6.7.0':
     resolution: {integrity: sha512-jV7bPxypppPtZA1XaJOz/uZsrIy2TA6Av18PLqAbHpZXDtzyHmFUEk3Sl21dQXEJmlMqniOh5Pv/6PHmmamJ9w==}
@@ -5582,8 +5576,6 @@ snapshots:
       '@octokit/openapi-types': 27.0.0
 
   '@opentelemetry/api@1.9.1': {}
-
-  '@patternfly/patternfly@5.4.2': {}
 
   '@patternfly/patternfly@6.7.0': {}
 

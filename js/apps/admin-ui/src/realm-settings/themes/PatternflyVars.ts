@@ -1,4 +1,4 @@
-// variable is the PF5 login-theme variable with the --pf-v5-global-- prefix removed
+// variable is the Quick Theme form key (legacy PF5 global suffix) mapped to PF6 tokens
 // Dependencies use {{color}} token which gets replaced with parent's current value
 type Value = { light?: string; dark?: string };
 export type DefaultValueType = string | Value;
