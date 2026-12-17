@@ -25,7 +25,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -71,7 +70,6 @@ import org.keycloak.truststore.TruststoreBuilder;
 import org.keycloak.userprofile.DeclarativeUserProfileProviderFactory;
 
 import io.quarkus.hibernate.orm.runtime.integration.HibernateOrmIntegrationRuntimeInitListener;
-import io.quarkus.hibernate.orm.runtime.integration.HibernateOrmIntegrationStaticInitListener;
 import io.quarkus.runtime.RuntimeValue;
 import io.quarkus.runtime.annotations.Recorder;
 import io.quarkus.vertx.http.runtime.security.SecurityHandlerPriorities;
@@ -82,10 +80,7 @@ import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
 import liquibase.Scope;
 import liquibase.servicelocator.ServiceLocator;
-import org.hibernate.boot.Metadata;
-import org.hibernate.boot.spi.BootstrapContext;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.jpa.HibernateHints;
 import org.infinispan.protostream.SerializationContextInitializer;
 
 @Recorder
@@ -150,8 +145,9 @@ public class KeycloakRecorder {
                 """.formatted(itemsHtml));
     }
 
-    public void setHibernateUnsupportedProperties(Set<String> keycloakDefaultUnsupportedProperties) {
+    public void setHibernateUnsupportedProperties(Set<String> keycloakDefaultUnsupportedProperties, Set<String> keycloakNamedUnitUnsupportedProperties) {
         KeycloakLogFilter.setKeycloakDefaultUnsupportedProperties(keycloakDefaultUnsupportedProperties);
+        KeycloakLogFilter.setKeycloakNamedUnitUnsupportedProperties(keycloakNamedUnitUnsupportedProperties);
     }
 
     private record ManagementInterfaceItem(String path, String description, BooleanSupplier isEnabled) {
@@ -237,86 +233,6 @@ public class KeycloakRecorder {
         WebAuthnMetadataService.setDefaultMetadata(metadata);
     }
 
-
-    /**
-     * Static-init listener that contributes the given properties to a persistence unit's boot configuration.
-     * {@code contributeBootProperties} runs after Quarkus' build-time overwrites (e.g. dialect), so these values win.
-     * Used for the default PU (dialect from --db-dialect, query startup checking, named queries, ...) and for
-     * per-named-PU Keycloak options that must override values coming from a user's persistence.xml.
-     */
-    public HibernateOrmIntegrationStaticInitListener createStaticPropertiesListener(Map<String, ?> properties) {
-        return new HibernateOrmIntegrationStaticInitListener() {
-            @Override
-            public void contributeBootProperties(BiConsumer<String, Object> propertyCollector) {
-                for (Map.Entry<String, ?> entry : properties.entrySet()) {
-                    if (entry.getValue() != null) {
-                        propertyCollector.accept(entry.getKey(), entry.getValue());
-                    }
-                }
-            }
-
-            @Override
-            public void onMetadataInitialized(Metadata metadata, BootstrapContext bootstrapContext,
-                    BiConsumer<String, Object> propertyCollector) {
-                // no-op
-            }
-        };
-    }
-
-    /**
-     * Runtime-init listener re-applying persistence.xml properties that Quarkus overwrites at runtime for units not
-     * built from a persistence.xml (schema-generation action). Runs after {@code injectRuntimeConfiguration}, so it wins.
-     */
-    public HibernateOrmIntegrationRuntimeInitListener createUserDefinedUnitRuntimeListener(Map<String, String> originalProps) {
-        return propertyCollector -> {
-            String schemaAction = resolveSchemaGenerationAction(originalProps);
-            if (schemaAction != null) {
-                propertyCollector.accept(AvailableSettings.JAKARTA_HBM2DDL_DATABASE_ACTION, schemaAction);
-            }
-            reapply(originalProps, propertyCollector, AvailableSettings.JAKARTA_HBM2DDL_CREATE_SCHEMAS, "javax.persistence.create-database-schemas");
-            reapply(originalProps, propertyCollector, HibernateHints.HINT_FLUSH_MODE);
-            reapply(originalProps, propertyCollector, AvailableSettings.JAKARTA_HBM2DDL_SCRIPTS_ACTION, "javax.persistence.schema-generation.scripts.action");
-            reapply(originalProps, propertyCollector, AvailableSettings.HBM2DDL_SCRIPTS_CREATE_APPEND);
-        };
-    }
-
-    private static void reapply(Map<String, String> originalProps, BiConsumer<String, Object> propertyCollector, String key, String... legacyKeys) {
-        String value = originalProps.get(key);
-        if (value == null) {
-            for (String legacyKey : legacyKeys) {
-                if (value == null) {
-                    value = originalProps.get(legacyKey);
-                }
-            }
-        }
-        if (value != null) {
-            propertyCollector.accept(key, value);
-        }
-    }
-
-    /**
-     * Resolve the schema-generation action a user persistence.xml requested, following Hibernate's precedence (the JPA
-     * {@code jakarta}/{@code javax} action first, then {@code hibernate.hbm2ddl.auto} as a fallback), so it can be
-     * restored after Quarkus resets it to "none" at runtime for property-configured persistence units. The legacy
-     * {@code hibernate.hbm2ddl.auto=create} (drop-and-create) is mapped to the JPA key's {@code drop-and-create}, because
-     * under the JPA-standard key a bare {@code create} means create-only.
-     */
-    private static String resolveSchemaGenerationAction(Map<String, String> originalProps) {
-        String jakartaAction = originalProps.get(AvailableSettings.JAKARTA_HBM2DDL_DATABASE_ACTION);
-        if (jakartaAction != null) {
-            return jakartaAction;
-        }
-        // Hibernate 7 has no AvailableSettings constant for the deprecated javax key.
-        String javaxAction = originalProps.get("javax.persistence.schema-generation.database.action");
-        if (javaxAction != null) {
-            return javaxAction;
-        }
-        String hbm2ddlAuto = originalProps.get(AvailableSettings.HBM2DDL_AUTO);
-        if (hbm2ddlAuto != null) {
-            return "create".equalsIgnoreCase(hbm2ddlAuto.trim()) ? "drop-and-create" : hbm2ddlAuto;
-        }
-        return null;
-    }
 
     public HibernateOrmIntegrationRuntimeInitListener createDefaultUnitListener() {
         return propertyCollector -> propertyCollector.accept(AvailableSettings.DEFAULT_SCHEMA, Configuration.getConfigValue(DatabaseOptions.DB_SCHEMA).getValue());

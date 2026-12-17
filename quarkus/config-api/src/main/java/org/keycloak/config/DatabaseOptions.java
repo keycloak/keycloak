@@ -174,6 +174,25 @@ public class DatabaseOptions {
             .buildTime(true)
             .build();
 
+    public static final Option<String> DB_JPA_PACKAGES = new OptionBuilder<>("db-jpa-packages-<datasource>", String.class)
+            .category(OptionCategory.DATABASE_DATASOURCES)
+            .description("Used for named <datasource>. Comma-separated list of the packages of the JPA entities that the "
+                    + "persistence unit of the datasource manages. Setting it defines the persistence unit, which has the name of "
+                    + "the datasource. The database options of the datasource, such as 'db-dialect-<datasource>', apply to it.")
+            .buildTime(true)
+            .build();
+
+    /**
+     * Prefix of the options of the Quarkus Hibernate ORM properties. The rest of the option name is the property name
+     * without {@code quarkus.hibernate-orm.}, with dashes instead of dots. For example,
+     * {@code db-orm-query-query-plan-cache-max-size} sets {@code quarkus.hibernate-orm.query.query-plan-cache-max-size}.
+     * An option is a build time option when its property is fixed at build time. The options of a persistence unit
+     * property also exist with the {@code -<datasource>} suffix, for the persistence unit that
+     * {@code db-jpa-packages-<datasource>} defines. A few, such as {@code db-orm-multitenant-<datasource>}, exist with the
+     * suffix only. The options cannot be set on the command line, see {@link Option#isCli()}.
+     */
+    public static final String DB_ORM_PREFIX = "db-orm-";
+
     public static class Datasources {
 
         /**

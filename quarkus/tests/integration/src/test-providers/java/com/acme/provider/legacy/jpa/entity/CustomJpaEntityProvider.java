@@ -18,17 +18,28 @@
 package com.acme.provider.legacy.jpa.entity;
 
 import java.util.Map;
+
+import org.keycloak.acme.test.OverlapEntity;
 import org.keycloak.it.TestProvider;
 
+import com.acme.provider.legacy.jpa.entity.client.Client;
+import com.acme.provider.legacy.jpa.entity.custom.UnlistedEntity;
+import com.acme.provider.legacy.jpa.entity.user.Realm;
+
+/**
+ * Entities of the persistence units that {@code db-jpa-packages-<datasource>} defines, in a package of their own for each
+ * unit, and the entities of the default persistence unit in this package, which no unit contains.
+ */
 public class CustomJpaEntityProvider implements TestProvider {
 
     @Override
     public Class[] getClasses() {
-        return new Class[] { Realm.class, KeycloakItH2Dialect.class, UnlistedEntity.class, OrmMappedEntity.class };
+        return new Class[] { Realm.class, OverlapEntity.class, UnlistedEntity.class, Client.class, KeycloakItH2Dialect.class, OrmMappedEntity.class,
+                FallbackEntity.class, FallbackBase.class, FallbackEmbeddable.class, FallbackConverter.class };
     }
 
     @Override
     public Map<String, String> getManifestResources() {
-        return Map.of("persistence.xml", "persistence.xml", "orm.xml", "orm.xml", "custom.xml", "custom.xml");
+        return Map.of("orm.xml", "orm.xml", "custom.xml", "custom.xml");
     }
 }

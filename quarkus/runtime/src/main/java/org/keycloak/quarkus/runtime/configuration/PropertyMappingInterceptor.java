@@ -27,10 +27,14 @@ import java.util.stream.StreamSupport;
 import jakarta.annotation.Priority;
 
 import org.keycloak.config.OptionCategory;
+import org.keycloak.quarkus.runtime.Environment;
+import org.keycloak.quarkus.runtime.configuration.mappers.DatabasePropertyMappers;
 import org.keycloak.quarkus.runtime.configuration.mappers.PropertyMapper;
 import org.keycloak.quarkus.runtime.configuration.mappers.PropertyMappers;
 import org.keycloak.quarkus.runtime.configuration.mappers.WildcardPropertyMapper;
 
+import io.quarkus.runtime.ExecutionMode;
+import io.quarkus.runtime.ExecutionModeManager;
 import io.smallrye.config.ConfigSourceInterceptor;
 import io.smallrye.config.ConfigSourceInterceptorContext;
 import io.smallrye.config.ConfigValue;
@@ -136,8 +140,7 @@ public class PropertyMappingInterceptor implements ConfigSourceInterceptor {
 
                 if (mapper.hasConnectedOptions()) {
                     wildcardMapper.getConnectedOptions(wildcardValue).stream()
-                            .map(option -> Optional.ofNullable(PropertyMappers.getMapper(NS_KEYCLOAK_PREFIX + option)).orElseThrow(() -> new IllegalArgumentException("Cannot find connected options")))
-                            .map(m -> m.hasWildcard() ? ((WildcardPropertyMapper<?>) m).getTo(wildcardValue) : m.getTo())
+                            .flatMap(option -> getConnectedOptionProperties(NS_KEYCLOAK_PREFIX + option, wildcardValue))
                             .filter(key -> hasValue(key, context)).forEach(allNames::add);
                 }
             }
@@ -201,14 +204,67 @@ public class PropertyMappingInterceptor implements ConfigSourceInterceptor {
         return m.getDefaultValue().isPresent(); // just make a simplistic assumption prior to init
     }
 
+    /**
+     * The property of the mapper of a connected option, plus the properties of the persistence unit of the named
+     * datasource that other mappers of the option target, such as the dialect of {@code db-dialect-<datasource>}. The
+     * other mappers of an option stay unadvertised. For example, the vendor specific mappers of
+     * {@code db-connect-timeout-<datasource>} would otherwise apply its default to every named datasource.
+     */
+    private static Stream<String> getConnectedOptionProperties(String option, String wildcardValue) {
+        PropertyMapper<?> mapper = PropertyMappers.getMapper(option);
+        if (mapper == null) {
+            throw new IllegalArgumentException("Cannot find connected options");
+        }
+        return Stream.concat(Stream.of(getTo(mapper, wildcardValue)), PropertyMappers.getMappers(option).stream()
+                .filter(other -> other != mapper)
+                .map(other -> getTo(other, wildcardValue))
+                .filter(property -> property != null && DatabasePropertyMappers.isNamedPersistenceUnitProperty(property)));
+    }
+
+    private static String getTo(PropertyMapper<?> mapper, String wildcardValue) {
+        return mapper.hasWildcard() ? ((WildcardPropertyMapper<?>) mapper).getTo(wildcardValue) : mapper.getTo();
+    }
+
     private boolean hasValue(String key, ConfigSourceInterceptorContext context) {
         try {
+            if (DatabasePropertyMappers.isHibernateUnsupportedProperty(key) && isAugmentation()) {
+                // Keycloak contributes Hibernate ORM unsupported properties from runtime options only. Advertising
+                // such a map key during augmentation would record the option's value into the build, and Quarkus
+                // then applies it regardless of the option at runtime.
+                return false;
+            }
+            if (DatabasePropertyMappers.isNamedPersistenceUnitProperty(key)) {
+                // Quarkus defines a persistence unit for every name it finds a property of, so a property of a named
+                // persistence unit is advertised only when Keycloak provides its value, that is a set option, a Keycloak
+                // default or a value derived from another option (see DatabasePropertyMappers.Datasources), or when the
+                // user set the Quarkus property itself. Like for the default unit, an unset option is not advertised.
+                // Quarkus supplies the default of a property, such as
+                // quarkus.hibernate-orm."<unit>".query.query-plan-cache-max-size, for any unit name.
+                return isProvidedValue(context.restart(key));
+            }
             return !Configuration.isInitialized()
                     || key.startsWith(NS_KEYCLOAK_PREFIX) // once we remove Scope.getPropertyNames, this check can be inverted like in hasInferredValue
                     || Optional.ofNullable(context.restart(key)).map(ConfigValue::getValue).isPresent();
         } catch (Exception e) {
             return false; // corner case - validation or other failure, we won't report it as having a value
         }
+    }
+
+    /**
+     * Whether the value is provided by Keycloak (a mapped or derived value and a Keycloak default carry no config source
+     * name) or set by the user, as opposed to no value or a default that Quarkus supplies.
+     */
+    private static boolean isProvidedValue(ConfigValue value) {
+        return value != null && value.getValue() != null
+                && (value.getConfigSourceName() == null || Configuration.isUserModifiable(value));
+    }
+
+    /**
+     * Whether Quarkus is being augmented (re-built) instead of started. Keycloak sets the rebuild flag before the
+     * augmentation, and Quarkus sets its execution mode only once the built application starts.
+     */
+    static boolean isAugmentation() {
+        return Environment.isRebuild() && ExecutionModeManager.getExecutionMode() == ExecutionMode.UNSET;
     }
 
     @Override

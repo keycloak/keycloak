@@ -5,9 +5,9 @@ import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 
 /**
  * A trivial H2 dialect subclass, behaving exactly like {@link H2Dialect}, used only in tests to prove that a dialect
- * declared in a user's {@code persistence.xml} is honored rather than silently replaced by the auto-detected
- * {@code org.hibernate.dialect.H2Dialect}. Without this, a dialect assertion of {@code H2Dialect} would be a tautology
- * (auto-detection yields the same class), so it could not tell "honored" from "ignored".
+ * set with the {@code db-dialect-<datasource>} option is honored rather than replaced by the dialect that Keycloak
+ * derives from the {@code db-kind-<datasource>} option. A dialect of Hibernate ORM or Keycloak could not tell "honored"
+ * from "ignored", because the derived dialect may be the same class.
  */
 public class KeycloakItH2Dialect extends H2Dialect {
 

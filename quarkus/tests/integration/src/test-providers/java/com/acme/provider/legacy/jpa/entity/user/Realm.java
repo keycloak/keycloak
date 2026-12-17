@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package com.acme.provider.legacy.jpa.entity;
+package com.acme.provider.legacy.jpa.entity.user;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
