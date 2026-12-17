@@ -59,6 +59,7 @@ import {
   toUserFormFields,
   toUserRepresentation,
 } from "./form-state";
+import { impersonate } from "./impersonate";
 import { UserParams, UserTab, toUser } from "./routes/User";
 import { toUsers } from "./routes/Users";
 import { isLightweightUser } from "./utils";
@@ -284,17 +285,26 @@ export default function EditUser() {
     messageKey: "impersonateConfirmDialog",
     continueButtonLabel: "impersonate",
     onConfirm: async () => {
+      // Opened before anything is awaited, while the click still allows pop-ups.
+      const tab = window.open("", "_blank");
+      if (!tab) {
+        addAlert(t("impersonatePopupBlocked"), AlertVariant.danger);
+        return;
+      }
       try {
-        const data = await adminClient.users.impersonation(
-          { id: user!.id! },
-          { user: user!.id!, realm: realmName },
+        const { sameRealm, redirect } = await impersonate(
+          adminClient,
+          user!.id!,
+          tab,
+          t,
         );
-        if (data.sameRealm) {
-          window.location = data.redirect;
-        } else {
-          window.open(data.redirect, "_blank");
+        if (sameRealm) {
+          // The admin's own session has ended, so this tab continues as the user.
+          tab.close();
+          window.location.href = redirect;
         }
       } catch (error) {
+        tab.close();
         addError("impersonateError", error);
       }
     },
