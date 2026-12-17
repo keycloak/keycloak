@@ -246,7 +246,7 @@ public class ClientScopeResource {
     }
 
     public static void validateClientScopeName(String name) throws ErrorResponseException {
-        if (!scopeNamePattern.matcher(name).matches()) {
+        if (name == null || !scopeNamePattern.matcher(name).matches()) {
             String message = String.format("Unexpected name \"%s\" for ClientScope", name);
             throw ErrorResponse.error(message, Response.Status.BAD_REQUEST);
         }
