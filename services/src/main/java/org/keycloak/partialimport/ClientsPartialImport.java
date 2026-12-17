@@ -39,9 +39,11 @@ import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.services.ErrorResponse;
 import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.clientpolicy.ClientPolicyContext;
+import org.keycloak.services.clientpolicy.ClientPolicyEvent;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.AdminClientRegisterContext;
 import org.keycloak.services.clientpolicy.context.AdminClientRegisteredContext;
+import org.keycloak.services.clientpolicy.context.ClientNodeRegistrationContext;
 import org.keycloak.services.resources.admin.AdminAuth;
 import org.keycloak.validation.ValidationUtil;
 
@@ -130,6 +132,11 @@ public class ClientsPartialImport extends AbstractPartialImport<ClientRepresenta
         AdminAuth adminAuth = session.getAttribute(ADMIN_AUTH_ATTRIBUTE, AdminAuth.class);
         if (adminAuth != null) {
             triggerClientPolicies(session, new AdminClientRegisterContext(clientRep, adminAuth));
+
+            if (clientRep.getRegisteredNodes() != null && !clientRep.getRegisteredNodes().isEmpty()) {
+                triggerClientPolicies(session, new ClientNodeRegistrationContext(null,
+                        List.copyOf(clientRep.getRegisteredNodes().keySet()), ClientPolicyEvent.REGISTER_NODE));
+            }
         }
 
         clientRep.setId(KeycloakModelUtils.generateId());
