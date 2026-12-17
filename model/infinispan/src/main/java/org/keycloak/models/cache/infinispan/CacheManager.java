@@ -205,10 +205,11 @@ public abstract class CacheManager {
 
     public void clear() {
         cache.clear();
-        revisions.clear();
-        // Advance the counter so that in-flight requests with a pre-clear startupRevision
-        // are fenced out by the rev > startupRevision check in addRevisioned().
+        // Advance the counter before clearing revisions so that an in-flight addRevisioned()
+        // that re-populates a revision entry after the clear sees a counter value higher than
+        // its startupRevision and is fenced out.
         counter.next();
+        revisions.clear();
     }
 
     public void addInvalidations(Predicate<Map.Entry<String, Revisioned>> predicate, Set<String> invalidations) {
