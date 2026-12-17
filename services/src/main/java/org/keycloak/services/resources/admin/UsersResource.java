@@ -165,6 +165,14 @@ public class UsersResource {
                 return response;
             }
 
+            if (rep.getGroups() != null) {
+                for (String path : rep.getGroups()) {
+                    if (findGroupByPath(session, realm, path) == null) {
+                        throw ErrorResponse.error("Unable to find group specified by path: " + path, Response.Status.BAD_REQUEST);
+                    }
+                }
+            }
+
             UserModel user = profile.create();
 
             UserResource.updateUserFromRep(profile, user, rep, session, false);
