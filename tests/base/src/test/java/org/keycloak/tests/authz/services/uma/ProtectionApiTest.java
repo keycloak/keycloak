@@ -9,6 +9,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
 import org.keycloak.authorization.AuthorizationProvider;
+import org.keycloak.authorization.client.AuthorizationDeniedException;
 import org.keycloak.authorization.client.AuthzClient;
 import org.keycloak.authorization.client.Configuration;
 import org.keycloak.authorization.client.resource.ProtectionResource;
@@ -21,6 +22,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.RoleRepresentation;
+import org.keycloak.representations.idm.authorization.AuthorizationRequest;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceServerRepresentation;
@@ -87,6 +89,32 @@ public class ProtectionApiTest {
 
         authzClient = AuthzClient.create(new Configuration(keycloakUrls.getBase(), realm.getName(), resourceServer.getClientId(),
                 Map.of("secret", resourceServer.getSecret()), httpClient));
+    }
+
+    @Test
+    public void cachedInstancesCannotGrantAccessToAnotherOwnersResource() {
+        ResourceRepresentation document = ownerManagedResource("alice-document", "read");
+        document.setType("instance.document");
+        String aliceDocumentId = authzClient.protection("alice", "password").resource().create(document).getId();
+
+        ProtectionResource marta = authzClient.protection("marta", "password");
+        ResourceRepresentation instance = ownerManagedResource("marta-document", "read");
+        instance.setType("document");
+        String martaDocumentId = marta.resource().create(instance).getId();
+
+        UmaPermissionRepresentation permission = new UmaPermissionRepresentation();
+        permission.setName("read-marta-document");
+        permission.addUser("marta");
+        permission.addScope("read");
+        marta.policy(martaDocumentId).create(permission);
+
+        AuthorizationRequest instances = new AuthorizationRequest();
+        instances.addPermission("resource-type-instance:document", "read");
+        authzClient.authorization("marta", "password").authorize(instances);
+
+        AuthorizationRequest target = new AuthorizationRequest();
+        target.addPermission(aliceDocumentId, "read");
+        assertThrows(AuthorizationDeniedException.class, () -> authzClient.authorization("marta", "password").authorize(target));
     }
 
     @Test
@@ -266,8 +294,8 @@ public class ProtectionApiTest {
         }
     }
 
-    private ResourceRepresentation ownerManagedResource(String name) {
-        ResourceRepresentation resource = new ResourceRepresentation(name, Set.of());
+    private ResourceRepresentation ownerManagedResource(String name, String... scopes) {
+        ResourceRepresentation resource = new ResourceRepresentation(name, scopes);
         resource.setOwnerManagedAccess(true);
         return resource;
     }

@@ -84,6 +84,10 @@ Using the new provider options `key-size`, `algorithm` and `curve` of the `jgrou
 When the stored certificate no longer matches the configuration, a node regenerates it after it has joined the cluster.
 See the upgrading guide and the caching guide for details.
 
+== Authorization Services cache key collisions fixed
+
+Resource type names containing cache key delimiters can no longer cause permissions to leak across resource owners.
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6
