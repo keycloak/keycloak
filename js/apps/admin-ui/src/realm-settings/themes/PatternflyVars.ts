@@ -1,4 +1,4 @@
-// variable is the Quick Theme form key (legacy PF5 global suffix) mapped to PF6 tokens
+// Quick Theme form keys are PatternFly 6 CSS custom properties.
 // Dependencies use {{color}} token which gets replaced with parent's current value
 type Value = { light?: string; dark?: string };
 export type DefaultValueType = string | Value;
@@ -26,27 +26,27 @@ const variables: VariableDefinition[] = [
   {
     name: "font",
     defaultValue: '"RedHatText", helvetica, arial, sans-serif',
-    variable: "FontFamily--text",
+    variable: "--pf-t--global--font--family--body",
   },
   {
     name: "errorColor",
     defaultValue: { light: "#c9190b", dark: "#fe5142" },
-    variable: "danger-color--100",
+    variable: "--pf-t--global--color--status--danger--default",
   },
   {
     name: "successColor",
     defaultValue: { light: "#3e8635", dark: "#5ba352" },
-    variable: "success-color--100",
+    variable: "--pf-t--global--color--status--success--default",
   },
   {
     name: "primaryColor",
     defaultValue: "#0066cc",
-    variable: { light: "primary-color--100", dark: "primary-color--300" },
+    variable: "--pf-t--global--color--brand--default",
     dependencies: [
       {
         name: "primaryColorHover",
         defaultValue: "color-mix(in srgb, {{color}} 63%, black)",
-        variable: "primary-color--200",
+        variable: "--pf-t--global--color--brand--hover",
       },
       {
         name: "activeColor",
@@ -54,7 +54,7 @@ const variables: VariableDefinition[] = [
           light: "{{color}}",
           dark: "color-mix(in srgb, {{color}} 78%, white)",
         },
-        variable: "active-color--100",
+        variable: "--pf-t--global--color--brand--clicked",
       },
       // TODO in patternfly atm secondary buttons don't have a secondaryColor
       // see: https://github.com/patternfly/patternfly-react/issues/12238
@@ -64,14 +64,14 @@ const variables: VariableDefinition[] = [
       //     light: "{{color}}",
       //     dark: "color-mix(in srgb, {{color}} 78%, white)",
       //   },
-      //   variable: "primary-color--100",
+      //   variable: "--pf-t--global--color--brand--default",
       // },
     ],
   },
   {
     name: "linkColor",
     defaultValue: { light: "#0066cc", dark: "#1fa7f8" },
-    variable: "link--Color",
+    variable: "--pf-t--global--text--color--link--default",
     dependencies: [
       {
         name: "linkColorHover",
@@ -79,19 +79,21 @@ const variables: VariableDefinition[] = [
           light: "color-mix(in srgb, {{color}} 63%, black)",
           dark: "color-mix(in srgb, {{color}} 63%, white)",
         },
-        variable: "link--Color--hover",
+        variable: "--pf-t--global--text--color--link--hover",
       },
     ],
   },
   {
     name: "backgroundColor",
     defaultValue: { light: "#ffffff", dark: "#1b1d21" },
-    variable: "BackgroundColor--light-100",
+    variable: "--pf-t--global--background--color--primary--default",
     dependencies: [
       {
         name: "backgroundColorAccent",
         defaultValue: "color-mix(in srgb, {{color}} 95%, white)",
-        variable: { dark: "BackgroundColor--300" },
+        variable: {
+          dark: "--pf-t--global--background--color--floating--default",
+        },
       },
       {
         name: "backgroundColorNav",
@@ -99,10 +101,7 @@ const variables: VariableDefinition[] = [
           light: "color-mix(in srgb, {{color}} 14%, black)",
           dark: "color-mix(in srgb, {{color}} 99%, black)",
         },
-        variable: {
-          light: "BackgroundColor--dark-300",
-          dark: "BackgroundColor--100",
-        },
+        variable: "--pf-t--global--background--color--secondary--default",
       },
       {
         name: "backgroundColorHeader",
@@ -110,35 +109,39 @@ const variables: VariableDefinition[] = [
           light: "color-mix(in srgb, {{color}} 8%, black)",
           dark: "color-mix(in srgb, {{color}} 10%, black)",
         },
-        variable: {
-          light: "BackgroundColor--dark-100",
-          dark: "palette--black-1000",
-        },
+        variable: "--pf-t--global--background--color--tertiary--default",
       },
     ],
   },
-  { name: "iconColor", defaultValue: "#f0f0f0", variable: "Color--light-200" },
+  {
+    name: "iconColor",
+    defaultValue: "#f0f0f0",
+    variable: "--pf-t--global--icon--color--inverse",
+  },
   {
     name: "textColor",
     defaultValue: { light: "#151515", dark: "#e0e0e0" },
-    variable: "Color--100",
+    variable: "--pf-t--global--text--color--regular",
     dependencies: [
       {
         name: "lightTextColor",
         defaultValue: { light: "#ffffff", dark: "{{color}}" },
-        variable: "Color--light-100",
+        variable: "--pf-t--global--text--color--inverse",
       },
       {
         name: "inputTextColor",
         defaultValue: { light: "{{color}}", dark: "{{color}}" },
-        variable: "Color--dark-100",
+        // Keep distinct from text--color--regular
+        variable: "--pf-v6-c-form-control--Color",
       },
     ],
   },
   {
     name: "inputBackgroundColor",
     defaultValue: "#36373a",
-    variable: { dark: "BackgroundColor--400" },
+    variable: {
+      dark: "--pf-t--global--background--color--control--default",
+    },
   },
 ];
 
@@ -204,6 +207,14 @@ const flattenVariables = (theme: ThemeType): FlattenedVariable[] => {
 export const lightTheme = (): FlattenedVariable[] => flattenVariables("light");
 
 export const darkTheme = (): FlattenedVariable[] => flattenVariables("dark");
+
+/** Emit Theme form values as CSS custom-property declarations. */
+export function themeVarsToCss(obj?: object): string {
+  return Object.entries(obj || {})
+    .filter(([key]) => key.startsWith("--"))
+    .map(([key, value]) => `${key}: ${value};`)
+    .join("\n");
+}
 
 export function resolveColorToHex(colorValue: string) {
   // If already a valid hex color, return it directly
