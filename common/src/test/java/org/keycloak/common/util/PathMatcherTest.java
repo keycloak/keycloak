@@ -172,6 +172,20 @@ public class PathMatcherTest {
         Assertions.assertEquals("/api/admin", matcher.matches("/api\\admin"));
         Assertions.assertEquals("/api/admin", matcher.matches("/api/foo%5c..%5cadmin"));
         Assertions.assertEquals("/api/admin", matcher.matches("/api%5c%5cadmin%5c"));
+        // an encoded backslash is a separator before dot segments are resolved, as the container sees it
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5cfoo/../admin"));
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5Cfoo%5c..%5Cadmin"));
+    }
+
+    @Test
+    public void testBackslashInAbsoluteUriPath() {
+        PathMatcher<String> matcher = createMatcher("https://my.domain/api/admin", "https://my.domain/*");
+        Assertions.assertEquals("https://my.domain/api/admin", matcher.matches("https://my.domain/api\\admin"));
+        Assertions.assertEquals("https://my.domain/api/admin", matcher.matches("https://my.domain/api%5cadmin"));
+        Assertions.assertEquals("https://my.domain/api/admin", matcher.matches("https://my.domain/api%5cfoo/../admin"));
+        // a backslash in the authority is still rejected rather than read as a path
+        Assertions.assertNull(matcher.matches("https://my.domain\\@other.domain/api/admin"));
+        Assertions.assertNull(matcher.matches("https://my\\domain/api/admin"));
     }
 
     @Test
