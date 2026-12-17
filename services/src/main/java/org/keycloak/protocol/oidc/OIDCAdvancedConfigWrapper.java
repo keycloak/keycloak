@@ -248,6 +248,15 @@ public class OIDCAdvancedConfigWrapper extends AbstractClientConfigWrapper {
         return allowedIDPs == null ? Collections.emptyList() : allowedIDPs;
     }
 
+    /**
+     * Origins of the Android apps that may register and use restore credentials for this client,
+     * in the form {@code android:apk-key-hash:<hash>}. The feature is off for the client when the list is empty.
+     */
+    public List<String> getRestoreCredentialAllowedOrigins() {
+        List<String> origins = getAttributeMultivalued(OIDCConfigAttributes.RESTORE_CREDENTIAL_ALLOWED_ORIGINS);
+        return origins == null ? Collections.emptyList() : origins;
+    }
+
     public Map<String, List<String>> getJWTAuthorizationGrantAudience() {
         String audiences = getAttribute(OIDCConfigAttributes.JWT_AUTHORIZATION_GRANT_AUDIENCE);
         return MapperTypeSerializer.deserialize(audiences);

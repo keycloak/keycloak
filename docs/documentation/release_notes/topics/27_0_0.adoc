@@ -84,6 +84,17 @@ Using the new provider options `key-size`, `algorithm` and `curve` of the `jgrou
 When the stored certificate no longer matches the configuration, a node regenerates it after it has joined the cluster.
 See the upgrading guide and the caching guide for details.
 
+== Restoring sessions on a new Android device (experimental)
+// https://github.com/keycloak/keycloak/issues/56365
+
+Google Play requires applications with sign-in to restore the account of the user when the user moves to a new Android device.
+Android provides Restore Credentials for this: a key that is transferred to the new device and signs the user in without interaction.
+
+{project_name} can now register these restore keys and exchange their signature for tokens.
+Enable it with `--features=restore-credentials`.
+
+For more details, see the link:{securing_apps_base_link}/android-restore-credentials[Android Restore Credentials] guide.
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6
