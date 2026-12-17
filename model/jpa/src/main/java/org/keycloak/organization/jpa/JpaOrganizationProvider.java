@@ -950,8 +950,9 @@ public class JpaOrganizationProvider implements OrganizationProvider {
     /**
      * Returns the ids of the organizations that manage the given {@code member}. Callers such as
      * {@link Organizations#resolveOrganization(KeycloakSession)} check every organization of a user, so the ids are loaded
-     * with a single query and kept for the rest of the session. Methods that change memberships must call
-     * {@link #clearManagedOrganizationIds(UserModel)}.
+     * with a single query and kept for the session, that is for the request. Methods that change memberships must call
+     * {@link #clearManagedOrganizationIds(UserModel)}. {@link #removeMember(OrganizationModel, UserModel)} and
+     * {@link #throwIfManagedByAnotherOrg(OrganizationModel, UserModel)} call it to read the ids again before they decide.
      */
     @SuppressWarnings("unchecked")
     private Set<String> getManagedOrganizationIds(UserModel member) {
@@ -1045,6 +1046,8 @@ public class JpaOrganizationProvider implements OrganizationProvider {
             return false;
         }
 
+        // read the membership type again, another transaction may have changed it since it was loaded
+        clearManagedOrganizationIds(member);
         if (isManagedMember(organization, member)) {
             userProvider.removeUser(getRealm(), member);
         } else {
