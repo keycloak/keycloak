@@ -1640,6 +1640,23 @@ The `IdpLinkAction.KC_ACTION_LINKING_IDENTITY_PROVIDER` authentication session n
 The `IdpLinkAction.IDP_LINK_STATUS` note now contains `PENDING` while the broker is processing the request.
 Check for this value before parsing the result as a `KcActionStatus`.
 
+==== Account linking events
+
+The upgrade automatically removes `CLIENT_INITIATED_ACCOUNT_LINKING` and `CLIENT_INITIATED_ACCOUNT_LINKING_ERROR` from each realm's enabled event types.
+You can still retrieve and filter stored events by their original names through the Admin REST API.
+The `EventType` type in `@keycloak/keycloak-admin-client` no longer includes these names.
+
+If you explicitly configured these events in server options, update the affected options before upgrading.
+Leaving a removed event name in these settings can prevent the server from starting.
+
+* For user event metrics, remove `client_initiated_account_linking` from `event-metrics-user-events` or replace it with `federated_identity_link` to monitor all account linking flows.
+An empty filter collects metrics for all user events.
+* For email notifications, remove both event names from `spi-events-listener--email--include-events` and `spi-events-listener--email--exclude-events` wherever they appear.
+
+If the removed events were the only types explicitly selected for a realm, the upgrade disables user event storage for that realm.
+To continue recording account linking through `idp_link`, enable user event storage and select `FEDERATED_IDENTITY_LINK` and `FEDERATED_IDENTITY_LINK_ERROR`.
+The upgrade does not select these events automatically because they also cover other account linking flows.
+
 === Reset password email endpoint removed from Admin REST API
 // https://github.com/keycloak/keycloak/issues/49244
 
