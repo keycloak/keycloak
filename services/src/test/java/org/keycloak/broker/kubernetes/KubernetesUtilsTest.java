@@ -111,6 +111,21 @@ class KubernetesUtilsTest {
     }
 
     @Test
+    void isTrustedKubernetesEndpointMatchesIpv6ServiceAddress() {
+        assertTrue(KubernetesUtils.isTrustedKubernetesEndpoint("https://[2001:db8::1]:8443/jwks", "2001:db8::1", "8443"));
+        assertFalse(KubernetesUtils.isTrustedKubernetesEndpoint("https://[2001:db8::2]:8443/jwks", "2001:db8::1", "8443"));
+    }
+
+    @Test
+    void endpointOriginNormalizesHttpsOriginAndRejectsNonOrigins() {
+        assertEquals("https://example.com", KubernetesUtils.endpointOrigin("https://EXAMPLE.com:443"));
+        assertEquals("https://[2001:db8::1]:8443", KubernetesUtils.endpointOrigin("https://[2001:db8::1]:8443"));
+        assertNull(KubernetesUtils.endpointOrigin("http://example.com"));
+        assertNull(KubernetesUtils.endpointOrigin("https://example.com/path"));
+        assertNull(KubernetesUtils.endpointOrigin("https://user@example.com"));
+    }
+
+    @Test
     void isTrustedKubernetesEndpointReturnsFalseForNullOrEmpty() {
         assertFalse(KubernetesUtils.isTrustedKubernetesEndpoint(null));
         assertFalse(KubernetesUtils.isTrustedKubernetesEndpoint(""));
