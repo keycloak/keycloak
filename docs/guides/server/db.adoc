@@ -448,7 +448,7 @@ To avoid certification failures, send all {project_name} write traffic to a sing
 {project_name} does not mark its transactions as read-only, so it is not possible to route reads and writes to different nodes at the connection level.
 Instead, use the sequential failover mode of the MariaDB JDBC driver, which always connects to the first node in the list and moves to the next node only when a node fails:
 
-<@kc.start parameters="--db-url=jdbc:mariadb:sequential://db1,db2,db3/keycloak?transactionIsolation=READ-COMMITTED"/>
+<@kc.start parameters="--db=mariadb --db-url=jdbc:mariadb:sequential://db1,db2,db3/keycloak?transactionIsolation=READ-COMMITTED"/>
 
 With sequential failover, an existing connection to a failed node is moved to the next node in the list.
 There is no fail-back: a connection stays on the failover node until it is recycled due to `db-pool-max-lifetime`.
