@@ -1,10 +1,15 @@
 import type { AccessType } from "@keycloak/keycloak-admin-client/lib/defs/whoAmIRepresentation";
 import {
+  FormSectionStack,
+  TitledFormSection,
+} from "@keycloak/keycloak-ui-shared";
+import {
   ActionGroup,
   ClipboardCopy,
   Form,
   FormGroup,
   FormProps,
+  FormSection,
   Grid,
   GridItem,
   Stack,
@@ -22,7 +27,6 @@ import {
 import { Controller } from "react-hook-form";
 
 import { useAccess } from "../../context/access/Access";
-import { FixedButtonsGroup } from "./FixedButtonGroup";
 
 export type FormAccessProps = FormProps & {
   /**
@@ -73,12 +77,15 @@ export const FormAccess = ({
       }
 
       if (child.props) {
-        const element = child as ReactElement;
-        if (child.type === Controller) {
-          return cloneElement(child, {
+        // React 19 types ReactElement.props as unknown unless parameterized.
+        const element = child as ReactElement<Record<string, any>>;
+        if (element.type === Controller) {
+          return cloneElement(element, {
             ...element.props,
             render: (props: any) => {
-              const renderElement = element.props.render(props);
+              const renderElement = element.props.render(props) as ReactElement<
+                Record<string, any>
+              >;
               return cloneElement(renderElement, {
                 ...renderElement.props,
                 ...newProps,
@@ -90,28 +97,25 @@ export const FormAccess = ({
           element.props.children,
           newProps,
         );
-        switch (child.type) {
-          case FixedButtonsGroup:
-            return cloneElement(child, {
-              isActive: !newProps.isDisabled,
-              children,
-            } as any);
-          case TextArea:
-            return cloneElement(child, {
-              readOnly: newProps.isDisabled,
-              children,
-            } as any);
+        if (element.type === TextArea) {
+          return cloneElement(element, {
+            readOnly: newProps.isDisabled,
+            children,
+          });
         }
 
         return cloneElement(
-          child,
-          child.type === FormGroup ||
-            child.type === GridItem ||
-            child.type === Grid ||
-            child.type === ActionGroup ||
-            child.type === ClipboardCopy ||
-            child.type === Stack ||
-            child.type === StackItem
+          element,
+          element.type === FormGroup ||
+            element.type === FormSection ||
+            element.type === FormSectionStack ||
+            element.type === TitledFormSection ||
+            element.type === GridItem ||
+            element.type === Grid ||
+            element.type === ActionGroup ||
+            element.type === ClipboardCopy ||
+            element.type === Stack ||
+            element.type === StackItem
             ? { children }
             : { ...newProps, children },
         );

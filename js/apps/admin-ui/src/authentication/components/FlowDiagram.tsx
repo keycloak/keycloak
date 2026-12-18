@@ -277,20 +277,22 @@ export const FlowDiagram = ({
   };
 
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      onNodesChange={onNodesChange}
-      onEdgesChange={onEdgesChange}
-      onInit={onInit}
-      nodeTypes={nodeTypes}
-      edgeTypes={edgeTypes as EdgeTypes}
-      onNodeClick={onNodeClick}
-      nodesConnectable={false}
-    >
-      <MiniMap />
-      <Controls />
-      <Background />
-    </ReactFlow>
+    <div className="pf-v6-u-h-66vh">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onInit={onInit}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes as EdgeTypes}
+        onNodeClick={onNodeClick}
+        nodesConnectable={false}
+      >
+        <MiniMap />
+        <Controls />
+        <Background />
+      </ReactFlow>
+    </div>
   );
 };

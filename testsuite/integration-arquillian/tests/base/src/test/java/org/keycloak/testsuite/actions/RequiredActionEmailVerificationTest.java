@@ -260,12 +260,6 @@ public class RequiredActionEmailVerificationTest extends AbstractTestRealmKeyclo
     private void updatePasswordOnChangePasswordPage(LoginPasswordUpdatePage updatePasswordPage, String userId) {
         updatePasswordPage.assertCurrent();
         updatePasswordPage.changePassword("password", "password");
-        EventAssertion.assertSuccess(events.poll())
-                .type(EventType.UPDATE_PASSWORD)
-                .hasCodeId()
-                .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
-                .userId(userId)
-                .withoutDetails(Details.CONSENT);
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                 .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
                 .userId(userId);

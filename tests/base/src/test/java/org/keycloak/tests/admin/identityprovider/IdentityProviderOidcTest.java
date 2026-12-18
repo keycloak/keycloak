@@ -874,6 +874,25 @@ public class IdentityProviderOidcTest extends AbstractIdentityProviderTest {
     }
 
     @Test
+    public void importConfigShouldRejectUnknownProviderId() {
+        String path = "/import-config-unknown-provider";
+        httpServer.createContext(path, exchange -> HttpServerUtil.sendResponse(exchange, 200, null, "{}"));
+        try {
+            Map<String, Object> data = new HashMap<>();
+            data.put("providerId", "bogus");
+            data.put("fromUrl", "http://127.0.0.1:" + httpServer.getAddress().getPort() + path);
+
+            BadRequestException error = assertThrows(BadRequestException.class,
+                    () -> managedRealm.admin().identityProviders().importFrom(data));
+
+            assertEquals("Invalid identity provider id bogus",
+                    error.getResponse().readEntity(ErrorRepresentation.class).getErrorMessage());
+        } finally {
+            httpServer.removeContext(path);
+        }
+    }
+
+    @Test
     public void importConfigShouldReportAnUnreachableMetadataUrl() {
         assertImportConfigFails("http://localhost:1/.well-known/openid-configuration", "Cannot fetch identity provider metadata");
     }

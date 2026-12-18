@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -48,6 +49,7 @@ import org.keycloak.models.GroupModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.utils.RoleUtils;
 import org.keycloak.representations.idm.authorization.Permission;
 import org.keycloak.services.managers.RealmManager;
 
@@ -389,7 +391,31 @@ class UserPermissions implements UserPermissionEvaluator, UserPermissionManageme
             }
         }
 
+        if (RealmManager.isAdministrationRealm(root.realm) && hasHigherPrivilegesOnAnyRealm(target)) {
+            return true;
+        }
+
         return false;
+    }
+
+    private boolean hasHigherPrivilegesOnAnyRealm(UserModel target) {
+        ClientModel masterRealmClient = root.realm.getMasterAdminClient();
+
+        return RoleUtils.getDeepUserRoleMappings(target).stream()
+                .filter(RoleModel::isClientRole)
+                .filter(AdminRoles::isAdminRole)
+                .anyMatch(role -> {
+                    ClientModel client = (ClientModel) role.getContainer();
+
+                    // Only master admin clients for other realms.
+                    if (!client.getRealm().getId().equals(root.realm.getId()) ||
+                            !client.getClientId().endsWith(AdminRoles.APP_SUFFIX) ||
+                            Objects.equals(client, masterRealmClient)) {
+                        return false;
+                    }
+
+                    return !root.identity.hasClientRole(client.getClientId(), role.getName());
+                });
     }
 
     private boolean canImpersonate(UserModel user) {

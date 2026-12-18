@@ -1,7 +1,18 @@
 import { ReactNode, useState } from "react";
-import { Button, ButtonProps, Modal, ModalProps } from "@patternfly/react-core";
+import {
+  Button,
+  ButtonProps,
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+  ModalProps,
+} from "@patternfly/react-core";
 
-export type ContinueCancelModalProps = Omit<ModalProps, "ref" | "children"> & {
+export type ContinueCancelModalProps = Omit<
+  ModalProps,
+  "ref" | "children" | "isOpen" | "onClose"
+> & {
   modalTitle: string;
   continueLabel: string;
   cancelLabel: string;
@@ -43,10 +54,13 @@ export const ContinueCancelModal = ({
       <Modal
         variant="small"
         {...rest}
-        title={modalTitle}
         isOpen={open}
         onClose={() => setOpen(false)}
-        actions={[
+        aria-label={modalTitle}
+      >
+        <ModalHeader title={modalTitle} />
+        <ModalBody>{children}</ModalBody>
+        <ModalFooter>
           <Button
             id="modal-confirm"
             key="confirm"
@@ -57,7 +71,7 @@ export const ContinueCancelModal = ({
             }}
           >
             {continueLabel}
-          </Button>,
+          </Button>
           <Button
             id="modal-cancel"
             key="cancel"
@@ -65,10 +79,8 @@ export const ContinueCancelModal = ({
             onClick={() => setOpen(false)}
           >
             {cancelLabel}
-          </Button>,
-        ]}
-      >
-        {children}
+          </Button>
+        </ModalFooter>
       </Modal>
     </>
   );

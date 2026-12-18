@@ -7,9 +7,6 @@ import {
   ActionList,
   ActionListItem,
   Button,
-  EmptyState,
-  EmptyStateBody,
-  EmptyStateFooter,
   Flex,
   FlexItem,
   FormGroup,
@@ -20,6 +17,7 @@ import { MinusCircleIcon, PlusCircleIcon } from "@patternfly/react-icons";
 import { useEffect, useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { AttributeEmptyState } from "../key-value-form/AttributeEmptyState";
 import { KeyValueType } from "../key-value-form/key-value-convert";
 import type { ComponentProps } from "./components";
 
@@ -76,7 +74,7 @@ export const MapComponent = ({
   return (
     <FormGroup
       label={t(label!)}
-      labelIcon={<HelpItem helpText={t(helpText!)} fieldLabelId={`${label}`} />}
+      labelHelp={<HelpItem helpText={t(helpText!)} fieldLabelId={`${label}`} />}
       fieldId={name!}
       isRequired={required}
     >
@@ -148,14 +146,13 @@ export const MapComponent = ({
                 </FlexItem>
                 <FlexItem>
                   <Button
+                    icon={<MinusCircleIcon />}
                     variant="link"
                     title={t("removeAttribute")}
                     isDisabled={isDisabled}
                     onClick={() => remove(index)}
                     data-testid={`${fieldName}.${index}.remove`}
-                  >
-                    <MinusCircleIcon />
-                  </Button>
+                  ></Button>
                 </FlexItem>
               </Flex>
             ))}
@@ -164,7 +161,7 @@ export const MapComponent = ({
             <ActionListItem>
               <Button
                 data-testid={`${fieldName}-add-row`}
-                className="pf-v5-u-px-0 pf-v5-u-mt-sm"
+                className="pf-v6-u-px-0 pf-v6-u-mt-sm"
                 variant="link"
                 icon={<PlusCircleIcon />}
                 onClick={() => appendNew()}
@@ -176,27 +173,13 @@ export const MapComponent = ({
           </ActionList>
         </>
       ) : (
-        <EmptyState
-          data-testid={`${name}-empty-state`}
-          className="pf-v5-u-p-0"
-          variant="xs"
-        >
-          <EmptyStateBody>
-            {t("missingAttributes", { label: t(label!) })}
-          </EmptyStateBody>
-          <EmptyStateFooter>
-            <Button
-              data-testid={`${name}-add-row`}
-              variant="link"
-              icon={<PlusCircleIcon />}
-              size="sm"
-              onClick={appendNew}
-              isDisabled={isDisabled}
-            >
-              {t("addAttribute", { label: t(label!) })}
-            </Button>
-          </EmptyStateFooter>
-        </EmptyState>
+        <AttributeEmptyState
+          name={name ?? fieldName}
+          label={t(label!)}
+          onAdd={appendNew}
+          isDisabled={isDisabled}
+          isCompact
+        />
       )}
     </FormGroup>
   );

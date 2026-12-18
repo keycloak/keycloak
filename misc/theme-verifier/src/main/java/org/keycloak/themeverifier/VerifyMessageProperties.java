@@ -226,7 +226,15 @@ public class VerifyMessageProperties {
         bundle.getKeys().asIterator().forEachRemaining(key -> {
             String value = bundle.getString(key);
             value = normalizeValue(key, value);
-            String englishValue = getEnglishValue(key, bundleEnglish);
+            String englishValue;
+            try {
+                englishValue = bundleEnglish.getString(key);
+            } catch (MissingResourceException ex) {
+                // If the English source string is missing, we can't verify the translation.
+                // This is a separate issue that should be reported by the translation tools.
+                return;
+            }
+
             englishValue = normalizeValue(key, englishValue);
 
             value = santizeAnchors(key, value, englishValue);

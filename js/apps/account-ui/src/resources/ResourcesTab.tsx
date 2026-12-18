@@ -230,7 +230,7 @@ export const ResourcesTab = ({ isShared = false }: ResourcesTabProps) => {
                 )}
               </Td>
               {isShared ? (
-                <Td>
+                <Td dataLabel={t("permissions")}>
                   {resource.scopes.length > 0 && (
                     <LabelGroup categoryName={t("permissions")}>
                       {resource.scopes.map((scope) => (

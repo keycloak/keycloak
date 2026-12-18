@@ -21,7 +21,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.UnrecoverableKeyException;
 import java.security.cert.X509Certificate;
@@ -56,7 +55,6 @@ import org.keycloak.util.Strings;
 
 import org.jboss.logging.Logger;
 
-import static org.keycloak.models.Constants.PRIVATE_KEY_ATTR_SUFFIX;
 
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
@@ -68,8 +66,6 @@ public class CertificateInfoHelper {
     public static final String JSON_WEB_KEY_SET = "JSON Web Key Set";
 
     private static final Logger logger = Logger.getLogger(CertificateInfoHelper.class);
-
-    public static final String PRIVATE_KEY = PRIVATE_KEY_ATTR_SUFFIX;
     public static final String X509CERTIFICATE = "certificate";
     public static final String PUBLIC_KEY = "public.key";
 
@@ -138,12 +134,10 @@ public class CertificateInfoHelper {
             throw new IllegalStateException("Both certificate and publicKey are not null!");
         }
 
-        String privateKeyAttribute = attributePrefix + "." + PRIVATE_KEY;
         String certificateAttribute = attributePrefix + "." + X509CERTIFICATE;
         String publicKeyAttribute = attributePrefix + "." + PUBLIC_KEY;
         String kidAttribute = attributePrefix + "." + KID;
 
-        setOrRemoveAttr(client, privateKeyAttribute, rep.getPrivateKey());
         setOrRemoveAttr(client, publicKeyAttribute, rep.getPublicKey());
         setOrRemoveAttr(client, certificateAttribute, rep.getCertificate());
         setOrRemoveAttr(client, kidAttribute, rep.getKid());
@@ -163,12 +157,10 @@ public class CertificateInfoHelper {
             throw new IllegalStateException("jwks can only be set for OIDC clients!");
         }
 
-        String privateKeyAttribute = attributePrefix + "." + PRIVATE_KEY;
         String certificateAttribute = attributePrefix + "." + X509CERTIFICATE;
         String publicKeyAttribute = attributePrefix + "." + PUBLIC_KEY;
         String kidAttribute = attributePrefix + "." + KID;
 
-        setOrRemoveAttr(client, privateKeyAttribute, null);
         setOrRemoveAttr(client, publicKeyAttribute, null);
         setOrRemoveAttr(client, certificateAttribute, null);
         setOrRemoveAttr(client, kidAttribute, null);
@@ -213,7 +205,6 @@ public class CertificateInfoHelper {
     // CLIENT REPRESENTATION METHODS
 
     public static void updateClientRepresentationCertificateInfo(ClientRepresentation client, CertificateRepresentation rep, String attributePrefix) {
-        String privateKeyAttribute = attributePrefix + "." + PRIVATE_KEY;
         String certificateAttribute = attributePrefix + "." + X509CERTIFICATE;
         String publicKeyAttribute = attributePrefix + "." + PUBLIC_KEY;
         String kidAttribute = attributePrefix + "." + KID;
@@ -226,7 +217,6 @@ public class CertificateInfoHelper {
             throw new IllegalStateException("Both certificate and publicKey are not null!");
         }
 
-        setOrRemoveAttr(client, privateKeyAttribute, rep.getPrivateKey());
         setOrRemoveAttr(client, publicKeyAttribute, rep.getPublicKey());
         setOrRemoveAttr(client, certificateAttribute, rep.getCertificate());
         setOrRemoveAttr(client, kidAttribute, rep.getKid());
@@ -285,22 +275,14 @@ public class CertificateInfoHelper {
         }
 
         String keyAlias = uploadForm.getFirst("keyAlias").asString();
-        FormPartValue keyPasswordPart = uploadForm.getFirst("keyPassword");
-        char[] keyPassword = keyPasswordPart != null ? keyPasswordPart.asString().toCharArray() : null;
 
         FormPartValue storePasswordPart = uploadForm.getFirst("storePassword");
         char[] storePassword = storePasswordPart != null ? storePasswordPart.asString().toCharArray() : null;
-        PrivateKey privateKey = null;
-        X509Certificate certificate = null;
+        X509Certificate certificate;
         try {
             KeyStore keyStore = CryptoIntegration.getProvider().getKeyStore(KeystoreUtil.KeystoreFormat.valueOf(keystoreFormat));
             try (InputStream is = inputParts.asInputStream()) {
                 keyStore.load(is, storePassword);
-            }
-            try {
-                privateKey = (PrivateKey) keyStore.getKey(keyAlias, keyPassword);
-            } catch (Exception e) {
-                // ignore
             }
             certificate = (X509Certificate) keyStore.getCertificate(keyAlias);
         } catch (Exception e) {
@@ -310,11 +292,6 @@ public class CertificateInfoHelper {
             } else {
                 throw new BadRequestException("error loading keystore");
             }
-        }
-
-        if (privateKey != null) {
-            String privateKeyPem = KeycloakModelUtils.getPemFromKey(privateKey);
-            info.setPrivateKey(privateKeyPem);
         }
 
         if (certificate != null) {

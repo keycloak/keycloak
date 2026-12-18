@@ -1,4 +1,4 @@
-import { ChipGroupProps, SelectProps } from "@patternfly/react-core";
+import { LabelGroupProps, SelectProps } from "@patternfly/react-core";
 import { SingleSelect } from "./SingleSelect";
 import { TypeaheadSelect } from "./TypeaheadSelect";
 
@@ -15,7 +15,13 @@ export const propertyToString = (prop: string | number | undefined) =>
 
 export type KeycloakSelectProps<> = Omit<
   SelectProps,
-  "name" | "toggle" | "selected" | "onClick" | "onSelect" | "variant"
+  | "name"
+  | "toggle"
+  | "selected"
+  | "onClick"
+  | "onSelect"
+  | "onToggle"
+  | "variant"
 > & {
   toggleId?: string;
   onFilter?: (value: string) => void;
@@ -33,9 +39,10 @@ export type KeycloakSelectProps<> = Omit<
   selections?: string | string[] | number | number[];
   validated?: "success" | "warning" | "error" | "default";
   typeAheadAriaLabel?: string;
-  chipGroupProps?: Omit<ChipGroupProps, "children" | "ref">;
+  chipGroupProps?: Omit<LabelGroupProps, "children" | "ref">;
   chipGroupComponent?: React.ReactNode;
   footer?: React.ReactNode;
+  "data-testid"?: string;
 };
 export const KeycloakSelect = ({
   variant = SelectVariant.single,

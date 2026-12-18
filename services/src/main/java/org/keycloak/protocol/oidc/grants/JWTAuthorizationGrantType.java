@@ -55,6 +55,7 @@ import org.keycloak.services.managers.UserSessionManager;
 import org.keycloak.services.resources.IdentityBrokerService;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
+import org.keycloak.util.Booleans;
 
 public class JWTAuthorizationGrantType extends OAuth2GrantTypeBase {
 
@@ -120,6 +121,10 @@ public class JWTAuthorizationGrantType extends OAuth2GrantTypeBase {
 
             if (!identityProviderModel.isEnabled()) {
                 throw new RuntimeException("Identity Provider is not enabled");
+            }
+
+            if (Booleans.isTrue(identityProviderModel.isLinkOnly())) {
+                throw new RuntimeException("Identity Provider is not allowed to perform a login");
             }
 
             OIDCAdvancedConfigWrapper oidcClient = OIDCAdvancedConfigWrapper.fromClientModel(context.getClient());

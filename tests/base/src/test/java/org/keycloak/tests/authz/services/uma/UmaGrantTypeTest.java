@@ -1,9 +1,13 @@
 package org.keycloak.tests.authz.services.uma;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
 
 import org.keycloak.authorization.client.AuthzClient;
 import org.keycloak.authorization.client.Configuration;
@@ -39,6 +43,7 @@ import org.keycloak.tests.authz.services.config.DefaultAuthzServicesServerConfig
 import org.keycloak.tests.authz.services.config.DefaultResourceServerConfig;
 import org.keycloak.tests.common.BasicUserConfig;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+import org.keycloak.testsuite.util.oauth.PermissionGrantRequest;
 
 import org.apache.http.client.HttpClient;
 import org.junit.jupiter.api.Test;
@@ -295,5 +300,97 @@ public class UmaGrantTypeTest {
         assertNull(accessToken);
         assertEquals("invalid_claim_token", tokenResponse.getError());
         assertEquals("Expired token", tokenResponse.getErrorDescription());
+    }
+
+    @Test
+    public void testUnknownResourceDoesNotDependOnPermissionOrder() {
+        String idToken = getIdToken();
+        Permission.create(rs1).resource("resource").grant();
+
+        assertEquals(List.of("resource"), grantedResources(requestPermissions(idToken, "resource", "unknown-resource")));
+        assertEquals(List.of("resource"), grantedResources(requestPermissions(idToken, "unknown-resource", "resource")));
+
+        String accessToken = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .doPasswordGrantRequest(user.getUsername(), user.getPassword()).getAccessToken();
+        assertNotNull(accessToken);
+
+        for (List<String> resourceNames : List.of(List.of("resource", "unknown-resource"), List.of("unknown-resource", "resource"))) {
+            AuthorizationRequest request = new AuthorizationRequest();
+            resourceNames.forEach(request::addPermission);
+            List<org.keycloak.representations.idm.authorization.Permission> permissions =
+                    authzClient(rs1).authorization(accessToken).getPermissions(request);
+            assertEquals(List.of("resource"), permissions.stream().map(p -> p.getResourceName()).toList());
+        }
+    }
+
+    @Test
+    public void testResourceOwnedByAnotherUserDoesNotDependOnPermissionOrder() {
+        String idToken = getIdToken();
+        Permission.create(rs1).resource("resource").grant();
+
+        ResourceRepresentation otherResource = ResourceRepresentation.create().name("other-user-resource").build();
+        otherResource.setOwner(resourceOwner.getId());
+        try (Response response = rs1.admin().authorization().resources().create(otherResource)) {
+            assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
+
+        assertEquals(List.of("resource"), grantedResources(requestPermissions(idToken, "resource", "other-user-resource")));
+        assertEquals(List.of("resource"), grantedResources(requestPermissions(idToken, "other-user-resource", "resource")));
+    }
+
+    @Test
+    public void testInvalidResourceWhenNoRequestedResourceCanBeResolved() {
+        String idToken = getIdToken();
+
+        for (String[] resources : List.of(new String[] { "unknown-resource" }, new String[] { "unknown-resource", "another-unknown-resource" })) {
+            AccessTokenResponse response = requestPermissions(idToken, resources);
+            assertNull(response.getAccessToken());
+            assertEquals("invalid_resource", response.getError());
+            assertEquals("Resource with id [unknown-resource] does not exist.", response.getErrorDescription());
+        }
+
+        AccessTokenResponse serviceAccountResponse = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest().param("permission", "unknown-resource").send();
+        assertNull(serviceAccountResponse.getAccessToken());
+        assertEquals("invalid_resource", serviceAccountResponse.getError());
+    }
+
+    @Test
+    public void testInvalidScopeDoesNotDependOnPermissionOrder() {
+        String idToken = getIdToken();
+        Permission.create(rs1).resource("resource").grant();
+
+        for (AccessTokenResponse response : List.of(
+                requestPermissions(idToken, "unknown-resource", "resource#unknown-scope"),
+                requestPermissions(idToken, "resource#unknown-scope", "unknown-resource"))) {
+            assertNull(response.getAccessToken());
+            assertEquals("invalid_scope", response.getError());
+            assertEquals("One of the given scopes [unknown-scope] is invalid", response.getErrorDescription());
+        }
+    }
+
+    private String getIdToken() {
+        String idToken = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .doPasswordGrantRequest(user.getUsername(), user.getPassword())
+                .getIdToken();
+        assertNotNull(idToken);
+        return idToken;
+    }
+
+    private AccessTokenResponse requestPermissions(String idToken, String... resources) {
+        PermissionGrantRequest request = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest()
+                .claimToken(idToken);
+        for (String resource : resources) {
+            request.param("permission", resource);
+        }
+        return request.send();
+    }
+
+    private List<String> grantedResources(AccessTokenResponse tokenResponse) {
+        assertNull(tokenResponse.getError(), tokenResponse.getErrorDescription());
+        assertNotNull(tokenResponse.getAccessToken());
+        AccessToken rpt = oauth.parseToken(tokenResponse.getAccessToken(), AccessToken.class);
+        return rpt.getAuthorization().getPermissions().stream().map(p -> p.getResourceName()).toList();
     }
 }

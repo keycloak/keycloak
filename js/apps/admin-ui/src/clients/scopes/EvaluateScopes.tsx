@@ -12,7 +12,6 @@ import {
   useHelp,
 } from "@keycloak/keycloak-ui-shared";
 import {
-  ClipboardCopy,
   Form,
   FormGroup,
   Grid,
@@ -25,8 +24,7 @@ import {
   TabContent,
   Tabs,
   TabTitleText,
-  Text,
-  TextContent,
+  Content,
 } from "@patternfly/react-core";
 import { QuestionCircleIcon } from "@patternfly/react-icons";
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +32,7 @@ import { FormProvider, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useAdminClient } from "../../admin-client";
 import { ClientSelect } from "../../components/client/ClientSelect";
+import { CopyToClipboardButton } from "../../components/copy-to-clipboard-button/CopyToClipboardButton";
 import { UserSelect } from "../../components/users/UserSelect";
 import { useAccess } from "../../context/access/Access";
 import { useRealm } from "../../context/realm-context/RealmContext";
@@ -290,20 +289,20 @@ export const EvaluateScopes = ({ clientId, protocol }: EvaluateScopesProps) => {
 
   return (
     <>
-      <PageSection variant="light">
+      <PageSection hasBodyWrapper={false}>
         {enabled && (
-          <TextContent className="keycloak__section_intro__help">
-            <Text>
+          <Content className="keycloak__section_intro__help">
+            <Content component="p">
               <QuestionCircleIcon /> {t("evaluateExplain")}
-            </Text>
-          </TextContent>
+            </Content>
+          </Content>
         )}
         <Form isHorizontal>
           {supportsScopeSelection(protocol) && (
             <FormGroup
               label={t("scopeParameter")}
               fieldId="scopeParameter"
-              labelIcon={
+              labelHelp={
                 <HelpItem
                   helpText={t("scopeParameterHelp")}
                   fieldLabelId="scopeParameter"
@@ -342,9 +341,11 @@ export const EvaluateScopes = ({ clientId, protocol }: EvaluateScopesProps) => {
                   </KeycloakSelect>
                 </SplitItem>
                 <SplitItem>
-                  <ClipboardCopy className="keycloak__scopes_evaluate__clipboard-copy">
-                    {selected.join(" ")}
-                  </ClipboardCopy>
+                  <CopyToClipboardButton
+                    id="scope-parameter"
+                    text={selected.join(" ")}
+                    variant="control"
+                  />
                 </SplitItem>
               </Split>
             </FormGroup>

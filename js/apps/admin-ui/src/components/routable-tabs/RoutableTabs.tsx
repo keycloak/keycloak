@@ -1,13 +1,8 @@
-import {
-  Tab,
-  TabProps,
-  Tabs,
-  TabsComponent,
-  TabsProps,
-} from "@patternfly/react-core";
+import { Tab, TabProps, TabsComponent } from "@patternfly/react-core";
 import {
   Children,
   JSXElementConstructor,
+  MouseEvent as ReactMouseEvent,
   PropsWithChildren,
   ReactElement,
   isValidElement,
@@ -18,6 +13,7 @@ import {
   matchPath,
   useHref,
   useLocation,
+  useNavigate,
   useParams,
 } from "react-router-dom";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
@@ -25,19 +21,19 @@ import { PageHandler } from "../../page/PageHandler";
 import { TAB_PROVIDER } from "../../page/constants";
 import useIsFeatureEnabled, { Feature } from "../../utils/useIsFeatureEnabled";
 import { useTranslation } from "react-i18next";
+import { AdminTabs, AdminTabsProps } from "./AdminTabs";
 
 // TODO: Remove the custom 'children' props and type once the following issue has been resolved:
 // https://github.com/patternfly/patternfly-react/issues/6766
 type ChildElement = ReactElement<TabProps, JSXElementConstructor<TabProps>>;
 type Child = ChildElement | boolean | null | undefined;
 
-// TODO: Figure out why we need to omit 'ref' from the props.
 type RoutableTabsProps = {
   children: Child | Child[];
   defaultLocation?: Partial<Path>;
 } & Omit<
-  TabsProps,
-  "ref" | "activeKey" | "defaultActiveKey" | "component" | "children"
+  AdminTabsProps,
+  "activeKey" | "defaultActiveKey" | "component" | "children"
 >;
 
 export const RoutableTabs = ({
@@ -46,6 +42,7 @@ export const RoutableTabs = ({
   ...otherProps
 }: RoutableTabsProps) => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const params = useParams();
   const { componentTypes } = useServerInfo();
   const tabs = componentTypes?.[TAB_PROVIDER] || [];
@@ -82,20 +79,41 @@ export const RoutableTabs = ({
     .sort((a, b) => a.length - b.length)
     .pop();
 
+  const { onSelect, ...tabsProps } = otherProps;
+
   return (
-    <Tabs
+    <AdminTabs
       activeKey={
         exactMatch ?? nearestMatch ?? defaultLocation?.pathname ?? pathname
       }
       component={TabsComponent.nav}
-      inset={{
-        default: "insetNone",
-        xl: "insetLg",
-        "2xl": "inset2xl",
-      }}
       unmountOnExit
       mountOnEnter
-      {...otherProps}
+      {...tabsProps}
+      // PF6 nav tabs call preventDefault + history.pushState on href clicks, which
+      // bypasses React Router. Navigate here so the route/active tab stay in sync.
+      onSelect={(event, eventKey) => {
+        onSelect?.(event, eventKey);
+
+        // Nav tabs render as anchors. Let modified clicks (new tab/window) follow
+        // the href; otherwise cancel navigation so the active tab does not reload
+        // the console and ordinary clicks stay client-side.
+        const mouse = event as ReactMouseEvent;
+        if (
+          mouse.button > 0 ||
+          mouse.ctrlKey ||
+          mouse.metaKey ||
+          mouse.shiftKey ||
+          mouse.altKey
+        ) {
+          return;
+        }
+
+        event.preventDefault();
+        if (typeof eventKey === "string" && eventKey !== decodeURI(pathname)) {
+          void navigate(eventKey);
+        }
+      }}
     >
       {children as any}
       {isFeatureEnabled(Feature.DeclarativeUI) &&
@@ -104,7 +122,7 @@ export const RoutableTabs = ({
             <PageHandler page={tab} providerType={TAB_PROVIDER} />
           </DynamicTab>
         ))}
-    </Tabs>
+    </AdminTabs>
   );
 };
 

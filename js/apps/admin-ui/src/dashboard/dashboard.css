@@ -5,8 +5,3 @@
 .keycloak__dashboard_card {
   height: 100%;
 }
-
-.keycloak__dashboard_welcome_tab {
-  max-width: 38%;
-  margin-top: var(--pf-v5-global--spacer--md);
-}

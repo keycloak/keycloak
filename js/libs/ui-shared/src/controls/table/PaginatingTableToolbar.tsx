@@ -20,11 +20,15 @@ type KeycloakPaginationProps = {
 };
 
 type TableToolbarProps = KeycloakPaginationProps & {
+  compactToolbar?: boolean;
+  hasNoFooterToolbarPadding?: boolean;
   searchTypeComponent?: ReactNode;
   toolbarItem?: ReactNode;
   subToolbar?: ReactNode;
   inputGroupName?: string;
   inputGroupPlaceholder?: string;
+  inputGroupValue?: string;
+  inputGroupOnChange?: (value: string) => void;
   inputGroupOnEnter?: (value: string) => void;
 };
 
@@ -60,7 +64,9 @@ const KeycloakPagination = ({
       perPage={max}
       onNextClick={(_, p) => onNextClick((p - 1) * max)}
       onPreviousClick={(_, p) => onPreviousClick((p - 1) * max)}
-      onPerPageSelect={(_, m, f) => onPerPageSelect(f - 1, m)}
+      onPerPageSelect={(_, perPage, page, startIdx) =>
+        onPerPageSelect(startIdx ?? (page - 1) * perPage, perPage)
+      }
       variant={variant}
     />
   );
@@ -68,17 +74,23 @@ const KeycloakPagination = ({
 
 export const PaginatingTableToolbar = ({
   count,
+  compactToolbar = false,
+  hasNoFooterToolbarPadding,
   searchTypeComponent,
   toolbarItem,
   subToolbar,
   children,
   inputGroupName,
   inputGroupPlaceholder,
+  inputGroupValue,
+  inputGroupOnChange,
   inputGroupOnEnter,
   ...rest
 }: PropsWithChildren<TableToolbarProps>) => {
   return (
     <TableToolbar
+      showDivider={!compactToolbar}
+      hasNoFooterToolbarPadding={hasNoFooterToolbarPadding}
       searchTypeComponent={searchTypeComponent}
       toolbarItem={
         <>
@@ -90,7 +102,7 @@ export const PaginatingTableToolbar = ({
       }
       subToolbar={subToolbar}
       toolbarItemFooter={
-        count !== 0 ? (
+        !compactToolbar && count !== 0 ? (
           <ToolbarItem variant="pagination">
             <KeycloakPagination count={count} variant="bottom" {...rest} />
           </ToolbarItem>
@@ -98,6 +110,8 @@ export const PaginatingTableToolbar = ({
       }
       inputGroupName={inputGroupName}
       inputGroupPlaceholder={inputGroupPlaceholder}
+      inputGroupValue={inputGroupValue}
+      inputGroupOnChange={inputGroupOnChange}
       inputGroupOnEnter={inputGroupOnEnter}
     >
       {children}

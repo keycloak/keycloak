@@ -33,6 +33,8 @@ import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ManagedRealm;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.util.ApiUtil;
@@ -58,6 +60,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -70,6 +73,9 @@ public class InteropTest extends AbstractClientApiV2Test {
 
     @InjectRealm
     ManagedRealm testRealm;
+
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
 
     @Override
     public String getRealmName() {
@@ -352,7 +358,7 @@ public class InteropTest extends AbstractClientApiV2Test {
             assertThat(created.getAttributes().get(SAML_SIGNATURE_ALGORITHM), is("RSA_SHA256"));
             assertThat(created.getAttributes().get(SAML_CANONICALIZATION_METHOD_ATTRIBUTE), is("http://www.w3.org/2001/10/xml-exc-c14n#"));
             assertThat(created.getAttributes().get(SAML_ALLOW_ECP_FLOW), is("false"));
-            assertThat(created.getAttributes().get(SAML_SIGNING_CERTIFICATE_ATTRIBUTE), notNullValue());
+            assertThat(created.getAttributes().get(SAML_SIGNING_CERTIFICATE_ATTRIBUTE), nullValue());
             assertThat(created.getAttributes().get(SAML_ARTIFACT_BINDING_IDENTIFIER), notNullValue());
         } finally {
             realm.clients().get(created.getId()).remove();

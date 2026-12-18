@@ -54,10 +54,6 @@ public interface EventType {
     EventType REFRESH_TOKEN = BuiltinEventType.REFRESH_TOKEN;
     EventType REFRESH_TOKEN_ERROR = BuiltinEventType.REFRESH_TOKEN_ERROR;
 
-    @Deprecated
-    EventType VALIDATE_ACCESS_TOKEN = BuiltinEventType.VALIDATE_ACCESS_TOKEN;
-    @Deprecated
-    EventType VALIDATE_ACCESS_TOKEN_ERROR = BuiltinEventType.VALIDATE_ACCESS_TOKEN_ERROR;
     EventType INTROSPECT_TOKEN = BuiltinEventType.INTROSPECT_TOKEN;
     EventType INTROSPECT_TOKEN_ERROR = BuiltinEventType.INTROSPECT_TOKEN_ERROR;
 
@@ -72,24 +68,10 @@ public interface EventType {
     EventType UPDATE_PROFILE = BuiltinEventType.UPDATE_PROFILE;
     EventType UPDATE_PROFILE_ERROR = BuiltinEventType.UPDATE_PROFILE_ERROR;
 
-    @Deprecated
-    EventType UPDATE_PASSWORD = BuiltinEventType.UPDATE_PASSWORD;
-    @Deprecated
-    EventType UPDATE_PASSWORD_ERROR = BuiltinEventType.UPDATE_PASSWORD_ERROR;
-
-    @Deprecated
-    EventType UPDATE_TOTP = BuiltinEventType.UPDATE_TOTP;
-    @Deprecated
-    EventType UPDATE_TOTP_ERROR = BuiltinEventType.UPDATE_TOTP_ERROR;
     EventType VERIFY_EMAIL = BuiltinEventType.VERIFY_EMAIL;
     EventType VERIFY_EMAIL_ERROR = BuiltinEventType.VERIFY_EMAIL_ERROR;
     EventType VERIFY_PROFILE = BuiltinEventType.VERIFY_PROFILE;
     EventType VERIFY_PROFILE_ERROR = BuiltinEventType.VERIFY_PROFILE_ERROR;
-
-    @Deprecated
-    EventType REMOVE_TOTP = BuiltinEventType.REMOVE_TOTP;
-    @Deprecated
-    EventType REMOVE_TOTP_ERROR = BuiltinEventType.REMOVE_TOTP_ERROR;
 
     EventType GRANT_CONSENT = BuiltinEventType.GRANT_CONSENT;
     EventType GRANT_CONSENT_ERROR = BuiltinEventType.GRANT_CONSENT_ERROR;

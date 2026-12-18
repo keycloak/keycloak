@@ -41,7 +41,6 @@ import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.UserModel;
-import org.keycloak.models.credential.OTPCredentialModel;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.utils.StringUtil;
 
@@ -157,9 +156,6 @@ public class DeleteCredentialAction implements RequiredActionProvider, RequiredA
                     .detail(Details.CREDENTIAL_TYPE, credential.getType())
                     .detail(Details.CREDENTIAL_ID, credential.getId())
                     .detail(Details.CREDENTIAL_USER_LABEL, credential.getUserLabel());
-            if (OTPCredentialModel.TYPE.equals(credential.getType())) {
-                deprecatedEvent = event.clone().event(EventType.REMOVE_TOTP);
-            }
         }
 
         try {

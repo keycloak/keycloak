@@ -53,7 +53,7 @@ export const OpenIdConnectCompatibilityModes = ({
         label={t("useRefreshTokens")}
         fieldId="useRefreshTokens"
         hasNoPaddingTop
-        labelIcon={
+        labelHelp={
           <HelpItem
             helpText={t("useRefreshTokensHelp")}
             fieldLabelId="useRefreshTokens"
@@ -70,68 +70,9 @@ export const OpenIdConnectCompatibilityModes = ({
             <Switch
               id="useRefreshTokens"
               label={t("on")}
-              labelOff={t("off")}
               isChecked={field.value === "true"}
               onChange={(_event, value) => field.onChange(value.toString())}
               aria-label={t("useRefreshTokens")}
-            />
-          )}
-        />
-      </FormGroup>
-      <FormGroup
-        label={t("allowTokenIntrospectionWithoutAudienceCheck")}
-        fieldId="allowTokenIntrospectionWithoutAudienceCheck"
-        hasNoPaddingTop
-        labelIcon={
-          <HelpItem
-            helpText={t("allowTokenIntrospectionWithoutAudienceCheckHelp")}
-            fieldLabelId="allowTokenIntrospectionWithoutAudienceCheck"
-          />
-        }
-      >
-        <Controller
-          name={convertAttributeNameToForm<FormFields>(
-            "attributes.allow.token.introspection.without.audience.check",
-          )}
-          defaultValue=""
-          control={control}
-          render={({ field }) => (
-            <Switch
-              id="allowTokenIntrospectionWithoutAudienceCheck"
-              label={t("on")}
-              labelOff={t("off")}
-              isChecked={field.value === "true"}
-              onChange={(_event, value) => field.onChange(value.toString())}
-              aria-label={t("allowTokenIntrospectionWithoutAudienceCheck")}
-            />
-          )}
-        />
-      </FormGroup>
-      <FormGroup
-        label={t("allowUserinfoWithLightweightAccessToken")}
-        fieldId="allowUserinfoWithLightweightAccessToken"
-        hasNoPaddingTop
-        labelIcon={
-          <HelpItem
-            helpText={t("allowUserinfoWithLightweightAccessTokenHelp")}
-            fieldLabelId="allowUserinfoWithLightweightAccessToken"
-          />
-        }
-      >
-        <Controller
-          name={convertAttributeNameToForm<FormFields>(
-            "attributes.allow.userinfo.with.lightweight.access.token",
-          )}
-          defaultValue=""
-          control={control}
-          render={({ field }) => (
-            <Switch
-              id="allowUserinfoWithLightweightAccessToken"
-              label={t("on")}
-              labelOff={t("off")}
-              isChecked={field.value === "true"}
-              onChange={(_event, value) => field.onChange(value.toString())}
-              aria-label={t("allowUserinfoWithLightweightAccessToken")}
             />
           )}
         />
@@ -143,7 +84,7 @@ export const OpenIdConnectCompatibilityModes = ({
             label={t("allowExchangeTokenExpirationAfterSubjectTokenExpiration")}
             fieldId="allowExchangeTokenExpirationAfterSubjectTokenExpiration"
             hasNoPaddingTop
-            labelIcon={
+            labelHelp={
               <HelpItem
                 helpText={t(
                   "allowExchangeTokenExpirationAfterSubjectTokenExpirationHelp",
@@ -162,7 +103,6 @@ export const OpenIdConnectCompatibilityModes = ({
                 <Switch
                   id="allowExchangeTokenExpirationAfterSubjectTokenExpiration"
                   label={t("on")}
-                  labelOff={t("off")}
                   isChecked={field.value === "true"}
                   isDisabled={tokenExchangeEnabled?.toString() !== "true"}
                   onChange={(_event, value) => field.onChange(value.toString())}

@@ -1,7 +1,8 @@
 import type RoleRepresentation from "@keycloak/keycloak-admin-client/lib/defs/roleRepresentation";
-import { AlertVariant, Tab, Tabs, TabTitleText } from "@patternfly/react-core";
+import { AlertVariant, Tab, TabTitleText } from "@patternfly/react-core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AdminTabs } from "../components/routable-tabs/AdminTabs";
 import { useAdminClient } from "../admin-client";
 import { useAlerts } from "@keycloak/keycloak-ui-shared";
 import { RoleMapping } from "../components/role-mapping/RoleMapping";
@@ -35,7 +36,7 @@ export const UserRegistration = () => {
   };
 
   return (
-    <Tabs
+    <AdminTabs
       activeKey={activeTab}
       onSelect={(_, key) => setActiveTab(key as number)}
     >
@@ -62,6 +63,6 @@ export const UserRegistration = () => {
       >
         <DefaultsGroupsTab />
       </Tab>
-    </Tabs>
+    </AdminTabs>
   );
 };

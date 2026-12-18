@@ -1,10 +1,6 @@
 import GroupRepresentation from "@keycloak/keycloak-admin-client/lib/defs/groupRepresentation";
 import { useAlerts, useFetch } from "@keycloak/keycloak-ui-shared";
-import {
-  AlertVariant,
-  PageSection,
-  PageSectionVariants,
-} from "@patternfly/react-core";
+import { AlertVariant, PageSection } from "@patternfly/react-core";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -55,9 +51,12 @@ export const GroupAttributes = () => {
   };
 
   return (
-    <PageSection variant={PageSectionVariants.light}>
+    <PageSection hasBodyWrapper={false}>
       <AttributesForm
         form={form}
+        hasSavedAttributes={Object.values(currentGroup?.attributes ?? {}).some(
+          (values) => Array.isArray(values) && values.length > 0,
+        )}
         save={save}
         fineGrainedAccess={currentGroup?.access?.manage}
         reset={() =>

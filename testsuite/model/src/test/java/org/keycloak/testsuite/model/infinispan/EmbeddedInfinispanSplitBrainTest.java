@@ -21,6 +21,7 @@ import org.keycloak.models.sessions.infinispan.entities.SingleUseObjectValueEnti
 import org.keycloak.testsuite.model.KeycloakModelTest;
 import org.keycloak.testsuite.model.RequireProvider;
 
+import org.infinispan.manager.EmbeddedCacheManager;
 import org.junit.Assume;
 import org.junit.ClassRule;
 import org.junit.Test;
@@ -108,6 +109,97 @@ public class EmbeddedInfinispanSplitBrainTest extends KeycloakModelTest {
 
          // Ensure that both nodes see the updated realm entity after merge
          withRealmConsumer(realmId, (session, realm) -> assertEquals(customDisplayName, realm.getDisplayNameHtml()));
+      });
+   }
+
+   /**
+    * Tests that user state cached during the window between a JGroups view merge and work-cache topology
+    * convergence is cleared once the topology converges.
+    * <p>
+    * <a href="https://github.com/keycloak/keycloak/issues/56185" />
+    */
+   @Test
+   public void testStaleUserStateClearedAfterTopologyConvergence() throws InterruptedException {
+      var numFactories = 2;
+      var partitionManager = new PartitionManager(numFactories);
+      var factoryIndex = new AtomicInteger(0);
+      var barrier = new CyclicBarrier(numFactories);
+      var cacheManagers = new EmbeddedCacheManager[numFactories];
+      closeKeycloakSessionFactory();
+      inIndependentFactories(numFactories, 60, () -> {
+         var index = factoryIndex.getAndIncrement();
+
+         // Init PartitionManager and disable user1 on both nodes
+         withRealmConsumer(realmId, (session, realm) -> {
+            var cm = session.getProvider(InfinispanConnectionProvider.class)
+                  .getCache(InfinispanConnectionProvider.USER_CACHE_NAME)
+                  .getCacheManager();
+            cacheManagers[index] = cm;
+            partitionManager.addManager(index, cm);
+            session.users().getUserByUsername(realm, "user1").setEnabled(false);
+         });
+         awaitBarrier(barrier);
+
+         withRealmConsumer(realmId, (session, realm) ->
+               assertFalse(session.users().getUserByUsername(realm, "user1").isEnabled())
+         );
+         awaitBarrier(barrier);
+
+         // Split the cluster
+         if (index == 0) {
+            partitionManager.splitCluster(new int[]{0}, new int[]{1});
+         }
+         awaitBarrier(barrier);
+
+         // Merge the JGroups view without waiting for work-cache topology convergence.
+         // The first cache clear fires here; topology convergence is asynchronous.
+         if (index == 0) {
+            partitionManager.mergeViewOnly(0, 1);
+         }
+         awaitBarrier(barrier);
+
+         // The first clear runs asynchronously; wait for it before re-populating the user cache on node 1,
+         // otherwise it could also remove the stale entry and hide the lack of a second clear.
+         if (index == 1) {
+            await("First cache clear on node 1")
+                  .atMost(Duration.ofSeconds(30))
+                  .pollInterval(Duration.ofMillis(50))
+                  .until(() -> cacheManagers[1].getCache(InfinispanConnectionProvider.USER_CACHE_NAME).isEmpty());
+         }
+         awaitBarrier(barrier);
+
+         // Re-populate user cache on node 1 (user is disabled in DB)
+         if (index == 1) {
+            withRealmConsumer(realmId, (session, realm) ->
+                  assertFalse(session.users().getUserByUsername(realm, "user1").isEnabled())
+            );
+         }
+         awaitBarrier(barrier);
+
+         // Enable user on node 0. If the work-cache topology has not yet converged,
+         // the invalidation only reaches nodes in the sender's pre-merge topology.
+         if (index == 0) {
+            withRealmConsumer(realmId, (session, realm) ->
+                  session.users().getUserByUsername(realm, "user1").setEnabled(true)
+            );
+         }
+         awaitBarrier(barrier);
+
+         // Wait for topology convergence, triggering the second cache clear
+         if (index == 0) {
+            partitionManager.waitForRebalance();
+         }
+         awaitBarrier(barrier);
+
+         // The second cache clear is submitted asynchronously to localExecutor.
+         // Poll until both nodes see the enabled state to account for async clearing.
+         await("User should be enabled on node " + index + " after topology convergence")
+               .atMost(Duration.ofSeconds(30))
+               .pollInterval(Duration.ofMillis(100))
+               .pollInSameThread()
+               .until(() -> withRealm(realmId, (session, realm) ->
+                     session.users().getUserByUsername(realm, "user1").isEnabled()
+               ));
       });
    }
 

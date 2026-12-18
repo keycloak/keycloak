@@ -660,30 +660,12 @@ public class TokenManager {
 
         Map<String, ClientScopeModel> allOptionalScopes = client.getClientScopes(false);
 
-        OrganizationScope orgScope = tryResolveOrganizationScope(session, scopeParam, user);
+        OrganizationScope orgScope = OrganizationScope.tryResolveOrganizationScope(session, scopeParam, user);
         // Add optional client scopes requested by scope parameter
         return Stream.concat(parseScopeParameter(scopeParam)
                         .map(name -> tryResolveOrganizationClientScope(session, name, allOptionalScopes, user, orgScope))
                         .filter(Objects::nonNull),
                 clientScopes).distinct();
-    }
-
-    private static OrganizationScope tryResolveOrganizationScope(KeycloakSession session, String scopeParam, UserModel user) {
-        if (Profile.isFeatureEnabled(Feature.ORGANIZATION)) {
-            OrganizationScope orgScope = OrganizationScope.valueOfScope(session, scopeParam);
-
-            if (orgScope == null) {
-                return null;
-            }
-
-            if (user != null && orgScope.resolveOrganizations(user, scopeParam, session).findAny().isEmpty()) {
-                return null;
-            }
-
-            return orgScope;
-        } else {
-            return null;
-        }
     }
 
     private static ClientScopeModel tryResolveOrganizationClientScope(KeycloakSession session, String requestedScope,
@@ -784,7 +766,7 @@ public class TokenManager {
                             d -> d.getClientScope()
                     ));
             // consider organization scopes
-            OrganizationScope orgScope = tryResolveOrganizationScope(session, scopes, user);
+            OrganizationScope orgScope = OrganizationScope.tryResolveOrganizationScope(session, scopes, user);
             clientScopes = rawScopes.stream()
                     .map(name -> {
                         ClientScopeModel scope = tryResolveOrganizationClientScope(session, name, detailScopes, user, orgScope);
