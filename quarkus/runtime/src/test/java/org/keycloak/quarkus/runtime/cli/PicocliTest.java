@@ -409,11 +409,11 @@ public class PicocliTest extends AbstractConfigurationTest {
         onAfter();
 
         // near-match should suggest similar features
-        nonRunningPicocli = pseudoLaunch("build", "--features", "tokn-exchang");
+        nonRunningPicocli = pseudoLaunch("build", "--features", "tokn-exchang-standard");
         assertEquals(CommandLine.ExitCode.USAGE, nonRunningPicocli.exitCode);
         assertThat(nonRunningPicocli.getErrString(),
-                containsString("'tokn-exchang' is an unrecognized feature. Did you mean:"));
-        assertThat(nonRunningPicocli.getErrString(), containsString("token-exchange"));
+                containsString("'tokn-exchang-standard' is an unrecognized feature. Did you mean:"));
+        assertThat(nonRunningPicocli.getErrString(), containsString("token-exchange-standard"));
     }
 
     @Test
@@ -601,10 +601,10 @@ public class PicocliTest extends AbstractConfigurationTest {
 
     @Test
     public void testBuildIgnoresPersistedFeatures() {
-        build("build", "--db=dev-file", "--features=token-exchange");
+        build("build", "--db=dev-file", "--features=scripts");
 
         // the persisted features must not influence the artifacts selected for the new build
-        NonRunningPicocli nonRunningPicocli = pseudoLaunch("build", "--db=dev-file", "--features=token-exchange,client-admin-api:v2");
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("build", "--db=dev-file", "--features=scripts,client-admin-api:v2");
         assertEquals(nonRunningPicocli.getErrString(), CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
         assertTrue(nonRunningPicocli.reaug);
         assertTrue(Profile.isFeatureEnabled(Profile.Feature.CLIENT_ADMIN_API_V2));

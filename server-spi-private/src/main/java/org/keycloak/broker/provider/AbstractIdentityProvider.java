@@ -16,23 +16,16 @@
  */
 package org.keycloak.broker.provider;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 
 import org.keycloak.OAuth2Constants;
-import org.keycloak.common.util.Base64Url;
-import org.keycloak.common.util.KeycloakUriBuilder;
 import org.keycloak.events.Details;
 import org.keycloak.events.EventBuilder;
-import org.keycloak.models.ClientModel;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.IdentityProviderSyncMode;
 import org.keycloak.models.KeycloakSession;
@@ -63,7 +56,6 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
     // Email verified locally during this first-broker login, before the provider imports the user.
     public static final String BROKER_VERIFIED_EMAIL = "BROKER_VERIFIED_EMAIL";
 
-    public static final String ACCOUNT_LINK_URL = "account-link-url";
     protected final KeycloakSession session;
     private final C config;
 
@@ -105,65 +97,19 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
 
     }
 
-    public Response exchangeNotSupported() {
-        Map<String, String> error = new HashMap<>();
-        error.put("error", "invalid_target");
-        error.put("error_description", "target_exchange_unsupported");
-        return  Response.status(400).entity(error).type(MediaType.APPLICATION_JSON_TYPE).build();
+    public Response exchangeNotLinked() {
+        return exchangeErrorResponse("not_linked", "identity provider is not linked");
     }
 
-    public Response exchangeNotLinked(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject) {
-        return exchangeErrorResponse(uriInfo, authorizedClient, tokenUserSession, "not_linked", "identity provider is not linked");
-    }
-
-    public Response exchangeNotLinkedNoStore(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject) {
-        return exchangeErrorResponse(uriInfo, authorizedClient, tokenUserSession, "not_linked", "identity provider is not linked, can only link to current user session");
-    }
-
-    protected Response exchangeErrorResponse(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, String errorCode, String reason) {
+    protected Response exchangeErrorResponse(String errorCode, String reason) {
         Map<String, String> error = new HashMap<>();
         error.put("error", errorCode);
         error.put("error_description", reason);
-        if (authorizedClient != null) {
-            String accountLinkUrl = getLinkingUrl(uriInfo, authorizedClient, tokenUserSession);
-            if (accountLinkUrl != null) {
-                error.put(ACCOUNT_LINK_URL, accountLinkUrl);
-            }
-        }
         return Response.status(400).entity(error).type(MediaType.APPLICATION_JSON_TYPE).build();
     }
 
-    protected String getLinkingUrl(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession) {
-        String provider = getConfig().getAlias();
-        String clientId = authorizedClient.getClientId();
-        String nonce = UUID.randomUUID().toString();
-        MessageDigest md = null;
-        try {
-            md = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException(e);
-        }
-        String input = nonce + tokenUserSession.getId() + clientId + provider;
-        byte[] check = md.digest(input.getBytes(StandardCharsets.UTF_8));
-        String hash = Base64Url.encode(check);
-        return KeycloakUriBuilder.fromUri(uriInfo.getBaseUri())
-                .path("/realms/{realm}/broker/{provider}/link")
-                .queryParam("nonce", nonce)
-                .queryParam("hash", hash)
-                .queryParam("client_id", clientId)
-                .build(authorizedClient.getRealm().getName(), provider)
-                .toString();
-    }
-
-    public Response exchangeTokenExpired(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject) {
-        return exchangeErrorResponse(uriInfo, authorizedClient, tokenUserSession, "token_expired", "linked token is expired");
-    }
-
-    public Response exchangeUnsupportedRequiredType() {
-        Map<String, String> error = new HashMap<>();
-        error.put("error", "invalid_target");
-        error.put("error_description", "response_token_type_unsupported");
-        return Response.status(400).entity(error).type(MediaType.APPLICATION_JSON_TYPE).build();
+    public Response exchangeTokenExpired() {
+        return exchangeErrorResponse("token_expired", "linked token is expired");
     }
 
     @Override
@@ -194,7 +140,6 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
     protected void updateEmail(UserModel user, BrokeredIdentityContext context) {
         AuthenticationSessionModel authSession = context.getAuthenticationSession();
 
-        // Could be the case during external-internal token exchange
         if (authSession == null) {
             return;
         }
@@ -256,9 +201,6 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
         }
         // Fallback to un-namespaced key for backward compatibility
         String brokerId = userSession.getNote(Details.IDENTITY_PROVIDER);
-        if (brokerId == null) {
-            brokerId = userSession.getNote(EXTERNAL_IDENTITY_PROVIDER);
-        }
         if (getConfig().getAlias().equals(brokerId)) {
             return userSession.getNote(legacyKey);
         }
@@ -277,8 +219,7 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
         authSession.setUserSessionNote(getFederatedAccessTokenKey(), token);
     }
 
-    protected Response buildTokenResponse(UriInfo uriInfo, EventBuilder event, ClientModel authorizedClient,
-            UserSessionModel tokenUserSession, AccessTokenResponse tokenResponse, String issuedTokenType) {
+    protected Response buildTokenResponse(AccessTokenResponse tokenResponse, String issuedTokenType) {
         tokenResponse.setIdToken(null);
         tokenResponse.setRefreshToken(null);
         tokenResponse.setRefreshExpiresIn(0);
@@ -290,12 +231,6 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
 
         tokenResponse.getOtherClaims().put(OAuth2Constants.ISSUED_TOKEN_TYPE, issuedTokenType);
 
-        if (authorizedClient != null) {
-            tokenResponse.getOtherClaims().put(ACCOUNT_LINK_URL, getLinkingUrl(uriInfo, authorizedClient, tokenUserSession));
-        }
-        if (event != null) {
-            event.success();
-        }
         return Response.ok(tokenResponse).type(MediaType.APPLICATION_JSON_TYPE).build();
     }
 }

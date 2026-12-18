@@ -63,10 +63,8 @@ public class IdpLinkAction implements RequiredActionProvider, RequiredActionFact
 
     public static final String PROVIDER_ID = "idp_link";
 
-    // Authentication session note indicating that client-initiated account linking was triggered from this action
-    public static final String KC_ACTION_LINKING_IDENTITY_PROVIDER = "kc_action_linking_identity_provider";
-
-    // Authentication session notes with the status of IDP linking and with the error from IDP linking (idp_link_error filled just in case that status is "error")
+    // The broker replaces PENDING with a KcActionStatus before resuming this action.
+    private static final String PENDING = "PENDING";
     public static final String IDP_LINK_STATUS = "idp_link_status";
     public static final String IDP_LINK_ERROR = "idp_link_error";
 
@@ -147,33 +145,31 @@ public class IdpLinkAction implements RequiredActionProvider, RequiredActionFact
     @Override
     public void processAction(RequiredActionContext context) {
         AuthenticationSessionModel authSession = context.getAuthenticationSession();
-        KeycloakSession session = context.getSession();
-        RealmModel realm = context.getRealm();
-        ClientModel client = authSession.getClient();
+        String statusNote = authSession.getAuthNote(IDP_LINK_STATUS);
 
-        if (!Boolean.parseBoolean(authSession.getAuthNote(IdpLinkAction.KC_ACTION_LINKING_IDENTITY_PROVIDER))) {
+        if (statusNote == null) {
             // User confirmed IDP linking. We can redirect to IDP
+            KeycloakSession session = context.getSession();
+            RealmModel realm = context.getRealm();
+            ClientModel client = authSession.getClient();
             String identityProviderAlias = authSession.getClientNote(Constants.KC_ACTION_PARAMETER);
 
             ClientSessionCode<AuthenticationSessionModel> clientSessionCode = new ClientSessionCode<>(session, realm, authSession);
             clientSessionCode.setAction(AuthenticationSessionModel.Action.AUTHENTICATE.name());
             String noteValue = authSession.getParentSession().getId() + client.getClientId() + identityProviderAlias;
             authSession.setAuthNote(LINKING_IDENTITY_PROVIDER, noteValue);
-            authSession.setAuthNote(KC_ACTION_LINKING_IDENTITY_PROVIDER, "true");
+            authSession.setAuthNote(IDP_LINK_STATUS, PENDING);
 
             IdentityBrokerService brokerService = new IdentityBrokerService(session);
             Response response = brokerService.performClientInitiatedAccountLogin(identityProviderAlias, clientSessionCode);
             context.challenge(response);
         } else {
-            // User already authenticated with IDP
             EventBuilder event = context.getEvent();
             event.event(EventType.FEDERATED_IDENTITY_LINK);
 
-            // Status is supposed to be set by IdentityBrokerService
-            String statusNote = authSession.getAuthNote(IdpLinkAction.IDP_LINK_STATUS);
-            if (statusNote == null) {
+            if (PENDING.equals(statusNote)) {
                 removeAuthNotes(authSession);
-                logger.warn("Not found IDP_LINK_STATUS even if redirect to IDP was already triggered");
+                logger.warn("Account linking resumed before the identity provider returned a result");
                 context.failure(Errors.INVALID_REQUEST);
                 return;
             }
@@ -197,9 +193,9 @@ public class IdpLinkAction implements RequiredActionProvider, RequiredActionFact
     }
 
     private void removeAuthNotes(AuthenticationSessionModel authSession) {
-        authSession.removeAuthNote(IdpLinkAction.KC_ACTION_LINKING_IDENTITY_PROVIDER);
-        authSession.removeAuthNote(IdpLinkAction.IDP_LINK_STATUS);
-        authSession.removeAuthNote(IdpLinkAction.IDP_LINK_ERROR);
+        authSession.removeAuthNote(LINKING_IDENTITY_PROVIDER);
+        authSession.removeAuthNote(IDP_LINK_STATUS);
+        authSession.removeAuthNote(IDP_LINK_ERROR);
     }
 
     private void errorPage(RequiredActionContext context, String serializedError) {

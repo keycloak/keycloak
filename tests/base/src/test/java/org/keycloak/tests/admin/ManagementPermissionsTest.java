@@ -37,6 +37,9 @@ import org.keycloak.testframework.util.ApiUtil;
 
 import org.junit.jupiter.api.Test;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -117,6 +120,7 @@ public class ManagementPermissionsTest {
         result = clientResource.getPermissions();
         assertNotNull(result);
         assertTrue(result.isEnabled());
+        assertThat(result.getScopePermissions(), not(hasKey("token-exchange")));
 
         result = clientResource.setPermissions(new ManagementPermissionRepresentation(false));
         assertNotNull(result);

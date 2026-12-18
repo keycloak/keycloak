@@ -41,6 +41,8 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class MigrateTo27_0_0Test {
 
@@ -198,12 +200,26 @@ public class MigrateTo27_0_0Test {
 
     @Test
     public void migrateEventTypesEmpty() {
-        migrateEventTypes(Set.of(), Set.of());
+        RealmModel realm = migrateEventTypes(Set.of(), Set.of());
+        assertTrue(realm.isEventsEnabled());
     }
 
     @Test
     public void migrateEventTypesNotPresent() {
         migrateEventTypes(Set.of("LOGIN", "LOGIN_ERROR"), Set.of("LOGIN", "LOGIN_ERROR"));
+    }
+
+    @Test
+    public void migrateClientInitiatedAccountLinkingEvents() {
+        RealmModel realm = migrateEventTypes(Set.of("CLIENT_INITIATED_ACCOUNT_LINKING", "CLIENT_INITIATED_ACCOUNT_LINKING_ERROR",
+                "LOGIN", "FEDERATED_IDENTITY_LINK"), Set.of("LOGIN", "FEDERATED_IDENTITY_LINK"));
+        assertTrue(realm.isEventsEnabled());
+    }
+
+    @Test
+    public void disableEventStorageWhenOnlyClientInitiatedAccountLinkingEventsWereEnabled() {
+        RealmModel realm = migrateEventTypes(Set.of("CLIENT_INITIATED_ACCOUNT_LINKING", "CLIENT_INITIATED_ACCOUNT_LINKING_ERROR"), Set.of());
+        assertFalse(realm.isEventsEnabled());
     }
 
     @Test
@@ -245,10 +261,21 @@ public class MigrateTo27_0_0Test {
                 Set.of("LOGIN", "UPDATE_CREDENTIAL", "UPDATE_CREDENTIAL_ERROR", "REMOVE_CREDENTIAL", "REMOVE_CREDENTIAL_ERROR"));
     }
 
-    public void migrateEventTypes(Set<String> enabledEventTypes, Set<String> expectedEventTypes) {
+    private RealmModel migrateEventTypes(Set<String> enabledEventTypes, Set<String> expectedEventTypes) {
         RealmModel realm = new RealmModelDelegate(null) {
 
             private Set<String> set = Set.copyOf(enabledEventTypes);
+            private boolean eventsEnabled = true;
+
+            @Override
+            public boolean isEventsEnabled() {
+                return eventsEnabled;
+            }
+
+            @Override
+            public void setEventsEnabled(boolean enabled) {
+                eventsEnabled = enabled;
+            }
 
             @Override
             public Stream<String> getEnabledEventTypesStream() {
@@ -264,6 +291,7 @@ public class MigrateTo27_0_0Test {
 
         migrator.migrateEventTypes(realm);
         assertEquals(expectedEventTypes, realm.getEnabledEventTypesStream().collect(Collectors.toSet()));
+        return realm;
     }
 
     private void assertLoginThemeMigrated(String before, String after) {

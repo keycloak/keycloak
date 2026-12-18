@@ -14,17 +14,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.keycloak.services.resources.admin.fgap;
 
-import org.junit.Assert;
-import org.junit.Test;
+package org.keycloak.tests.conformance.suites;
 
-public class ClientPermissionsV2Test {
+import org.junit.platform.suite.api.SelectPackages;
+import org.junit.platform.suite.api.Suite;
 
-    @Test
-    public void canExchangeToShouldDenyInsteadOfThrowingWhenUnsupported() {
-        ClientPermissionsV2 permissions = new ClientPermissionsV2(null, null, null, null);
-
-        Assert.assertFalse(permissions.canExchangeTo(null, null, null));
-    }
+@Suite
+@SelectPackages({"org.keycloak.tests.conformance.oidclogout"})
+public class OidcLogoutTestSuite {
 }

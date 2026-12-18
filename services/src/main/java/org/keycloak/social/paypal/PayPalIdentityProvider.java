@@ -47,16 +47,6 @@ public class PayPalIdentityProvider extends AbstractOAuth2IdentityProvider<PayPa
 	}
 
 	@Override
-	protected boolean supportsExternalExchange() {
-		return true;
-	}
-
-	@Override
-	protected String getProfileEndpointForValidation(EventBuilder event) {
-		return getConfig().getUserInfoUrl();
-	}
-
-	@Override
 	protected BrokeredIdentityContext extractIdentityFromProfile(EventBuilder event, JsonNode profile) {
 		BrokeredIdentityContext user = new BrokeredIdentityContext(getJsonProperty(profile, "user_id"), getConfig());
 

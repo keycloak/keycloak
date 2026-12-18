@@ -18,10 +18,8 @@ package org.keycloak.social.google;
 
 import java.util.List;
 
-import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.UriBuilder;
 
-import org.keycloak.OAuth2Constants;
 import org.keycloak.broker.oidc.OIDCIdentityProvider;
 import org.keycloak.broker.oidc.OIDCIdentityProviderConfig;
 import org.keycloak.broker.provider.AuthenticationRequest;
@@ -30,14 +28,9 @@ import org.keycloak.broker.provider.IdentityBrokerException;
 import org.keycloak.broker.social.SocialIdentityProvider;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.common.util.KeycloakUriBuilder;
-import org.keycloak.events.EventBuilder;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.protocol.oidc.JWTAuthorizationGrantValidationContext;
 import org.keycloak.representations.JsonWebToken;
-
-import com.fasterxml.jackson.databind.JsonNode;
-
-
 
 /**
  * @author <a href="mailto:sthorger@redhat.com">Stian Thorgersen</a>
@@ -84,27 +77,6 @@ public class GoogleIdentityProvider extends OIDCIdentityProvider implements Soci
         }
         logger.debugv("GOOGLE userInfoUrl: {0}", uri);
         return uri;
-    }
-
-    @Override
-    protected boolean supportsExternalExchange() {
-        return true;
-    }
-
-    @Override
-    public boolean isIssuer(String issuer, MultivaluedMap<String, String> params) {
-        String requestedIssuer = params.getFirst(OAuth2Constants.SUBJECT_ISSUER);
-        if (requestedIssuer == null) requestedIssuer = issuer;
-        return requestedIssuer.equals(getConfig().getAlias());
-    }
-
-
-    @Override
-    protected BrokeredIdentityContext exchangeExternalImpl(EventBuilder event, MultivaluedMap<String, String> params) {
-        BrokeredIdentityContext context = exchangeExternalUserInfoValidationOnly(event, params);
-        JsonNode profile = (JsonNode) context.getContextData().get(USER_INFO);
-        validateHostedDomain(getJsonProperty(profile, OIDC_PARAMETER_HOSTED_DOMAINS));
-        return context;
     }
 
     @Override

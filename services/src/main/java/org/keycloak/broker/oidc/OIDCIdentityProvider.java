@@ -19,7 +19,6 @@ package org.keycloak.broker.oidc;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,12 +29,10 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriBuilder;
 import jakarta.ws.rs.core.UriInfo;
 
-import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.authentication.ClientAuthenticationFlowContext;
 import org.keycloak.authentication.authenticators.client.FederatedJWTClientValidator;
@@ -44,7 +41,6 @@ import org.keycloak.broker.oidc.mappers.AbstractJsonUserAttributeMapper;
 import org.keycloak.broker.provider.AuthenticationRequest;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.ClientAssertionIdentityProvider;
-import org.keycloak.broker.provider.ExchangeExternalToken;
 import org.keycloak.broker.provider.IdentityBrokerException;
 import org.keycloak.broker.provider.JWTAuthorizationGrantProvider;
 import org.keycloak.broker.provider.TrustMaterialIdentityProvider;
@@ -57,7 +53,6 @@ import org.keycloak.common.util.Time;
 import org.keycloak.crypto.KeyUse;
 import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.crypto.SignatureProvider;
-import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.events.EventType;
@@ -95,17 +90,15 @@ import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.util.Booleans;
 import org.keycloak.util.JsonSerialization;
 import org.keycloak.util.Strings;
-import org.keycloak.util.TokenUtil;
 import org.keycloak.vault.VaultStringSecret;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.jboss.logging.Logger;
 
 /**
  * @author Pedro Igor
  */
-public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIdentityProviderConfig> implements ExchangeExternalToken, ClientAssertionIdentityProvider<OIDCIdentityProviderConfig>, JWTAuthorizationGrantProvider<OIDCIdentityProviderConfig>, TrustMaterialIdentityProvider<OIDCIdentityProviderConfig> {
+public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIdentityProviderConfig> implements ClientAssertionIdentityProvider<OIDCIdentityProviderConfig>, JWTAuthorizationGrantProvider<OIDCIdentityProviderConfig>, TrustMaterialIdentityProvider<OIDCIdentityProviderConfig> {
     protected static final Logger logger = Logger.getLogger(OIDCIdentityProvider.class);
 
     public static final String SCOPE_OPENID = "openid";
@@ -113,10 +106,8 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
     public static final String USER_INFO = "UserInfo";
     public static final String FEDERATED_ACCESS_TOKEN_RESPONSE = "FEDERATED_ACCESS_TOKEN_RESPONSE";
     public static final String VALIDATED_ID_TOKEN = "VALIDATED_ID_TOKEN";
-    public static final String EXCHANGE_PROVIDER = "EXCHANGE_PROVIDER";
     public static final String VALIDATED_ACCESS_TOKEN = "VALIDATED_ACCESS_TOKEN";
     public static final String BROKER_NONCE_PARAM = "BROKER_NONCE";
-    private static final List<String> SUPPORTED_TOKEN_TYPES = Arrays.asList(TokenUtil.TOKEN_TYPE_ID, TokenUtil.TOKEN_TYPE_BEARER, TokenUtil.TOKEN_TYPE_JWT_ACCESS_TOKEN, TokenUtil.TOKEN_TYPE_JWT_ACCESS_TOKEN_PREFIXED);
 
     public OIDCIdentityProvider(KeycloakSession session, OIDCIdentityProviderConfig config) {
         super(session, config);
@@ -223,62 +214,6 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
         if (newResponse.getIdToken() != null
                 && (getConfig().isStoreTokenInSession() || getConfig().isSendIdTokenOnLogout())) {
             setFederatedIdToken(tokenUserSession, newResponse.getIdToken());
-        }
-    }
-
-    @Override
-    protected BrokeredIdentityContext validateExternalTokenThroughUserInfo(EventBuilder event, String subjectToken, String subjectTokenType) {
-        BrokeredIdentityContext context = super.validateExternalTokenThroughUserInfo(event, subjectToken, subjectTokenType);
-
-        boolean jwtToken = OAuth2Constants.ID_TOKEN_TYPE.equals(subjectTokenType) ||
-                (OAuth2Constants.ACCESS_TOKEN_TYPE.equals(subjectTokenType) && getConfig().isAccessTokenJwt());
-
-        if (context != null && !jwtToken && getConfig().isFilteredByClaims()) {
-            // opaque token: the only claims available are the ones returned by the user info endpoint
-            JsonNode userInfo = (JsonNode) context.getContextData().get(AbstractJsonUserAttributeMapper.CONTEXT_JSON_NODE);
-            filterByClaimsForExchange(event, JsonSerialization.mapper.convertValue(userInfo, new TypeReference<>() {}));
-        }
-
-        if (context != null && jwtToken) {
-            JsonWebToken parsedToken;
-            try {
-                parsedToken = validateToken(subjectToken, true);
-            } catch (IdentityBrokerException e) {
-                logger.debug("Unable to validate token for exchange", e);
-                event.detail(Details.REASON, "token validation failure");
-                event.error(Errors.INVALID_TOKEN);
-                throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-            }
-
-            filterByClaimsForExchange(event, parsedToken.getOtherClaims());
-
-            boolean idTokenType = OAuth2Constants.ID_TOKEN_TYPE.equals(subjectTokenType);
-
-            if (idTokenType) {
-                context.getContextData().put(VALIDATED_ID_TOKEN, parsedToken);
-            } else {
-                context.getContextData().put(KeycloakOIDCIdentityProvider.VALIDATED_ACCESS_TOKEN, parsedToken);
-            }
-            context.getContextData().put(EXCHANGE_PROVIDER, getConfig().getAlias());
-            context.setIdp(this);
-            return context;
-        }
-
-        return context;
-    }
-
-    /**
-     * Applies the Filtered by claims restriction to the subject token of an external-to-internal token
-     * exchange. This path is only used by the legacy token exchange V1, so it can be removed together with it.
-     */
-    private void filterByClaimsForExchange(EventBuilder event, Map<String, Object> claims) {
-        try {
-            filterByClaims(claims);
-        } catch (IdentityBrokerException e) {
-            logger.debug("Subject token rejected by the claim filter", e);
-            event.detail(Details.REASON, "token claims do not match the configured claim filter");
-            event.error(Errors.INVALID_TOKEN);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
         }
     }
 
@@ -839,174 +774,8 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
         return "openid";
     }
 
-    @Override
-    public boolean isIssuer(String issuer, MultivaluedMap<String, String> params) {
-        if (!supportsExternalExchange()) return false;
-        String requestedIssuer = params == null ? null : params.getFirst(OAuth2Constants.SUBJECT_ISSUER);
-        if (requestedIssuer == null) requestedIssuer = issuer;
-        if (requestedIssuer.equals(getConfig().getAlias())) return true;
-
-        String trustedIssuer = getConfig().getIssuer();
-
-        if (trustedIssuer != null && !trustedIssuer.isEmpty()) {
-            return requestedIssuer.equals(trustedIssuer.trim());
-        }
-
-        return false;
-    }
-
-    protected boolean supportsExternalExchange() {
-        return true;
-    }
-
-    @Override
-    protected String getProfileEndpointForValidation(EventBuilder event) {
-        String userInfoUrl = getUserInfoUrl();
-        if (getConfig().isDisableUserInfoService() || userInfoUrl == null || userInfoUrl.isEmpty()) {
-            event.detail(Details.REASON, "user info service disabled");
-            event.error(Errors.INVALID_TOKEN);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-
-        }
-        return userInfoUrl;
-    }
-
-    @Override
-    protected BrokeredIdentityContext extractIdentityFromProfile(EventBuilder event, JsonNode userInfo) {
-        String id = getJsonProperty(userInfo, "sub");
-        if (id == null) {
-            event.detail(Details.REASON, "sub claim is null from user info json");
-            event.error(Errors.INVALID_TOKEN);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-        }
-        BrokeredIdentityContext identity = new BrokeredIdentityContext(id, getConfig());
-
-        String name = getJsonProperty(userInfo, "name");
-        String preferredUsername = getUsernameFromUserInfo(userInfo);
-        String givenName = getJsonProperty(userInfo, "given_name");
-        String familyName = getJsonProperty(userInfo, "family_name");
-        String email = getJsonProperty(userInfo, "email");
-
-        AbstractJsonUserAttributeMapper.storeUserProfileForMapper(identity, userInfo, getConfig().getAlias());
-
-        identity.setId(id);
-
-        if (givenName != null) {
-            identity.setFirstName(givenName);
-        }
-
-        if (familyName != null) {
-            identity.setLastName(familyName);
-        }
-
-        if (givenName == null && familyName == null) {
-            identity.setName(name);
-        }
-
-        identity.setEmail(email);
-
-        identity.setBrokerUserId(getConfig().getAlias() + "." + id);
-
-        if (preferredUsername == null) {
-            preferredUsername = email;
-        }
-
-        if (preferredUsername == null) {
-            preferredUsername = id;
-        }
-
-        identity.setUsername(preferredUsername);
-        return identity;
-    }
-
     protected String getUsernameFromUserInfo(JsonNode userInfo) {
         return getJsonProperty(userInfo, "preferred_username");
-    }
-
-    final protected BrokeredIdentityContext validateJwt(EventBuilder event, String subjectToken, String subjectTokenType) {
-        if (!getConfig().isValidateSignature()) {
-            return validateExternalTokenThroughUserInfo(event, subjectToken, subjectTokenType);
-        }
-        event.detail("validation_method", "signature");
-        if (getConfig().isUseJwksUrl()) {
-            if (getConfig().getJwksUrl() == null) {
-                event.detail(Details.REASON, "jwks url unset");
-                event.error(Errors.INVALID_CONFIG);
-                throw new ErrorResponseException(Errors.INVALID_CONFIG, "Invalid server config", Response.Status.BAD_REQUEST);
-            }
-        } else if (getConfig().getPublicKeySignatureVerifier() == null) {
-            event.detail(Details.REASON, "public key unset");
-            event.error(Errors.INVALID_CONFIG);
-            throw new ErrorResponseException(Errors.INVALID_CONFIG, "Invalid server config", Response.Status.BAD_REQUEST);
-        }
-
-        JsonWebToken parsedToken;
-        try {
-            parsedToken = validateToken(subjectToken, true);
-        } catch (IdentityBrokerException e) {
-            logger.debug("Unable to validate token for exchange", e);
-            event.detail(Details.REASON, "token validation failure");
-            event.error(Errors.INVALID_TOKEN);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-        }
-
-        try {
-            if (!getConfig().isDisableTypeClaimCheck() && !isTokenTypeSupported(parsedToken)) {
-                throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "token type not supported", Response.Status.BAD_REQUEST);
-            }
-            boolean idTokenType = OAuth2Constants.ID_TOKEN_TYPE.equals(subjectTokenType);
-            BrokeredIdentityContext context = extractIdentity(null, idTokenType ? null : subjectToken, parsedToken);
-            if (context == null) {
-                event.detail(Details.REASON, "Failed to extract identity from token");
-                event.error(Errors.INVALID_TOKEN);
-                throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-
-            }
-            filterByClaimsForExchange(event, parsedToken.getOtherClaims());
-            if (idTokenType) {
-                context.getContextData().put(VALIDATED_ID_TOKEN, parsedToken);
-            } else {
-                context.getContextData().put(KeycloakOIDCIdentityProvider.VALIDATED_ACCESS_TOKEN, parsedToken);
-            }
-            context.getContextData().put(EXCHANGE_PROVIDER, getConfig().getAlias());
-            context.setIdp(this);
-            return context;
-        } catch (IOException e) {
-            logger.debug("Unable to extract identity from identity token", e);
-            event.detail(Details.REASON, "Unable to extract identity from identity token: " + e.getMessage());
-            event.error(Errors.INVALID_TOKEN);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-        }
-
-
-    }
-
-    protected boolean isTokenTypeSupported(JsonWebToken parsedToken) {
-        return SUPPORTED_TOKEN_TYPES.contains(parsedToken.getType());
-    }
-
-    @Override
-    protected BrokeredIdentityContext exchangeExternalImpl(EventBuilder event, MultivaluedMap<String, String> params) {
-        if (!supportsExternalExchange()) return null;
-        String subjectToken = params.getFirst(OAuth2Constants.SUBJECT_TOKEN);
-        if (subjectToken == null) {
-            event.detail(Details.REASON, OAuth2Constants.SUBJECT_TOKEN + " param unset");
-            event.error(Errors.INVALID_TOKEN);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "token not set", Response.Status.BAD_REQUEST);
-        }
-        String subjectTokenType = params.getFirst(OAuth2Constants.SUBJECT_TOKEN_TYPE);
-        if (subjectTokenType == null) {
-            subjectTokenType = OAuth2Constants.ACCESS_TOKEN_TYPE;
-        }
-        if (OAuth2Constants.JWT_TOKEN_TYPE.equals(subjectTokenType) || OAuth2Constants.ID_TOKEN_TYPE.equals(subjectTokenType)) {
-            return validateJwt(event, subjectToken, subjectTokenType);
-        } else if (OAuth2Constants.ACCESS_TOKEN_TYPE.equals(subjectTokenType)) {
-            return validateExternalTokenThroughUserInfo(event, subjectToken, subjectTokenType);
-        } else {
-            event.detail(Details.REASON, OAuth2Constants.SUBJECT_TOKEN_TYPE + " invalid");
-            event.error(Errors.INVALID_TOKEN_TYPE);
-            throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token type", Response.Status.BAD_REQUEST);
-        }
     }
 
     @Override
@@ -1034,7 +803,7 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
         AuthenticationSessionModel authenticationSession = session.getContext().getAuthenticationSession();
 
         if (authenticationSession == null || getConfig().isDisableNonce()) {
-            // no interacting with the brokered OP, likely doing token exchanges or no nonce
+            // No interaction with the brokered OP or no nonce
             return;
         }
 

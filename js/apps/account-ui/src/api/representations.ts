@@ -1,11 +1,5 @@
 // Generated using typescript-generator version 2.37.1128 on 2022-09-16 15:57:05.
 
-export interface AccountLinkUriRepresentation {
-  accountLinkUri: string;
-  nonce: string;
-  hash: string;
-}
-
 export interface ClientRepresentation {
   clientId: string;
   clientName: string;
