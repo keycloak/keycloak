@@ -156,13 +156,20 @@ The `serviceAccountRoles` field of an OpenID Connect client contains the roles t
 Only the roles that the calling administrator is permitted to view are returned.
 If the administrator is not permitted to view the service account user, the field is empty.
 
-A `PUT` request, or a `PATCH` request that specifies `serviceAccountRoles`, sets the complete list of roles for the service account.
-Only the roles in the request are retained, and any other role that is mapped to the service account is removed, including roles that are not visible to the administrator.
+A `PUT` request, or a `PATCH` request that specifies `serviceAccountRoles`, sets the complete list of the roles that the administrator can see.
+Only the roles in the request are retained among the visible roles, and any other visible role is removed.
+Roles that are mapped to the service account but are not visible to the administrator are neither compared with the request nor removed.
+Because of this, the roles of the service account after the request can include roles that were not in the request, and the outcome of the request does not reveal whether there are any.
 A `PATCH` request that does not include `serviceAccountRoles` leaves all existing service account role mappings unchanged.
 
-To add or remove a role, the administrator must have permission to map roles of the service account user and to map that role.
+To add or remove a role, the administrator must have permission to view the service account user, to map roles of the service account user, and to map that role.
 A request that would add or remove a role without these permissions is rejected with `403 Forbidden`.
-For example, a delegated administrator who cannot map the realm default role cannot set `serviceAccountRoles` on a client whose service account has that role mapped, because the update would remove the role.
+The permissions on the service account user are checked before the roles in the request are looked up, so a role that does not exist is not reported to an administrator that is not allowed to change the roles.
+A request that does not change the visible roles, such as a `PUT` request that sends back the roles that were returned, needs none of these permissions.
+
+Every new service account is mapped to the realm default role, `default-roles-<realm>`, when it is created.
+That mapping is not restored if it is removed.
+A `PUT` request from an administrator that can see the default role removes it unless it is listed in `serviceAccountRoles`.
 
 == Available Resources
 

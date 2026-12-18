@@ -97,20 +97,20 @@ public class DefaultClientApi implements ClientApi {
         PatchType patchType = PatchType.getByMediaType(contentType)
                 .orElseThrow(() -> new ProblemException(ProblemType.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type"));
 
-        ClientModel model = typeProvider.getModel(clientId);
+        // typeProvider.get enforces VIEW (same as GET), producing the same filtered representation that
+        // is used as the merge-patch base, so a PATCH with an empty body cannot expose fields that GET
+        // would not. It returns null for a missing resource after checking canQuery for the 403/404 choice.
+        BaseClientRepresentation current = typeProvider.get(clientId);
 
-        if (model == null) {
-            if (!typeProvider.getPermissions().clients().canView()) {
-                throw new jakarta.ws.rs.ForbiddenException();
-            }
+        if (current == null) {
             throw clientNotFound();
         }
+
+        ClientModel model = typeProvider.getModel(clientId);
 
         if (!typeProvider.getPermissions().clients().canManage(model)) {
             throw new jakarta.ws.rs.ForbiddenException();
         }
-
-        BaseClientRepresentation current = ClientResourceTypeProvider.fromModel(model);
 
         BaseClientRepresentation updated;
         try {
