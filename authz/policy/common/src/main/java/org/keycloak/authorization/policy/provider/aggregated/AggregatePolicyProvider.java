@@ -140,6 +140,9 @@ public class AggregatePolicyProvider implements PolicyProvider, PartialEvaluatio
     @Override
     public Outcome evaluateMemberOutcome(KeycloakSession session, Policy policy, UserModel subject) {
         AuthorizationProvider authorization = session.getProvider(AuthorizationProvider.class);
+        if (!containsOnlySelectors(authorization, policy)) {
+            return policy.getLogic() == Logic.NEGATIVE ? Outcome.FORCE_DENY : Outcome.SKIP;
+        }
         return evaluateMemberChildren(authorization, policy, (child, provider) -> {
             if (!provider.isValid(child, authorization)) {
                 return MemberResult.INVALID;
@@ -148,10 +151,22 @@ public class AggregatePolicyProvider implements PolicyProvider, PartialEvaluatio
                 Outcome outcome = selector.evaluateMemberOutcome(session, child, subject);
                 return new MemberResult(outcome, true, selector.identifies(session, child, subject));
             }
-            // A context condition (time, client, script, regex) is not evaluated during partial evaluation.
-            // A positive condition degrades to a non-voting miss; a negative condition fails the aggregate closed.
-            return child.getLogic() == Logic.NEGATIVE ? MemberResult.INVALID : new MemberResult(Outcome.SKIP, false, false);
+            return MemberResult.INVALID;
         }).outcome();
+    }
+
+    private boolean containsOnlySelectors(AuthorizationProvider authorization, Policy aggregate) {
+        for (Policy child : aggregate.getAssociatedPolicies()) {
+            PolicyProvider provider = authorization.getProvider(child.getType());
+            if (provider instanceof AggregatePolicyProvider) {
+                if (!containsOnlySelectors(authorization, child)) {
+                    return false;
+                }
+            } else if (!(provider instanceof PartialEvaluationPolicyProvider)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
