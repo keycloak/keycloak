@@ -568,6 +568,8 @@ public class JdbcPing2Test {
     @Test
     public void testQuarantineHandsOverCoordinationWithoutWaitingForFailureDetection() throws Exception {
         try (JChannel first = createChannel("coordinator"); JChannel second = createChannel("member")) {
+            first.getProtocolStack().removeProtocol(org.jgroups.protocols.FD_SOCK2.class);
+            second.getProtocolStack().removeProtocol(org.jgroups.protocols.FD_SOCK2.class);
             first.connect("quarantine-handover");
             second.connect("quarantine-handover");
             Util.waitUntilAllChannelsHaveSameView(10000, 50, first, second);
