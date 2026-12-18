@@ -189,7 +189,13 @@ public class DefaultSecurityHeadersProvider implements SecurityHeadersProvider {
 
     private boolean isRest(MediaType requestType, MediaType responseType) {
         MediaType mediaType = responseType != null ? responseType : requestType;
-        return matches(mediaType, MediaType.APPLICATION_JSON_TYPE) || matches(mediaType, MediaType.APPLICATION_XML_TYPE);
+        return matches(mediaType, MediaType.APPLICATION_JSON_TYPE) || matches(mediaType, MediaType.APPLICATION_XML_TYPE)
+                || isProblemJson(mediaType);
+    }
+
+    // RFC 9457 error responses, such as those of the Admin API v2
+    private boolean isProblemJson(MediaType mediaType) {
+        return mediaType != null && "application".equalsIgnoreCase(mediaType.getType()) && "problem+json".equalsIgnoreCase(mediaType.getSubtype());
     }
 
     private boolean isHtml(MediaType requestType, MediaType responseType) {

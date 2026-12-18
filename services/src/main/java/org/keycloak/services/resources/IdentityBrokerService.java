@@ -430,6 +430,11 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
             if (Booleans.isTrue(identityProviderModel.isLinkOnly())) {
                 throw new IdentityBrokerException("Identity Provider [" + providerAlias + "] is not allowed to perform a login.");
             }
+            if (loginHint != null && ((OIDCLoginProtocol) session.getProvider(LoginProtocol.class, OIDCLoginProtocol.LOGIN_PROTOCOL))
+                    .getConfig().isLongerThanAllowed(OIDCLoginProtocol.LOGIN_HINT_PARAM, loginHint)) {
+                // stored in the authentication session, so an oversized value is rejected
+                throw new ErrorPageException(session, authSession, Response.Status.BAD_REQUEST, Messages.INVALID_PARAMETER, OIDCLoginProtocol.LOGIN_HINT_PARAM);
+            }
             if (clientSessionCode.getClientSession() != null && loginHint != null) {
                 clientSessionCode.getClientSession().setClientNote(OIDCLoginProtocol.LOGIN_HINT_PARAM, loginHint);
             }

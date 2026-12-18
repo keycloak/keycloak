@@ -17,10 +17,14 @@
 
 package org.keycloak.protocol.oidc.par.endpoints.request;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequest;
 import org.keycloak.protocol.oidc.endpoints.request.AuthzEndpointRequestObjectParser;
+import org.keycloak.protocol.oidc.par.endpoints.ParEndpoint;
 
 /**
  * Parse the parameters from a request object sent to PAR Endpoint
@@ -29,8 +33,32 @@ import org.keycloak.protocol.oidc.endpoints.request.AuthzEndpointRequestObjectPa
  */
 public class ParEndpointRequestObjectParser extends AuthzEndpointRequestObjectParser {
 
+    private static final Set<String> REGISTERED_JWT_METADATA_CLAIMS = Set.of("iss", "sub", "aud", "exp", "nbf", "iat", "jti");
+
     public ParEndpointRequestObjectParser(KeycloakSession session, String requestObject, ClientModel client) {
-        super(session, requestObject, client);
+        // PAR responds directly to the caller, so reject oversized parameters instead of silently dropping them
+        super(session, requestObject, client, true);
+    }
+
+    /**
+     * Registered JWT claims (RFC 7519) are request object metadata rather than extension parameters, so they don't
+     * consume the additional-parameter budget. Their name, value and overall size are still validated.
+     */
+    @Override
+    protected boolean isExemptFromAdditionalReqParamsMaxNumber(String paramName) {
+        return REGISTERED_JWT_METADATA_CLAIMS.contains(paramName);
+    }
+
+    /**
+     * PAR internal metadata keys are not request parameters: they are written by the server and must not be accepted
+     * from the client. Excluding them from the key set, as {@link AuthzEndpointParParser} does in its constructor,
+     * ensures they never count against or are validated by any additional-parameter limit.
+     */
+    @Override
+    protected Set<String> keySet() {
+        Set<String> keys = new LinkedHashSet<>(super.keySet());
+        keys.removeAll(ParEndpoint.PAR_INTERNAL_KEYS);
+        return keys;
     }
 
     @Override
