@@ -40,6 +40,7 @@ public class PartitionManager {
     final EmbeddedCacheManager[] cacheManagers;
     final AtomicInteger viewId;
     volatile Partition[] partitions;
+    private List<EmbeddedCacheManager> pendingRebalanceManagers;
 
     public PartitionManager(int numberOfCacheManagers) {
         this.cacheManagers = new EmbeddedCacheManager[numberOfCacheManagers];
@@ -76,6 +77,26 @@ public class PartitionManager {
         List<Partition> tmp = new ArrayList<>(Arrays.asList(this.partitions));
         if (!tmp.remove(partition)) throw new AssertionError();
         this.partitions = tmp.toArray(new Partition[0]);
+    }
+
+    /**
+     * Installs the merge view and enables discovery, but does not wait for work-cache topology convergence.
+     * Call {@link #waitForRebalance()} separately to complete the merge.
+     */
+    public void mergeViewOnly(int p1, int p2) {
+        var partition = partitions[p1];
+        partition.mergeViewOnly(partitions[p2]);
+        pendingRebalanceManagers = new ArrayList<>(partition.cacheManagerList);
+        List<Partition> tmp = new ArrayList<>(Arrays.asList(this.partitions));
+        if (!tmp.remove(partition)) throw new AssertionError();
+        this.partitions = tmp.toArray(new Partition[0]);
+    }
+
+    public void waitForRebalance() {
+        if (pendingRebalanceManagers != null) {
+            waitForNoRebalanceInClusteredCaches(pendingRebalanceManagers);
+            pendingRebalanceManagers = null;
+        }
     }
 
     private static Address addressOf(EmbeddedCacheManager cm) {
@@ -210,7 +231,12 @@ public class PartitionManager {
         }
 
         public void merge(Partition partition) {
-            log.infof("Merging partition. %s and %s", this, partition);
+            mergeViewOnly(partition);
+            waitForNoRebalanceInClusteredCaches(cacheManagerList);
+        }
+
+        void mergeViewOnly(Partition partition) {
+            log.infof("Merging partition (view only). %s and %s", this, partition);
             observeMembers(partition);
             partition.observeMembers(this);
             var view1 = getPartitionChannels();
@@ -218,7 +244,6 @@ public class PartitionManager {
             partition.cacheManagerList.stream().filter(c -> !cacheManagerList.contains(c)).forEach(cacheManagerList::add);
             installMergeView(view1, view2);
             enableDiscovery();
-            waitForNoRebalanceInClusteredCaches(cacheManagerList);
         }
 
         public void enableDiscovery() {
