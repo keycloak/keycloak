@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -293,8 +294,10 @@ public class AuthenticationProcessor {
 
     public void setAutheticatedUser(UserModel user) {
         UserModel previousUser = getAuthenticationSession().getAuthenticatedUser();
-        if (previousUser != null && !user.getId().equals(previousUser.getId()))
+        if (previousUser != null && (!user.getId().equals(previousUser.getId()) ||
+                !Objects.equals(LightweightUserAdapter.getBrokerOwner(user), LightweightUserAdapter.getBrokerOwner(previousUser)))) {
             throw new AuthenticationFlowException(AuthenticationFlowError.USER_CONFLICT);
+        }
         validateUser(user);
         getAuthenticationSession().setAuthenticatedUser(user);
     }
@@ -1172,22 +1175,40 @@ public class AuthenticationProcessor {
         String brokerSessionId = authSession.getAuthNote(BROKER_SESSION_ID);
         String brokerUserId = authSession.getAuthNote(BROKER_USER_ID);
 
-        if (userSession == null) { // if no authenticator attached a usersession
-
-            // check if user session can be retrieved using cookie
-            if (isCookie) {
-                AuthenticationManager.AuthResult result = AuthenticationManager.authenticateIdentityCookie(session, realm, true);
-                if (result != null) {
-                    userSession = result.session();
-                } else {
-                    userSession = session.sessions().getUserSession(realm, authSession.getParentSession().getId());
-                }
-                if (userSession != null && userSession.getState() != UserSessionModel.State.LOGGED_IN) {
+        String owner = LightweightUserAdapter.getBrokerOwner(authenticatedUser);
+        boolean transientUser = isLightweightUser(authenticatedUser);
+        if (transientUser && owner == null) {
+            event.error(Errors.INVALID_AUTHENTICATION_SESSION);
+            throw new ErrorPageException(session, authSession, Response.Status.BAD_REQUEST, Messages.SESSION_NOT_ACTIVE);
+        }
+        boolean alreadyAttached = userSession != null;
+        if (!alreadyAttached && isCookie) {
+            AuthenticationManager.AuthResult result = AuthenticationManager.authenticateIdentityCookie(session, realm, true);
+            if (result != null) {
+                userSession = result.session();
+            } else {
+                if (transientUser && isSSOAuthentication(authSession)) {
                     event.error(Errors.SESSION_EXPIRED);
                     throw new ErrorPageException(session, authSession, Response.Status.BAD_REQUEST, Messages.SESSION_NOT_ACTIVE);
                 }
+                userSession = session.sessions().getUserSession(realm, authSession.getParentSession().getId());
             }
-
+            if (userSession != null && userSession.getState() != UserSessionModel.State.LOGGED_IN) {
+                event.error(Errors.SESSION_EXPIRED);
+                throw new ErrorPageException(session, authSession, Response.Status.BAD_REQUEST, Messages.SESSION_NOT_ACTIVE);
+            }
+        }
+        if (userSession != null && (transientUser || userSession.getNote(Constants.SESSION_NOTE_LIGHTWEIGHT_USER) != null)) {
+            if (userSession.getState() != UserSessionModel.State.LOGGED_IN || !AuthenticationManager.isSessionValid(realm, userSession)) {
+                event.error(Errors.SESSION_EXPIRED);
+                throw new ErrorPageException(session, authSession, Response.Status.BAD_REQUEST, Messages.SESSION_NOT_ACTIVE);
+            }
+            if (!transientUser || !owner.equals(LightweightUserAdapter.getBrokerOwner(userSession.getUser()))) {
+                event.error(Errors.DIFFERENT_USER_AUTHENTICATED);
+                throw new ErrorPageException(session, authSession, Response.Status.BAD_REQUEST, Messages.DIFFERENT_USER_AUTHENTICATED, userSession.getLoginUsername());
+            }
+        }
+        if (!alreadyAttached) {
             if (userSession == null) {
                 // an attempt to re-authenticate but attaching a user session that does not exist
                 if (isSSOAuthentication(authSession)) {
@@ -1195,6 +1216,13 @@ public class AuthenticationProcessor {
                     throw new ErrorPageException(session, authSession, Response.Status.BAD_REQUEST, Messages.DIFFERENT_USER_AUTHENTICATED, authenticatedUser.getUsername());
                 }
 
+                if (isCookie && !new AuthenticationSessionManager(session).claimUserSessionCreation(authSession.getParentSession())) {
+                    event.error(Errors.EXPIRED_CODE);
+                    // Leave the original request with its client. A new login can allocate a fresh root.
+                    AuthenticationManager.expireAuthSessionCookie(session);
+                    RestartLoginCookie.expireRestartCookie(session);
+                    throw new ErrorPageException(session, authSession, Response.Status.BAD_REQUEST, Messages.STALE_CODE);
+                }
                 UserSessionModel.SessionPersistenceState persistenceState = UserSessionModel.SessionPersistenceState.fromString(authSession.getClientNote(AuthenticationManager.USER_SESSION_PERSISTENT_STATE));
 
                 userSession = new UserSessionManager(session).createUserSession(authSession.getParentSession().getId(), realm, authenticatedUser, username, connection.getRemoteHost(), authSession.getProtocol()
@@ -1227,6 +1255,11 @@ public class AuthenticationProcessor {
             event.detail(Details.EXISTING_USER, user.getId());
             event.error(Errors.DIFFERENT_USER_AUTHENTICATED);
             throw new ErrorPageException(session, authSession, Response.Status.BAD_REQUEST, Messages.DIFFERENT_USER_AUTHENTICATED, user.getUsername());
+        }
+
+        if (transientUser && !Objects.equals(authenticatedUser.getCreatedTimestamp(), user.getCreatedTimestamp())) {
+            // The original creation time is the not-before cutoff for this session's tokens.
+            authenticatedUser.setCreatedTimestamp(user.getCreatedTimestamp());
         }
 
         if (remember) {

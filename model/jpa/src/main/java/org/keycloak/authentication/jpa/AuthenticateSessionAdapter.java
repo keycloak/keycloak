@@ -24,17 +24,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-import org.keycloak.common.Profile;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
-import org.keycloak.models.light.LightweightUserAdapter;
 import org.keycloak.sessions.AuthenticationSessionModel;
+import org.keycloak.sessions.AuthenticationSessionUser;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
-
-import static org.keycloak.models.Constants.SESSION_NOTE_LIGHTWEIGHT_USER;
-import static org.keycloak.models.light.LightweightUserAdapter.isLightweightUser;
 
 /**
  * Adapter for {@link AuthenticationSessionEntity}. All mutations are applied directly to the underlying JPA entity,
@@ -139,46 +135,13 @@ class AuthenticateSessionAdapter implements AuthenticationSessionModel {
 
     @Override
     public UserModel getAuthenticatedUser() {
-        if (entity.getAuthUserId() == null) {
-            return null;
-        }
-        if (Profile.isFeatureEnabled(Profile.Feature.TRANSIENT_USERS)) {
-            var luaSerialization = userSessionNotes().get(SESSION_NOTE_LIGHTWEIGHT_USER);
-            if (luaSerialization != null) {
-                LightweightUserAdapter cachedUser = session.getAttribute("authSession.user." + parentSession.getId(), LightweightUserAdapter.class);
-                if (cachedUser != null) {
-                    return cachedUser;
-                }
-                LightweightUserAdapter lua = LightweightUserAdapter.fromString(session, getRealm(), luaSerialization);
-                session.setAttribute("authSession.user." + parentSession.getId(), lua);
-                lua.setUpdateHandler(lua1 -> {
-                    if (lua == lua1) {
-                        setUserSessionNote(SESSION_NOTE_LIGHTWEIGHT_USER, lua1.serialize());
-                    }
-                });
-                return lua;
-            }
-        }
-        return session.users().getUserById(getRealm(), entity.getAuthUserId());
+        return AuthenticationSessionUser.resolveAuthenticatedUser(session, this, entity.getAuthUserId());
     }
 
     @Override
     public void setAuthenticatedUser(UserModel user) {
-        if (user == null) {
-            entity.setAuthUserId(null);
-            setUserSessionNote(SESSION_NOTE_LIGHTWEIGHT_USER, null);
-            return;
-        }
-        entity.setAuthUserId(user.getId());
-        if (isLightweightUser(user)) {
-            LightweightUserAdapter lua = (LightweightUserAdapter) user;
-            setUserSessionNote(SESSION_NOTE_LIGHTWEIGHT_USER, lua.serialize());
-            lua.setUpdateHandler(lua1 -> {
-                if (lua == lua1) {
-                    setUserSessionNote(SESSION_NOTE_LIGHTWEIGHT_USER, lua1.serialize());
-                }
-            });
-        }
+        entity.setAuthUserId(user == null ? null : user.getId());
+        AuthenticationSessionUser.storeOrClearLightweightUserSnapshot(session, this, user);
     }
 
     @Override

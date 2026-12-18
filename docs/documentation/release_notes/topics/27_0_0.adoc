@@ -65,6 +65,11 @@ For more details, see the https://www.keycloak.org/server/post-quantum-cryptogra
 When the `par` feature is disabled, OpenID Connect discovery no longer advertises the pushed authorization request endpoint, including its mTLS alias, or `require_pushed_authorization_requests`.
 Discovery metadata is unchanged when PAR is enabled.
 
+== Transient broker users retain their session identity
+
+When *Do Not Store Users* is enabled, {project_name} reuses a browser session only for the upstream account that started it.
+To switch upstream accounts in the same browser, first sign out of {project_name}.
+
 == SAML OneTimeUse condition enforced for identity brokering
 
 When an external SAML identity provider issues an assertion with a `OneTimeUse` condition, {project_name} now rejects any later attempt to present the same assertion, as required by the SAML 2.0 specification.

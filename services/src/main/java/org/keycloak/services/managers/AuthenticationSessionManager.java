@@ -20,6 +20,7 @@ package org.keycloak.services.managers;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
+import org.keycloak.common.Profile;
 import org.keycloak.common.util.Base64Url;
 import org.keycloak.common.util.Time;
 import org.keycloak.cookie.CookieProvider;
@@ -32,6 +33,7 @@ import org.keycloak.jose.jws.crypto.HashUtils;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserSessionModel;
 import org.keycloak.models.UserSessionProvider;
@@ -68,11 +70,25 @@ public class AuthenticationSessionManager {
         RootAuthenticationSessionModel rootAuthSession = session.authenticationSessions().createRootAuthenticationSession(realm);
 
         if (browserCookie) {
+            if (Profile.isFeatureEnabled(Profile.Feature.TRANSIENT_USERS)) {
+                // A fresh browser root can create one SSO session. Restoring a root from an SSO cookie never renews it.
+                if (!session.singleUseObjects().putIfAbsent(creationKey(rootAuthSession), Math.max(1, SessionExpiration.getAuthSessionLifespan(realm)))) {
+                    throw new ModelException("Could not initialize browser session creation");
+                }
+            }
             setAuthSessionCookie(rootAuthSession.getId());
             setAuthSessionIdHashCookie(rootAuthSession.getId());
         }
 
         return rootAuthSession;
+    }
+
+    private static String creationKey(RootAuthenticationSessionModel root) {
+        return "browser-session-create." + root.getId();
+    }
+
+    public boolean claimUserSessionCreation(RootAuthenticationSessionModel root) {
+        return !Profile.isFeatureEnabled(Profile.Feature.TRANSIENT_USERS) || session.singleUseObjects().remove(creationKey(root)) != null;
     }
 
     public RootAuthenticationSessionModel getCurrentRootAuthenticationSession(RealmModel realm) {

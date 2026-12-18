@@ -51,6 +51,7 @@ import com.fasterxml.jackson.annotation.JsonIncludeProperties;
 @JsonIncludeProperties({
     "id",
     "createdTimestamp",
+    "brokerOwner",
     "emailVerified",
     "enabled",
     "roleIds",
@@ -68,6 +69,8 @@ public class LightweightUserAdapter extends AbstractInMemoryUserAdapter {
     private Consumer<LightweightUserAdapter> updateHandler = a -> {};
 
     public static final String ID_PREFIX = "lightweight-";
+
+    private String brokerOwner;
 
     private final Set<LightweightConsentEntity> consents = new HashSet<>();
 
@@ -87,6 +90,16 @@ public class LightweightUserAdapter extends AbstractInMemoryUserAdapter {
 
     public LightweightUserAdapter(KeycloakSession session, String id) {
         super(session, null, ID_PREFIX + (id == null ? SecretGenerator.getInstance().randomString(16) : id));
+    }
+
+    public LightweightUserAdapter(KeycloakSession session, RealmModel realm, String id, String brokerOwner) {
+        this(session, realm, id);
+        this.brokerOwner = Objects.requireNonNull(brokerOwner);
+    }
+
+    /** The verified broker identity in the lightweight user snapshot, including after cookie authentication. */
+    public static String getBrokerOwner(UserModel user) {
+        return isLightweightUser(user) ? ((LightweightUserAdapter) user).brokerOwner : null;
     }
 
     public LightweightUserAdapter(KeycloakSession session, RealmModel realm, String id) {
