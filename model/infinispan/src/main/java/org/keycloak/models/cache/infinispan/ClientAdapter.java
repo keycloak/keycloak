@@ -432,18 +432,6 @@ public class ClientAdapter implements ClientModel, CachedObject {
     }
 
     @Override
-    public boolean isSurrogateAuthRequired() {
-        if (isUpdated()) return updated.isSurrogateAuthRequired();
-        return cached.isSurrogateAuthRequired();
-    }
-
-    @Override
-    public void setSurrogateAuthRequired(boolean surrogateAuthRequired) {
-        getDelegateForUpdate();
-        updated.setSurrogateAuthRequired(surrogateAuthRequired);
-    }
-
-    @Override
     public String getManagementUrl() {
         if (isUpdated()) return updated.getManagementUrl();
         return cached.getManagementUrl();

@@ -533,16 +533,6 @@ public class ClientAdapter implements ClientModel, JpaModel<ClientEntity> {
     }
 
     @Override
-    public boolean isSurrogateAuthRequired() {
-        return entity.isSurrogateAuthRequired();
-    }
-
-    @Override
-    public void setSurrogateAuthRequired(boolean surrogateAuthRequired) {
-        entity.setSurrogateAuthRequired(surrogateAuthRequired);
-    }
-
-    @Override
     public String getManagementUrl() {
         return entity.getManagementUrl();
     }

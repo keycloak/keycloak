@@ -52,7 +52,6 @@ public class CachedClient extends AbstractCachedClientScope<ClientModel> {
     protected int notBefore;
     protected Set<String> scope = new HashSet<>();
     protected Set<String> webOrigins = new HashSet<>();
-    protected boolean surrogateAuthRequired;
     protected String managementUrl;
     protected String rootUrl;
     protected String baseUrl;
@@ -88,7 +87,6 @@ public class CachedClient extends AbstractCachedClientScope<ClientModel> {
         redirectUris.addAll(model.getRedirectUris());
         webOrigins.addAll(model.getWebOrigins());
         scope.addAll(model.getScopeMappingsStream().map(RoleModel::getId).collect(Collectors.toSet()));
-        surrogateAuthRequired = model.isSurrogateAuthRequired();
         managementUrl = model.getManagementUrl();
         rootUrl = model.getRootUrl();
         baseUrl = model.getBaseUrl();
@@ -175,10 +173,6 @@ public class CachedClient extends AbstractCachedClientScope<ClientModel> {
 
     public boolean isFrontchannelLogout() {
         return frontchannelLogout;
-    }
-
-    public boolean isSurrogateAuthRequired() {
-        return surrogateAuthRequired;
     }
 
     public String getManagementUrl() {

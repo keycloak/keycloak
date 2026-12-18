@@ -65,26 +65,6 @@ public abstract class AbstractClientStorageAdapter extends UnsupportedOperations
 
 
     /**
-     * This method really isn't used by anybody anywhere.  Legacy feature never supported.
-     *
-     * @return
-     */
-    @Override
-    public boolean isSurrogateAuthRequired() {
-        return false;
-    }
-
-    /**
-     * This method really isn't used by anybody anywhere.  Legacy feature never supported.
-     *
-     * @return
-     */
-    @Override
-    public void setSurrogateAuthRequired(boolean surrogateAuthRequired) {
-        // do nothing, we don't do anything with this.
-    }
-
-    /**
      * This is for logout.  Empty implementation for now.  Can override if you can store this information somewhere.
      *
      * @return
