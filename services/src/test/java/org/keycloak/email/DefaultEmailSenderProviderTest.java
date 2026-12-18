@@ -4,6 +4,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 
+import org.keycloak.utils.ScopeUtil;
+
 import org.junit.jupiter.api.Test;
 
 import static org.keycloak.email.EmailSenderProvider.CONFIG_ALLOW_UTF8;
@@ -19,7 +21,7 @@ class DefaultEmailSenderProviderTest {
     @Test
     void testEmailTimeoutPropertiesDefaults() throws EmailException {
         // given
-        DefaultEmailSenderProvider defaultEmailSenderProvider = new DefaultEmailSenderProvider(null, null, false);
+        DefaultEmailSenderProvider defaultEmailSenderProvider = new DefaultEmailSenderProvider(null, null);
         String from = "test@keycloak.com";
 
         Map<String, String> config = new HashMap<>();
@@ -36,7 +38,7 @@ class DefaultEmailSenderProviderTest {
     @Test
     void testEmailTimeoutPropertiesFromConfig() throws EmailException {
         // given
-        DefaultEmailSenderProvider defaultEmailSenderProvider = new DefaultEmailSenderProvider(null, null, false);
+        DefaultEmailSenderProvider defaultEmailSenderProvider = new DefaultEmailSenderProvider(null, null);
         String from = "test@keycloak.com";
 
         Map<String, String> config = Map.of("timeout", "20000", "connectionTimeout", "30000", "writeTimeout", "40000");
@@ -53,7 +55,7 @@ class DefaultEmailSenderProviderTest {
     @Test
     void testValidateWithInvalidFromAddressThrowsException() {
         // given
-        DefaultEmailSenderProvider provider = new DefaultEmailSenderProvider(null, null, false);
+        DefaultEmailSenderProvider provider = new DefaultEmailSenderProvider(null, null);
         Map<String, String> config = Map.of("from", "invalid-email");
 
         // when
@@ -66,7 +68,7 @@ class DefaultEmailSenderProviderTest {
     @Test
     void testValidateWithInvalidReplyToAddressThrowsException() {
         // given
-        DefaultEmailSenderProvider provider = new DefaultEmailSenderProvider(null, null, false);
+        DefaultEmailSenderProvider provider = new DefaultEmailSenderProvider(null, null);
         Map<String, String> config = Map.of("from", "valid@example.com", "replyTo", "invalid-replyto");
 
         // when
@@ -77,14 +79,13 @@ class DefaultEmailSenderProviderTest {
     }
 
     @Test
-    void testValidateWithLossyDomainConversionExplainsRemedy() {
-        DefaultEmailSenderProvider provider = new DefaultEmailSenderProvider(null, null, true);
-        Map<String, String> config = Map.of("from", "sender@straße.de");
+    void testValidateRejectsUnicodeLocalPartByDefault() {
+        DefaultEmailSenderProvider provider = new DefaultEmailSenderProvider(null, null);
+        Map<String, String> config = Map.of("from", "sënder@example.com");
 
         EmailException exception = assertThrows(EmailException.class, () -> provider.validate(config));
 
-        assertThat(exception.getMessage(), containsString("cannot be safely converted to ASCII"));
-        assertThat(exception.getMessage(), containsString("SMTPUTF8-capable server"));
+        assertThat(exception.getMessage(), containsString("UTF-8 characters in the local part"));
     }
 
     @Test
@@ -107,11 +108,25 @@ class DefaultEmailSenderProviderTest {
     }
 
     @Test
-    void testValidateAllowsLegacyDomainConversionWhenEnabled() {
-        DefaultEmailSenderProvider provider = new DefaultEmailSenderProvider(null, null, true);
-        Map<String, String> config = Map.of("from", "sender@Bücher.de");
+    void testLegacyOptionCannotEnableDomainConversion() {
+        DefaultEmailSenderProviderFactory factory = new DefaultEmailSenderProviderFactory();
+        factory.init(ScopeUtil.createScope(Map.of("allowLegacyIdnConversion", "true")));
+        EmailSenderProvider provider = factory.create(null);
 
-        assertDoesNotThrow(() -> provider.validate(config));
+        EmailException exception = assertThrows(EmailException.class, () -> provider.validate(Map.of("from", "sender@bücher.de")));
+
+        assertThat(exception.getMessage(), containsString("contains non-ASCII characters"));
+    }
+
+    @Test
+    void testUtf8EnvelopeSenderPreservesUnicodeDomain() throws EmailException {
+        DefaultEmailSenderProvider provider = new DefaultEmailSenderProvider(null, null);
+        String envelopeFrom = "sender@straße.de";
+        Map<String, String> config = Map.of("envelopeFrom", envelopeFrom, CONFIG_ALLOW_UTF8, "true");
+
+        Properties properties = provider.buildEmailProperties(config, "sender@example.com");
+
+        assertThat(properties.getProperty("mail.smtp.from"), is(envelopeFrom));
     }
 
     @Test
