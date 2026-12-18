@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 
@@ -62,7 +61,6 @@ public abstract class AbstractTokenExchangeProvider implements TokenExchangeProv
     protected ClientModel client;
     protected EventBuilder event;
     protected ClientConnection clientConnection;
-    protected HttpHeaders headers;
     protected TokenManager tokenManager;
     protected Map<String, String> clientAuthAttributes;
     protected TokenExchangeContext context;
@@ -77,7 +75,6 @@ public abstract class AbstractTokenExchangeProvider implements TokenExchangeProv
         this.client = context.getClient();
         this.event = context.getEvent();
         this.clientConnection = context.getClientConnection();
-        this.headers = context.getHeaders();
         this.tokenManager = (TokenManager)context.getTokenManager();
         this.clientAuthAttributes = context.getClientAuthAttributes();
         this.context = context;
@@ -115,19 +112,18 @@ public abstract class AbstractTokenExchangeProvider implements TokenExchangeProv
         return targetAudienceClients;
     }
 
-    protected abstract void validateAudience(AccessToken token, boolean disallowOnHolderOfTokenMismatch, List<ClientModel> targetAudienceClients);
+    protected abstract void validateAudience(AccessToken token, List<ClientModel> targetAudienceClients);
 
-    protected Response exchangeClientToClient(UserModel targetUser, UserSessionModel targetUserSession,
-            AccessToken token, boolean disallowOnHolderOfTokenMismatch) {
+    protected Response exchangeClientToClient(UserModel targetUser, UserSessionModel targetUserSession, AccessToken token) {
 
         String requestedTokenType = getRequestedTokenType();
         event.detail(Details.REQUESTED_TOKEN_TYPE, requestedTokenType);
         List<ClientModel> targetAudienceClients = getTargetAudienceClients();
-        validateAudience(token, disallowOnHolderOfTokenMismatch, targetAudienceClients);
-        String scope = getRequestedScope(token, targetAudienceClients);
+        validateAudience(token, targetAudienceClients);
+        String scope = getRequestedScope();
 
         try {
-            setClientToContext(targetAudienceClients);
+            setClientToContext();
             if (getSupportedOAuthResponseTokenTypes().contains(requestedTokenType)) {
                 return exchangeClientToOIDCClient(targetUser, targetUserSession, requestedTokenType, targetAudienceClients, scope, token);
             }
@@ -148,7 +144,7 @@ public abstract class AbstractTokenExchangeProvider implements TokenExchangeProv
 
     protected abstract List<String> getSupportedOAuthResponseTokenTypes();
 
-    protected AuthenticationSessionModel createSessionModel(UserSessionModel targetUserSession, RootAuthenticationSessionModel rootAuthSession, UserModel targetUser, ClientModel client, String scope) {
+    protected AuthenticationSessionModel createSessionModel(RootAuthenticationSessionModel rootAuthSession, UserModel targetUser, ClientModel client, String scope) {
         AuthenticationSessionModel authSession = rootAuthSession.createAuthenticationSession(client);
         authSession.setAuthenticatedUser(targetUser);
         authSession.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
@@ -157,9 +153,9 @@ public abstract class AbstractTokenExchangeProvider implements TokenExchangeProv
         return authSession;
     }
 
-    protected abstract String getRequestedScope(AccessToken token, List<ClientModel> targetAudienceClients);
+    protected abstract String getRequestedScope();
 
-    protected void setClientToContext(List<ClientModel> targetAudienceClients) {
+    protected void setClientToContext() {
         // The client requesting exchange is set in the context
         session.getContext().setClient(client);
     }

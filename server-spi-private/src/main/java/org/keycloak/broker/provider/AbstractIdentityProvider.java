@@ -26,7 +26,6 @@ import jakarta.ws.rs.core.UriInfo;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.events.Details;
 import org.keycloak.events.EventBuilder;
-import org.keycloak.models.ClientModel;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.IdentityProviderSyncMode;
 import org.keycloak.models.KeycloakSession;
@@ -98,19 +97,19 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
 
     }
 
-    public Response exchangeNotLinked(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject) {
-        return exchangeErrorResponse(uriInfo, authorizedClient, tokenUserSession, "not_linked", "identity provider is not linked");
+    public Response exchangeNotLinked() {
+        return exchangeErrorResponse("not_linked", "identity provider is not linked");
     }
 
-    protected Response exchangeErrorResponse(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, String errorCode, String reason) {
+    protected Response exchangeErrorResponse(String errorCode, String reason) {
         Map<String, String> error = new HashMap<>();
         error.put("error", errorCode);
         error.put("error_description", reason);
         return Response.status(400).entity(error).type(MediaType.APPLICATION_JSON_TYPE).build();
     }
 
-    public Response exchangeTokenExpired(UriInfo uriInfo, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject) {
-        return exchangeErrorResponse(uriInfo, authorizedClient, tokenUserSession, "token_expired", "linked token is expired");
+    public Response exchangeTokenExpired() {
+        return exchangeErrorResponse("token_expired", "linked token is expired");
     }
 
     @Override
@@ -220,8 +219,7 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
         authSession.setUserSessionNote(getFederatedAccessTokenKey(), token);
     }
 
-    protected Response buildTokenResponse(UriInfo uriInfo, EventBuilder event, ClientModel authorizedClient,
-            UserSessionModel tokenUserSession, AccessTokenResponse tokenResponse, String issuedTokenType) {
+    protected Response buildTokenResponse(AccessTokenResponse tokenResponse, String issuedTokenType) {
         tokenResponse.setIdToken(null);
         tokenResponse.setRefreshToken(null);
         tokenResponse.setRefreshExpiresIn(0);
@@ -233,9 +231,6 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
 
         tokenResponse.getOtherClaims().put(OAuth2Constants.ISSUED_TOKEN_TYPE, issuedTokenType);
 
-        if (event != null) {
-            event.success();
-        }
         return Response.ok(tokenResponse).type(MediaType.APPLICATION_JSON_TYPE).build();
     }
 }

@@ -21,7 +21,8 @@ When listing identity providers, the Admin REST API no longer accepts the `type=
 The identity provider *Permissions* tab and the `token-exchange` permission for clients have been removed.
 The OIDC identity provider setting `disableTypeClaimCheck` no longer has any effect.
 
-If your custom identity provider implements `ExchangeExternalToken` or `ExchangeTokenToIdentityProviderToken`, remove references to these interfaces and rebuild the provider.
+If you maintain a custom identity provider or token exchange provider, remove references to the `ExchangeExternalToken` and `ExchangeTokenToIdentityProviderToken` interfaces.
+Update any affected overrides of token exchange or token retrieval methods and rebuild the provider against {project_name} 27.
 
 === OpenJDK 17 support removed
 

@@ -120,7 +120,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
     @Override
     protected Response tokenExchange() {
         AuthenticationManager.AuthResult authResult = processSubjectToken();
-        return exchangeClientToClient(authResult.user(), authResult.session(), authResult.token(), true);
+        return exchangeClientToClient(authResult.user(), authResult.session(), authResult.token());
     }
 
     protected AuthenticationManager.AuthResult processSubjectToken() {
@@ -229,7 +229,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
     }
 
     @Override
-    protected void validateAudience(AccessToken token, boolean disallowOnHolderOfTokenMismatch, List<ClientModel> targetAudienceClients) {
+    protected void validateAudience(AccessToken token, List<ClientModel> targetAudienceClients) {
         ClientModel tokenHolder = token == null ? null : realm.getClientByClientId(token.getIssuedFor());
 
         if (client.isPublicClient()) {
@@ -265,7 +265,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
 
     // For now, include "scope" parameter as is
     @Override
-    protected String getRequestedScope(AccessToken token, List<ClientModel> targetAudienceClients) {
+    protected String getRequestedScope() {
         String scope = formParams.getFirst(OAuth2Constants.SCOPE);
 
         if (!TokenManager.isValidScope(session, scope, client)) {
@@ -282,7 +282,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
     protected Response exchangeClientToOIDCClient(UserModel targetUser, UserSessionModel targetUserSession, String requestedTokenType,
                                                   List<ClientModel> targetAudienceClients, String scope, AccessToken subjectToken) {
         RootAuthenticationSessionModel rootAuthSession = new AuthenticationSessionManager(session).createAuthenticationSession(realm, false);
-        AuthenticationSessionModel authSession = createSessionModel(targetUserSession, rootAuthSession, targetUser, client, scope);
+        AuthenticationSessionModel authSession = createSessionModel(rootAuthSession, targetUser, client, scope);
         boolean isOfflineSession = targetUserSession.isOffline();
 
         if (targetUserSession.getPersistenceState() == UserSessionModel.SessionPersistenceState.TRANSIENT || isOfflineSession) {

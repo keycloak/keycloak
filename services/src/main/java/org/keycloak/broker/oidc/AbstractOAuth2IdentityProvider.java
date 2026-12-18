@@ -38,7 +38,6 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriBuilder;
-import jakarta.ws.rs.core.UriInfo;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
@@ -58,7 +57,6 @@ import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.crypto.MacSignatureSignerContext;
 import org.keycloak.crypto.SignatureProvider;
 import org.keycloak.crypto.SignatureSignerContext;
-import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.events.EventType;
@@ -327,16 +325,12 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
         }
     }
 
-    private OAuthResponse doTokenRefresh(EventBuilder event, OAuthResponse previousResponse) {
+    private OAuthResponse doTokenRefresh(OAuthResponse previousResponse) {
         OAuthResponse newResponse;
         try {
             newResponse = refreshToken(previousResponse, session);
         } catch (WebApplicationException e) {
             logger.debugf(e, "Failed to refresh token from %s", getConfig().getAlias());
-            if (event != null) {
-                event.detail(Details.REASON, "requested_issuer token expired");
-                event.error(Errors.INVALID_TOKEN);
-            }
             return null;
         } catch (IOException e) {
             // Transient failure (network error, timeout, malformed response). Don't discard the
@@ -418,13 +412,12 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
 
     @Override
     public Response retrieveToken(KeycloakSession session, FederatedIdentityModel identity, UserSessionModel userSession, UserModel user) {
-        UriInfo uriInfo = session.getContext().getUri();
         Response response = null;
         if (userSession != null && getConfig().isStoreTokenInSession()) {
             // use the session if present and configured to be used, only in V2
             String federatedAccessToken = getFederatedAccessToken(userSession);
             if (federatedAccessToken != null) {
-                response = exchangeSessionToken(uriInfo, null, null, userSession, user);
+                response = exchangeSessionToken(userSession, user);
                 if (Response.Status.Family.familyOf(response.getStatus()) == Response.Status.Family.SUCCESSFUL) {
                     return response;
                 }
@@ -432,11 +425,11 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
         }
 
         if (Booleans.isTrue(getConfig().isStoreToken())) {
-            response = exchangeStoredToken(uriInfo, null, null, userSession, user);
+            response = exchangeStoredToken(userSession, user);
         }
 
         if (response == null) {
-            return exchangeErrorResponse(uriInfo, null, userSession, "token_expired", "No token stored.");
+            return exchangeErrorResponse("token_expired", "No token stored.");
         }
 
         return response;
@@ -483,16 +476,12 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
         return null;
     }
 
-    protected Response exchangeStoredToken(UriInfo uriInfo, EventBuilder event, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject) {
-        RealmModel realm = authorizedClient != null ? authorizedClient.getRealm() : session.getContext().getRealm();
+    protected Response exchangeStoredToken(UserSessionModel tokenUserSession, UserModel tokenSubject) {
+        RealmModel realm = session.getContext().getRealm();
         FederatedIdentityModel model = session.users().getFederatedIdentity(realm, tokenSubject, getConfig().getAlias());
 
         if (model == null || model.getToken() == null) {
-            if (event != null) {
-                event.detail(Details.REASON, "requested_issuer is not linked");
-                event.error(Errors.INVALID_TOKEN);
-            }
-            return exchangeNotLinked(uriInfo, authorizedClient, tokenUserSession, tokenSubject);
+            return exchangeNotLinked();
         }
 
         Long storedExpiration = null;
@@ -508,12 +497,12 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
             storedExpiration = exp;
             if (needsRefresh(exp)) {
                 if (previousResponse.getRefreshToken() != null) {
-                    OAuthResponse newResponse = doTokenRefresh(event, previousResponse);
+                    OAuthResponse newResponse = doTokenRefresh(previousResponse);
                     if (newResponse == null) {
                         // Don't clear the stored token here: a concurrent request may have already refreshed it
                         // successfully, and overwriting that with null would discard a valid token due to this
                         // request's own refresh attempt failing (e.g. against an already-rotated refresh token).
-                        return exchangeTokenExpired(uriInfo, authorizedClient, tokenUserSession, tokenSubject);
+                        return exchangeTokenExpired();
                     }
                     storedExpiration = newResponse.getAccessTokenExpiration();
                     try {
@@ -531,11 +520,7 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
                     }
                 } else {
                     logger.debugf("Token for %s expired with no refresh_token", getConfig().getAlias());
-                    if (event != null) {
-                        event.detail(Details.REASON, "requested_issuer token expired");
-                        event.error(Errors.INVALID_TOKEN);
-                    }
-                    return exchangeTokenExpired(uriInfo, authorizedClient, tokenUserSession, tokenSubject);
+                    return exchangeTokenExpired();
                 }
             }
         }
@@ -544,11 +529,7 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
         if (accessToken == null) {
             model.setToken(null);
             session.users().updateFederatedIdentity(realm, tokenSubject, model);
-            if (event != null) {
-                event.detail(Details.REASON, "requested_issuer token expired");
-                event.error(Errors.INVALID_TOKEN);
-            }
-            return exchangeTokenExpired(uriInfo, authorizedClient, tokenUserSession, tokenSubject);
+            return exchangeTokenExpired();
         }
 
         final int currentTime = Time.currentTime();
@@ -557,18 +538,14 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
         if (storedExpiration != null && storedExpiration > currentTime) {
             tokenResponse.setExpiresIn(storedExpiration - currentTime);
         }
-        return buildTokenResponse(uriInfo, event, authorizedClient, tokenUserSession, tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
+        return buildTokenResponse(tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
     }
 
-    protected Response exchangeSessionToken(UriInfo uriInfo, EventBuilder event, ClientModel authorizedClient, UserSessionModel tokenUserSession, UserModel tokenSubject) {
+    protected Response exchangeSessionToken(UserSessionModel tokenUserSession, UserModel tokenSubject) {
         String accessToken = getFederatedAccessToken(tokenUserSession);
 
         if (accessToken == null) {
-            if (event != null) {
-                event.detail(Details.REASON, "requested_issuer is not linked");
-                event.error(Errors.INVALID_TOKEN);
-            }
-            return exchangeTokenExpired(uriInfo, authorizedClient, tokenUserSession, tokenSubject);
+            return exchangeTokenExpired();
         }
 
         String expirationNote = getFederatedTokenExpiration(tokenUserSession);
@@ -585,7 +562,7 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
                 AccessTokenResponse tokenResponse = new AccessTokenResponse();
                 tokenResponse.setToken(accessToken);
                 tokenResponse.setExpiresIn(expiration > 0 ? expiration - currentTime : 0);
-                return buildTokenResponse(uriInfo, event, authorizedClient, tokenUserSession, tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
+                return buildTokenResponse(tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
             }
 
             String refreshToken = getFederatedRefreshToken(tokenUserSession);
@@ -594,9 +571,9 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
                 previousResponse.setToken(accessToken);
                 previousResponse.setRefreshToken(refreshToken);
                 previousResponse.setAccessTokenExpiration(expiration);
-                OAuthResponse newResponse = doTokenRefresh(event, previousResponse);
+                OAuthResponse newResponse = doTokenRefresh(previousResponse);
                 if (newResponse == null) {
-                    return exchangeTokenExpired(uriInfo, authorizedClient, tokenUserSession, tokenSubject);
+                    return exchangeTokenExpired();
                 }
                 long newExpiration = newResponse.getAccessTokenExpiration() != null ? newResponse.getAccessTokenExpiration() : 0;
                 onTokenRefreshed(tokenUserSession, newResponse);
@@ -621,15 +598,11 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
                 if (newExpiration > refreshedTime) {
                     tokenResponse.setExpiresIn(newExpiration - refreshedTime);
                 }
-                return buildTokenResponse(uriInfo, event, authorizedClient, tokenUserSession, tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
+                return buildTokenResponse(tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
             }
 
             logger.debugf("Token for %s expired with no refresh_token in session", getConfig().getAlias());
-            if (event != null) {
-                event.detail(Details.REASON, "requested_issuer token expired");
-                event.error(Errors.INVALID_TOKEN);
-            }
-            return exchangeTokenExpired(uriInfo, authorizedClient, tokenUserSession, tokenSubject);
+            return exchangeTokenExpired();
         }
 
         logger.debugf("No expiration metadata for %s session token (legacy session before migration)", getConfig().getAlias());
@@ -637,7 +610,7 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
             // Don't refresh the DB-stored token here - leave this session token as unusable and let the
             // caller (retrieveToken) fall back to exchangeStoredToken itself, so that fallback is only
             // attempted once instead of being retried a second time against the IdP if it also fails.
-            return exchangeTokenExpired(uriInfo, authorizedClient, tokenUserSession, tokenSubject);
+            return exchangeTokenExpired();
         }
 
         // storeToken is disabled, so there is no DB-persisted token to fall back to. Preserve the
@@ -646,7 +619,7 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
         AccessTokenResponse tokenResponse = new AccessTokenResponse();
         tokenResponse.setToken(accessToken);
         tokenResponse.setExpiresIn(0);
-        return buildTokenResponse(uriInfo, event, authorizedClient, tokenUserSession, tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
+        return buildTokenResponse(tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
     }
 
     /**

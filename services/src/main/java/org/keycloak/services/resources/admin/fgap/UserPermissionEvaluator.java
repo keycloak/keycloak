@@ -22,7 +22,6 @@ import jakarta.ws.rs.ForbiddenException;
 
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.models.AdminRoles;
-import org.keycloak.models.ClientModel;
 import org.keycloak.models.UserModel;
 
 /**
@@ -118,7 +117,7 @@ public interface UserPermissionEvaluator {
     boolean canView(UserModel user);
 
     /**
-     * Throws ForbiddenException if {@link #canImpersonate(UserModel, ClientModel)} returns {@code false}.
+     * Throws ForbiddenException if {@link #canImpersonate(UserModel)} returns {@code false}.
      */
     void requireImpersonate(UserModel user);
 
@@ -132,11 +131,9 @@ public interface UserPermissionEvaluator {
     /**
      * Returns {@code true} if the caller has the {@link AdminRoles#IMPERSONATION} role.
      * <p/>
-     * NOTE: If requester is provided, its clientId is added to evaluation context.
-     * <p/>
      * Or if it has a permission to {@link AdminPermissionsSchema#IMPERSONATE} the user.
      */
-    boolean canImpersonate(UserModel user, ClientModel requester);
+    boolean canImpersonate(UserModel user);
 
     /**
      * Throws ForbiddenException if {@link #canDelegate(UserModel)} returns {@code false}.
@@ -194,7 +191,7 @@ public interface UserPermissionEvaluator {
     boolean canManageGroupMembership(UserModel user);
 
     @Deprecated
-    boolean isImpersonatable(UserModel user, ClientModel requester);
+    boolean isImpersonatable(UserModel user);
     @Deprecated
     void grantIfNoPermission(boolean grantIfNoPermission);
 }
