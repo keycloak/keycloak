@@ -89,7 +89,7 @@ final class KubernetesUtils {
             if (host == null) {
                 return false;
             }
-            host = host.toLowerCase(Locale.ROOT);
+            host = normalizeHost(host);
             int port = parsed.getPort() == -1 ? 443 : parsed.getPort();
             boolean standardApiHost = host.equals("kubernetes.default.svc")
                     || host.equals("kubernetes.default.svc.cluster.local")
@@ -98,10 +98,37 @@ final class KubernetesUtils {
                 return true;
             }
             return !Strings.isEmpty(serviceHost) && !Strings.isEmpty(servicePort)
-                    && host.equalsIgnoreCase(serviceHost)
+                    && host.equals(normalizeHost(serviceHost))
                     && port == Integer.parseInt(servicePort);
         } catch (IllegalArgumentException e) {
             return false;
+        }
+    }
+
+    private static String normalizeHost(String host) {
+        String normalized = host.toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("[") && normalized.endsWith("]")) {
+            return normalized.substring(1, normalized.length() - 1);
+        }
+        return normalized;
+    }
+
+    static String endpointOrigin(String uri) {
+        try {
+            URI parsed = URI.create(uri);
+            if (!"https".equalsIgnoreCase(parsed.getScheme()) || parsed.getHost() == null
+                    || parsed.getRawUserInfo() != null || parsed.getRawQuery() != null || parsed.getRawFragment() != null
+                    || (parsed.getRawPath() != null && !parsed.getRawPath().isEmpty() && !"/".equals(parsed.getRawPath()))) {
+                return null;
+            }
+            int port = parsed.getPort() == -1 ? 443 : parsed.getPort();
+            String host = normalizeHost(parsed.getHost());
+            if (host.indexOf(':') >= 0) {
+                host = "[" + host + "]";
+            }
+            return "https://" + host + (port == 443 ? "" : ":" + port);
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 }
