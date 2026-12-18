@@ -9,7 +9,7 @@
   <body>
     <p id="failed" role="alert" hidden>Impersonation could not be started. Close this tab and impersonate the user again from the admin console.</p>
     <script type="module">
-      const adminConsoleOrigins = [<#list adminConsoleOrigins as origin>"${origin?js_string}"<#sep>, </#list>];
+      const adminConsoleOrigins = [<#list adminConsoleOrigins as origin>"${origin?js_string}"<#sep>, </#list>].map((origin) => new URL(origin).origin);
       const opener = window.opener;
       const failed = document.getElementById("failed");
       const timeout = setTimeout(() => failed.hidden = false, 10000);
