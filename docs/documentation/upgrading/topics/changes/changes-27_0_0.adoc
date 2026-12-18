@@ -24,6 +24,11 @@ The OIDC identity provider setting `disableTypeClaimCheck` no longer has any eff
 If you maintain a custom identity provider or token exchange provider, remove references to the `ExchangeExternalToken` and `ExchangeTokenToIdentityProviderToken` interfaces.
 Update any affected overrides of token exchange or token retrieval methods and rebuild the provider against {project_name} 27.
 
+=== Kubernetes identity provider token forwarding is restricted to trusted endpoints
+
+The Kubernetes identity provider no longer forwards the pod service account token to external discovery or JWKS endpoints by default. Previously configured realm-level `forwardTokenToAdditionalEndpoints` settings no longer enable forwarding.
+If an external endpoint requires the token, configure its HTTPS origin in the server-level `spi-identity-provider--kubernetes--additional-token-forwarding-allowed-origins` option. Only add origins controlled by a trusted operator; the option allows a workload credential to be sent to those endpoints.
+
 === OpenJDK 17 support removed
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.

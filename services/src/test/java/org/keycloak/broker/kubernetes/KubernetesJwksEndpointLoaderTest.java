@@ -7,11 +7,11 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
 import java.security.KeyPair;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import org.keycloak.broker.oidc.OIDCIdentityProviderConfig;
 import org.keycloak.common.crypto.CryptoIntegration;
 import org.keycloak.common.util.KeyUtils;
 import org.keycloak.connections.httpclient.HttpClientProvider;
@@ -141,29 +141,13 @@ class KubernetesJwksEndpointLoaderTest {
         Files.writeString(tokenFile, token);
 
         KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(
-                session, serverBaseUrl, serverBaseUrl + "/jwks", false, tokenFile.toFile());
+                session, serverBaseUrl, serverBaseUrl + "/jwks", Set.of(), tokenFile.toFile());
 
         PublicKeysWrapper keys = loader.loadKeys();
         assertNotNull(keys);
         assertEquals(1, recordedRequests.size());
         assertEquals("/jwks", recordedRequests.get(0).path());
         assertNull(recordedRequests.get(0).authorization());
-    }
-
-    @Test
-    void loadKeysSendsAuthorizationHeaderWhenForwardingEnabled(@TempDir Path tempDir) throws Exception {
-        Path tokenFile = tempDir.resolve("token");
-        String token = createToken(serverBaseUrl);
-        Files.writeString(tokenFile, token);
-
-        KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(
-                session, serverBaseUrl, serverBaseUrl + "/jwks", true, tokenFile.toFile());
-
-        PublicKeysWrapper keys = loader.loadKeys();
-        assertNotNull(keys);
-        assertEquals(1, recordedRequests.size());
-        assertEquals("/jwks", recordedRequests.get(0).path());
-        assertEquals("Bearer " + token, recordedRequests.get(0).authorization());
     }
 
     @Test
@@ -174,7 +158,7 @@ class KubernetesJwksEndpointLoaderTest {
         Files.writeString(tokenFile, token);
 
         KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(
-                session, trustedIssuer, "https://kubernetes.default.svc/jwks", false, tokenFile.toFile());
+                session, trustedIssuer, "https://kubernetes.default.svc/jwks", Set.of(), tokenFile.toFile());
 
         PublicKeysWrapper keys = loader.loadKeys();
         assertNotNull(keys);
@@ -183,20 +167,19 @@ class KubernetesJwksEndpointLoaderTest {
         assertEquals("Bearer " + token, recordedRequests.get(0).authorization());
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void loadKeysRequiresOptInForNamespaceRelativeHost(boolean forwardingEnabled, @TempDir Path tempDir) throws Exception {
+    @Test
+    void loadKeysDoesNotSendTokenToNamespaceRelativeHost(@TempDir Path tempDir) throws Exception {
         Path tokenFile = tempDir.resolve("token");
         String token = createToken(serverBaseUrl);
         Files.writeString(tokenFile, token);
 
         KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(
-                session, serverBaseUrl, "https://kubernetes/jwks", forwardingEnabled, tokenFile.toFile());
+                session, serverBaseUrl, "https://kubernetes/jwks", Set.of(), tokenFile.toFile());
 
         assertNotNull(loader.loadKeys());
         assertEquals(1, recordedRequests.size());
         assertEquals("/jwks", recordedRequests.get(0).path());
-        assertEquals(forwardingEnabled ? "Bearer " + token : null, recordedRequests.get(0).authorization());
+        assertNull(recordedRequests.get(0).authorization());
     }
 
     @Test
@@ -206,7 +189,7 @@ class KubernetesJwksEndpointLoaderTest {
         Files.writeString(tokenFile, token);
 
         KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(
-                session, serverBaseUrl, serverBaseUrl + "/jwks", true, tokenFile.toFile());
+                session, serverBaseUrl, serverBaseUrl + "/jwks", Set.of(), tokenFile.toFile());
 
         PublicKeysWrapper keys = loader.loadKeys();
         assertNotNull(keys);
@@ -222,7 +205,7 @@ class KubernetesJwksEndpointLoaderTest {
         Files.writeString(tokenFile, token);
 
         KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(
-                session, serverBaseUrl, null, false, tokenFile.toFile());
+                session, serverBaseUrl, null, Set.of(), tokenFile.toFile());
 
         PublicKeysWrapper keys = loader.loadKeys();
         assertNotNull(keys);
@@ -234,24 +217,6 @@ class KubernetesJwksEndpointLoaderTest {
     }
 
     @Test
-    void loadKeysFallbackDiscoverySendsTokenWhenForwardingEnabled(@TempDir Path tempDir) throws Exception {
-        Path tokenFile = tempDir.resolve("token");
-        String token = createToken(serverBaseUrl);
-        Files.writeString(tokenFile, token);
-
-        KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(
-                session, serverBaseUrl, null, true, tokenFile.toFile());
-
-        PublicKeysWrapper keys = loader.loadKeys();
-        assertNotNull(keys);
-        assertEquals(2, recordedRequests.size());
-        assertEquals("/.well-known/openid-configuration", recordedRequests.get(0).path());
-        assertEquals("Bearer " + token, recordedRequests.get(0).authorization());
-        assertEquals("/jwks", recordedRequests.get(1).path());
-        assertEquals("Bearer " + token, recordedRequests.get(1).authorization());
-    }
-
-    @Test
     void isTokenForwardingAllowedDisabledByDefault() {
         KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(null, "https://issuer.example.test", EXTERNAL_JWKS_URL);
 
@@ -260,36 +225,13 @@ class KubernetesJwksEndpointLoaderTest {
     }
 
     @Test
-    void isTokenForwardingAllowedWhenExplicitlyDisabled() {
-        KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(null, "https://issuer.example.test", EXTERNAL_JWKS_URL, false);
-
+    void isTokenForwardingAllowedOnlyForTrustedOrServerAllowlistedOrigins() {
+        KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(null, "https://issuer.example.test", EXTERNAL_JWKS_URL,
+                Set.of("https://oidc.eks.us-east-1.amazonaws.com"), null);
         assertTrue(loader.isTokenForwardingAllowed(TRUSTED_JWKS_URL));
+        assertTrue(loader.isTokenForwardingAllowed("https://oidc.eks.us-east-1.amazonaws.com/id/cluster/keys"));
         assertFalse(loader.isTokenForwardingAllowed(EXTERNAL_JWKS_URL));
-    }
-
-    @Test
-    void isTokenForwardingAllowedWhenExplicitlyEnabled() {
-        KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(null, "https://issuer.example.test", EXTERNAL_JWKS_URL, true);
-
-        assertTrue(loader.isTokenForwardingAllowed(TRUSTED_JWKS_URL));
-        assertTrue(loader.isTokenForwardingAllowed(EXTERNAL_JWKS_URL));
-        assertTrue(loader.isTokenForwardingAllowed("https://login.microsoftonline.com/common/discovery/v2.0/keys"));
-    }
-
-    @Test
-    void isTokenForwardingAllowedWithConfig() {
-        KubernetesIdentityProviderConfig config = new KubernetesIdentityProviderConfig();
-        config.getConfig().put(KubernetesIdentityProviderConfig.ISSUER, "https://issuer.example.test");
-        config.getConfig().put(OIDCIdentityProviderConfig.JWKS_URL, EXTERNAL_JWKS_URL);
-
-        KubernetesJwksEndpointLoader loaderDefault = new KubernetesJwksEndpointLoader(null, config);
-        assertTrue(loaderDefault.isTokenForwardingAllowed(TRUSTED_JWKS_URL));
-        assertFalse(loaderDefault.isTokenForwardingAllowed(EXTERNAL_JWKS_URL));
-
-        config.setForwardTokenToAdditionalEndpoints(true);
-        KubernetesJwksEndpointLoader loaderEnabled = new KubernetesJwksEndpointLoader(null, config);
-        assertTrue(loaderEnabled.isTokenForwardingAllowed(TRUSTED_JWKS_URL));
-        assertTrue(loaderEnabled.isTokenForwardingAllowed(EXTERNAL_JWKS_URL));
+        assertFalse(loader.isTokenForwardingAllowed("https://oidc.eks.us-east-1.amazonaws.com.attacker.test/keys"));
     }
 
     private String createToken(String issuer) {

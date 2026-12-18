@@ -2,6 +2,7 @@ package org.keycloak.broker.kubernetes;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Set;
 
 import org.keycloak.crypto.PublicKeysWrapper;
 import org.keycloak.http.simple.SimpleHttp;
@@ -24,26 +25,22 @@ public class KubernetesJwksEndpointLoader implements PublicKeyLoader {
     private final KeycloakSession session;
     private final String issuer;
     private final String jwksUrl;
-    private final boolean forwardTokenToAdditionalEndpoints;
+    private final Set<String> additionalTokenForwardingAllowedOrigins;
     private final File tokenFile;
 
-    public KubernetesJwksEndpointLoader(KeycloakSession session, KubernetesIdentityProviderConfig config) {
-        this(session, config.getIssuer(), config.getJwksUrl(), config.isForwardTokenToAdditionalEndpoints());
+    public KubernetesJwksEndpointLoader(KeycloakSession session, KubernetesIdentityProviderConfig config, Set<String> additionalTokenForwardingAllowedOrigins) {
+        this(session, config.getIssuer(), config.getJwksUrl(), additionalTokenForwardingAllowedOrigins, new File(KubernetesConstants.SERVICE_ACCOUNT_TOKEN_PATH));
     }
 
-    public KubernetesJwksEndpointLoader(KeycloakSession session, String issuer, String jwksUrl) {
-        this(session, issuer, jwksUrl, false);
+    KubernetesJwksEndpointLoader(KeycloakSession session, String issuer, String jwksUrl) {
+        this(session, issuer, jwksUrl, Set.of(), new File(KubernetesConstants.SERVICE_ACCOUNT_TOKEN_PATH));
     }
 
-    public KubernetesJwksEndpointLoader(KeycloakSession session, String issuer, String jwksUrl, boolean forwardTokenToAdditionalEndpoints) {
-        this(session, issuer, jwksUrl, forwardTokenToAdditionalEndpoints, new File(KubernetesConstants.SERVICE_ACCOUNT_TOKEN_PATH));
-    }
-
-    KubernetesJwksEndpointLoader(KeycloakSession session, String issuer, String jwksUrl, boolean forwardTokenToAdditionalEndpoints, File tokenFile) {
+    KubernetesJwksEndpointLoader(KeycloakSession session, String issuer, String jwksUrl, Set<String> additionalTokenForwardingAllowedOrigins, File tokenFile) {
         this.session = session;
         this.issuer = issuer;
         this.jwksUrl = jwksUrl;
-        this.forwardTokenToAdditionalEndpoints = forwardTokenToAdditionalEndpoints;
+        this.additionalTokenForwardingAllowedOrigins = additionalTokenForwardingAllowedOrigins == null ? Set.of() : Set.copyOf(additionalTokenForwardingAllowedOrigins);
         this.tokenFile = tokenFile != null ? tokenFile : new File(KubernetesConstants.SERVICE_ACCOUNT_TOKEN_PATH);
     }
 
@@ -84,10 +81,11 @@ public class KubernetesJwksEndpointLoader implements PublicKeyLoader {
     }
 
     boolean isTokenForwardingAllowed(String uri) {
-        if (forwardTokenToAdditionalEndpoints) {
+        if (KubernetesUtils.isTrustedKubernetesEndpoint(uri)) {
             return true;
         }
-        return KubernetesUtils.isTrustedKubernetesEndpoint(uri);
+        String origin = KubernetesUtils.endpointOrigin(uri);
+        return origin != null && additionalTokenForwardingAllowedOrigins.contains(origin);
     }
 
 }
