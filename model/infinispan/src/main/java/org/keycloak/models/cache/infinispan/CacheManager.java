@@ -6,6 +6,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Predicate;
 
 import org.keycloak.cluster.ClusterEvent;
@@ -77,6 +78,10 @@ public abstract class CacheManager {
     protected final Cache<String, Long> revisions;
     protected final Cache<String, Revisioned> cache;
     protected final UpdateCounter counter = new UpdateCounter();
+
+    // Publishing a revision or inserting an entry (read lock) must not interleave with clear() (write lock).
+    // Otherwise an in-flight operation could restore an old revision after the clear and make stale data readable.
+    private final ReentrantReadWriteLock clearLock = new ReentrantReadWriteLock();
 
     public CacheManager(Cache<String, Revisioned> cache, Cache<String, Long> revisions) {
         this.cache = cache;
@@ -151,9 +156,14 @@ public abstract class CacheManager {
     }
 
     protected void bumpVersion(String id) {
-        long next = counter.next();
-        // never lower the revision, concurrent bumps for the same id can complete out of order
-        revisions.merge(id, next, Math::max);
+        clearLock.readLock().lock();
+        try {
+            long next = counter.next();
+            // never lower the revision, concurrent bumps for the same id can complete out of order
+            revisions.merge(id, next, Math::max);
+        } finally {
+            clearLock.readLock().unlock();
+        }
     }
 
     public void addRevisioned(Revisioned object, long startupRevision) {
@@ -163,6 +173,7 @@ public abstract class CacheManager {
     public void addRevisioned(Revisioned object, long startupRevision, long lifespan) {
         //startRevisionBatch();
         String id = object.getId();
+        clearLock.readLock().lock();
         try {
             //revisions.getAdvancedCache().lock(id);
             Long rev = revisions.get(id);
@@ -206,17 +217,22 @@ public abstract class CacheManager {
             put(id, object, lifespan);
         } finally {
             endRevisionBatch();
+            clearLock.readLock().unlock();
         }
 
     }
 
     public void clear() {
-        // Advance the counter first so that any in-flight addRevisioned() that starts after this point
-        // sees a counter higher than its startupRevision and is fenced out, even if it re-creates
-        // a revision entry after the caches have been cleared.
-        counter.next();
-        cache.clear();
-        revisions.clear();
+        clearLock.writeLock().lock();
+        try {
+            // Advance the counter first so that any addRevisioned() that has loaded its data before this point
+            // sees a counter higher than its startupRevision and is fenced out once it creates a new revision entry.
+            counter.next();
+            cache.clear();
+            revisions.clear();
+        } finally {
+            clearLock.writeLock().unlock();
+        }
     }
 
     public void addInvalidations(Predicate<Map.Entry<String, Revisioned>> predicate, Set<String> invalidations) {
