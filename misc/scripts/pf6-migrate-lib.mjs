@@ -21,8 +21,21 @@ export async function pathExists(targetPath) {
   }
 }
 
-export function copyFilter(sourcePath) {
-  return !HEAVY_DIR_NAMES.has(path.basename(sourcePath));
+/**
+ * Skip only top-level heavy directories under `sourceRoot` (for example
+ * `node_modules/` or `dist/` next to `package.json`). Nested paths such as
+ * `resources/lib/` or `src/lib/` are theme/app assets and must be copied.
+ */
+export function createCopyFilter(sourceRoot) {
+  const root = path.resolve(sourceRoot);
+  return (sourcePath) => {
+    const relative = path.relative(root, path.resolve(sourcePath));
+    if (!relative || relative === ".") {
+      return true;
+    }
+    const topLevel = relative.split(path.sep)[0];
+    return !HEAVY_DIR_NAMES.has(topLevel);
+  };
 }
 
 export async function runCommand(command, args, cwd) {
@@ -67,7 +80,8 @@ export async function runCommand(command, args, cwd) {
 
 export async function listFilesRecursive(rootPath, { skipHeavyDirs = true } = {}) {
   const files = [];
-  const stack = [rootPath];
+  const root = path.resolve(rootPath);
+  const stack = [root];
 
   while (stack.length > 0) {
     const current = stack.pop();
@@ -77,7 +91,11 @@ export async function listFilesRecursive(rootPath, { skipHeavyDirs = true } = {}
       const fullPath = path.join(current, entry.name);
       if (entry.isDirectory()) {
         if (skipHeavyDirs && HEAVY_DIR_NAMES.has(entry.name)) {
-          continue;
+          const relative = path.relative(root, fullPath);
+          const isTopLevel = relative === entry.name;
+          if (isTopLevel) {
+            continue;
+          }
         }
         stack.push(fullPath);
       } else if (entry.isFile()) {

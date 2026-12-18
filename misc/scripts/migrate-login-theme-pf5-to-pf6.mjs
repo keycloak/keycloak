@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  copyFilter,
+  createCopyFilter,
   directoryHasFiles,
   formatTimestamp,
   listFilesRecursive,
@@ -318,7 +318,7 @@ async function main() {
     await cp(loginDir, stagedLoginDir, {
       recursive: true,
       dereference: true,
-      filter: copyFilter,
+      filter: createCopyFilter(loginDir),
     });
 
     let stagedCommonDir;
@@ -327,7 +327,7 @@ async function main() {
       await cp(commonDir, stagedCommonDir, {
         recursive: true,
         dereference: true,
-        filter: copyFilter,
+        filter: createCopyFilter(commonDir),
       });
     }
 

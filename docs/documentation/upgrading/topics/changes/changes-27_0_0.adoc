@@ -197,6 +197,11 @@ When your theme root includes a sibling `common/` directory (for example via `im
 The report lists remaining `--pf-t--temp--dev--tbd` placeholders and any unresolved `--pf-v5-*` tokens; replace those with final PatternFly 6 tokens before shipping.
 After migration, validate your customizations manually for light and dark mode, social provider buttons, and custom CSS overrides.
 
+=== Shared PatternFly 5 vendor path removed
+
+The `vendor/patternfly-v5` directory is no longer packaged with the common theme.
+Custom themes that still load stylesheets from that path (as documented for {project_name} 26.0) must bundle their own PatternFly 5 assets or migrate to PatternFly 6.
+
 === OIDC identity providers accept a single issuer
 // https://github.com/keycloak/keycloak/issues/54458
 

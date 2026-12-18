@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  copyFilter,
+  createCopyFilter,
   directoryHasFiles,
   formatTimestamp,
   HEAVY_DIR_NAMES,
@@ -187,7 +187,7 @@ async function main() {
   const tempRoot = await mkdtemp(path.join(tmpdir(), "kc-pf6-admin-migrate-"));
   try {
     const stagedAppDir = path.join(tempRoot, "admin-ui");
-    await cp(appDir, stagedAppDir, { recursive: true, filter: copyFilter });
+    await cp(appDir, stagedAppDir, { recursive: true, filter: createCopyFilter(appDir) });
 
     const steps = [];
     const stagedAppDirRelative = "admin-ui";
@@ -289,7 +289,7 @@ async function main() {
     if (!failedStep && options.apply && !hasUnresolvedResiduals) {
       await mkdir(options.backupDir, { recursive: true });
       backupPath = path.join(options.backupDir, `admin-ui-${runTimestamp}`);
-      await cp(appDir, backupPath, { recursive: true, filter: copyFilter });
+      await cp(appDir, backupPath, { recursive: true, filter: createCopyFilter(appDir) });
 
       const entries = await readdir(appDir, { withFileTypes: true });
       for (const entry of entries) {
