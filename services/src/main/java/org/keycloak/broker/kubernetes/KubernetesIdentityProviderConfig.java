@@ -12,7 +12,6 @@ import org.keycloak.protocol.oidc.representations.OIDCConfigurationRepresentatio
 import org.keycloak.util.Strings;
 import org.keycloak.utils.KeycloakSessionUtil;
 
-import static org.keycloak.broker.kubernetes.KubernetesConstants.DEFAULT_KUBERNETES_API_SERVER_URL;
 import static org.keycloak.broker.kubernetes.KubernetesConstants.DEFAULT_KUBERNETES_ISSUER_URL;
 import static org.keycloak.broker.oidc.OIDCIdentityProviderConfig.JWKS_URL;
 import static org.keycloak.common.util.UriUtils.checkUrl;
@@ -87,12 +86,10 @@ public class KubernetesIdentityProviderConfig extends IdentityProviderModel impl
 
         try {
             KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
-            SimpleHttpRequest request = SimpleHttp.create(session)
-                    .doGet(KubernetesUtils.discoveryUrl(issuerDiscoveryUrl))
-                    .acceptJson();
+            String discoveryUrl = KubernetesUtils.discoveryUrl(issuerDiscoveryUrl);
+            SimpleHttpRequest request = SimpleHttp.create(session).doGet(discoveryUrl).acceptJson();
 
-            if (KubernetesUtils.discoveryUrl(DEFAULT_KUBERNETES_API_SERVER_URL)
-                    .equals(KubernetesUtils.discoveryUrl(issuerDiscoveryUrl))) {
+            if (KubernetesUtils.isTrustedKubernetesEndpoint(discoveryUrl)) {
                 String token = KubernetesUtils.getServiceAccountToken();
                 if (!Strings.isEmpty(token)) {
                     request.auth(token);

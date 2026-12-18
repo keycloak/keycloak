@@ -1,6 +1,7 @@
 package org.keycloak.broker.kubernetes;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 import org.keycloak.authentication.ClientAuthenticationFlowContext;
 import org.keycloak.authentication.authenticators.client.AbstractJWTClientValidator;
@@ -22,10 +23,12 @@ public class KubernetesIdentityProvider implements ClientAssertionIdentityProvid
 
     private final KeycloakSession session;
     private final KubernetesIdentityProviderConfig config;
+    private final Set<String> additionalTokenForwardingAllowedOrigins;
 
-    public KubernetesIdentityProvider(KeycloakSession session, KubernetesIdentityProviderConfig config) {
+    public KubernetesIdentityProvider(KeycloakSession session, KubernetesIdentityProviderConfig config, Set<String> additionalTokenForwardingAllowedOrigins) {
         this.session = session;
         this.config = config;
+        this.additionalTokenForwardingAllowedOrigins = additionalTokenForwardingAllowedOrigins;
     }
 
     @Override
@@ -51,7 +54,7 @@ public class KubernetesIdentityProvider implements ClientAssertionIdentityProvid
 
             KeyWrapper publicKey;
             try {
-                publicKey = keyStorage.getPublicKey(modelKey, kid, alg, new KubernetesJwksEndpointLoader(session, config.getIssuer(), config.getJwksUrl()));
+                publicKey = keyStorage.getPublicKey(modelKey, kid, alg, new KubernetesJwksEndpointLoader(session, config, additionalTokenForwardingAllowedOrigins));
             } catch (Exception e) {
                 // Indicative of an infrastructure/configuration and can't be
                 // triggered by a client - worth WARN visibility.
