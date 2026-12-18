@@ -45,7 +45,7 @@ public class KubernetesIdentityProviderFactory extends AbstractIdentityProviderF
                 .filter(origin -> !origin.isEmpty())
                 .map(origin -> {
                     String normalized = KubernetesUtils.endpointOrigin(origin);
-                    if (normalized == null) {
+                    if (!KubernetesUtils.isValidHttpsOrigin(origin)) {
                         throw new IllegalArgumentException("Invalid HTTPS origin in " + ADDITIONAL_TOKEN_FORWARDING_ALLOWED_ORIGINS + ": " + origin);
                     }
                     return normalized;

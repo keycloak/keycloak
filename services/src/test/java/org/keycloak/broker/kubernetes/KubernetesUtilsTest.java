@@ -119,9 +119,12 @@ class KubernetesUtilsTest {
     @Test
     void endpointOriginNormalizesHttpsOriginAndRejectsNonOrigins() {
         assertEquals("https://example.com", KubernetesUtils.endpointOrigin("https://EXAMPLE.com:443"));
+        assertEquals("https://example.com", KubernetesUtils.endpointOrigin("https://EXAMPLE.com/jwks?version=1"));
         assertEquals("https://[2001:db8::1]:8443", KubernetesUtils.endpointOrigin("https://[2001:db8::1]:8443"));
+        assertTrue(KubernetesUtils.isValidHttpsOrigin("https://example.com/"));
+        assertFalse(KubernetesUtils.isValidHttpsOrigin("https://example.com/jwks"));
+        assertFalse(KubernetesUtils.isValidHttpsOrigin("https://example.com?query"));
         assertNull(KubernetesUtils.endpointOrigin("http://example.com"));
-        assertNull(KubernetesUtils.endpointOrigin("https://example.com/path"));
         assertNull(KubernetesUtils.endpointOrigin("https://user@example.com"));
     }
 

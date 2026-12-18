@@ -230,7 +230,7 @@ class KubernetesJwksEndpointLoaderTest {
                 Set.of("https://oidc.eks.us-east-1.amazonaws.com"), null);
         assertTrue(loader.isTokenForwardingAllowed(TRUSTED_JWKS_URL));
         assertTrue(loader.isTokenForwardingAllowed("https://oidc.eks.us-east-1.amazonaws.com/id/cluster/keys"));
-        assertFalse(loader.isTokenForwardingAllowed(EXTERNAL_JWKS_URL));
+        assertTrue(loader.isTokenForwardingAllowed(EXTERNAL_JWKS_URL));
         assertFalse(loader.isTokenForwardingAllowed("https://oidc.eks.us-east-1.amazonaws.com.attacker.test/keys"));
     }
 

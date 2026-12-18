@@ -116,9 +116,7 @@ final class KubernetesUtils {
     static String endpointOrigin(String uri) {
         try {
             URI parsed = URI.create(uri);
-            if (!"https".equalsIgnoreCase(parsed.getScheme()) || parsed.getHost() == null
-                    || parsed.getRawUserInfo() != null || parsed.getRawQuery() != null || parsed.getRawFragment() != null
-                    || (parsed.getRawPath() != null && !parsed.getRawPath().isEmpty() && !"/".equals(parsed.getRawPath()))) {
+            if (!"https".equalsIgnoreCase(parsed.getScheme()) || parsed.getHost() == null || parsed.getRawUserInfo() != null) {
                 return null;
             }
             int port = parsed.getPort() == -1 ? 443 : parsed.getPort();
@@ -129,6 +127,16 @@ final class KubernetesUtils {
             return "https://" + host + (port == 443 ? "" : ":" + port);
         } catch (IllegalArgumentException e) {
             return null;
+        }
+    }
+
+    static boolean isValidHttpsOrigin(String uri) {
+        try {
+            URI parsed = URI.create(uri);
+            return endpointOrigin(uri) != null && parsed.getRawQuery() == null && parsed.getRawFragment() == null
+                    && (parsed.getRawPath() == null || parsed.getRawPath().isEmpty() || "/".equals(parsed.getRawPath()));
+        } catch (IllegalArgumentException e) {
+            return false;
         }
     }
 }
