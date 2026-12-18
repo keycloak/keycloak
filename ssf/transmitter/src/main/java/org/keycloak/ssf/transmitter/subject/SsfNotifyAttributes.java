@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import org.keycloak.common.util.Time;
+import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.OrganizationModel;
 import org.keycloak.models.RealmModel;
@@ -19,16 +20,6 @@ import org.keycloak.organization.utils.Organizations;
  * subscription filtering.
  */
 public final class SsfNotifyAttributes {
-
-    public static final String ATTRIBUTE_PREFIX = "ssf.notify.";
-    /**
-     * Tombstone attribute prefix written when a subject is removed
-     * from a stream. Stores the epoch-second at which the removal
-     * happened so the dispatcher can keep delivering events for the
-     * spec-recommended grace window (SSF 1.0 §9.3 — "Malicious Subject
-     * Removal" defense). Cleared on re-add or explicit exclude.
-     */
-    public static final String REMOVED_AT_PREFIX = "ssf.notifyRemovedAt.";
 
     /**
      * Granularity (seconds) for the stamp-on-remove writes. Mirrors
@@ -48,11 +39,16 @@ public final class SsfNotifyAttributes {
     private SsfNotifyAttributes() {}
 
     public static String attributeKey(String clientId) {
-        return ATTRIBUTE_PREFIX + clientId;
+        return Constants.SSF_NOTIFY_ATTRIBUTE_PREFIX + clientId;
     }
 
+    /**
+     * Returns the tombstone attribute key written when a subject is removed from a stream.
+     * It stores the removal epoch second so the dispatcher can keep delivering events for the spec-recommended grace window (SSF 1.0 section 9.3, "Malicious Subject Removal" defense).
+     * The tombstone is cleared on re-add or explicit exclude.
+     */
     public static String removedAtKey(String clientId) {
-        return REMOVED_AT_PREFIX + clientId;
+        return Constants.SSF_NOTIFY_REMOVED_AT_ATTRIBUTE_PREFIX + clientId;
     }
 
     // -- user --

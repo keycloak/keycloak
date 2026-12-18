@@ -16,10 +16,18 @@ import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.common.Profile;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpResponse;
+import org.keycloak.models.AccountRoles;
+import org.keycloak.models.Constants;
+import org.keycloak.models.UserModel;
+import org.keycloak.representations.account.UserRepresentation;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ClientScopeRepresentation;
 import org.keycloak.representations.idm.OrganizationDomainRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
+import org.keycloak.representations.userprofile.config.UPAttribute;
+import org.keycloak.representations.userprofile.config.UPAttributePermissions;
+import org.keycloak.representations.userprofile.config.UPConfig;
+import org.keycloak.representations.userprofile.config.UPConfig.UnmanagedAttributePolicy;
 import org.keycloak.ssf.Ssf;
 import org.keycloak.ssf.event.caep.CaepSessionRevoked;
 import org.keycloak.ssf.subject.SubjectResolver;
@@ -43,11 +51,14 @@ import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
 import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.DefaultKeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.server.KeycloakUrls;
 import org.keycloak.testframework.util.HttpServerUtil;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+import org.keycloak.userprofile.UserProfileConstants;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
@@ -85,6 +96,9 @@ public class SsfSubjectManagementTests {
 
     @InjectRealm(config = SubjectMgmtRealm.class)
     ManagedRealm realm;
+
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
 
     @InjectOAuthClient
     OAuthClient oauthClient;
@@ -338,6 +352,56 @@ public class SsfSubjectManagementTests {
         String push = pushes.poll(PUSH_WAIT_SECONDS, TimeUnit.SECONDS);
         Assertions.assertNotNull(push,
                 "subscribed user's event should reach the receiver in NONE mode");
+    }
+
+    @Test
+    public void accountStaleSavePreservesSubscriptionAndDeliversOnNoneStream() throws Exception {
+        realm.dirty();
+        UPConfig profileConfig = realm.admin().users().userProfile().getConfiguration();
+        profileConfig.setUnmanagedAttributePolicy(UnmanagedAttributePolicy.ENABLED);
+        UPAttributePermissions userEditable = new UPAttributePermissions(Set.of(UserProfileConstants.ROLE_USER),
+                Set.of(UserProfileConstants.ROLE_USER, UserProfileConstants.ROLE_ADMIN));
+        profileConfig.addOrReplaceAttribute(new UPAttribute("ssf.notify." + RECEIVER, userEditable));
+        profileConfig.addOrReplaceAttribute(new UPAttribute("ssf.notifyRemovedAt." + RECEIVER, userEditable));
+        realm.admin().users().userProfile().update(profileConfig);
+        String accountUrl = realm.getBaseUrl() + "/account";
+        AccessTokenResponse userToken = oauthClient.passwordGrantRequest(TEST_USER, TEST_PASSWORD).send();
+        Assertions.assertNotNull(userToken.getAccessToken(), "password grant should succeed for account API access");
+        UserRepresentation staleAccount;
+        try (SimpleHttpResponse response = http.doGet(accountUrl).acceptJson().auth(userToken.getAccessToken()).asResponse()) {
+            Assertions.assertEquals(200, response.getStatus());
+            staleAccount = response.asJson(UserRepresentation.class);
+        }
+
+        // These values come from the trusted admin-managed subscription state.
+        runOnServer.run(session -> {
+            UserModel user = session.users().getUserByUsername(session.getContext().getRealm(), TEST_USER);
+            user.setSingleAttribute("ssf.notify." + RECEIVER, "true");
+            user.setSingleAttribute("ssf.notifyRemovedAt." + RECEIVER, "1");
+        });
+
+        // The stale payload omits the subscription and tries to alter its tombstone.
+        staleAccount.singleAttribute("ssf.notifyRemovedAt." + RECEIVER, "999");
+        staleAccount.singleAttribute("ssf.notify.unmanaged", "true");
+        staleAccount.setFirstName("Updated");
+        try (SimpleHttpResponse response = http.doPost(accountUrl).acceptJson()
+                .auth(userToken.getAccessToken()).json(staleAccount).asResponse()) {
+            Assertions.assertEquals(204, response.getStatus(), "ordinary account update should succeed");
+        }
+
+        runOnServer.run(session -> {
+            UserModel user = session.users().getUserByUsername(session.getContext().getRealm(), TEST_USER);
+            Assertions.assertEquals("true", user.getFirstAttribute("ssf.notify." + RECEIVER));
+            Assertions.assertEquals("1", user.getFirstAttribute("ssf.notifyRemovedAt." + RECEIVER));
+            Assertions.assertNull(user.getFirstAttribute("ssf.notify.unmanaged"));
+            Assertions.assertEquals("Updated", user.getFirstName());
+        });
+
+        String token = obtainReceiverToken();
+        createPushStream(token);
+        triggerUserLogout();
+        Assertions.assertNotNull(pushes.poll(PUSH_WAIT_SECONDS, TimeUnit.SECONDS),
+                "the preserved subscription should receive a SET on the NONE stream");
     }
 
     @Test
@@ -731,6 +795,7 @@ public class SsfSubjectManagementTests {
                     .lastName("Tester")
                     .enabled(true)
                     .password(TEST_PASSWORD)
+                    .clientRoles(Constants.ACCOUNT_MANAGEMENT_CLIENT_ID, AccountRoles.MANAGE_ACCOUNT)
                     .build()
             );
 

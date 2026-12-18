@@ -40,6 +40,7 @@ import org.keycloak.models.KeycloakUriInfo;
 import org.keycloak.models.RealmModel;
 import org.keycloak.services.Urls;
 import org.keycloak.services.util.ResolveRelative;
+import org.keycloak.utils.StringUtil;
 
 import org.jboss.logging.Logger;
 
@@ -294,7 +295,7 @@ public class RedirectUtils {
 
     private static boolean schemeEqualsPrefix(String uri, String scheme) {
         String prefix = scheme + ":";
-        return uri.regionMatches(true, 0, prefix, 0, prefix.length());
+        return StringUtil.startsWithIgnoreCase(uri, prefix);
     }
 
     private static boolean redirectUriEquals(String configured, String redirect) {
@@ -469,7 +470,7 @@ public class RedirectUtils {
 
     private static boolean isValidScheme(String url) {
         return url != null
-                && (url.regionMatches(true, 0, "http://", 0, 7)
-                || url.regionMatches(true, 0, "https://", 0, 8));
+                && (StringUtil.startsWithIgnoreCase(url, "http://")
+                || StringUtil.startsWithIgnoreCase(url, "https://"));
     }
 }

@@ -24,6 +24,7 @@ import org.keycloak.common.util.UriUtils;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.utils.StringUtil;
 
 /**
  * Created by st on 22.09.15.
@@ -38,8 +39,8 @@ public class WebOriginsUtils {
         if (origins.contains(Constants.INCLUDE_REDIRECTS)) {
             origins.remove(Constants.INCLUDE_REDIRECTS);
             for (String redirectUri : RedirectUtils.resolveValidRedirects(session, client.getRootUrl(), client.getRedirectUris())) {
-                if (redirectUri.regionMatches(true, 0, "http://", 0, 7)
-                        || redirectUri.regionMatches(true, 0, "https://", 0, 8)) {
+                if (StringUtil.startsWithIgnoreCase(redirectUri, "http://")
+                        || StringUtil.startsWithIgnoreCase(redirectUri, "https://")) {
                     origins.add(UriUtils.getOrigin(redirectUri));
                 }
             }

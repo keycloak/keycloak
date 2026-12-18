@@ -12,6 +12,10 @@ The legacy Login v1 theme based on PatternFly 3/4 has been deprecated for a long
 
 = Administration
 
+== SSF notification attributes reserved from user self-service
+
+The built-in User Profile now reserves `ssf.notify.*` and `ssf.notifyRemovedAt.*` attributes from user self-service input, output, and implicit deletion. This protection applies even when SSF is disabled, unmanaged attributes are enabled, or the attributes are explicitly declared in the realm's User Profile. Existing values are preserved during upgrade, and administrators and authorized SSF operations can continue to manage them.
+
 == Service account user ID available on client representation
 
 The service account user ID is now included directly in the client representation as the `serviceAccountUserId` field.
