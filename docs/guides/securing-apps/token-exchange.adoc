@@ -292,7 +292,7 @@ for the requester client (if the client session was not yet created).
 * {project_name} Token exchange does not yet have support for the `resource` parameter.
 
 * In the terminology of https://datatracker.ietf.org/doc/html/rfc8693#name-delegation-vs-impersonation[RFC 8693], standard token exchange supports impersonation while preserving the subject of the token.
-The `requested_subject` parameter cannot be used to switch users.
+Standard token exchange does not support the `requested_subject` parameter.
 For preview support for delegation, see <<_token-exchange-delegation,Token Exchange Delegation>>.
 
 ==== Revocation

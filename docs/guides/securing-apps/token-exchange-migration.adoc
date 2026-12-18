@@ -25,20 +25,32 @@ For a separate flow based on user consent, see the preview delegation feature in
 
 Delegation is not a direct replacement for `requested_subject`. It requires the `token-exchange-delegation` and `parameterized-scopes` features, FGAP V2 delegation permissions, user consent, and an `actor_token` in the exchange request. Follow the complete delegation flow in the linked documentation.
 
+[[_migration-overview]]
+== Comparing Token Exchange V1 and V2
+
+[cols="2,3,3", options="header"]
+|===
+|Capability |Legacy Token Exchange V1 |Standard Token Exchange V2
+|Exchange within a realm |Removed in {project_name} 27 |Supported as defined in RFC 8693
+|Requester client |Public clients could only downscope their own tokens |Confidential clients only
+|`subject_token_type` |Optional for a realm access token |Required, access token only
+|`requested_token_type` |Refresh token (default), access token, or SAML 2.0 assertion |Access token (default), ID token, or refresh token if enabled for the requester
+|`scope` |Based on the target client's scopes |Requests optional scopes of the requester client
+|`audience` |Selected a single target client |Filters the available audiences and accepts multiple values
+|Authorization |Fine-grained admin permissions V1 |The requester must be an audience of the subject token unless it exchanges its own token. Client policies can impose additional restrictions.
+|Consent |Target clients requiring consent were unsupported |The user must have already granted any required consent
+|Revocation chain |Unavailable |Supported for refresh tokens only
+|Sender-constrained tokens |Token binding was lost during exchange |The original client must provide a DPoP proof or the matching mTLS certificate
+|Delegation |Unsupported |Available as a preview
+|`requested_subject` |Could switch users |Unsupported
+|Internal-external exchange |Could retrieve an external token |Use <<_migration-internal-external,Identity Brokering API V2>> instead
+|External-internal exchange |Could exchange an external token for a realm token |See <<_migration-external-internal,JWT Authorization Grant and other migration options>>
+|===
+
 [[_migration-internal-internal]]
 == Migrating internal-internal Token Exchange V1 to V2
 
 This chapter covers exchanges where the subject token and the exchanged token are issued by the same realm.
-
-[[_migration-overview]]
-=== Migration Overview
-
-Token Exchange V2 is a more secure and standards-compliant implementation than V1. The migration involves several key changes:
-
-* **Requester clients must be confidential** - V2 does not support public clients sending token exchange requests
-* **Scope and audience behavior differs** - How these parameters are interpreted has changed significantly
-* **Authorization model changed** - V2 checks the subject token audience and supports optional client policies instead of fine-grained admin permissions
-* **Request parameters changed** - V2 requires an explicit `subject_token_type` and defaults to returning an access token without a refresh token
 
 [[_before-you-start]]
 === Before You Start
