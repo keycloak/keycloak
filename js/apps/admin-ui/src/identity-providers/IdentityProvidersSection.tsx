@@ -1,0 +1,332 @@
+import type IdentityProviderRepresentation from "@keycloak/keycloak-admin-client/lib/defs/identityProviderRepresentation";
+import type { IdentityProvidersQuery } from "@keycloak/keycloak-admin-client/lib/resources/identityProviders";
+import {
+  Action,
+  IconMapper,
+  KeycloakDataTable,
+  ListEmptyState,
+  useAlerts,
+  useFetch,
+} from "@keycloak/keycloak-ui-shared";
+import {
+  AlertVariant,
+  Badge,
+  Button,
+  ButtonVariant,
+  Checkbox,
+  Dropdown,
+  DropdownGroup,
+  DropdownItem,
+  DropdownList,
+  MenuToggle,
+  ToolbarItem,
+} from "@patternfly/react-core";
+import { groupBy, sortBy } from "lodash-es";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useNavigate } from "react-router-dom";
+import { useAdminClient } from "../admin-client";
+import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
+import { ProviderPicker } from "../components/keycloak-card/ProviderPicker";
+import { AdminPage } from "../components/page/AdminPage";
+import { ViewHeader } from "../components/view-header/ViewHeader";
+import { useRealm } from "../context/realm-context/RealmContext";
+import { useServerInfo } from "../context/server-info/ServerInfoProvider";
+import helpUrls from "../help-urls";
+import { upperCaseFormatter } from "../util";
+import { ManageOrderDialog } from "./ManageOrderDialog";
+import { toIdentityProvider } from "./routes/IdentityProvider";
+import { toIdentityProviderCreate } from "./routes/IdentityProviderCreate";
+
+const DetailLink = (identityProvider: IdentityProviderRepresentation) => {
+  const { t } = useTranslation();
+  const { realm } = useRealm();
+
+  return (
+    <Link
+      key={identityProvider.providerId}
+      to={toIdentityProvider({
+        realm,
+        providerId: identityProvider.providerId!,
+        alias: identityProvider.alias!,
+        tab: "settings",
+      })}
+    >
+      {identityProvider.displayName || identityProvider.alias}
+      {!identityProvider.enabled && (
+        <Badge
+          key={`${identityProvider.providerId}-disabled`}
+          isRead
+          className="pf-v6-u-ml-sm"
+        >
+          {t("disabled")}
+        </Badge>
+      )}
+    </Link>
+  );
+};
+
+const OrganizationLinks = (
+  identityProvider: IdentityProviderRepresentation,
+) => {
+  const { t } = useTranslation();
+  const { realm } = useRealm();
+
+  const links = identityProvider.organizationLinks;
+  if (!links || links.length === 0) {
+    return "—";
+  }
+
+  return (
+    <Link
+      key={identityProvider.providerId}
+      to={toIdentityProvider({
+        realm,
+        providerId: identityProvider.providerId!,
+        alias: identityProvider.alias!,
+        tab: "organizations",
+      })}
+    >
+      {t("linkedOrganizationsCount", { count: links.length })}
+    </Link>
+  );
+};
+
+export default function IdentityProvidersSection() {
+  const { adminClient } = useAdminClient();
+
+  const { t } = useTranslation();
+  const identityProviders = groupBy(
+    useServerInfo().identityProviders,
+    "groupName",
+  );
+  const { realm } = useRealm();
+  const navigate = useNavigate();
+  const [key, setKey] = useState(0);
+  const refresh = () => setKey(key + 1);
+
+  const [hide, setHide] = useState(false);
+  const [addProviderOpen, setAddProviderOpen] = useState(false);
+  const [manageDisplayDialog, setManageDisplayDialog] = useState(false);
+  const [hasProviders, setHasProviders] = useState(false);
+  const [selectedProvider, setSelectedProvider] =
+    useState<IdentityProviderRepresentation>();
+  const { addAlert, addError } = useAlerts();
+
+  useFetch(
+    async () => adminClient.identityProviders.find({ max: 1 }),
+    (providers) => {
+      setHasProviders(providers.length === 1);
+    },
+    [key],
+  );
+
+  const loader = async (first?: number, max?: number, search?: string) => {
+    const params: IdentityProvidersQuery = {
+      first: first!,
+      max: max!,
+      realmOnly: hide,
+    };
+    if (search) {
+      params.search = search;
+    }
+    const providers = await adminClient.identityProviders.find(params);
+    return providers;
+  };
+
+  const navigateToCreate = (providerId: string) =>
+    void navigate(
+      toIdentityProviderCreate({
+        realm,
+        providerId,
+      }),
+    );
+
+  const identityProviderOptions = () =>
+    Object.keys(identityProviders).map((group) => (
+      <DropdownGroup key={group} label={group}>
+        {sortBy(identityProviders[group], "name").map((provider) => (
+          <DropdownItem
+            key={provider.id}
+            value={provider.id}
+            component="a"
+            data-testid={provider.id}
+            onClick={() =>
+              void navigate(
+                toIdentityProviderCreate({
+                  realm,
+                  providerId: provider.id,
+                }),
+              )
+            }
+          >
+            {provider.name}
+          </DropdownItem>
+        ))}
+      </DropdownGroup>
+    ));
+
+  const [toggleDeleteDialog, DeleteConfirm] = useConfirmDialog({
+    titleKey: "deleteProvider",
+    messageKey: t("deleteConfirm", { provider: selectedProvider?.alias }),
+    continueButtonLabel: "delete",
+    continueButtonVariant: ButtonVariant.danger,
+    onConfirm: async () => {
+      try {
+        await adminClient.identityProviders.del({
+          alias: selectedProvider!.alias!,
+        });
+        refresh();
+        addAlert(t("deletedSuccessIdentityProvider"), AlertVariant.success);
+      } catch (error) {
+        addError("deleteErrorIdentityProvider", error);
+      }
+    },
+  });
+
+  return (
+    <>
+      <DeleteConfirm />
+      {manageDisplayDialog && (
+        <ManageOrderDialog
+          hideRealmBasedIdps={hide}
+          onClose={() => {
+            setManageDisplayDialog(false);
+            refresh();
+          }}
+        />
+      )}
+      <AdminPage
+        header={
+          <ViewHeader
+            divider={false}
+            titleKey="identityProviders"
+            subKey="listExplain"
+            helpUrl={helpUrls.identityProvidersUrl}
+          />
+        }
+        contentProps={
+          hasProviders
+            ? undefined
+            : {
+                hasBodyWrapper: false,
+                variant: "secondary",
+                padding: { default: "padding" },
+              }
+        }
+      >
+        {!hasProviders && (
+          <ProviderPicker
+            groups={Object.entries(identityProviders).map(
+              ([group, providers]) => ({
+                title: `${group}:`,
+                providers: sortBy(providers, "name").map(({ id, name }) => ({
+                  id,
+                  name,
+                  icon: <IconMapper icon={id} isInline />,
+                })),
+              }),
+            )}
+            onSelect={navigateToCreate}
+          />
+        )}
+        {hasProviders && (
+          <KeycloakDataTable
+            key={key}
+            loader={loader}
+            isPaginated
+            ariaLabelKey="identityProviders"
+            searchPlaceholderKey="searchForProvider"
+            toolbarItem={
+              <>
+                <ToolbarItem alignSelf="center">
+                  <Checkbox
+                    label={t("hideOrganizationLinkedIdps")}
+                    id="hideOrganizationLinkedIdps"
+                    data-testid="hideOrganizationLinkedIdps"
+                    isChecked={hide}
+                    onChange={(_event, check) => {
+                      setHide(check);
+                      refresh();
+                    }}
+                  />
+                </ToolbarItem>
+                <ToolbarItem>
+                  <Dropdown
+                    data-testid="addProviderDropdown"
+                    onOpenChange={(isOpen) => setAddProviderOpen(isOpen)}
+                    toggle={(ref) => (
+                      <MenuToggle
+                        ref={ref}
+                        onClick={() => setAddProviderOpen(!addProviderOpen)}
+                        variant="primary"
+                      >
+                        {t("addProvider")}
+                      </MenuToggle>
+                    )}
+                    isOpen={addProviderOpen}
+                  >
+                    <DropdownList>{identityProviderOptions()}</DropdownList>
+                  </Dropdown>
+                </ToolbarItem>
+
+                <ToolbarItem>
+                  <Button
+                    data-testid="manageDisplayOrder"
+                    variant="link"
+                    onClick={() => setManageDisplayDialog(true)}
+                  >
+                    {t("manageDisplayOrder")}
+                  </Button>
+                </ToolbarItem>
+              </>
+            }
+            actions={[
+              {
+                title: t("delete"),
+                onRowClick: (provider) => {
+                  setSelectedProvider(provider);
+                  toggleDeleteDialog();
+                },
+              } as Action<IdentityProviderRepresentation>,
+            ]}
+            columns={[
+              {
+                name: "alias",
+                displayKey: "name",
+                cellRenderer: DetailLink,
+              },
+              {
+                name: "providerId",
+                displayKey: "providerDetails",
+                cellFormatters: [upperCaseFormatter()],
+              },
+              {
+                name: "organizationLinks",
+                displayKey: "linkedOrganizations",
+                cellRenderer: OrganizationLinks,
+              },
+            ]}
+            emptyState={
+              <ListEmptyState
+                message={t("identityProviders")}
+                instructions={t("emptyRealmBasedIdps")}
+                isSearchVariant
+                secondaryActions={[
+                  {
+                    text: t("clearAllFilters"),
+                    onClick: () => {
+                      setHide(false);
+                      refresh();
+                    },
+                    type: ButtonVariant.link,
+                  },
+                ]}
+              />
+            }
+          />
+        )}
+      </AdminPage>
+    </>
+  );
+}

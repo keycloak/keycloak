@@ -1,0 +1,7 @@
+.keycloak__scopes_evaluate__tabs {
+  padding-top: var(--pf-t--global--spacer--2xl);
+}
+
+#tabs .pf-v6-c-tabs__list {
+  max-width: 300px;
+}

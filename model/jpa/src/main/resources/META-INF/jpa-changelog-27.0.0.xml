@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  ~ Copyright 2026 Red Hat, Inc. and/or its affiliates
+  ~ and other contributors as indicated by the @author tags.
+  ~
+  ~ Licensed under the Apache License, Version 2.0 (the "License");
+  ~ you may not use this file except in compliance with the License.
+  ~ You may obtain a copy of the License at
+  ~
+  ~ http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+
+    <changeSet author="keycloak" id="27.0.0-43241-login-themes">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_LoginThemes"/>
+    </changeSet>
+
+    <changeSet author="keycloak" id="27.0.0-52344-account-themes">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_AccountThemes"/>
+    </changeSet>
+
+    <changeSet author="keycloak" id="27.0.0-52343-admin-themes">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_AdminThemes"/>
+    </changeSet>
+
+    <changeSet author="keycloak" id="27.0.0-54458-oidc-single-issuer">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_OidcIssuerMigration"/>
+    </changeSet>
+
+    <!-- Searching users by attribute compares lower(VALUE), which the (NAME, VALUE) index cannot serve.
+         MariaDB, MSSQL and H2 do not support expression indexes, so the index is only created where it can be. -->
+    <changeSet author="keycloak" id="27.0.0-user-attribute-lower-value-index">
+        <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
+            <or>
+                <dbms type="postgresql"/>
+                <dbms type="oracle"/>
+                <dbms type="mysql"/>
+            </or>
+        </preConditions>
+        <createIndex tableName="USER_ATTRIBUTE" indexName="IDX_USER_ATTR_NAME_LOWER_VAL">
+            <column name="NAME" type="VARCHAR(255)"/>
+            <column name="LOWER(VALUE)" valueComputed="LOWER(VALUE)"/>
+        </createIndex>
+        <modifySql dbms="mysql">
+            <!-- MySQL requires functional key parts to be wrapped in parentheses -->
+            <replace replace="LOWER(VALUE)" with="(LOWER(VALUE))"/>
+        </modifySql>
+    </changeSet>
+
+    <!-- On PostgreSQL BLOB is created as oid, which leaves an orphaned large object for every deleted row. Use bytea instead.
+         Existing events are kept by reading their content from the large objects.
+         Large objects already orphaned can be removed with vacuumlo. -->
+    <changeSet author="keycloak" id="27.0.0-cluster-event-bytea">
+        <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
+            <dbms type="postgresql"/>
+        </preConditions>
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_ClusterEventDataToBytea"/>
+    </changeSet>
+
+    <!-- Backfill RESOURCE_TYPE for rows scheduled before it was populated, so that resource-type-scoped
+         cleanup (e.g. on user/client removal) still finds and removes them. Rows whose workflow no longer
+         exists are left untouched; they are already unreachable through the workflow's own realm. -->
+    <changeSet author="keycloak" id="27.0.0-55603-workflow-state-resource-type-backfill">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_WorkflowStateResourceTypeBackfill"/>
+    </changeSet>
+
+    <!-- Sessions created before 26.5 have no value in REMEMBER_ME. The expiration queries filter on it, and 26.8.4 migrates
+         it from the session data. Remaining NULL values are treated as sessions without remember me. Offline sessions
+         expire the same way with and without remember me. The SQL Server check avoids rebuilding indexes on REMEMBER_ME. -->
+    <changeSet author="keycloak" id="27.0.0-55986-remember-me-null-to-false">
+        <update tableName="OFFLINE_USER_SESSION">
+            <column name="REMEMBER_ME" valueBoolean="false"/>
+            <where>REMEMBER_ME IS NULL</where>
+        </update>
+        <addNotNullConstraint tableName="OFFLINE_USER_SESSION" columnName="REMEMBER_ME" columnDataType="BOOLEAN"/>
+        <modifySql dbms="mssql">
+            <regExpReplace replace="(?i) ALTER COLUMN (.+) BIT NOT NULL$" with=" WITH CHECK ADD CONSTRAINT CK_OFFLINE_US_REMEMBER_ME CHECK ($1 IS NOT NULL)"/>
+        </modifySql>
+    </changeSet>
+
+    <changeSet author="keycloak" id="27.0.0-remove-client-attributes">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_RemoveLegacyClientAttributes"/>
+    </changeSet>
+
+</databaseChangeLog>
