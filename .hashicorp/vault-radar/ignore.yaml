@@ -1,0 +1,7 @@
+# Ignore rules for HashiCorp Vault Radar, a secret scanner.
+# See https://developer.hashicorp.com/vault-radar/cloud/cli/configuration/write-custom-ignore-rules
+#
+# Localized message bundles contain UI labels for keys such as "enableLdapv3Password".
+# Scanners report these as password assignments, but the values are translated text, not credentials.
+- paths:
+    - "**/messages_*.properties"
