@@ -4,6 +4,26 @@
 Breaking changes are identified as those that might require changes for existing users to their configurations or applications.
 In minor or patch releases, {project_name} will only introduce breaking changes to fix bugs.
 
+=== Legacy Token Exchange V1 removed
+// https://github.com/keycloak/keycloak/issues/44123
+
+Remove `token-exchange` and `token-exchange:v1` from the enabled and disabled feature lists in your server configuration.
+If you configured the feature individually, remove the `--feature-token-exchange` option, the `KC_FEATURE_TOKEN_EXCHANGE` environment variable, or the `feature-token-exchange` entry in `keycloak.conf`.
+Standard Token Exchange V2 is enabled by default on the server and requires explicit activation on each confidential requester client.
+Existing V1 permissions do not enable V2.
+
+Before upgrading, follow the link:{securing_apps_token_exchange_migration_link}[Token Exchange migration guide] for your use case.
+Use Standard Token Exchange V2 within a realm, Identity Brokering API V2 to retrieve an external token, or JWT Authorization Grant for suitable external assertions.
+V2 cannot issue SAML assertions or switch users with `requested_subject`.
+
+Remove calls to `GET` and `PUT` on `/admin/realms/\{realm}/identity-provider/instances/\{alias}/management/permissions` from your provisioning scripts.
+When listing identity providers, the Admin REST API no longer accepts the `type=EXCHANGE_EXTERNAL_TOKEN` filter or returns `EXCHANGE_EXTERNAL_TOKEN` in the `types` field.
+The identity provider *Permissions* tab and the `token-exchange` permission for clients have been removed.
+The OIDC identity provider setting `disableTypeClaimCheck` no longer has any effect.
+
+If you maintain a custom identity provider or token exchange provider, remove references to the `ExchangeExternalToken` and `ExchangeTokenToIdentityProviderToken` interfaces.
+Update any affected overrides of token exchange or token retrieval methods and rebuild the provider against {project_name} 27.
+
 === OpenJDK 17 support removed
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.
@@ -217,7 +237,6 @@ After migration, validate your customizations manually for light and dark mode, 
 
 Identity providers based on the OpenID Connect provider configuration no longer accept comma-separated lists in the `Issuer` setting.
 This includes the generic OpenID Connect and Keycloak OpenID Connect providers, social providers using that configuration, and custom provider subclasses.
-This affects broker login and legacy external-to-internal token exchange.
 Each identity provider must trust a single issuer, because federated user links identify users by provider alias and subject, without recording the issuer.
 Previously, matching subject identifiers from different trusted issuers could resolve to the same local user.
 
@@ -230,7 +249,7 @@ New configurations and imports exported by 27.0.0 or later reject issuer lists.
 Before enabling a migrated provider, verify the selected issuer and review its existing federated user links.
 The original issuer cannot be recovered from those links, so {project_name} cannot automatically assign them to separate providers.
 Configure a separate provider alias for every additional issuer and establish links to the intended local users after verifying account ownership.
-Update applications that select a provider alias, including callers of legacy external-to-internal token exchange, and grant the appropriate exchange permissions to the new providers.
+Update applications that select a provider alias to use the appropriate new alias.
 
 === JWT authorization grants respect the Account linking only setting (CVE-2026-133222)
 // https://github.com/keycloak/keycloak/issues/56243
@@ -442,7 +461,7 @@ Previously, only requests without a ticket were rejected, and the unsigned claim
 Because public clients cannot be authenticated, these claims cannot be trusted.
 
 Such requests are now rejected with a `403` response and the `invalid_grant` error, the same response returned for public clients that send a `claim_token` without a ticket.
-A public client can still send an ID token as `claim_token` with the `claim_token_format` set to `http://openid.net/specs/openid-connect-core-1_0.html#IDToken` together with a ticket.
+A public client can still send an ID token as `claim_token` with the `claim_token_format` set to `+http://openid.net/specs/openid-connect-core-1_0.html#IDToken+` together with a ticket.
 In this case, the token is validated and used only to identify the requesting party.
 
 If your policies depend on claims pushed by a public client, set those claims in the permission ticket when the resource server creates it, or use a confidential client to request permissions.

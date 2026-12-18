@@ -2,7 +2,6 @@ import type { KeycloakAdminClient } from "../client.js";
 import type IdentityProviderMapperRepresentation from "../defs/identityProviderMapperRepresentation.js";
 import type { IdentityProviderMapperTypeRepresentation } from "../defs/identityProviderMapperTypeRepresentation.js";
 import type IdentityProviderRepresentation from "../defs/identityProviderRepresentation.js";
-import type { ManagementPermissionReference } from "../defs/managementPermissionReference.js";
 import type CertificateRepresentation from "../defs/certificateRepresentation.js";
 import Resource from "./resource.js";
 
@@ -150,25 +149,6 @@ export class IdentityProviders extends Resource<{ realm?: string }> {
   >({
     method: "POST",
     path: "/import-config",
-  });
-
-  public updatePermission = this.makeUpdateRequest<
-    { alias: string },
-    ManagementPermissionReference,
-    ManagementPermissionReference
-  >({
-    method: "PUT",
-    path: "/instances/{alias}/management/permissions",
-    urlParamKeys: ["alias"],
-  });
-
-  public listPermissions = this.makeRequest<
-    { alias: string },
-    ManagementPermissionReference
-  >({
-    method: "GET",
-    path: "/instances/{alias}/management/permissions",
-    urlParamKeys: ["alias"],
   });
 
   public reloadKeys = this.makeRequest<{ alias: string }, boolean>({

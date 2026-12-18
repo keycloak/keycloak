@@ -124,16 +124,6 @@ public class GitHubIdentityProvider extends AbstractOAuth2IdentityProvider imple
         return url;
     }
 
-	@Override
-	protected boolean supportsExternalExchange() {
-		return true;
-	}
-
-	@Override
-	protected String getProfileEndpointForValidation(EventBuilder event) {
-		return profileUrl;
-	}
-
     @Override
     public SimpleHttpRequest authenticateTokenRequest(SimpleHttpRequest tokenRequest) {
         SimpleHttpRequest simpleHttp = super.authenticateTokenRequest(tokenRequest);

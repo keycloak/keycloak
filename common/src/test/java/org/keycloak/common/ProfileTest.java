@@ -31,7 +31,7 @@ public class ProfileTest {
 
     private static final Profile.Feature DEFAULT_FEATURE = Profile.Feature.CLIENT_POLICIES;
     private static final Profile.Feature DISABLED_BY_DEFAULT_FEATURE = Profile.Feature.DOCKER;
-    private static final Profile.Feature PREVIEW_FEATURE = Profile.Feature.TOKEN_EXCHANGE;
+    private static final Profile.Feature PREVIEW_FEATURE = Profile.Feature.SCRIPTS;
     private static final Profile.Feature EXPERIMENTAL_FEATURE = Profile.Feature.TRANSIENT_USERS;
     private static Profile.Feature DEPRECATED_FEATURE = Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ;
 
@@ -88,8 +88,6 @@ public class ProfileTest {
 
         assertThat(profile.getDisabledFeatures(), Matchers.hasItem(DISABLED_BY_DEFAULT_FEATURE));
         assertThat(profile.getPreviewFeatures(), Matchers.hasItem(PREVIEW_FEATURE));
-        Assertions.assertTrue(Profile.Feature.TOKEN_EXCHANGE.isDeprecated());
-        Assertions.assertEquals(Profile.Feature.Type.PREVIEW, Profile.Feature.TOKEN_EXCHANGE.getType());
     }
 
     @Test

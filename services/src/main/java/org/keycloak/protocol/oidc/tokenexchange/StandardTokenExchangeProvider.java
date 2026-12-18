@@ -120,7 +120,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
     @Override
     protected Response tokenExchange() {
         AuthenticationManager.AuthResult authResult = processSubjectToken();
-        return exchangeClientToClient(authResult.user(), authResult.session(), authResult.token(), true);
+        return exchangeClientToClient(authResult.user(), authResult.session(), authResult.token());
     }
 
     protected AuthenticationManager.AuthResult processSubjectToken() {
@@ -229,7 +229,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
     }
 
     @Override
-    protected void validateAudience(AccessToken token, boolean disallowOnHolderOfTokenMismatch, List<ClientModel> targetAudienceClients) {
+    protected void validateAudience(AccessToken token, List<ClientModel> targetAudienceClients) {
         ClientModel tokenHolder = token == null ? null : realm.getClientByClientId(token.getIssuedFor());
 
         if (client.isPublicClient()) {
@@ -265,7 +265,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
 
     // For now, include "scope" parameter as is
     @Override
-    protected String getRequestedScope(AccessToken token, List<ClientModel> targetAudienceClients) {
+    protected String getRequestedScope() {
         String scope = formParams.getFirst(OAuth2Constants.SCOPE);
 
         if (!TokenManager.isValidScope(session, scope, client)) {
@@ -282,7 +282,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
     protected Response exchangeClientToOIDCClient(UserModel targetUser, UserSessionModel targetUserSession, String requestedTokenType,
                                                   List<ClientModel> targetAudienceClients, String scope, AccessToken subjectToken) {
         RootAuthenticationSessionModel rootAuthSession = new AuthenticationSessionManager(session).createAuthenticationSession(realm, false);
-        AuthenticationSessionModel authSession = createSessionModel(targetUserSession, rootAuthSession, targetUser, client, scope);
+        AuthenticationSessionModel authSession = createSessionModel(rootAuthSession, targetUser, client, scope);
         boolean isOfflineSession = targetUserSession.isOffline();
 
         if (targetUserSession.getPersistenceState() == UserSessionModel.SessionPersistenceState.TRANSIENT || isOfflineSession) {
@@ -407,13 +407,6 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
         }
     }
 
-    @Override
-    protected Response exchangeClientToSAML2Client(UserModel targetUser, UserSessionModel targetUserSession, String requestedTokenType, List<ClientModel> targetAudienceClients) {
-        event.detail(Details.REASON, "requested_token_type unsupported");
-        event.error(Errors.INVALID_REQUEST);
-        throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_REQUEST, "requested_token_type unsupported", Response.Status.BAD_REQUEST);
-    }
-
     /**
      * Limits the lifetime of the exchanged token to the lifetime of the subject token, unless the client explicitly
      * allows the exchanged token to outlive it. The ID token inherits the expiration from the access token.
@@ -454,8 +447,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
             return requestedTokenType;
         }
         if (requestedTokenType.equals(OAuth2Constants.ACCESS_TOKEN_TYPE)
-                || requestedTokenType.equals(OAuth2Constants.ID_TOKEN_TYPE)
-                || requestedTokenType.equals(OAuth2Constants.SAML2_TOKEN_TYPE)) {
+                || requestedTokenType.equals(OAuth2Constants.ID_TOKEN_TYPE)) {
             return requestedTokenType;
         }
         OIDCAdvancedConfigWrapper oidcClient = OIDCAdvancedConfigWrapper.fromClientModel(client);

@@ -295,7 +295,7 @@ public class SAMLIdentityProvider extends AbstractIdentityProvider<SAMLIdentityP
         }
 
         if (token == null) {
-            return exchangeErrorResponse(session.getContext().getUri(), null, userSession, "token_expired", "No token stored.");
+            return exchangeErrorResponse("token_expired", "No token stored.");
         }
 
         AccessTokenResponse tokenResponse = new AccessTokenResponse();

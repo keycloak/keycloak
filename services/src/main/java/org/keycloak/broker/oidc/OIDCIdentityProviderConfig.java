@@ -132,18 +132,6 @@ public class OIDCIdentityProviderConfig extends OAuth2IdentityProviderConfig imp
         }
     }
 
-    public boolean isDisableTypeClaimCheck() {
-        return Boolean.parseBoolean(getConfig().get("disableTypeClaimCheck"));
-    }
-
-    public void setDisableTypeClaimCheck(boolean disableTypeClaimCheck) {
-        if (disableTypeClaimCheck) {
-            getConfig().put("disableTypeClaimCheck", Boolean.TRUE.toString());
-        } else {
-            getConfig().remove("disableTypeClaimCheck");
-        }
-    }
-
     public boolean isSupportsClientAssertions() {
         return Boolean.parseBoolean(getConfig().get(SUPPORTS_CLIENT_ASSERTIONS));
     }
