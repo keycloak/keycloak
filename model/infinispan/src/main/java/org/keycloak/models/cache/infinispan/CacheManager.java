@@ -152,7 +152,8 @@ public abstract class CacheManager {
 
     protected void bumpVersion(String id) {
         long next = counter.next();
-        revisions.put(id, next);
+        // never lower the revision, concurrent bumps for the same id can complete out of order
+        revisions.merge(id, next, Math::max);
     }
 
     public void addRevisioned(Revisioned object, long startupRevision) {
@@ -166,8 +167,14 @@ public abstract class CacheManager {
             //revisions.getAdvancedCache().lock(id);
             Long rev = revisions.get(id);
             if (rev == null) {
-                rev = counter.current();
-                revisions.put(id, rev);
+                long current = counter.current();
+                Long existing = revisions.putIfAbsent(id, current);
+                if (existing == null && counter.current() > startupRevision) {
+                    // an invalidation or clear happened since the transaction start; raise the revision just written
+                    // to the current counter so other in-flight loads from before that point are fenced as well
+                    revisions.merge(id, counter.current(), Math::max);
+                    return;
+                }
             }
             revisions.startBatch();
             if (!revisions.getAdvancedCache().lock(id)) {
@@ -204,11 +211,11 @@ public abstract class CacheManager {
     }
 
     public void clear() {
-        cache.clear();
-        // Advance the counter before clearing revisions so that an in-flight addRevisioned()
-        // that re-populates a revision entry after the clear sees a counter value higher than
-        // its startupRevision and is fenced out.
+        // Advance the counter first so that any in-flight addRevisioned() that starts after this point
+        // sees a counter higher than its startupRevision and is fenced out, even if it re-creates
+        // a revision entry after the caches have been cleared.
         counter.next();
+        cache.clear();
         revisions.clear();
     }
 
