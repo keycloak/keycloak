@@ -60,8 +60,8 @@ import org.keycloak.representations.idm.authorization.ClientPolicyRepresentation
 import org.keycloak.services.resources.admin.fgap.AdminPermissionManagement;
 import org.keycloak.services.resources.admin.fgap.AdminPermissions;
 import org.keycloak.testsuite.admin.AdminApiUtil;
+import org.keycloak.testsuite.arquillian.annotation.DisableFeature;
 import org.keycloak.testsuite.arquillian.annotation.EnableFeature;
-import org.keycloak.testsuite.arquillian.annotation.EnableFeatures;
 import org.keycloak.testsuite.updaters.IdentityProviderAttributeUpdater;
 import org.keycloak.testsuite.util.AdminClientUtil;
 import org.keycloak.testsuite.util.ServerURLs;
@@ -88,7 +88,9 @@ import static org.hamcrest.Matchers.nullValue;
 /**
  * Test for identity-provider token exchange scenarios. Base for tests of token-exchange V1
  */
-@EnableFeatures({@EnableFeature(Profile.Feature.TOKEN_EXCHANGE), @EnableFeature(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ)})
+@EnableFeature(value = Profile.Feature.TOKEN_EXCHANGE, skipRestart = true)
+@EnableFeature(value = Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ, skipRestart = true)
+@DisableFeature(value = Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ_V2, skipRestart = true)
 public class KcOidcBrokerTokenExchangeTest extends AbstractInitializedBaseBrokerTest {
 
     @Override
@@ -604,6 +606,7 @@ public class KcOidcBrokerTokenExchangeTest extends AbstractInitializedBaseBroker
 
             AccessTokenResponse exchangeResponse = response.readEntity(AccessTokenResponse.class);
             assertThat(exchangeResponse.getError(), nullValue());
+            Assertions.assertFalse(exchangeResponse.getOtherClaims().containsKey("account-link-url"));
             assertThat(exchangeResponse.getToken(), notNullValue());
             assertThat(exchangeResponse.getTokenType(), equalTo(TokenUtil.TOKEN_TYPE_BEARER));
             assertThat(exchangeResponse.getExpiresIn(), greaterThan((long) IdentityProviderModel.DEFAULT_MIN_VALIDITY_TOKEN));
