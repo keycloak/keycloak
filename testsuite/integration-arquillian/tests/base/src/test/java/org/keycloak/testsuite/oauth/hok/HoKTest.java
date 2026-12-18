@@ -16,6 +16,7 @@ import jakarta.ws.rs.client.WebTarget;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 
+import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.common.util.KeystoreUtil;
@@ -209,6 +210,7 @@ public class HoKTest extends AbstractTestRealmKeycloakTest {
         if (clientId.equals("test-app")) {
             // Enable token exchange
             oidc.setStandardTokenExchangeEnabled(true);
+            oidc.setStandardTokenExchangeRefreshEnabled(OIDCAdvancedConfigWrapper.TokenExchangeRefreshTokenEnabled.SAME_SESSION);
         }
         clientResource.update(clientRep);
     }
@@ -818,16 +820,19 @@ public class HoKTest extends AbstractTestRealmKeycloakTest {
         assertEquals("Client Certification missing for MTLS HoK Token Binding", exchangeResponse.getErrorDescription());
         assertNull(exchangeResponse.getAccessToken());
 
-        // The same exchange succeeds with a client certificate
+        // The same exchange succeeds with a client certificate, and both exchanged tokens are bound to it
         try (CloseableHttpClient client = MutualTLSUtils.newCloseableHttpClientWithDefaultKeyStoreAndTrustStore()) {
             oauth.httpClient().set(client);
-            exchangeResponse = oauth.tokenExchangeRequest(subjectToken).send();
+            exchangeResponse = oauth.tokenExchangeRequest(subjectToken)
+                  .requestedTokenType(OAuth2Constants.REFRESH_TOKEN_TYPE)
+                  .send();
         } finally {
             oauth.httpClient().reset();
         }
 
         assertEquals(200, exchangeResponse.getStatusCode());
         assertNotNull(exchangeResponse.getAccessToken());
+        verifyHoKTokenDefaultCertThumbPrint(exchangeResponse);
     }
 
     private void verifyHoKTokenDefaultCertThumbPrint(AccessTokenResponse response) throws Exception {

@@ -166,6 +166,15 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
         }
     }
 
+    // The exchanged access token is bound to the client certificate by the transient MtlsHoKProtocolMapper, but
+    // TokenManager propagates that binding to the refresh token of public clients only, so it is done here instead.
+    private void bindRefreshTokenWithClientCertificate(TokenManager.AccessTokenResponseBuilder responseBuilder) {
+        AccessToken.Confirmation cnf = responseBuilder.getAccessToken().getConfirmation();
+        if (cnf != null && cnf.getCertThumbprint() != null) {
+            responseBuilder.getRefreshToken().setConfirmation(cnf);
+        }
+    }
+
     @Override
     protected void validateAudience(AccessToken token, boolean disallowOnHolderOfTokenMismatch, List<ClientModel> targetAudienceClients) {
         ClientModel tokenHolder = token == null ? null : realm.getClientByClientId(token.getIssuedFor());
@@ -306,6 +315,7 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
 
             if (OAuth2Constants.REFRESH_TOKEN_TYPE.equals(requestedTokenType)) {
                 responseBuilder.generateRefreshToken();
+                bindRefreshTokenWithClientCertificate(responseBuilder);
             }
 
             AccessTokenResponse res;
