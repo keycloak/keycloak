@@ -10,7 +10,7 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.api.client.ClientApi;
-import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.representations.admin.v2.BaseClientRepresentation;
 import org.keycloak.services.DefaultKeycloakSessionFactory;
@@ -97,15 +97,20 @@ public class DefaultClientApi implements ClientApi {
         PatchType patchType = PatchType.getByMediaType(contentType)
                 .orElseThrow(() -> new ProblemException(ProblemType.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type"));
 
-        var current = typeProvider.get(clientId);
+        ClientModel model = typeProvider.getModel(clientId);
 
-        if (current == null) {
+        if (model == null) {
+            if (!typeProvider.getPermissions().clients().canView()) {
+                throw new jakarta.ws.rs.ForbiddenException();
+            }
             throw clientNotFound();
         }
 
-        if (!typeProvider.hasPermission(current, AdminPermissionsSchema.MANAGE)) {
+        if (!typeProvider.getPermissions().clients().canManage(model)) {
             throw new jakarta.ws.rs.ForbiddenException();
         }
+
+        BaseClientRepresentation current = ClientResourceTypeProvider.fromModel(model);
 
         BaseClientRepresentation updated;
         try {

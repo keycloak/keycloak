@@ -44,7 +44,6 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -223,7 +222,7 @@ public class ClientApiV2AuthorizationTest extends AbstractClientApiV2Test {
      * consistent with the v1 role-mapping endpoints.
      */
     @Test
-    public void serviceAccountRolesFilteredByRoleViewPermission() {
+    public void serviceAccountRolesFilteredByRoleViewPermission() throws Exception {
         String clientId = "sa-roles-visibility";
         OIDCClientRepresentation rep = createClientRep(clientId, "cr1");
         rep.setLoginFlows(Set.of(OIDCClientRepresentation.Flow.SERVICE_ACCOUNT));
@@ -265,15 +264,15 @@ public class ClientApiV2AuthorizationTest extends AbstractClientApiV2Test {
         assertThat(((OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient()).getServiceAccountRoles(),
                 containsInAnyOrder("offline_access", "cr1"));
 
-        // a patch that does not mention the roles is applied to the filtered representation, so it would remove the roles
-        // that the admin cannot see - it is rejected without map-roles permission and leaves all role mappings in place
+        // a patch that does not mention the roles leaves existing role mappings in place,
+        // so manage-clients can update other attributes without requiring map-roles permission
         OIDCClientRepresentation patch = new OIDCClientRepresentation();
         patch.setDescription("patched by manage-clients");
-        assertThrows(ForbiddenException.class, () -> getClientApi(manageClientsAdminClient, getRealmName(), clientId)
-                .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(patch))));
+        getClientApi(manageClientsAdminClient, getRealmName(), clientId)
+                .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(patch)));
 
         adminView = (OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient();
-        assertThat(adminView.getDescription(), is(nullValue()));
+        assertThat(adminView.getDescription(), is("patched by manage-clients"));
         assertThat(adminView.getServiceAccountRoles(), containsInAnyOrder("offline_access", "cr1"));
     }
 
@@ -323,15 +322,14 @@ public class ClientApiV2AuthorizationTest extends AbstractClientApiV2Test {
         assertThrows(ForbiddenException.class, () -> getClientApi(fgapAdminClient, getRealmName(), clientId)
                 .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(patch))));
 
-        // the same applies to a patch that does not mention the roles, as it is applied to the filtered representation
+        // a patch that does not mention the roles leaves existing role mappings in place
         OIDCClientRepresentation descPatch = new OIDCClientRepresentation();
         descPatch.setDescription("patched by fgap");
-        assertThrows(ForbiddenException.class, () -> getClientApi(fgapAdminClient, getRealmName(), clientId)
-                .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(descPatch))));
+        getClientApi(fgapAdminClient, getRealmName(), clientId)
+                .patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(descPatch)));
 
-        // nothing was changed
         OIDCClientRepresentation adminView = (OIDCClientRepresentation) getClientApi(realmAdminAdminClient, getRealmName(), clientId).getClient();
-        assertThat(adminView.getDescription(), is(nullValue()));
+        assertThat(adminView.getDescription(), is("patched by fgap"));
         assertThat(adminView.getServiceAccountRoles(), containsInAnyOrder(defaultRoles));
 
         // once fgap-user may map the default role, the update that removes it is allowed. The response is still empty,

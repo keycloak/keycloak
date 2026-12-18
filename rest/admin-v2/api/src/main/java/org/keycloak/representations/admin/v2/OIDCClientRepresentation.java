@@ -55,7 +55,7 @@ public class OIDCClientRepresentation extends BaseClientRepresentation {
     @Size(max = 300)
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @JsonPropertyDescription("Roles assigned to the service account. Only the roles the caller is allowed to view are returned. "
-            + "A PUT or PATCH retains only the roles in the request. Assigned roles that are not visible to the caller are removed as well")
+            + "A PUT, or a PATCH that specifies this field, retains only the roles in the request. Assigned roles that are not visible to the caller are removed as well")
     private Set<@NotBlank @Size(max = 255) String> serviceAccountRoles = new LinkedHashSet<>();
 
     public OIDCClientRepresentation() {
