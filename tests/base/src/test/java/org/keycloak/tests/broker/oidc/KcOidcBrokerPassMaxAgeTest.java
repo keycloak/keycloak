@@ -1,16 +1,27 @@
 package org.keycloak.tests.broker.oidc;
 
+import java.util.Map;
+
+import org.keycloak.models.Constants;
 import org.keycloak.models.IdentityProviderModel;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserModel;
+import org.keycloak.models.credential.OTPCredentialModel;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
+import org.keycloak.representations.idm.RequiredActionConfigRepresentation;
+import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.remote.timeoffset.InjectTimeOffSet;
 import org.keycloak.testframework.remote.timeoffset.TimeOffSet;
 import org.keycloak.testframework.ui.annotations.InjectPage;
+import org.keycloak.testframework.ui.page.DeleteCredentialPage;
 import org.keycloak.testframework.ui.page.ErrorPage;
 import org.keycloak.tests.broker.AbstractKcOidcBrokerTest;
 import org.keycloak.tests.common.CustomProvidersServerConfig;
@@ -33,6 +44,12 @@ public class KcOidcBrokerPassMaxAgeTest extends AbstractKcOidcBrokerTest {
 
     @InjectTimeOffSet
     TimeOffSet timeOffSet;
+
+    @InjectPage
+    DeleteCredentialPage deleteCredentialPage;
+
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
 
     // The standard login flow doesn't apply cleanly to this config (no client-forwarded prompt, custom
     // provider factory) - legacy disabled the same inherited test for this exact configuration and
@@ -142,6 +159,55 @@ public class KcOidcBrokerPassMaxAgeTest extends AbstractKcOidcBrokerTest {
 
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess(),
                 "Should be logged in; a huge max_age must not overflow and wrongly reject the response");
+    }
+
+    @Test
+    void deleteCredentialRetryRequiresFreshBrokerAuthentication() {
+        RequiredActionConfigRepresentation actionConfig = new RequiredActionConfigRepresentation();
+        actionConfig.setConfig(Map.of(Constants.MAX_AUTH_AGE_KEY, "30"));
+        consumerRealm.admin().flows().updateRequiredActionConfig("delete_credential", actionConfig);
+
+        IdentityProviderRepresentation idp = consumerRealm.admin().identityProviders().get(getIdpAlias()).toRepresentation();
+        idp.getConfig().put(IdentityProviderModel.PASS_MAX_AGE, "false");
+        consumerRealm.admin().identityProviders().get(getIdpAlias()).update(idp);
+
+        logInAsUserInIDP();
+        updateAccountInformation();
+        UserRepresentation user = AccountHelper.getUserRepresentation(consumerRealm.admin(), getUserLogin());
+        String userId = user.getId();
+        String realmName = consumerRealm.getName();
+        String credentialId = runOnServer.fetchString(session -> {
+            RealmModel realm = session.realms().getRealmByName(realmName);
+            UserModel account = session.users().getUserById(realm, userId);
+            return account.credentialManager()
+                    .createStoredCredential(OTPCredentialModel.createFromPolicy(realm, "test-delete-credential-secret"))
+                    .getId();
+        });
+
+        oauth.loginForm().kcAction("delete_credential:" + credentialId).open();
+        deleteCredentialPage.assertCurrent();
+        timeOffSet.set(35);
+        deleteCredentialPage.confirm();
+
+        loginPage.assertCurrent();
+        Assertions.assertTrue(consumerRealm.admin().users().get(userId).credentials().stream()
+                .anyMatch(credential -> credentialId.equals(credential.getId())));
+
+        // Restarting the flow must not drop the requirement to re-authenticate at the identity provider
+        webDriver.open(webDriver.getCurrentUrl().replaceFirst("/login-actions/[^/?]+", "/login-actions/restart") + "&skip_logout=true");
+        loginPage.assertCurrent();
+
+        logInWithBroker();
+        loginPage.assertCurrent();
+        Assertions.assertTrue(webDriver.getCurrentUrl().contains("/realms/" + PROVIDER_REALM + "/"));
+        loginPage.fillPassword(getUserPassword());
+        loginPage.submit();
+
+        deleteCredentialPage.assertCurrent();
+        deleteCredentialPage.confirm();
+        Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
+        Assertions.assertTrue(consumerRealm.admin().users().get(userId).credentials().stream()
+                .noneMatch(credential -> credentialId.equals(credential.getId())));
     }
 
     static class PassMaxAgeConsumerRealmConfig implements RealmConfig {

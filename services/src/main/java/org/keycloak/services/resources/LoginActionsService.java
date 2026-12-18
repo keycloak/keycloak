@@ -54,6 +54,7 @@ import org.keycloak.authentication.authenticators.broker.AbstractIdpAuthenticato
 import org.keycloak.authentication.authenticators.broker.util.PostBrokerLoginConstants;
 import org.keycloak.authentication.authenticators.broker.util.SerializedBrokeredIdentityContext;
 import org.keycloak.authentication.authenticators.browser.AbstractUsernameFormAuthenticator;
+import org.keycloak.authentication.requiredactions.DeleteCredentialAction;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.common.Profile;
@@ -1259,6 +1260,10 @@ public class LoginActionsService {
             provider.initiatedActionCanceled(session, authSession);
             AuthenticationManager.setKcActionStatus(factory.getId(), RequiredActionContext.KcActionStatus.CANCELLED, authSession);
             context.cancel();
+        } else if (provider instanceof DeleteCredentialAction deleteCredential
+                && DeleteCredentialAction.isRequested(authSession)
+                && deleteCredential.requiresReauthenticationAtCommit(session, authSession)) {
+            return restartDeleteCredentialAction(authSession);
         } else {
             provider.processAction(context);
         }
@@ -1293,6 +1298,19 @@ public class LoginActionsService {
         }
 
         return BrowserHistoryHelper.getInstance().saveResponseAndRedirect(session, authSession, response, true, request);
+    }
+
+    private Response restartDeleteCredentialAction(AuthenticationSessionModel authSession) {
+        // An expired identity cookie can remove the root authentication session during the freshness check.
+        if (session.authenticationSessions().getRootAuthenticationSession(authSession.getRealm(), authSession.getParentSession().getId()) == null) {
+            authSession = AuthenticationProcessor.recreate(session, authSession);
+            session.getContext().setAuthenticationSession(authSession);
+        }
+        AuthenticationProcessor.resetFlow(authSession, AUTHENTICATE_PATH);
+        authSession.removeClientNote(AuthenticationManager.AUTH_TIME_BROKER);
+        authSession.setAuthNote(DeleteCredentialAction.REAUTHENTICATION_REQUIRED, String.valueOf(Time.currentTime()));
+        URI redirectUri = getLastExecutionUrl(AUTHENTICATE_PATH, null, authSession.getClient().getClientId(), authSession.getTabId(), AuthenticationProcessor.getClientData(session, authSession));
+        return Response.status(Response.Status.FOUND).location(redirectUri).build();
     }
 
     private Response interruptionResponse(RequiredActionContextResult context, AuthenticationSessionModel authSession, String action, Error error) {

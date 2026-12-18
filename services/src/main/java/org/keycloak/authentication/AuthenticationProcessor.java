@@ -35,6 +35,7 @@ import jakarta.ws.rs.core.UriInfo;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.authentication.authenticators.browser.AbstractUsernameFormAuthenticator;
 import org.keycloak.authentication.authenticators.client.ClientAuthUtil;
+import org.keycloak.authentication.requiredactions.DeleteCredentialAction;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.common.util.Time;
 import org.keycloak.events.Details;
@@ -1002,7 +1003,12 @@ public class AuthenticationProcessor {
         authSession.setAuthenticatedUser(null);
         authSession.clearExecutionStatus();
         authSession.clearUserSessionNotes();
+        // A pending re-authentication requirement of an application-initiated action must survive the reset, otherwise the user could be silently logged in again
+        String reauthenticationRequired = authSession.getAuthNote(DeleteCredentialAction.REAUTHENTICATION_REQUIRED);
         authSession.clearAuthNotes();
+        if (reauthenticationRequired != null) {
+            authSession.setAuthNote(DeleteCredentialAction.REAUTHENTICATION_REQUIRED, reauthenticationRequired);
+        }
 
         Set<String> requiredActions = authSession.getRequiredActions();
         for (String reqAction : requiredActions) {
@@ -1024,6 +1030,10 @@ public class AuthenticationProcessor {
 
         for (Map.Entry<String, String> clientNote : authSession.getClientNotes().entrySet()) {
             newAuthSession.setClientNote(clientNote.getKey(), clientNote.getValue());
+        }
+        String reauthenticationRequired = authSession.getAuthNote(DeleteCredentialAction.REAUTHENTICATION_REQUIRED);
+        if (reauthenticationRequired != null) {
+            newAuthSession.setAuthNote(DeleteCredentialAction.REAUTHENTICATION_REQUIRED, reauthenticationRequired);
         }
 
         authenticationSessionManager.removeAuthenticationSession(authSession.getRealm(), authSession, true);
@@ -1279,6 +1289,7 @@ public class AuthenticationProcessor {
     }
 
     protected Response authenticationComplete() {
+        DeleteCredentialAction.recordAuthentication(authenticationSession, null);
         // attachSession(); // Session will be attached after requiredActions + consents are finished.
         AuthenticationManager.setClientScopesInSession(session, authenticationSession);
 
