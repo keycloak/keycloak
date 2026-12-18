@@ -8,6 +8,27 @@ In minor or patch releases, {project_name} will only introduce breaking changes 
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.
 
+=== Container images are based on UBI 10
+// https://github.com/keycloak/keycloak/issues/55509
+
+The {project_name} server and operator container images are now based on Red Hat Universal Base Image (UBI) 10 instead of UBI 9.
+For the changes that come with RHEL 10, such as the stricter default cryptographic policy, see https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/plan-validate_environment_readiness_for_rhel_10[Validate environment readiness for RHEL 10].
+
+On AMD and Intel processors, the images require a CPU that supports at least the https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/plan-architectures[x86-64-v3 microarchitecture level].
+
+The images no longer contain the `tzdata` package.
+To change the time zone, set the `TZ` environment variable, for example `TZ=Europe/Prague`.
+
+If your custom image uses a UBI 9 build stage, change it to UBI 10 as shown in link:{server_guide_base_link}/containers[Running {project_name} in a container].
+
+=== FIPS mode no longer supported on RHEL 8
+// https://github.com/keycloak/keycloak/issues/55509
+
+{project_name} no longer supports FIPS mode on RHEL 8.
+To run {project_name} in FIPS mode, use a FIPS enabled RHEL 10 or RHEL 9 system.
+FIPS mode is tested on RHEL 10.
+For details, see link:{server_guide_base_link}/fips[FIPS 140-2 support].
+
 === Policy-selected authentication flows enforce assurance for SSO
 
 This change affects realms with client policies that use the `auth-flow-enforcer` executor.
