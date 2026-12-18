@@ -64,7 +64,7 @@ public class HibernateStatsReporter implements ScheduledTask {
         logCollections(builder, lineSep, stats);
         logQueries(builder, lineSep, stats);
 
-        logger.infof(builder.toString());
+        logger.info(builder.toString());
     }
 
 

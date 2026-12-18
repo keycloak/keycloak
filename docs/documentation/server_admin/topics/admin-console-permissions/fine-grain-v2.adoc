@@ -1,5 +1,5 @@
 
-[[_fine_grained_permissions]]
+[[fine_grained_permissions]]
 === Delegating realm administration using permissions
 
 You can delegate realm management to other administrators, the realm administrators, using the fine-grained admin permissions
@@ -193,7 +193,10 @@ set of management operations:
 
 | *view*                    | Defines if a realm administrator can view clients. This scope should be set whenever you want
                               to make clients available from queries.
+                              When granted on a specific client instance, the administrator can also view the client scopes currently assigned to that client.
 | *manage*                  | Defines if a realm administrator can manage clients.
+                              When granted on a specific client instance, the administrator can assign any existing realm client scope to that client, remove assigned scopes, and change their type (default ↔ optional).
+                              This does not grant permission to edit shared client scope definitions. Grant `view` as well to manage assignments through the Admin Console.
 | *map-roles*               | Defines if a realm administrator can assign any role defined by a client to a user.
 | *map-roles-composite*     | Defines if a realm administrator can assign any role defined by a client as a composite to
                               another role.
@@ -208,6 +211,12 @@ mappers on clients or client scopes. Protocol mapper management requires permiss
 However, when updating a client or client scope, a delegated administrator is still allowed to proceed even if the request body contains
 `protocolMappers`, as long as no mapper was added, modified, or deleted compared to the existing ones.
 If a realm administrator wants delegated administrators with permissions to manage clients (or client scopes) to be able to create, update, or delete protocol mappers of individual clients (or client scopes), they can configure the allowed protocol mapper types via the **Allowed protocol mapper types for client administrators** option in **Realm settings**. If this option is not configured (which is the default), delegated client administrators cannot manage any protocol mappers.
+
+WARNING: The **Allowed protocol mapper types for client administrators** option should be used with care. Allowing client administrators
+to create, update, or delete protocol mappers of the clients they manage is a powerful permission, which can be abused if a client
+administrator is a bad actor. Realm administrators should configure this option only if they trust the client administrators of the realm.
+If client administrators cannot be fully trusted, then it is highly recommended that the realm administrator manages the protocol mappers
+of individual clients instead of using this option.
 
 ===== Roles Resource Type
 
@@ -371,7 +380,7 @@ image:images/select-policy-type.png[Selecting a policy type]
 
 Once you have a well-defined and stable permission model for your realm, less need exists to create policies. You can instead reuse existing policies to create more permissions.
 
-For more details about each policy type, see link:{authorizationguide_link}#_policy_overview[Managing policies].
+For more details about each policy type, see link:{authorizationguide_link}#policy_overview[Managing policies].
 
 [[_evaluating-permissions]]
 ==== Evaluating Permissions

@@ -26,10 +26,12 @@ import org.keycloak.models.credential.WebAuthnCredentialModel;
 import org.keycloak.models.utils.DefaultAuthenticationFlows;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.services.messages.Messages;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.tests.utils.admin.AdminApiUtil;
 import org.keycloak.tests.webauthn.AbstractWebAuthnVirtualTest;
 import org.keycloak.tests.webauthn.authenticators.DefaultVirtualAuthOptions;
+import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
@@ -38,7 +40,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.NoSuchElementException;
+import org.openqa.selenium.virtualauthenticator.Credential;
+import org.openqa.selenium.virtualauthenticator.VirtualAuthenticator;
 
 /**
  *
@@ -58,6 +63,67 @@ public class PasskeysUsernamePasswordFormTest extends AbstractWebAuthnVirtualTes
     @Override
     public boolean isPasswordless() {
         return true;
+    }
+
+    @Test
+    public void anotherUsersAssertionCannotReusePasswordSuccess() {
+        VirtualAuthenticator authenticator = getVirtualAuthManager()
+                .useAuthenticator(DefaultVirtualAuthOptions.PASSKEYS.getOptions()).getAuthenticator();
+        managedRealm.updateWithCleanup(r -> r.browserFlow("passwordless-only")
+                .webAuthnPolicyPasswordlessResidentKey("required"));
+
+        registerDefaultUser();
+        Assertions.assertTrue(oAuthClient.parseLoginResponse().isSuccess());
+        UserRepresentation selectedUser = userResource().toRepresentation();
+        Credential selectedCredential = authenticator.getCredentials().get(0);
+        logout();
+
+        authenticator.removeAllCredentials();
+        String otherUsername = "other-passkey-user";
+        registerUser(otherUsername, PASSWORD, "other-passkey-user@email", "other-passkey", true);
+        Assertions.assertTrue(oAuthClient.parseLoginResponse().isSuccess());
+        UserRepresentation otherUser = AdminApiUtil.findUserByUsername(managedRealm.admin(), otherUsername);
+        logout();
+
+        oAuthClient.openLoginForm();
+        loginPage.assertCurrent();
+        loginPage.fillLogin(USERNAME, PASSWORD);
+        loginPage.submit();
+        webAuthnLoginPage.assertCurrent();
+
+        ((JavascriptExecutor) driver.driver()).executeScript("""
+                const get = navigator.credentials.get.bind(navigator.credentials);
+                navigator.credentials.get = options => {
+                    options.publicKey.allowCredentials = [];
+                    return get(options);
+                };
+                const username = document.createElement('input');
+                username.type = 'hidden';
+                username.name = 'username';
+                username.value = arguments[0];
+                document.getElementById('webauth').appendChild(username);
+                """, otherUsername);
+        events.clear();
+        webAuthnLoginPage.clickAuthenticate();
+
+        webAuthnErrorPage.assertCurrent();
+        EventAssertion.assertError(events.poll())
+                .error(Errors.DIFFERENT_USER_AUTHENTICATED)
+                .details(WebAuthnConstants.AUTH_ERR_LABEL, Messages.WEBAUTHN_ERROR_DIFFERENT_USER)
+                .details(WebAuthnConstants.FIRST_AUTHENTICATED_USER_ID, selectedUser.getId())
+                .details(WebAuthnConstants.AUTHENTICATED_USER_ID, otherUser.getId());
+
+        authenticator.removeAllCredentials();
+        authenticator.addCredential(selectedCredential);
+        webAuthnErrorPage.clickTryAgain();
+        webAuthnLoginPage.assertCurrent();
+        webAuthnLoginPage.clickAuthenticate();
+
+        Assertions.assertTrue(oAuthClient.parseLoginResponse().isSuccess());
+        AccessTokenResponse tokens = oAuthClient.doAccessTokenRequest(oAuthClient.parseLoginResponse().getCode());
+        Assertions.assertEquals(200, tokens.getStatusCode());
+        Assertions.assertEquals(selectedUser.getId(), oAuthClient.verifyToken(tokens.getAccessToken()).getSubject());
+        logout();
     }
 
     @ParameterizedTest

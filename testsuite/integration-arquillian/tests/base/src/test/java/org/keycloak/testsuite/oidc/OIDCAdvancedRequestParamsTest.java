@@ -1664,4 +1664,25 @@ public class OIDCAdvancedRequestParamsTest extends AbstractTestRealmKeycloakTest
             clientResource.update(clientRep);
         }
     }
+
+    /**
+     * The admin console "None" option stores {@code request.object.signature.alg=none}.
+     * A JWE whose decrypted content is raw JSON must be accepted for that value.
+     */
+    @Test
+    public void testJweWithUnsignedJsonAcceptedWhenSignatureAlgorithmNone() throws Exception {
+        ClientResource clientResource = AdminApiUtil.findClientByClientId(adminClient.realm(oauth.getRealm()), oauth.getClientId());
+        ClientRepresentation clientRep = clientResource.toRepresentation();
+        OIDCAdvancedConfigWrapper config = OIDCAdvancedConfigWrapper.fromClientRepresentation(clientRep);
+        String originalAlgorithm = config.getRequestObjectSignatureAlg();
+        try {
+            config.setRequestObjectSignatureAlg(Algorithm.none);
+            clientResource.update(clientRep);
+
+            assertRequestObjectEncryption(new JWEHeader(RSA_OAEP, JWEConstants.A256GCM, null));
+        } finally {
+            config.setRequestObjectSignatureAlg(originalAlgorithm);
+            clientResource.update(clientRep);
+        }
+    }
 }

@@ -24,7 +24,9 @@ import org.keycloak.services.util.ObjectMapperResolver;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.quarkus.micrometer.runtime.binder.vertx.HttpRequestMetric;
 import io.vertx.core.Handler;
+import io.vertx.core.http.impl.HttpServerRequestInternal;
 import io.vertx.ext.web.RoutingContext;
 import org.jboss.logging.Logger;
 
@@ -50,6 +52,7 @@ public class RejectNonNormalizedPathFilter implements Handler<RoutingContext> {
             } catch (JsonProcessingException e) {
                 jsonString = "";
             }
+            setMetricsTemplatePath(routingContext, "/rejected-non-normalized-path");
             routingContext.response().setStatusCode(400).end(jsonString);
         } else if (routingContext.request().path().contains(";")) {
             // RFC 6570 defines matrix parameters that are separated with a semicolon in each path segment.
@@ -65,9 +68,18 @@ public class RejectNonNormalizedPathFilter implements Handler<RoutingContext> {
             } catch (JsonProcessingException e) {
                 jsonString = "";
             }
+            setMetricsTemplatePath(routingContext, "/rejected-invalid-path-character");
             routingContext.response().setStatusCode(400).end(jsonString);
         } else {
             routingContext.next();
+        }
+    }
+
+    // Without a template path, the raw request path becomes the metrics URI tag, causing unbounded cardinality.
+    private void setMetricsTemplatePath(RoutingContext routingContext, String templatePath) {
+        Object metric = ((HttpServerRequestInternal) routingContext.request()).metric();
+        if (metric instanceof HttpRequestMetric httpRequestMetric) {
+            httpRequestMetric.setTemplatePath(templatePath);
         }
     }
 

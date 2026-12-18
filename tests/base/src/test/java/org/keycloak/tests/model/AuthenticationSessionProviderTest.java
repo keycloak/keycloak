@@ -17,23 +17,37 @@
 
 package org.keycloak.tests.model;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import jakarta.ws.rs.core.MultivaluedHashMap;
+import jakarta.ws.rs.core.MultivaluedMap;
+
+import org.keycloak.authentication.AuthenticationFlowError;
+import org.keycloak.authentication.AuthenticationFlowException;
+import org.keycloak.authentication.AuthenticationProcessor;
+import org.keycloak.authentication.FlowStatus;
+import org.keycloak.authentication.authenticators.browser.UsernameForm;
 import org.keycloak.authentication.jpa.AuthenticationSessionExpirationAction;
 import org.keycloak.authentication.jpa.RootAuthenticationSessionEntity;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Time;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
+import org.keycloak.events.EventBuilder;
 import org.keycloak.infinispan.util.InfinispanUtils;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.UserSessionModel;
+import org.keycloak.models.light.LightweightUserAdapter;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.ResetTimeOffsetEvent;
+import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.ClientManager;
 import org.keycloak.services.managers.RealmManager;
+import org.keycloak.services.resources.LoginActionsService;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.CommonClientSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
@@ -49,18 +63,25 @@ import org.keycloak.testframework.remote.annotations.TestOnServer;
 import org.keycloak.testframework.remote.providers.timeoffset.InfinispanTimeUtil;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
+import org.keycloak.testframework.server.KeycloakServerConfig;
+import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.core.IsNull.notNullValue;
 import static org.hamcrest.core.IsNull.nullValue;
 import static org.junit.Assume.assumeFalse;
-import static org.junit.Assume.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
  */
-@KeycloakIntegrationTest
+@KeycloakIntegrationTest(config = AuthenticationSessionProviderTest.ServerConfig.class)
 public class AuthenticationSessionProviderTest {
 
     @InjectRealm(config = AuthenticationSessionProviderRealm.class, lifecycle = LifeCycle.METHOD)
@@ -193,6 +214,273 @@ public class AuthenticationSessionProviderTest {
 
             assertThat(rootAuthSession.getAuthenticationSession(client1, tabID.get()), nullValue());
             assertThat(rootAuthSession.getTimestamp() > 0, is(true));
+        });
+    }
+
+    @TestOnServer
+    public void testSelectedUserCannotChangeWithoutReset(KeycloakSession serverSession) {
+        String[] ids = KeycloakModelUtils.runJobInTransactionWithResult(serverSession.getKeycloakSessionFactory(), session -> {
+            RealmModel realm = session.realms().getRealmByName("test");
+            session.getContext().setRealm(realm);
+            UserModel first = session.users().addUser(realm, "immutable-first");
+            UserModel second = session.users().addUser(realm, "immutable-second");
+            RootAuthenticationSessionModel root = session.authenticationSessions().createRootAuthenticationSession(realm);
+            AuthenticationSessionModel authSession = root.createAuthenticationSession(realm.getClientByClientId("test-app"));
+            authSession.setAuthenticatedUser(null);
+            authSession.setAuthenticatedUser(first);
+            authSession.setAuthNote("password-validated", "true");
+            authSession.setExecutionStatus("password", AuthenticationSessionModel.ExecutionStatus.SUCCESS);
+            return new String[] {root.getId(), authSession.getTabId(), first.getId(), second.getId()};
+        });
+
+        KeycloakModelUtils.runJobInTransactionWithResult(serverSession.getKeycloakSessionFactory(), session -> {
+            RealmModel realm = session.realms().getRealmByName("test");
+            session.getContext().setRealm(realm);
+            RootAuthenticationSessionModel root = session.authenticationSessions().getRootAuthenticationSession(realm, ids[0]);
+            AuthenticationSessionModel authSession = root.getAuthenticationSession(realm.getClientByClientId("test-app"), ids[1]);
+            UserModel first = session.users().getUserById(realm, ids[2]);
+            UserModel second = session.users().getUserById(realm, ids[3]);
+
+            authSession.setAuthenticatedUser(first);
+            assertThrows(IllegalStateException.class, () -> authSession.setAuthenticatedUser(second));
+            assertThrows(IllegalStateException.class, () -> authSession.setAuthenticatedUser(null));
+            assertEquals(first.getId(), authSession.getAuthenticatedUser().getId());
+            assertEquals("true", authSession.getAuthNote("password-validated"));
+            assertEquals(AuthenticationSessionModel.ExecutionStatus.SUCCESS, authSession.getExecutionStatus().get("password"));
+            return null;
+        });
+    }
+
+    @TestOnServer
+    public void testDeletedSelectedUserCannotBeReplacedWithoutReset(KeycloakSession serverSession) {
+        String[] ids = KeycloakModelUtils.runJobInTransactionWithResult(serverSession.getKeycloakSessionFactory(), session -> {
+            RealmModel realm = session.realms().getRealmByName("test");
+            session.getContext().setRealm(realm);
+            UserModel user = session.users().addUser(realm, "deleted-selected-user");
+            RootAuthenticationSessionModel root = session.authenticationSessions().createRootAuthenticationSession(realm);
+            AuthenticationSessionModel authSession = root.createAuthenticationSession(realm.getClientByClientId("test-app"));
+            authSession.setAuthenticatedUser(user);
+            authSession.setExecutionStatus("password", AuthenticationSessionModel.ExecutionStatus.SUCCESS);
+            return new String[] {root.getId(), authSession.getTabId(), user.getId()};
+        });
+
+        KeycloakModelUtils.runJobInTransaction(serverSession.getKeycloakSessionFactory(), session -> {
+            RealmModel realm = session.realms().getRealmByName("test");
+            session.getContext().setRealm(realm);
+            session.users().removeUser(realm, session.users().getUserById(realm, ids[2]));
+        });
+
+        KeycloakModelUtils.runJobInTransaction(serverSession.getKeycloakSessionFactory(), session -> {
+            RealmModel realm = session.realms().getRealmByName("test");
+            session.getContext().setRealm(realm);
+            RootAuthenticationSessionModel root = session.authenticationSessions().getRootAuthenticationSession(realm, ids[0]);
+            AuthenticationSessionModel authSession = root.getAuthenticationSession(realm.getClientByClientId("test-app"), ids[1]);
+            UserModel replacement = session.users().getUserByUsername(realm, "user2");
+            assertNull(authSession.getAuthenticatedUser());
+            assertThrows(IllegalStateException.class, () -> authSession.setAuthenticatedUser(replacement));
+            assertThrows(IllegalStateException.class, () -> authSession.setAuthenticatedUser(null));
+            assertEquals(AuthenticationSessionModel.ExecutionStatus.SUCCESS, authSession.getExecutionStatus().get("password"));
+
+            authSession.resetAuthentication();
+            authSession.setAuthenticatedUser(replacement);
+            assertEquals(replacement.getId(), authSession.getAuthenticatedUser().getId());
+            assertTrue(authSession.getExecutionStatus().isEmpty());
+        });
+    }
+
+    @TestOnServer
+    @SuppressWarnings("deprecation")
+    public void testClearUserResetsFlowAndDiscardsAttachedUserSession(KeycloakSession session) {
+        RealmModel realm = session.realms().getRealmByName("test");
+        session.getContext().setRealm(realm);
+        UserModel user = session.users().getUserByUsername(realm, "user1");
+        AuthenticationSessionModel authSession = session.authenticationSessions().createRootAuthenticationSession(realm)
+                .createAuthenticationSession(realm.getClientByClientId("test-app"));
+        authSession.setAuthenticatedUser(user);
+        authSession.setExecutionStatus("password", AuthenticationSessionModel.ExecutionStatus.SUCCESS);
+        authSession.setAuthNote(AuthenticationManager.PASSWORD_VALIDATED, "true");
+        authSession.setUserSessionNote("loa-map", "previous");
+        authSession.addRequiredAction(UserModel.RequiredAction.UPDATE_PASSWORD);
+        authSession.setClientNote("state", "request-state");
+        AuthenticationProcessor processor = new AuthenticationProcessor().setSession(session).setRealm(realm)
+                .setAuthenticationSession(authSession).setFlowPath(LoginActionsService.AUTHENTICATE_PATH);
+        AuthenticationProcessor.Result context = processor.createAuthenticatorContext(null, null, List.of());
+        UserSessionModel userSession = session.sessions().createUserSession(null, realm, user, user.getUsername(), "127.0.0.1",
+                "form", false, null, null, UserSessionModel.SessionPersistenceState.TRANSIENT);
+        context.attachUserSession(userSession);
+        session.getContext().setUserSession(userSession);
+
+        context.clearUser();
+
+        assertNull(context.getUser());
+        assertNull(processor.getUserSession());
+        assertNull(session.getContext().getUserSession());
+        assertTrue(authSession.getExecutionStatus().isEmpty());
+        assertTrue(authSession.getUserSessionNotes().isEmpty());
+        assertTrue(authSession.getRequiredActions().isEmpty());
+        assertNull(authSession.getAuthNote(AuthenticationManager.PASSWORD_VALIDATED));
+        assertEquals("request-state", authSession.getClientNote("state"));
+        assertEquals(CommonClientSessionModel.Action.AUTHENTICATE.name(), authSession.getAction());
+        assertEquals(LoginActionsService.AUTHENTICATE_PATH, authSession.getAuthNote(AuthenticationProcessor.CURRENT_FLOW_PATH));
+        assertEquals(FlowStatus.FLOW_RESET, context.getStatus());
+
+        context.setUser(session.users().getUserByUsername(realm, "user2"));
+        context.success("password");
+        assertEquals(FlowStatus.FLOW_RESET, context.getStatus());
+        context.attempted();
+        assertEquals(FlowStatus.FLOW_RESET, context.getStatus());
+        context.failure(AuthenticationFlowError.INVALID_CREDENTIALS);
+        assertEquals(FlowStatus.FLOW_RESET, context.getStatus());
+
+        processor.resetFlow();
+        assertNull(context.getUser());
+        assertTrue(authSession.getExecutionStatus().isEmpty());
+        assertTrue(authSession.getUserSessionNotes().isEmpty());
+    }
+
+    @TestOnServer
+    public void testUsernameValidationCannotReuseSelectedUsersPasswordSuccess(KeycloakSession session) {
+        RealmModel realm = session.realms().getRealmByName("test");
+        session.getContext().setRealm(realm);
+        UserModel selected = session.users().getUserByUsername(realm, "user1");
+        AuthenticationSessionModel authSession = session.authenticationSessions().createRootAuthenticationSession(realm)
+                .createAuthenticationSession(realm.getClientByClientId("test-app"));
+        authSession.setAuthenticatedUser(selected);
+        authSession.setExecutionStatus("password", AuthenticationSessionModel.ExecutionStatus.SUCCESS);
+        authSession.setAuthNote(AuthenticationManager.PASSWORD_VALIDATED, "true");
+        AuthenticationProcessor processor = new AuthenticationProcessor().setSession(session).setRealm(realm)
+                .setAuthenticationSession(authSession).setEventBuilder(new EventBuilder(realm, session, session.getContext().getConnection()));
+        AuthenticationProcessor.Result context = processor.createAuthenticatorContext(null, null, List.of());
+        MultivaluedMap<String, String> formData = new MultivaluedHashMap<>();
+        formData.add("username", "user2");
+        formData.add("password", "submitted-password");
+        UsernameForm authenticator = new UsernameForm();
+
+        AuthenticationFlowException usernameError = assertThrows(AuthenticationFlowException.class,
+                () -> authenticator.validateUser(context, formData));
+        AuthenticationFlowException passwordError = assertThrows(AuthenticationFlowException.class,
+                () -> authenticator.validateUserAndPassword(context, formData));
+
+        assertEquals(AuthenticationFlowError.USER_CONFLICT, usernameError.getError());
+        assertEquals(AuthenticationFlowError.USER_CONFLICT, passwordError.getError());
+        assertEquals(selected.getId(), authSession.getAuthenticatedUser().getId());
+        assertEquals(AuthenticationSessionModel.ExecutionStatus.SUCCESS, authSession.getExecutionStatus().get("password"));
+        assertEquals("true", authSession.getAuthNote(AuthenticationManager.PASSWORD_VALIDATED));
+    }
+
+    @TestOnServer
+    public void testResetAuthenticationClearsProgressOnlyForSelectedTab(KeycloakSession serverSession) {
+        String[] ids = KeycloakModelUtils.runJobInTransactionWithResult(serverSession.getKeycloakSessionFactory(), session -> {
+            RealmModel realm = session.realms().getRealmByName("test");
+            session.getContext().setRealm(realm);
+            UserModel first = session.users().addUser(realm, "reset-first");
+            UserModel second = session.users().addUser(realm, "reset-second");
+            RootAuthenticationSessionModel root = session.authenticationSessions().createRootAuthenticationSession(realm);
+            ClientModel client = realm.getClientByClientId("test-app");
+            AuthenticationSessionModel authSession = root.createAuthenticationSession(client);
+            AuthenticationSessionModel sibling = root.createAuthenticationSession(client);
+            authSession.setAuthenticatedUser(first);
+            authSession.setAuthNote("password-validated", "true");
+            authSession.setUserSessionNote("loa-map", "previous");
+            authSession.setExecutionStatus("password", AuthenticationSessionModel.ExecutionStatus.SUCCESS);
+            authSession.addRequiredAction(UserModel.RequiredAction.UPDATE_PASSWORD);
+            authSession.addRequiredAction(UserModel.RequiredAction.VERIFY_EMAIL);
+            authSession.setClientNote("state", "request-state");
+            sibling.setAuthenticatedUser(first);
+            sibling.setAuthNote("sibling", "preserved");
+
+            authSession.resetAuthentication();
+            assertNull(authSession.getAuthenticatedUser());
+            assertTrue(authSession.getExecutionStatus().isEmpty());
+            assertTrue(authSession.getUserSessionNotes().isEmpty());
+            assertTrue(authSession.getRequiredActions().isEmpty());
+            assertNull(authSession.getAuthNote("password-validated"));
+            authSession.setAuthenticatedUser(second);
+            return new String[] {root.getId(), authSession.getTabId(), sibling.getTabId(), first.getId(), second.getId()};
+        });
+
+        KeycloakModelUtils.runJobInTransactionWithResult(serverSession.getKeycloakSessionFactory(), session -> {
+            RealmModel realm = session.realms().getRealmByName("test");
+            session.getContext().setRealm(realm);
+            RootAuthenticationSessionModel root = session.authenticationSessions().getRootAuthenticationSession(realm, ids[0]);
+            ClientModel client = realm.getClientByClientId("test-app");
+            AuthenticationSessionModel authSession = root.getAuthenticationSession(client, ids[1]);
+            AuthenticationSessionModel sibling = root.getAuthenticationSession(client, ids[2]);
+            assertEquals(ids[4], authSession.getAuthenticatedUser().getId());
+            assertNull(authSession.getAuthNote("password-validated"));
+            assertTrue(authSession.getExecutionStatus().isEmpty());
+            assertTrue(authSession.getUserSessionNotes().isEmpty());
+            assertTrue(authSession.getRequiredActions().isEmpty());
+            assertEquals("request-state", authSession.getClientNote("state"));
+            assertEquals(ids[3], sibling.getAuthenticatedUser().getId());
+            assertEquals("preserved", sibling.getAuthNote("sibling"));
+            return null;
+        });
+    }
+
+    @TestOnServer
+    public void testLightweightUsersRemainIsolatedAfterReset(KeycloakSession serverSession) {
+        String[] ids = KeycloakModelUtils.runJobInTransactionWithResult(serverSession.getKeycloakSessionFactory(), session -> {
+            RealmModel realm = session.realms().getRealmByName("test");
+            session.getContext().setRealm(realm);
+            RootAuthenticationSessionModel root = session.authenticationSessions().createRootAuthenticationSession(realm);
+            ClientModel client = realm.getClientByClientId("test-app");
+            AuthenticationSessionModel first = root.createAuthenticationSession(client);
+            AuthenticationSessionModel second = root.createAuthenticationSession(client);
+            LightweightUserAdapter firstUser = new LightweightUserAdapter(session, realm, "first-tab");
+            LightweightUserAdapter secondUser = new LightweightUserAdapter(session, realm, "second-tab");
+            first.setAuthenticatedUser(firstUser);
+            second.setAuthenticatedUser(secondUser);
+            assertThrows(IllegalStateException.class, () -> first.setAuthenticatedUser(secondUser));
+            assertThrows(IllegalStateException.class, () -> first.setAuthenticatedUser(null));
+            assertSame(firstUser, first.getAuthenticatedUser());
+            assertSame(secondUser, second.getAuthenticatedUser());
+            return new String[] {root.getId(), first.getTabId(), second.getTabId()};
+        });
+
+        KeycloakModelUtils.runJobInTransactionWithResult(serverSession.getKeycloakSessionFactory(), session -> {
+            RealmModel realm = session.realms().getRealmByName("test");
+            session.getContext().setRealm(realm);
+            RootAuthenticationSessionModel root = session.authenticationSessions().getRootAuthenticationSession(realm, ids[0]);
+            ClientModel client = realm.getClientByClientId("test-app");
+            AuthenticationSessionModel first = root.getAuthenticationSession(client, ids[1]);
+            AuthenticationSessionModel second = root.getAuthenticationSession(client, ids[2]);
+            UserModel firstUser = first.getAuthenticatedUser();
+            UserModel secondUser = second.getAuthenticatedUser();
+            assertEquals(LightweightUserAdapter.ID_PREFIX + "first-tab", firstUser.getId());
+            assertEquals(LightweightUserAdapter.ID_PREFIX + "second-tab", secondUser.getId());
+            secondUser.setEmail("second@example.org");
+            String secondUserNote = second.getUserSessionNotes().get(Constants.SESSION_NOTE_LIGHTWEIGHT_USER);
+
+            first.resetAuthentication();
+            assertNull(first.getAuthenticatedUser());
+            firstUser.setEmail("stale@example.org");
+            assertTrue(first.getUserSessionNotes().isEmpty());
+
+            LightweightUserAdapter replacement = new LightweightUserAdapter(session, realm, "first-tab");
+            first.setAuthenticatedUser(replacement);
+            replacement.setEmail("replacement@example.org");
+            String replacementNote = first.getUserSessionNotes().get(Constants.SESSION_NOTE_LIGHTWEIGHT_USER);
+            firstUser.setEmail("stale-again@example.org");
+            assertSame(replacement, first.getAuthenticatedUser());
+            assertEquals(replacementNote, first.getUserSessionNotes().get(Constants.SESSION_NOTE_LIGHTWEIGHT_USER));
+            assertSame(secondUser, second.getAuthenticatedUser());
+            assertEquals(secondUserNote, second.getUserSessionNotes().get(Constants.SESSION_NOTE_LIGHTWEIGHT_USER));
+            return null;
+        });
+
+        KeycloakModelUtils.runJobInTransactionWithResult(serverSession.getKeycloakSessionFactory(), session -> {
+            RealmModel realm = session.realms().getRealmByName("test");
+            session.getContext().setRealm(realm);
+            RootAuthenticationSessionModel root = session.authenticationSessions().getRootAuthenticationSession(realm, ids[0]);
+            ClientModel client = realm.getClientByClientId("test-app");
+            AuthenticationSessionModel first = root.getAuthenticationSession(client, ids[1]);
+            AuthenticationSessionModel second = root.getAuthenticationSession(client, ids[2]);
+            assertEquals(LightweightUserAdapter.ID_PREFIX + "first-tab", first.getAuthenticatedUser().getId());
+            assertEquals("replacement@example.org", first.getAuthenticatedUser().getEmail());
+            assertEquals(LightweightUserAdapter.ID_PREFIX + "second-tab", second.getAuthenticatedUser().getId());
+            assertEquals("second@example.org", second.getAuthenticatedUser().getEmail());
+            return null;
         });
     }
 
@@ -483,6 +771,14 @@ public class AuthenticationSessionProviderTest {
             if (lifespanLogin != -1)
                 realm.setAccessCodeLifespanLogin(lifespanLogin);
         });
+    }
+
+    public static class ServerConfig implements KeycloakServerConfig {
+
+        @Override
+        public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
+            return config.features(Profile.Feature.TRANSIENT_USERS);
+        }
     }
 
     private static final class AuthenticationSessionProviderRealm implements RealmConfig {

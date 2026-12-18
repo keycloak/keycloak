@@ -121,6 +121,7 @@ import org.keycloak.sessions.RootAuthenticationSessionModel;
 import org.jboss.logging.Logger;
 
 import static org.keycloak.authentication.actiontoken.DefaultActionToken.ACTION_TOKEN_BASIC_CHECKS;
+import static org.keycloak.authentication.authenticators.resetcred.ResetCredentialChooseUser.RESET_CREDENTIAL_USER_CHOSEN;
 import static org.keycloak.models.utils.DefaultRequiredActions.getDefaultRequiredActionCaseInsensitively;
 
 /**
@@ -265,8 +266,11 @@ public class LoginActionsService {
             }
         }
 
-        AuthenticationProcessor.resetFlow(authSession, flowPath);
+        return restartFlow(authSession, flowPath);
+    }
 
+    private Response restartFlow(AuthenticationSessionModel authSession, String flowPath) {
+        AuthenticationProcessor.resetFlow(authSession, flowPath);
         URI redirectUri = getLastExecutionUrl(flowPath, null, authSession.getClient().getClientId(), authSession.getTabId(), AuthenticationProcessor.getClientData(session, authSession));
         logger.debugf("Flow restart requested. Redirecting to %s", redirectUri);
         event.success();
@@ -912,6 +916,12 @@ public class LoginActionsService {
 
         processLocaleParam(authSession);
 
+        // Post-broker login requires the identity established by the provider.
+        if (!firstBrokerLogin && "true".equals(authSession.getAuthNote(RESET_CREDENTIAL_USER_CHOSEN))) {
+            event.event(EventType.RESTART_AUTHENTICATION);
+            return restartFlow(authSession, AUTHENTICATE_PATH);
+        }
+
         String noteKey = firstBrokerLogin ? AbstractIdpAuthenticator.BROKERED_CONTEXT_NOTE : PostBrokerLoginConstants.PBL_BROKERED_IDENTITY_CONTEXT;
         SerializedBrokeredIdentityContext serializedCtx = SerializedBrokeredIdentityContext.readFromAuthenticationSession(authSession, noteKey);
         if (serializedCtx == null) {
@@ -951,6 +961,25 @@ public class LoginActionsService {
                 .detail(Details.IDENTITY_PROVIDER_BROKER_SESSION_ID, brokerContext.getBrokerSessionId());
 
         AuthenticationProcessor processor = new AuthenticationProcessor() {
+
+            @Override
+            public void resetFlow() {
+                if (!firstBrokerLogin) {
+                    super.resetFlow();
+                    return;
+                }
+
+                // Keep the invitation and selected organization when account linking restarts.
+                String organizationId = authSession.getAuthNote(OrganizationModel.ORGANIZATION_ATTRIBUTE);
+                String invitationToken = authSession.getAuthNote(Organizations.INVITATION_TOKEN_NOTE);
+                super.resetFlow();
+                if (organizationId != null) {
+                    authSession.setAuthNote(OrganizationModel.ORGANIZATION_ATTRIBUTE, organizationId);
+                }
+                if (invitationToken != null) {
+                    authSession.setAuthNote(Organizations.INVITATION_TOKEN_NOTE, invitationToken);
+                }
+            }
 
             @Override
             public Response authenticateOnly() throws AuthenticationFlowException {
@@ -1076,6 +1105,13 @@ public class LoginActionsService {
         MultivaluedMap<String, String> formData = request.getDecodedFormParameters();
         event.event(EventType.LOGIN);
         String code = formData.getFirst(SESSION_CODE);
+        if (code == null) {
+            // Support custom themes that still submit the legacy field
+            code = formData.getFirst(OAuth2Constants.CODE);
+            if (code != null) {
+                logger.debugf("Consent form submitted the legacy '%s' field. Use '%s' in the template.", OAuth2Constants.CODE, SESSION_CODE);
+            }
+        }
         String clientId = session.getContext().getUri().getQueryParameters().getFirst(Constants.CLIENT_ID);
         String tabId = session.getContext().getUri().getQueryParameters().getFirst(Constants.TAB_ID);
         String clientData = session.getContext().getUri().getQueryParameters().getFirst(Constants.CLIENT_DATA);
@@ -1087,6 +1123,12 @@ public class LoginActionsService {
         AuthenticationSessionModel authSession = checks.getAuthenticationSession();
 
         initLoginEvent(authSession);
+
+        if (!checks.isActionRequest()) {
+            // Request without a session code is not a consent submission, the action matching the consent screen
+            // was not verified. Continue with whatever is pending instead of granting the consent.
+            return AuthenticationManager.nextActionAfterAuthentication(session, authSession, clientConnection, request, session.getContext().getUri(), event);
+        }
 
         UserModel user = authSession.getAuthenticatedUser();
         ClientModel client = authSession.getClient();

@@ -18,26 +18,41 @@
 
 package org.keycloak.tests.x509;
 
+import java.net.URI;
 import java.util.Collections;
 
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriBuilder;
 
 import org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel;
+import org.keycloak.common.util.Time;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserLoginFailureModel;
 import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
 import org.keycloak.representations.idm.EventRepresentation;
+import org.keycloak.services.Urls;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testframework.ui.annotations.InjectPage;
+import org.keycloak.testframework.ui.annotations.InjectWebDriver;
+import org.keycloak.testframework.ui.page.ErrorPage;
+import org.keycloak.testframework.ui.webdriver.ManagedWebDriver;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.client.AbstractMutualTLSClientTest;
+import org.keycloak.tests.utils.admin.AdminApiUtil;
+import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.openqa.selenium.By;
 
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.IdentityMapperType.USERNAME_EMAIL;
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.IdentityMapperType.USER_ATTRIBUTE;
@@ -63,6 +78,12 @@ import static org.hamcrest.Matchers.startsWith;
 public class X509BrowserLoginTest extends AbstractX509AuthenticationTest {
 
     protected static final Logger log = Logger.getLogger(X509BrowserLoginTest.class);
+
+    @InjectPage
+    ErrorPage errorPage;
+
+    @InjectWebDriver
+    ManagedWebDriver driver;
 
     @Test
     public void loginAsUserFromCertSubjectEmail() {
@@ -170,27 +191,107 @@ public class X509BrowserLoginTest extends AbstractX509AuthenticationTest {
         }
     }
 
-    @Test
-    public void loginIgnoreX509IdentityContinueToFormLogin() {
+    @ParameterizedTest
+    @ValueSource(strings = {"ignore", "delete", "lock"})
+    public void loginWithPasswordAfterRejectingX509Identity(String certificateAction) {
         // Set the X509 authenticator configuration
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", createLoginSubjectEmail2UsernameOrEmailConfig().getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
+        managedRealm.addUser(UserBuilder.create("password-user").password("password")
+                .name("Password", "User").email("password-user@example.org").emailVerified(true));
+        String userId = AdminApiUtil.findUserByUsername(managedRealm.admin(), "password-user").getId();
+
         oauth.openLoginForm();
 
+        loginConfirmationPage.assertCurrent();
         Assertions.assertTrue(loginConfirmationPage.getSubjectDistinguishedNameText().startsWith("EMAILADDRESS=test-user@localhost"));
         Assertions.assertEquals(x509User.getUsername(), loginConfirmationPage.getUsernameText());
 
-        loginConfirmationPage.ignore();
-        loginPage.fillLogin(x509User.getUsername(), x509User.getPassword());
+        switch (certificateAction) {
+            case "ignore" -> loginConfirmationPage.ignore();
+            case "delete" -> {
+                x509User.admin().remove();
+                loginConfirmationPage.confirm();
+            }
+            case "lock" -> {
+                managedRealm.updateWithCleanup(realm -> realm.bruteForceProtected(true).permanentLockout(false));
+                String certificateUserId = x509User.getId();
+                runOnServer.run(session -> {
+                    RealmModel realm = session.getContext().getRealm();
+                    UserLoginFailureModel failure = session.loginFailures().addUserLoginFailure(realm, certificateUserId);
+                    failure.setLastFailure(Time.currentTimeMillis());
+                    failure.incrementFailures();
+                    failure.setFailedLoginNotBefore(Time.currentTime() + 600);
+                });
+                loginConfirmationPage.confirm();
+            }
+            default -> throw new IllegalArgumentException("Unknown certificate action: " + certificateAction);
+        }
+        loginPage.assertCurrent();
+        Assertions.assertTrue(loginPage.isUsernameInputPresent());
+        events.clear();
+        loginPage.fillLogin("password-user", "password");
         loginPage.submit();
 
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
+        EventRepresentation event = EventAssertion.expectLoginSuccess(events.poll())
+                .userId(userId).details(Details.USERNAME, "password-user").getEvent();
+        Assertions.assertFalse(event.getDetails().containsKey(Details.X509_CERTIFICATE_SERIAL_NUMBER));
+        Assertions.assertFalse(event.getDetails().containsKey(Details.X509_CERTIFICATE_SUBJECT_DISTINGUISHED_NAME));
+        Assertions.assertFalse(event.getDetails().containsKey(Details.X509_CERTIFICATE_ISSUER_DISTINGUISHED_NAME));
+        AccessTokenResponse tokens = oauth.doAccessTokenRequest(oauth.parseLoginResponse().getCode());
+        Assertions.assertEquals(200, tokens.getStatusCode());
+        Assertions.assertEquals(userId, oauth.verifyToken(tokens.getAccessToken()).getSubject());
+    }
 
-         EventAssertion.expectLoginSuccess(events.poll())
-                 .userId(x509User.getId())
-                 .details(Details.USERNAME, x509User.getUsername());
+    @ParameterizedTest
+    @ValueSource(strings = {"confirm", "ignore"})
+    public void loginFailsWhenX509IdentityIsDisabledDuringConfirmation(String confirmationAction) {
+        AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", createLoginSubjectEmail2UsernameOrEmailConfig().getConfig());
+        String cfgId = createConfig(browserExecution.getId(), cfg);
+        Assertions.assertNotNull(cfgId);
+
+        oauth.openLoginForm();
+        loginConfirmationPage.assertCurrent();
+        x509User.updateWithCleanup(user -> user.enabled(false));
+        events.clear();
+
+        if ("ignore".equals(confirmationAction)) {
+            loginConfirmationPage.ignore();
+        } else {
+            loginConfirmationPage.confirm();
+        }
+
+        errorPage.assertCurrent();
+        Assertions.assertEquals("Account is disabled, contact your administrator.", errorPage.getError());
+        EventAssertion.expectLoginError(events.poll())
+                .userId(x509User.getId())
+                .error(Errors.USER_DISABLED)
+                .details(Details.USERNAME, x509User.getUsername());
+    }
+
+    @Test
+    public void ignoredX509IdentityCanBeOfferedAgainAfterRestart() {
+        AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", createLoginSubjectEmail2UsernameOrEmailConfig().getConfig());
+        String cfgId = createConfig(browserExecution.getId(), cfg);
+        Assertions.assertNotNull(cfgId);
+
+        oauth.openLoginForm();
+        loginConfirmationPage.assertCurrent();
+        String actionUrl = driver.findElement(By.id("kc-x509-login-info")).getAttribute("action");
+        URI baseUri = UriBuilder.fromUri(oauth.getBaseUrl())
+                .replaceQuery(URI.create(actionUrl).getRawQuery())
+                .replaceQueryParam("session_code").replaceQueryParam("execution").build();
+        String restartUrl = Urls.realmLoginRestartPage(baseUri, managedRealm.getName(), false).toString();
+        loginConfirmationPage.ignore();
+        loginPage.assertCurrent();
+        Assertions.assertTrue(loginPage.isUsernameInputPresent());
+
+        driver.open(restartUrl);
+        loginConfirmationPage.assertCurrent();
+        Assertions.assertEquals(x509User.getUsername(), loginConfirmationPage.getUsernameText());
     }
 
     @Test
@@ -420,6 +521,9 @@ public class X509BrowserLoginTest extends AbstractX509AuthenticationTest {
     @Test
     public void loginValidCertificateDisabledUser() {
         x509User.updateWithCleanup(user -> user.enabled(false));
+        managedRealm.addUser(UserBuilder.create("password-user").password("password")
+                .name("Password", "User").email("password-user@example.org").emailVerified(true));
+        String userId = AdminApiUtil.findUserByUsername(managedRealm.admin(), "password-user").getId();
 
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", createLoginSubjectEmail2UsernameOrEmailConfig().getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
@@ -455,6 +559,16 @@ public class X509BrowserLoginTest extends AbstractX509AuthenticationTest {
                 .error(Errors.USER_DISABLED)
                 .details(Details.USERNAME, x509User.getUsername())
                 .withoutDetails(Details.CONSENT);
+
+        loginPage.fillLogin("password-user", "password");
+        loginPage.submit();
+
+        Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
+        EventAssertion.expectLoginSuccess(events.poll())
+                .userId(userId).details(Details.USERNAME, "password-user");
+        AccessTokenResponse tokens = oauth.doAccessTokenRequest(oauth.parseLoginResponse().getCode());
+        Assertions.assertEquals(200, tokens.getStatusCode());
+        Assertions.assertEquals(userId, oauth.verifyToken(tokens.getAccessToken()).getSubject());
     }
 
     @Test

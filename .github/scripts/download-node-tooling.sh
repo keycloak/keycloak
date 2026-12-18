@@ -12,7 +12,7 @@ download_file() {
 
     echo "Downloading $(basename "$url")..."
     mkdir -p "$(dirname "$target")"
-    curl --silent --fail --show-error --retry 3 --retry-delay 30 --output "$target" "$url"
+    curl --silent --fail --show-error --retry 3 --retry-all-errors --retry-delay 30 --output "$target" "$url"
 }
 
 node_url() {

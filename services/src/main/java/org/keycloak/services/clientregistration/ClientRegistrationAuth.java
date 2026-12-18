@@ -54,6 +54,7 @@ import org.keycloak.services.clientregistration.policy.ClientRegistrationPolicyE
 import org.keycloak.services.clientregistration.policy.ClientRegistrationPolicyManager;
 import org.keycloak.services.clientregistration.policy.RegistrationAuth;
 import org.keycloak.services.managers.AuthenticationManager;
+import org.keycloak.services.resources.admin.fgap.AdminPermissions;
 import org.keycloak.services.util.UserSessionUtil;
 import org.keycloak.util.TokenUtil;
 
@@ -217,6 +218,7 @@ public class ClientRegistrationAuth {
                     throw notFound();
                 }
 
+                checkInternalClient(client);
                 authenticated = true;
                 authType = RegistrationAuth.AUTHENTICATED;
             } else {
@@ -330,6 +332,7 @@ public class ClientRegistrationAuth {
                     throw notFound();
                 }
 
+                checkInternalClient(client);
                 return RegistrationAuth.AUTHENTICATED;
             } else {
                 throw forbidden();
@@ -346,6 +349,12 @@ public class ClientRegistrationAuth {
 
     public ClientInitialAccessModel getInitialAccessModel() {
         return initialAccessModel;
+    }
+
+    private void checkInternalClient(ClientModel client) {
+        if (AdminPermissions.isInternalClient(realm, client)) {
+            throw forbidden();
+        }
     }
 
     private boolean hasRole(String... roles) {
