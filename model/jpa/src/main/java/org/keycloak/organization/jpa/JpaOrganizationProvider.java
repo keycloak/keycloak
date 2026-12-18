@@ -564,7 +564,7 @@ public class JpaOrganizationProvider implements OrganizationProvider {
         return closing(paginateQuery(em.createQuery(queryBuilder), first, max).getResultStream().map(id -> {
             UserModel user = userProvider.getUserById(getRealm(), id);
 
-            if (isReadOnlyOrganizationMember(session, user)) {
+            if (isReadOnlyOrganizationMember(session, getRealm(), user)) {
                 return new ReadOnlyUserModelDelegate(user) {
                     @Override
                     public boolean isEnabled() {
@@ -648,6 +648,8 @@ public class JpaOrganizationProvider implements OrganizationProvider {
         Root<OrganizationEntity> org = query.from(OrganizationEntity.class);
 
         List<Predicate> predicates = new ArrayList<>();
+
+        predicates.add(builder.equal(org.get("realmId"), getRealm().getId()));
 
         if (StorageId.isLocalStorage(member.getId())) {
             Root<UserGroupMembershipEntity> membership = query.from(UserGroupMembershipEntity.class);
