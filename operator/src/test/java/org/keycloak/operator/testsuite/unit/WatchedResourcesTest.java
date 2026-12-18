@@ -131,7 +131,7 @@ public class WatchedResourcesTest {
     }
 
     @Test
-    public void testSecretDataIsClearedWhenNothingIsLeftToTrack() {
+    public void testTrackingSecretIsDeletedWhenNothingIsLeftToTrack() {
         var fake = new FakeSecretClient("ns");
         Keycloak keycloak = new KeycloakBuilder().withNewMetadata().withNamespace("ns").withName("kc").withUid("uid")
                 .endMetadata().build();
@@ -146,9 +146,10 @@ public class WatchedResourcesTest {
         watchedResources.annotateDeployment(new WatchedResources.Watched(), Secret.class, deployment, context(fake, keycloak));
 
         assertEquals(2, fake.writes);
-        assertFalse(fake.secrets.get("kc-tracking").getData().containsKey("HTTP_PROXY"));
+        assertFalse(fake.secrets.containsKey("kc-tracking"));
         assertFalse(watchedResources.isWatching(deployment));
         assertFalse(deployment.getMetadata().getAnnotations().containsKey(KEYCLOAK_WATCHING_ANNOTATION));
+        assertTrue(deployment.getSpec().getTemplate().getMetadata().getAnnotations().isEmpty());
 
         // and the state is stable afterwards
         watchedResources.annotateDeployment(new WatchedResources.Watched(), Secret.class, newDeployment(), context(fake, keycloak));

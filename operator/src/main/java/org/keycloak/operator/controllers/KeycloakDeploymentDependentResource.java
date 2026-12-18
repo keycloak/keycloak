@@ -483,15 +483,21 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
         baseDeployment.getSpec().getTemplate().getSpec().getContainers().get(0).setEnv(envVars);
 
         // watch the secrets used by secret key - we don't currently expect configmaps or watch the bootstrap admin secrets
-        // the bootstrap admin references are excluded by env var rather than by secret name, so that a secret that is
-        // also used by another setting is still watched
+        // the bootstrap admin references are excluded by the env var the first-class options produced rather than by name
+        // or secret name, so that a user supplied value for the same variable, or a secret that is also used by another
+        // setting, is still watched
         // the tracking secret is not watched, it is written by the operator
-        Set<String> unwatchedEnvNames = KeycloakDistConfigurator.BOOTSTRAP_ADMIN_OPTIONS.stream()
+        Set<String> bootstrapAdminEnvNames = KeycloakDistConfigurator.BOOTSTRAP_ADMIN_OPTIONS.stream()
                 .map(o -> getKeycloakOptionEnvVarName(o)).collect(Collectors.toSet());
+        Set<EnvVar> unwatchedEnvVars = firstClasssEnvVars.stream()
+                .filter(e -> bootstrapAdminEnvNames.contains(e.getName())).collect(Collectors.toSet());
         String trackingSecretName = SecretTracker.keycloakTrackingSecretName(keycloakCR);
-        getProxyCredentialValues().forEach(allSecrets::addSecretData);
+        // only store the values that are still referenced after the precedence merge, for example not those overridden by the pod template
+        getProxyCredentialValues().entrySet().stream()
+                .filter(e -> isTrackingSecretRef(varMap.get(e.getKey()), trackingSecretName, e.getKey()))
+                .forEach(e -> allSecrets.addSecretData(e.getKey(), e.getValue()));
         TreeSet<String> serverConfigSecretsNames = new TreeSet<>();
-        envVars.stream().filter(e -> !unwatchedEnvNames.contains(e.getName()))
+        envVars.stream().filter(e -> !unwatchedEnvVars.contains(e))
                 .map(EnvVar::getValueFrom).filter(Objects::nonNull)
                 .map(EnvVarSource::getSecretKeyRef).filter(Objects::nonNull)
                 .filter(s -> !trackingSecretName.equals(s.getName()))
@@ -501,6 +507,12 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
                 });
 
         Log.debugf("Found config secrets names: %s", serverConfigSecretsNames);
+    }
+
+    private static boolean isTrackingSecretRef(EnvVar envVar, String trackingSecretName, String key) {
+        return envVar != null && envVar.getValueFrom() != null && envVar.getValueFrom().getSecretKeyRef() != null
+                && trackingSecretName.equals(envVar.getValueFrom().getSecretKeyRef().getName())
+                && key.equals(envVar.getValueFrom().getSecretKeyRef().getKey());
     }
 
     private static void setTelemetryEnvVars(Keycloak keycloakCR, Map<String, EnvVar> varMap) {

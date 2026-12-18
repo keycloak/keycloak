@@ -86,10 +86,12 @@ public class WatchedResources {
      *                   annotations
      */
     public <T extends HasMetadata> void annotateDeployment(Watched watched, Class<T> type, StatefulSet deployment, Context<Keycloak> context) {
-        // an existing tracking secret must also be updated when there is nothing left to track,
-        // so that values that are no longer in use are not retained
-        if (watched.map.isEmpty() && !(Secret.class.equals(type) && (!watched.secretData.isEmpty() || SecretTracker.exists(
-                context.getClient(), context.getPrimaryResource(), SecretTracker.keycloakTrackingSecretName(context.getPrimaryResource()))))) {
+        if (watched.map.isEmpty() && !(Secret.class.equals(type) && !watched.secretData.isEmpty())) {
+            if (Secret.class.equals(type)) {
+                // nothing is left to track, so values that are no longer in use must not be retained
+                Keycloak keycloak = context.getPrimaryResource();
+                SecretTracker.delete(context.getClient(), keycloak, SecretTracker.keycloakTrackingSecretName(keycloak));
+            }
             return;
         }
 
@@ -111,10 +113,8 @@ public class WatchedResources {
         if (!missing.isEmpty()) {
             deployment.getMetadata().getAnnotations().put(WatchedResources.KEYCLOAK_MISSING_ANNOTATION_PREFIX + plural, String.join(", ", missing));
         }
-        if (!watched.map.isEmpty() || (Secret.class.equals(type) && !watched.secretData.isEmpty())) {
-            // the tracking secret is not watched, so polling also repairs it if it was modified or removed
-            deployment.getMetadata().getAnnotations().put(WatchedResources.KEYCLOAK_WATCHING_ANNOTATION_PREFIX + plural, Boolean.TRUE.toString());
-        }
+        // the tracking secret is not watched, so polling also repairs it if it was modified or removed
+        deployment.getMetadata().getAnnotations().put(WatchedResources.KEYCLOAK_WATCHING_ANNOTATION_PREFIX + plural, Boolean.TRUE.toString());
         String value = Utils.hash(current);
         if (Secret.class.equals(type)) {
             // the hash of the secret data must not be published, so it is stored in a secret owned by the Keycloak CR

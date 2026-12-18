@@ -195,16 +195,6 @@ public final class SecretTracker {
         }
     }
 
-    /**
-     * @return true if the tracking Secret exists and is owned by the owner. Used to clear the data that is stored
-     *         along with the hash when there is nothing left to track.
-     */
-    public static boolean exists(KubernetesClient client, HasMetadata owner, String secretName) {
-        Secret existing = client.resources(Secret.class).inNamespace(owner.getMetadata().getNamespace())
-                .withName(secretName).get();
-        return existing != null && isOwned(existing, owner);
-    }
-
     private static boolean isOwned(Secret secret, HasMetadata owner) {
         return secret.getMetadata().getOwnerReferences().stream()
                 .anyMatch(r -> Objects.equals(owner.getMetadata().getUid(), r.getUid()));

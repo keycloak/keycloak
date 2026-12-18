@@ -55,6 +55,7 @@ import io.fabric8.kubernetes.api.model.AffinityBuilder;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.EnvVar;
+import io.fabric8.kubernetes.api.model.EnvVarBuilder;
 import io.fabric8.kubernetes.api.model.IntOrString;
 import io.fabric8.kubernetes.api.model.LocalObjectReference;
 import io.fabric8.kubernetes.api.model.PodTemplateSpec;
@@ -81,6 +82,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import static org.keycloak.operator.ContextUtils.DIST_CONFIGURATOR_KEY;
@@ -998,6 +1000,16 @@ public class PodTemplateTest {
     }
 
     @Test
+    public void testUserSuppliedBootstrapAdminVariablesAreStillWatched() {
+        // the service account options are only first-class when bootstrapAdmin.service is set,
+        // so a secret referenced by the same variable from elsewhere is not an admin secret
+        getDeployment(null, null, builder -> builder
+                .addToEnv(new ValueOrSecret("KC_BOOTSTRAP_ADMIN_CLIENT_ID", new SecretKeySelector("key", "my-secret", null))));
+
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "my-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+    }
+
+    @Test
     public void testImportJobDoesNotCopyWatchedHashAnnotations() {
         Consumer<StatefulSetBuilder> legacyHash = builder -> builder.editSpec().editTemplate().editMetadata()
                 .addToAnnotations(WatchedResources.KEYCLOAK_WATCHED_HASH_ANNOTATION_PREFIX + "secret-hash", "legacy-digest")
@@ -1065,6 +1077,32 @@ public class PodTemplateTest {
     }
 
     @Test
+    public void testProxyCredentialsOverriddenByPodTemplateAreNotStored() throws Exception {
+        this.deployment = new KeycloakDeploymentDependentResource() {
+            @Override
+            protected String getEnv(String name) {
+                return Map.of("HTTP_PROXY", "http://user:pass@proxy", "HTTPS_PROXY", "http://other:secret@proxy").get(name);
+            }
+        };
+        var podTemplate = new PodTemplateSpecBuilder().withNewSpec().addNewContainer()
+                .addNewEnv().withName("HTTP_PROXY").withValue("http://proxy:3128").endEnv()
+                .endContainer().endSpec().build();
+
+        var statefulSet = getDeployment(podTemplate);
+
+        var env = envOf(statefulSet);
+        assertEquals("http://proxy:3128", env.get("HTTP_PROXY").getValue());
+        assertEquals("HTTPS_PROXY", env.get("HTTPS_PROXY").getValueFrom().getSecretKeyRef().getKey());
+
+        var captor = ArgumentCaptor.forClass(Watched.class);
+        Mockito.verify(this.watchedResources).annotateDeployment(captor.capture(), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+        var secretData = Watched.class.getDeclaredField("secretData");
+        secretData.setAccessible(true);
+        // only the value that is still referenced is stored
+        assertEquals(Set.of("HTTPS_PROXY"), ((Map<?, ?>) secretData.get(captor.getValue())).keySet());
+    }
+
+    @Test
     public void testJobsDoNotCopyProxyCredentialsFromExistingStatefulSet() {
         // a StatefulSet created by an earlier version of the operator
         Consumer<StatefulSetBuilder> literals = builder -> builder.editSpec().editTemplate().editSpec().editFirstContainer()
@@ -1122,8 +1160,9 @@ public class PodTemplateTest {
     @Test
     public void testJobsKeepProxyDefinedInCRWhenValueChanged() {
         Consumer<KeycloakSpecBuilder> userProxy = builder -> builder.addToEnv(new ValueOrSecret("HTTP_PROXY", "http://user:new@proxy"));
+        // the existing StatefulSet was generated from the CR, so replace the value rather than adding a duplicate entry
         Consumer<StatefulSetBuilder> oldStatefulSetProxy = builder -> builder.editSpec().editTemplate().editSpec().editFirstContainer()
-                .addNewEnv().withName("HTTP_PROXY").withValue("http://user:old@proxy").endEnv().endContainer().endSpec().endTemplate().endSpec();
+                .editMatchingEnv(e -> "HTTP_PROXY".equals(e.getName())).withValue("http://user:old@proxy").endEnv().endContainer().endSpec().endTemplate().endSpec();
 
         Job updateJob = getUpdateJob(userProxy, userProxy, oldStatefulSetProxy);
         Job importJob = getImportJob(userProxy, builder -> {

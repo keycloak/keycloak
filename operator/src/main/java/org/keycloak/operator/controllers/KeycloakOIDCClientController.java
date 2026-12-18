@@ -35,7 +35,7 @@ import io.javaoperatorsdk.operator.api.reconciler.Context;
 import io.javaoperatorsdk.operator.api.reconciler.ControllerConfiguration;
 import io.quarkiverse.operatorsdk.annotations.RBACRule;
 
-@RBACRule(apiGroups = "", resources = "secrets", verbs = {"get", "create", "update"})
+@RBACRule(apiGroups = "", resources = "secrets", verbs = {"get", "create", "update", "delete"})
 @ControllerConfiguration
 public class KeycloakOIDCClientController extends KeycloakClientBaseController<KeycloakOIDCClient, OIDCClientRepresentation, KeycloakOIDCClientRepresentation> {
 
