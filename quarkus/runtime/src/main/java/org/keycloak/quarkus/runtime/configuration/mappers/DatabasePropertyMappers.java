@@ -15,6 +15,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 import org.keycloak.common.util.DurationConverter;
 import org.keycloak.config.DatabaseOptions;
@@ -352,6 +353,33 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
                                 .formatted(DB_POOL_MAX_SIZE.getKey(), JDBC_PING_MIN_POOL_MAX_SIZE, poolMaxSize));
             }
         });
+        if (!(picocli.getParsedCommand().orElseThrow() instanceof org.keycloak.quarkus.runtime.cli.command.Build)) {
+            validateDbUrlOptionsNotCombined();
+        }
+    }
+
+    private static void validateDbUrlOptionsNotCombined() {
+        validateDbUrlOptionsNotCombined(null);
+
+        String urlKeyPrefix = NS_KEYCLOAK_PREFIX + WildcardOptionsUtil.getWildcardPrefix(DB_URL.getWildcardKey().orElseThrow());
+        StreamSupport.stream(Configuration.getConfig().getPropertyNames().spliterator(), false)
+                .filter(name -> name.startsWith(urlKeyPrefix))
+                .map(name -> name.substring(urlKeyPrefix.length()))
+                .distinct()
+                .forEach(DatabasePropertyMappers::validateDbUrlOptionsNotCombined);
+    }
+
+    private static void validateDbUrlOptionsNotCombined(String datasource) {
+        Configuration.rejectCombinedOptions(
+                getDatasourceOptionKey(DB_URL, datasource),
+                getDatasourceOptionKey(DatabaseOptions.DB_URL_HOST, datasource),
+                getDatasourceOptionKey(DatabaseOptions.DB_URL_PORT, datasource),
+                getDatasourceOptionKey(DatabaseOptions.DB_URL_DATABASE, datasource),
+                getDatasourceOptionKey(DatabaseOptions.DB_URL_PROPERTIES, datasource));
+    }
+
+    private static String getDatasourceOptionKey(Option<?> option, String datasource) {
+        return datasource == null ? option.getKey() : WildcardOptionsUtil.getWildcardNamedKey(option.getWildcardKey().orElseThrow(), datasource);
     }
 
     private static boolean isJdbcPingStack() {
