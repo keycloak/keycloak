@@ -3,6 +3,7 @@ import {
   convertAttributeNameToForm,
   convertFormValuesToObject,
   convertToFormValues,
+  mergeAttributes,
   resolveDisplayName,
 } from "./util";
 
@@ -173,5 +174,59 @@ describe("resolveDisplayName", () => {
 
   it("returns fallback when display name is empty", () => {
     expect(resolveDisplayName(mockT, "", "my-realm")).toBe("my-realm");
+  });
+});
+
+describe("mergeAttributes", () => {
+  it("keeps attributes that were added after the form was loaded", () => {
+    const loaded = { a: "1" };
+    const submitted = { a: "1" };
+    const current = { a: "1", added: "x" };
+
+    expect(mergeAttributes(loaded, submitted, current)).toEqual({
+      a: "1",
+      added: "x",
+    });
+  });
+
+  it("applies values changed and added by the form", () => {
+    const loaded = { a: "1", b: "2" };
+    const submitted = { a: "10", b: "2", c: "3" };
+    const current = { a: "1", b: "2", added: "x" };
+
+    expect(mergeAttributes(loaded, submitted, current)).toEqual({
+      a: "10",
+      b: "2",
+      c: "3",
+      added: "x",
+    });
+  });
+
+  it("removes attributes that the form removed", () => {
+    const loaded = { a: "1", b: "2" };
+    const submitted = { a: "1" };
+    const current = { a: "1", b: "2", added: "x" };
+
+    expect(mergeAttributes(loaded, submitted, current)).toEqual({
+      a: "1",
+      added: "x",
+    });
+  });
+
+  it("keeps the current value of attributes the form did not change", () => {
+    const loaded = { a: "1" };
+    const submitted = { a: "1" };
+    const current = { a: "changed elsewhere" };
+
+    expect(mergeAttributes(loaded, submitted, current)).toEqual({
+      a: "changed elsewhere",
+    });
+  });
+
+  it("handles missing attribute maps", () => {
+    expect(mergeAttributes(undefined, { a: "1" }, undefined)).toEqual({
+      a: "1",
+    });
+    expect(mergeAttributes({ a: "1" }, { a: "1" }, undefined)).toEqual({});
   });
 });

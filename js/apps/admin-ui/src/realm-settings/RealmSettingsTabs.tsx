@@ -32,6 +32,7 @@ import helpUrls from "../help-urls";
 import {
   convertFormValuesToObject,
   convertToFormValues,
+  mergeAttributes,
   resolveDisplayName,
 } from "../util";
 import { getAuthorizationHeaders } from "../utils/getAuthorizationHeaders";
@@ -269,6 +270,16 @@ export const RealmSettingsTabs = () => {
         ...r,
         id: r.realm,
       };
+
+      // Keep realm attributes that were set after this page loaded the realm.
+      const currentRealm = await adminClient.realms.findOne({
+        realm: realmName,
+      });
+      savedRealm.attributes = mergeAttributes(
+        realm.attributes,
+        savedRealm.attributes,
+        currentRealm?.attributes,
+      );
 
       // For the default value, null is expected instead of an empty string.
       if (savedRealm.smtpServer?.port === "") {
