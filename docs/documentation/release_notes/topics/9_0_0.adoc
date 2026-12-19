@@ -37,3 +37,20 @@ See the link:{adminguide_base_link}/configuring-realms#_user_locale_selection[{a
 
 * More algorithms are supported for the client authentication with signed client secret JWT. Namely HS384 and HS512 algorithms were added.
 Thanks to https://github.com/tnorimat[tnorimat]
+
+== LDAP vulnerability fix
+
+This release fixes a critical vulnerability in LDAP introduced in Keycloak 7. If you are using Keycloak 7.0.0, 7.0.1 or
+8.0.0 in production we strongly suggest that you upgrade immediately.
+
+== WildFly 18.0.1.Final
+
+Upgrade to WildFly 18.0.1.Final which includes updates to a number of CVEs in third-party libraries.
+
+== SameSite cookie changes with upcoming Google Chrome update
+
+Starting with version 80, Google Chrome will change the default value for the `SameSite` cookie parameter to `Lax`.
+Therefore, changes were required to several {project_name} cookies (especially those which are used within the
+Javascript adapter for checking the session status using the iframe) to set `SameSite` parameter to `None`. Please note
+that this setting also requires setting the `Secure` parameter, hence starting with this version, the Javascript
+adapter will only be fully functional when using the SSL / TLS connection on the {project_name} side.

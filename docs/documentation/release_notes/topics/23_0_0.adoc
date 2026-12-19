@@ -149,3 +149,8 @@ Starting with this release, it is removed and users should continue to use the c
 See the migration guide for details.
 
 endif::[]
+
+= Improvements in LDAP and Kerberos integration
+
+{project_name} now supports multiple LDAP providers in a realm, which support Kerberos integration with the same Kerberos realm. When an LDAP provider is not able to find the user which was authenticated through
+Kerberos/SPNEGO, {project_name} tries to fallback to the next LDAP provider. {project_name} has also better support for the case when single LDAP provider supports multiple Kerberos realms, which are in trust with each other.
