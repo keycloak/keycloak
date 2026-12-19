@@ -622,6 +622,39 @@ public class ClientIdMetadataDocumentTest {
     }
 
     @Test
+    public void testClientIdMetadataDocumentExecutorLoopbackRedirectUriAnyPort() throws Exception {
+        // register profiles
+        updatePolicy(createDefaultConditionConfig(), createDefaultExecutorConfig());
+        setCimdPublicClient();
+
+        // RFC 8252 section 7.3: a loopback redirect URI accepts any port, also when the
+        // client metadata registers one (http://localhost:8500/).
+        // The first request fetches the client metadata, the second one uses the stored client.
+        assertLoginFormForRedirectUri("http://localhost:8501/", null);
+        assertLoginFormForRedirectUri("http://localhost:8502/", null);
+
+        // the path still has to match
+        assertLoginFormForRedirectUri("http://localhost:8501/other", "Invalid parameter: redirect_uri");
+
+        // cleanup
+        deleteClientByAdmin(findByClientIdByAdmin().getId());
+    }
+
+    private void assertLoginFormForRedirectUri(String redirectUri, String expectedError) throws Exception {
+        oauth.client(CLIENT_ID).redirectUri(redirectUri);
+        try (CloseableHttpResponse response = httpClient.execute(new HttpGet(oauth.loginForm().codeChallenge(null).build()))) {
+            String body = EntityUtils.toString(response.getEntity());
+            if (expectedError == null) {
+                Assertions.assertEquals(200, response.getStatusLine().getStatusCode());
+                Assertions.assertTrue(body.contains("name=\"username\""));
+            } else {
+                Assertions.assertEquals(400, response.getStatusLine().getStatusCode());
+                Assertions.assertTrue(body.contains(expectedError));
+            }
+        }
+    }
+
+    @Test
     public void testClientIdMetadataDocumentExecutorNotModifiedClientMetadata() throws Exception {
         // register profiles
         ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
