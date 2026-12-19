@@ -71,6 +71,7 @@ import org.jgroups.Global;
 import org.jgroups.JChannel;
 import org.jgroups.conf.ClassConfigurator;
 import org.jgroups.conf.ProtocolConfiguration;
+import org.jgroups.protocols.FD_ALL3;
 import org.jgroups.protocols.FD_SOCK2;
 import org.jgroups.protocols.TCP;
 import org.jgroups.protocols.TCP_NIO2;
@@ -439,6 +440,12 @@ public final class JGroupsConfigurator {
                     "stack.position", "TCP"
             )));
         }
+        // Heartbeat-based failure detection is the only one that notices a node that stopped talking without closing its sockets,
+        // for example a quarantined coordinator whose peers did not receive the view without it. The defaults of 40s/8s make that slow.
+        list.add(new ProtocolConfiguration(FD_ALL3.class.getSimpleName(), Map.of(
+                "timeout", "20s",
+                "interval", "5s"
+        )));
         if (!fdSockEnabled) {
             list.add(new ProtocolConfiguration(FD_SOCK2.class.getSimpleName(), Map.of("stack.combine", "REMOVE")));
         }

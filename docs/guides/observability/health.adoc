@@ -132,7 +132,7 @@ The table below shows the available checks.
 |Yes
 
 |Cluster
-|Returns the status of the cluster (network partitions).
+|Returns the status of the cluster (network partitions) and access to its database discovery metadata.
 |No
 
 |Graceful shutdown
@@ -150,7 +150,19 @@ use the `metrics-enabled` option as follows:
 
 <@kc.build parameters="--health-enabled=true --metrics-enabled=true"/>
 
+=== Cluster health check
+
 The cluster health check is available for clustered setups using the default database-based node discovery.
 It is not available for custom transport stacks that use a different discovery mechanism.
+With this discovery, the node reports not ready while it cannot read the discovery information from the database, even when metrics are disabled.
+
+One node of the cluster acts as its coordinator, which manages the cluster membership and publishes the discovery information that new nodes use to join.
+If the coordinator cannot update its discovery information in the database for 30 seconds, it hands this role over to another node, leaves the cluster, and keeps reporting not ready.
+Other nodes that cannot reach the database only report not ready.
+If the database cannot be read, the node already reports not ready, so a load balancer that honors the readiness check has stopped sending requests to it by then.
+If the database can be read but not written, the coordinator keeps reporting ready until it hands over its role.
+Requests on the other nodes can be briefly delayed while the distributed caches rebalance.
+The node does not need to be restarted.
+Once the database is reachable again, it clears its local caches and rejoins the cluster automatically, and the readiness check turns healthy again.
 
 </@tmpl.guide>
