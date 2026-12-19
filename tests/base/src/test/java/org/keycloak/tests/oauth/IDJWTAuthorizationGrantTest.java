@@ -5,8 +5,10 @@ import org.keycloak.broker.oidc.OIDCIdentityProviderConfig;
 import org.keycloak.broker.oidc.OIDCIdentityProviderFactory;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Time;
+import org.keycloak.crypto.ECDSASignatureSignerContext;
 import org.keycloak.events.Details;
 import org.keycloak.events.EventType;
+import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.representations.AccessToken;
@@ -14,6 +16,7 @@ import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.EventAssertion;
+import org.keycloak.testframework.oauth.OAuthIdentityProvider;
 import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.IdentityProviderBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
@@ -148,6 +151,99 @@ public class IDJWTAuthorizationGrantTest extends BaseAbstractJWTAuthorizationGra
         String jwtString = getIdentityProvider().encodeIDJAG(jwt);
         AccessTokenResponse response = oAuthClient.client("clientid_issued_by_resource_authz_to_client_app", "test-secret").jwtAuthorizationGrantRequest(jwtString).send();
         assertSuccess("clientid_issued_by_resource_authz_to_client_app", response);
+    }
+
+    @Test
+    public void testReplayTokenRejectedEvenWhenReuseAllowed() {
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> {
+            rep.getConfig().put(OIDCIdentityProviderConfig.JWT_AUTHORIZATION_GRANT_ASSERTION_REUSE_ALLOWED, Boolean.TRUE.toString());
+        });
+
+        String jwtString = getIdentityProvider().encodeIDJAG(createIDJAG());
+        AccessTokenResponse response = sendGrantRequest(jwtString);
+        assertSuccess("clientid_issued_by_resource_authz_to_client_app", response);
+
+        response = sendGrantRequest(jwtString);
+        assertFailure("Token reuse detected", response, events.poll());
+    }
+
+    @Test
+    public void testExpiredToken() {
+        AccessToken jwt = createIDJAG();
+        jwt.exp(Time.currentTime() - 1L);
+        AccessTokenResponse response = sendGrantRequest(getIdentityProvider().encodeIDJAG(jwt));
+        assertFailure("Token is not active", response, events.poll());
+    }
+
+    @Test
+    public void testIatInTheFuture() {
+        AccessToken jwt = createIDJAG();
+        jwt.iat(Time.currentTime() + 60L);
+        AccessTokenResponse response = sendGrantRequest(getIdentityProvider().encodeIDJAG(jwt));
+        assertFailure("Token was issued in the future", response, events.poll());
+    }
+
+    @Test
+    public void testIatTooFarInThePast() {
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> {
+            rep.getConfig().put(OIDCIdentityProviderConfig.JWT_AUTHORIZATION_GRANT_MAX_ALLOWED_ASSERTION_EXPIRATION, "10");
+        });
+
+        AccessToken jwt = createIDJAG();
+        jwt.exp(Time.currentTime() + 20L);
+        String jwtString = getIdentityProvider().encodeIDJAG(jwt);
+        timeOffSet.set(15);
+        AccessTokenResponse response = sendGrantRequest(jwtString);
+        assertFailure("Token was issued too far in the past to be used now", response, events.poll());
+    }
+
+    @Test
+    public void testInvalidSignature() {
+        OAuthIdentityProvider.OAuthIdentityProviderKeys newKeys = getIdentityProvider().createKeys();
+        newKeys.getKeyWrapper().setKid(getIdentityProvider().getKeys().getKeyWrapper().getKid());
+        String jwtString = new JWSBuilder().type(OAuth2Constants.IDENTITY_ASSERTION_JWT_HEADER_TYPE).jsonContent(createIDJAG())
+                .sign(new ECDSASignatureSignerContext(newKeys.getKeyWrapper()));
+        AccessTokenResponse response = sendGrantRequest(jwtString);
+        assertFailure("Invalid signature", response, events.poll());
+    }
+
+    @Test
+    public void testSignatureWithNoneAlgorithm() {
+        String jwtString = new JWSBuilder().type(OAuth2Constants.IDENTITY_ASSERTION_JWT_HEADER_TYPE).jsonContent(createIDJAG()).none();
+        AccessTokenResponse response = sendGrantRequest(jwtString);
+        assertFailure("Invalid signature algorithm", response, events.poll());
+    }
+
+    @Test
+    public void testHS256AlgorithmConfusion() {
+        String jwtString = new JWSBuilder().type(OAuth2Constants.IDENTITY_ASSERTION_JWT_HEADER_TYPE).jsonContent(createIDJAG())
+                .hmac256(getIdentityProvider().getKeys().getKeyWrapper().getPublicKey().getEncoded());
+        AccessTokenResponse response = sendGrantRequest(jwtString);
+        assertFailure("Invalid signature algorithm", response, events.poll());
+    }
+
+    @Test
+    public void testDisabledIdentityProvider() {
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> rep.setEnabled(false));
+        AccessTokenResponse response = sendGrantRequest(getIdentityProvider().encodeIDJAG(createIDJAG()));
+        assertFailure("No Identity Provider for provided issuer", response, events.poll());
+    }
+
+    @Test
+    public void testUserDisabled() {
+        user.updateWithCleanup(u -> u.enabled(false));
+        AccessTokenResponse response = sendGrantRequest(getIdentityProvider().encodeIDJAG(createIDJAG()));
+        assertFailure("User is not enabled", response, events.poll());
+    }
+
+    private AccessToken createIDJAG() {
+        AccessToken jwt = createAuthorizationGrantToken("basic-user-id", oAuthClient.getEndpoints().getIssuer(), IDP_ISSUER, Time.currentTime() + 300L, (long) Time.currentTime(), null);
+        jwt.setOtherClaims("client_id", "clientid_issued_by_resource_authz_to_client_app");
+        return jwt;
+    }
+
+    private AccessTokenResponse sendGrantRequest(String jwtString) {
+        return oAuthClient.client("clientid_issued_by_resource_authz_to_client_app", "test-secret").jwtAuthorizationGrantRequest(jwtString).send();
     }
 
     protected AccessToken assertSuccess(String expectedClientId, AccessTokenResponse response) {
