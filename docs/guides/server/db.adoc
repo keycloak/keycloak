@@ -766,6 +766,36 @@ If you are explicitly configuring the `wait_timeout` in your database, it is nec
 to be your `wait_timeout` minus a few minutes. Failure to correctly configure the `db-pool-max-lifetime` will result in
 {project_name} logging a warning on startup.
 
+[[hibernate-orm-options]]
+== Configuring Hibernate ORM
+
+{project_name} exposes the properties of the Quarkus Hibernate ORM extension as options with the `db-orm-` prefix.
+The name of an option is the name of the Quarkus property without `quarkus.hibernate-orm.`, with dots replaced by dashes.
+For example, `db-orm-query-query-plan-cache-max-size` sets `quarkus.hibernate-orm.query.query-plan-cache-max-size`.
+An option is a build time option if the Quarkus property is one.
+The https://quarkus.io/guides/hibernate-orm#configuration-reference[configuration reference of the Quarkus Hibernate ORM extension] describes the properties.
+
+The following properties have no `db-orm-` option.
+
+* `quarkus.hibernate-orm.database.default-schema`. Use `db-schema` instead.
+* `quarkus.hibernate-orm.log.queries-slower-than-ms`. Use `db-log-slow-queries-threshold` instead.
+* `quarkus.hibernate-orm.active`, `quarkus.hibernate-orm.datasource`, `quarkus.hibernate-orm.dev-ui.allow-hql`, `quarkus.hibernate-orm.dialect`, `quarkus.hibernate-orm.enabled`, `quarkus.hibernate-orm.jdbc.enabled`, `quarkus.hibernate-orm.packages`, `quarkus.hibernate-orm.persistence-xml.ignore`, `quarkus.hibernate-orm.reactive.enabled`, `quarkus.hibernate-orm.second-level-caching-enabled`, `quarkus.hibernate-orm.sql-load-script` and `quarkus.hibernate-orm.validate-in-dev-mode`.
+* Properties without a fixed name, such as `quarkus.hibernate-orm.unsupported-properties."<property>"`.
+Set them with raw Quarkus properties as described in <@links.server id="configuration"/>, which is unsupported.
+For the persistence unit of an additional datasource, quote the name of the datasource, for example `quarkus.hibernate-orm."user-store".unsupported-properties."hibernate.order_inserts"=true`.
+
+{project_name} does not support the following properties for its main persistence unit.
+
+* `quarkus.hibernate-orm.multitenant` and `quarkus.hibernate-orm.flush.mode`.
+* `quarkus.hibernate-orm.schema-management.*`.
+* `quarkus.hibernate-orm.mapping-files`.
+* `quarkus.hibernate-orm.physical-naming-strategy`, `quarkus.hibernate-orm.implicit-naming-strategy` and `quarkus.hibernate-orm.quote-identifiers.strategy`.
+
+The options cannot be set on the command line, and the <@links.server id="all-config"/> guide does not list them.
+Set them in the `conf/keycloak.conf` file or as environment variables, for example `KC_DB_ORM_QUERY_QUERY_PLAN_CACHE_MAX_SIZE=512`.
+
+With the `-<datasource>` suffix, such as `db-orm-query-query-plan-cache-max-size-user-store`, an option applies to the persistence unit of an additional datasource.
+
 [[multiple-datasources]]
 == Configure multiple datasources
 
@@ -777,9 +807,12 @@ Defining multiple datasources works like defining a single datasource, with one 
 
 === Required configuration
 
-In order to enable an additional datasource, you need to set up 2 things - the JPA `persistence.xml` file and {project_name} configuration.
-The `persistence.xml` file serves to specify persistence units as part of the Jakarta Persistence API standard, and is required for proper configuration propagation to the Hibernate ORM framework.
-When you complete the part with the `persistence.xml` file, you need to set up {project_name} configuration accordingly.
+An additional datasource requires the build time option `db-kind-<datasource>`, where `<datasource>` is the name of the datasource.
+The following example enables the additional datasource `user-store` on PostgreSQL.
+
+<@kc.build parameters="--db-kind-user-store=postgres"/>
+
+After specifying the db-kind for the datasource, all database-kind–specific defaults (such as the driver and dialect) are automatically applied, just like for the main datasource.
 
 The additional datasource properties might be specified via the standard config sources like CLI, `keycloak.conf`, or environment variables.
 
@@ -788,51 +821,56 @@ This is achieved by using analogous names for config options, which additionally
 For example, when the main datasource uses the `db-username`, the additional one would be `db-username-<datasource>`.
 See the Relevant options chapter for the complete list of them.
 
-==== 1. JPA `persistence.xml` file
+[[persistence-unit-options]]
+=== Defining the persistence unit of a datasource
 
-The `persistence.xml` provides configuration for Jakarta Persistence API (JPA) such as what entities it should manage, the datasource name, JDBC settings, JPA/Hibernate custom settings, and more.
-The file needs to be placed in the `META-INF/persistence.xml` folder of your custom {project_name} extension.
+The build time option `db-jpa-packages-<datasource>` defines the persistence unit of an additional datasource.
+Its value is a comma-separated list of the packages of your JPA entities.
+The persistence unit manages every entity in these packages and in their sub-packages.
+The persistence unit has the name of the datasource.
 
-NOTE: Be aware that Quarkus provides the ability to set up the JPA persistence unit via Hibernate ORM properties instead of using the `persistence.xml` file.
-However, the supported way for {project_name} is using the `persistence.xml` file, and if the file is present, the Quarkus properties are ignored.
+The following example defines the persistence unit `user-store` for the entities in the package `org.your.extension.entity`.
 
-In {project_name}, most of the configuration is automatic, and you just need to provide fundamental configuration details - the datasource name and transaction type.
+<@kc.build parameters="--db-kind-user-store=postgres --db-jpa-packages-user-store=org.your.extension.entity"/>
 
-{project_name} requires setting the transaction type for the additional datasource to `JTA`.
-You can set the transaction type and datasource name as follows for this minimal `persistence.xml` file:
+Your extension obtains the persistence unit by the name of the datasource.
 
-[source,xml]
+[source,java]
 ----
-<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
-                         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                         xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence https://jakarta.ee/xml/ns/persistence/persistence_3_0.xsd"
-                         version="3.0">
-    <persistence-unit name="user-store-pu" transaction-type="JTA">
-        <class>org.your.extension.UserEntity</class>
-        <properties>
-            <property name="jakarta.persistence.jtaDataSource" value="user-store" />
-        </properties>
-    </persistence-unit>
-</persistence>
+JpaConnectionProvider provider = session.getProvider(JpaConnectionProvider.class, "user-store");
+EntityManager entityManager = provider.getEntityManager();
 ----
 
-NOTE: To properly set the datasource name, you should set the `jakarta.persistence.jtaDataSource` property.
-If it is not set, the persistence unit name will be used as the datasource name instead (so `user-store-pu` in this case).
-In the example above, the resulting datasource name is `user-store`. The datasource name can be the same as the persistence unit name.
+The options of the datasource configure its persistence unit, for example `db-schema-<datasource>`, `db-debug-jpql-<datasource>` and `db-log-slow-queries-threshold-<datasource>`.
+The `db-orm-*-<datasource>` options described in <<hibernate-orm-options,Configuring Hibernate ORM>> set its other Hibernate ORM settings.
+For example, `db-orm-schema-management-strategy-<datasource>` lets Hibernate ORM create or update the tables of the persistence unit when the server starts.
 
-In order to use your own JPA entities, you need to provide the `<class>` properties that mark JPA entities that will be managed by this persistence unit, directed to a specific datasource.
-In the example above, the `org.your.extension.UserEntity` JPA entity will be managed by the persistence unit `user-store-pu`, directed to the `user-store` datasource.
+{project_name} changes the following Quarkus defaults for the persistence unit.
 
-==== 2. Required properties
+* The persistence unit has no mapping file.
+* The identifier optimizer is `pooled`.
 
-Once you have set up your `persistence.xml`, the minimal configuration on the {project_name} side is the setup of the DB kind/vendor for the specified datasource.
-You need to specify the build time option `db-kind-<datasource>`, where the `<datasource>` is the name of your datasource and must be the **same** as specified in the `persistence.xml` file.
+The packages must not overlap with the packages of the entities of {project_name}.
+The name of the datasource must not be the ID of a {project_name} provider, such as `default` or `jpa`.
 
-Therefore, you can enable the additional datasource `user-store` as follows (`postgres` as an example):
+JPA entities of your extension outside the packages of every `db-jpa-packages-<datasource>` option belong to the main persistence unit of {project_name}.
+A `META-INF/orm.xml` file in your extension maps entities of the main persistence unit only.
+To map entities of an additional persistence unit with XML, give the mapping file another name and set it with the `db-orm-mapping-files-<datasource>` option, for example `META-INF/user-store-orm.xml`.
 
-<@kc.start parameters="--db-kind-user-store=postgres"/>
+{project_name} does not support JPA and Hibernate ORM annotations in the `package-info.java` files of your extension.
+Put them on the entity classes or their attributes instead.
 
-After specifying the db-kind for the datasource, all database-kind–specific defaults (such as the driver and dialect) are automatically applied, just like for the main datasource.
+NOTE: {project_name} does not support persistence units defined in a `META-INF/persistence.xml` file.
+
+[[persistence-unit-multitenancy]]
+==== Multi-tenancy
+
+The build time option `db-orm-multitenant-<datasource>` makes the persistence unit multi-tenant with the strategy `database`, `schema` or `discriminator`, as described in the https://quarkus.io/guides/hibernate-orm#multitenancy[multi-tenancy section of the Quarkus Hibernate ORM guide].
+Your extension resolves the current tenant with a `TenantResolver` bean annotated with `@PersistenceUnitExtension("<datasource>")`.
+
+With the `database` strategy, the tenant identifiers are the names of additional datasources, which you configure like any other datasource, for example with `db-kind-tenant1` and `db-url-full-tenant1`.
+The datasource of the persistence unit only sets the dialect.
+You can disable it with `db-enabled-<datasource>=false`.
 
 === Configuration via environment variables
 If you do not want to configure the datasource via CLI or `keycloak.conf` properties, you can use the environment variables.

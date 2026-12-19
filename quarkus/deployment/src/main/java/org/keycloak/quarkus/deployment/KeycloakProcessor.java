@@ -28,24 +28,29 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.ServiceLoader;
 import java.util.Set;
-import java.util.function.BiConsumer;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.logging.Handler;
 
 import jakarta.inject.Singleton;
-import jakarta.persistence.PersistenceUnitTransactionType;
-import jakarta.persistence.SharedCacheMode;
-import jakarta.persistence.ValidationMode;
+import jakarta.persistence.Converter;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
+import jakarta.persistence.IdClass;
+import jakarta.persistence.MappedSuperclass;
 
 import org.keycloak.Config;
 import org.keycloak.authentication.AuthenticatorSpi;
@@ -63,7 +68,6 @@ import org.keycloak.config.HttpOptions;
 import org.keycloak.config.LoggingOptions;
 import org.keycloak.config.ManagementOptions;
 import org.keycloak.config.MetricsOptions;
-import org.keycloak.config.Option;
 import org.keycloak.config.SecurityOptions;
 import org.keycloak.config.TracingOptions;
 import org.keycloak.config.TransactionOptions;
@@ -146,13 +150,15 @@ import io.quarkus.deployment.builditem.HotDeploymentWatchedFileBuildItem;
 import io.quarkus.deployment.builditem.IndexDependencyBuildItem;
 import io.quarkus.deployment.builditem.LogHandlerBuildItem;
 import io.quarkus.deployment.builditem.StaticInitConfigBuilderBuildItem;
+import io.quarkus.hibernate.orm.deployment.HibernateOrmConfig;
+import io.quarkus.hibernate.orm.deployment.HibernateOrmConfigPersistenceUnit;
 import io.quarkus.hibernate.orm.deployment.JpaModelPersistenceUnitContributionBuildItem;
 import io.quarkus.hibernate.orm.deployment.integration.HibernateOrmIntegrationRuntimeConfiguredBuildItem;
-import io.quarkus.hibernate.orm.deployment.integration.HibernateOrmIntegrationStaticConfiguredBuildItem;
-import io.quarkus.hibernate.orm.deployment.spi.AdditionalPersistenceUnitBuildItem;
+import io.quarkus.hibernate.orm.deployment.spi.AdditionalJpaModelBuildItem;
 import io.quarkus.hibernate.orm.deployment.xml.QuarkusMappingFileParser;
 import io.quarkus.hibernate.orm.runtime.PersistenceUnitUtil;
 import io.quarkus.hibernate.orm.runtime.boot.xml.RecordableXmlMapping;
+import io.quarkus.hibernate.orm.runtime.migration.MultiTenancyStrategy;
 import io.quarkus.narayana.jta.runtime.TransactionManagerBuildTimeConfig;
 import io.quarkus.narayana.jta.runtime.TransactionManagerBuildTimeConfig.UnsafeMultipleLastResourcesMode;
 import io.quarkus.resteasy.reactive.server.spi.MethodScannerBuildItem;
@@ -173,15 +179,16 @@ import org.hibernate.boot.jaxb.mapping.spi.JaxbEmbeddable;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbEntity;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbEntityMappingsImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbMappedSuperclass;
-import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.cfg.JdbcSettings;
-import org.hibernate.jpa.boot.spi.PersistenceUnitDescriptor;
-import org.hibernate.jpa.boot.spi.PersistenceXmlParser;
 import org.infinispan.protostream.SerializationContextInitializer;
+import org.jboss.jandex.AnnotationInstance;
+import org.jboss.jandex.AnnotationTarget;
 import org.jboss.jandex.AnnotationTransformation;
+import org.jboss.jandex.AnnotationValue;
 import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.DotName;
+import org.jboss.jandex.IndexView;
 import org.jboss.jandex.MethodInfo;
+import org.jboss.jandex.Type;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.model.HandlerChainCustomizer;
 import org.jboss.resteasy.reactive.server.processor.scanning.MethodScanner;
@@ -192,6 +199,7 @@ import static org.keycloak.quarkus.runtime.Providers.getProviderManager;
 import static org.keycloak.quarkus.runtime.configuration.Configuration.getOptionalValue;
 import static org.keycloak.quarkus.runtime.configuration.MicroProfileConfigProvider.NS_KEYCLOAK_PREFIX;
 import static org.keycloak.quarkus.runtime.logging.KeycloakLogFilter.collectAllDefaultUnsupportedHibernateProperties;
+import static org.keycloak.quarkus.runtime.logging.KeycloakLogFilter.collectNamedUnitUnsupportedHibernateProperties;
 import static org.keycloak.representations.provider.ScriptProviderDescriptor.AUTHENTICATORS;
 import static org.keycloak.representations.provider.ScriptProviderDescriptor.MAPPERS;
 import static org.keycloak.representations.provider.ScriptProviderDescriptor.POLICIES;
@@ -203,21 +211,22 @@ class KeycloakProcessor {
     private static final Logger logger = Logger.getLogger(KeycloakProcessor.class);
 
     // Quarkus names the default (unnamed) persistence unit "<default>". The HibernateOrmIntegration*ConfiguredBuildItem
-    // listeners for the default PU MUST target this exact name, NOT KEYCLOAK_DEFAULT_PERSISTENCE_UNIT ("keycloak-default"),
+    // listeners for the default PU MUST target this exact name, NOT "keycloak-default",
     // which is only used by the legacy (test-only) DefaultJpaConnectionProviderFactory.
     private static final String QUARKUS_DEFAULT_PERSISTENCE_UNIT = PersistenceUnitUtil.DEFAULT_PERSISTENCE_UNIT_NAME;
-    private static final String KEYCLOAK_DEFAULT_PERSISTENCE_UNIT = "keycloak-default";
 
-    // persistence.xml datasource properties: consumed to derive the datasource name (wired via
-    // AdditionalPersistenceUnitBuildItem.dataSourceName()), so they must not be copied as generic Hibernate properties.
-    private static final Set<String> DATASOURCE_PROPERTIES = Set.of(
-            AvailableSettings.URL,
-            AvailableSettings.DATASOURCE,
-            AvailableSettings.JPA_JTA_DATASOURCE,
-            AvailableSettings.JPA_NON_JTA_DATASOURCE,
-            AvailableSettings.JAKARTA_JTA_DATASOURCE,
-            AvailableSettings.JAKARTA_NON_JTA_DATASOURCE
-    );
+    private static final DotName JPA_ENTITY = DotName.createSimple(Entity.class);
+    private static final DotName JPA_MAPPED_SUPERCLASS = DotName.createSimple(MappedSuperclass.class);
+    // annotations of the classes the Hibernate ORM extension collects as JPA model classes
+    private static final List<DotName> JPA_MODEL_CLASS_ANNOTATIONS = List.of(JPA_ENTITY, JPA_MAPPED_SUPERCLASS,
+            DotName.createSimple(Embeddable.class), DotName.createSimple(Converter.class));
+    // annotations whose class value(s) the Hibernate ORM extension collects as JPA model classes
+    private static final List<DotName> JPA_MODEL_CLASS_REFERENCE_ANNOTATIONS = List.of(
+            DotName.createSimple(IdClass.class), DotName.createSimple(EntityListeners.class));
+    // class hierarchy members the Hibernate ORM extension does not collect as JPA model classes
+    private static final List<String> IGNORED_MODEL_HIERARCHY_PREFIXES = List.of("java.", "jakarta.persistence.", "org.hibernate.engine.spi.");
+
+    private static final String ORM_XML = "META-INF/orm.xml";
 
     private static final String JAR_FILE_SEPARATOR = "!/";
     private static final Map<String, Function<ScriptProviderMetadata, ProviderFactory>> DEPLOYEABLE_SCRIPT_PROVIDERS = new HashMap<>();
@@ -411,22 +420,143 @@ class KeycloakProcessor {
 
     @BuildStep
     @Consume(ProfileBuildItem.class)
+    @Consume(CheckJdbcBuildStep.class)
+    @Consume(CheckMultipleDatasourcesBuildStep.class)
     @Produce(ValidatePersistenceUnitsBuildItem.class)
-    void checkPersistenceUnits(List<AdditionalPersistenceUnitBuildItem> additionalPUs) {
+    void checkPersistenceUnits(HibernateOrmConfig hibernateOrmConfig) {
         if (Database.Vendor.TIDB.isOfKind(Configuration.getConfigValue(DB).getValue())) {
             if (!Profile.isFeatureEnabled(Profile.Feature.DB_TIDB)){
                 throw new RuntimeException("The feature TiDB is not enabled");
             }
         }
 
-        List<String> notSetPersistenceUnitsDBKinds = additionalPUs.stream()
-                .map(pu -> pu.getDataSourceName().orElse(pu.getPersistenceUnitName()))
+        validateConfiguredPersistenceUnits(hibernateOrmConfig, DatabasePropertyMappers::isPersistenceUnitConfigured).ifPresent(this::throwConfigError);
+
+        List<String> notSetPersistenceUnitsDBKinds = getConfiguredPersistenceUnits(hibernateOrmConfig, DatabasePropertyMappers::isPersistenceUnitConfigured)
+                .keySet().stream()
                 .filter(this::missingDbKind)
                 .map(datasourceName -> PropertyMappers.getWildcardPropertyMapper(DatabaseOptions.DB_KIND).orElseThrow().getFrom(datasourceName)).toList();
 
         if (!notSetPersistenceUnitsDBKinds.isEmpty()) {
             throwConfigError("Detected additional named datasources without a DB kind set, please specify: %s".formatted(String.join(",", notSetPersistenceUnitsDBKinds)));
         }
+    }
+
+    /**
+     * The named persistence units that {@code db-jpa-packages-<datasource>} defines, sorted by name. Keycloak validates
+     * and registers these persistence units only. A persistence unit defined with Quarkus properties alone is left to
+     * Quarkus, as persistence units outside persistence.xml files were before.
+     *
+     * @param isConfigured whether {@code db-jpa-packages-<datasource>} defines the persistence unit of the given name,
+     *        see {@link DatabasePropertyMappers#isPersistenceUnitConfigured}
+     */
+    static Map<String, HibernateOrmConfigPersistenceUnit> getConfiguredPersistenceUnits(HibernateOrmConfig hibernateOrmConfig,
+            Predicate<String> isConfigured) {
+        Map<String, HibernateOrmConfigPersistenceUnit> units = new TreeMap<>();
+        hibernateOrmConfig.namedPersistenceUnits().forEach((name, unit) -> {
+            if (isConfigured.test(name)) {
+                units.put(name, unit);
+            }
+        });
+        return units;
+    }
+
+    /**
+     * A persistence unit that {@code db-jpa-packages-<datasource>} defines has the name of its datasource, so the
+     * Keycloak database options of the datasource, such as {@code db-dialect-<datasource>}, configure it. Its packages
+     * must not overlap with the packages of the default persistence unit. Quarkus assigns an entity to every persistence
+     * unit whose packages contain it, and the entities of Keycloak belong to the default persistence unit only. For the
+     * same reason it cannot use the {@code META-INF/orm.xml} mapping files, which Keycloak adds to the default
+     * persistence unit.
+     *
+     * @param isConfigured see {@link #getConfiguredPersistenceUnits}
+     */
+    static Optional<String> validateConfiguredPersistenceUnits(HibernateOrmConfig hibernateOrmConfig, Predicate<String> isConfigured) {
+        Set<String> defaultUnitPackages = getPackages(hibernateOrmConfig.defaultPersistenceUnit());
+        for (Map.Entry<String, HibernateOrmConfigPersistenceUnit> unit : getConfiguredPersistenceUnits(hibernateOrmConfig, isConfigured).entrySet()) {
+            String unitName = unit.getKey();
+            String option = PropertyMappers.getWildcardPropertyMapper(DatabaseOptions.DB_JPA_PACKAGES).orElseThrow().getFrom(unitName);
+            String datasource = unit.getValue().datasource().orElse(null);
+            if (!unitName.equals(datasource)) {
+                return Optional.of(("The persistence unit '%s' must use the datasource '%s' of the same name, but %s. "
+                        + "Define the persistence unit of a datasource with the '%s' option.")
+                        .formatted(unitName, unitName, datasource == null ? "no datasource is set" : "it uses the datasource '%s'".formatted(datasource), option));
+            }
+            if (unit.getValue().mappingFiles().orElse(Set.of()).contains(ORM_XML)) {
+                return Optional.of(("The persistence unit '%s' cannot use the mapping file %s, which maps entities of the default persistence unit. "
+                        + "Give the mapping file of the persistence unit another name, and set it with the '%s' option.")
+                        .formatted(unitName, ORM_XML, getMappingFilesOption(unitName)));
+            }
+            for (String pkg : getPackages(unit.getValue())) {
+                for (String defaultUnitPackage : defaultUnitPackages) {
+                    if (isSameOrSubPackage(pkg, defaultUnitPackage) || isSameOrSubPackage(defaultUnitPackage, pkg)) {
+                        return Optional.of(("The package '%s' of the persistence unit '%s' overlaps with the package '%s' of the default persistence unit, "
+                                + "whose entities belong to the default persistence unit only. Set the '%s' option to the packages of the entities of your extension.")
+                                .formatted(pkg, unitName, defaultUnitPackage, option));
+                    }
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Quarkus assigns a class that a {@code META-INF/orm.xml} file maps to the default persistence unit, and to every
+     * persistence unit whose packages contain the class. Only the default persistence unit uses the mapping.
+     *
+     * @param mappingFile the location of the {@code META-INF/orm.xml} file
+     * @param classNames the classes that the file maps
+     * @param configuredUnits see {@link #getConfiguredPersistenceUnits}
+     */
+    static Optional<String> checkDefaultUnitMappingFile(URL mappingFile, List<String> classNames,
+            Map<String, HibernateOrmConfigPersistenceUnit> configuredUnits) {
+        for (String className : classNames) {
+            for (Map.Entry<String, HibernateOrmConfigPersistenceUnit> unit : configuredUnits.entrySet()) {
+                for (String pkg : getPackages(unit.getValue())) {
+                    if (className.startsWith(pkg + ".")) {
+                        return Optional.of(("The mapping file %s maps the class '%s' of the persistence unit '%s'. "
+                                + "A %s file maps entities of the default persistence unit. "
+                                + "Give the mapping file of the persistence unit another name, and set it with the '%s' option.")
+                                .formatted(mappingFile, className, unit.getKey(), ORM_XML, getMappingFilesOption(unit.getKey())));
+                    }
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static String getMappingFilesOption(String unitName) {
+        return NS_KEYCLOAK_PREFIX + DatabaseOptions.DB_ORM_PREFIX + "mapping-files-" + unitName;
+    }
+
+    private static Set<String> getPackages(HibernateOrmConfigPersistenceUnit unit) {
+        Set<String> packages = new TreeSet<>();
+        if (unit != null) {
+            for (String pkg : unit.packages().orElse(Set.of())) {
+                // Quarkus accepts a trailing package delimiter
+                packages.add(pkg.endsWith(".") ? pkg.substring(0, pkg.length() - 1) : pkg);
+            }
+        }
+        return packages;
+    }
+
+    private static boolean isSameOrSubPackage(String pkg, String parent) {
+        return pkg.equals(parent) || pkg.startsWith(parent + ".");
+    }
+
+    /**
+     * The multi-tenancy strategy of a persistence unit defined through configuration, see
+     * {@code quarkus.hibernate-orm."<unit>".multitenant}, which the {@code db-orm-multitenant-<datasource>} option sets.
+     */
+    static MultiTenancyStrategy getMultiTenancyStrategy(HibernateOrmConfigPersistenceUnit unit) {
+        // like HibernateOrmProcessor#getMultiTenancyStrategy, which fails the build for a value that is not a strategy
+        return unit.multitenant().map(strategy -> {
+            try {
+                return MultiTenancyStrategy.valueOf(strategy.toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException e) {
+                return MultiTenancyStrategy.NONE;
+            }
+        }).orElse(MultiTenancyStrategy.NONE);
     }
 
     /**
@@ -466,183 +596,6 @@ class KeycloakProcessor {
         }
     }
 
-    /**
-     * Get datasource name obtained from the persistence.xml file based on this order:
-     * <ol>
-     *      <li> return {@link JdbcSettings#JAKARTA_JTA_DATASOURCE} if specified
-     *      <li> return {@link AvailableSettings#DATASOURCE} property if specified
-     *      <li> return persistence unit name
-     * </ol>
-     * Can be removed after removing support for persistence.xml files
-     */
-    static String getDatasourceNameFromPersistenceXml(PersistenceUnitDescriptor descriptor) {
-        if (descriptor == null) {
-            throw new IllegalStateException("Descriptor cannot be null");
-        }
-        final BiConsumer<String, String> infoAboutUsedSourceForDsName = (source, name) -> logger.debugf(
-                "Datasource name '%s' is obtained from the '%s' configuration property in persistence.xml file. " +
-                        "Use '%s' name for datasource options like 'db-kind-%s'.", name, source, name, name);
-
-        String persistenceUnitName = descriptor.getName();
-        Properties properties = descriptor.getProperties();
-
-        // 1. return Jakarta properties
-        var jakartaProperty = properties.getProperty(JdbcSettings.JAKARTA_JTA_DATASOURCE);
-        if (jakartaProperty != null) {
-            infoAboutUsedSourceForDsName.accept(JdbcSettings.JAKARTA_JTA_DATASOURCE, jakartaProperty);
-            return jakartaProperty;
-        }
-
-        // 2. return deprecated Hibernate property
-        var deprecatedHibernateProperty = properties.getProperty(AvailableSettings.DATASOURCE);
-        if (deprecatedHibernateProperty != null) {
-            logger.warnf("Property '%s' is deprecated for some time and you should rather use '%s' property for datasource name in persistence.xml file.",
-                    AvailableSettings.DATASOURCE, JdbcSettings.JAKARTA_JTA_DATASOURCE);
-            infoAboutUsedSourceForDsName.accept(AvailableSettings.DATASOURCE, deprecatedHibernateProperty);
-            return deprecatedHibernateProperty;
-        }
-
-        // 3. return persistence unit name
-        infoAboutUsedSourceForDsName.accept("Persistence unit name", persistenceUnitName);
-        return persistenceUnitName;
-    }
-
-    /**
-     * Parse any user-provided {@code META-INF/persistence.xml} and expose each unit as an
-     * {@link AdditionalPersistenceUnitBuildItem}. Quarkus is told to ignore persistence.xml
-     * ({@code quarkus.hibernate-orm.persistence-xml.ignore=true}); the default persistence unit is configured through
-     * {@code quarkus.hibernate-orm.*} properties (see application.properties) plus Quarkus entity auto-discovery, and
-     * user units have Hibernate second-level and query caching disabled.
-     */
-    @BuildStep
-    @Consume(CheckJdbcBuildStep.class)
-    @Consume(CheckMultipleDatasourcesBuildStep.class)
-    void produceUserDefinedPersistenceUnits(BuildProducer<AdditionalPersistenceUnitBuildItem> producer) {
-        PersistenceXmlParser parser = PersistenceXmlParser.create();
-        List<URL> urls = parser.getClassLoaderService().locateResources("META-INF/persistence.xml");
-        if (urls.isEmpty()) {
-            return;
-        }
-        Map<String, PersistenceUnitDescriptor> descriptors = parser.parse(urls);
-        Map<URL, Integer> puCountByRoot = new HashMap<>();
-        for (PersistenceUnitDescriptor descriptor : descriptors.values()) {
-            URL rootUrl = descriptor.getPersistenceUnitRootUrl();
-            if (rootUrl != null) {
-                puCountByRoot.merge(rootUrl, 1, Integer::sum);
-            }
-        }
-        for (PersistenceUnitDescriptor descriptor : descriptors.values()) {
-            String puName = descriptor.getName();
-            if (KEYCLOAK_DEFAULT_PERSISTENCE_UNIT.equals(puName) || QUARKUS_DEFAULT_PERSISTENCE_UNIT.equals(puName)) {
-                throw new RuntimeException("A user-defined persistence unit must not use the reserved name '" + puName + "'.");
-            }
-            // Keycloak has always required JTA for user persistence units; keep rejecting RESOURCE_LOCAL explicitly.
-            if (isResourceLocal(descriptor)) {
-                throw new IllegalArgumentException("You need to use '%s' transaction type in your persistence.xml file."
-                        .formatted(PersistenceUnitTransactionType.JTA.name()));
-            }
-            if (descriptor.getJarFileUrls() != null && !descriptor.getJarFileUrls().isEmpty()) {
-                logger.warnf("Persistence unit '%s' declares <jar-file> (%s), which is not supported; entities from a referenced jar are not added to this unit."
-                        + " List them with <class> or package them in the unit's own jar.", puName, descriptor.getJarFileUrls());
-            }
-
-            String datasourceName = getDatasourceNameFromPersistenceXml(descriptor);
-            AdditionalPersistenceUnitBuildItem.Builder builder = AdditionalPersistenceUnitBuildItem.builder(puName)
-                    .dataSourceName(datasourceName);
-            for (String className : descriptor.getManagedClassNames()) {
-                builder.managedClass(className);
-            }
-            for (String mappingFile : descriptor.getMappingFileNames()) {
-                builder.mappingFile(mappingFile);
-            }
-            boolean isSolePersistenceUnitInRoot = descriptor.getPersistenceUnitRootUrl() != null
-                    && puCountByRoot.getOrDefault(descriptor.getPersistenceUnitRootUrl(), 0) == 1;
-            enlistMappingFileEntities(builder, descriptor, isSolePersistenceUnitInRoot);
-            String resolvedDialect = resolveUserDefinedDialect(descriptor, datasourceName);
-            if (resolvedDialect != null) {
-                builder.dialect(resolvedDialect);
-            }
-            Properties properties = descriptor.getProperties();
-            if (properties != null) {
-                for (Entry<Object, Object> entry : properties.entrySet()) {
-                    if (!(entry.getKey() instanceof String key) || !(entry.getValue() instanceof String value)) {
-                        logger.debugf("Skipping non-String property from persistence.xml unit '%s': %s", puName, entry.getKey());
-                        continue;
-                    }
-                    if (DATASOURCE_PROPERTIES.contains(key) || AvailableSettings.DIALECT.equals(key)) {
-                        continue;
-                    }
-                    builder.property(key, value);
-                }
-            }
-            ValidationMode validationMode = descriptor.getValidationMode();
-            if (validationMode != null && validationMode != ValidationMode.AUTO) {
-                builder.property("jakarta.persistence.validation.mode", validationMode.name());
-            }
-            SharedCacheMode sharedCacheMode = descriptor.getSharedCacheMode();
-            if (sharedCacheMode != null && sharedCacheMode != SharedCacheMode.UNSPECIFIED) {
-                builder.property("jakarta.persistence.sharedCache.mode", sharedCacheMode.name());
-            }
-            // User-specified PUs bypass Quarkus cache configuration and do not inherit its disabled-cache setting.
-            // Override persistence.xml too: caching is unsupported and the JCache dependencies are no longer bundled.
-            builder.property(AvailableSettings.USE_SECOND_LEVEL_CACHE, "false")
-                    .property(AvailableSettings.USE_QUERY_CACHE, "false");
-            producer.produce(builder.build());
-        }
-    }
-
-    private static void enlistMappingFileEntities(AdditionalPersistenceUnitBuildItem.Builder builder, PersistenceUnitDescriptor descriptor, boolean isSolePersistenceUnitInRoot) {
-        Set<String> mappingFiles = new LinkedHashSet<>(descriptor.getMappingFileNames());
-        boolean implicitOrmXml = mappingFiles.isEmpty();
-        if (implicitOrmXml) {
-            if (!descriptor.getManagedClassNames().isEmpty() || isSolePersistenceUnitInRoot) {
-                mappingFiles.add("META-INF/orm.xml");
-            } else {
-                builder.mappingFile("no-file");
-                return;
-            }
-        }
-        boolean anyMappingFound = false;
-        try (QuarkusMappingFileParser parser = QuarkusMappingFileParser.create()) {
-            for (String mappingFile : mappingFiles) {
-                logger.debugf("Parsing mapping file '%s' for PU '%s' with root URL '%s'",
-                        mappingFile, descriptor.getName(), descriptor.getPersistenceUnitRootUrl());
-                Optional<RecordableXmlMapping> mappingOptional = parser.parse(
-                        descriptor.getName(), descriptor.getPersistenceUnitRootUrl(), mappingFile);
-                logger.debugf("Parsed mapping file result present: %s", mappingOptional.isPresent());
-                if (mappingOptional.isPresent() && mappingOptional.get().getOrmXmlRoot() != null) {
-                    anyMappingFound = true;
-                    if (implicitOrmXml) {
-                        builder.mappingFile(mappingFile);
-                    }
-                    JaxbEntityMappingsImpl mapping = mappingOptional.get().getOrmXmlRoot();
-                    String packagePrefix = mapping.getPackage() == null ? "" : mapping.getPackage() + ".";
-                    for (JaxbEntity entity : mapping.getEntities()) {
-                        String className = qualifyClassName(packagePrefix, entity.getClazz());
-                        if (className != null) {
-                            builder.managedClass(className);
-                        }
-                    }
-                    for (JaxbMappedSuperclass mappedSuperclass : mapping.getMappedSuperclasses()) {
-                        String className = qualifyClassName(packagePrefix, mappedSuperclass.getClazz());
-                        if (className != null) {
-                            builder.managedClass(className);
-                        }
-                    }
-                    for (JaxbEmbeddable embeddable : mapping.getEmbeddables()) {
-                        String className = qualifyClassName(packagePrefix, embeddable.getClazz());
-                        if (className != null) {
-                            builder.managedClass(className);
-                        }
-                    }
-                }
-            }
-        }
-        if (implicitOrmXml && !anyMappingFound) {
-            builder.mappingFile("no-file");
-        }
-    }
-
     private static String qualifyClassName(String packagePrefix, String name) {
         if (name == null) {
             return null;
@@ -650,62 +603,217 @@ class KeycloakProcessor {
         return name.indexOf('.') < 0 ? packagePrefix + name : name;
     }
 
-    static String resolveUserDefinedDialect(PersistenceUnitDescriptor descriptor, String datasourceName) {
-        Optional<String> explicitDialect = getExplicitlySetDatasourceOption(DatabaseOptions.DB_DIALECT, datasourceName);
-        if (explicitDialect.isPresent()) {
-            return explicitDialect.get();
-        }
-        Properties properties = descriptor.getProperties();
-        String puDialect = properties != null ? properties.getProperty(AvailableSettings.DIALECT) : null;
-        if (puDialect != null && !puDialect.isBlank()) {
-            return switch (puDialect) {
-                case "H2", "H2Dialect", "org.hibernate.dialect.H2Dialect" -> Database.getDialect("h2").orElse(puDialect);
-                case "MSSQL", "SQLServer", "SQLServerDialect", "org.hibernate.dialect.SQLServerDialect" -> Database.getDialect("mssql").orElse(puDialect);
-                case "Oracle", "OracleDialect", "org.hibernate.dialect.OracleDialect" -> Database.getDialect("oracle").orElse(puDialect);
-                default -> puDialect;
-            };
-        }
-        return DatabasePropertyMappers.getDatasourceOptionValue(DatabaseOptions.DB_DIALECT, datasourceName).orElse(null);
-    }
-
-    static boolean isResourceLocal(PersistenceUnitDescriptor descriptor) {
-        if (PersistenceUnitTransactionType.RESOURCE_LOCAL.equals(descriptor.getPersistenceUnitTransactionType())) {
-            return true;
-        }
-        Properties properties = descriptor.getProperties();
-        if (properties == null) {
-            return false;
-        }
-        boolean isJakartaResourceLocal = Optional.ofNullable(properties.getProperty(AvailableSettings.JAKARTA_TRANSACTION_TYPE))
-                .map(f -> f.equalsIgnoreCase(PersistenceUnitTransactionType.RESOURCE_LOCAL.name()))
-                .orElse(false);
-        boolean isJavaxResourceLocal = Optional.ofNullable(properties.getProperty(AvailableSettings.JPA_TRANSACTION_TYPE))
-                .map(f -> f.equalsIgnoreCase(PersistenceUnitTransactionType.RESOURCE_LOCAL.name()))
-                .orElse(false);
-        return isJakartaResourceLocal || isJavaxResourceLocal;
-    }
-
+    /**
+     * The {@code META-INF/orm.xml} file of a provider maps entities of the default persistence unit. Quarkus does not
+     * look for the file itself, see {@code quarkus.hibernate-orm.mapping-files=no-file}, because it would accept one
+     * such file in the class path only.
+     */
     @BuildStep
-    void contributeStandaloneMappingFilesToDefaultPU(BuildProducer<JpaModelPersistenceUnitContributionBuildItem> producer) {
+    void contributeStandaloneMappingFilesToDefaultPU(HibernateOrmConfig hibernateOrmConfig,
+                                                     BuildProducer<JpaModelPersistenceUnitContributionBuildItem> xmlProducer,
+                                                     BuildProducer<AdditionalJpaModelBuildItem> modelProducer) {
+        Optional<String> error = Optional.empty();
         try {
-            PersistenceXmlParser parser = PersistenceXmlParser.create();
-            List<URL> persistenceUrls = parser.getClassLoaderService().locateResources("META-INF/persistence.xml");
-            Set<URL> persistenceRootUrls = new HashSet<>();
-            for (PersistenceUnitDescriptor descriptor : parser.parse(persistenceUrls).values()) {
-                persistenceRootUrls.add(descriptor.getPersistenceUnitRootUrl());
-            }
+            List<URL> ormXmlUrls = Collections.list(Thread.currentThread().getContextClassLoader().getResources(ORM_XML));
+            try (QuarkusMappingFileParser mappingParser = QuarkusMappingFileParser.create()) {
+                for (URL ormUrl : ormXmlUrls) {
+                    URL jarUrl = ArchiveHelper.getJarURLFromURLEntry(ormUrl, ORM_XML);
+                    if (jarUrl != null) {
+                        logger.debugf("Found standalone orm.xml at %s. Contributing to default persistence unit.", ormUrl);
+                        xmlProducer.produce(new JpaModelPersistenceUnitContributionBuildItem(
+                                QUARKUS_DEFAULT_PERSISTENCE_UNIT, jarUrl, Collections.emptySet(), Set.of(ORM_XML)));
 
-            List<URL> ormXmlUrls = parser.getClassLoaderService().locateResources("META-INF/orm.xml");
-            for (URL ormUrl : ormXmlUrls) {
-                URL jarUrl = ArchiveHelper.getJarURLFromURLEntry(ormUrl, "META-INF/orm.xml");
-                if (jarUrl != null && !persistenceRootUrls.contains(jarUrl)) {
-                    logger.debugf("Found standalone orm.xml at %s. Contributing to default persistence unit.", ormUrl);
-                    producer.produce(new JpaModelPersistenceUnitContributionBuildItem(
-                            QUARKUS_DEFAULT_PERSISTENCE_UNIT, jarUrl, Collections.emptySet(), Set.of("META-INF/orm.xml")));
+                        if (hasDefaultPersistenceUnitPackages(hibernateOrmConfig)) {
+                            // Quarkus assigns the classes of a mapping file by package like the annotated ones
+                            List<String> classNames = getXmlMappedModels(mappingParser, jarUrl, ormUrl);
+                            classNames.forEach(className -> modelProducer.produce(
+                                    new AdditionalJpaModelBuildItem(className, Set.of(QUARKUS_DEFAULT_PERSISTENCE_UNIT))));
+                            if (error.isEmpty()) {
+                                error = checkDefaultUnitMappingFile(ormUrl, classNames,
+                                        getConfiguredPersistenceUnits(hibernateOrmConfig, DatabasePropertyMappers::isPersistenceUnitConfigured));
+                            }
+                        }
+                    }
                 }
             }
         } catch (Exception e) {
             logger.warn("Failed to scan for standalone orm.xml files", e);
+        }
+        error.ifPresent(this::throwConfigError);
+    }
+
+    private static List<String> getXmlMappedModels(QuarkusMappingFileParser mappingParser, URL jarUrl, URL ormUrl) {
+        List<String> classNames = new ArrayList<>();
+        try {
+            Optional<RecordableXmlMapping> mappingOptional = mappingParser.parse(QUARKUS_DEFAULT_PERSISTENCE_UNIT, jarUrl, ORM_XML);
+            if (mappingOptional.isPresent() && mappingOptional.get().getOrmXmlRoot() != null) {
+                JaxbEntityMappingsImpl ormRoot = mappingOptional.get().getOrmXmlRoot();
+                String packagePrefix = ormRoot.getPackage() == null ? "" : ormRoot.getPackage() + ".";
+                if (ormRoot.getEntities() != null) {
+                    for (JaxbEntity entity : ormRoot.getEntities()) {
+                        String className = qualifyClassName(packagePrefix, entity.getClazz());
+                        if (className != null) {
+                            classNames.add(className);
+                        }
+                    }
+                }
+                if (ormRoot.getMappedSuperclasses() != null) {
+                    for (JaxbMappedSuperclass mappedSuperclass : ormRoot.getMappedSuperclasses()) {
+                        String className = qualifyClassName(packagePrefix, mappedSuperclass.getClazz());
+                        if (className != null) {
+                            classNames.add(className);
+                        }
+                    }
+                }
+                if (ormRoot.getEmbeddables() != null) {
+                    for (JaxbEmbeddable embeddable : ormRoot.getEmbeddables()) {
+                        String className = qualifyClassName(packagePrefix, embeddable.getClazz());
+                        if (className != null) {
+                            classNames.add(className);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            logger.warnf(e, "Failed to parse classes from standalone orm.xml at %s", ormUrl);
+        }
+        return classNames;
+    }
+
+    /**
+     * Assign the JPA model classes that Quarkus cannot assign to a persistence unit itself, once the default unit declares
+     * its packages because a datasource defines a persistence unit (see {@code db-jpa-packages-<datasource>}).
+     * <ul>
+     * <li>Model classes (entities, mapped superclasses, embeddables, converters, id classes, entity listeners) that no
+     * persistence unit claims, i.e. that are not within the packages of a configured unit, belong to the default unit.
+     * This keeps the entities of providers in the default unit now that it declares its packages.</li>
+     * <li>Superclasses and interfaces of a model class that are not in the index Quarkus assigns with, for example
+     * {@code org.keycloak.models} interfaces implemented by entities, belong to the units of the model class. Quarkus
+     * discovers them as model classes through the computing index, but its assignment stops at the first class it cannot
+     * resolve, and it would warn that no suitable persistence unit exists for them.</li>
+     * </ul>
+     * Without packages for the default unit, Quarkus assigns every model class to the default unit itself.
+     */
+    @BuildStep
+    void assignUnclaimedModelClasses(CombinedIndexBuildItem indexBuildItem, HibernateOrmConfig hibernateOrmConfig,
+            BuildProducer<AdditionalJpaModelBuildItem> producer) {
+        if (!hasDefaultPersistenceUnitPackages(hibernateOrmConfig)) {
+            return;
+        }
+
+        Map<String, Set<String>> packageRules = new HashMap<>();
+        for (Map.Entry<String, HibernateOrmConfigPersistenceUnit> unit : hibernateOrmConfig.persistenceUnits().entrySet()) {
+            for (String pkg : unit.getValue().packages().orElse(Set.of())) {
+                packageRules.computeIfAbsent(pkg, p -> new HashSet<>()).add(unit.getKey());
+            }
+        }
+
+        Map<String, Set<String>> assignments = new JpaModelAssignment(indexBuildItem.getIndex(), indexBuildItem.getComputingIndex(),
+                packageRules).compute();
+
+        logger.tracef("Assigning JPA model classes to persistence units: %s", assignments);
+        assignments.forEach((className, units) -> producer.produce(new AdditionalJpaModelBuildItem(className, units)));
+    }
+
+    private static boolean hasDefaultPersistenceUnitPackages(HibernateOrmConfig hibernateOrmConfig) {
+        return hibernateOrmConfig.defaultPersistenceUnit().packages().filter(packages -> !packages.isEmpty()).isPresent();
+    }
+
+    /**
+     * Mirrors how the Hibernate ORM extension assigns model classes to persistence units (see its
+     * {@code buildJpaModelPerPersistenceUnit} method) to compute the assignments it cannot make.
+     */
+    static final class JpaModelAssignment {
+
+        private final IndexView index;
+        private final IndexView computingIndex;
+        private final Map<String, Set<String>> packageRules;
+        private final Map<String, Set<String>> assignments = new TreeMap<>();
+
+        /**
+         * @param packageRules the persistence units configured for each package
+         */
+        JpaModelAssignment(IndexView index, IndexView computingIndex, Map<String, Set<String>> packageRules) {
+            this.index = index;
+            this.computingIndex = computingIndex;
+            this.packageRules = new HashMap<>();
+            // same package matching as the Hibernate ORM extension. A package matches as a prefix of the class name, package
+            // delimiter included, and the units of a package configured with and without the delimiter are merged.
+            packageRules.forEach((pkg, units) -> this.packageRules.computeIfAbsent(pkg.endsWith(".") ? pkg : pkg + ".", p -> new HashSet<>()).addAll(units));
+        }
+
+        /**
+         * @return the persistence units to assign to each model class the Hibernate ORM extension leaves unassigned
+         */
+        Map<String, Set<String>> compute() {
+            for (DotName annotation : JPA_MODEL_CLASS_ANNOTATIONS) {
+                for (AnnotationInstance instance : index.getAnnotations(annotation)) {
+                    if (instance.target().kind() == AnnotationTarget.Kind.CLASS) {
+                        assignModelClass(instance.target().asClass());
+                    }
+                }
+            }
+            for (DotName annotation : JPA_MODEL_CLASS_REFERENCE_ANNOTATIONS) {
+                for (AnnotationInstance instance : index.getAnnotations(annotation)) {
+                    AnnotationValue value = instance.value();
+                    if (value == null) {
+                        continue;
+                    }
+                    Type[] types = value.kind() == AnnotationValue.Kind.ARRAY ? value.asClassArray() : new Type[] { value.asClass() };
+                    for (Type type : types) {
+                        ClassInfo referenced = computingIndex.getClassByName(type.name());
+                        if (referenced != null) {
+                            assignModelClass(referenced);
+                        }
+                    }
+                }
+            }
+            return assignments;
+        }
+
+        private void assignModelClass(ClassInfo modelClass) {
+            String className = modelClass.name().toString();
+            Set<String> units = new TreeSet<>();
+            packageRules.forEach((pkg, unitNames) -> {
+                if (className.startsWith(pkg)) {
+                    units.addAll(unitNames);
+                }
+            });
+            boolean claimed = !units.isEmpty();
+            if (!claimed) {
+                units.add(QUARKUS_DEFAULT_PERSISTENCE_UNIT);
+                assign(className, units);
+            }
+            // Quarkus assigns the superclasses and interfaces of the entities and mapped superclasses it claims, as far
+            // as it can resolve them in the index
+            boolean assignedByQuarkus = claimed && (modelClass.hasDeclaredAnnotation(JPA_ENTITY) || modelClass.hasDeclaredAnnotation(JPA_MAPPED_SUPERCLASS));
+            assignHierarchy(modelClass, units, assignedByQuarkus);
+        }
+
+        private void assignHierarchy(ClassInfo classInfo, Set<String> units, boolean assignedByQuarkus) {
+            List<DotName> members = new ArrayList<>(classInfo.interfaceNames());
+            if (classInfo.superName() != null) {
+                members.add(classInfo.superName());
+            }
+            for (DotName memberName : members) {
+                String name = memberName.toString();
+                if (IGNORED_MODEL_HIERARCHY_PREFIXES.stream().anyMatch(name::startsWith)) {
+                    continue;
+                }
+                ClassInfo member = computingIndex.getClassByName(memberName);
+                if (member == null) {
+                    continue; // the Hibernate ORM extension fails the build for model classes it cannot load
+                }
+                boolean memberAssignedByQuarkus = assignedByQuarkus && index.getClassByName(memberName) != null;
+                if (!memberAssignedByQuarkus) {
+                    assign(name, units);
+                }
+                assignHierarchy(member, units, memberAssignedByQuarkus);
+            }
+        }
+
+        private void assign(String className, Set<String> units) {
+            assignments.computeIfAbsent(className, c -> new TreeSet<>()).addAll(units);
         }
     }
 
@@ -713,84 +821,19 @@ class KeycloakProcessor {
     @Record(ExecutionTime.STATIC_INIT)
     @BuildStep
     void prepareKeycloakLogFilter(KeycloakRecorder recorder) {
-        recorder.setHibernateUnsupportedProperties(collectAllDefaultUnsupportedHibernateProperties());
-    }
-
-    @BuildStep
-    @Consume(ValidatePersistenceUnitsBuildItem.class)
-    @Record(ExecutionTime.STATIC_INIT)
-    void configureStaticPersistenceUnitProperties(List<AdditionalPersistenceUnitBuildItem> additionalPUs,
-            List<JdbcDataSourceBuildItem> jdbcDataSources,
-            BuildProducer<HibernateOrmIntegrationStaticConfiguredBuildItem> staticConfigured,
-            KeycloakRecorder recorder) {
-        JdbcDataSourceBuildItem defaultDataSource = getDefaultDataSource(jdbcDataSources);
-        if (!defaultDataSource.isDefault()) {
-            throw new RuntimeException("The server datasource must be the default datasource.");
-        }
-        for (AdditionalPersistenceUnitBuildItem pu : additionalPUs) {
-            String datasourceName = pu.getDataSourceName().orElse(pu.getPersistenceUnitName());
-            Map<String, String> puProps = getUserPersistenceUnitOverrides(datasourceName);
-            if (!puProps.isEmpty()) {
-                staticConfigured.produce(new HibernateOrmIntegrationStaticConfiguredBuildItem("keycloak", pu.getPersistenceUnitName())
-                        .setInitListener(recorder.createStaticPropertiesListener(puProps)));
-            }
-        }
-    }
-
-    /**
-     * Per-named-persistence-unit Keycloak database options (dialect / schema / SQL-debug / slow-query threshold) applied
-     * to a user persistence unit, overriding any equivalent value coming from its persistence.xml.
-     */
-    static Map<String, String> getUserPersistenceUnitOverrides(String datasourceName) {
-        Map<String, String> puProps = new HashMap<>();
-        // --db-dialect-<ds> overrides any dialect coming from persistence.xml. It must be resolved with the property
-        // mapping disabled so only an explicitly set --db-dialect-<ds> is applied
-        getExplicitlySetDatasourceOption(DatabaseOptions.DB_DIALECT, datasourceName)
-                .ifPresent(d -> puProps.put(AvailableSettings.DIALECT, d));
-        // --db-schema-<ds>
-        DatabasePropertyMappers.getDatasourceOptionValue(DatabaseOptions.DB_SCHEMA, datasourceName)
-                .ifPresent(s -> puProps.put(AvailableSettings.DEFAULT_SCHEMA, s));
-        // --db-debug-jpql-<ds>
-        DatabasePropertyMappers.getDatasourceOptionValue(DatabaseOptions.DB_SQL_JPA_DEBUG, datasourceName)
-                .ifPresent(f -> puProps.put(AvailableSettings.USE_SQL_COMMENTS, f));
-        // --db-log-slow-queries-threshold-<ds>
-        DatabasePropertyMappers.getDatasourceOptionValue(DatabaseOptions.DB_SQL_LOG_SLOW_QUERIES, datasourceName)
-                .ifPresent(t -> puProps.put(AvailableSettings.LOG_SLOW_QUERY, t));
-        return puProps;
-    }
-
-    /**
-     * Resolve a per-datasource option value considering only what the user set explicitly, bypassing the property
-     * mappers that would otherwise derive a value from another option (e.g. {@code db-dialect-<ds>} from
-     * {@code db-kind-<ds>}).
-     */
-    private static Optional<String> getExplicitlySetDatasourceOption(Option<?> option, String datasourceName) {
-        PropertyMappingInterceptor.disable();
-        try {
-            return DatabasePropertyMappers.getDatasourceOptionValue(option, datasourceName);
-        } finally {
-            PropertyMappingInterceptor.enable();
-        }
+        recorder.setHibernateUnsupportedProperties(collectAllDefaultUnsupportedHibernateProperties(), collectNamedUnitUnsupportedHibernateProperties());
     }
 
     /**
      * Runtime-init configuration. The default unit's schema is applied at runtime (it can change without a rebuild).
-     * User units re-apply the schema-generation action from their persistence.xml, which Quarkus resets at runtime for
-     * units not built from a persistence.xml.
      */
     @BuildStep
     @Consume(ValidatePersistenceUnitsBuildItem.class)
     @Record(ExecutionTime.RUNTIME_INIT)
-    void configureRuntimePersistenceUnitProperties(List<AdditionalPersistenceUnitBuildItem> additionalPUs,
-            BuildProducer<HibernateOrmIntegrationRuntimeConfiguredBuildItem> runtimeConfigured,
+    void configureRuntimePersistenceUnitProperties(BuildProducer<HibernateOrmIntegrationRuntimeConfiguredBuildItem> runtimeConfigured,
             KeycloakRecorder recorder) {
         runtimeConfigured.produce(new HibernateOrmIntegrationRuntimeConfiguredBuildItem("keycloak", QUARKUS_DEFAULT_PERSISTENCE_UNIT)
                 .setInitListener(recorder.createDefaultUnitListener()));
-
-        for (AdditionalPersistenceUnitBuildItem pu : additionalPUs) {
-            runtimeConfigured.produce(new HibernateOrmIntegrationRuntimeConfiguredBuildItem("keycloak", pu.getPersistenceUnitName())
-                    .setInitListener(recorder.createUserDefinedUnitRuntimeListener(pu.getProperties())));
-        }
     }
 
     /**
@@ -806,13 +849,19 @@ class KeycloakProcessor {
     @Consume(ConfigBuildItem.class)
     @Consume(CryptoProviderInitBuildItem.class)
     @Produce(KeycloakSessionFactoryPreInitBuildItem.class)
-    SyntheticBeanBuildItem configureKeycloakSessionFactory(KeycloakRecorder recorder, List<AdditionalPersistenceUnitBuildItem> additionalPUs) {
+    SyntheticBeanBuildItem configureKeycloakSessionFactory(KeycloakRecorder recorder, HibernateOrmConfig hibernateOrmConfig) {
         Map<Spi, Map<Class<? extends Provider>, Map<String, Class<? extends ProviderFactory>>>> factories = new HashMap<>();
         Map<Class<? extends Provider>, String> defaultProviders = new HashMap<>();
         Map<String, ProviderFactory> preConfiguredProviders = new HashMap<>();
 
-        for (Entry<Spi, Map<Class<? extends Provider>, Map<String, ProviderFactory>>> entry : loadFactories(preConfiguredProviders)
-                .entrySet()) {
+        Map<Spi, Map<Class<? extends Provider>, Map<String, ProviderFactory>>> loadedFactories = loadFactories(preConfiguredProviders);
+        // the ids of the providers of all SPIs, which a persistence unit must not be named after, see checkPersistenceUnitName
+        Set<String> providerIds = new HashSet<>(preConfiguredProviders.keySet());
+        loadedFactories.values().forEach(byProvider -> byProvider.values().forEach(byId -> providerIds.addAll(byId.keySet())));
+        // registered later by configureThemeResourceProviders
+        providerIds.add(FlatClasspathThemeResourceProviderFactory.ID);
+
+        for (Entry<Spi, Map<Class<? extends Provider>, Map<String, ProviderFactory>>> entry : loadedFactories.entrySet()) {
             Spi spi = entry.getKey();
 
             checkProviders(spi, entry.getValue(), defaultProviders);
@@ -826,7 +875,7 @@ class KeycloakProcessor {
             }
 
             if (spi instanceof JpaConnectionSpi) {
-                configureUserDefinedPersistenceUnits(additionalPUs, factories, preConfiguredProviders, spi);
+                configureUserDefinedPersistenceUnits(hibernateOrmConfig, providerIds, factories, preConfiguredProviders, spi);
             }
 
             if (spi instanceof ThemeResourceSpi) {
@@ -871,17 +920,37 @@ class KeycloakProcessor {
         }
     }
 
-    private void configureUserDefinedPersistenceUnits(List<AdditionalPersistenceUnitBuildItem> additionalPUs,
-            Map<Spi, Map<Class<? extends Provider>, Map<String, Class<? extends ProviderFactory>>>> factories,
+    private void configureUserDefinedPersistenceUnits(HibernateOrmConfig hibernateOrmConfig,
+            Set<String> providerIds, Map<Spi, Map<Class<? extends Provider>, Map<String, Class<? extends ProviderFactory>>>> factories,
             Map<String, ProviderFactory> preConfiguredProviders, Spi spi) {
-        for (AdditionalPersistenceUnitBuildItem pu : additionalPUs) {
-            String unitName = pu.getPersistenceUnitName();
+        // the persistence units of db-jpa-packages-<datasource> are named after their datasource, see validateConfiguredPersistenceUnits
+        for (Map.Entry<String, HibernateOrmConfigPersistenceUnit> unit
+                : getConfiguredPersistenceUnits(hibernateOrmConfig, DatabasePropertyMappers::isPersistenceUnitConfigured).entrySet()) {
+            String unitName = unit.getKey();
+            checkPersistenceUnitName(unitName, providerIds, preConfiguredProviders).ifPresent(this::throwConfigError);
             NamedJpaConnectionProviderFactory factory = new NamedJpaConnectionProviderFactory();
             factory.setUnitName(unitName);
-            factory.setDataSourceName(pu.getDataSourceName().orElse(unitName));
+            factory.setDataSourceName(unitName);
+            // the tenants of a DATABASE multi-tenant unit are datasources of their own, resolved by the TenantResolver of
+            // the extension. Quarkus derives the dialect from the datasource of the unit but never connects to it, so the
+            // unit must work when that datasource is disabled (db-enabled-<datasource>=false).
+            factory.setDataSourceRequired(getMultiTenancyStrategy(unit.getValue()) != MultiTenancyStrategy.DATABASE);
             factories.get(spi).get(JpaConnectionProvider.class).put(unitName, NamedJpaConnectionProviderFactory.class);
             preConfiguredProviders.put(unitName, factory);
         }
+    }
+
+    /**
+     * The factory of a persistence unit is registered as the JPA connection provider of the unit's name, and the session
+     * factory resolves the pre-configured factories of all SPIs by provider id (see {@code QuarkusKeycloakSessionFactory}).
+     * A unit named after a provider, or after another unit, would replace that provider.
+     */
+    static Optional<String> checkPersistenceUnitName(String unitName, Set<String> providerIds, Map<String, ProviderFactory> preConfiguredProviders) {
+        if (providerIds.contains(unitName) || preConfiguredProviders.containsKey(unitName)) {
+            return Optional.of(("The persistence unit '%s' cannot use this name, which is the name of a provider or of another persistence unit. "
+                    + "Rename the persistence unit, or the datasource that defines it.").formatted(unitName));
+        }
+        return Optional.empty();
     }
 
     /**

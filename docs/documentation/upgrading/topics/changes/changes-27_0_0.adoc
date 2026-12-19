@@ -162,6 +162,38 @@ Enable it before upgrading by executing:
 ALTER DATABASE [your-database-name] SET READ_COMMITTED_SNAPSHOT ON;
 ----
 
+=== Persistence units in `persistence.xml` files are no longer supported
+// https://github.com/keycloak/keycloak/issues/41465
+
+{project_name} ignores the `META-INF/persistence.xml` file of an extension.
+Define the persistence unit of an additional datasource with the `db-jpa-packages-<datasource>` option instead, as described in the link:https://www.keycloak.org/server/db#multiple-datasources[Configure multiple datasources] section of the database guide.
+Hibernate ORM settings of the persistence unit are options with the `db-orm-` prefix and the `-<datasource>` suffix.
+These options cannot be set on the command line.
+
+The persistence unit has the name of its datasource.
+If your persistence unit had another name, rename the datasource in your configuration, or pass the name of the datasource to `session.getProvider(JpaConnectionProvider.class, ...)` in your extension.
+{project_name} supports one persistence unit per datasource.
+To keep two persistence units on one database, define a second datasource with the same connection settings.
+The `db-jpa-packages-<datasource>` option moves every entity in its packages and their sub-packages to the persistence unit of the datasource.
+The `<class>` element moved only the listed entities.
+If your extension uses some of these entities through the main persistence unit of {project_name}, move them to a package that the option does not cover.
+{project_name} does not support JPA and Hibernate ORM annotations in the `package-info.java` files of your extension.
+Put them on the entity classes or their attributes instead.
+
+To replace a setting of your `persistence.xml` file, find the corresponding property in the link:https://quarkus.io/guides/hibernate-orm/#configuration-reference[configuration reference of the Quarkus Hibernate ORM extension].
+The link:https://www.keycloak.org/server/db#hibernate-orm-options[Configuring Hibernate ORM] section of the database guide describes the {project_name} options for these properties.
+
+The persistence unit applies the defaults of Quarkus where `persistence.xml` applied the defaults of Hibernate ORM.
+The following defaults differ.
+
+* `hibernate.default_batch_fetch_size` is 16.
+Set `db-orm-fetch-batch-size-<datasource>` to `-1` to disable batch fetching.
+* `hibernate.query.in_clause_parameter_padding` is enabled.
+Set `db-orm-query-in-clause-parameter-padding-<datasource>` to `false` to disable it.
+* Hibernate ORM does not compare the increment of a database sequence with the allocation size of its entity.
+
+The `db-schema-<datasource>`, `db-debug-jpql-<datasource>` and `db-log-slow-queries-threshold-<datasource>` options now apply to the persistence unit of the datasource at start, like other run time options.
+
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
 
@@ -1064,6 +1096,17 @@ When upgrading, existing `aes-generated` key providers without an explicit `secr
 This ensures the Admin Console displays the actual key size and saving a provider without changes preserves its key and key ID.
 Providers with an explicitly configured size are preserved.
 
+=== Hibernate ORM options
+// https://github.com/keycloak/keycloak/issues/41465
+
+The properties of the Quarkus Hibernate ORM extension are available as options with the `db-orm-` prefix, as described in the link:https://www.keycloak.org/server/db#hibernate-orm-options[Configuring Hibernate ORM] section of the database guide.
+If you set such a property in the `conf/quarkus.properties` file, {project_name} now logs a warning that recommends the option.
+An option that is set takes precedence over the property.
+
+A persistence unit defined only with `quarkus.hibernate-orm."<name>".*` properties works as before, and {project_name} logs no warning for its properties.
+To use the options instead, give the persistence unit the name of its datasource, and replace its properties with the `db-jpa-packages-<datasource>` option and the `db-orm-*-<datasource>` options.
+{project_name} then sets the packages of its own persistence unit, so remove the `quarkus.hibernate-orm.packages` property.
+
 === Admin and Account Consoles use DPoP-bound tokens when advertised
 // https://github.com/keycloak/keycloak/issues/42813
 // https://github.com/keycloak/keycloak/issues/42814
@@ -1382,7 +1425,7 @@ This change has no effect on the data stored or cached by {project_name}.
 The unused `org.hibernate.orm:hibernate-jcache`, `com.github.ben-manes.caffeine:jcache` and dependencies needed only for JCache, such as `javax.cache:cache-api`, are no longer bundled.
 This is a breaking change for custom extensions that rely on Hibernate's second-level or query cache.
 Enabling these caches through direct Quarkus configuration is not supported.
-The `hibernate.cache.use_second_level_cache` and `hibernate.cache.use_query_cache` properties in custom `persistence.xml` files are ignored.
+The persistence unit of an additional datasource has both caches disabled as well.
 
 === In template strings, a `$` that does not start a placeholder is no longer corrupted
 // https://github.com/keycloak/keycloak/issues/55326

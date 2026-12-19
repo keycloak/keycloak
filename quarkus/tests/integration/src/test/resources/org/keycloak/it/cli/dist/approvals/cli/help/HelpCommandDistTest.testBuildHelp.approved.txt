@@ -35,6 +35,12 @@ Database - additional datasources:
 --db-health-exclude-<datasource> <true|false>
                      If you have enabled health endpoints, but want the given datasource excluded
                        from the health check. Default: false.
+--db-jpa-packages-<datasource> <packages>
+                     Used for named <datasource>. Comma-separated list of the packages of the JPA
+                       entities that the persistence unit of the datasource manages. Setting it
+                       defines the persistence unit, which has the name of the datasource. The
+                       database options of the datasource, such as 'db-dialect-<datasource>', apply
+                       to it.
 --db-kind-<datasource> <vendor>
                      Used for named <datasource>. The database vendor. Possible values are:
                        dev-file, dev-mem, mariadb, mssql, mysql, oracle, postgres, tidb.

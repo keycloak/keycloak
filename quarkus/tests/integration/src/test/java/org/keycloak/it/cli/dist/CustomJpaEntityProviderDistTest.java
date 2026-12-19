@@ -17,148 +17,170 @@
 
 package org.keycloak.it.cli.dist;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
+
+import org.keycloak.it.junit5.extension.BeforeStartDistribution;
 import org.keycloak.it.junit5.extension.CLIResult;
 import org.keycloak.it.junit5.extension.DistributionTest;
 import org.keycloak.it.junit5.extension.KeycloakRunner;
 import org.keycloak.it.junit5.extension.RawDistOnly;
 import org.keycloak.it.junit5.extension.TestProvider;
+import org.keycloak.it.junit5.extension.WithEnvVars;
+import org.keycloak.it.utils.RawDistRootPath;
+import org.keycloak.it.utils.RawKeycloakDistribution;
 
 import com.acme.provider.legacy.jpa.entity.CustomJpaEntityProvider;
+import com.acme.provider.standalone.StandaloneOrmXmlTestProvider;
 import io.quarkus.test.junit.main.Launch;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Persistence units of an extension defined with {@code db-jpa-packages-<datasource>}, each with a package of its own in
+ * {@link CustomJpaEntityProvider}.
+ */
 @DistributionTest
 @RawDistOnly(reason = "Containers are immutable")
 @Tag(DistributionTest.SMOKE)
 @TestProvider(CustomJpaEntityProvider.class)
+// the Hibernate ORM options cannot be set on the command line
+@WithEnvVars({ "KC_DB_ORM_MAPPING_FILES_EXPLICIT_CUSTOM_STORE", "META-INF/custom.xml" })
 public class CustomJpaEntityProviderDistTest {
 
-    private static final String MULTIPLE_DATASOURCES_MSG = "Multiple datasources are specified: explicit-custom-store, <default>, client-store, new-user-store, pu-without-dialect-store";
+    private static final String DEFAULT_UNIT = "<default>";
+    private static final String ENTITY_PACKAGE = "com.acme.provider.legacy.jpa.entity";
+    private static final String NEW_USER_STORE_PACKAGES = "--db-jpa-packages-new-user-store=" + ENTITY_PACKAGE + ".user,org.keycloak.acme.test";
+    private static final String EXPLICIT_CUSTOM_STORE_PACKAGES = "--db-jpa-packages-explicit-custom-store=" + ENTITY_PACKAGE + ".custom";
+    private static final String CLIENT_STORE_PACKAGES = "--db-jpa-packages-client-store=" + ENTITY_PACKAGE + ".client";
+    private static final String MULTIPLE_DATASOURCES_MSG = "Multiple datasources are specified: explicit-custom-store, <default>, client-store, new-user-store";
 
     @Test
+    @BeforeStartDistribution(SetClientStoreDbKindWithQuarkusProperty.class)
     void dbKindSpecifiedInBuildTime(KeycloakRunner runner) {
-        var result = runner.run("build", "--db=dev-file", "--db-kind-new-user-store=dev-mem", "--db-kind-pu-without-dialect-store=dev-mem", "--db-kind-explicit-custom-store=dev-mem");
+        // the packages of client-store hold no entity, because Quarkus fails the start for a unit with entities whose
+        // datasource has no URL, and the Client entity falls back to the default unit
+        var result = runner.run("build", "--db=dev-file", "--db-kind-new-user-store=dev-mem", "--db-kind-explicit-custom-store=dev-mem",
+                NEW_USER_STORE_PACKAGES, EXPLICIT_CUSTOM_STORE_PACKAGES, "--db-jpa-packages-client-store=" + ENTITY_PACKAGE + ".none");
         result.assertMessage(MULTIPLE_DATASOURCES_MSG);
         result.assertMessage("You have set DB kind for 'client-store' datasource via a Quarkus property. This approach is deprecated and you should use the Keycloak 'db-kind-client-store' property.");
         result.assertBuild();
 
         result = runner.run("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
-        result.assertNoError("Detected additional named datasources. You need to explicitly set the DB kind for the datasource(s) to properly work as: db-kind-user-store");
+        result.assertNoError("Detected additional named datasources without a DB kind set");
 
+        // the Quarkus property sets no URL, so Quarkus deactivates the datasource and the unit without entities
         result.assertMessage("Datasource 'client-store' is not active, so the 'client-store' persistence unit is skipped");
         result.assertNoMessage("Datasource 'new-user-store' is not active, so the 'new-user-store' persistence unit is skipped");
-        result.assertNoMessage("Datasource 'pu-without-dialect-store' is not active, so the 'pu-without-dialect-store' persistence unit is skipped");
+        result.assertNoMessage("Datasource 'explicit-custom-store' is not active, so the 'explicit-custom-store' persistence unit is skipped");
         result.assertNoMessage("Persistence-unit [<default>] sets unsupported properties");
+        result.assertNoMessage("Could not find a suitable persistence unit for model classes/packages");
         result.assertStarted();
     }
 
     @Test
-    @Launch({"start-dev", "--db=dev-file", "--db-kind-new-user-store=dev-mem", "--db-kind-client-store=dev-file", "--db-kind-pu-without-dialect-store=dev-mem", "--db-kind-explicit-custom-store=dev-mem", "--db-enabled-client-store=false"})
+    @Launch({ "start-dev", "--db=dev-file", "--db-kind-new-user-store=dev-mem", "--db-kind-client-store=dev-file", "--db-kind-explicit-custom-store=dev-mem",
+            NEW_USER_STORE_PACKAGES, EXPLICIT_CUSTOM_STORE_PACKAGES, CLIENT_STORE_PACKAGES, "--db-enabled-client-store=false" })
     void disabledDatasourceSkippedWithoutWarning(CLIResult cliResult) {
         cliResult.assertNoMessage("Datasource 'client-store' is not active");
         cliResult.assertStartedDevMode();
+        // assertStartedDevMode checks only the banner of the development mode, which precedes the startup
+        cliResult.assertMessage("Listening on:");
     }
 
     @Test
-    @Launch({"start-dev", "--db=dev-file"})
+    @Launch({ "start-dev", "--db=dev-file", NEW_USER_STORE_PACKAGES, EXPLICIT_CUSTOM_STORE_PACKAGES, CLIENT_STORE_PACKAGES })
     void notSpecifiedDbKind(CLIResult cliResult) {
         // it is printed at build time and the check done at runtime
         cliResult.assertNoMessage(MULTIPLE_DATASOURCES_MSG);
-        cliResult.assertError("Detected additional named datasources without a DB kind set, please specify: kc.db-kind-explicit-custom-store,kc.db-kind-new-user-store,kc.db-kind-pu-without-dialect-store");
+        cliResult.assertError("Detected additional named datasources without a DB kind set, please specify: kc.db-kind-client-store,kc.db-kind-explicit-custom-store,kc.db-kind-new-user-store");
     }
 
     @Test
-    @Launch({"start-dev", "--db=dev-file", "--log-level=org.hibernate.orm.jpa:debug", "--db-kind-new-user-store=dev-mem", "--db-kind-client-store=dev-file", "--db-kind-pu-without-dialect-store=dev-mem", "--db-kind-explicit-custom-store=dev-mem"})
-    void implicitOrmXmlMappingApplied(CLIResult cliResult) {
-        String output = cliResult.getOutput();
-        String defaultPuBlock = extractPersistenceUnitBlock(output, "<default>");
-        String newUserStorePuBlock = extractPersistenceUnitBlock(output, "new-user-store");
-        String explicitCustomStorePuBlock = extractPersistenceUnitBlock(output, "explicit-custom-store");
-        assertNotNull(explicitCustomStorePuBlock, "'explicit-custom-store' PU info block should be present");
-        assertTrue(explicitCustomStorePuBlock.contains("com.acme.provider.legacy.jpa.entity.UnlistedEntity"), "UnlistedEntity (from custom.xml) must be in 'explicit-custom-store' PU");
-        assertFalse(defaultPuBlock.contains("com.acme.provider.legacy.jpa.entity.UnlistedEntity"), "UnlistedEntity (from custom.xml) must NOT leak into '<default>' PU");
-
-        assertNotNull(defaultPuBlock, "'<default>' PU info block should be present in Hibernate debug output");
-        assertNotNull(newUserStorePuBlock, "'new-user-store' PU info block should be present in Hibernate debug output");
-
-        assertTrue(newUserStorePuBlock.contains("com.acme.provider.legacy.jpa.entity.OrmMappedEntity"),
-                "OrmMappedEntity (from provider's META-INF/orm.xml) must be assigned to 'new-user-store' "
-                        + "persistence unit, not left unassigned");
-
-        assertFalse(defaultPuBlock.contains("com.acme.provider.legacy.jpa.entity.OrmMappedEntity"),
-                "OrmMappedEntity (from provider's META-INF/orm.xml) must NOT leak into "
-                        + "Keycloak's '<default>' persistence unit");
-
-        cliResult.assertStartedDevMode();
-    }
-
-    @Test
-    @Launch({"start-dev", "--db=dev-file", "--log-level=org.hibernate.orm.jpa:debug,org.keycloak.quarkus.deployment.KeycloakProcessor:debug", "--db-kind-new-user-store=dev-mem", "--db-kind-client-store=dev-file", "--db-kind-pu-without-dialect-store=dev-mem", "--db-kind-explicit-custom-store=dev-mem"})
-    void testUserManagedEntityNotAddedToDefaultPU(CLIResult cliResult) {
+    // a second META-INF/orm.xml file, so that the build fails if db-orm-mapping-files-explicit-custom-store lets Quarkus
+    // add these files to the persistence unit
+    @TestProvider(StandaloneOrmXmlTestProvider.class)
+    // the default of new-user-store, overridden for explicit-custom-store
+    @WithEnvVars({ "KC_DB_ORM_MAPPING_ID_OPTIMIZER_DEFAULT_EXPLICIT_CUSTOM_STORE", "pooled-lo" })
+    @Launch({ "start-dev", "--db=dev-file", "--log-level=org.hibernate.orm.jpa:debug",
+            "--db-kind-new-user-store=dev-mem", "--db-kind-client-store=dev-file", "--db-kind-explicit-custom-store=dev-mem",
+            NEW_USER_STORE_PACKAGES, EXPLICIT_CUSTOM_STORE_PACKAGES, CLIENT_STORE_PACKAGES,
+            "--db-dialect-new-user-store=" + ENTITY_PACKAGE + ".KeycloakItH2Dialect" })
+    void persistenceUnitsDefinedThroughOptions(CLIResult cliResult, RawDistRootPath distPath) {
         cliResult.assertMessage(MULTIPLE_DATASOURCES_MSG);
-        cliResult.assertMessage("Datasource name 'client-store' is obtained from the 'Persistence unit name' configuration property in persistence.xml file. Use 'client-store' name for datasource options like 'db-kind-client-store'.");
-        cliResult.assertMessage("Datasource name 'pu-without-dialect-store' is obtained from the 'Persistence unit name' configuration property in persistence.xml file. Use 'pu-without-dialect-store' name for datasource options like 'db-kind-pu-without-dialect-store'.");
-        cliResult.assertMessage("Datasource name 'new-user-store' is obtained from the 'jakarta.persistence.jtaDataSource' configuration property in persistence.xml file. Use 'new-user-store' name for datasource options like 'db-kind-new-user-store'.");
 
-        // tests for https://github.com/keycloak/keycloak/issues/41641
+        // tests for https://github.com/keycloak/keycloak/issues/41641, so the dev-file database of a named datasource has
+        // a directory of its own
         cliResult.assertNoMessage("Error while creating file");
+        Path clientStoreDatabase = distPath.getDistRootPath().resolve("data").resolve("h2-client-store").resolve("keycloakdb-client-store.mv.db");
+        assertTrue(Files.exists(clientStoreDatabase), clientStoreDatabase + " must exist");
 
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("name: new-user-store", 1);
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("name: client-store", 1);
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("name: explicit-custom-store", 1);
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("name: pu-without-dialect-store", 1);
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("com.acme.provider.legacy.jpa.entity.Realm", 1);
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("com.acme.provider.legacy.jpa.entity.UnlistedEntity", 1);
+        for (String unit : Set.of(DEFAULT_UNIT, "new-user-store", "explicit-custom-store", "client-store")) {
+            cliResult.assertMessageWasShownExactlyNumberOfTimes("name: " + unit, 1);
+        }
+        Map<String, PersistenceUnitInfo> units = PersistenceUnitInfo.parse(cliResult.getOutput());
+        assertEquals(Set.of(DEFAULT_UNIT, "new-user-store", "explicit-custom-store", "client-store"), units.keySet());
 
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("hibernate.dialect: com.acme.provider.legacy.jpa.entity.KeycloakItH2Dialect", 1);
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("hibernate.dialect: org.keycloak.connections.jpa.dialect.KeycloakH2Dialect", 4);
+        // the entities of a unit are in the packages of its db-jpa-packages-<datasource> option
+        assertManagedBy(units, ENTITY_PACKAGE + ".user.Realm", "new-user-store");
+        // a package below org.keycloak, which does not overlap with the packages of the default unit
+        assertManagedBy(units, "org.keycloak.acme.test.OverlapEntity", "new-user-store");
+        assertManagedBy(units, ENTITY_PACKAGE + ".client.Client", "client-store");
+        // mapped only by the META-INF/custom.xml file that db-orm-mapping-files-explicit-custom-store names
+        assertManagedBy(units, ENTITY_PACKAGE + ".custom.UnlistedEntity", "explicit-custom-store");
+        // mapped only by the META-INF/orm.xml file of the provider, which maps entities of the default unit
+        assertManagedBy(units, ENTITY_PACKAGE + ".OrmMappedEntity", DEFAULT_UNIT);
+        // an entity outside the packages of every unit falls back to the default unit, together with its class hierarchy,
+        // the classes it references, and the interface it implements from a JAR that is not indexed
+        for (String fallbackClass : Set.of("FallbackEntity", "FallbackBase", "FallbackEmbeddable", "FallbackConverter")) {
+            assertManagedBy(units, ENTITY_PACKAGE + "." + fallbackClass, DEFAULT_UNIT);
+        }
+        assertManagedBy(units, "org.keycloak.provider.Provider", DEFAULT_UNIT);
+        cliResult.assertNoMessage("Could not find a suitable persistence unit for model classes/packages");
 
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("jakarta.persistence.sharedCache.mode: ENABLE_SELECTIVE", 1);
-        cliResult.assertMessageWasShownExactlyNumberOfTimes("jakarta.persistence.validation.mode: NONE", 1);
-        cliResult.assertMessage("Persistence unit 'client-store' declares <jar-file> ([file:lib/does-not-exist.jar]), which is not supported; entities from a referenced jar are not added to this unit. List them with <class> or package them in the unit's own jar.");
+        // the dialect of db-dialect-new-user-store, and the dialect derived from the DB kind for the other units
+        assertEquals(ENTITY_PACKAGE + ".KeycloakItH2Dialect", units.get("new-user-store").properties().get("hibernate.dialect"));
+        for (String unit : Set.of(DEFAULT_UNIT, "explicit-custom-store", "client-store")) {
+            assertEquals("org.keycloak.connections.jpa.dialect.KeycloakH2Dialect", units.get(unit).properties().get("hibernate.dialect"), unit);
+        }
 
-        String output = cliResult.getOutput();
-        String defaultPuBlock = extractPersistenceUnitBlock(output, "<default>");
-        String newUserStorePuBlock = extractPersistenceUnitBlock(output, "new-user-store");
-        String explicitCustomStorePuBlock = extractPersistenceUnitBlock(output, "explicit-custom-store");
-        assertNotNull(explicitCustomStorePuBlock, "'explicit-custom-store' PU info block should be present");
-        assertTrue(explicitCustomStorePuBlock.contains("com.acme.provider.legacy.jpa.entity.UnlistedEntity"), "UnlistedEntity (from custom.xml) must be in 'explicit-custom-store' PU");
-        assertFalse(defaultPuBlock.contains("com.acme.provider.legacy.jpa.entity.UnlistedEntity"), "UnlistedEntity (from custom.xml) must NOT leak into '<default>' PU");
-        assertNotNull(defaultPuBlock, "'<default>' PU info block should be present");
-        assertNotNull(newUserStorePuBlock, "'new-user-store' PU info block should be present");
-
-        // Realm is listed as <class> in persistence.xml — it should be in new-user-store only.
-        assertTrue(newUserStorePuBlock.contains("com.acme.provider.legacy.jpa.entity.Realm"),
-                "Realm entity must be in 'new-user-store' PU (from <class> in persistence.xml)");
-        assertFalse(defaultPuBlock.contains("com.acme.provider.legacy.jpa.entity.Realm"),
-                "Realm entity must NOT leak into '<default>' PU");
-
-        // OrmMappedEntity is in META-INF/orm.xml inside the provider JAR — it must stay in new-user-store.
-        assertTrue(newUserStorePuBlock.contains("com.acme.provider.legacy.jpa.entity.OrmMappedEntity"),
-                "OrmMappedEntity (from orm.xml) must be in 'new-user-store' PU");
-        assertFalse(defaultPuBlock.contains("com.acme.provider.legacy.jpa.entity.OrmMappedEntity"),
-                "OrmMappedEntity (from orm.xml) must NOT leak into '<default>' PU");
+        // the units of datasources use the identifier optimizer of Hibernate ORM by default, the default unit the one of Quarkus
+        assertEquals("pooled", units.get("new-user-store").properties().get("hibernate.id.optimizer.pooled.preferred"));
+        assertEquals("pooled", units.get("client-store").properties().get("hibernate.id.optimizer.pooled.preferred"));
+        assertEquals("pooled-lo", units.get("explicit-custom-store").properties().get("hibernate.id.optimizer.pooled.preferred"));
+        assertEquals("pooled-lo", units.get(DEFAULT_UNIT).properties().get("hibernate.id.optimizer.pooled.preferred"));
 
         cliResult.assertStartedDevMode();
+        cliResult.assertMessage("Listening on:");
     }
 
-    private static String extractPersistenceUnitBlock(String output, String puName) {
-        String marker = "HHH008541: PersistenceUnitInfo [";
-        String nameToken = "name: " + puName;
-        int idx = 0;
-        while ((idx = output.indexOf(marker, idx)) != -1) {
-            int nextBlock = output.indexOf(marker, idx + marker.length());
-            String block = nextBlock == -1 ? output.substring(idx) : output.substring(idx, nextBlock);
-            if (block.contains(nameToken)) {
-                return block;
+    private static void assertManagedBy(Map<String, PersistenceUnitInfo> units, String className, String unit) {
+        Set<String> managingUnits = new TreeSet<>();
+        units.forEach((name, info) -> {
+            if (info.managedClasses().contains(className)) {
+                managingUnits.add(name);
             }
-            idx += marker.length();
+        });
+        assertEquals(Set.of(unit), managingUnits, "the persistence units of " + className);
+    }
+
+    /**
+     * Sets the DB kind of client-store the deprecated way, with a Quarkus property, which leaves the datasource without a URL.
+     * Only this test sets it. Next to the property, which names the datasource without quotes, Quarkus ignores the URL that
+     * {@code db-kind-client-store} derives.
+     */
+    public static class SetClientStoreDbKindWithQuarkusProperty implements Consumer<RawKeycloakDistribution> {
+
+        @Override
+        public void accept(RawKeycloakDistribution distribution) {
+            distribution.setQuarkusProperty("quarkus.datasource.client-store.db-kind", "h2");
         }
-        return null;
     }
 }

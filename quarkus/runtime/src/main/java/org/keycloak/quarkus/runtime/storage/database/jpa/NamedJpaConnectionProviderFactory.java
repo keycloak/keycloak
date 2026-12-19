@@ -22,10 +22,12 @@ import java.util.function.Supplier;
 
 import jakarta.persistence.EntityManagerFactory;
 
+import org.keycloak.config.DatabaseOptions;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.quarkus.runtime.configuration.Configuration;
+import org.keycloak.quarkus.runtime.configuration.mappers.DatabasePropertyMappers;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.agroal.DataSource;
@@ -39,12 +41,13 @@ public final class NamedJpaConnectionProviderFactory extends AbstractJpaConnecti
 
     private String unitName;
     private String dataSourceName;
+    private boolean dataSourceRequired = true;
 
     @Override
     public void postInit(KeycloakSessionFactory factory) {
         // Skip an inactive datasource's persistence unit instead of failing to resolve its (deactivated) EntityManagerFactory.
         String dsName = getDsName();
-        if (!DataSourceUtil.isDefault(dsName)) { // default DS is always active
+        if (dataSourceRequired && !DataSourceUtil.isDefault(dsName)) { // default DS is always active
             var dsInstance = Arc.requireContainer().select(AgroalDataSource.class, new DataSource.DataSourceLiteral(dsName));
             if (dsInstance.isResolvable() && !dsInstance.getHandle().getBean().isActive()) {
                 if (!isExplicitlyDisabled(dsName)) {
@@ -65,6 +68,24 @@ public final class NamedJpaConnectionProviderFactory extends AbstractJpaConnecti
     public JpaConnectionProvider create(KeycloakSession session) {
         throwIfDatasourceInactive();
         return super.create(session);
+    }
+
+    /**
+     * The schema of the persistence unit, see {@code db-schema-<datasource>}. Without that option, the schema of the
+     * default datasource is returned for compatibility.
+     */
+    @Override
+    public String getSchema() {
+        return DatabasePropertyMappers.getDatasourceOptionValue(DatabaseOptions.DB_SCHEMA, getDsName()).orElseGet(super::getSchema);
+    }
+
+    /**
+     * The persistence unit of an extension uses the flush mode of its configuration, see {@code db-orm-flush-mode-<datasource>}.
+     * The Quarkus default is the automatic flush mode as well.
+     */
+    @Override
+    protected boolean isAutoFlushModeRequired() {
+        return false;
     }
 
     @Override
@@ -93,6 +114,18 @@ public final class NamedJpaConnectionProviderFactory extends AbstractJpaConnecti
 
     public void setDataSourceName(String dataSourceName) {
         this.dataSourceName = dataSourceName;
+    }
+
+    /**
+     * Whether the persistence unit is skipped when its datasource is inactive. A DATABASE multi-tenant persistence unit
+     * gets its connections from the datasources of its tenants, so it works without its own datasource being active.
+     */
+    public boolean isDataSourceRequired() {
+        return dataSourceRequired;
+    }
+
+    public void setDataSourceRequired(boolean dataSourceRequired) {
+        this.dataSourceRequired = dataSourceRequired;
     }
 
     @Override
