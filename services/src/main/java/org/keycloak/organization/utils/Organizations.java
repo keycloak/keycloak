@@ -547,12 +547,17 @@ public class Organizations {
         return realm.isRegistrationAllowed();
     }
 
-    public static boolean isReadOnlyOrganizationMember(KeycloakSession session, UserModel delegate) {
+    public static boolean isReadOnlyOrganizationMember(KeycloakSession session, RealmModel userRealm, UserModel delegate) {
         if (delegate == null) {
             return false;
         }
 
         if (!Profile.isFeatureEnabled(Profile.Feature.ORGANIZATION)) {
+            return false;
+        }
+
+        RealmModel contextRealm = session.getContext().getRealm();
+        if (contextRealm != null && !contextRealm.getId().equals(userRealm.getId())) {
             return false;
         }
 
