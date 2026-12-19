@@ -23,6 +23,7 @@ import org.keycloak.models.GroupModel.GroupEvent;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.ModelValidationException;
+import org.keycloak.models.jpa.StrictNameMatching;
 import org.keycloak.organization.OrganizationProvider;
 import org.keycloak.organization.OrganizationProviderFactory;
 import org.keycloak.organization.utils.Organizations;
@@ -32,13 +33,16 @@ public class JpaOrganizationProviderFactory implements OrganizationProviderFacto
 
     public static final String ID = "jpa";
 
+    private boolean strictNameMatching = true;
+
     @Override
     public OrganizationProvider create(KeycloakSession session) {
-        return new JpaOrganizationProvider(session);
+        return new JpaOrganizationProvider(session, strictNameMatching);
     }
 
     @Override
     public void init(Scope config) {
+        strictNameMatching = StrictNameMatching.isStrict(config, "organization");
 
     }
 

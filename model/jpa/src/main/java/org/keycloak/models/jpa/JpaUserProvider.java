@@ -113,9 +113,16 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
     protected final EntityManager em;
     private final JpaUserCredentialStore credentialStore;
 
+    private final boolean strictNameMatching;
+
     public JpaUserProvider(KeycloakSession session, EntityManager em) {
+        this(session, em, true);
+    }
+
+    public JpaUserProvider(KeycloakSession session, EntityManager em, boolean strictNameMatching) {
         this.session = session;
         this.em = em;
+        this.strictNameMatching = strictNameMatching;
         credentialStore = new JpaUserCredentialStore(session, em);
     }
 
@@ -745,11 +752,15 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
 
     @Override
     public UserModel getUserByFederatedIdentity(RealmModel realm, FederatedIdentityModel identity) {
-        TypedQuery<UserEntity> query = em.createNamedQuery("findUserByFederatedIdentityAndRealm", UserEntity.class);
+        TypedQuery<FederatedIdentityEntity> query = em.createNamedQuery("findFederatedIdentityByRealmAndProviderAndUserId", FederatedIdentityEntity.class);
         query.setParameter("realmId", realm.getId());
         query.setParameter("identityProvider", identity.getIdentityProvider());
         query.setParameter("userId", identity.getUserId());
-        List<UserEntity> results = query.getResultList();
+        List<UserEntity> results = query.getResultStream()
+                .filter(link -> StrictNameMatching.matches(strictNameMatching, "identity provider", identity.getIdentityProvider(), link.getIdentityProvider())
+                        && StrictNameMatching.matches(strictNameMatching, "broker user ID", identity.getUserId(), link.getUserId()))
+                .map(FederatedIdentityEntity::getUser)
+                .toList();
         if (results.isEmpty()) {
             return null;
         } else if (results.size() > 1) {
@@ -1038,8 +1049,10 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
         query.setParameter("user", userEntity);
         query.setParameter("identityProvider", identityProvider);
         query.setLockMode(lockMode);
-        List<FederatedIdentityEntity> results = query.getResultList();
-        return !results.isEmpty() ? results.get(0) : null;
+        return query.getResultStream()
+                .filter(link -> StrictNameMatching.matches(strictNameMatching, "identity provider", identityProvider, link.getIdentityProvider()))
+                .findFirst()
+                .orElse(null);
     }
 
 

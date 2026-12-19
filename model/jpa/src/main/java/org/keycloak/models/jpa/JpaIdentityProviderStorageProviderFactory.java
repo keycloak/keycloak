@@ -30,13 +30,16 @@ public class JpaIdentityProviderStorageProviderFactory implements IdentityProvid
 
     public static final String ID = "jpa";
 
+    private boolean strictNameMatching = true;
+
     @Override
     public JpaIdentityProviderStorageProvider create(KeycloakSession session) {
-        return new JpaIdentityProviderStorageProvider(session);
+        return new JpaIdentityProviderStorageProvider(session, strictNameMatching);
     }
 
     @Override
     public void init(Config.Scope config) {
+        strictNameMatching = StrictNameMatching.isStrict(config, "identity-provider-storage");
     }
 
     @Override
