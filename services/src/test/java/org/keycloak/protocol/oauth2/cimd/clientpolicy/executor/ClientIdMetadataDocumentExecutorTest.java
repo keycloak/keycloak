@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.function.BiConsumer;
 
+import org.keycloak.OAuthErrorException;
 import org.keycloak.common.Profile;
 import org.keycloak.common.crypto.CryptoIntegration;
 import org.keycloak.common.crypto.CryptoProvider;
@@ -82,6 +83,55 @@ public class ClientIdMetadataDocumentExecutorTest {
         configuration.setAllowHttpScheme(true);
         configuration.setAllowPrivateUseAddresses(true);
         property.accept(clientMetadata, "http://127.0.0.1:19080/capture");
+        executor.verifyClientMetadata(CLIENT_ID, REDIRECT_URI, clientMetadata);
+    }
+
+    // --- grant_types intersection tests (issue #55829) ---
+
+    @Test
+    public void unsupportedGrantTypesOnlyIsRejectedAsInvalidClient() {
+        clientMetadata.setGrantTypes(List.of("urn:example:unsupported"));
+        ClientPolicyException e = assertThrows(ClientPolicyException.class,
+                () -> executor.verifyClientMetadata(CLIENT_ID, REDIRECT_URI, clientMetadata));
+        assertEquals(AbstractClientIdMetadataDocumentExecutor.ERR_METADATA_NO_SUPPORTED_GRANT_TYPES, e.getErrorDetail());
+        assertEquals(OAuthErrorException.INVALID_CLIENT, e.getError());
+    }
+
+    @Test
+    public void multipleUnsupportedGrantTypesIsRejected() {
+        clientMetadata.setGrantTypes(List.of("urn:example:one", "urn:example:two"));
+        ClientPolicyException e = assertThrows(ClientPolicyException.class,
+                () -> executor.verifyClientMetadata(CLIENT_ID, REDIRECT_URI, clientMetadata));
+        assertEquals(OAuthErrorException.INVALID_CLIENT, e.getError());
+    }
+
+    @Test
+    public void supportedGrantTypeIsAccepted() throws Exception {
+        clientMetadata.setGrantTypes(List.of("authorization_code"));
+        executor.verifyClientMetadata(CLIENT_ID, REDIRECT_URI, clientMetadata);
+    }
+
+    @Test
+    public void mixedGrantTypesWithAtLeastOneSupportedIsAccepted() throws Exception {
+        clientMetadata.setGrantTypes(List.of("urn:example:unsupported", "authorization_code"));
+        executor.verifyClientMetadata(CLIENT_ID, REDIRECT_URI, clientMetadata);
+    }
+
+    @Test
+    public void nullGrantTypesIsAccepted() throws Exception {
+        clientMetadata.setGrantTypes(null);
+        executor.verifyClientMetadata(CLIENT_ID, REDIRECT_URI, clientMetadata);
+    }
+
+    @Test
+    public void emptyGrantTypesListIsAccepted() throws Exception {
+        clientMetadata.setGrantTypes(List.of());
+        executor.verifyClientMetadata(CLIENT_ID, REDIRECT_URI, clientMetadata);
+    }
+
+    @Test
+    public void implicitGrantTypeIsAccepted() throws Exception {
+        clientMetadata.setGrantTypes(List.of("implicit"));
         executor.verifyClientMetadata(CLIENT_ID, REDIRECT_URI, clientMetadata);
     }
 

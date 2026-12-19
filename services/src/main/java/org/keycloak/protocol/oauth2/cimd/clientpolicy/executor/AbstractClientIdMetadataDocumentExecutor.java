@@ -8,6 +8,7 @@ import java.net.URISyntaxException;
 import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -34,9 +35,11 @@ import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.protocol.oauth2.cimd.provider.ClientIdMetadataDocumentProvider;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
+import org.keycloak.protocol.oidc.grants.OAuth2GrantType;
 import org.keycloak.protocol.oidc.mappers.AudienceProtocolMapper;
 import org.keycloak.protocol.oidc.resourceindicators.ResourceIndicatorConstants;
 import org.keycloak.protocol.oidc.utils.RedirectUtils;
+import org.keycloak.provider.ProviderFactory;
 import org.keycloak.representations.idm.ClientPolicyExecutorConfigurationRepresentation;
 import org.keycloak.representations.oidc.OIDCClientRepresentation;
 import org.keycloak.services.clientpolicy.ClientPolicyContext;
@@ -462,6 +465,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
     public static final String ERR_METADATA_NOTALLOWED_CLIENTAUTH = "Invalid Client Metadata: token_endpoint_auth_method property in client metadata is not-allowed authentication method..";
     public static final String ERR_METADATA_CLIENTSECRET = "Invalid Client Metadata: client_secret or client_secret_expires_at property in client metadata is must not included.";
     public static final String ERR_METADATA_REDIRECTURI = "Invalid Client Metadata: redirect_uri parameter does not exactly match the one of redirect_uris property in client metadata.";
+    public static final String ERR_METADATA_NO_SUPPORTED_GRANT_TYPES = "Invalid Client Metadata: grant_types has no overlap with the authorization server's supported grant types.";
     public static final String ERR_METADATA_MALFORMED_URL = "Invalid Client Metadata: malformed URL.";
 
     // Client ID / Client Metadata Verification Errors
@@ -737,6 +741,21 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
         if (clientOIDC.getRedirectUris() == null || RedirectUtils.verifyRedirectUri(session, clientOIDC.getClientUri(), redirectUri, Set.copyOf(clientOIDC.getRedirectUris()), true) == null) {
             getLogger().warnv("redirect_uri parameter does not exactly match the one of redirect_uris property in client metadata: redirectUri = {0}", redirectUri);
             throw invalidClientIdMetadata(ERR_METADATA_REDIRECTURI);
+        }
+
+        // draft-ietf-oauth-client-id-metadata-document-03 section 6:
+        // "If the intersection of either of these two properties [grant_types, response_types]
+        //  is empty, the Authorization Server MUST reject the request with invalid_client."
+        List<String> documentGrantTypes = clientOIDC.getGrantTypes();
+        if (documentGrantTypes != null && !documentGrantTypes.isEmpty()) {
+            Set<String> supportedGrantTypes = getSupportedGrantTypes();
+            Set<String> intersection = new HashSet<>(documentGrantTypes);
+            intersection.retainAll(supportedGrantTypes);
+            if (intersection.isEmpty()) {
+                getLogger().warnv("grant_types in client metadata have no overlap with supported grant types: document = {0}, supported = {1}",
+                        documentGrantTypes, supportedGrantTypes);
+                throw new ClientPolicyException(OAuthErrorException.INVALID_CLIENT, ERR_METADATA_NO_SUPPORTED_GRANT_TYPES);
+            }
         }
 
         // Trusted domains and SSRF attack countermeasure:
@@ -1086,6 +1105,20 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
         if (oidcClient.getTokenEndpointAuthMethod() == null) {
             oidcClient.setTokenEndpointAuthMethod("none");
         }
+    }
+
+    /**
+     * Returns the set of grant types the authorization server supports, matching
+     * the discovery in {@code OIDCWellKnownProvider.getGrantTypesSupported()}.
+     */
+    private Set<String> getSupportedGrantTypes() {
+        Set<String> supported = new HashSet<>();
+        session.getKeycloakSessionFactory().getProviderFactoriesStream(OAuth2GrantType.class)
+                .map(ProviderFactory::getId)
+                .forEach(supported::add);
+        // Implicit is served from the authorization endpoint directly and has no OAuth2GrantType provider.
+        supported.add(OAuth2Constants.IMPLICIT);
+        return supported;
     }
 
     protected static ClientPolicyException invalidClientIdMetadata(String errorDetail) {
