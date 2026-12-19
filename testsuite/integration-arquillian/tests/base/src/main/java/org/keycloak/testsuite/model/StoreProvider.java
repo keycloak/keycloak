@@ -43,7 +43,7 @@ public enum StoreProvider {
 
         private void addOptions(String prefix, List<String> options) {
             getDbVendor().ifPresent(vendor -> {
-                if ("mssql".equals(vendor)) {
+                if ("mssql".equals(vendor) || "mariadb".equals(vendor)) {
                     options.add(prefix + "transaction-xa-enabled=false");
                 } else if ("aurora-postgres".equals(vendor)){
                     vendor = "postgres";
