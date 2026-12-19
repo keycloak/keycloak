@@ -389,6 +389,12 @@ public class AuthenticationManagementResource {
             throw new NotFoundException("Flow not found");
         }
 
+        AuthenticationFlowRepresentation rep = new AuthenticationFlowRepresentation();
+        rep.setId(flow.getId());
+        rep.setAlias(flow.getAlias());
+        rep.setTopLevel(flow.isTopLevel());
+        rep.setBuiltIn(flow.isBuiltIn());
+
         KeycloakModelUtils.deepDeleteAuthenticationFlow(session, realm, flow,
                 () -> {}, // allow deleting even with missing references
                 () -> {
@@ -398,7 +404,7 @@ public class AuthenticationManagementResource {
         );
 
         // Use just one event for top-level flow. Using separate events won't work properly for flows of depth 2 or bigger
-        adminEvent.operation(OperationType.DELETE).resourcePath(session.getContext().getUri()).success();
+        adminEvent.operation(OperationType.DELETE).representation(rep).resourcePath(session.getContext().getUri()).success();
     }
 
     /**
@@ -1046,6 +1052,8 @@ public class AuthenticationManagementResource {
             throw new BadRequestException("It is illegal to remove execution from a built in flow");
         }
 
+        AuthenticationExecutionRepresentation rep = ModelToRepresentation.toRepresentation(model);
+
         KeycloakModelUtils.deepDeleteAuthenticationExecutor(session, realm, model,
                 () -> {}, // allow deleting even with missing references
                 () -> {
@@ -1054,7 +1062,7 @@ public class AuthenticationManagementResource {
                 parentFlow.isBuiltIn()
         );
 
-        adminEvent.operation(OperationType.DELETE).resource(ResourceType.AUTH_EXECUTION).resourcePath(session.getContext().getUri()).success();
+        adminEvent.operation(OperationType.DELETE).resource(ResourceType.AUTH_EXECUTION).representation(rep).resourcePath(session.getContext().getUri()).success();
     }
 
 
@@ -1664,9 +1672,12 @@ public class AuthenticationManagementResource {
                     realm.updateAuthenticatorExecution(exe);
                 }));
 
+        AuthenticatorConfigRepresentation rep = new AuthenticatorConfigRepresentation();
+        rep.setId(config.getId());
+        rep.setAlias(config.getAlias());
         realm.removeAuthenticatorConfig(config);
 
-        adminEvent.operation(OperationType.DELETE).resource(ResourceType.AUTHENTICATOR_CONFIG).resourcePath(session.getContext().getUri()).success();
+        adminEvent.operation(OperationType.DELETE).resource(ResourceType.AUTHENTICATOR_CONFIG).representation(rep).resourcePath(session.getContext().getUri()).success();
     }
 
     /**
