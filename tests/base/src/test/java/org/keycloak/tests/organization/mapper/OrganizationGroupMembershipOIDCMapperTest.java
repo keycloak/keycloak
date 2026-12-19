@@ -645,6 +645,74 @@ public class OrganizationGroupMembershipOIDCMapperTest extends AbstractOrganizat
         assertThat(groups, hasItem("/sales"));
     }
 
+    @Test
+    public void testGroupsReflectNewOrganizationOnRefreshWithAllOrganizationsScope() throws Exception {
+        OrganizationRepresentation orgA = createOrganization("org-a");
+        OrganizationRepresentation orgB = createOrganization("org-b");
+        OrganizationResource orgAResource = realm.admin().organizations().get(orgA.getId());
+        OrganizationResource orgBResource = realm.admin().organizations().get(orgB.getId());
+        MemberRepresentation member = addMember(orgAResource);
+
+        GroupRepresentation engineering = new GroupRepresentation();
+        engineering.setName("engineering");
+        String engineeringId;
+        try (Response response = orgAResource.groups().addTopLevelGroup(engineering)) {
+            engineeringId = ApiUtil.getCreatedId(response);
+        }
+        orgAResource.groups().group(engineeringId).addMember(member.getId());
+
+        setMapperConfig(OrganizationMembershipMapper.ADD_ORGANIZATION_ID, Boolean.TRUE.toString());
+
+        oauth.client("direct-grant", "password");
+        oauth.scope("openid organization:*");
+        AccessTokenResponse response = oauth.doPasswordGrantRequest(memberEmail, memberPassword);
+        AccessToken accessToken = oauth.verifyToken(response.getAccessToken());
+        Map<String, Object> orgClaims = (Map<String, Object>) accessToken.getOtherClaims().get(OAuth2Constants.ORGANIZATION);
+        assertThat(orgClaims.keySet(), containsInAnyOrder("org-a"));
+
+        orgBResource.members().addMember(member.getId()).close();
+        GroupRepresentation sales = new GroupRepresentation();
+        sales.setName("sales");
+        String salesId;
+        try (Response groupResponse = orgBResource.groups().addTopLevelGroup(sales)) {
+            salesId = ApiUtil.getCreatedId(groupResponse);
+        }
+        orgBResource.groups().group(salesId).addMember(member.getId());
+
+        response = oauth.doRefreshTokenRequest(response.getRefreshToken());
+        accessToken = oauth.verifyToken(response.getAccessToken());
+        orgClaims = (Map<String, Object>) accessToken.getOtherClaims().get(OAuth2Constants.ORGANIZATION);
+        assertThat(orgClaims.keySet(), containsInAnyOrder("org-a", "org-b"));
+        assertThat((List<String>) ((Map<String, Object>) orgClaims.get("org-a")).get("groups"), containsInAnyOrder("/engineering"));
+        assertThat((List<String>) ((Map<String, Object>) orgClaims.get("org-b")).get("groups"), containsInAnyOrder("/sales"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testGroupsReflectMultipleOrganizationsOnRefreshWithAllOrganizationsScope() {
+        OrganizationResource orgA = realm.admin().organizations().get(createOrganization("org-a").getId());
+        OrganizationResource orgB = realm.admin().organizations().get(createOrganization("org-b").getId());
+        OrganizationResource orgC = realm.admin().organizations().get(createOrganization("org-c").getId());
+        MemberRepresentation member = addMember(orgA);
+        orgB.members().addMember(member.getId()).close();
+        setMapperConfig(OrganizationMembershipMapper.ADD_ORGANIZATION_ID, Boolean.TRUE.toString());
+
+        oauth.client("direct-grant", "password");
+        oauth.scope("openid organization:*");
+        AccessTokenResponse response = oauth.doPasswordGrantRequest(memberEmail, memberPassword);
+        assertThat(response.getStatusCode(), is(Status.OK.getStatusCode()));
+        orgC.members().addMember(member.getId()).close();
+
+        response = oauth.doRefreshTokenRequest(response.getRefreshToken());
+        assertThat(response.getStatusCode(), is(Status.OK.getStatusCode()));
+        AccessToken accessToken = oauth.verifyToken(response.getAccessToken());
+        Map<String, Object> orgClaims = (Map<String, Object>) accessToken.getOtherClaims().get(OAuth2Constants.ORGANIZATION);
+        assertThat(orgClaims.keySet(), containsInAnyOrder("org-a", "org-b", "org-c"));
+        assertThat((Map<String, Object>) orgClaims.get("org-a"), hasKey("groups"));
+        assertThat((Map<String, Object>) orgClaims.get("org-b"), hasKey("groups"));
+        assertThat((Map<String, Object>) orgClaims.get("org-c"), hasKey("groups"));
+    }
+
     private AccessTokenResponse assertSuccessfulCodeGrant() {
         String code = oauth.parseLoginResponse().getCode();
         AccessTokenResponse response = oauth.doAccessTokenRequest(code);

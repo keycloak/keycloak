@@ -60,6 +60,14 @@ public interface ClientSessionContext {
 
     String getScopeString(boolean ignoreIncludeInTokenScope);
 
+    /**
+     * Returns the scope parameter used to create this context, before granted scopes are filtered, if available.
+     * The default implementation returns the effective scopes instead.
+     */
+    default String getRequestedScopeString() {
+        return getScopeString(true);
+    }
+
     void setAttribute(String name, Object value);
 
     <T> T getAttribute(String attribute, Class<T> clazz);
