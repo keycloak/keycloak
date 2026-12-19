@@ -1384,6 +1384,21 @@ This is a breaking change for custom extensions that rely on Hibernate's second-
 Enabling these caches through direct Quarkus configuration is not supported.
 The `hibernate.cache.use_second_level_cache` and `hibernate.cache.use_query_cache` properties in custom `persistence.xml` files are ignored.
 
+=== Embedded local caches now expire entries after one hour
+// https://github.com/keycloak/keycloak/issues/56187
+
+The embedded Infinispan local caches `realms`, `users`, `authorization`, `keys` and `crl` now expire entries one hour after they were created.
+Previously, entries stayed until they were evicted or invalidated, which could leave a node serving stale data indefinitely if an invalidation message was lost, for example due to a timeout in the cluster.
+
+To change the lifespan of a cache, use the option `--spi-cache-embedded--default--<cache>-lifespan`, for example `--spi-cache-embedded--default--users-lifespan=30m`.
+A value of zero or a negative value disables the expiration for that cache.
+
+Entries that define their own expiration, such as keys with a SAML metadata validity or a CRL with a next update time, keep that expiration even if it is longer than the cache lifespan.
+The cache lifespan applies to entries without an explicit expiration.
+The cache policy of a user storage provider, such as *Evict weekly*, still takes precedence for federated users in the `users` cache.
+
+In addition, if sending a cache invalidation or cache clear event to the other nodes fails, for example due to a timeout, {project_name} still reports the failure to the caller, and additionally retries sending the event once asynchronously in the background.
+
 === In template strings, a `$` that does not start a placeholder is no longer corrupted
 // https://github.com/keycloak/keycloak/issues/55326
 
