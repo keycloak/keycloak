@@ -110,8 +110,10 @@ If you have not otherwise configured the usage of HTTP for the health endpoints,
 
 You may find a need to set custom environment variables - such as for theme properties or `kc.[sh|bat]` script variables.
 The `spec.env` field of the Keycloak CR allows you to directly set any environment variable.
-Logic in the operator based upon looking for value of a particular setting does not consult `spec.env`,
-therefore do not use `spec.env` for anything that has a first-class configuration in the CR or may be specified as an `additionalOption`.
+Operator logic that depends on the value of a particular setting does not consult `spec.env`,
+so do not use `spec.env` for anything that has a first-class configuration in the CR or may be specified as an `additionalOption`.
+A `spec.env` value is ignored if a variable with the same name is also set by a first-class field or by `additionalOptions`.
+Most variables that the operator sets by default, such as the proxy variables propagated from the operator (see <<Secret References>>), also take precedence over `spec.env` values.
 
 Here's an example setting JAVA_OPTS_APPEND:
 
@@ -139,6 +141,14 @@ Similarly ConfigMap References are used by options such as the `configMapFile`.
 When specifying a Secret or ConfigMap Reference, make sure that a Secret or ConfigMap containing the referenced keys is present in the same namespace as the CR referencing it.
 
 The operator will poll approximately every minute for changes to referenced Secrets or ConfigMaps. When a meaningful change is detected, the Operator performs a rolling restart of the {project_name} Deployment to pick up the changes.
+
+To detect changes without publishing anything derived from the content of the Secrets, the operator stores digests of the referenced Secrets in a Secret named `<keycloak-cr-name>-tracking`, which is owned by the Keycloak CR and removed with it.
+Treat this Secret as sensitive; it should be readable only by those that can already read the referenced Secrets.
+The Secret is checked for changes along with the referenced Secrets, so the Operator restores it if it is modified or removed.
+
+By default, the Operator propagates its own `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` environment variables to the {project_name} Deployment.
+If these are set on the Operator, they take precedence over variables with the same name in `spec.env`.
+If an `HTTP_PROXY` or `HTTPS_PROXY` value of the Operator contains credentials, it is stored in the `<keycloak-cr-name>-tracking` Secret instead of the StatefulSet, and the {project_name} Pods and Jobs reference it from there.
 
 === Unsupported features
 
