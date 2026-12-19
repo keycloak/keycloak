@@ -103,6 +103,8 @@ public class GrantTypeCondition extends AbstractClientPolicyConditionProvider<Gr
             case BACKCHANNEL_TOKEN_RESPONSE:
                 if (isGrantMatching(OAuth2Constants.CIBA_GRANT_TYPE)) return ClientPolicyVote.YES;
                 return ClientPolicyVote.NO;
+            case PRE_TOKEN_REQUEST:
+            case TOKEN_REQUEST:
             case TOKEN_RESPONSE:
                 if (isGrantMatching(OAuth2Constants.AUTHORIZATION_CODE)) return ClientPolicyVote.YES;
                 return ClientPolicyVote.NO;
