@@ -109,6 +109,11 @@ record JpaInvitationManager(KeycloakSession session, EntityManager em) implement
         }
 
         em.remove(invitation);
+        // Flush so the delete reaches the database before a new invitation for the same
+        // organization and email is inserted in the same transaction. Without it, Hibernate
+        // may execute the insert first and violate the UK_ORG_INVITATION_EMAIL constraint,
+        // rolling back the transaction after the invitation email has already been sent.
+        em.flush();
 
         return true;
     }

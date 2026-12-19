@@ -18,6 +18,7 @@ package org.keycloak.tests.organization.admin;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 
 import jakarta.ws.rs.core.Response;
 
@@ -28,6 +29,7 @@ import org.keycloak.common.util.UriUtils;
 import org.keycloak.organization.utils.Organizations;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.MembershipType;
+import org.keycloak.representations.idm.OrganizationInvitationRepresentation;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.mail.MailServer;
@@ -37,6 +39,8 @@ import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
+import org.keycloak.testframework.remote.timeoffset.InjectTimeOffSet;
+import org.keycloak.testframework.remote.timeoffset.TimeOffSet;
 import org.keycloak.testframework.ui.annotations.InjectPage;
 import org.keycloak.testframework.ui.annotations.InjectWebDriver;
 import org.keycloak.testframework.ui.page.ErrorPage;
@@ -55,6 +59,7 @@ import org.openqa.selenium.WebDriverException;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -87,6 +92,9 @@ public class OrganizationInvitationTokenTest extends AbstractOrganizationTest {
 
     @InjectRunOnServer
     RunOnServerClient runOnServer;
+
+    @InjectTimeOffSet
+    TimeOffSet timeOffSet;
 
     @InjectRealm(ref = "provider", config = ProviderRealmConf.class)
     ManagedRealm providerRealm;
@@ -234,6 +242,51 @@ public class OrganizationInvitationTokenTest extends AbstractOrganizationTest {
         assertTrue(organization.invitations().list().isEmpty());
         assertEquals(MembershipType.UNMANAGED, organization.members().list(-1, -1).get(0).getMembershipType());
         assertInvitationConsumed(link);
+    }
+
+    @Test
+    public void testReinviteAfterInvitationExpired() throws IOException {
+        OrganizationResource organization = inviteNewUser();
+        String firstLink = getInvitationLink(mailServer);
+        var invitations = organization.invitations().list();
+        assertEquals(1, invitations.size());
+        String expiredInvitationId = invitations.get(0).getId();
+        assertEquals(OrganizationInvitationRepresentation.Status.PENDING, invitations.get(0).getStatus());
+
+        // The framework resets the time offset after the test
+        timeOffSet.set(Duration.ofDays(2));
+
+        invitations = organization.invitations().list();
+        assertEquals(1, invitations.size());
+        assertEquals(expiredInvitationId, invitations.get(0).getId());
+        assertEquals(OrganizationInvitationRepresentation.Status.EXPIRED, invitations.get(0).getStatus());
+
+        // The expired invitation is replaced by a new one for the same email. This used to fail
+        // with a duplicate resource error because the delete of the expired invitation was not
+        // flushed before the new invitation was inserted in the same transaction.
+        try (Response response = organization.members().inviteUser(INVITEE_EMAIL, "Invited", "User")) {
+            assertEquals(Response.Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+
+        invitations = organization.invitations().list();
+        assertEquals(1, invitations.size());
+        assertNotEquals(expiredInvitationId, invitations.get(0).getId());
+        assertEquals(INVITEE_EMAIL, invitations.get(0).getEmail());
+        assertEquals(OrganizationInvitationRepresentation.Status.PENDING, invitations.get(0).getStatus());
+
+        assertTrue(mailServer.waitForIncomingEmail(10_000, 2), "second invitation email not received");
+        String secondLink = getInvitationLink(mailServer);
+        assertNotEquals(firstLink, secondLink);
+
+        // Complete the registration with the second link: the invitation's existence is only
+        // checked when the registration form is submitted, so loading the page is not enough
+        driver.open(secondLink);
+        registerPage.assertCurrent();
+        registerPage.register("Invited", "User", INVITEE_EMAIL, "invitee", "password");
+
+        awaitMemberCount(organization, 1L);
+        assertTrue(organization.invitations().list().isEmpty());
+        assertInvitationConsumed(secondLink);
     }
 
     private boolean isOnUpdateProfilePage() {
