@@ -156,4 +156,30 @@ public class OIDCRedirectUriBuilderTest {
         Assertions.assertTrue(url.contains("tab=profile"), "Non-forbidden query param should survive");
         Assertions.assertTrue(url.contains("code=real_code"), "Added param should be present");
     }
+
+    @Test
+    public void testQueryModeStripsLeadingQuestionMarkForbiddenParams() {
+        OIDCRedirectUriBuilder builder = OIDCRedirectUriBuilder.fromUri("https://client.com/callback??code=evil&legit=keep",
+                OIDCResponseMode.QUERY, null, null);
+        builder.addParam("code", "real_code");
+        Response response = builder.build();
+        String url = response.getLocation().toString();
+
+        Assertions.assertFalse(url.contains("code=evil"), "Attacker's ?code param should be stripped");
+        Assertions.assertTrue(url.contains("code=real_code"), "Legitimate code param should be present");
+        Assertions.assertTrue(url.contains("legit=keep"), "Non-forbidden param should survive");
+    }
+
+    @Test
+    public void testFragmentModeStripsLeadingQuestionMarkForbiddenParams() {
+        OIDCRedirectUriBuilder builder = OIDCRedirectUriBuilder.fromUri("https://client.com/callback#?code=evil&custom=keep",
+                OIDCResponseMode.FRAGMENT, null, null);
+        builder.addParam("code", "real_code");
+        Response response = builder.build();
+        String url = response.getLocation().toString();
+
+        Assertions.assertFalse(url.contains("code=evil"), "Attacker's #?code param should be stripped");
+        Assertions.assertTrue(url.contains("code=real_code"), "Legitimate code param should be present");
+        Assertions.assertTrue(url.contains("custom=keep"), "Non-forbidden fragment param should survive");
+    }
 }

@@ -192,8 +192,9 @@ public class RedirectUtils {
         }
         MultivaluedHashMap<String, String> params = UriUtils.decodeQueryString(paramString);
         for (String paramName : params.keySet()) {
+            String normalizedName = UriUtils.stripLeadingQueryDelimiters(paramName).toLowerCase(Locale.ROOT);
             if (forbiddenParams.stream().map(param -> param.toLowerCase(Locale.ROOT))
-                    .anyMatch(paramName.toLowerCase(Locale.ROOT)::equals)) {
+                    .anyMatch(normalizedName::equals)) {
                 logger.warnf("Redirect URI rejected: contains forbidden OIDC parameter '%s' in %s: scheme=%s, host=%s, path=%s",
                         paramName, component, originalRedirect.getScheme(), originalRedirect.getHost(), originalRedirect.getPath());
                 return true;
