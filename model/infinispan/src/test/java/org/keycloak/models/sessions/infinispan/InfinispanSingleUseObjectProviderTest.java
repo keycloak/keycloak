@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.keycloak.marshalling.KeycloakModelSchema;
 import org.keycloak.models.sessions.infinispan.entities.SingleUseObjectValueEntity;
 
-import org.infinispan.commons.api.BasicCache;
+import org.infinispan.Cache;
 import org.infinispan.protostream.ProtobufUtil;
 import org.junit.Test;
 
@@ -43,7 +43,7 @@ public class InfinispanSingleUseObjectProviderTest {
     @Test
     public void staleContenderCannotClaimDuringConditionalRemoveRetry() throws Exception {
         Map<String, String> notes = Map.of("code", "value");
-        BasicCache<String, SingleUseObjectValueEntity> retryingCache = retryingCache(new SingleUseObjectValueEntity(notes));
+        Cache<String, SingleUseObjectValueEntity> retryingCache = retryingCache(new SingleUseObjectValueEntity(notes));
         InfinispanSingleUseObjectProvider first = provider(retryingCache);
         InfinispanSingleUseObjectProvider second = provider(retryingCache);
 
@@ -64,7 +64,7 @@ public class InfinispanSingleUseObjectProviderTest {
     public void successfulClaimDoesNotWaitForCleanup() {
         CompletableFuture<Boolean> cleanup = new CompletableFuture<>();
         Map<String, String> notes = Map.of("code", "value");
-        BasicCache<String, SingleUseObjectValueEntity> cache = cleanupCache(notes, cleanup, false);
+        Cache<String, SingleUseObjectValueEntity> cache = cleanupCache(notes, cleanup, false);
 
         assertEquals(notes, provider(cache).remove("key"));
         assertFalse(cleanup.isDone());
@@ -74,7 +74,7 @@ public class InfinispanSingleUseObjectProviderTest {
     @Test
     public void successfulClaimSurvivesCleanupSchedulingFailure() {
         Map<String, String> notes = Map.of("code", "value");
-        BasicCache<String, SingleUseObjectValueEntity> cache = cleanupCache(notes, null, true);
+        Cache<String, SingleUseObjectValueEntity> cache = cleanupCache(notes, null, true);
 
         assertEquals(notes, provider(cache).remove("key"));
     }
@@ -121,8 +121,8 @@ public class InfinispanSingleUseObjectProviderTest {
     public void putIfAbsentFailsClosedAfterRepeatedTombstoneChanges() {
         AtomicInteger attempts = new AtomicInteger();
         var tombstone = SingleUseObjectValueEntity.tombstone();
-        BasicCache<String, SingleUseObjectValueEntity> cache = (BasicCache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
-                BasicCache.class.getClassLoader(), new Class<?>[] { BasicCache.class }, (ignored, method, args) -> {
+        Cache<String, SingleUseObjectValueEntity> cache = (Cache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
+                Cache.class.getClassLoader(), new Class<?>[] { Cache.class }, (ignored, method, args) -> {
                     if (method.getName().equals("putIfAbsent")) {
                         attempts.incrementAndGet();
                         return tombstone;
@@ -136,17 +136,17 @@ public class InfinispanSingleUseObjectProviderTest {
         assertEquals(5, attempts.get());
     }
 
-    private static InfinispanSingleUseObjectProvider provider(BasicCache<String, SingleUseObjectValueEntity> cache) {
+    private static InfinispanSingleUseObjectProvider provider(Cache<String, SingleUseObjectValueEntity> cache) {
         return new InfinispanSingleUseObjectProvider(null, cache, false, new InfinispanKeycloakTransaction(), 1234);
     }
 
     @SuppressWarnings("unchecked")
-    private static BasicCache<String, SingleUseObjectValueEntity> retryingCache(
+    private static Cache<String, SingleUseObjectValueEntity> retryingCache(
             SingleUseObjectValueEntity initialValue) {
         AtomicReference<SingleUseObjectValueEntity> value = new AtomicReference<>(initialValue);
         CountDownLatch bothRead = new CountDownLatch(2);
-        return (BasicCache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
-                BasicCache.class.getClassLoader(), new Class<?>[] { BasicCache.class }, (proxy, method, args) -> {
+        return (Cache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
+                Cache.class.getClassLoader(), new Class<?>[] { Cache.class }, (proxy, method, args) -> {
                     if (method.getName().equals("get") && args.length == 1) {
                         var read = value.get();
                         bothRead.countDown();
@@ -171,11 +171,11 @@ public class InfinispanSingleUseObjectProviderTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static BasicCache<String, SingleUseObjectValueEntity> cleanupCache(Map<String, String> notes,
+    private static Cache<String, SingleUseObjectValueEntity> cleanupCache(Map<String, String> notes,
             CompletableFuture<Boolean> cleanup, boolean failToSchedule) {
         var value = new SingleUseObjectValueEntity(notes);
-        return (BasicCache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
-                BasicCache.class.getClassLoader(), new Class<?>[] { BasicCache.class }, (ignored, method, args) -> {
+        return (Cache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
+                Cache.class.getClassLoader(), new Class<?>[] { Cache.class }, (ignored, method, args) -> {
                     if (method.getName().equals("get")) {
                         return value;
                     }
@@ -196,13 +196,13 @@ public class InfinispanSingleUseObjectProviderTest {
         private final AtomicInteger attempts = new AtomicInteger();
         private final AtomicReference<SingleUseObjectValueEntity> value = new AtomicReference<>(SingleUseObjectValueEntity.tombstone());
         private final SingleUseObjectValueEntity afterTombstone;
-        private final BasicCache<String, SingleUseObjectValueEntity> proxy;
+        private final Cache<String, SingleUseObjectValueEntity> proxy;
 
         @SuppressWarnings("unchecked")
         private RetryInsertCache(SingleUseObjectValueEntity afterTombstone) {
             this.afterTombstone = afterTombstone;
-            proxy = (BasicCache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
-                    BasicCache.class.getClassLoader(), new Class<?>[] { BasicCache.class }, (ignored, method, args) -> {
+            proxy = (Cache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
+                    Cache.class.getClassLoader(), new Class<?>[] { Cache.class }, (ignored, method, args) -> {
                         if (method.getName().equals("putIfAbsent")) {
                             if (attempts.incrementAndGet() == 1) {
                                 var tombstone = value.getAndSet(this.afterTombstone);
@@ -224,7 +224,7 @@ public class InfinispanSingleUseObjectProviderTest {
                     });
         }
 
-        private BasicCache<String, SingleUseObjectValueEntity> proxy() {
+        private Cache<String, SingleUseObjectValueEntity> proxy() {
             return proxy;
         }
     }

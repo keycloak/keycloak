@@ -22,13 +22,15 @@ import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
+import org.keycloak.common.util.Time;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.SingleUseObjectProvider;
 import org.keycloak.models.session.RevokedTokenPersisterProvider;
 import org.keycloak.models.sessions.infinispan.entities.SingleUseObjectValueEntity;
 
-import org.infinispan.commons.api.BasicCache;
+import org.infinispan.Cache;
+import org.infinispan.container.entries.CacheEntry;
 import org.jboss.logging.Logger;
 
 /**
@@ -44,12 +46,12 @@ public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvide
     private static final int MAX_INSERT_ATTEMPTS = 5;
 
     private final KeycloakSession session;
-    private final BasicCache<String, SingleUseObjectValueEntity> singleUseObjectCache;
+    private final Cache<String, SingleUseObjectValueEntity> singleUseObjectCache;
     private final boolean persistRevokedTokens;
     private final InfinispanKeycloakTransaction tx;
     private final long tombstoneLifespanMillis;
 
-    public InfinispanSingleUseObjectProvider(KeycloakSession session, BasicCache<String, SingleUseObjectValueEntity> singleUseObjectCache, boolean persistRevokedTokens, InfinispanKeycloakTransaction tx, long tombstoneLifespanMillis) {
+    public InfinispanSingleUseObjectProvider(KeycloakSession session, Cache<String, SingleUseObjectValueEntity> singleUseObjectCache, boolean persistRevokedTokens, InfinispanKeycloakTransaction tx, long tombstoneLifespanMillis) {
         this.session = session;
         this.singleUseObjectCache = singleUseObjectCache;
         this.persistRevokedTokens = persistRevokedTokens;
@@ -126,9 +128,22 @@ public class InfinispanSingleUseObjectProvider implements SingleUseObjectProvide
             throw new ModelException("Revoked tokens can't be replaced");
         }
 
-        var data = singleUseObjectCache.get(key);
-        return data != null && !data.isTombstone()
-                && singleUseObjectCache.replace(key, data, new SingleUseObjectValueEntity(notes));
+        CacheEntry<String, SingleUseObjectValueEntity> entry = singleUseObjectCache.getAdvancedCache().getCacheEntry(key);
+        if (entry == null || entry.getValue() == null || entry.getValue().isTombstone()) {
+            return false;
+        }
+        // Infinispan starts a lifespan passed to replace from this write. Pass the time still left
+        // so the original deadline is kept. Zero and a negative value mean the cache default.
+        long lifespanMillis = remainingLifespanMillis(entry.getLifespan(), entry.getCreated());
+        return singleUseObjectCache.replace(key, entry.getValue(), new SingleUseObjectValueEntity(notes), lifespanMillis, TimeUnit.MILLISECONDS);
+    }
+
+    private static long remainingLifespanMillis(long lifespanMillis, long createdMillis) {
+        if (lifespanMillis < 0) {
+            return -1L;
+        }
+        long remaining = createdMillis + lifespanMillis - Time.currentTimeMillis();
+        return Math.max(remaining, 1L);
     }
 
     @Override
