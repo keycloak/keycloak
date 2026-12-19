@@ -361,6 +361,39 @@ When `aside.ftl` outputs content, the `keycloak.v3` theme switches to a two-colu
 
 You can also override `alert.ftl` and `language-selector.ftl` to customize feedback alerts and the locale dropdown without replacing `template.ftl`.
 
+[[_theme_account_menu]]
+=== Customizing the Account Console menu
+
+The Account Console uses `content.json` to build its navigation menu and register page routes.
+For example, to hide *Applications* while keeping the other menu entries, override this file in a custom account theme.
+
+.Procedure
+
+. Create `themes/mytheme/account/theme.properties` with the following content:
++
+[source,properties]
+----
+parent=keycloak.v4
+----
+. In the server distribution, open `lib/lib/main/org.keycloak.keycloak-account-ui-{project_versionMvn}.jar`.
+. Copy `theme/keycloak.v4/account/resources/content.json` from the archive to `themes/mytheme/account/resources/content.json`.
+. Remove the following entry from the JSON array and adjust the commas between entries as needed:
++
+[source,json]
+----
+{
+  "label": "applications",
+  "path": "applications",
+  "isVisible": "isViewApplicationsEnabled"
+}
+----
+. In the Admin Console, select your realm and open the *Themes* tab in *Realm settings*.
+. Select *mytheme* for *Account theme* and click *Save*.
+. Open the Account Console and verify that *Applications* no longer appears in the menu.
+
+Removing a menu entry also removes its page route from the console.
+It does not change permissions for the underlying API.
+
 [[_theme_custom_footer]]
 === Adding a custom footer to a login theme
 
