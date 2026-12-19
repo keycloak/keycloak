@@ -17,7 +17,9 @@
 
 package org.keycloak.models.sessions.infinispan.changes;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -46,6 +48,7 @@ abstract public class PersistentSessionsChangelogBasedTransaction<K, V extends S
     protected final KeycloakSession kcSession;
     protected final Map<K, SessionUpdatesList<V>> updates = new HashMap<>();
     protected final Map<K, SessionUpdatesList<V>> offlineUpdates = new HashMap<>();
+    private final List<Consumer<AggregateCompletionStage<Void>>> pendingCacheUpdates = new ArrayList<>();
     private final String cacheName;
     private final CacheHolder<K, V> cacheHolder;
     private final CacheHolder<K, V> offlineCacheHolder;
@@ -173,23 +176,48 @@ abstract public class PersistentSessionsChangelogBasedTransaction<K, V extends S
             MergedUpdate<V> merged = MergedUpdate.computeUpdate(sessionUpdates.getUpdateTasks(), sessionWrapper, SessionTimeouts.calculateEffectiveSessionLifespan(maxIdleTimeMs, lifespanMs), SessionTimeouts.IMMORTAL_FLAG);
 
             if (merged != null) {
-                var c = isOffline ? offlineCacheHolder : cacheHolder;
-                if (c.cache() != null) {
-                    // Update cache. It is non-blocking.
-                    InfinispanChangesUtils.runOperationInCluster(c, entry.getKey(), merged, entry.getValue().getEntityWrapper(), stage, LOG);
-                }
-
                 if (persister == null) {
                     persister = new JpaChangesPerformer<>(cacheName);
                     databaseUpdates.accept(persister::write);
                 }
                 persister.registerChange(entry, merged);
+
+                var c = isOffline ? offlineCacheHolder : cacheHolder;
+                if (c.cache() != null) {
+                    K key = entry.getKey();
+                    SessionEntityWrapper<V> wrapper = sessionUpdates.getEntityWrapper();
+                    pendingCacheUpdates.add(cacheStage -> InfinispanChangesUtils.runOperationInCluster(c, key, merged, wrapper, cacheStage, LOG));
+                }
             }
         }
     }
 
     @Override
+    public void asyncPostDatabaseCommit(AggregateCompletionStage<Void> stage) {
+        RuntimeException failure = null;
+        try {
+            for (Consumer<AggregateCompletionStage<Void>> update : pendingCacheUpdates) {
+                try {
+                    update.accept(stage);
+                } catch (RuntimeException e) {
+                    if (failure == null) {
+                        failure = e;
+                    } else {
+                        failure.addSuppressed(e);
+                    }
+                }
+            }
+        } finally {
+            pendingCacheUpdates.clear();
+        }
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    @Override
     public void asyncRollback(AggregateCompletionStage<Void> stage) {
+        pendingCacheUpdates.clear();
         updates.clear();
         offlineUpdates.clear();
     }
