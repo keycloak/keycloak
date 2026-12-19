@@ -2,6 +2,7 @@ package org.keycloak.services.client.scim;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -254,7 +255,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     
             EntityManagers.flush(session, false); // flush to ensure the timestamps are updated
             fireAdminEvent(create ? OperationType.CREATE : OperationType.UPDATE, schema.fromModel(model));
-            return schema.fromModel(model);
+            return restrictServiceAccountRoles(schema.fromModel(model), model);
         } catch (ClientPolicyException e) {
             throw new ProblemException(ProblemType.POLICY_VIOLATION, e.getErrorDetail());
         }
@@ -420,7 +421,25 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
         if (!permissions.clients().canManage(model)) {
             result = StripSecretsUtilsV2.stripSecrets(session, result);
         }
-        return result;
+        return restrictServiceAccountRoles(result, model);
+    }
+
+    /**
+     * Limits the service account roles of the representation to those the current admin may view,
+     * consistent with the v1 role-mapping endpoints.
+     */
+    private BaseClientRepresentation restrictServiceAccountRoles(BaseClientRepresentation rep, ClientModel model) {
+        if (rep instanceof OIDCClientRepresentation oidc && oidc.getServiceAccountRoles() != null && !oidc.getServiceAccountRoles().isEmpty()) {
+            Set<String> visible = new HashSet<>();
+            getServiceAccountRoleMappings(model).filter(permissions.roles()::canView).forEach(r -> visible.add(r.getName()));
+            oidc.setServiceAccountRoles(visible);
+        }
+        return rep;
+    }
+
+    private Stream<RoleModel> getServiceAccountRoleMappings(ClientModel model) {
+        UserModel serviceAccount = model.isServiceAccountsEnabled() ? session.users().getServiceAccount(model) : null;
+        return serviceAccount == null || !permissions.users().canView(serviceAccount) ? Stream.empty() : serviceAccount.getRoleMappingsStream();
     }
     
     private static <R extends BaseClientRepresentation> R populateFromSchema(
@@ -536,6 +555,8 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
 
         RealmModel realm = model.getRealm();
         Set<String> desiredRoleNames = Optional.ofNullable(rep.getServiceAccountRoles()).orElse(Collections.emptySet());
+        // The declared set is applied against all of the mapped roles, including those that are not visible to the admin.
+        // Mapped roles that are not declared are removed, which requires permission to map them.
         Set<RoleModel> currentRoles = serviceAccountUser.getRoleMappingsStream().collect(Collectors.toSet());
         Set<String> currentRoleNames = currentRoles.stream().map(RoleModel::getName).collect(Collectors.toSet());
 
