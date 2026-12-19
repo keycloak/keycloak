@@ -4,6 +4,13 @@ import java.util.List;
 
 public class EventOptions {
 
+    public static final Option<Boolean> ADMIN_EVENT_METRICS_ENABLED = new OptionBuilder<>("event-metrics-admin-enabled", Boolean.class)
+            .category(OptionCategory.EVENTS)
+            .description("Create metrics based on admin events.")
+            .buildTime(true)
+            .defaultValue(Boolean.FALSE)
+            .build();
+
     public static final Option<Boolean> USER_EVENT_METRICS_ENABLED = new OptionBuilder<>("event-metrics-user-enabled", Boolean.class)
             .category(OptionCategory.EVENTS)
             .description("Create metrics based on user events.")
