@@ -24,8 +24,17 @@ public class TestClassLoader extends URLClassLoader {
         // However, these will also load classes from the system classloader instead of the Quarkus classloader. To
         // prevent this we are detecting if a class was loaded by the system classloader, and if it was we're forcing
         // it to load the class from the remote test class provider.
+        //
+        // If the test-class server cannot serve the class (403/404), keep the parent-loaded class. That covers
+        // system-classpath libraries such as jboss-logging, while still reloading any permitted package
+        // (including external consumers' packages configured via @InjectRunOnServer#permittedPackages).
         if (loadClass != null && loadClass.getClassLoader() != null && loadClass.getClassLoader().equals(ClassLoader.getSystemClassLoader())) {
-            return findClass(name);
+            try {
+                return findClass(name);
+            } catch (ClassNotFoundException e) {
+                // Not served by the test class server (403 or 404), for example Quarkus boot libraries: keep the parent's class.
+                return loadClass;
+            }
         } else {
             return loadClass;
         }
