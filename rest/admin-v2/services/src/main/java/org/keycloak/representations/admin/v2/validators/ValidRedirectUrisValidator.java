@@ -17,7 +17,12 @@ import org.keycloak.representations.admin.v2.validation.ValidRedirectUris;
  */
 public class ValidRedirectUrisValidator implements ConstraintValidator<ValidRedirectUris, BaseClientRepresentation> {
 
-    private static final Pattern SCHEME_PATTERN = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*://");
+    // A redirect URI is absolute when it begins with a scheme followed by a slash: either a scheme
+    // with an authority, "scheme://...", such as https://app.example.com/cb, or a scheme with a
+    // path-absolute part, "scheme:/path", such as the RFC 8252 private-use form com.example.app:/cb
+    // or myapp:/callback. Requiring the slash after the scheme keeps out browser-executable
+    // pseudo-schemes such as javascript:, data: and vbscript:, whose opaque part has no leading slash.
+    private static final Pattern SCHEME_PATTERN = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:/");
 
     @Override
     public boolean isValid(BaseClientRepresentation representation, ConstraintValidatorContext context) {
