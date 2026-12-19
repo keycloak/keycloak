@@ -1,11 +1,18 @@
 #!/usr/bin/env node
 
-import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile, cp, rm, access, readdir } from "node:fs/promises";
-import { constants as fsConstants } from "node:fs";
+import { mkdtemp, mkdir, readFile, writeFile, cp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  createCopyFilter,
+  directoryHasFiles,
+  formatTimestamp,
+  listFilesRecursive,
+  pathExists,
+  prepareCssFilesForVarsUpdater,
+  runCommand,
+} from "./pf6-migrate-lib.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "..", "..");
@@ -92,21 +99,12 @@ function parseArgs(argv) {
   return options;
 }
 
-async function pathExists(targetPath) {
-  try {
-    await access(targetPath, fsConstants.F_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function resolveLoginDir(themePath) {
   const absolute = path.resolve(themePath);
   const directThemeProps = path.join(absolute, "theme.properties");
   const nestedThemeProps = path.join(absolute, "login", "theme.properties");
 
-  if (await pathExists(directThemeProps) && path.basename(absolute) === "login") {
+  if ((await pathExists(directThemeProps)) && path.basename(absolute) === "login") {
     return absolute;
   }
 
@@ -132,55 +130,6 @@ function isBuiltinTheme(loginDir) {
   return builtinRoots.some((root) => normalized === path.join(root, "login"));
 }
 
-async function runCommand(command, args, cwd) {
-  const startedAt = Date.now();
-  const env = { ...process.env, NODE_OPTIONS: "--max-old-space-size=4096" };
-
-  return await new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, env });
-    let stdout = "";
-    let stderr = "";
-
-    child.stdout.on("data", (data) => {
-      stdout += data.toString();
-    });
-    child.stderr.on("data", (data) => {
-      stderr += data.toString();
-    });
-
-    child.on("close", (code) => {
-      resolve({
-        command: [command, ...args].join(" "),
-        exitCode: code ?? 1,
-        stdout,
-        stderr,
-        elapsedMs: Date.now() - startedAt,
-      });
-    });
-  });
-}
-
-async function listFilesRecursive(rootPath) {
-  const files = [];
-  const stack = [rootPath];
-
-  while (stack.length > 0) {
-    const current = stack.pop();
-    const entries = await readdir(current, { withFileTypes: true });
-
-    for (const entry of entries) {
-      const fullPath = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        stack.push(fullPath);
-      } else if (entry.isFile()) {
-        files.push(fullPath);
-      }
-    }
-  }
-
-  return files;
-}
-
 async function scanResiduals(rootDir, pathPrefix = "") {
   const filePaths = await listFilesRecursive(rootDir);
   const residuals = [];
@@ -188,7 +137,11 @@ async function scanResiduals(rootDir, pathPrefix = "") {
 
   for (const filePath of filePaths) {
     const ext = path.extname(filePath).toLowerCase();
-    if (![".ftl", ".properties", ".css", ".scss", ".less", ".js", ".jsx", ".ts", ".tsx", ".html", ".md"].includes(ext)) {
+    if (
+      ![".ftl", ".properties", ".css", ".scss", ".less", ".js", ".jsx", ".ts", ".tsx", ".html", ".md"].includes(
+        ext,
+      )
+    ) {
       continue;
     }
 
@@ -228,7 +181,10 @@ async function migrateStagedDir(stagedDir, stagedDirRelative, options) {
   const steps = [];
 
   const stagedJsDir = path.join(stagedDir, "resources", "js");
-  if (!options.skipPfCodemods && (await pathExists(stagedJsDir))) {
+  if (
+    !options.skipPfCodemods &&
+    (await directoryHasFiles(stagedJsDir, [".js", ".jsx", ".ts", ".tsx"]))
+  ) {
     steps.push(
       await runCommand(
         "npx",
@@ -247,6 +203,7 @@ async function migrateStagedDir(stagedDir, stagedDirRelative, options) {
 
   const stagedCssDir = path.join(stagedDir, "resources", "css");
   if (!options.skipCssVarsUpdater && (await pathExists(stagedCssDir))) {
+    await prepareCssFilesForVarsUpdater(stagedCssDir);
     steps.push(
       await runCommand(
         "npx",
@@ -295,11 +252,6 @@ async function rewriteThemeProperties(themePropertiesPath) {
   await writeFile(themePropertiesPath, content, "utf8");
 }
 
-function formatTimestamp(date = new Date()) {
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
-}
-
 function toMarkdownReport(report) {
   const stepLines = report.steps
     .map((step) => {
@@ -313,10 +265,7 @@ function toMarkdownReport(report) {
       ? "No unresolved PF5 markers or temporary PF6 tokens found."
       : report.residuals
           .slice(0, 200)
-          .map(
-            (item) =>
-              `- \`${item.file}:${item.line}\` ${item.text.trim()}`,
-          )
+          .map((item) => `- \`${item.file}:${item.line}\` ${item.text.trim()}`)
           .join("\n");
 
   return `# Login Theme PF5 -> PF6 Migration Report
@@ -363,98 +312,110 @@ async function main() {
   const themeName = path.basename(path.dirname(loginDir));
   const runTimestamp = formatTimestamp();
   const tempRoot = await mkdtemp(path.join(tmpdir(), "kc-pf6-login-migrate-"));
-  const stagedLoginDir = path.join(tempRoot, "login");
-  await cp(loginDir, stagedLoginDir, { recursive: true, dereference: true });
 
-  let stagedCommonDir;
-  if (commonDir) {
-    stagedCommonDir = path.join(tempRoot, "common");
-    await cp(commonDir, stagedCommonDir, { recursive: true, dereference: true });
-  }
+  try {
+    const stagedLoginDir = path.join(tempRoot, "login");
+    await cp(loginDir, stagedLoginDir, {
+      recursive: true,
+      dereference: true,
+      filter: createCopyFilter(loginDir),
+    });
 
-  const steps = [
-    ...(await migrateStagedDir(stagedLoginDir, "login", options)),
-  ];
-  if (stagedCommonDir) {
-    steps.push(...(await migrateStagedDir(stagedCommonDir, "common", options)));
-  }
-
-  const residuals = [
-    ...(await scanResiduals(stagedLoginDir, "login")),
-    ...(stagedCommonDir ? await scanResiduals(stagedCommonDir, "common") : []),
-  ];
-  const failedStep = steps.find((step) => step.exitCode !== 0);
-  const hasUnresolvedResiduals =
-    options.failOnUnresolved && residuals.length > 0;
-
-  let backupPath;
-  let commonBackupPath;
-  let applied = false;
-
-  if (!failedStep && options.apply && !hasUnresolvedResiduals) {
-    await mkdir(options.backupDir, { recursive: true });
-    backupPath = path.join(options.backupDir, `${themeName}-login-${runTimestamp}`);
-    await cp(loginDir, backupPath, { recursive: true });
-
-    await rm(loginDir, { recursive: true, force: true });
-    await cp(stagedLoginDir, loginDir, { recursive: true });
-
-    if (commonDir && stagedCommonDir) {
-      commonBackupPath = path.join(
-        options.backupDir,
-        `${themeName}-common-${runTimestamp}`,
-      );
-      await cp(commonDir, commonBackupPath, { recursive: true });
-      await rm(commonDir, { recursive: true, force: true });
-      await cp(stagedCommonDir, commonDir, { recursive: true });
+    let stagedCommonDir;
+    if (commonDir) {
+      stagedCommonDir = path.join(tempRoot, "common");
+      await cp(commonDir, stagedCommonDir, {
+        recursive: true,
+        dereference: true,
+        filter: createCopyFilter(commonDir),
+      });
     }
-    applied = true;
+
+    const steps = [...(await migrateStagedDir(stagedLoginDir, "login", options))];
+    if (stagedCommonDir) {
+      steps.push(...(await migrateStagedDir(stagedCommonDir, "common", options)));
+    }
+
+    const residuals = [
+      ...(await scanResiduals(stagedLoginDir, "login")),
+      ...(stagedCommonDir ? await scanResiduals(stagedCommonDir, "common") : []),
+    ];
+    const failedStep = steps.find((step) => step.exitCode !== 0);
+    const hasUnresolvedResiduals = options.failOnUnresolved && residuals.length > 0;
+
+    let backupPath;
+    let commonBackupPath;
+    let applied = false;
+
+    if (!failedStep && options.apply && !hasUnresolvedResiduals) {
+      await mkdir(options.backupDir, { recursive: true });
+      backupPath = path.join(options.backupDir, `${themeName}-login-${runTimestamp}`);
+      await cp(loginDir, backupPath, { recursive: true });
+
+      await rm(loginDir, { recursive: true, force: true });
+      await cp(stagedLoginDir, loginDir, { recursive: true });
+
+      if (commonDir && stagedCommonDir) {
+        commonBackupPath = path.join(
+          options.backupDir,
+          `${themeName}-common-${runTimestamp}`,
+        );
+        await cp(commonDir, commonBackupPath, { recursive: true });
+        await rm(commonDir, { recursive: true, force: true });
+        await cp(stagedCommonDir, commonDir, { recursive: true });
+      }
+      applied = true;
+    }
+
+    const report = {
+      timestamp: new Date().toISOString(),
+      mode: options.apply ? "apply" : "dry-run",
+      themePath: path.resolve(options.themePath),
+      loginPath: loginDir,
+      commonPath: commonDir,
+      backupPath,
+      commonBackupPath,
+      steps,
+      residuals,
+      applied,
+      success: !failedStep && (!options.failOnUnresolved || residuals.length === 0),
+    };
+
+    await mkdir(options.reportDir, { recursive: true });
+    const reportPrefix = `login-theme-pf5-to-pf6-${themeName}-${runTimestamp}`;
+    const reportJsonPath = path.join(options.reportDir, `${reportPrefix}.json`);
+    const reportMdPath = path.join(options.reportDir, `${reportPrefix}.md`);
+
+    await writeFile(reportJsonPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+    await writeFile(reportMdPath, toMarkdownReport(report), "utf8");
+
+    if (failedStep) {
+      console.error(`Migration step failed: ${failedStep.command}`);
+      console.error(`Report: ${reportMdPath}`);
+      console.error(`REPORT_READY:${reportMdPath}`);
+      process.exitCode = 1;
+      return;
+    }
+
+    if (options.failOnUnresolved && residuals.length > 0) {
+      console.error(
+        `Found ${residuals.length} unresolved PF5/PF6-temp markers (use report for details): ${reportMdPath}`,
+      );
+      console.error(`REPORT_READY:${reportMdPath}`);
+      process.exitCode = 2;
+      return;
+    }
+
+    console.log(`Migration ${options.apply ? "applied" : "analyzed"} successfully.`);
+    console.log(`Residual findings: ${residuals.length}`);
+    console.log(`Report: ${reportMdPath}`);
+    console.log(`REPORT_READY:${reportMdPath}`);
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
   }
-
-  const report = {
-    timestamp: new Date().toISOString(),
-    mode: options.apply ? "apply" : "dry-run",
-    themePath: path.resolve(options.themePath),
-    loginPath: loginDir,
-    commonPath: commonDir,
-    backupPath,
-    commonBackupPath,
-    steps,
-    residuals,
-    applied,
-    success: !failedStep && (!options.failOnUnresolved || residuals.length === 0),
-  };
-
-  await mkdir(options.reportDir, { recursive: true });
-  const reportPrefix = `login-theme-pf5-to-pf6-${themeName}-${runTimestamp}`;
-  const reportJsonPath = path.join(options.reportDir, `${reportPrefix}.json`);
-  const reportMdPath = path.join(options.reportDir, `${reportPrefix}.md`);
-
-  await writeFile(reportJsonPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
-  await writeFile(reportMdPath, toMarkdownReport(report), "utf8");
-
-  if (failedStep) {
-    console.error(`Migration step failed: ${failedStep.command}`);
-    console.error(`Report: ${reportMdPath}`);
-    console.error(`REPORT_READY:${reportMdPath}`);
-    process.exit(1);
-  }
-
-  if (options.failOnUnresolved && residuals.length > 0) {
-    console.error(
-      `Found ${residuals.length} unresolved PF5/PF6-temp markers (use report for details): ${reportMdPath}`,
-    );
-    console.error(`REPORT_READY:${reportMdPath}`);
-    process.exit(2);
-  }
-
-  console.log(`Migration ${options.apply ? "applied" : "analyzed"} successfully.`);
-  console.log(`Residual findings: ${residuals.length}`);
-  console.log(`Report: ${reportMdPath}`);
-  console.log(`REPORT_READY:${reportMdPath}`);
 }
 
 main().catch((error) => {
   console.error(error.message);
-  process.exit(1);
+  process.exitCode = 1;
 });

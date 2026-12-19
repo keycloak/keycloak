@@ -10,8 +10,8 @@ import {
   TextInput,
 } from "@patternfly/react-core";
 import { Header } from "../../PageHeader";
+import { themeVarsToCss } from "./PatternflyVars";
 import { getAdminPreviewBackgroundColor } from "./previewCssVars";
-import { pf5VarsToPf6Css } from "./pf5ToPf6Tokens";
 
 type PreviewWindowProps = {
   cssVars: Record<string, string>;
@@ -21,7 +21,7 @@ export const PreviewWindow = ({ cssVars }: PreviewWindowProps) => (
   <>
     <style>{`
       .preview {
-        ${pf5VarsToPf6Css(cssVars)}
+        ${themeVarsToCss(cssVars)}
       }
     `}</style>
     <Page className="preview" masthead={<Header />}>
