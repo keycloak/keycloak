@@ -726,6 +726,12 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
             throw invalidClientIdMetadata(ERR_METADATA_NOTALLOWED_CLIENTAUTH);
         }
 
+        List<String> authMethodsSupported = clientOIDC.getTokenEndpointAuthMethodsSupported();
+        if (authMethodsSupported != null && authMethodsSupported.stream().anyMatch(NOTALLOWED_ALGORITHMS::contains)) {
+            getLogger().warnv("not allowed client auth method in token_endpoint_auth_methods_supported: {0}", authMethodsSupported);
+            throw invalidClientIdMetadata(ERR_METADATA_NOTALLOWED_CLIENTAUTH);
+        }
+
         // The client_secret and client_secret_expires_at properties MUST NOT be used.
         if (clientOIDC.getClientSecret() != null || clientOIDC.getClientSecretExpiresAt() != null) {
             getLogger().warn("client metadata includes client_secret or client_secret_expires_at.");
