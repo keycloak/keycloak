@@ -141,6 +141,16 @@ Enable it before upgrading by executing:
 ALTER DATABASE [your-database-name] SET READ_COMMITTED_SNAPSHOT ON;
 ----
 
+=== Empty database and an explicit migration strategy
+// https://github.com/keycloak/keycloak/issues/51932
+
+An explicitly configured `migration-strategy` now wins over the implicit initialization of an empty database.
+Previously the default `initialize-empty=true` initialized the schema in place even when `manual` or `validate` was configured, so no export script was written and `validate` created the schema instead of failing.
+Now, on an empty database, the `manual` strategy writes the export script and exits, and the `validate` strategy fails startup.
+To restore the previous behavior, explicitly set the `initialize-empty` property of the `connections-jpa` provider to `true`.
+The `initialize-empty` property only affects the `manual` and `validate` strategies.
+With the `update` strategy an empty database is always initialized, regardless of this property.
+
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
 
