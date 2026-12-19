@@ -372,3 +372,59 @@ test.describe
     expect(options).toContain(orgIdpAlias);
   });
 });
+
+test.describe.serial("Client viewer without manage-clients", () => {
+  const realmName = `clients-viewer-realm-${uuid()}`;
+  const clientId = `client-viewer-${uuid()}`;
+  const username = `client-viewer-${uuid()}`;
+  const password = "password";
+
+  test.beforeAll(async () => {
+    await adminClient.createRealm(realmName, { enabled: true });
+    await adminClient.createClient({
+      clientId,
+      protocol: "openid-connect",
+      publicClient: false,
+      realm: realmName,
+    });
+    const { id } = await adminClient.createUser({
+      realm: realmName,
+      username,
+      enabled: true,
+      emailVerified: true,
+      credentials: [{ type: "password", temporary: false, value: password }],
+      firstName: "Client",
+      lastName: "Viewer",
+      email: "client-viewer@keycloak.org",
+    });
+    await adminClient.addClientRoleToUser(
+      id!,
+      "realm-management",
+      ["view-clients"],
+      realmName,
+    );
+  });
+
+  test.afterAll(() => adminClient.deleteRealm(realmName));
+
+  test("Should open the credentials tab without reading the client secret", async ({
+    page,
+  }) => {
+    const secretRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/client-secret")) {
+        secretRequests.push(request.url());
+      }
+    });
+
+    await login(page, { realm: realmName, username, password });
+    await goToClients(page);
+    await searchItem(page, "Search for client", clientId);
+    await clickTableRowItem(page, clientId);
+    await goToCredentialsTab(page);
+
+    await expect(page.getByText("Client Authenticator")).toBeVisible();
+    await expect(page.locator("#kc-client-secret")).toHaveCount(0);
+    expect(secretRequests).toHaveLength(0);
+  });
+});
