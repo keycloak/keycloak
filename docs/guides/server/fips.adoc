@@ -14,7 +14,7 @@ FIPS library is not officially validated with OpenJDK 25. Hence for FIPS 140-2 c
 {project_name} on OpenJDK 21.
 
 To run in FIPS 140-2, {project_name} should run on a FIPS 140-2 enabled system. This requirement usually assumes RHEL or Fedora where FIPS was enabled during installation.
-See https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/9/html-single/security_hardening/index#assembly_installing-the-system-in-fips-mode_security-hardening[RHEL documentation]
+See https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/secure-installing_the_system_with_fips_mode_enabled[RHEL documentation]
 for the details. When the system is in FIPS mode, it makes sure that the underlying OpenJDK is in FIPS mode as well and would use only
 https://docs.redhat.com/en/documentation/red_hat_build_of_openjdk/21/html/configuring_red_hat_build_of_openjdk_21_on_rhel_with_fips/openjdk-default-fips-configuration#security_providers[FIPS enabled security providers].
 
@@ -22,15 +22,10 @@ To check that the system is in FIPS mode, you can check it with the following co
 
 [source,bash]
 ----
-fips-mode-setup --check
+cat /proc/sys/crypto/fips_enabled
 ----
 
-If the system is not in FIPS mode, you can enable it with the following command, however it is recommended that system is in FIPS mode since the installation rather than subsequently enabling it as follows:
-
-[source,bash]
-----
-fips-mode-setup --enable
-----
+The command prints `1` when the system is in FIPS mode.
 
 == BouncyCastle library
 
@@ -282,7 +277,7 @@ earlier. If you prefer to avoid this option, you can for instance ask all your u
 
 == {project_name} FIPS mode on the non-fips system
 
-{project_name} is supported and tested on a FIPS enabled RHEL 8 system and `ubi8` image. It is supported with RHEL 9 (and `ubi9` image) as well. Running on
+{project_name} is supported and tested on a FIPS enabled RHEL 10 system and `ubi10` image. It is supported with RHEL 9 as well, but it is not tested there. Running on
 the non-RHEL compatible platform or on the non-FIPS enabled platform, the FIPS compliance cannot be strictly guaranteed and cannot be officially supported.
 
 If you are still restricted to running {project_name} on such a system, you can at least update your security providers configured in `java.security` file. This update does not amount to FIPS compliance, but
