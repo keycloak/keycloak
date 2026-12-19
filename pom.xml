@@ -331,7 +331,6 @@
         <module>federation</module>
         <module>services</module>
         <module>themes</module>
-        <module>misc/db-compatibility-verifier</module>
         <module>misc/theme-verifier</module>
         <module>misc/checkerframework-extensions</module>
         <module>model</module>
