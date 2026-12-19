@@ -17,6 +17,7 @@
 package org.keycloak.authorization.protection.policy;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -80,7 +81,7 @@ public class UserManagedPermissionService {
             throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "Newly created uma policies should not have an id", Response.Status.BAD_REQUEST);
         }
 
-        checkRequest(resourceId, representation);
+        checkRequest(resourceId, representation, null);
 
         representation.addResource(resourceId);
         representation.setOwner(identity.getId());
@@ -115,7 +116,7 @@ public class UserManagedPermissionService {
         Set<String> resources = Optional.ofNullable(representation.getResources()).orElse(Set.of());
 
         if (resources.isEmpty() || (resources.size() == 1 && resources.contains(resourceId))) {
-            checkRequest(resourceId, representation);
+            checkRequest(resourceId, representation, policy);
 
             return PolicyTypeResourceService.class.cast(delegate.getResource(policyId)).update(payload);
         }
@@ -126,7 +127,7 @@ public class UserManagedPermissionService {
     @Path("{policyId}")
     @DELETE
     public Response delete(@PathParam("policyId") String policyId) {
-        checkRequest(getAssociatedResourceId(getOwnedPolicy(policyId)), null);
+        checkRequest(getAssociatedResourceId(getOwnedPolicy(policyId)), null, null);
         PolicyTypeResourceService.class.cast(delegate.getResource(policyId)).delete();
         return Response.noContent().build();
     }
@@ -135,7 +136,7 @@ public class UserManagedPermissionService {
     @GET
     @Produces("application/json")
     public Response findById(@PathParam("policyId") String policyId) {
-        checkRequest(getAssociatedResourceId(getOwnedPolicy(policyId)), null);
+        checkRequest(getAssociatedResourceId(getOwnedPolicy(policyId)), null, null);
         return PolicyTypeResourceService.class.cast(delegate.getResource(policyId)).findById(null);
     }
 
@@ -160,7 +161,7 @@ public class UserManagedPermissionService {
         return existing;
     }
 
-    private void checkRequest(String resourceId, UmaPermissionRepresentation representation) {
+    private void checkRequest(String resourceId, UmaPermissionRepresentation representation, Policy existing) {
         ResourceStore resourceStore = this.authorization.getStoreFactory().getResourceStore();
         Resource resource = resourceStore.findById(resourceServer, resourceId);
 
@@ -201,6 +202,26 @@ public class UserManagedPermissionService {
 
             if (!resources.isEmpty() && (resources.size() != 1 || !resources.contains(resource.getId()))) {
                 throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "Invalid resource", Response.Status.BAD_REQUEST);
+            }
+
+            // the uma policy provider rewrites every associated policy from the representation's roles, groups,
+            // clients, users and condition, so an owner must not be able to associate an arbitrary policy of the
+            // resource server, which may also be referenced by permissions governing resources they do not own
+            Set<String> policies = Optional.ofNullable(representation.getPolicies()).orElse(Set.of());
+
+            if (!policies.isEmpty()) {
+                Set<String> associated = new HashSet<>();
+
+                if (existing != null) {
+                    for (Policy policy : existing.getAssociatedPolicies()) {
+                        associated.add(policy.getId());
+                        associated.add(policy.getName());
+                    }
+                }
+
+                if (!associated.containsAll(policies)) {
+                    throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "Policies cannot be set on a user-managed permission", Response.Status.BAD_REQUEST);
+                }
             }
         }
     }

@@ -25,6 +25,7 @@ import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceServerRepresentation;
 import org.keycloak.representations.idm.authorization.UmaPermissionRepresentation;
+import org.keycloak.representations.idm.authorization.UserPolicyRepresentation;
 import org.keycloak.testframework.annotations.InjectClient;
 import org.keycloak.testframework.annotations.InjectHttpClient;
 import org.keycloak.testframework.annotations.InjectKeycloakUrls;
@@ -258,6 +259,56 @@ public class ProtectionApiTest {
 
         PolicyRepresentation stored = resourceServer.admin().authorization().policies().policy(created.getId()).toRepresentation("*");
         assertEquals(1, stored.getResources().size());
+    }
+
+    // the uma policy provider rewrites every policy associated with a user-managed permission from the
+    // permission's roles, groups, clients, users and condition, so a resource owner must not be able to
+    // associate a policy of the resource server that they did not create through this API
+    @Test
+    public void testRejectsAssociatingPolicyNotOwnedByThePermission() {
+        String martaId = realm.admin().users().search("marta").get(0).getId();
+
+        UserPolicyRepresentation shared = new UserPolicyRepresentation();
+        shared.setName("shared-user-policy");
+        shared.addUser(martaId);
+
+        try (Response response = resourceServer.admin().authorization().policies().user().create(shared)) {
+            assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
+
+        String sharedId = resourceServer.admin().authorization().policies().user().findByName("shared-user-policy").getId();
+        ProtectionResource alice = authzClient.protection("alice", "password");
+        ResourceRepresentation aliceResource = alice.resource().create(ownerManagedResource("alice-policies-resource"));
+
+        for (String reference : List.of(sharedId, "shared-user-policy")) {
+            UmaPermissionRepresentation permission = new UmaPermissionRepresentation();
+            permission.setName("alice-permission-" + reference);
+            permission.addUser("alice");
+            permission.addPolicy(reference);
+
+            RuntimeException exception = assertThrows(RuntimeException.class,
+                    () -> authzClient.protection("alice", "password").policy(aliceResource.getId()).create(permission));
+            assertEquals(Status.BAD_REQUEST.getStatusCode(), ((HttpResponseException) exception.getCause()).getStatusCode());
+        }
+
+        UmaPermissionRepresentation permission = new UmaPermissionRepresentation();
+        permission.setName("alice-permission");
+        permission.addUser("marta");
+        UmaPermissionRepresentation created = alice.policy(aliceResource.getId()).create(permission);
+
+        created.addUser("alice");
+        created.addPolicy(sharedId);
+        RuntimeException exception = assertThrows(RuntimeException.class,
+                () -> authzClient.protection("alice", "password").policy(aliceResource.getId()).update(created));
+        assertEquals(Status.BAD_REQUEST.getStatusCode(), ((HttpResponseException) exception.getCause()).getStatusCode());
+
+        assertEquals(Set.of(martaId), resourceServer.admin().authorization().policies().user().findById(sharedId).toRepresentation().getUsers());
+
+        // a permission created through this API can still be updated as before
+        UmaPermissionRepresentation stored = alice.policy(aliceResource.getId()).findById(created.getId());
+        stored.addUser("alice");
+        alice.policy(aliceResource.getId()).update(stored);
+        assertEquals(Set.of("alice", "marta"), alice.policy(aliceResource.getId()).findById(created.getId()).getUsers());
     }
 
     private ResourceRepresentation createAdminManagedResource(String name) {
