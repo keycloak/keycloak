@@ -1,9 +1,13 @@
 package org.keycloak.cache;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Map;
+
+import org.keycloak.common.util.Base64Url;
+import org.keycloak.crypto.JavaAlgorithm;
 
 class ComputedKey {
 
@@ -11,30 +15,36 @@ class ComputedKey {
     }
 
     public static String computeKey(String realm, String type, String alternativeKey) {
-        MessageDigest md = getMessageDigest();
-        md.update(realm.getBytes(StandardCharsets.UTF_8));
-        md.update(type.getBytes(StandardCharsets.UTF_8));
-        md.update(alternativeKey.getBytes(StandardCharsets.UTF_8));
-        return new String(md.digest(), StandardCharsets.UTF_8);
+        MessageDigest md = newDigest("issuer", realm, type);
+        updateField(md, alternativeKey);
+        return Base64Url.encode(md.digest());
     }
 
     public static String computeKey(String realm, String type, Map<String, String> attributes) {
-        MessageDigest md = getMessageDigest();
-        md.update(realm.getBytes(StandardCharsets.UTF_8));
-        md.update(type.getBytes(StandardCharsets.UTF_8));
+        MessageDigest md = newDigest("attributes", realm, type);
         attributes.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> {
-            md.update(e.getKey().getBytes(StandardCharsets.UTF_8));
-            md.update(e.getValue().getBytes(StandardCharsets.UTF_8));
+            updateField(md, e.getKey());
+            updateField(md, e.getValue());
         });
-        return new String(md.digest(), StandardCharsets.UTF_8);
+        return Base64Url.encode(md.digest());
     }
 
-    private static MessageDigest getMessageDigest() {
+    private static MessageDigest newDigest(String lookup, String realm, String type) {
         try {
-            return MessageDigest.getInstance("MD5");
+            MessageDigest md = MessageDigest.getInstance(JavaAlgorithm.SHA256);
+            updateField(md, lookup);
+            updateField(md, realm);
+            updateField(md, type);
+            return md;
         } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    private static void updateField(MessageDigest md, String value) {
+        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+        md.update(ByteBuffer.allocate(Integer.BYTES).putInt(bytes.length).array());
+        md.update(bytes);
     }
 
 }
