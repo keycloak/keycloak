@@ -30,6 +30,7 @@ import org.keycloak.authentication.actiontoken.AbstractActionTokenHandler;
 import org.keycloak.authentication.actiontoken.ActionTokenContext;
 import org.keycloak.authentication.actiontoken.TokenUtils;
 import org.keycloak.authentication.authenticators.broker.AbstractIdpAuthenticator;
+import org.keycloak.authentication.requiredactions.VerifyEmail;
 import org.keycloak.broker.provider.AbstractIdentityProvider;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
@@ -149,6 +150,12 @@ public class VerifyEmailActionTokenHandler extends AbstractActionTokenHandler<Ve
             // The signed token retains this binding even if the original broker authentication session is gone.
             session.singleUseObjects().put(organizationEmailVerification,
                     realm.getActionTokenGeneratedByUserLifespan(VerifyEmailActionToken.TOKEN_TYPE), Map.of());
+        }
+
+        if (token.getCompoundOriginalAuthenticationSessionId() == null) {
+            // Verified in the browser used for the registration, so the restart cookie no longer waits for this registration's
+            // email verification
+            VerifyEmail.removeRegistrationRestartMarker(session, authSession.getTabId());
         }
 
         String nextAction = AuthenticationManager.nextRequiredAction(session, authSession, tokenContext.getRequest(), event);
