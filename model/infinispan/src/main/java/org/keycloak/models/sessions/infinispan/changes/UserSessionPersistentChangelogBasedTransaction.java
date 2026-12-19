@@ -18,6 +18,8 @@
 package org.keycloak.models.sessions.infinispan.changes;
 
 
+import java.util.Objects;
+
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserSessionModel;
@@ -56,6 +58,7 @@ public class UserSessionPersistentChangelogBasedTransaction extends PersistentSe
         SessionUpdatesList<UserSessionEntity> myUpdates = getUpdates(offline).get(key);
         if (myUpdates == null) {
             SessionEntityWrapper<UserSessionEntity> wrappedEntity = null;
+            boolean foundInCache = false;
             Cache<String, SessionEntityWrapper<UserSessionEntity>> cache = getCache(offline);
             if (cache != null) {
                 wrappedEntity = cache.get(key);
@@ -70,7 +73,7 @@ public class UserSessionPersistentChangelogBasedTransaction extends PersistentSe
                 LOG.debugf("user-session not found in cache for sessionId=%s offline=%s, loading from persister", key, offline);
                 wrappedEntity = getSessionEntityFromPersister(realm, key, userSession, offline);
             } else {
-                getUpdates(offline).putIfAbsent(key, new SessionUpdatesList<>(realm, wrappedEntity));
+                foundInCache = true;
                 LOG.debugf("user-session found in cache for sessionId=%s offline=%s %s", key, offline, wrappedEntity.getEntity().getLastSessionRefresh());
             }
 
@@ -88,6 +91,11 @@ public class UserSessionPersistentChangelogBasedTransaction extends PersistentSe
                 return null;
             }
 
+            if (foundInCache) {
+                // registered after the realm check, so a read through another realm leaves nothing behind in the transaction
+                getUpdates(offline).putIfAbsent(key, new SessionUpdatesList<>(realm, wrappedEntity));
+            }
+
             return wrappedEntity;
         } else {
             // If entity is scheduled for remove, we don't return it.
@@ -95,7 +103,18 @@ public class UserSessionPersistentChangelogBasedTransaction extends PersistentSe
                     .map(SessionUpdateTask::getOperation)
                     .anyMatch(SessionUpdateTask.CacheOperation.REMOVE::equals);
 
-            return scheduledForRemove ? null : myUpdates.getEntityWrapper();
+            if (scheduledForRemove) {
+                return null;
+            }
+
+            // the transaction can hold a session of another realm, read through its own realm before
+            SessionEntityWrapper<UserSessionEntity> wrappedEntity = myUpdates.getEntityWrapper();
+            if (!Objects.equals(wrappedEntity.getEntity().getRealmId(), realm.getId())) {
+                LOG.warnf("Realm mismatch for session %s. Expected realm %s, but found realm %s", wrappedEntity.getEntity(), realm.getId(), wrappedEntity.getEntity().getRealmId());
+                return null;
+            }
+
+            return wrappedEntity;
         }
     }
 
