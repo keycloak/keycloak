@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import jakarta.ws.rs.BadRequestException;
+
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.UserResource;
@@ -200,6 +202,19 @@ public class AdminEventTest {
 
         List<AdminEventRepresentation> events = managedRealm.admin().getAdminEvents(List.of("CREATE"), null, null, null, null, null, null, null, null, null);
         Assertions.assertEquals(2, events.size());
+    }
+
+    @Test
+    public void testFilterAdminEventsWithUnknownTypes() {
+        BadRequestException e = Assertions.assertThrows(BadRequestException.class, () ->
+                managedRealm.admin().getAdminEvents(List.of("UNKNOWN"), null, null, null, null, null, null, null, null, null));
+        Assertions.assertEquals(400, e.getResponse().getStatus());
+        Assertions.assertTrue(e.getResponse().readEntity(String.class).contains("operationTypes"));
+
+        e = Assertions.assertThrows(BadRequestException.class, () ->
+                managedRealm.admin().getAdminEvents(null, null, null, null, null, null, List.of("UNKNOWN"), null, null, null, null, null));
+        Assertions.assertEquals(400, e.getResponse().getStatus());
+        Assertions.assertTrue(e.getResponse().readEntity(String.class).contains("resourceTypes"));
     }
 
     @Test
