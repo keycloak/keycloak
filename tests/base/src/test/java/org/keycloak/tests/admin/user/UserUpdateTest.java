@@ -12,12 +12,14 @@ import org.keycloak.crypto.hash.Argon2Parameters;
 import org.keycloak.crypto.hash.Argon2PasswordHashProviderFactory;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
+import org.keycloak.models.RealmModel;
 import org.keycloak.models.credential.PasswordCredentialModel;
 import org.keycloak.models.utils.ModelToRepresentation;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.storage.UserStoragePrivateUtil;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.AdminEventAssertion;
@@ -49,6 +51,36 @@ public class UserUpdateTest extends AbstractUserTest {
 
     @InjectOAuthClient
     OAuthClient oauth;
+
+    @Test
+    public void setEnabledIsStoredWhenTheCachedUserIsStale() {
+        String userId = createUser(UserBuilder.create().username("stale-enabled").enabled(true).build());
+        String realmName = managedRealm.getName();
+
+        for (boolean requested : new boolean[] {true, false}) {
+            boolean stored = !requested;
+            // Cache the user with the requested value, then change the database behind the cache,
+            // as a missed invalidation from another node would.
+            runOnServer.run(session -> {
+                RealmModel realm = session.realms().getRealmByName(realmName);
+                session.users().getUserById(realm, userId).setEnabled(requested);
+            });
+            runOnServer.run(session -> {
+                RealmModel realm = session.realms().getRealmByName(realmName);
+                assertEquals(requested, session.users().getUserById(realm, userId).isEnabled());
+                UserStoragePrivateUtil.userLocalStorage(session).getUserById(realm, userId).setEnabled(stored);
+            });
+            runOnServer.run(session -> {
+                RealmModel realm = session.realms().getRealmByName(realmName);
+                session.users().getUserById(realm, userId).setEnabled(requested);
+            });
+            runOnServer.run(session -> {
+                RealmModel realm = session.realms().getRealmByName(realmName);
+                assertEquals(requested, UserStoragePrivateUtil.userLocalStorage(session).getUserById(realm, userId).isEnabled());
+                assertEquals(requested, session.users().getUserById(realm, userId).isEnabled());
+            });
+        }
+    }
 
     @Test
     public void updateUserWithHashedCredentials() {

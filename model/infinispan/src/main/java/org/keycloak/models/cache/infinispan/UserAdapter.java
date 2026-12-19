@@ -186,8 +186,13 @@ public class UserAdapter implements CachedUserModel {
 
     @Override
     public void setEnabled(boolean enabled) {
+        // A stale cache can hold the requested value while the database does not, so the
+        // write is skipped only when the stored user agrees too.
         if (updated == null && cached.isEnabled() == enabled) {
-            return;
+            UserModel stored = modelSupplier.get();
+            if (stored != null && stored.isEnabled() == enabled) {
+                return;
+            }
         }
         getDelegateForUpdate();
         updated.setEnabled(enabled);
