@@ -16,9 +16,14 @@
  */
 package org.keycloak.models.jpa;
 
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.ObjIntConsumer;
+import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -33,6 +38,7 @@ import org.keycloak.models.ModelDuplicateException;
 import org.keycloak.models.ModelIllegalStateException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.credential.RecoveryAuthnCodesCredentialModel;
 import org.keycloak.models.jpa.entities.CredentialEntity;
 import org.keycloak.models.jpa.entities.UserEntity;
 import org.keycloak.models.utils.KeycloakModelUtils;
@@ -62,8 +68,11 @@ public class JpaUserCredentialStore implements UserCredentialStore {
 
     @Override
     public void updateCredential(RealmModel realm, UserModel user, CredentialModel cred) {
+        lockUser(user);
         CredentialEntity entity = em.find(CredentialEntity.class, cred.getId());
         if (!checkCredentialEntity(entity, user)) return;
+        em.flush();
+        refreshForUpdate(entity);
         if (!Objects.equals(cred.getUserLabel(), entity.getUserLabel())) {
             // For legacy entries in the credentials, there might be a duplicate for historical reasons.
             // Ignore them when the credential is updated, which might happen when credentials are verified.
@@ -78,6 +87,7 @@ public class JpaUserCredentialStore implements UserCredentialStore {
 
     @Override
     public boolean updateCredential(RealmModel realm, UserModel user, CredentialModel oldCred, CredentialModel newCred) {
+        lockUser(user);
         CredentialEntity entity = em.find(CredentialEntity.class, oldCred.getId());
         if (!checkCredentialEntity(entity, user)) return false;
         // write pending changes first, as the refresh discards them
@@ -156,6 +166,44 @@ public class JpaUserCredentialStore implements UserCredentialStore {
         return closing(query.getResultStream());
     }
 
+    /**
+     * Acquire a pessimistic lock on the user to serialize changes of the user's credentials. The lock is always taken
+     * on the user before any credential row is locked or written, in every path that writes credentials (create,
+     * update, remove, move), so that concurrent transactions acquire locks in the same order.
+     * <p>
+     * Note for MySQL and MariaDB: inserting a row which references the user (attributes, required actions, role
+     * mappings, ...) takes a shared lock on the user row which conflicts with this lock. Two transactions which both
+     * insert such rows for the same user and then write credentials can therefore deadlock, in which case the database
+     * aborts one of them. Callers which do both in one transaction should write the credentials first.
+     */
+    private void lockUser(UserModel user) {
+        em.find(UserEntity.class, user.getId(), LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /**
+     * Load the credentials of the user for modification, ordered by priority. Must be called after
+     * {@link #lockUser(UserModel)}. Pending changes are flushed first, as queries do not see them in batch mode
+     * (realm import). The order of the result is current, but entities which were already managed from reads earlier
+     * in the transaction, before the user lock was acquired, may have stale state: call
+     * {@link #refreshForUpdate(CredentialEntity)} before reading or changing the priority of an entity.
+     */
+    private List<CredentialEntity> getStoredCredentialEntitiesForUpdate(RealmModel realm, UserModel user) {
+        em.flush();
+        return getStoredCredentialEntities(realm, user).collect(Collectors.toList());
+    }
+
+    /**
+     * Refresh a credential entity which is about to be modified, unless this transaction holds a lock on it already,
+     * in which case its state is current. As the whole entity is written back when it is changed, a stale entity
+     * must not be modified. The user lock serializes all writers, so the refresh reads the latest committed state.
+     * Pending changes must have been flushed before, as the refresh discards them.
+     */
+    private void refreshForUpdate(CredentialEntity entity) {
+        if (em.getLockMode(entity) != LockModeType.PESSIMISTIC_WRITE) {
+            em.refresh(entity);
+        }
+    }
+
     @Override
     public Stream<CredentialModel> getStoredCredentialsByTypeStream(RealmModel realm, UserModel user, String type) {
         return getStoredCredentialsStream(realm, user).filter(credential -> Objects.equals(type, credential.getType()));
@@ -188,6 +236,7 @@ public class JpaUserCredentialStore implements UserCredentialStore {
     }
 
     CredentialEntity createCredentialEntity(RealmModel realm, UserModel user, CredentialModel cred) {
+        lockUser(user); // priorities of existing credentials may be shifted, see lockUser()
         validateDuplicateCredential(realm, user, cred.getType(), cred.getUserLabel(), null);
         CredentialEntity entity = new CredentialEntity();
         String id = cred.getId() == null ? KeycloakModelUtils.generateId() : cred.getId();
@@ -200,27 +249,87 @@ public class JpaUserCredentialStore implements UserCredentialStore {
         UserEntity userRef = em.getReference(UserEntity.class, user.getId());
         entity.setUser(userRef);
 
-        //add in linkedlist to last position
-        List<CredentialEntity> credentials = getStoredCredentialEntities(realm, user).collect(Collectors.toList());
-        int priority = credentials.isEmpty() ? PRIORITY_DIFFERENCE : credentials.get(credentials.size() - 1).getPriority() + PRIORITY_DIFFERENCE;
+        //add in linkedlist to last position (but before recovery codes)
+        List<CredentialEntity> credentials = getStoredCredentialEntitiesForUpdate(realm, user);
+        credentialsToShift(credentials, cred.getType(), CredentialEntity::getType).forEach(this::refreshForUpdate);
+        int priority = priorityForNewCredential(credentials, cred.getType(),
+                CredentialEntity::getType, CredentialEntity::getPriority, CredentialEntity::setPriority);
         entity.setPriority(priority);
 
         em.persist(entity);
         return entity;
     }
 
+    /**
+     * The credentials whose priority is read or changed by {@link #priorityForNewCredential}: the last credential
+     * if the new credential is appended, or the first recovery codes credential and everything behind it if the new
+     * credential is inserted before the recovery codes.
+     */
+    public static <T> List<T> credentialsToShift(List<T> credentials, String newCredentialType, Function<T, String> typeGetter) {
+        if (credentials.isEmpty()) {
+            return credentials;
+        }
+        if (!RecoveryAuthnCodesCredentialModel.TYPE.equals(newCredentialType)) {
+            for (int i = 0; i < credentials.size(); i++) {
+                if (RecoveryAuthnCodesCredentialModel.TYPE.equals(typeGetter.apply(credentials.get(i)))) {
+                    return credentials.subList(i, credentials.size());
+                }
+            }
+        }
+        return credentials.subList(credentials.size() - 1, credentials.size());
+    }
+
+    /**
+     * Compute the priority of a credential which is about to be added to the given list of credentials (ordered by
+     * priority) and shift the priorities of the existing credentials where needed.
+     * <p>
+     * New credentials are usually added to the last position. Recovery authentication codes are kept at the end of the
+     * list though: Any other credential is inserted right before the first recovery codes credential. This way,
+     * recovery codes are never preferred over other credentials during authentication unless the user (or the
+     * administrator) explicitly moved them.
+     *
+     * @param credentials existing credentials of the user, ordered by priority
+     * @param newCredentialType type of the credential to be added
+     * @param typeGetter returns the type of an existing credential
+     * @param priorityGetter returns the priority of an existing credential
+     * @param prioritySetter updates the priority of an existing credential
+     * @return the priority to use for the new credential
+     */
+    public static <T> int priorityForNewCredential(List<T> credentials, String newCredentialType,
+            Function<T, String> typeGetter, ToIntFunction<T> priorityGetter, ObjIntConsumer<T> prioritySetter) {
+        if (credentials.isEmpty()) {
+            return PRIORITY_DIFFERENCE;
+        }
+
+        if (!RecoveryAuthnCodesCredentialModel.TYPE.equals(newCredentialType)) {
+            for (int i = 0; i < credentials.size(); i++) {
+                if (RecoveryAuthnCodesCredentialModel.TYPE.equals(typeGetter.apply(credentials.get(i)))) {
+                    int priority = priorityGetter.applyAsInt(credentials.get(i));
+                    // Shift recovery codes and everything behind them one position down
+                    for (T credential : credentials.subList(i, credentials.size())) {
+                        prioritySetter.accept(credential, priorityGetter.applyAsInt(credential) + PRIORITY_DIFFERENCE);
+                    }
+                    return priority;
+                }
+            }
+        }
+
+        return priorityGetter.applyAsInt(credentials.get(credentials.size() - 1)) + PRIORITY_DIFFERENCE;
+    }
+
     CredentialEntity removeCredentialEntity(RealmModel realm, UserModel user, String id) {
-        CredentialEntity entity = em.find(CredentialEntity.class, id, LockModeType.PESSIMISTIC_WRITE);
+        lockUser(user);
+        List<CredentialEntity> credentials = getStoredCredentialEntitiesForUpdate(realm, user);
+        CredentialEntity entity = credentials.stream().filter(cred -> cred.getId().equals(id)).findFirst().orElse(null);
         if (!checkCredentialEntity(entity, user)) return null;
 
-        int currentPriority = entity.getPriority();
+        // the credentials behind the removed one move up by one position
+        List<CredentialEntity> behind = credentials.subList(credentials.indexOf(entity) + 1, credentials.size());
+        behind.forEach(this::refreshForUpdate);
+        behind.forEach(cred -> cred.setPriority(cred.getPriority() - PRIORITY_DIFFERENCE));
 
-        this.getStoredCredentialEntities(realm, user).forEach(cred -> {
-            if (cred.getPriority() > currentPriority) {
-                cred.setPriority(cred.getPriority() - PRIORITY_DIFFERENCE);
-            }
-        });
-
+        // the entity is versioned, so a stale instance must be refreshed before it is removed as well
+        refreshForUpdate(entity);
         em.remove(entity);
         em.flush();
         return entity;
@@ -229,51 +338,70 @@ public class JpaUserCredentialStore implements UserCredentialStore {
     ////Operations to handle the linked list of credentials
     @Override
     public boolean moveCredentialTo(RealmModel realm, UserModel user, String id, String newPreviousCredentialId) {
+        lockUser(user);
+        em.flush(); // queries do not see pending changes in batch mode (realm import)
 
-        // 1 - Create new list and move everything to it.
-        List<CredentialEntity> newList = this.getStoredCredentialEntities(realm, user).collect(Collectors.toList());
-
-        // 2 - Find indexes of our and newPrevious credential
-        int ourCredentialIndex = -1;
-        int newPreviousCredentialIndex = -1;
-        CredentialEntity ourCredential = null;
-        int i = 0;
-        for (CredentialEntity credential : newList) {
-            if (id.equals(credential.getId())) {
-                ourCredentialIndex = i;
-                ourCredential = credential;
-            } else if(newPreviousCredentialId != null && newPreviousCredentialId.equals(credential.getId())) {
-                newPreviousCredentialIndex = i;
+        // Determine the current and the requested order from a projection, without loading the entities. Often
+        // there is nothing to change, for example when the order of imported credentials is restored.
+        List<Object[]> current = em.createQuery("select c.id, c.priority from CredentialEntity c where c.user.id = :userId order by c.priority", Object[].class)
+                .setParameter("userId", user.getId())
+                .getResultList();
+        List<String> currentIds = current.stream().map(row -> (String) row[0]).collect(Collectors.toList());
+        List<String> requestedIds = moveInOrder(currentIds, id, newPreviousCredentialId);
+        if (requestedIds == null) {
+            if (newPreviousCredentialId == null) {
+                logger.warnf("Can't move credential with id [%s] of user [%s] to the first position", id, user.getUsername());
+            } else {
+                logger.warnf("Can't move credential with id [%s] of user [%s] after credential with id [%s]", id, user.getUsername(), newPreviousCredentialId);
             }
-            i++;
-        }
-
-        if (ourCredentialIndex == -1) {
-            logger.warnf("Not found credential with id [%s] of user [%s]", id, user.getUsername());
             return false;
         }
-
-        if (newPreviousCredentialId != null && newPreviousCredentialIndex == -1) {
-            logger.warnf("Can't move up credential with id [%s] of user [%s]", id, user.getUsername());
-            return false;
+        if (requestedIds.equals(currentIds) && hasConsecutivePriorities(current)) {
+            return true;
         }
 
-        // 3 - Compute index where we move our credential
-        int toMoveIndex = newPreviousCredentialId==null ? 0 : newPreviousCredentialIndex + 1;
-
-        // 4 - Insert our credential to new position, remove it from the old position
-        newList.add(toMoveIndex, ourCredential);
-        int indexToRemove = toMoveIndex < ourCredentialIndex ? ourCredentialIndex + 1 : ourCredentialIndex;
-        newList.remove(indexToRemove);
-
-        // 5 - newList contains credentials in requested order now. Iterate through whole list and change priorities accordingly.
+        // Change the priorities which differ from the requested order, using the current priorities of the projection
+        Map<String, Integer> currentPriorities = current.stream().collect(Collectors.toMap(row -> (String) row[0], row -> ((Number) row[1]).intValue()));
+        Map<String, CredentialEntity> entities = getStoredCredentialEntitiesForUpdate(realm, user).stream()
+                .collect(Collectors.toMap(CredentialEntity::getId, Function.identity()));
         int expectedPriority = 0;
-        for (CredentialEntity credential : newList) {
+        for (String credentialId : requestedIds) {
             expectedPriority += PRIORITY_DIFFERENCE;
-            if (credential.getPriority() != expectedPriority) {
+            CredentialEntity credential = entities.get(credentialId);
+            if (credential != null && currentPriorities.get(credentialId) != expectedPriority) {
+                refreshForUpdate(credential);
                 credential.setPriority(expectedPriority);
+                logger.tracef("Priority of credential [%s] of user [%s] changed to [%d]", credentialId, user.getUsername(), expectedPriority);
+            }
+        }
+        return true;
+    }
 
-                logger.tracef("Priority of credential [%s] of user [%s] changed to [%d]", credential.getId(), user.getUsername(), expectedPriority);
+    /**
+     * Compute the order of the given credential ids after moving one of them behind another one, or to the first
+     * position if {@code newPreviousCredentialId} is {@code null}.
+     *
+     * @return the ids in the new order, or {@code null} if the credential to move or the new previous credential
+     *         is not contained in the list, or if both are the same credential
+     */
+    public static List<String> moveInOrder(List<String> ids, String id, String newPreviousCredentialId) {
+        if (!ids.contains(id) || (newPreviousCredentialId != null && (newPreviousCredentialId.equals(id) || !ids.contains(newPreviousCredentialId)))) {
+            return null;
+        }
+        List<String> result = new ArrayList<>(ids);
+        result.remove(id);
+        result.add(newPreviousCredentialId == null ? 0 : result.indexOf(newPreviousCredentialId) + 1, id);
+        return result;
+    }
+
+    /**
+     * Whether the priorities of the given (id, priority) rows are consecutive multiples of
+     * {@link #PRIORITY_DIFFERENCE}, in which case nothing needs to be renumbered.
+     */
+    public static boolean hasConsecutivePriorities(List<Object[]> rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            if (((Number) rows.get(i)[1]).intValue() != (i + 1) * PRIORITY_DIFFERENCE) {
+                return false;
             }
         }
         return true;
