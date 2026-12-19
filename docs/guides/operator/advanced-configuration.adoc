@@ -490,8 +490,14 @@ Due to security reasons, the HTTP endpoint is disabled by default.
 <3> It defines the access rules for management endpoint (port 9000 by default).
 The management endpoint is used by the Kubernetes Probes and to expose the {project_name} metrics.
 
+NOTE: If the list for an endpoint is missing or empty (for example `https: []`), traffic to that endpoint is allowed from all sources.
+Traffic is restricted only when the list contains at least one rule.
+NetworkPolicies are additive: {project_name} Pods accept the traffic allowed by the operator-managed NetworkPolicy together with the traffic allowed by any other NetworkPolicy in the namespace that selects them.
+An endpoint left open in the Keycloak CR therefore stays open even if the namespace has a default deny policy.
+Likewise, rules in the Keycloak CR cannot restrict traffic that another NetworkPolicy allows.
+
 The rule syntax is the same as the one used by the Kubernetes Network Policy.
-It makes it easy to migrate your existing rules into your Keycloak CP.
+It makes it easy to migrate your existing rules into your Keycloak CR.
 For more information, check the https://kubernetes.io/docs/concepts/services-networking/network-policies/#behavior-of-to-and-from-selectors[rule syntax].
 
 ==== Example with OpenShift
