@@ -1084,12 +1084,18 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
            ((CachedUserModel) user).invalidate();
         }
 
-        Stream<FederatedIdentityModel> federatedIdentities = realm.isIdentityFederationEnabled() ?
+        // Read the flag once: it is not stable within a request because the identity-provider storage can
+        // hit the database on a cache miss, so an identity provider committed concurrently flips the answer
+        // between reads. Using one consistent reading for the captured federated identities and the
+        // invalidation call avoids a NullPointerException in UserCacheManager.fullUserInvalidation.
+        boolean identityFederationEnabled = realm.isIdentityFederationEnabled();
+
+        Stream<FederatedIdentityModel> federatedIdentities = identityFederationEnabled ?
                 getFederatedIdentitiesStream(realm, user) : Stream.empty();
 
-        UserFullInvalidationEvent event = UserFullInvalidationEvent.create(user.getId(), user.getUsername(), user.getEmail(), realm.getId(), realm.isIdentityFederationEnabled(), federatedIdentities);
+        UserFullInvalidationEvent event = UserFullInvalidationEvent.create(user.getId(), user.getUsername(), user.getEmail(), realm.getId(), identityFederationEnabled, federatedIdentities);
 
-        cache.fullUserInvalidation(user.getId(), user.getUsername(), user.getEmail(), realm.getId(), realm.isIdentityFederationEnabled(), event.getFederatedIdentities(), invalidations);
+        cache.fullUserInvalidation(user.getId(), user.getUsername(), user.getEmail(), realm.getId(), identityFederationEnabled, event.getFederatedIdentities(), invalidations);
         invalidationEvents.add(event);
     }
 
