@@ -22,5 +22,10 @@ trap 'testFailed' ERR
 
 testParsing "Closes #123" "123"
 testParsing "Fixes #123" "123"
+testParsing "Fix #123" "123"
 testParsing "Fixes: #123" "123"
+testParsing "Fix: #123" "123"
+testParsing "Closes keycloak/keycloak#123" "123"
+testParsing "Closes other/repo#123" ""
 testParsing "Fixes https://github.com/keycloak/keycloak/issues/123" "123"
+testParsing $'<!-- Closes #123 -->\nCloses #456' "456"
