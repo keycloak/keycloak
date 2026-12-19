@@ -312,6 +312,35 @@ public class UserEmailTest extends AbstractUserTest {
     }
 
     @Test
+    public void sendExecuteActionsEmailTokenInvalidatedMidFlow() throws IOException {
+        UserRepresentation userRep = UserBuilder.create()
+                .username("user1").name("User", "One").email("user1@test.com").emailVerified(false).build();
+
+        String id = createUser(userRep);
+
+        UserResource user = managedRealm.admin().users().get(id);
+        user.executeActionsEmail(Arrays.asList(
+                UserModel.RequiredAction.VERIFY_EMAIL.name(),
+                UserModel.RequiredAction.UPDATE_PASSWORD.name()));
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.ACTION, AdminEventPaths.userResourcePath(id) + "/execute-actions-email", ResourceType.USER);
+
+        String link = MailUtils.getPasswordResetEmailLink(mailServer.getReceivedMessages()[0]);
+
+        driver.open(link);
+        proceedPage.assertCurrent();
+        proceedPage.clickProceedLink();
+        passwordUpdatePage.assertCurrent();
+
+        // The first required action completed, so the token is already revoked.
+        // A second session presenting the same link must be rejected now, not
+        // only after the consuming session has finished every action.
+        driver.cookies().deleteAll();
+        driver.open("about:blank");
+        driver.open(link);
+        errorPage.assertCurrent();
+    }
+
+    @Test
     public void sendTermsAndConditionsEmailSuccess() throws IOException {
         RequiredActionProviderRepresentation termsAndConds = managedRealm.admin().flows().getRequiredAction(UserModel.RequiredAction.TERMS_AND_CONDITIONS.name());
         termsAndConds.setEnabled(true);
