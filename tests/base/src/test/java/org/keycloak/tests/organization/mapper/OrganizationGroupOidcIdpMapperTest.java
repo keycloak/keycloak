@@ -79,7 +79,8 @@ public class OrganizationGroupOidcIdpMapperTest extends AbstractOrganizationTest
     @InjectUser(ref = "alice", realmRef = "provider", config = AliceUserConf.class)
     ManagedUser aliceFromProviderRealm;
 
-    @InjectWebDriver
+    // Each test expects the provider to prompt for credentials, even when a previous test logged in.
+    @InjectWebDriver(lifecycle = LifeCycle.METHOD)
     ManagedWebDriver driver;
 
     @InjectOAuthClient
