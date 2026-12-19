@@ -16,7 +16,6 @@
  */
 package org.keycloak.services.resources.admin;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -52,6 +51,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 import jakarta.ws.rs.core.UriBuilder;
 
+import org.keycloak.OAuth2Constants;
 import org.keycloak.authentication.AuthenticatorUtil;
 import org.keycloak.authentication.RequiredActionProvider;
 import org.keycloak.authentication.actiontoken.execactions.ExecuteActionsActionToken;
@@ -67,7 +67,6 @@ import org.keycloak.email.EmailException;
 import org.keycloak.email.EmailTemplateProvider;
 import org.keycloak.events.Details;
 import org.keycloak.events.EventBuilder;
-import org.keycloak.events.EventType;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
 import org.keycloak.models.AuthenticatedClientSessionModel;
@@ -115,6 +114,7 @@ import org.keycloak.services.ServicesLogger;
 import org.keycloak.services.Urls;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.BruteForceProtector;
+import org.keycloak.services.managers.ImpersonationManager;
 import org.keycloak.services.managers.UserConsentManager;
 import org.keycloak.services.managers.UserSessionManager;
 import org.keycloak.services.messages.Messages;
@@ -146,8 +146,6 @@ import org.jboss.resteasy.reactive.NoCache;
 import static java.util.Collections.emptyList;
 import static java.util.Optional.ofNullable;
 
-import static org.keycloak.models.ImpersonationSessionNote.IMPERSONATOR_ID;
-import static org.keycloak.models.ImpersonationSessionNote.IMPERSONATOR_USERNAME;
 import static org.keycloak.userprofile.UserProfileContext.USER_API;
 
 /**
@@ -406,7 +404,8 @@ public class UserResource {
         @APIResponse(responseCode = "400", description = "Bad Request", content = @Content(schema = @Schema(implementation = ErrorRepresentation.class))),
         @APIResponse(responseCode = "403", description = "Forbidden")
     })
-    public Map<String, Object> impersonate() {
+    public Map<String, Object> impersonate(@Parameter(description = "S256 PKCE code challenge. If given, the response has a one-time code that starts the session when redeemed at landingUrl.")
+            @QueryParam(OAuth2Constants.CODE_CHALLENGE) String codeChallenge) {
         ProfileHelper.requireFeature(Profile.Feature.IMPERSONATION);
 
         auth.users().requireImpersonate(user);
@@ -417,40 +416,24 @@ public class UserResource {
         if (user.getServiceAccountClientLink() != null) {
             throw ErrorResponse.error("Service accounts cannot be impersonated", Status.BAD_REQUEST);
         }
+        if (codeChallenge != null && !ImpersonationManager.isValidCodeChallenge(codeChallenge)) {
+            throw ErrorResponse.error("Invalid code_challenge", Status.BAD_REQUEST);
+        }
 
         RealmModel authenticatedRealm = auth.adminAuth().getRealm();
-        // if same realm logout before impersonation
-        boolean sameRealm = false;
-        String sessionState = auth.adminAuth().getToken().getSessionState();
-        if (authenticatedRealm.getId().equals(realm.getId()) && sessionState != null) {
-            sameRealm = true;
-            UserSessionModel userSession = session.sessions().getUserSession(authenticatedRealm, sessionState);
-            AuthenticationManager.expireIdentityCookie(session);
-            AuthenticationManager.expireRememberMeCookie(session);
-            AuthenticationManager.expireAuthSessionCookie(session);
-            AuthenticationManager.backchannelLogout(session, authenticatedRealm, userSession, session.getContext().getUri(), clientConnection, headers, true);
-        }
-        EventBuilder event = new EventBuilder(realm, session, clientConnection);
-
-        UserSessionModel userSession = new UserSessionManager(session).createUserSession(realm, user, user.getUsername(), clientConnection.getRemoteHost(), "impersonate", false, null, null);
-
         UserModel adminUser = auth.adminAuth().getUser();
-        String impersonatorId = adminUser.getId();
-        String impersonator = adminUser.getUsername();
-        userSession.setNote(IMPERSONATOR_ID.toString(), impersonatorId);
-        userSession.setNote(IMPERSONATOR_USERNAME.toString(), impersonator);
+        // in the impersonator's own realm, their session is logged out when the impersonation starts
+        String impersonatorSessionId = authenticatedRealm.getId().equals(realm.getId()) ? auth.adminAuth().getToken().getSessionState() : null;
 
-        AuthenticationManager.createLoginCookie(session, realm, userSession.getUser(), userSession, session.getContext().getUri(), clientConnection);
-        URI redirect = Urls.accountBase(session.getContext().getUri().getBaseUri()).build(realm.getName());
         Map<String, Object> result = new HashMap<>();
-        result.put("sameRealm", sameRealm);
-        result.put("redirect", redirect.toString());
-        event.event(EventType.IMPERSONATE)
-                .session(userSession)
-                .user(user)
-                .detail(Details.IMPERSONATOR_REALM, authenticatedRealm.getName())
-                .detail(Details.IMPERSONATOR, impersonator).success();
-
+        result.put("sameRealm", impersonatorSessionId != null);
+        result.put("redirect", Urls.accountBase(session.getContext().getUri().getBaseUri()).build(realm.getName()).toString());
+        if (codeChallenge != null) {
+            result.put("code", ImpersonationManager.createCode(session, realm, user, adminUser, authenticatedRealm, impersonatorSessionId, codeChallenge));
+            result.put("landingUrl", LoginActionsService.loginActionsBaseUrl(session.getContext().getUri()).path(LoginActionsService.IMPERSONATE_PATH).build(realm.getName()).toString());
+        } else {
+            ImpersonationManager.impersonate(session, realm, user, adminUser.getId(), adminUser.getUsername(), authenticatedRealm.getName(), impersonatorSessionId, new EventBuilder(realm, session, clientConnection));
+        }
         return result;
     }
 
