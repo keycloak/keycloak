@@ -27,8 +27,10 @@ import javax.net.ssl.SSLSession;
 
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.spi.CDI;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 
 import org.keycloak.config.ProxyOptions;
@@ -71,7 +73,7 @@ public final class QuarkusHttpRequest implements HttpRequest {
                 return EMPTY_FORM_PARAM;
             }
 
-            decodedFormParameters = new QuarkusMultivaluedHashMap<>();
+            MultivaluedMap<String, String> decoded = new QuarkusMultivaluedHashMap<>();
 
             for (String name : parameters) {
                 Deque<FormValue> values = parameters.get(name);
@@ -81,9 +83,13 @@ public final class QuarkusHttpRequest implements HttpRequest {
                 }
 
                 for (FormValue value : values) {
-                    decodedFormParameters.add(name, value.getValue());
+                    if (value.isFileItem()) {
+                        throw new WebApplicationException("Form parameter " + name + " is a file item", Response.Status.BAD_REQUEST);
+                    }
+                    decoded.add(name, value.getValue());
                 }
             }
+            decodedFormParameters = decoded;
         }
 
         return decodedFormParameters;
