@@ -22,6 +22,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuthErrorException;
@@ -77,6 +78,11 @@ public abstract class AbstractParEndpoint {
         } catch (ForbiddenException e) {
             throw e;
         } catch (Exception e) {
+            if (e instanceof WebApplicationException wae
+                    && wae.getResponse().getStatusInfo().getFamily() == Response.Status.Family.SERVER_ERROR) {
+                // A server error is not a failed client authentication, so it must not become a 401
+                throw wae;
+            }
             throw errorResponseException(OAuthErrorException.INVALID_REQUEST, "Authentication failed.", Response.Status.UNAUTHORIZED);
         }
     }

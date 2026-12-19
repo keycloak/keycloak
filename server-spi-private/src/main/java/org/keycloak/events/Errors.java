@@ -29,6 +29,7 @@ public interface Errors {
     String CLIENT_NOT_FOUND = "client_not_found";
     String CLIENT_DISABLED = "client_disabled";
     String INVALID_CLIENT_CREDENTIALS = "invalid_client_credentials";
+    String SERVER_ERROR = "server_error";
     String INVALID_CLIENT = "invalid_client";
     String UNAUTHORIZED_CLIENT ="unauthorized_client";
     String CONSENT_DENIED = "consent_denied";

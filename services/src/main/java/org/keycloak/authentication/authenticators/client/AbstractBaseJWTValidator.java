@@ -24,6 +24,7 @@ import org.keycloak.common.util.Time;
 import org.keycloak.crypto.ClientSignatureVerifierProvider;
 import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.SingleUseObjectProvider;
 import org.keycloak.representations.JsonWebToken;
 
@@ -110,7 +111,15 @@ public abstract class AbstractBaseJWTValidator {
         final String namespacePrefix = getJtiCacheKeyPrefix();
         final String cacheKey = namespacePrefix + ":" + tokenId;
         SingleUseObjectProvider singleUseCache = session.singleUseObjects();
-        if (singleUseCache.putIfAbsent(cacheKey, lifespanInSecs)) {
+        boolean added;
+        try {
+            added = singleUseCache.putIfAbsent(cacheKey, lifespanInSecs);
+        } catch (ModelValidationException e) {
+            // The store cannot hold this key (for example, it is longer than the database column), which comes from the token
+            logger.debugf(e, "Token jti claim cannot be stored for issuedFor '%s'", token.getIssuedFor());
+            return failure("Token jti claim is too long");
+        }
+        if (added) {
             logger.tracef("Added token '%s' to single-use cache with key '%s'. Lifespan: %d seconds, issuedFor: %s", tokenId, cacheKey, lifespanInSecs, token.getIssuedFor());
         } else {
             logger.warnf("Token '%s' already used when for issuedFor '%s'.", tokenId, token.getIssuedFor());
