@@ -10,6 +10,7 @@ import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.admin.client.resource.ProtocolMappersResource;
+import org.keycloak.common.util.PemUtils;
 import org.keycloak.dom.saml.v2.assertion.AttributeStatementType;
 import org.keycloak.dom.saml.v2.assertion.AttributeType;
 import org.keycloak.dom.saml.v2.assertion.StatementAbstractType;
@@ -17,7 +18,9 @@ import org.keycloak.dom.saml.v2.protocol.ResponseType;
 import org.keycloak.protocol.saml.mappers.AttributeStatementHelper;
 import org.keycloak.protocol.saml.mappers.RoleListMapper;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
+import org.keycloak.saml.BaseSAML2BindingBuilder;
 import org.keycloak.saml.SAML2ErrorResponseBuilder;
+import org.keycloak.saml.SignatureAlgorithm;
 import org.keycloak.saml.common.constants.JBossSAMLURIConstants;
 import org.keycloak.saml.processing.core.saml.v2.constants.X500SAMLProfileConstants;
 import org.keycloak.testsuite.adapter.filter.AdapterActionsFilter;
@@ -50,7 +53,9 @@ import static org.keycloak.testsuite.util.WaitUtils.waitForPageToLoad;
 import static org.keycloak.testsuite.util.WaitUtils.waitUntilElement;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 
 /**
  * @author mhajas
@@ -105,6 +110,71 @@ public class SAMLLoginResponseHandlingTest extends AbstractSAMLServletAdapterTes
                             assertThat(response, bodyHC(containsString("attribute-with-null-attribute-value: <br />")));
                         }
                 );
+    }
+
+    @Test
+    public void testResponseRecipientMustMatchAdapterEndpointWithoutDestination() {
+        assertResponseRecipient(false, false);
+    }
+
+    @Test
+    public void testResponseRecipientMatchesAdapterEndpointWithoutDestination() {
+        assertResponseRecipient(false, true);
+    }
+
+    @Test
+    public void testResponseRecipientMustMatchAdapterEndpointWithDestination() {
+        assertResponseRecipient(true, false);
+    }
+
+    @Test
+    public void testResponseRecipientMatchesAdapterEndpointWithDestination() {
+        assertResponseRecipient(true, true);
+    }
+
+    private void assertResponseRecipient(boolean includeDestination, boolean matchingRecipient) {
+        SamlClientBuilder client = beginAuthenticationAndLogin(employee2ServletPage, SamlClient.Binding.POST)
+                .processSamlResponse(SamlClient.Binding.POST)
+                .transformObject(ob -> {
+                    ResponseType response = (ResponseType) ob;
+                    String endpoint = response.getDestination();
+                    Assertions.assertNotNull(endpoint);
+                    response.setDestination(includeDestination ? endpoint : null);
+                    response.getAssertions().get(0).getAssertion().getSubject().getConfirmation().get(0)
+                            .getSubjectConfirmationData().setRecipient(matchingRecipient ? endpoint : "https://other.example/acs");
+                    return response;
+                })
+                .build();
+
+        if (matchingRecipient) {
+            client.navigateTo(employee2ServletPage.buildUri()).execute(response -> {
+                assertThat(response, statusCodeIsHC(Response.Status.OK));
+                assertThat(response, bodyHC(containsString("principal=bburke")));
+            });
+        } else {
+            client.execute(response -> {
+                assertThat(response, bodyHC(allOf(containsString("SAMLRequest"), not(containsString("principal=bburke")))));
+            });
+        }
+    }
+
+    @Test
+    public void testRedirectResponseWithXmlSignatureRequiresDestination() throws Exception {
+        Document response = new SAML2ErrorResponseBuilder()
+                .issuer("http://localhost:" + System.getProperty("auth.server.http.port", "8180") + "/realms/demo")
+                .status(JBossSAMLURIConstants.STATUS_REQUEST_DENIED.get())
+                .buildDocument();
+        new BaseSAML2BindingBuilder<>()
+                .signatureAlgorithm(SignatureAlgorithm.RSA_SHA256)
+                .signWith("test-idp", PemUtils.decodePrivateKey(REALM_PRIVATE_KEY), PemUtils.decodePublicKey(REALM_PUBLIC_KEY))
+                .signDocument(response);
+
+        new SamlClientBuilder()
+                .addStep((client, currentURI, currentResponse, context) -> SamlClient.Binding.REDIRECT.createSamlUnsignedResponse(
+                        employeeSigServletPage.getUriBuilder().clone().path("saml").build(), null, response))
+                .execute(result -> assertThat(result, bodyHC(allOf(
+                        containsString("HTTP status code: 403"),
+                        containsString("reason=EXTRACTION_FAILURE")))));
     }
 
     @Test
@@ -246,6 +316,33 @@ public class SAMLLoginResponseHandlingTest extends AbstractSAMLServletAdapterTes
         employee2ServletPage.checkRolesEndPoint(false);
         employee2ServletPage.logout();
         checkLoggedOut(employee2ServletPage);
+    }
+
+    @Test
+    public void testAssertionSignedWithoutResponseDestinationAndRedirectBinding() throws Exception {
+        beginAuthenticationAndLogin(employee2ServletPage, SamlClient.Binding.POST)
+                .processSamlResponse(SamlClient.Binding.POST)
+                .transformObject(ob -> {
+                    ResponseType response = (ResponseType) ob;
+                    String endpoint = response.getDestination();
+                    response.setDestination(null);
+                    response.getAssertions().get(0).getAssertion().getSubject().getConfirmation().get(0)
+                            .getSubjectConfirmationData().setRecipient(endpoint);
+                    return response;
+                })
+                .transformDocument(document -> {
+                    new BaseSAML2BindingBuilder<>()
+                            .signatureAlgorithm(SignatureAlgorithm.RSA_SHA256)
+                            .signWith("test-idp", PemUtils.decodePrivateKey(REALM_PRIVATE_KEY), PemUtils.decodePublicKey(REALM_PUBLIC_KEY))
+                            .signAssertion(document);
+                    return document;
+                })
+                .targetBinding(SamlClient.Binding.REDIRECT)
+                .build()
+                .navigateTo(employee2ServletPage.buildUri()).execute(response -> {
+                    assertThat(response, statusCodeIsHC(Response.Status.OK));
+                    assertThat(response, bodyHC(containsString("principal=bburke")));
+                });
     }
 
     private void setRolesToCheck(String roles) throws Exception {
