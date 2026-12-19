@@ -221,6 +221,29 @@ public class WebAuthnRegister implements RequiredActionProvider, CredentialRegis
         return context.getRealm().getWebAuthnPolicy();
     }
 
+    static ServerProperty createServerProperty(WebAuthnPolicy policy, Origin origin, String rpId, Challenge challenge) {
+        Set<Origin> extraOrigins = policy
+                .getExtraOrigins()
+                .stream()
+                .map(Origin::new)
+                .collect(Collectors.toSet());
+        Set<Origin> allOrigins = new HashSet<>(extraOrigins);
+        allOrigins.add(origin);
+
+        ServerProperty.Builder builder = ServerProperty.builder()
+                .origins(allOrigins)
+                .rpId(rpId)
+                .challenge(challenge);
+
+        // The configured extra origins are the origins of the pages embedding the login page.
+        // They are also the only origins allowed as the top origin of a cross-origin iframe request.
+        if (!extraOrigins.isEmpty()) {
+            builder.topOrigins(extraOrigins);
+        }
+
+        return builder.build();
+    }
+
     @Override
     public String getCredentialType(KeycloakSession session, AuthenticationSessionModel authenticationSession) {
         return getCredentialType();
@@ -277,12 +300,6 @@ public class WebAuthnRegister implements RequiredActionProvider, CredentialRegis
         String publicKeyCredentialId = params.getFirst(WebAuthnConstants.PUBLIC_KEY_CREDENTIAL_ID);
 
         Origin origin = new Origin(UriUtils.getOrigin(context.getUriInfo().getBaseUri()));
-        Set<Origin> allOrigins = policy
-                .getExtraOrigins()
-                .stream()
-                .map(Origin::new)
-                .collect(Collectors.toSet());
-        allOrigins.add(origin);
         final String challengeNote = context.getAuthenticationSession().getAuthNote(WebAuthnConstants.AUTH_CHALLENGE_NOTE);
         if (challengeNote != null) {
             context.getAuthenticationSession().removeAuthNote(WebAuthnConstants.AUTH_CHALLENGE_NOTE);
@@ -294,11 +311,7 @@ public class WebAuthnRegister implements RequiredActionProvider, CredentialRegis
             }
         }
         Challenge challenge = new DefaultChallenge(challengeNote);
-        ServerProperty serverProperty = ServerProperty.builder()
-                .origins(allOrigins)
-                .rpId(rpId)
-                .challenge(challenge)
-                .build();
+        ServerProperty serverProperty = createServerProperty(policy, origin, rpId, challenge);
         // check User Verification by considering a malicious user might modify the result of calling WebAuthn API
         boolean isUserVerificationRequired = policy.getUserVerificationRequirement().equals(Constants.WEBAUTHN_POLICY_OPTION_REQUIRED);
 
