@@ -18,6 +18,7 @@
 package org.keycloak.protocol.oidc.utils;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -57,7 +58,7 @@ public abstract class OIDCRedirectUriBuilder {
 
 
     public static OIDCRedirectUriBuilder fromUri(String baseUri, OIDCResponseMode responseMode, KeycloakSession session, AuthenticatedClientSessionModel clientSession) {
-        KeycloakUriBuilder uriBuilder = KeycloakUriBuilder.fromUri(baseUri);
+        KeycloakUriBuilder uriBuilder = parseRedirectUri(baseUri);
 
         //Strip forbidden OIDC params from both query and fragment
         for (String param : FORBIDDEN_OIDC_PARAMS) {
@@ -76,6 +77,43 @@ public abstract class OIDCRedirectUriBuilder {
         }
 
         throw new IllegalStateException("Not possible to end here");
+    }
+
+
+    /**
+     * {@link KeycloakUriBuilder} keeps the query and fragment of an opaque URI such as {@code myapp:callback?code=x}
+     * in its scheme-specific part, where forbidden parameters cannot be removed and response parameters are added
+     * after a second '?'. Such a URI is rebuilt with its query and fragment as separate components.
+     */
+    private static KeycloakUriBuilder parseRedirectUri(String baseUri) {
+        KeycloakUriBuilder uriBuilder = KeycloakUriBuilder.fromUri(baseUri);
+        URI uri;
+        try {
+            uri = new URI(baseUri);
+        } catch (URISyntaxException e) {
+            return uriBuilder;
+        }
+        if (!uri.isOpaque()) {
+            return uriBuilder;
+        }
+        String query = RedirectUtils.opaqueQuery(uri);
+        String fragment = uri.getRawFragment();
+        if (query == null && fragment == null) {
+            return uriBuilder;
+        }
+        String ssp = uri.getRawSchemeSpecificPart();
+        String base = query == null ? ssp : ssp.substring(0, ssp.indexOf('?'));
+        if (base.isEmpty()) {
+            return uriBuilder;
+        }
+        KeycloakUriBuilder split = KeycloakUriBuilder.fromUri(uri.getScheme() + ":" + base);
+        if (query != null) {
+            split.replaceQuery(query);
+        }
+        if (fragment != null) {
+            split.fragment(fragment);
+        }
+        return split;
     }
 
 
