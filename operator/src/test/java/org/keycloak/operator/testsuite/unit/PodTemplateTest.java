@@ -45,6 +45,7 @@ import org.keycloak.operator.crds.v2beta1.deployment.ValueOrSecret;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.HostnameSpecBuilder;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.HttpSpecBuilder;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.UnsupportedSpec;
+import org.keycloak.operator.crds.v2beta1.deployment.spec.UpdateSpecBuilder;
 import org.keycloak.operator.crds.v2beta1.realmimport.KeycloakRealmImportBuilder;
 import org.keycloak.operator.crds.v2beta1.realmimport.KeycloakRealmImportSpecBuilder;
 import org.keycloak.representations.idm.RealmRepresentation;
@@ -181,6 +182,25 @@ public class PodTemplateTest {
 
         // Assert
         assertEquals("keycloak", podTemplate.getSpec().getContainers().get(0).getName());
+    }
+
+    @Test
+    public void testMinReadySecondsUnsetByDefault() {
+        // Act
+        var statefulSet = getDeployment(null, new StatefulSet(), null);
+
+        // Assert
+        assertNull(statefulSet.getSpec().getMinReadySeconds());
+    }
+
+    @Test
+    public void testMinReadySecondsFromUpdateSpec() {
+        // Act
+        var statefulSet = getDeployment(null, new StatefulSet(),
+                spec -> spec.withUpdateSpec(new UpdateSpecBuilder().withMinReadySeconds(20).build()));
+
+        // Assert
+        assertEquals(Integer.valueOf(20), statefulSet.getSpec().getMinReadySeconds());
     }
 
     @Test
