@@ -31,6 +31,7 @@ import org.keycloak.authentication.authenticators.browser.WebAuthnAuthenticatorF
 import org.keycloak.authentication.authenticators.client.ClientIdAndSecretAuthenticator;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
+import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.representations.idm.AuthenticationExecutionInfoRepresentation;
 import org.keycloak.representations.idm.AuthenticationExecutionRepresentation;
 import org.keycloak.representations.idm.AuthenticationFlowRepresentation;
@@ -348,6 +349,51 @@ public class ExecutionTest extends AbstractAuthenticationTest {
         Assertions.assertNotNull(rep);
         authMgmtResource.deleteFlow(rep.getId());
         AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.authFlowPath(rep.getId()), ResourceType.AUTH_FLOW);
+    }
+
+    // #55794
+    @Test
+    public void testGetExecutionsWithExecutionOfMissingFlow() {
+        // copy built-in flow so we get a new editable flow
+        HashMap<String, Object> params = new HashMap<>();
+        params.put("newName", "new-executions-missing-flow");
+        try (Response response = authMgmtResource.copy("browser", params)) {
+            AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.CREATE, AdminEventPaths.authCopyFlowPath("browser"), params, ResourceType.AUTH_FLOW);
+            Assertions.assertEquals(201, response.getStatus(), "Copy flow");
+        }
+
+        AuthenticationFlowRepresentation flow = findFlowByAlias("new-executions-missing-flow", authMgmtResource.getFlows());
+        Assertions.assertNotNull(flow, "Copied flow");
+
+        // an execution that points to a flow which does not exist, the state a sub-flow added to or removed from the
+        // same flow by a concurrent request can leave behind
+        AuthenticationExecutionRepresentation execution = new AuthenticationExecutionRepresentation();
+        execution.setParentFlow(flow.getId());
+        execution.setFlowId("missing-flow-id");
+        execution.setRequirement(AuthenticationExecutionModel.Requirement.DISABLED.name());
+        execution.setAuthenticatorFlow(true);
+        execution.setPriority(100);
+
+        String executionId = ApiUtil.getCreatedId(authMgmtResource.addExecution(execution));
+        AdminEventAssertion.assertSuccess(adminEvents.poll())
+                .operationType(OperationType.CREATE)
+                .resourcePath(AdminEventPaths.authMgmtBasePath(), "executions", executionId)
+                .representation(execution)
+                .resourceType(ResourceType.AUTH_EXECUTION);
+
+        try {
+            List<AuthenticationExecutionInfoRepresentation> executionReps = authMgmtResource.getExecutions("new-executions-missing-flow");
+
+            Assertions.assertFalse(executionReps.isEmpty(), "Executions of the flow should be returned");
+            Assertions.assertTrue(executionReps.stream().noneMatch(rep -> "missing-flow-id".equals(rep.getFlowId())),
+                    "The execution of the missing flow should be skipped");
+        } finally {
+            // remove the dangling execution and the flow, the realm is shared by the tests of this class
+            authMgmtResource.removeExecution(executionId);
+            AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.authExecutionPath(executionId), ResourceType.AUTH_EXECUTION);
+            authMgmtResource.deleteFlow(flow.getId());
+            AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.authFlowPath(flow.getId()), ResourceType.AUTH_FLOW);
+        }
     }
 
     private void addExecutionCheckReq(String flow, String providerID, HashMap<String, Object> params, String expectedRequirement) {

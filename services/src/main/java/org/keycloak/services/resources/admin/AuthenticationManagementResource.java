@@ -715,6 +715,13 @@ public class AuthenticationManagementResource {
             rep.setPriority(execution.getPriority());
             if (execution.isAuthenticatorFlow()) {
                 AuthenticationFlowModel flowRef = realm.getAuthenticationFlowById(execution.getFlowId());
+                if (flowRef == null) {
+                    // The referenced flow can be missing while this list is built, for example when a sub-flow is
+                    // added to or removed from the same flow by a concurrent request (#55794)
+                    logger.warnf("Authentication flow '%s' referenced by execution '%s' in flow '%s' does not exist, skipping the execution",
+                            execution.getFlowId(), execution.getId(), flow.getAlias());
+                    return;
+                }
                 if (AuthenticationFlow.BASIC_FLOW.equals(flowRef.getProviderId())) {
                     rep.getRequirementChoices().add(AuthenticationExecutionModel.Requirement.REQUIRED.name());
                     rep.getRequirementChoices().add(AuthenticationExecutionModel.Requirement.ALTERNATIVE.name());
