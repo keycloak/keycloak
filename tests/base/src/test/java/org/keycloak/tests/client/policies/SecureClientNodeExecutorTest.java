@@ -25,6 +25,7 @@ import jakarta.ws.rs.core.Response;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.representations.idm.ClientPolicyConditionConfigurationRepresentation;
 import org.keycloak.representations.idm.ClientRepresentation;
+import org.keycloak.representations.idm.PartialImportRepresentation;
 import org.keycloak.services.clientpolicy.condition.AnyClientConditionFactory;
 import org.keycloak.services.clientpolicy.executor.SecureClientNodeExecutor;
 import org.keycloak.services.clientpolicy.executor.SecureClientNodeExecutorFactory;
@@ -279,6 +280,44 @@ public class SecureClientNodeExecutorTest extends AbstractClientPoliciesTest {
         try (Response response = realm.admin().clients().create(rep)) {
             Assertions.assertEquals(400, response.getStatus());
         }
+    }
+
+    @Test
+    void partialImport_withRegisteredNodes_invalidHostname_rejected() throws Exception {
+        setupPolicy(List.of(PATTERN_INTERNAL));
+
+        try (Response response = realm.admin().partialImport(partialImportWithNode("rep-node-import-invalid", INVALID_HOST))) {
+            Assertions.assertEquals(400, response.getStatus());
+        }
+        Assertions.assertTrue(realm.admin().clients().findByClientId("rep-node-import-invalid").isEmpty(),
+                "A client with a rejected node hostname must not be imported");
+    }
+
+    @Test
+    void partialImport_withRegisteredNodes_validHostname_persisted() throws Exception {
+        setupPolicy(List.of(PATTERN_INTERNAL));
+
+        try (Response response = realm.admin().partialImport(partialImportWithNode("rep-node-import-valid", VALID_HOST))) {
+            Assertions.assertEquals(200, response.getStatus());
+        }
+        ClientRepresentation imported = realm.admin().clients().findByClientId("rep-node-import-valid").get(0);
+        Assertions.assertTrue(imported.getRegisteredNodes() != null && imported.getRegisteredNodes().containsKey(VALID_HOST));
+
+        realm.admin().clients().get(imported.getId()).remove();
+    }
+
+    private static PartialImportRepresentation partialImportWithNode(String clientId, String node) {
+        ClientRepresentation client = new ClientRepresentation();
+        client.setClientId(clientId);
+        client.setSecret("secret");
+        client.setPublicClient(false);
+        client.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
+        client.setRegisteredNodes(Map.of(node, 100));
+
+        PartialImportRepresentation rep = new PartialImportRepresentation();
+        rep.setIfResourceExists(PartialImportRepresentation.Policy.FAIL.name());
+        rep.setClients(List.of(client));
+        return rep;
     }
 
     @Test
