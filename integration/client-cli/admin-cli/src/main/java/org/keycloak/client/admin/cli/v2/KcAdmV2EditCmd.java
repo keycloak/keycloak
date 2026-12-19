@@ -9,7 +9,6 @@ import java.util.Comparator;
 import java.util.UUID;
 
 import org.keycloak.client.admin.cli.KcAdmMain;
-import org.keycloak.client.admin.cli.commands.AbstractTargetAuthOptionsCmd;
 import org.keycloak.client.admin.cli.v2.KcAdmV2CommandDescriptor.CommandDescriptor;
 import org.keycloak.client.cli.common.Globals;
 import org.keycloak.client.cli.config.ConfigData;
@@ -39,7 +38,7 @@ final class KcAdmV2EditCmd extends KcAdmV2RequestExecutor {
     private final String getMethod;
     private final String putMethod;
 
-    KcAdmV2EditCmd(AbstractTargetAuthOptionsCmd root, CommandDescriptor getDescriptor, CommandDescriptor putDescriptor) {
+    KcAdmV2EditCmd(KcAdmV2Cmd root, CommandDescriptor getDescriptor, CommandDescriptor putDescriptor) {
         super(root, getDescriptor, null);
         this.resourceName = getDescriptor.getResourceName();
         this.getMethod = getDescriptor.getHttpMethod().toLowerCase();

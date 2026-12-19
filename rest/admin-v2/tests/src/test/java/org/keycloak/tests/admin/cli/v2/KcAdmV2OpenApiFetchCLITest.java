@@ -9,7 +9,6 @@ import java.util.List;
 import org.keycloak.client.admin.cli.v2.KcAdmV2Cmd;
 import org.keycloak.client.admin.cli.v2.KcAdmV2CommandDescriptor;
 import org.keycloak.client.admin.cli.v2.KcAdmV2CommandDescriptor.CommandDescriptor;
-import org.keycloak.client.admin.cli.v2.KcAdmV2CommandDescriptor.OptionDescriptor;
 import org.keycloak.client.admin.cli.v2.KcAdmV2CommandDescriptor.ResourceDescriptor;
 import org.keycloak.client.admin.cli.v2.KcAdmV2DescriptorCache;
 import org.keycloak.client.cli.util.Headers;
@@ -104,18 +103,15 @@ public class KcAdmV2OpenApiFetchCLITest extends AbstractKcAdmV2CLITest {
 
         KcAdmV2CommandDescriptor descriptor = KcAdmV2Cmd.loadBundledDescriptor();
 
-        OptionDescriptor opt = new OptionDescriptor();
-        opt.setName("whatever");
-        opt.setFieldName("whatever");
-        opt.setType(OptionDescriptor.TYPE_STRING);
-
+        // The operation only exists in the cached descriptor. Requests are limited to the Admin API of the realm,
+        // so it targets a client that does not exist there rather than an arbitrary path on the server.
         CommandDescriptor fineTestCmd = new CommandDescriptor();
         fineTestCmd.setName("fine-test-operation");
         fineTestCmd.setResourceName("client");
-        fineTestCmd.setHttpMethod("POST");
-        fineTestCmd.setPath("/no-such-endpoint-at-all");
-        fineTestCmd.setDescription("A test operation that does not exist on the server");
-        fineTestCmd.setOptions(List.of(opt));
+        fineTestCmd.setHttpMethod("GET");
+        fineTestCmd.setPath("/admin/api/{realmName}/clients/{version}/no-such-client-at-all");
+        fineTestCmd.setDescription("A test operation that only exists in the cached descriptor");
+        fineTestCmd.setOptions(List.of());
 
         ResourceDescriptor clientResource = descriptor.getResources().stream()
                 .filter(r -> "client".equals(r.getName()))
@@ -130,11 +126,11 @@ public class KcAdmV2OpenApiFetchCLITest extends AbstractKcAdmV2CLITest {
         cache.save(keycloakUrls.getBase(), descriptor);
 
         CommandResult result = kcAdmV2Cmd(cacheDir, configFile,
-                "client", "fine-test-operation", "--whatever", "test");
+                "client", "fine-test-operation");
         assertThat("server should reject the fake operation: " + result.err(),
                 result.exitCode(), is(not(0)));
-        assertThat("server should reject the unknown operation: " + result.err(),
-                result.err(), containsString("Unable to find matching target resource method"));
+        assertThat("the fake operation should reach the server: " + result.err(),
+                result.err(), containsString("Cannot find the specified client"));
     }
 
     @Test
