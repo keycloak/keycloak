@@ -108,6 +108,7 @@ indicates that the `claim_token` parameter references an access token. The `http
 +
 This parameter is *optional*. A previously issued RPT whose permissions should also be evaluated and added in a new one. This parameter
 allows clients in possession of an RPT to perform incremental authorization where permissions are added on demand.
+The `rpt` parameter is not supported when `response_mode` is `decision`.
 +
 * **permission**
 +
@@ -118,6 +119,8 @@ permission ticket. The format of the string must be: `RESOURCE_ID#SCOPE_ID`. For
 * **permission_resource_format**
 +
 This parameter is *optional*. A string representing a format indicating the resource in the `permission` parameter. Possible values are `id` and `uri`. `id` indicates the format is `RESOURCE_ID`. `uri` indicates the format is `URI`. If not specified, the default is `id`.
+For `uri`, an unresolvable URI causes an `invalid_resource` error even when other requested resources resolve.
+The `uri` format is not supported in decision mode.
 +
 * **permission_resource_matching_uri**
 +
@@ -137,6 +140,7 @@ identifier is included.
 +
 This parameter is *optional*. An integer N that defines a limit for the amount of permissions an RPT can have. When used together with an
 `rpt` parameter, only the last N requested permissions will be kept in the RPT.
+This parameter is ignored when `response_mode` is `decision`.
 +
 * **submit_request**
 +
@@ -159,7 +163,12 @@ Indicates that responses from the server should only represent the overall decis
 }
 ----
 +
-If the authorization request does not map to any permission, a `403` HTTP status code is returned instead.
+The request must specify at least one resource ID in the `permission` parameter.
+Permission tickets, resource names, URI format, resource type selectors, and scope-only permissions are not supported in decision mode.
+Use `response_mode=permissions` to request permissions with a ticket and inspect the granted resources.
+The server returns `true` only when every requested resource ID resolves and every requested scope is granted for that resource.
+When no scopes are requested for a resource, every scope associated with or inherited by that resource must be granted.
+Otherwise, the server returns a `403` HTTP status code or an error for an invalid resource or scope.
 +
 *** `permissions`
 +

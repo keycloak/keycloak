@@ -24,6 +24,20 @@ The OIDC identity provider setting `disableTypeClaimCheck` no longer has any eff
 If you maintain a custom identity provider or token exchange provider, remove references to the `ExchangeExternalToken` and `ExchangeTokenToIdentityProviderToken` interfaces.
 Update any affected overrides of token exchange or token retrieval methods and rebuild the provider against {project_name} 27.
 
+=== Authorization decision responses require all requested permissions
+
+Authorization requests using `response_mode=decision` now require explicit resource IDs and grant access only when every requested resource and scope is granted.
+When no scopes are requested for a resource, all of its associated and inherited scopes must be granted.
+Permission tickets, resource names, URI format, resource type selectors, and scope-only permissions are no longer supported in this response mode.
+A decision response does not identify the resources granted, so resolving a name, URI, or selector to multiple resources would leave the client unable to verify what the decision covers.
+Permission tickets are opaque to clients, so a Boolean response cannot tell a client which resources in the ticket were granted.
+The `response_permissions_limit` parameter is ignored in this response mode.
+Requests that include an RPT are rejected in decision mode.
+Requests that previously returned `true` for a partial grant or without an explicit resource can now be denied.
+Clients that use tickets, need to resolve resources by name, URI, or selector, or inspect partial results, should use `response_mode=permissions` and inspect the returned permissions.
+To retain the previous any-permission decision behavior, clients can treat a nonempty permissions response as a grant and an `access_denied` response as a denial.
+When no permissions are granted, {project_name} returns `403` rather than an empty permissions list.
+
 === OpenJDK 17 support removed
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.
