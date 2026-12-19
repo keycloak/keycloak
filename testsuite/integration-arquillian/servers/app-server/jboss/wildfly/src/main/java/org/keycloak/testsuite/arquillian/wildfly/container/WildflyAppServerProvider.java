@@ -19,10 +19,12 @@ package org.keycloak.testsuite.arquillian.wildfly.container;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import org.keycloak.testsuite.arquillian.container.AppServerContainerProvider;
+
 import org.jboss.arquillian.core.spi.Validate;
 import org.jboss.as.arquillian.container.managed.ManagedDeployableContainer;
 import org.jboss.shrinkwrap.descriptor.spi.node.Node;
-import org.keycloak.testsuite.arquillian.container.AppServerContainerProvider;
 
 /**
  * @author <a href="mailto:vramik@redhat.com">Vlasta Ramik</a>
