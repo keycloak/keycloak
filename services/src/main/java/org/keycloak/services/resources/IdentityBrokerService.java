@@ -848,6 +848,18 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
             return Response.status(302).location(redirect).build();
 
         } else {
+            // The authentication session may already hold a user, for example the SSO cookie user on a forced
+            // re-authentication. Completing as a different user is rejected here, before the federated identity
+            // is updated or the session user is replaced, so the caller gets the different-user error page
+            // instead of failing later when the session user is changed.
+            UserModel sessionUser = authenticationSession.getAuthenticatedUser();
+            if (sessionUser != null && !sessionUser.getId().equals(federatedUser.getId())) {
+                event.detail(Details.EXISTING_USER, sessionUser.getId());
+                event.error(Errors.DIFFERENT_USER_AUTHENTICATED);
+                return ErrorPage.error(session, authenticationSession, Response.Status.BAD_REQUEST,
+                        Messages.DIFFERENT_USER_AUTHENTICATED, sessionUser.getUsername());
+            }
+
             authenticationSession.setAuthNote(AbstractUsernameFormAuthenticator.ATTEMPTED_USERNAME, federatedUser.getUsername());
             Response response = validateUser(authenticationSession, federatedUser, realmModel);
             if (response != null) {
