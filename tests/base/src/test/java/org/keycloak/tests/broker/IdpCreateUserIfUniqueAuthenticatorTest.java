@@ -7,16 +7,20 @@ import java.util.Set;
 
 import jakarta.ws.rs.core.Response;
 
+import org.keycloak.authentication.authenticators.broker.IdpAutoLinkAuthenticator;
 import org.keycloak.authentication.authenticators.broker.IdpAutoLinkAuthenticatorFactory;
 import org.keycloak.authentication.authenticators.broker.IdpCreateUserIfUniqueAuthenticatorFactory;
 import org.keycloak.authentication.authenticators.broker.IdpReviewProfileAuthenticatorFactory;
 import org.keycloak.broker.oidc.OIDCIdentityProviderFactory;
 import org.keycloak.broker.oidc.mappers.UsernameTemplateMapper;
+import org.keycloak.events.Details;
+import org.keycloak.events.EventType;
 import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.representations.idm.AuthenticationExecutionInfoRepresentation;
 import org.keycloak.representations.idm.AuthenticationFlowRepresentation;
+import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.representations.idm.FederatedIdentityRepresentation;
 import org.keycloak.representations.idm.IdentityProviderMapperRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
@@ -26,8 +30,11 @@ import org.keycloak.representations.userprofile.config.UPAttribute;
 import org.keycloak.representations.userprofile.config.UPAttributePermissions;
 import org.keycloak.representations.userprofile.config.UPConfig;
 import org.keycloak.services.validation.Validation;
+import org.keycloak.testframework.annotations.InjectEvents;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.events.EventAssertion;
+import org.keycloak.testframework.events.Events;
 import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
@@ -54,6 +61,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -87,6 +95,9 @@ public class IdpCreateUserIfUniqueAuthenticatorTest {
 
     @InjectPage
     IdpReviewUserProfilePage idpReviewPage;
+
+    @InjectEvents(realmRef = "consumer")
+    Events events;
 
     @Test // #50903
     public void testIdpBrokerLoginRejectsUsernameLongerThanMaxLength() {
@@ -172,6 +183,7 @@ public class IdpCreateUserIfUniqueAuthenticatorTest {
         loginViaBroker("attacker-cve");
 
         assertNotLinked(victimId);
+        assertFirstBrokerLoginErrorReason(IdpAutoLinkAuthenticator.REASON_EMAIL_NOT_VERIFIED);
         consumerRealm.admin().users().search("attacker-cve", true).forEach(
                 u -> consumerRealm.admin().users().get(u.getId()).remove());
     }
@@ -419,6 +431,8 @@ public class IdpCreateUserIfUniqueAuthenticatorTest {
             assertLinked(existingUserId);
         } else {
             assertNotLinked(existingUserId);
+            // #55392 - e.g. Microsoft Entra ID sends no email_verified claim, the reason must be visible in the events
+            assertFirstBrokerLoginErrorReason(IdpAutoLinkAuthenticator.REASON_EMAIL_NOT_VERIFIED);
         }
     }
 
@@ -643,6 +657,15 @@ public class IdpCreateUserIfUniqueAuthenticatorTest {
         assertFalse(fedIds.isEmpty(), "Account must be linked after auto-link");
         assertTrue(fedIds.stream().anyMatch(f -> IDP_ALIAS.equals(f.getIdentityProvider())),
                 "Linked identity must be from the expected IdP alias");
+    }
+
+    private void assertFirstBrokerLoginErrorReason(String reason) {
+        EventRepresentation event = events.poll();
+        while (event != null && !EventType.IDENTITY_PROVIDER_FIRST_LOGIN_ERROR.name().equals(event.getType())) {
+            event = events.poll();
+        }
+        assertNotNull(event, "Expected an IDENTITY_PROVIDER_FIRST_LOGIN_ERROR event");
+        EventAssertion.assertError(event).details(Details.REASON, reason);
     }
 
     private void assertNotLinked(String userId) {
