@@ -178,10 +178,24 @@ public class GroupsResource {
         groupsEvaluator.requireList();
         Long results;
         Map<String, Long> map = new HashMap<>();
-        if (Objects.nonNull(search)) {
-            results = realm.getGroupsCountByNameContaining(search);
+        if (groupsEvaluator.canView() || AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(realm)) {
+            // all groups are visible, or FGAP v2 applies its filters in the provider
+            if (Objects.nonNull(search)) {
+                results = realm.getGroupsCountByNameContaining(search);
+            } else {
+                results = realm.getGroupsCount(onlyTopGroups);
+            }
         } else {
-            results = realm.getGroupsCount(onlyTopGroups);
+            // count the groups getGroups shows to this caller: those it can view
+            Stream<GroupModel> groups;
+            if (Objects.nonNull(search)) {
+                groups = session.groups().searchForGroupByNameStream(realm, search, false, null, null);
+            } else if (onlyTopGroups) {
+                groups = session.groups().getTopLevelGroupsStream(realm);
+            } else {
+                groups = session.groups().getGroupsStream(realm);
+            }
+            results = groups.filter(groupsEvaluator::canView).count();
         }
         map.put("count", results);
         return map;
