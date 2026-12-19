@@ -530,7 +530,7 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
         // allow my admin to impersonate members of the group and its children
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowMyAdminPermission = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy", myadmin.getId());
-        createGroupPermission(topGroup, Set.of(IMPERSONATE_MEMBERS), allowMyAdminPermission);
+        createGroupPermission(topGroup, Set.of(IMPERSONATE_MEMBERS), true, allowMyAdminPermission);
 
         realmAdminClient.realm(realm.getName()).users().get(userJdoe.getId()).impersonate();
         realmAdminClient.tokenManager().logout();

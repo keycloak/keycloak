@@ -12,28 +12,31 @@ export const PermissionEvaluationResult = ({
   evaluateResult,
 }: PermissionEvaluationResultProps) => {
   const { t } = useTranslation();
-  const evaluatedResults = evaluateResult.results || [];
-  const evaluatedResult = evaluatedResults[0] || {};
+  const evaluatedResult = evaluateResult.results?.[0];
   const alertTitle =
-    evaluatedResult.resource?.name ?? t("permissionEvaluationAlertTitle");
+    evaluatedResult?.resource?.name ?? t("permissionEvaluationAlertTitle");
   const alertVariant =
     evaluateResult.status === "PERMIT" ? "success" : "warning";
 
   const evaluatedAllowedScopes = useMemo(
-    () => sortBy(evaluatedResult.allowedScopes || [], "name"),
+    () => sortBy(evaluatedResult?.allowedScopes || [], "name"),
     [evaluatedResult],
   );
   const evaluatedDeniedScopes = useMemo(
-    () => sortBy(evaluatedResult.deniedScopes || [], "name"),
+    () => sortBy(evaluatedResult?.deniedScopes || [], "name"),
     [evaluatedResult],
   );
   const evaluatedPolicies = useMemo(
-    () => sortBy(evaluatedResult.policies || [], "name"),
+    () => sortBy(evaluatedResult?.policies || [], "name"),
     [evaluatedResult],
   );
 
-  const evaluatedPermission = function (title: string, status: string) {
-    const permissions = evaluatedPolicies.filter((p) => p.status === status);
+  const evaluatedPermission = function (title: string, ...decisions: string[]) {
+    const permissions = evaluatedPolicies.filter((p) =>
+      decisions.some(
+        (decision) => decision === (p.memberScopeDecision ?? p.status),
+      ),
+    );
 
     if (permissions.length == 0) {
       return;
@@ -44,12 +47,14 @@ export const PermissionEvaluationResult = ({
         <Content component="p" className="pf-v6-u-pt-sm">
           <strong>{t(title)}</strong>:
         </Content>
-        <List className="pf-v6-u-mt-sm">
+        <List aria-label={t(title)} className="pf-v6-u-mt-sm">
           {permissions.map((p) => (
             <ListItem key={p.policy?.id}>
               {t("evaluatedPolicy", {
                 name: p.policy?.name,
-                status: p.status,
+                status: p.memberScopeDecision
+                  ? t(`memberScopeDecision.${p.memberScopeDecision}`)
+                  : p.status,
               })}
             </ListItem>
           ))}
@@ -87,8 +92,14 @@ export const PermissionEvaluationResult = ({
         </>
       )}
 
-      {evaluatedPermission("grantedPermissions", "PERMIT")}
-      {evaluatedPermission("deniedPermissions", "DENY")}
+      {evaluatedPermission("grantedPermissions", "PERMIT", "GRANT")}
+      {evaluatedPermission("permissionsWithoutGrant", "NO_GRANT")}
+      {evaluatedPermission(
+        "deniedPermissions",
+        "DENY",
+        "EXPLICIT_DENY",
+        "INDETERMINATE",
+      )}
     </Alert>
   );
 };

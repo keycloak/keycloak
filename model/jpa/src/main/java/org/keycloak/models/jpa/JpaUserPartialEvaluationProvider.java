@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import jakarta.persistence.EntityManager;
@@ -38,6 +39,7 @@ import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationConte
 import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationStorageProvider;
 import org.keycloak.authorization.jpa.entities.ResourceEntity;
 import org.keycloak.common.Profile;
+import org.keycloak.common.util.CollectionUtil;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
@@ -93,60 +95,50 @@ public interface JpaUserPartialEvaluationProvider extends PartialEvaluationStora
             return null;
         }
 
-        EntityManager em = getEntityManager();
-        CriteriaBuilder cb = em.getCriteriaBuilder();
+        return hasGrantingMembership(context);
+    }
 
-        if (allowedGroups.contains(GROUPS_RESOURCE_TYPE)) {
-            return cb.exists(createUserMembershipSubquery(context));
+    private Predicate hasGrantingMembership(PartialEvaluationContext context) {
+        CriteriaBuilder cb = context.getCriteriaBuilder();
+        Set<String> allowed = context.getAllowedGroups();
+        if (allowed.contains(GROUPS_RESOURCE_TYPE)) {
+            Set<String> excluded = new HashSet<>(context.getUngrantedGroups());
+            excluded.addAll(context.getDeniedGroupIds());
+            if (excluded.isEmpty()) {
+                return cb.exists(createUserMembershipSubquery(context));
+            }
+            return cb.exists(createUserMembershipSubquery(context, root -> cb.not(context.inPredicate(root.get("groupId"), excluded))));
         }
 
-        return cb.exists(createUserMembershipSubquery(context, root -> context.inPredicate(root.get("groupId"), allowedGroups)));
+        return cb.exists(createUserMembershipSubquery(context, root -> context.inPredicate(root.get("groupId"), allowed)));
     }
 
     private Predicate getDeniedGroupsFilters(PartialEvaluationContext context) {
+        Set<String> denied = context.getDeniedGroups();
+        if (denied.isEmpty()) {
+            return null;
+        }
+
         CriteriaBuilder cb = context.getCriteriaBuilder();
-        Set<String> allowedGroups = context.getAllowedGroups();
-        Set<String> deniedGroups = context.getDeniedGroups();
-
-        if (deniedGroups.contains(GROUPS_RESOURCE_TYPE)) {
-            // no access granted to group resources
-            Predicate notMembers = cb.not(cb.exists(createUserMembershipSubquery(context)));
-
-            // access denied for the group resource type
-            if (context.isResourceTypeAllowed()) {
-                // access granted to all resources
-                if (allowedGroups.isEmpty()) {
-                    if (context.getDeniedGroupIds().isEmpty()) {
-                        // filter group members but allow
-                        return cb.and(cb.or(notMembers, context.inPredicate(context.getPath().get("id"), context.getAllowedResourceIds())));
-                    }
-
-                    return notMembers;
-                }
-
-                Predicate onlySpecificGroups = cb.exists(createUserMembershipSubquery(context, root -> context.inPredicate(root.get("groupId"), allowedGroups)));
-                return cb.and(cb.or(notMembers, onlySpecificGroups));
+        Set<String> allowed = context.getAllowedGroups();
+        Set<String> blocked = context.getDeniedGroupIds();
+        List<Predicate> restrictions = new ArrayList<>();
+        if (!blocked.isEmpty()) {
+            restrictions.add(cb.not(cb.exists(createUserMembershipSubquery(context, root -> context.inPredicate(root.get("groupId"), blocked)))));
+        }
+        if (denied.contains(GROUPS_RESOURCE_TYPE)) {
+            // Each membership without a more specific grant inherits the all-groups denial.
+            Subquery<?> deniedMembership = allowed.isEmpty()
+                    ? createUserMembershipSubquery(context)
+                    : createUserMembershipSubquery(context, member -> cb.not(context.inPredicate(member.get("groupId"), allowed)));
+            Predicate passesTypeDenial = cb.not(cb.exists(deniedMembership));
+            Set<String> directUserGrants = context.getAllowedResourceIds();
+            if (!directUserGrants.isEmpty()) {
+                passesTypeDenial = cb.or(passesTypeDenial, context.inPredicate(context.getPath().get("id"), directUserGrants));
             }
-
-            return cb.not(cb.exists(createUserMembershipSubquery(context, root -> context.inPredicate(root.get("groupId"), expandGroupsToDescendants(context.getDeniedGroupIds())))));
+            restrictions.add(passesTypeDenial);
         }
-
-        if (context.getAllowedResources().isEmpty() && (allowedGroups.isEmpty() || context.deniedResources().contains(USERS_RESOURCE_TYPE))) {
-            return null;
-        }
-
-        if (deniedGroups.isEmpty()) {
-            return null;
-        }
-
-        Set<String> expandedDenied = expandGroupsToDescendants(deniedGroups);
-        Set<String> toSubtract = new HashSet<>(allowedGroups);
-        toSubtract.removeAll(deniedGroups);
-        expandedDenied.removeAll(toSubtract);
-        if (expandedDenied.isEmpty()) {
-            return null;
-        }
-        return cb.not(cb.exists(createUserMembershipSubquery(context, root -> context.inPredicate(root.get("groupId"), expandedDenied))));
+        return restrictions.isEmpty() ? null : cb.and(restrictions.toArray(Predicate[]::new));
     }
 
     private Subquery<?> createUserMembershipSubquery(PartialEvaluationContext context) {
@@ -176,32 +168,16 @@ public interface JpaUserPartialEvaluationProvider extends PartialEvaluationStora
         return subquery;
     }
 
-//    One query per level of group nesting (N + 1 queries). For typical Keycloak deployments (2-4 levels deep) this is fine, but worth noting.
-//    A recursive CTE would be a single query, though it isn't used elsewhere and portability across DB vendors might be a concern. The iterative
-//    approach is pragmatic here.
-    private Set<String> expandGroupsToDescendants(Set<String> groupIds) {
-        if (groupIds.isEmpty()) return groupIds;
-
-        EntityManager em = getEntityManager();
-        String realmId = getSession().getContext().getRealm().getId();
-        Set<String> expanded = new HashSet<>(groupIds);
-        Set<String> currentLevel = new HashSet<>(groupIds);
-
-        while (!currentLevel.isEmpty()) {
-            List<String> children = em.createNamedQuery("getChildGroupIdsByParentIds", String.class)
+    @Override
+    default void forEachChildGroup(KeycloakSession session, Set<String> parentIds, BiConsumer<String, String> consumer) {
+        String realmId = session.getContext().getRealm().getId();
+        for (List<String> batch : CollectionUtil.partition(parentIds, JpaRealmProvider.JPA_IN_PARAMETERS_LIMIT_THRESHOLD)) {
+            getEntityManager().createNamedQuery("getGroupHierarchyByParentIds", Object[].class)
                     .setParameter("realm", realmId)
-                    .setParameter("parentIds", currentLevel)
-                    .getResultList();
-
-            currentLevel = new HashSet<>();
-            for (String childId : children) {
-                if (expanded.add(childId)) {
-                    currentLevel.add(childId);
-                }
-            }
+                    .setParameter("parentIds", batch)
+                    .getResultList()
+                    .forEach(row -> consumer.accept((String) row[0], (String) row[1]));
         }
-
-        return expanded;
     }
 
     /**
