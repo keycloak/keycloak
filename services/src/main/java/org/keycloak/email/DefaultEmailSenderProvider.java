@@ -44,7 +44,6 @@ import org.keycloak.models.UserModel;
 import org.keycloak.services.ServicesLogger;
 import org.keycloak.truststore.JSSETruststoreConfigurator;
 import org.keycloak.utils.EmailValidationUtil;
-import org.keycloak.utils.SMTPUtil;
 
 import org.eclipse.angus.mail.smtp.SMTPTransport;
 import org.jboss.logging.Logger;
@@ -62,27 +61,10 @@ public class DefaultEmailSenderProvider implements EmailSenderProvider {
     private final Map<EmailAuthenticator.AuthenticatorType, EmailAuthenticator> authenticators;
 
     private final KeycloakSession session;
-    private final boolean allowLegacyIdnConversion;
 
     public DefaultEmailSenderProvider(KeycloakSession session, Map<EmailAuthenticator.AuthenticatorType, EmailAuthenticator> authenticators) {
-        this(session, authenticators, false);
-    }
-
-    /**
-     * @deprecated The allowLegacyIdnConversion option will be removed. Use the default constructor that does
-     * not allow any IDN domain conversion.
-     * To be removed in Keycloak 27.0.
-     */
-    @Deprecated(forRemoval = true, since = "26.8")
-    public DefaultEmailSenderProvider(KeycloakSession session, Map<EmailAuthenticator.AuthenticatorType, EmailAuthenticator> authenticators, boolean allowLegacyIdnConversion) {
         this.authenticators = authenticators;
         this.session = session;
-        this.allowLegacyIdnConversion = allowLegacyIdnConversion;
-    }
-
-    @Override
-    public boolean isAllowLegacyIdnConversion() {
-        return allowLegacyIdnConversion;
     }
 
     @Override
@@ -97,16 +79,17 @@ public class DefaultEmailSenderProvider implements EmailSenderProvider {
     @Override
     public void send(Map<String, String> config, String address, String subject, String textBody, String htmlBody) throws EmailException {
         final boolean allowutf8 = isAllowUTF8(config);
-        final String convertedAddress = checkUserAddress(address, allowutf8);
-        final String from = checkFromAddress(config.get("from"), allowutf8);
-        final boolean requiresSmtpUtf8 = allowutf8 && (Boolean.parseBoolean(config.get(CONFIG_REQUIRE_SMTPUTF8_FOR_TEST)) || containsNonAscii(convertedAddress)
+        final String from = config.get("from");
+        validateAddress(address, allowutf8, "user");
+        validateAddress(from, allowutf8, "sender");
+        final boolean requiresSmtpUtf8 = allowutf8 && (Boolean.parseBoolean(config.get(CONFIG_REQUIRE_SMTPUTF8_FOR_TEST)) || containsNonAscii(address)
                 || containsNonAscii(from) || containsNonAscii(config.get("replyTo")) || containsNonAscii(config.get("envelopeFrom"))
                 || containsNonAscii(config.get("fromDisplayName"))
                 || (isNotBlank(config.get("replyTo")) && containsNonAscii(config.get("replyToDisplayName"))));
 
         Session session = Session.getInstance(buildEmailProperties(config, from));
 
-        Message message = buildMessage(session, convertedAddress, from, subject, config, buildMultipartBody(textBody, htmlBody));
+        Message message = buildMessage(session, address, from, subject, config, buildMultipartBody(textBody, htmlBody));
 
         try(Transport transport = session.getTransport("smtp")) {
 
@@ -117,7 +100,7 @@ public class DefaultEmailSenderProvider implements EmailSenderProvider {
                 throw new EmailException("SMTP server does not advertise SMTPUTF8, which is required for this email");
             }
 
-            transport.sendMessage(message, new InternetAddress[]{new InternetAddress(convertedAddress)});
+            transport.sendMessage(message, new InternetAddress[]{new InternetAddress(address)});
 
         } catch (Exception e) {
             ServicesLogger.LOGGER.failedToSendEmail(e);
@@ -128,10 +111,11 @@ public class DefaultEmailSenderProvider implements EmailSenderProvider {
     @Override
     public void validate(Map<String, String> config) throws EmailException {
         // just static configuration checking here, not really testing email
-        checkFromAddress(config.get("from"), isAllowUTF8(config));
+        final boolean allowutf8 = isAllowUTF8(config);
+        validateAddress(config.get("from"), allowutf8, "sender");
         String replyTo = config.get("replyTo");
         if (isNotBlank(replyTo)) {
-            checkReplyToAddress(replyTo, isAllowUTF8(config));
+            validateAddress(replyTo, allowutf8, "reply-to");
         }
     }
 
@@ -178,14 +162,15 @@ public class DefaultEmailSenderProvider implements EmailSenderProvider {
         props.setProperty("mail.smtp.connectiontimeout", config.getOrDefault("connectionTimeout", "10000"));
         props.setProperty("mail.smtp.writetimeout", config.getOrDefault("writeTimeout", "10000"));
 
+        final boolean allowutf8 = isAllowUTF8(config);
         String envelopeFrom = config.get("envelopeFrom");
         if (isNotBlank(envelopeFrom)) {
-            props.setProperty("mail.smtp.from", "<>".equals(envelopeFrom)
-                    ? envelopeFrom
-                    : checkFromAddress(envelopeFrom, isAllowUTF8(config)));
+            if (!"<>".equals(envelopeFrom)) {
+                validateAddress(envelopeFrom, allowutf8, "sender");
+            }
+            props.setProperty("mail.smtp.from", envelopeFrom);
         }
 
-        final boolean allowutf8 = isAllowUTF8(config);
         if (allowutf8) {
             props.setProperty("mail.mime.allowutf8", "true");
         }
@@ -210,8 +195,8 @@ public class DefaultEmailSenderProvider implements EmailSenderProvider {
             msg.setReplyTo(new Address[]{toInternetAddress(from, fromDisplayName)});
 
             if (isNotBlank(replyTo)) {
-                final String convertedReplyTo = checkReplyToAddress(replyTo, isAllowUTF8(config));
-                msg.setReplyTo(new Address[]{toInternetAddress(convertedReplyTo, replyToDisplayName)});
+                validateAddress(replyTo, isAllowUTF8(config), "reply-to");
+                msg.setReplyTo(new Address[]{toInternetAddress(replyTo, replyToDisplayName)});
             }
 
             msg.setHeader("To", address);
@@ -289,46 +274,20 @@ public class DefaultEmailSenderProvider implements EmailSenderProvider {
         return "token".equals(config.get("authType"));
     }
 
-    private String checkUserAddress(String address, boolean allowutf8) throws EmailException {
-        return convertEmail(address, allowutf8, "user");
-    }
-
-    private String checkFromAddress(String from, boolean allowutf8) throws EmailException {
-        return convertEmail(from, allowutf8, "sender");
-    }
-
-    private String checkReplyToAddress(String replyTo, boolean allowutf8) throws EmailException {
-        return convertEmail(replyTo, allowutf8, "reply-to");
-    }
-
-    private String convertEmail(String email, boolean allowutf8, String type) throws EmailException {
+    private static void validateAddress(String email, boolean allowutf8, String type) throws EmailException {
         if (!EmailValidationUtil.isValidEmail(email)) {
             throw new EmailException(String.format("Invalid %s address '%s'", type, email));
         }
 
-        if (allowutf8) {
-            // if allowutf8 the extension will manage both parts
-            return email;
+        if (allowutf8 || !containsNonAscii(email)) {
+            return;
         }
 
-        // check domain
-        final String domain = email.substring(email.lastIndexOf('@') + 1);
-        if (!allowLegacyIdnConversion && !domain.chars().allMatch(c -> c < 128)) {
+        if (containsNonAscii(email.substring(email.lastIndexOf('@') + 1))) {
             throw new EmailException(String.format("Email domain in %s address '%s' contains non-ASCII characters. Enable 'Allow UTF-8' and use an SMTPUTF8-capable server to send to this address, or configure the address with its correct ASCII-compatible domain.", type, email));
         }
 
-        // if no allowutf8 and legacy, do the IDN conversion over the domain part
-        final String convertedEmail = SMTPUtil.convertIDNEmailAddress(email);
-        if (convertedEmail == null) {
-           throw new EmailException(String.format("Email domain in %s address '%s' cannot be safely converted to ASCII. Enable 'Allow UTF-8' and use an SMTPUTF8-capable server, or provide the domain in its correct ASCII-compatible form.", type, email));
-        }
-
-        if (!convertedEmail.chars().allMatch(c -> c < 128)) {
-            // now if there are non-ascii characters, we should send an error
-            throw new EmailException(String.format("Invalid %s address '%s'. If the address contains UTF-8 characters in the local part please ensure the SMTP server supports the SMTPUTF8 extension and enable 'Allow UTF-8' in the email realm configuration.", type, email));
-        }
-
-        return convertedEmail;
+        throw new EmailException(String.format("Invalid %s address '%s'. If the address contains UTF-8 characters in the local part please ensure the SMTP server supports the SMTPUTF8 extension and enable 'Allow UTF-8' in the email realm configuration.", type, email));
     }
 
     protected InternetAddress toInternetAddress(String email, String displayName) throws UnsupportedEncodingException, AddressException, EmailException {
