@@ -266,6 +266,26 @@ public class ExecutionTest extends AbstractAuthenticationTest {
     }
 
     @Test
+    public void testUpdateExecutionWithoutPriority() {
+        AuthenticationExecutionInfoRepresentation exec = findExecutionByProvider("identity-provider-redirector", authMgmtResource.getExecutions("browser"));
+        Assertions.assertEquals(ALTERNATIVE, exec.getRequirement(), "identity-provider-redirector set to ALTERNATIVE");
+        managedRealm.cleanup().add(r -> r.flows().updateExecutions("browser", exec));
+
+        // update only the requirement, the request does not carry a priority
+        AuthenticationExecutionInfoRepresentation update = new AuthenticationExecutionInfoRepresentation();
+        update.setId(exec.getId());
+        update.setRequirement(DISABLED);
+        authMgmtResource.updateExecutions("browser", update);
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.UPDATE, AdminEventPaths.authUpdateExecutionPath("browser"), update, ResourceType.AUTH_EXECUTION);
+
+        // the execution keeps its priority and its place in the flow
+        AuthenticationExecutionInfoRepresentation updated = findExecutionByProvider("identity-provider-redirector", authMgmtResource.getExecutions("browser"));
+        Assertions.assertEquals(DISABLED, updated.getRequirement(), "identity-provider-redirector set to DISABLED");
+        Assertions.assertEquals(exec.getPriority(), updated.getPriority(), "priority is unchanged");
+        Assertions.assertEquals(exec.getIndex(), updated.getIndex(), "index is unchanged");
+    }
+
+    @Test
     public void testClientFlowExecutions() {
         // Create client flow
         AuthenticationFlowRepresentation clientFlow = newFlow("new-client-flow", "desc", AuthenticationFlow.CLIENT_FLOW, true, false);

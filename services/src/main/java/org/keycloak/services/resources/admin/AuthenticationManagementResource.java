@@ -813,7 +813,7 @@ public class AuthenticationManagementResource {
 
         }
         boolean updateExecution = false;
-        if (model.getPriority() != rep.getPriority()) {
+        if (rep.getPriority() != null && model.getPriority() != rep.getPriority()) {
             model.setPriority(rep.getPriority());
             updateExecution = true;
         }
