@@ -63,7 +63,7 @@ public class BasicTimerProvider implements TimerProvider {
             return;
         }
 
-        TimerTask task = new BasicTimerTask(runnable);
+        TimerTask task = new BasicTimerTask(runnable, taskName);
 
         TimerTaskContextImpl taskContext = new TimerTaskContextImpl(runnable, task, Time.currentTimeMillis(), intervalMillis);
         TimerTaskContextImpl existingTask = factory.putTask(taskName, taskContext);
@@ -115,14 +115,21 @@ public class BasicTimerProvider implements TimerProvider {
      */
     private static class BasicTimerTask extends TimerTask {
         private final Runnable runnable;
+        private final String taskName;
 
-        public BasicTimerTask(Runnable runnable) {
+        public BasicTimerTask(Runnable runnable, String taskName) {
             this.runnable = runnable;
+            this.taskName = taskName;
         }
 
         @Override
         public void run() {
-            runnable.run();
+            try {
+                runnable.run();
+            } catch (Throwable t) {
+                // an exception leaving this method would terminate the thread of the timer that is shared by all tasks
+                logger.errorf(t, "Failed to run timer task '%s'", taskName);
+            }
         }
     }
 }
