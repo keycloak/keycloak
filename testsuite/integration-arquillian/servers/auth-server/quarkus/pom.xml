@@ -71,10 +71,8 @@
                                         <include>ca.crt</include>
                                         <include>client.crt</include>
                                         <include>client.key</include>
-                                        <include>client.p12</include>
                                         <include>client-ca.crt</include>
                                         <include>client-ca.key</include>
-                                        <include>*.crl</include>
                                     </includes>
                                 </resource>
                                 <resource>
@@ -83,7 +81,6 @@
                                         <include>certs/clients/test-user-san@localhost.cert.pem</include>
                                         <include>certs/clients/test-user-san@localhost.p12</include>
                                         <include>certs/clients/test-user@localhost.key.pem</include>
-                                        <include>certs/clients/test-user-san-cert-test-user-key@localhost.p12</include>
                                     </includes>
                                 </resource>
                             </resources>
@@ -105,12 +102,9 @@
                                         <include>keycloak.jks</include>
                                         <include>keycloak.truststore</include>
                                         <include>client.jks</include>
-                                        <include>client-ca.jks</include>
-                                        <include>test-user-cert-intermediary-ca.jks</include>
                                         <include>ca.crt</include>
                                         <include>client.crt</include>
                                         <include>client.key</include>
-                                        <include>*.crl</include>
                                         <include>other_client.jks</include>
                                         <include>test-user-obb.jks</include>
                                     </includes>

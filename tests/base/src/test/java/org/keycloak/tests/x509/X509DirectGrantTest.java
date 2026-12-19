@@ -38,6 +38,8 @@ import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
 import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.EventAssertion;
+import org.keycloak.testframework.https.InjectCertificates;
+import org.keycloak.testframework.https.ManagedCertificates;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.client.AbstractMutualTLSClientTest;
@@ -67,6 +69,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 @KeycloakIntegrationTest
 public class X509DirectGrantTest extends AbstractX509AuthenticationTest {
+
+    @InjectCertificates(config = X509CertificatesEnabled.class)
+    ManagedCertificates managedCertificates;
 
     @Test
     public void loginFailedOnDuplicateUsers() {
@@ -271,7 +276,7 @@ public class X509DirectGrantTest extends AbstractX509AuthenticationTest {
     @Test
     public void loginCertificateRevoked() throws Exception {
         // copy the crl file to the conf directory
-        Path source = Paths.get(this.getClass().getResource("/" + INTERMEDIATE_CA_CRL_PATH).toURI());
+        Path source = Paths.get(this.getClass().getResource(INTERMEDIATE_CA_CRL_PATH).toURI());
         Path target = Paths.get(runOnServer.fetch(session -> System.getProperty("jboss.server.config.dir"), String.class), INTERMEDIATE_CA_CRL_PATH);
         Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
         X509AuthenticatorConfigModel config =
