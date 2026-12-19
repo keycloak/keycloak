@@ -57,6 +57,11 @@ public final class DeployedScriptPolicyFactory extends JSPolicyProviderFactory {
     }
 
     @Override
+    boolean supportsResourceIndependentEvaluation() {
+        return metadata.getSupportsResourceIndependentEvaluation();
+    }
+
+    @Override
     public String getDescription() {
         return metadata.getDescription();
     }

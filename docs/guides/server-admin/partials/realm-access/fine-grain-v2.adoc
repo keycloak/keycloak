@@ -139,14 +139,11 @@ set of management operations:
                               to make groups available from queries.
 | *manage*                  | Defines if a realm administrator can manage groups.
 | *view-members*            | Defines if a realm administrator can view group members.
-                              This operation applies to any child group in the group hierarchy.
-                              This can be prevented by explicitly denying permission for specific subgroups.
+                              Applies to the members of the group, and to the members of its subgroups when *Extend to children* is enabled on the permission.
 | *manage-members*          | Defines if a realm administrator can manage group members. Together with `manage-membership` and `view` on the group, also allows creating new users as members of the group.
-                              This operation applies to any child group in the group hierarchy.
-                              This can be prevented by explicitly denying permission for specific subgroups.
+                              Applies to the members of the group, and to the members of its subgroups when *Extend to children* is enabled on the permission.
 | *impersonate-members*     | Defines if a realm administrator can impersonate group members.
-                              This operation applies to any child group in the group hierarchy.
-                              This can be prevented by explicitly denying permission for specific subgroups.
+                              Applies to the members of the group, and to the members of its subgroups when *Extend to children* is enabled on the permission.
 | *manage-membership*       | Defines if a realm administrator can add or remove members from groups.
 | *manage-membership-of-members* | Defines if a realm administrator can grant or deny `manage-group-membership` for members of a group.
 |===
@@ -156,17 +153,37 @@ set of management operations:
 To create a new user directly as a member of a group, the delegated administrator needs `manage-members`, `manage-membership`, and `view` scopes on the target group. The `view` scope is required because the group must be resolvable from queries during user creation.
 ====
 
+[[_group_hierarchy_and_permission_inheritance]]
 ===== Group hierarchy and permission inheritance
 
-The `view-members`, `manage-members`, and `impersonate-members` scopes cascade through the group hierarchy. When you grant or deny one of these scopes on a group, the permission applies to all descendant groups unless a more specific permission exists on a descendant.
+The member scopes are `view-members`, `manage-members`, `impersonate-members`, `delegate-members`, and `manage-membership-of-members`.
+When checking access to a user, {project_name} evaluates each of the user's direct memberships for the requested scope.
+It starts with the user's own group, then considers ancestors from nearest to farthest, using only ancestor permissions with *Extend to children* enabled.
+A grant or an explicit denial decides that membership.
+If the permissions at a level only withhold their grants, evaluation continues to the next ancestor.
+A permission for all groups provides a fallback when no specific group decides.
+A grant on an individual user overrides an all-groups denial on that membership.
+An explicit denial on a specific group still blocks access to the user.
+For example, suppose an administrator has `view-members` on Sales and an explicit denial for all groups.
+A user who belongs only to Sales is visible through that grant.
+If the user also belongs to Support and the all-groups denial applies there, the Sales grant alone cannot make the user visible in direct lookup, search, or count.
 
-*Deny cascading:* A deny on a parent group prevents access to members of the parent and all its descendant groups (children, grandchildren, and so on).
+All policies attached to a single permission must grant for that permission to grant.
+When several permissions apply to the same group and member scope, one grant is sufficient unless another permission explicitly denies access or cannot be evaluated.
+For example, separate positive user policies can delegate the same group to Alice and Bob through two permissions.
+A positive user, group, or role policy that selects only Bob withholds its grant from Alice.
+A negative policy selecting Alice explicitly denies her access.
 
-*Allow carve-outs:* You can override a parent deny by granting an explicit allow for the same scope on a specific child group. The allow applies only to direct members of that child group. It does not cascade further to the child's own descendants. Members of deeper descendant groups remain denied unless they also have an explicit allow.
+An effective explicit denial on a specific group's member scope takes precedence over grants through other memberships and Users permissions.
+Otherwise another membership or an applicable Users permission can grant access to the shared user.
+Only memberships visible to the administrator are returned, and changing membership requires permission on the target group.
 
-A direct `view` permission on a specific user does not override a group membership deny that uses a member scope. Denies on the member scopes (`view-members`, `manage-members`, and `impersonate-members`)
-take precedence over user-level permissions. The only way to restore access to a user in a denied group subtree is to grant an explicit allow for a member scope (such as `view-members`)
-on the specific group the user belongs to.
+An aggregate containing user, group, or role policies applies to the administrator when at least one of those policies, including any in nested aggregates, selects the administrator before its logic is applied.
+If none selects the administrator, the aggregate withholds its grant.
+An aggregate containing only request conditions, such as a time window, applies to every administrator.
+For an applicable aggregate with valid child decisions, {project_name} applies the aggregate's decision strategy, then applies its positive or negative logic.
+The resulting decision is either a grant or an explicit denial.
+An aggregate with no child policies cannot grant a member scope, even with negative logic.
 
 Only the member scopes protect a group's members. A group permission that denies only a `view` or `manage` scope,
 does not block a user-level operation on a member of that group. In that case the user remains accessible through the
@@ -174,14 +191,14 @@ corresponding user-level permission, and the group the administrator cannot acce
 group memberships.
 For example, an administrator with `view` on all users can still view a user who also belongs to a group they cannot access.
 Only the groups the administrator is allowed to see are returned for that user.
-Denying `view-members` (or `manage-members`) on that group is what protects its members and denies access to the user.
+Explicitly denying `view-members` (or `manage-members`) on that group protects its members and denies access to the user.
 
-For example, given a hierarchy `Department > Team A > Subteam X`:
+For example, given a hierarchy `Department > Team A > Subteam X`, with *Extend to children* enabled on the `Department` permission:
 
 * Denying `view-members` on `Department` denies access to members of `Department`, `Team A`, and `Subteam X`.
-* Adding an explicit allow for `view-members` on `Team A` restores access to direct members of `Team A` only. Members of `Subteam X` remain denied.
-* To also restore access to `Subteam X` members, you must add a separate allow for `view-members` on `Subteam X`.
-* Granting a direct `view` permission on a specific user in `Team A` does not restore access if the group deny is in effect.
+* Adding an explicit allow for `view-members` on `Team A`, without *Extend to children*, restores access to direct members of `Team A` only. Members of `Subteam X` remain denied, because the extended `Department` deny is the closest decision for `Subteam X`.
+* Enabling *Extend to children* on the `Team A` allow also restores access to `Subteam X` members, because `Team A` then becomes the closest decision for `Subteam X`.
+* An effective explicit member denial that applies to a user is not overridden by a direct `view` permission on that user.
 
 [[_extending-group-permissions-to-subgroups]]
 ===== Extending group permissions to subgroups
@@ -194,16 +211,13 @@ This option is only available for permissions of the *Groups* resource type that
 This is useful for delegating the administration of a group hierarchy.
 For example, an administrator granted `view` and `manage` on `Department` with *Extend to children* enabled can create subgroups under `Department` and manage them without any further permission.
 
-The following rules decide which permission applies to a subgroup for a given scope:
+When checking access to a group itself, including the operation to list its members, the following rules decide which permission applies to a subgroup for a given scope:
 
 * If the subgroup has a permission of its own for the scope, only that permission is evaluated, regardless of the administrators it targets.
-* Otherwise, for the `view`, `manage`, and `manage-membership` scopes, the closest ancestor with an extended permission for the scope decides.
-* For the member scopes (`view-members`, `manage-members`, `impersonate-members`, `delegate-members`, and `manage-membership-of-members`), every ancestor with an extended permission for the scope is evaluated, so a deny from any of them takes precedence.
-Once a member scope is inherited from an extended ancestor, the permissions of the other ancestors for that scope are also evaluated, even without *Extend to children*.
-This is consistent with how member scopes protect the users of a group and of its subgroups when evaluating the users themselves.
+* Otherwise, the closest ancestor with an extended permission for the scope decides.
 * A permission inherited from an ancestor only decides the scopes that are not decided by a more specific group, even if the permission has more scopes.
 * A permission inherited from an ancestor takes precedence over a permission for all groups, as a permission for a specific group does.
-* For the `view`, `manage`, and `manage-membership` scopes, a permission without *Extend to children* only applies to its own groups and does not stop the inheritance.
+* A permission without *Extend to children* applies only to its own groups and does not stop the inheritance from a farther extended ancestor.
 As a result, an administrator can be granted access to a subgroup while being denied access to its parent group.
 
 For example, given a hierarchy `Department > Team A > Subteam X`:
@@ -212,21 +226,22 @@ For example, given a hierarchy `Department > Team A > Subteam X`:
 * Adding a permission that denies `view` on `Team A`, without *Extend to children*, denies `view` on `Team A` only.
 `Subteam X` still inherits from `Department`.
 * Adding the same deny on `Team A` with *Extend to children* enabled also denies `view` on `Subteam X`.
-* Granting `view-members` on `Department` with *Extend to children* enabled and denying `view-members` on `Team A`, without *Extend to children*, denies `view-members` on `Team A` and `Subteam X`.
-The members of `Subteam X` are neither viewable nor included in user search results.
+* Granting `view-members` on `Department` with *Extend to children* enabled and denying `view-members` on `Team A`, without *Extend to children*, denies `view-members` on `Team A` only.
+`Subteam X` still inherits the grant from `Department`, so its members remain viewable and included in user search results.
+* Enabling *Extend to children* on the `Team A` deny also denies `view-members` on `Subteam X`, so its members are neither viewable nor included in user search results.
 
 When *Extend to children* is enabled on a permission with the `view-members` scope, members of the subgroups are also included in user search and count results.
 
-NOTE: A permission without any policy, which can only be created with the Admin REST API, is ignored when searching groups and users.
-It is still a permission of its own for its groups in direct checks, so it denies its scopes on these groups instead of the inherited permissions.
-For member scopes, the members of these groups might then be included in user search results while being denied when accessed directly.
-To avoid this, associate at least one policy with every permission.
+NOTE: A group permission without an associated policy can only be created with the Admin REST API.
+It claims its scopes in direct group checks and supplies no grant for its members.
+Associate at least one policy with every permission so group search can evaluate it.
 
 ===== Search visibility for group member permissions
 
-When `view-members` is granted on a parent group, members of child groups are accessible via direct user lookup (for example, `GET /admin/realms/++{realm}++/users/++{userId}++`) but may not appear in user search or count results. The search mechanism uses a partial evaluation that matches users against the specific groups referenced in the permission, not against their descendants.
-
-To ensure that members of child groups appear in search and count results, grant `view-members` on each child group explicitly, or enable *Extend to children* on the permission.
+A `view-members` grant on a parent group with *Extend to children* enabled allows direct lookup, user search, and counts of the members of its subgroups.
+Without *Extend to children*, the permission applies only to the direct members of the group.
+A grant on the user's own group, another membership, or the user can also make the user visible.
+An effective explicit denial on a specific group's member scope still protects a shared user in direct lookup, search, counts, and group member listings.
 
 When a delegated administrator has `view` permission on a group but not on its ancestor groups, the Admin REST API returns the full group hierarchy so the administrator can understand where the group belongs. Ancestor groups without `view` permission are returned as stripped representations containing only `id`, `name`, `path`, `parentId`, and `description`. Sensitive fields such as `attributes`, `realmRoles`, `clientRoles`, and `access` are omitted from these ancestors.
 
@@ -356,26 +371,22 @@ Keep that fact in mind when creating and updating permissions in production.
 ==== Defining permissions for viewing realm resources
 
 This feature relies on a partial evaluation mechanism to partially evaluate the permissions that a realm administrator has
-when listing and viewing realm resources. This mechanism will pre-fetch all the permissions set for view-related scopes where the realm administrator
-is referenced either directly or indirectly.
+when listing and viewing realm resources.
+For user queries, it considers the permissions for `view` on Users and `view-members` on Groups, including permissions that match a different administrator.
+For other resource types, it pre-fetches view-related permissions that reference the administrator directly or indirectly.
 
-Permissions that grant access to `view` a realm resource of a certain type must use one of the following policies to
-make them available from queries:
+User search and count evaluate `User`, `Group`, `Role`, and `Aggregated` policies.
+For both Users `view` and Groups `view-members`, queries can also evaluate conditions based on the administrator's request, such as a time window or a regular expression on a token claim.
+For example, if a permission on an individual user requires both a matching administrator and a time window, a request outside the window excludes that user even when a group grants access.
 
-* `User`
-* `Group`
-* `Role`
-* `Aggregated`
+For a deployed JavaScript policy, the script provider must declare `supportsResourceIndependentEvaluation` in its deployment descriptor before these queries can use it.
+If a user query cannot determine whether a permission grants access without reading the target resource, the query treats that permission as denied.
+For the requirements for declaring a script safe to evaluate during queries, see <@links.extensions id="providers" anchor="script-providers" title="JavaScript Providers"/>.
 
-When using an `Aggregated` policy, underlying policies that support partial evaluation (`User`, `Group`, `Role`, or nested `Aggregated`)
-are evaluated during partial evaluation. Underlying policies of other types (such as `Time` or `JavaScript`) are skipped
-because they cannot be pre-evaluated at the database level. If an aggregated policy contains only unsupported policy types,
-the entire aggregated policy is excluded from partial evaluation.
-
-When an aggregated policy contains a mix of supported and unsupported policy types, only the supported policies contribute to the
-decision. Unsupported policies do not count as grants but are still considered in the total policy count, which means `Unanimous`
-and `Consensus` decision strategies become more conservative. For best results, use only `User`, `Group`, `Role`, or nested
-`Aggregated` policies as the underlying policies of an aggregated policy used in view-related permissions.
+For queries on other resource types, use `User`, `Group`, `Role`, or nested `Aggregated` policies.
+If an aggregate includes a condition that the query cannot evaluate, the query can use the aggregate only when that condition cannot change the result.
+For example, a single grant decides an `Affirmative` aggregate, even when another condition is unknown.
+Negative logic cannot turn an unresolved aggregate into a grant.
 
 By using any of the policies above, {project_name} can pre-calculate the set of resources that a realm administration can view
 by looking for a direct (if using a user policy) or indirect (if using a role or group policy) reference to the realm administrator.
@@ -389,7 +400,7 @@ with the `admin` role at the master realm (server administrators), or realm admi
 
 When querying resources, the partial evaluation mechanism works as follows:
 
-* Resolve all the permissions for a certain resource type that reference the realm administrator
+* Resolve the view-related permissions for the resource type as described above
 * Pre-evaluate each permission to check if the realm administrator does or does not have access to the resources associated with the permission
 * Decorate database queries based on the resources granted or denied
 
@@ -423,8 +434,8 @@ you must associate at least a single policy to grant or deny access to a realm r
 Policies are basically conditions that will evaluate to either a `GRANT` or a `DENY`. Their outcome will decide whether
 a permission should be granted or denied.
 
-A permission is only granted if all its associated policies evaluate to a `GRANT`. Otherwise, the permission is denied
-and a realm administrator will not be able to access the protected resource.
+A permission grants access only if all its associated policies grant.
+For user operations granted through group memberships, see <<_group_hierarchy_and_permission_inheritance>> for the rules that combine separate permissions.
 
 {project_name} provides a set of built-in policies that you can choose from:
 
@@ -456,10 +467,17 @@ just like if the selected `User` were trying to access the resource when using t
 For instance, in the example above you can see that the user `myadmin` can *manage* user `user-1` because a `Allow managing all realm users` permission
 voted to a `PERMIT`, therefore granting access to the `manage` scope. However, all the other scopes were denied.
 
+When evaluating a user, the tab shows the decision from each group member permission alongside the final scopes for the user.
+*Permissions without a grant* lists each permission that withheld its grant (`NO_GRANT`).
+Another permission can still grant the scope.
+*Denied Permissions* includes permissions that explicitly denied the scope (`EXPLICIT_DENY`).
+An explicit denial that applies to the user's membership blocks grants through other memberships.
+For example, a positive user policy selecting a different administrator withholds its grant, while a negative user policy selecting the evaluated administrator explicitly denies the scope.
+
 Combined with the searching capabilities from the *Permissions* tab, you can perform troubleshooting to identify any permission that
 is not behaving as expected.
 
-When evaluating permissions, the following rules apply:
+When evaluating permissions directly on the selected resource, the following rules apply:
 
 * The outcome from resource-specific permissions have precedence over broader permissions that give access to all resources of a certain type
 * If no permissions exist for a specific resource, access will be granted based on the permission that grants access to all resources of a certain type
@@ -471,12 +489,19 @@ When evaluating permissions, the following rules apply:
 Permissions can have multiple policies associated with them. As the authorization model evolves, it is common for some policies within a permission or
 even different permissions related to a specific resource to conflict.
 
-The evaluation outcome will be "denied" whenever any permission is evaluated to "DENY." If there are multiple permissions related to the same resource,
-all of them must grant access in order for the outcome to be "granted."
+Permissions applied directly to the same individual resource and scope must all grant access.
+
+For `view` on all users, {project_name} ignores a permission if it contains only positive `User`, `Group`, or `Role` policies and none selects the current administrator.
+This rule also applies when positive aggregates combine those policies.
+For example, Alice and Bob can each have a separate permission to view all users.
+If Alice's permission also requires a role she lacks, that permission still denies her access.
+For other scopes, including `manage`, every applicable permission on all users must grant the scope.
+
+For a user operation inherited through a group membership, a permission that withholds its grant allows a separate permission to grant the member scope, as described in <<_group_hierarchy_and_permission_inheritance>>.
 
 IMPORTANT: Fine-grained admin permissions allow you to set up permissions for individual resources or for the resource type itself (such as all users,
-all groups, and so on.). If a permission or permissions related to a specific resource exist, the "all-resource" permission is *NOT* taken into account
-during evaluation. If no specific permission exists, the fallback is to the "all-resource" permission. This approach helps address scenarios like
+all groups, and so on.). In a direct resource check, permissions on the specific resource take precedence over permissions for all resources of that type.
+If no specific permission exists, the fallback is to the "all-resource" permission. This approach helps address scenarios like
 allowing members of the `realm-admins` group to manage members of realm groups, but preventing them from managing members of the `realm-admins` group
 themselves.
 

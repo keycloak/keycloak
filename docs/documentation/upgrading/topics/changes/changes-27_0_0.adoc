@@ -84,6 +84,37 @@ UPDATE OFFLINE_USER_SESSION SET REMEMBER_ME = 0 WHERE REMEMBER_ME IS NULL
 
 This statement also discards the remember-me setting of any unmigrated sessions.
 
+=== Delegated administration of users in multiple groups
+// https://github.com/keycloak/keycloak/issues/54405
+
+With fine-grained admin permissions v2, administrators can access a user through a grant on any of the user's groups or an applicable Users permission.
+A positive policy on another group's member scope that does not match that administrator no longer blocks the grant.
+For example, delegating Sales to Alice and Support to Bob allows each administrator to manage a user who belongs to both groups.
+
+Before upgrading, review group member permissions where a positive allowlist is intended to protect members from administrators with independent grants, including grants to impersonate users.
+To exclude a set of administrators from viewing members of a protected group, keep the allowlist and add a negative policy matching the excluded administrators to the group's `view-members` permission.
+Test the excluded administrator and an authorized administrator with a user who also belongs to another delegated group.
+Repeat for each protected member scope.
+
+Review separate `view` permissions on all users as well.
+An allowlist that selects only other administrators no longer overrides an independent grant to view users.
+This exception applies only to `view`, even when the same permission also covers `manage`.
+
+User search and count now evaluate request conditions such as time windows on Users `view` and Groups `view-members` permissions.
+If you use deployed JavaScript policies, review the requirements for `supportsResourceIndependentEvaluation` in the link:{developerguide_jsproviders_link}[{developerguide_jsproviders_name}].
+
+=== Group member permissions no longer extend to subgroup members by default
+// https://github.com/keycloak/keycloak/issues/54405
+
+With fine-grained admin permissions v2, a group member permission previously applied to the members of the group and, through the group hierarchy, to the members of all its subgroups.
+It now applies only to the members of its own groups, unless *Extend to children* is enabled on the permission.
+This affects the member scopes of the *Groups* resource type, such as `view-members`, `manage-members`, `impersonate-members`, and `manage-membership-of-members`.
+
+Before upgrading, identify both grants and denials that must continue to apply to subgroup members.
+To preserve a denial throughout the upgrade, apply it directly to the affected subgroups before upgrading.
+After upgrading to {project_name} 27.0, enable *Extend to children* on each ancestor permission that should cover subgroup members.
+Verify the result for a direct member of the ancestor, a subgroup member, and a user who also belongs to another delegated group.
+
 === Authorization policies with deleted references
 
 Role policies with a missing required role and negative role, group, user, client, or client scope policies with unresolved references now evaluate as invalid.

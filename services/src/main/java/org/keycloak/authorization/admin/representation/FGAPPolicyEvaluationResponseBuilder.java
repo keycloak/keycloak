@@ -28,6 +28,8 @@ import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.Decision.Effect;
 import org.keycloak.authorization.admin.PolicyEvaluationService.EvaluationDecisionCollector;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.authorization.fgap.evaluation.FGAPEvaluation;
+import org.keycloak.authorization.fgap.evaluation.GroupMemberDecision;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.authorization.model.ResourceServer;
@@ -99,6 +101,16 @@ class FGAPPolicyEvaluationResponseBuilder {
 
             policyRep.setScopes(policy.getPolicy().getScopes().stream().map(Scope::getName).collect(Collectors.toSet()));
             policyRep.setResourceType(policy.getPolicy().getResourceType());
+
+            if (result.getEvaluation() instanceof FGAPEvaluation evaluation
+                    && AdminPermissionsSchema.USERS_RESOURCE_TYPE.equals(request.getResourceType())
+                    && AdminPermissionsSchema.GROUPS_RESOURCE_TYPE.equals(policyRep.getResourceType())
+                    && AdminPermissionsSchema.USERS.getScopeAliases().values().stream().flatMap(Set::stream).anyMatch(policyRep.getScopes()::contains)) {
+                GroupMemberDecision vote = evaluation.getMemberScopeDecision(policy.getPolicy());
+                if (vote != null) {
+                    policyRep.setMemberScopeDecision(vote.name());
+                }
+            }
 
             policies.add(policyRep);
         }
