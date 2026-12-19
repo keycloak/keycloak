@@ -322,6 +322,31 @@ public class OrganizationCacheTest extends AbstractOrganizationTest {
     }
 
     @Test
+    public void testMembersCountNotCachedWithAdminPermissions() {
+        runOnServer.run(session -> {
+            OrganizationProvider orgProvider = session.getProvider(OrganizationProvider.class);
+            OrganizationModel orgb = orgProvider.getByDomainName("orgb.org");
+            RealmModel realm = session.getContext().getRealm();
+            UserModel member = session.users().addUser(realm, "fgap-member");
+            member.setEnabled(true);
+            orgProvider.addMember(orgb, member);
+
+            String cachedKey = cacheKeyOrgMemberCount(realm, orgb);
+            RealmCacheSession realmCache = (RealmCacheSession) session.getProvider(CacheRealmProvider.class);
+
+            // with admin permissions enabled the count depends on the caller, so it must not be shared through the cache
+            realm.setAdminPermissionsEnabled(true);
+            try {
+                assertEquals(1, orgProvider.getMembersCount(orgb));
+                assertNull(realmCache.getCache().get(cachedKey, CachedCount.class));
+            } finally {
+                realm.setAdminPermissionsEnabled(false);
+                session.users().removeUser(realm, member);
+            }
+        });
+    }
+
+    @Test
     public void testCacheIDPByOrg() {
         IdentityProviderRepresentation idpRep = realm.admin().identityProviders().get("orga-identity-provider").toRepresentation();
         idpRep.setInternalId(null);
