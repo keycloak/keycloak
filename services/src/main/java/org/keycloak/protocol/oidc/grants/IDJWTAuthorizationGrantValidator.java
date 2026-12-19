@@ -75,4 +75,12 @@ public class IDJWTAuthorizationGrantValidator extends DefaultJWTAuthorizationGra
 
     }
 
+    @Override
+    public boolean validateTokenActive(int allowedClockSkew, int maxExp, boolean reusePermitted, String assertionIdClaim) {
+        if (!JsonWebToken.JTI.equals(assertionIdClaim)) {
+            logger.warnf("ID-JAG requires the %s claim. Assertion ID claim setting '%s' is ignored.", JsonWebToken.JTI, assertionIdClaim);
+        }
+        return validateTokenActive(allowedClockSkew, maxExp, reusePermitted);
+    }
+
 }
