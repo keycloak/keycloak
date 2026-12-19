@@ -26,22 +26,35 @@ import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.Keycloak;
+import org.keycloak.admin.client.resource.GroupResource;
 import org.keycloak.admin.client.resource.GroupsResource;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.Constants;
+import org.keycloak.models.GroupModel;
+import org.keycloak.models.GroupProvider;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.RealmProvider;
+import org.keycloak.models.UserModel;
 import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.idm.authorization.Logic;
 import org.keycloak.representations.idm.authorization.ScopePermissionRepresentation;
 import org.keycloak.representations.idm.authorization.UserPolicyRepresentation;
+import org.keycloak.services.resources.admin.fgap.AdminPermissionEvaluator;
+import org.keycloak.services.resources.admin.fgap.AdminPermissions;
 import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ManagedUser;
 import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testframework.remote.providers.runonserver.FetchOnServer;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.util.ApiUtil;
+import org.keycloak.tests.suites.DatabaseTest;
+import org.keycloak.utils.GroupUtils;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,7 +75,9 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -77,6 +92,9 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
 
     @InjectAdminClient(mode = InjectAdminClient.Mode.MANAGED_REALM, client = "myclient", user = "myadmin")
     Keycloak realmAdminClient;
+
+    @InjectRunOnServer(permittedPackages = "org.keycloak.tests")
+    RunOnServerClient runOnServer;
 
     private final String groupName = "top_group";
     private final GroupRepresentation topGroup = new GroupRepresentation();
@@ -155,6 +173,131 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
             assertEquals(Response.Status.FORBIDDEN.getStatusCode(), response.getStatus());
         }
         assertNull(realm.admin().groups().group(source.getId()).toRepresentation().getParentId());
+    }
+
+    @Test
+    public void testRenameGroupRequiresPermissionToGrantAdminRoles() {
+        GroupRepresentation adminGroup = createGroup("admin-group");
+        GroupRepresentation safeGroup = createGroup("safe-group");
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createGroupPermission(Set.of(adminGroup, safeGroup), Set.of(VIEW, MANAGE), policy);
+
+        String realmManagementId = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        RoleRepresentation realmAdminRole = realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        realm.admin().groups().group(adminGroup.getId()).roles().clientLevel(realmManagementId).add(List.of(realmAdminRole));
+
+        // Map an ordinary role the delegated admin is not allowed to grant to the non-admin group
+        realm.admin().roles().create(new RoleRepresentation("ordinary-role", null, false));
+        RoleRepresentation ordinaryRole = realm.admin().roles().get("ordinary-role").toRepresentation();
+        realm.cleanup().add(r -> r.roles().deleteRole("ordinary-role"));
+        realm.admin().groups().group(safeGroup.getId()).roles().realmLevel().add(List.of(ordinaryRole));
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName()).groups().group(safeGroup.getId())
+                .roles().realmLevel().add(List.of(ordinaryRole)));
+
+        // Renaming non-admin group succeeds, as only admin roles require permission to be granted
+        safeGroup.setName("renamed-safe-group");
+        realmAdminClient.realm(realm.getName()).groups().group(safeGroup.getId()).update(safeGroup);
+        assertEquals("renamed-safe-group", realm.admin().groups().group(safeGroup.getId()).toRepresentation().getName());
+
+        // Renaming admin group fails with 403
+        adminGroup.setName("renamed-admin-group");
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName()).groups().group(adminGroup.getId()).update(adminGroup));
+    }
+
+    @Test
+    public void testUpdateDescriptionWithoutPermissionToGrantAdminRoles() {
+        GroupRepresentation adminGroup = createGroup("admin-group");
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createGroupPermission(adminGroup, Set.of(VIEW, MANAGE), policy);
+
+        String realmManagementId = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        RoleRepresentation realmAdminRole = realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        realm.admin().groups().group(adminGroup.getId()).roles().clientLevel(realmManagementId).add(List.of(realmAdminRole));
+
+        GroupResource group = realmAdminClient.realm(realm.getName()).groups().group(adminGroup.getId());
+        GroupRepresentation update = group.toRepresentation();
+        update.setDescription("Updated description");
+        group.update(update);
+
+        update.setName("renamed-admin-group");
+        assertThrows(ForbiddenException.class, () -> group.update(update));
+
+        GroupRepresentation saved = group.toRepresentation();
+        assertEquals(adminGroup.getName(), saved.getName());
+        assertEquals("Updated description", saved.getDescription());
+    }
+
+    @Test
+    public void testDeleteGroupRequiresPermissionToGrantAdminRoles() {
+        GroupRepresentation adminGroup = createGroup("admin-group");
+        GroupRepresentation safeGroup = createGroup("safe-group");
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createGroupPermission(Set.of(adminGroup, safeGroup), Set.of(VIEW, MANAGE), policy);
+
+        String realmManagementId = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        RoleRepresentation realmAdminRole = realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        realm.admin().groups().group(adminGroup.getId()).roles().clientLevel(realmManagementId).add(List.of(realmAdminRole));
+
+        // Deleting non-admin group succeeds
+        realmAdminClient.realm(realm.getName()).groups().group(safeGroup.getId()).remove();
+        assertThrows(NotFoundException.class, () -> realm.admin().groups().group(safeGroup.getId()).toRepresentation());
+
+        // Deleting admin group fails with 403
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName()).groups().group(adminGroup.getId()).remove());
+        assertNotNull(realm.admin().groups().group(adminGroup.getId()).toRepresentation());
+    }
+
+    @Test
+    @DatabaseTest
+    public void testSubtreeCheckSeesHiddenAdminChildWhenSubgroupsAreNotCached() {
+        GroupRepresentation parent = createGroup("parent");
+        GroupRepresentation child = new GroupRepresentation();
+        child.setName("hidden-admin-child");
+        try (Response response = realm.admin().groups().group(parent.getId()).subGroup(child)) {
+            assertThat(response.getStatus(), equalTo(Response.Status.CREATED.getStatusCode()));
+            child.setId(ApiUtil.getCreatedId(response));
+        }
+        String realmManagementId = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        RoleRepresentation realmAdminRole = realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        realm.admin().groups().group(child.getId()).roles().clientLevel(realmManagementId).add(List.of(realmAdminRole));
+
+        // permissions only on the parent, the admin child is hidden from myadmin
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createGroupPermission(parent, Set.of(VIEW, MANAGE), policy);
+
+        // groups read straight from the database, as when the realm cache is disabled: the subgroups query is filtered
+        String result = runOnServer.fetch(SubtreeCheck.uncached(realm.getName(), realm.admin().users().search("myadmin").get(0).getId(), parent.getId()), String.class);
+
+        assertThat(result, equalTo("visibleChildren=0,check=forbidden"));
+    }
+
+    @Test
+    @DatabaseTest
+    public void testAllowedDeleteRemovesEntireSubtreeIncludingHiddenChildren() {
+        GroupRepresentation parent = createGroup("parent-to-delete");
+        GroupRepresentation child = new GroupRepresentation();
+        child.setName("hidden-child");
+        try (Response response = realm.admin().groups().group(parent.getId()).subGroup(child)) {
+            assertThat(response.getStatus(), equalTo(Response.Status.CREATED.getStatusCode()));
+            child.setId(ApiUtil.getCreatedId(response));
+        }
+
+        // Parent is manageable by myadmin, but child is hidden from myadmin (not in any policy/permission)
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createGroupPermission(parent, Set.of(VIEW, MANAGE), policy);
+
+        // Delete parent group via realmAdminClient
+        realmAdminClient.realm(realm.getName()).groups().group(parent.getId()).remove();
+
+        // Verify parent is removed
+        assertThrows(NotFoundException.class, () -> realm.admin().groups().group(parent.getId()).toRepresentation());
+        // Verify hidden child is also removed from database, not orphaned!
+        assertThrows(NotFoundException.class, () -> realm.admin().groups().group(child.getId()).toRepresentation());
     }
 
     @Test
@@ -644,5 +787,30 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
 
     private ScopePermissionRepresentation createAllUserPermission(UserPolicyRepresentation policy, Set<String> scopes) {
         return createAllPermission(adminPermissionsClient, AdminPermissionsSchema.USERS_RESOURCE_TYPE, policy, scopes);
+    }
+
+    static final class SubtreeCheck {
+
+        static FetchOnServer uncached(String realmName, String adminId, String groupId) {
+            return session -> {
+                RealmModel realmModel = session.realms().getRealmByName(realmName);
+                session.getContext().setRealm(realmModel);
+                UserModel admin = session.users().getUserById(realmModel, adminId);
+                AdminPermissionsSchema.setAdminUser(session, admin);
+                AdminPermissionEvaluator auth = AdminPermissions.evaluator(session, realmModel, realmModel, admin);
+
+                // the JPA provider reads straight from the database, bypassing the realm cache
+                GroupModel group = ((GroupProvider) session.getProvider(RealmProvider.class)).getGroupById(realmModel, groupId);
+                long visibleChildren = group.getSubGroupsStream().count();
+                String check;
+                try {
+                    GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
+                    check = "allowed";
+                } catch (ForbiddenException e) {
+                    check = "forbidden";
+                }
+                return "visibleChildren=" + visibleChildren + ",check=" + check;
+            };
+        }
     }
 }

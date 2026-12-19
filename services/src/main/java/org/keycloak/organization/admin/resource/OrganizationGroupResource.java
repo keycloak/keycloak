@@ -134,6 +134,7 @@ public class OrganizationGroupResource {
     })
     public void deleteGroup() {
         auth.orgs().requireManage(organization);
+        GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
         session.groups().removeGroup(session.getContext().getRealm(), group);
         adminEvent.operation(OperationType.DELETE).resourcePath(session.getContext().getUri()).success();
     }
@@ -164,6 +165,8 @@ public class OrganizationGroupResource {
 
             // name changed: fire path change event
             if (!Objects.equals(groupName, group.getName())) {
+                // renaming changes the path of every descendant
+                GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
                 String previousPath = KeycloakModelUtils.buildGroupPath(group);
                 group.setName(groupName);
                 String newPath = KeycloakModelUtils.buildGroupPath(group);
@@ -282,6 +285,7 @@ public class OrganizationGroupResource {
 
                 // Move the group if it's not already a child of this group
                 if (!Objects.equals(child.getParentId(), group.getId())) {
+                    GroupUtils.checkAdminGroupRolesInSubtree(session, child, auth);
                     GroupUtils.checkAdminGroupRoles(group, auth);
                     session.groups().moveGroup(realm, child, group);
                 }
