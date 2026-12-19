@@ -181,6 +181,16 @@ public class InfinispanClusterProvider implements ClusterProvider {
         this.listeners.add(taskKey, task);
     }
 
+    /**
+     * Delivers an event only to the listeners registered on this node, without sending it to the cluster.
+     */
+    public void notifyLocally(String taskKey, ClusterEvent event) {
+        List<ClusterListener> myListeners = listeners.get(taskKey);
+        if (myListeners != null) {
+            myListeners.forEach(listener -> listener.eventReceived(event));
+        }
+    }
+
     @Override
     public void notify(String taskKey, ClusterEvent event, boolean ignoreSender) {
         notify(taskKey, Collections.singleton(event), ignoreSender);
