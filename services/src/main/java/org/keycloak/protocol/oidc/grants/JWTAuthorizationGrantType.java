@@ -18,6 +18,7 @@
 package org.keycloak.protocol.oidc.grants;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import jakarta.ws.rs.core.Response;
@@ -25,6 +26,7 @@ import jakarta.ws.rs.core.Response;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.authentication.authenticators.client.ClientAssertionState;
+import org.keycloak.broker.jwtauthorizationgrant.JWTAuthorizationGrantConfig;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.JWTAuthorizationGrantProvider;
 import org.keycloak.cache.AlternativeLookupProvider;
@@ -44,6 +46,7 @@ import org.keycloak.models.UserSessionModel;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.TokenManager;
+import org.keycloak.representations.IDToken;
 import org.keycloak.representations.JsonWebToken;
 import org.keycloak.services.CorsErrorResponseException;
 import org.keycloak.services.Urls;
@@ -159,6 +162,9 @@ public class JWTAuthorizationGrantType extends OAuth2GrantTypeBase {
             FederatedIdentityModel federatedIdentityModel = new FederatedIdentityModel(identityProviderModel.getAlias(), brokeredIdentityContext.getId(), brokeredIdentityContext.getUsername(), brokeredIdentityContext.getToken());
             UserModel user = lookupUserByFederatedIdentity(federatedIdentityModel, clientAssertionState);
             if (user == null) {
+                user = linkExistingUserByEmail(jwtAuthorizationGrantProvider, identityProviderModel, federatedIdentityModel, authorizationGrantContext.getJWT());
+            }
+            if (user == null) {
                 throw new RuntimeException("User not found");
             }
             if (!user.isEnabled()) {
@@ -215,6 +221,61 @@ public class JWTAuthorizationGrantType extends OAuth2GrantTypeBase {
 
     protected UserModel lookupUserByFederatedIdentity(FederatedIdentityModel federatedIdentityModel, ClientAssertionState clientAssertionState) {
         return this.session.users().getUserByFederatedIdentity(realm, federatedIdentityModel);
+    }
+
+    /**
+     * Links an existing realm user to the identity provider when no federated identity link exists yet, matching the
+     * {@code email} claim of the assertion against the email of the user. Only enabled when the identity provider
+     * trusts emails and the "link existing user by email" option is on. A successful match creates the federated
+     * identity link, so subsequent requests resolve the user through {@link #lookupUserByFederatedIdentity}.
+     *
+     * @return the linked user, or {@code null} if linking is disabled or no user matches
+     */
+    protected UserModel linkExistingUserByEmail(JWTAuthorizationGrantProvider<?> provider, IdentityProviderModel identityProviderModel,
+                                                FederatedIdentityModel federatedIdentityModel, JsonWebToken assertion) {
+        if (!(provider.getConfig() instanceof JWTAuthorizationGrantConfig config) || !config.isJWTAuthorizationGrantLinkExistingUserByEmail()) {
+            return null;
+        }
+        if (!Boolean.TRUE.equals(identityProviderModel.isTrustEmail())) {
+            throw new RuntimeException("Linking users by email requires the identity provider to trust emails");
+        }
+        if (realm.isDuplicateEmailsAllowed()) {
+            throw new RuntimeException("Linking users by email is not supported when duplicate emails are allowed");
+        }
+
+        Object emailClaim = assertion.getOtherClaims().get(IDToken.EMAIL);
+        if (!(emailClaim instanceof String email) || email.isBlank()) {
+            return null;
+        }
+        Object emailVerifiedClaim = assertion.getOtherClaims().get(IDToken.EMAIL_VERIFIED);
+        if (emailVerifiedClaim != null && !Boolean.parseBoolean(String.valueOf(emailVerifiedClaim))) {
+            throw new RuntimeException("Email not verified by the identity provider");
+        }
+
+        List<String> allowedDomains = config.getJWTAuthorizationGrantLinkEmailDomains();
+        if (!allowedDomains.isEmpty()) {
+            int at = email.lastIndexOf('@');
+            String domain = at < 0 ? "" : email.substring(at + 1).toLowerCase(Locale.ROOT);
+            if (!allowedDomains.contains(domain)) {
+                throw new RuntimeException("Email domain not allowed for linking");
+            }
+        }
+
+        UserModel user = session.users().getUserByEmail(realm, email);
+        if (user == null || user.getEmail() == null || !user.getEmail().equalsIgnoreCase(email)) {
+            return null;
+        }
+        if (session.users().getFederatedIdentity(realm, user, identityProviderModel.getAlias()) != null) {
+            throw new RuntimeException("User is already linked to another identity of the identity provider");
+        }
+        if (!user.isEmailVerified()) {
+            throw new RuntimeException("User email is not verified");
+        }
+
+        session.users().addFederatedIdentity(realm, user, new FederatedIdentityModel(identityProviderModel.getAlias(),
+                federatedIdentityModel.getUserId(), federatedIdentityModel.getUserName()));
+        event.detail(Details.IDENTITY_PROVIDER_LINKED_BY_EMAIL, Boolean.TRUE.toString());
+        return user;
     }
 
     protected AuthenticationSessionModel createSessionModel(RootAuthenticationSessionModel rootAuthSession, UserModel targetUser, ClientModel client, String scope) {
