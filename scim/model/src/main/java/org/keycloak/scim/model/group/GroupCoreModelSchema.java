@@ -145,50 +145,9 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
                         group.addMember(member);
                     }
                 })
-                .withModelRemover((TriConsumer<GroupModel, String, Set<Member>>) (model, name, values) -> {
-                    KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
-                    RealmModel realm = session.getContext().getRealm();
-                    checkGroupMembershipPermission(session.getContext().getPermissions(), model);
-
-                    if (values.isEmpty()) {
-                        checkGroupHasNoServiceAccounts(realm, model);
-                    }
-
-                    for (Member member : values) {
-                        if (isBlank(member.getValue())) {
-                            throw new ModelValidationException("Member value is required");
-                        }
-                        UserModel user = session.users().getUserById(realm, member.getValue());
-                        if (user == null || !canViewUser(user)) {
-                            throw new ModelValidationException("User with id " + member.getValue() + " not found");
-                        }
-                        checkRequireManageGroupMembership(session.getContext().getPermissions(), user);
-                        if (RoleUtils.isDirectMember(user.getGroupsStream(), model)) {
-                            user.leaveGroup(model);
-                            membershipChanges.add(new MembershipChange(model, user, false));
-                        }
-                    }
-                })
-                .withModelAdder((TriConsumer<GroupModel, String, Set<Member>>) (model, name, values) -> {
-                    KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
-                    RealmModel realm = session.getContext().getRealm();
-                    checkGroupMembershipPermission(session.getContext().getPermissions(), model);
-
-                    for (Member member : values) {
-                        if (isBlank(member.getValue())) {
-                            throw new ModelValidationException("Member value is required");
-                        }
-                        UserModel user = session.users().getUserById(realm, member.getValue());
-                        if (user == null || !canViewUser(user)) {
-                            throw new ModelValidationException("User with id " + member.getValue() + " not found");
-                        }
-                        checkRequireManageGroupMembership(session.getContext().getPermissions(), user);
-                        if (!RoleUtils.isDirectMember(user.getGroupsStream(), model)) {
-                            user.joinGroup(model);
-                            membershipChanges.add(new MembershipChange(model, user, true));
-                        }
-                    }
-                })
+                .withModelRemover((TriConsumer<GroupModel, String, Set<Member>>) this::removeMembers)
+                .withModelAdder((TriConsumer<GroupModel, String, Set<Member>>) this::addMembers)
+                .withModelReplacer((TriConsumer<GroupModel, String, Set<Member>>) this::replaceMembers)
                 .build());
         return attributes.stream().collect(Collectors.toMap(Attribute::getName, Function.identity()));
     }
@@ -229,6 +188,114 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
         if (lastModified != null) {
             resource.setLastModifiedTimestamp(lastModified);
         }
+    }
+
+    private void removeMembers(GroupModel model, String name, Set<Member> values) {
+        KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
+        RealmModel realm = session.getContext().getRealm();
+        checkGroupMembershipPermission(session.getContext().getPermissions(), model);
+
+        if (values.isEmpty()) {
+            checkGroupHasNoServiceAccounts(realm, model);
+        }
+
+        for (Member member : values) {
+            UserModel user = requireManageableMember(realm, member);
+            if (RoleUtils.isDirectMember(user.getGroupsStream(), model)) {
+                user.leaveGroup(model);
+                membershipChanges.add(new MembershipChange(model, user, false));
+            }
+        }
+    }
+
+    private void addMembers(GroupModel model, String name, Set<Member> values) {
+        KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
+        RealmModel realm = session.getContext().getRealm();
+        checkGroupMembershipPermission(session.getContext().getPermissions(), model);
+
+        for (Member member : values) {
+            UserModel user = requireManageableMember(realm, member);
+            if (!RoleUtils.isDirectMember(user.getGroupsStream(), model)) {
+                user.joinGroup(model);
+                membershipChanges.add(new MembershipChange(model, user, true));
+            }
+        }
+    }
+
+    /**
+     * Replaces the SCIM {@code members} attribute with {@code values}. Every id in the payload is authorized, including
+     * ids that are already members. Join, leave, and membership events still follow the diff. Ids that are not part of
+     * the SCIM attribute and were omitted from the payload stay in the group.
+     */
+    private void replaceMembers(GroupModel model, String name, Set<Member> values) {
+        Set<Member> target = Optional.ofNullable(values).orElse(Set.of());
+
+        KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
+        RealmModel realm = session.getContext().getRealm();
+        checkGroupMembershipPermission(session.getContext().getPermissions(), model);
+
+        for (Member member : target) {
+            requireManageableMember(realm, member);
+        }
+
+        Set<String> targetIds = target.stream().map(Member::getValue).collect(Collectors.toSet());
+        Set<String> currentIds;
+
+        try (Stream<String> memberIds = session.users().getGroupMemberIdsStream(realm, model)) {
+            currentIds = memberIds.collect(Collectors.toSet());
+        }
+
+        Set<Member> toAdd = target.stream()
+                .filter(member -> !currentIds.contains(member.getValue()))
+                .collect(Collectors.toSet());
+        Set<Member> toRemove = currentIds.stream()
+                .filter(id -> !targetIds.contains(id))
+                .filter(id -> shouldRemoveOnReplace(session, realm, id))
+                .map(GroupCoreModelSchema::memberWithId)
+                .collect(Collectors.toSet());
+
+        if (!toAdd.isEmpty()) {
+            addMembers(model, name, toAdd);
+        }
+        if (!toRemove.isEmpty()) {
+            removeMembers(model, name, toRemove);
+        }
+    }
+
+    /**
+     * Same checks as adding a member: the user must exist, be visible to SCIM, and be manageable.
+     * Service accounts fail the visibility check, matching add.
+     */
+    private UserModel requireManageableMember(RealmModel realm, Member member) {
+        if (isBlank(member.getValue())) {
+            throw new ModelValidationException("Member value is required");
+        }
+        UserModel user = session.users().getUserById(realm, member.getValue());
+        if (user == null || !canViewUser(user)) {
+            throw new ModelValidationException("User with id " + member.getValue() + " not found");
+        }
+        checkRequireManageGroupMembership(session.getContext().getPermissions(), user);
+        return user;
+    }
+
+    /**
+     * Omitted users that SCIM does not list stay in the group. A dangling membership id cannot be loaded, so it is
+     * left in place instead of failing the replace.
+     */
+    private boolean shouldRemoveOnReplace(KeycloakSession session, RealmModel realm, String userId) {
+        UserModel user = session.users().getUserById(realm, userId);
+
+        if (user == null) {
+            return false;
+        }
+
+        return canViewUser(user);
+    }
+
+    private static Member memberWithId(String userId) {
+        Member member = new Member();
+        member.setValue(userId);
+        return member;
     }
 
     private static void checkGroupMembershipPermission(Permissions permissions, GroupModel group) {

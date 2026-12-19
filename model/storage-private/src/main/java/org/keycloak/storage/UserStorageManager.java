@@ -623,6 +623,30 @@ public class UserStorageManager extends AbstractStorageManager<UserStorageProvid
     }
 
     @Override
+    public Stream<String> getGroupMemberIdsStream(RealmModel realm, GroupModel group) {
+        // Same provider set as getGroupMembersStream: local storage, external user storage, and (unless fine-grained
+        // admin permissions are being partially evaluated) federated membership ids. Federated storage already returns
+        // ids, so those members are not resolved to UserModel.
+        boolean partialEvaluation = AdminPermissionsSchema.SCHEMA.isPartialEvaluationActive(session, AdminPermissionsSchema.USERS);
+        Stream<UserQueryMethodsProvider> externalProviders = getEnabledStorageProviders(realm, UserQueryMethodsProvider.class);
+
+        if (partialEvaluation) {
+            externalProviders = externalProviders.filter(PartialEvaluationStorageProvider.class::isInstance);
+        }
+
+        // Failures from an external provider propagate. This stream feeds membership writes, so dropping a provider
+        // would look like those members were not in the group.
+        Stream<String> ids = Stream.concat(localStorage().getGroupMemberIdsStream(realm, group),
+                externalProviders.flatMap(provider -> provider.getGroupMemberIdsStream(realm, group)));
+
+        if (!partialEvaluation && getFederatedStorage() != null) {
+            ids = Stream.concat(ids, getFederatedStorage().getMembershipStream(realm, group, null, null));
+        }
+
+        return ids;
+    }
+
+    @Override
     public Stream<UserModel> getGroupMembersStream(final RealmModel realm, final GroupModel group, final String search,
                                                    final Boolean exact, final Integer firstResult, final Integer maxResults) {
         Stream<UserModel> results = query((provider, firstResultInQuery, maxResultsInQuery) -> {
