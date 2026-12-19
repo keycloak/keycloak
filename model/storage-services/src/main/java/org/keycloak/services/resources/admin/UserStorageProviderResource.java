@@ -42,6 +42,7 @@ import org.keycloak.services.ErrorResponse;
 import org.keycloak.services.ServicesLogger;
 import org.keycloak.services.managers.LDAPServerCapabilitiesManager;
 import org.keycloak.services.resources.admin.fgap.AdminPermissionEvaluator;
+import org.keycloak.storage.StorageUnavailableException;
 import org.keycloak.storage.UserStoragePrivateUtil;
 import org.keycloak.storage.UserStorageProvider;
 import org.keycloak.storage.UserStorageProviderModel;
@@ -81,7 +82,7 @@ public class UserStorageProviderResource {
     }
 
     public static String getErrorCode(Throwable throwable) {
-        if (throwable instanceof org.keycloak.models.ModelException) {
+        if (throwable instanceof org.keycloak.models.ModelException || throwable instanceof StorageUnavailableException) {
            if (throwable.getCause() != null) {
                 return getErrorCode(throwable.getCause());
             }
