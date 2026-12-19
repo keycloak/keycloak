@@ -23,10 +23,13 @@ import java.util.Collections;
 import java.util.List;
 
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
+import org.keycloak.http.simple.SimpleHttp;
+import org.keycloak.http.simple.SimpleHttpResponse;
 import org.keycloak.models.Constants;
 import org.keycloak.representations.idm.AdminEventRepresentation;
 import org.keycloak.representations.idm.ClientRepresentation;
@@ -34,13 +37,16 @@ import org.keycloak.representations.idm.ComponentRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.testframework.annotations.InjectAdminEvents;
+import org.keycloak.testframework.annotations.InjectKeycloakUrls;
 import org.keycloak.testframework.annotations.InjectRealm;
+import org.keycloak.testframework.annotations.InjectSimpleHttp;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.AdminEventAssertion;
 import org.keycloak.testframework.events.AdminEvents;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
+import org.keycloak.testframework.server.KeycloakUrls;
 import org.keycloak.tests.utils.admin.AdminEventPaths;
 import org.keycloak.testsuite.util.runonserver.RunHelpers;
 import org.keycloak.util.JsonSerialization;
@@ -72,6 +78,12 @@ public class RealmDefaultConfigTest extends AbstractRealmTest {
 
     @InjectAdminEvents(ref = "smtpEvents", realmRef = "realm-with-smtp")
     AdminEvents smtpRealmAdminEvents;
+
+    @InjectKeycloakUrls
+    KeycloakUrls keycloakUrls;
+
+    @InjectSimpleHttp
+    SimpleHttp simpleHttp;
 
     @Test
     public void smtpPasswordSecret() {
@@ -116,6 +128,36 @@ public class RealmDefaultConfigTest extends AbstractRealmTest {
 
         realm = smtpRealm.admin().toRepresentation();
         assertEquals(ComponentRepresentation.SECRET_VALUE, realm.getSmtpServer().get("password"));
+    }
+
+    @Test
+    public void smtpPasswordSecretUIExtEndpoint() throws IOException {
+        smtpRealm.updateWithCleanup(r -> r.smtp("localhost", 3025, "smtp_realm@local"));
+
+        RealmRepresentation rep = smtpRealm.admin().toRepresentation();
+        rep.getSmtpServer().put("auth", "true");
+        rep.getSmtpServer().put("user", "user");
+        rep.getSmtpServer().put("password", "secret");
+
+        smtpRealmAdminEvents.clear();
+
+        // update the realm but using the ui-ext endpoint used by the admin console
+        try (SimpleHttpResponse response = simpleHttp.doPut(keycloakUrls.getBaseUrl() + "/admin/realms/" + smtpRealm.getName() + "/ui-ext")
+                .auth(adminClient.tokenManager().getAccessTokenString())
+                .json(rep)
+                .asResponse()) {
+            assertEquals(Response.Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+
+        RealmRepresentation returned = smtpRealm.admin().toRepresentation();
+        assertEquals(ComponentRepresentation.SECRET_VALUE, returned.getSmtpServer().get("password"));
+
+        RealmRepresentation internalRep = smtpRealmRunOnServer.fetch(RunHelpers.internalRealm());
+        assertEquals("secret", internalRep.getSmtpServer().get("password"));
+
+        AdminEventRepresentation event = smtpRealmAdminEvents.poll();
+        assertFalse(event.getRepresentation().contains("secret"));
+        assertTrue(event.getRepresentation().contains(ComponentRepresentation.SECRET_VALUE));
     }
 
     @Test
