@@ -144,6 +144,8 @@ public class AuthenticationManager {
     public static final String SET_REDIRECT_URI_AFTER_REQUIRED_ACTIONS= "SET_REDIRECT_URI_AFTER_REQUIRED_ACTIONS";
     public static final String END_AFTER_REQUIRED_ACTIONS = "END_AFTER_REQUIRED_ACTIONS";
     public static final String INVALIDATE_ACTION_TOKEN = "INVALIDATE_ACTION_TOKEN";
+    /** Auth session note holding the action token key that was revoked early when the confirmation link was consumed. */
+    public static final String ACTION_TOKEN_REVOKED_ON_CONFIRMATION = "ACTION_TOKEN_REVOKED_ON_CONFIRMATION";
     /** Extra retention for action-token revocations to account for clock differences between nodes. */
     public static final long CLOCK_SKEW_SECONDS = 60;
 
@@ -1171,7 +1173,8 @@ public class AuthenticationManager {
                 }
 
                 var revokedTokens = session.revokedTokens();
-                if (!revokedTokens.put(actionTokenKeyToInvalidate, actionTokenKey.getExp() - Time.currentTime() + CLOCK_SKEW_SECONDS)) {
+                boolean revokedOnConfirmation = actionTokenKeyToInvalidate.equals(authSession.getAuthNote(ACTION_TOKEN_REVOKED_ON_CONFIRMATION));
+                if (!revokedTokens.put(actionTokenKeyToInvalidate, actionTokenKey.getExp() - Time.currentTime() + CLOCK_SKEW_SECONDS) && !revokedOnConfirmation) {
                     handleActionTokenVerificationException(session, event, Errors.EXPIRED_CODE, Messages.EXPIRED_ACTION);
                 }
             }

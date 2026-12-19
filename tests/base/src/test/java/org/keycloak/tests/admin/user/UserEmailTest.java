@@ -280,6 +280,38 @@ public class UserEmailTest extends AbstractUserTest {
     }
 
     @Test
+    public void sendExecuteActionsEmailTokenInvalidatedAfterFirstRequiredAction() throws IOException {
+        UserRepresentation userRep = UserBuilder.create()
+                .username("user1").name("User", "One").email("user1@test.com").emailVerified(false).build();
+
+        String id = createUser(userRep);
+
+        UserResource user = managedRealm.admin().users().get(id);
+        user.executeActionsEmail(Arrays.asList(
+                UserModel.RequiredAction.VERIFY_EMAIL.name(),
+                UserModel.RequiredAction.UPDATE_PASSWORD.name()));
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.ACTION, AdminEventPaths.userResourcePath(id) + "/execute-actions-email", ResourceType.USER);
+
+        String link = MailUtils.getPasswordResetEmailLink(mailServer.getReceivedMessages()[0]);
+
+        driver.open(link);
+        proceedPage.assertCurrent();
+        proceedPage.clickProceedLink();
+        passwordUpdatePage.assertCurrent();
+
+        // The consuming session must still be able to finish the required actions.
+        passwordUpdatePage.changePassword("new-pass", "new-pass");
+        assertEquals("Your account has been updated.", infoPage.getInfo());
+
+        // The token was consumed by the first session. A second session started
+        // from the very same link must not be able to run the remaining actions.
+        driver.cookies().deleteAll();
+        driver.open("about:blank");
+        driver.open(link);
+        errorPage.assertCurrent();
+    }
+
+    @Test
     public void sendTermsAndConditionsEmailSuccess() throws IOException {
         RequiredActionProviderRepresentation termsAndConds = managedRealm.admin().flows().getRequiredAction(UserModel.RequiredAction.TERMS_AND_CONDITIONS.name());
         termsAndConds.setEnabled(true);
@@ -563,8 +595,6 @@ public class UserEmailTest extends AbstractUserTest {
 
         proceedPage.assertCurrent();
         assertThat(proceedPage.getInfo(), Matchers.containsString("Update Password"));
-        proceedPage.clickProceedLink();
-        passwordUpdatePage.assertCurrent();
 
         driver.cookies().deleteAll();
         driver.open("about:blank");

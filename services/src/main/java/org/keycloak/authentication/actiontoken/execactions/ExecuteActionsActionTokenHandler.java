@@ -31,10 +31,12 @@ import org.keycloak.authentication.actiontoken.AbstractActionTokenHandler;
 import org.keycloak.authentication.actiontoken.ActionTokenContext;
 import org.keycloak.authentication.actiontoken.TokenUtils;
 import org.keycloak.authentication.requiredactions.util.RequiredActionsValidator;
+import org.keycloak.common.util.Time;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.Constants;
+import org.keycloak.models.DefaultActionTokenKey;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.RealmModel;
@@ -42,6 +44,7 @@ import org.keycloak.models.RequiredActionProviderModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.utils.RedirectUtils;
+import org.keycloak.services.ErrorPage;
 import org.keycloak.services.Urls;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.messages.Messages;
@@ -55,6 +58,8 @@ import static org.keycloak.models.utils.DefaultRequiredActions.getDefaultRequire
  * @author hmlnarik
  */
 public class ExecuteActionsActionTokenHandler extends AbstractActionTokenHandler<ExecuteActionsActionToken> {
+
+    private static final String ORIGINAL_ACTION_TOKEN_KEY = "EXECUTE_ACTIONS_ORIGINAL_TOKEN_KEY";
 
     public ExecuteActionsActionTokenHandler() {
         super(
@@ -90,6 +95,9 @@ public class ExecuteActionsActionTokenHandler extends AbstractActionTokenHandler
         final RealmModel realm = tokenContext.getRealm();
         final KeycloakSession session = tokenContext.getSession();
         if (tokenContext.isAuthenticationSessionFresh()) {
+            if (!canUseTokenRepeatedly(token, tokenContext)) {
+                authSession.setAuthNote(ORIGINAL_ACTION_TOKEN_KEY, token.serializeKey());
+            }
             // Update the authentication session in the token
             String authSessionEncodedId = AuthenticationSessionCompoundId.fromAuthSession(authSession).getEncodedId();
             token.setCompoundAuthenticationSessionId(authSessionEncodedId);
@@ -104,6 +112,13 @@ public class ExecuteActionsActionTokenHandler extends AbstractActionTokenHandler
                     .setAttribute(Constants.TEMPLATE_ATTR_ACTION_URI, confirmUri)
                     .setAttribute(Constants.TEMPLATE_ATTR_REQUIRED_ACTIONS, token.getRequiredActions())
                     .createInfoPage();
+        }
+
+        if (!canUseTokenRepeatedly(token, tokenContext)) {
+            Response invalidatedResponse = invalidateTokenOnFirstRequiredAction(authSession, session);
+            if (invalidatedResponse != null) {
+                return invalidatedResponse;
+            }
         }
 
         String redirectUri = RedirectUtils.verifyRedirectUri(tokenContext.getSession(), token.getRedirectUri(), authSession.getClient());
@@ -124,6 +139,22 @@ public class ExecuteActionsActionTokenHandler extends AbstractActionTokenHandler
 
         String nextAction = AuthenticationManager.nextRequiredAction(tokenContext.getSession(), authSession, tokenContext.getRequest(), tokenContext.getEvent());
         return AuthenticationManager.redirectToRequiredActions(tokenContext.getSession(), tokenContext.getRealm(), authSession, tokenContext.getUriInfo(), nextAction);
+    }
+
+    private static Response invalidateTokenOnFirstRequiredAction(AuthenticationSessionModel authSession, KeycloakSession session) {
+        String originalTokenKey = authSession.getAuthNote(ORIGINAL_ACTION_TOKEN_KEY);
+        if (originalTokenKey == null) {
+            return null;
+        }
+        DefaultActionTokenKey actionTokenKey = DefaultActionTokenKey.from(originalTokenKey);
+        if (actionTokenKey == null) {
+            return null;
+        }
+        if (!session.revokedTokens().put(originalTokenKey, actionTokenKey.getExp() - Time.currentTime() + AuthenticationManager.CLOCK_SKEW_SECONDS)) {
+            return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.EXPIRED_ACTION);
+        }
+        authSession.setAuthNote(AuthenticationManager.ACTION_TOKEN_REVOKED_ON_CONFIRMATION, originalTokenKey);
+        return null;
     }
 
     @Override
