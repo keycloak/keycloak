@@ -1,6 +1,5 @@
 package org.keycloak.broker.kubernetes;
 
-import org.apache.http.client.config.RequestConfig;
 import org.keycloak.broker.oidc.IssuerValidation;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpRequest;
@@ -92,7 +91,7 @@ public class KubernetesIdentityProviderConfig extends IdentityProviderModel impl
                     ? KubernetesUtils.getServiceAccountToken()
                     : null;
             SimpleHttp simpleHttp = !Strings.isEmpty(token)
-                    ? SimpleHttp.create(session).withRequestConfig(RequestConfig.custom().setRedirectsEnabled(false).build())
+                    ? SimpleHttp.create(session).withRequestConfig(KubernetesUtils.noRedirectsRequestConfig(session))
                     : SimpleHttp.create(session);
             SimpleHttpRequest request = simpleHttp.doGet(discoveryUrl).acceptJson();
             if (!Strings.isEmpty(token)) {

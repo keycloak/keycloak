@@ -7,9 +7,9 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Set;
 import java.security.KeyPair;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.keycloak.common.crypto.CryptoIntegration;
@@ -36,8 +36,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -202,7 +200,7 @@ class KubernetesJwksEndpointLoaderTest {
         Files.writeString(tokenFile, token);
 
         KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(
-                session, serverBaseUrl, serverBaseUrl + "/jwks", Set.of(), tokenFile.toFile());
+                session, serverBaseUrl, "https://kubernetes/jwks", Set.of("https://kubernetes"), tokenFile.toFile());
 
         PublicKeysWrapper keys = loader.loadKeys();
         assertNotNull(keys);
