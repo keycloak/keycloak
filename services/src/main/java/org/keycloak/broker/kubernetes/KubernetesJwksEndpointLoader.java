@@ -16,13 +16,11 @@ import org.keycloak.util.JWKSUtils;
 import org.keycloak.util.Strings;
 
 import org.apache.http.HttpHeaders;
-import org.apache.http.client.config.RequestConfig;
 import org.jboss.logging.Logger;
 
 public class KubernetesJwksEndpointLoader implements PublicKeyLoader {
 
     private static final Logger logger = Logger.getLogger(KubernetesJwksEndpointLoader.class);
-    private static final RequestConfig NO_REDIRECTS_CONFIG = RequestConfig.custom().setRedirectsEnabled(false).build();
 
     private final KeycloakSession session;
     private final String issuer;
@@ -68,7 +66,7 @@ public class KubernetesJwksEndpointLoader implements PublicKeyLoader {
     private SimpleHttpRequest createGetRequest(String uri, String acceptHeader, String token) {
         boolean forwardToken = token != null && isTokenForwardingAllowed(uri);
         SimpleHttp simpleHttp = forwardToken
-                ? SimpleHttp.create(session).withRequestConfig(NO_REDIRECTS_CONFIG)
+                ? SimpleHttp.create(session).withRequestConfig(KubernetesUtils.noRedirectsRequestConfig(session))
                 : SimpleHttp.create(session);
         SimpleHttpRequest request = simpleHttp.doGet(uri).header(HttpHeaders.ACCEPT, acceptHeader);
         if (forwardToken) {

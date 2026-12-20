@@ -5,11 +5,15 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
+import org.keycloak.connections.httpclient.HttpClientProvider;
 import org.keycloak.jose.jws.JWSInput;
+import org.keycloak.models.KeycloakSession;
 import org.keycloak.representations.JsonWebToken;
 import org.keycloak.util.Strings;
 
 import org.apache.commons.io.FileUtils;
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.client.methods.Configurable;
 import org.jboss.logging.Logger;
 
 import static org.keycloak.broker.kubernetes.KubernetesConstants.SERVICE_ACCOUNT_TOKEN_PATH;
@@ -128,6 +132,16 @@ final class KubernetesUtils {
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    static RequestConfig noRedirectsRequestConfig(KeycloakSession session) {
+        if (session != null) {
+            HttpClientProvider provider = session.getProvider(HttpClientProvider.class);
+            if (provider != null && provider.getHttpClient() instanceof Configurable configurable && configurable.getConfig() != null) {
+                return RequestConfig.copy(configurable.getConfig()).setRedirectsEnabled(false).build();
+            }
+        }
+        return RequestConfig.custom().setRedirectsEnabled(false).build();
     }
 
     static boolean isValidHttpsOrigin(String uri) {
