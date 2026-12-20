@@ -16,11 +16,13 @@ import org.keycloak.util.JWKSUtils;
 import org.keycloak.util.Strings;
 
 import org.apache.http.HttpHeaders;
+import org.apache.http.client.config.RequestConfig;
 import org.jboss.logging.Logger;
 
 public class KubernetesJwksEndpointLoader implements PublicKeyLoader {
 
     private static final Logger logger = Logger.getLogger(KubernetesJwksEndpointLoader.class);
+    private static final RequestConfig NO_REDIRECTS_CONFIG = RequestConfig.custom().setRedirectsEnabled(false).build();
 
     private final KeycloakSession session;
     private final String issuer;
@@ -46,20 +48,11 @@ public class KubernetesJwksEndpointLoader implements PublicKeyLoader {
 
     @Override
     public PublicKeysWrapper loadKeys() throws Exception {
-        SimpleHttp simpleHttp = SimpleHttp.create(session);
-
         String token = KubernetesUtils.getServiceAccountToken(issuer, tokenFile);
         String jwksUri = jwksUrl;
         if (Strings.isEmpty(jwksUri)) {
             String wellKnownEndpoint = KubernetesUtils.discoveryUrl(issuer);
-            SimpleHttpRequest wellKnownRequest = simpleHttp.doGet(wellKnownEndpoint).acceptJson();
-            if (token != null) {
-                if (isTokenForwardingAllowed(wellKnownEndpoint)) {
-                    wellKnownRequest.auth(token);
-                } else {
-                    logger.debugf("Not forwarding service account token to '%s' because token forwarding to additional endpoints is disabled", wellKnownEndpoint);
-                }
-            }
+            SimpleHttpRequest wellKnownRequest = createGetRequest(wellKnownEndpoint, "application/json", token);
 
             jwksUri = wellKnownRequest.asJson(OIDCConfigurationRepresentation.class).getJwksUri();
             if (jwksUri == null) {
@@ -67,17 +60,23 @@ public class KubernetesJwksEndpointLoader implements PublicKeyLoader {
             }
         }
 
-        SimpleHttpRequest jwksRequest = simpleHttp.doGet(jwksUri).header(HttpHeaders.ACCEPT, "application/jwk-set+json");
-        if (token != null) {
-            if (isTokenForwardingAllowed(jwksUri)) {
-                jwksRequest.auth(token);
-            } else {
-                logger.debugf("Not forwarding service account token to '%s' because token forwarding to additional endpoints is disabled", jwksUri);
-            }
-        }
-
+        SimpleHttpRequest jwksRequest = createGetRequest(jwksUri, "application/jwk-set+json", token);
         JSONWebKeySet jwks = jwksRequest.asJson(JSONWebKeySet.class);
         return JWKSUtils.getKeyWrappersForUse(jwks, JWK.Use.SIG);
+    }
+
+    private SimpleHttpRequest createGetRequest(String uri, String acceptHeader, String token) {
+        boolean forwardToken = token != null && isTokenForwardingAllowed(uri);
+        SimpleHttp simpleHttp = forwardToken
+                ? SimpleHttp.create(session).withRequestConfig(NO_REDIRECTS_CONFIG)
+                : SimpleHttp.create(session);
+        SimpleHttpRequest request = simpleHttp.doGet(uri).header(HttpHeaders.ACCEPT, acceptHeader);
+        if (forwardToken) {
+            request.auth(token);
+        } else if (token != null) {
+            logger.debugf("Not forwarding service account token to '%s' because token forwarding to additional endpoints is disabled", uri);
+        }
+        return request;
     }
 
     boolean isTokenForwardingAllowed(String uri) {
