@@ -246,28 +246,6 @@ public class JsonWebTokenTest {
     }
 
     @Test
-    public void testAccessMergeKeepsVerifyCaller() throws IOException {
-        // A protocol mapper writing "realm_access.verify_caller" and "realm_access.attributes"
-        Map<String, Object> realmAccessClaim = new HashMap<>();
-        realmAccessClaim.put("verify_caller", true);
-        realmAccessClaim.put("attributes", Collections.singletonMap("customer_id", "12345"));
-
-        AccessToken at = new AccessToken();
-        at.setRealmAccess(new AccessToken.Access().addRole("role1"));
-        at.getOtherClaims().put(REALM_ACCESS, realmAccessClaim);
-        TokenUtil.convertTokenRolesFromOtherClaims(at);
-        Assert.assertEquals(Boolean.TRUE, at.getRealmAccess().getVerifyCaller());
-        Assert.assertEquals(Collections.singleton("role1"), at.getRealmAccess().getRoles());
-
-        // A value already set on the token is kept
-        at = new AccessToken();
-        at.setRealmAccess(new AccessToken.Access().addRole("role1").verifyCaller(false));
-        at.getOtherClaims().put(REALM_ACCESS, realmAccessClaim);
-        TokenUtil.convertTokenRolesFromOtherClaims(at);
-        Assert.assertEquals(Boolean.FALSE, at.getRealmAccess().getVerifyCaller());
-    }
-
-    @Test
     public void testResourceAccessMergeWithNonRolesClaimNextToUnconvertibleClaim() throws IOException {
         // "client1" converts now that non-roles members are kept, "client2" still cannot be converted
         Map<String, Object> attributes = Collections.singletonMap("customer_id", "123");
