@@ -20,15 +20,17 @@ package org.keycloak.protocol.oidc.grants;
 
 import org.keycloak.Config;
 import org.keycloak.OAuth2Constants;
+import org.keycloak.common.Profile;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
+import org.keycloak.provider.EnvironmentDependentProviderFactory;
 
 /**
  * Factory for User-Managed Access (UMA) 2.0 Grant for OAuth 2.0 Authorization
  *
  * @author <a href="mailto:demetrio@carretti.pro">Dmitry Telegin</a>
  */
-public class PermissionGrantTypeFactory implements OAuth2GrantTypeFactory {
+public class PermissionGrantTypeFactory implements OAuth2GrantTypeFactory, EnvironmentDependentProviderFactory {
 
     @Override
     public String getId() {
@@ -43,6 +45,11 @@ public class PermissionGrantTypeFactory implements OAuth2GrantTypeFactory {
     @Override
     public OAuth2GrantType create(KeycloakSession session) {
         return new PermissionGrantType();
+    }
+
+    @Override
+    public boolean isSupported(Config.Scope config) {
+        return Profile.isFeatureEnabled(Profile.Feature.AUTHORIZATION);
     }
 
     @Override

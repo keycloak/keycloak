@@ -1,18 +1,15 @@
 package org.keycloak.services.util;
 
-import java.util.Objects;
 import java.util.function.Consumer;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.common.ClientConnection;
-import org.keycloak.common.Profile;
 import org.keycloak.common.constants.ServiceAccountConstants;
 import org.keycloak.events.Errors;
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientSessionContext;
 import org.keycloak.models.Constants;
-import org.keycloak.models.ImpersonationSessionNote;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
@@ -39,7 +36,7 @@ public class UserSessionUtil {
     private static final Logger logger = Logger.getLogger(UserSessionUtil.class);
 
     public static UserSessionValidationResult findValidSessionForIdentityCookie(KeycloakSession session, RealmModel realm, AccessToken token, Consumer<UserSessionModel> invalidSessionCallback) {
-        return findValidSession(session, realm, token,  null, AccessTokenContext.SessionType.ONLINE, false, true, invalidSessionCallback);
+        return findValidSession(session, realm, token, null, AccessTokenContext.SessionType.ONLINE, true, invalidSessionCallback);
     }
 
 
@@ -53,14 +50,14 @@ public class UserSessionUtil {
             return UserSessionValidationResult.error(Errors.INVALID_TOKEN_TYPE);
         }
 
-        return findValidSession(session, realm, token, client, sessionType, Profile.isFeatureEnabled(Profile.Feature.TOKEN_EXCHANGE), false, invalidSessionCallback);
+        return findValidSession(session, realm, token, client, sessionType, false, invalidSessionCallback);
     }
 
 
     public static UserSessionValidationResult findValidSessionForAccessToken(KeycloakSession session, RealmModel realm, AccessToken token, ClientModel client, Consumer<UserSessionModel> invalidSessionCallback) {
         AccessTokenContext accessTokenContext = session.getProvider(TokenContextEncoderProvider.class).getTokenContextFromTokenId(token.getId());
         AccessTokenContext.SessionType sessionType = accessTokenContext.getSessionType();
-        return findValidSession(session, realm, token, client, sessionType, Profile.isFeatureEnabled(Profile.Feature.TOKEN_EXCHANGE), false, invalidSessionCallback);
+        return findValidSession(session, realm, token, client, sessionType, false, invalidSessionCallback);
     }
 
     /**
@@ -74,14 +71,13 @@ public class UserSessionUtil {
      * @param token must be not null
      * @param client must be not null unless "skipCheckClient" is true
      * @param sessionType sessionType from the token. It allows to hint whether session can be looked-up as "online" session or as offline session. Also whether it is allowed to have transient user session or "link" transient client session to the found userSession
-     * @param allowImpersonationFallback If true, it is possible to have impersonationCallback in which case the client is not required to be present in the userSession as long as the userSession was involved in impersonation
      * @param skipCheckClient whether the method should skip lookup of clientSession from userSession. Usually when the passed token is not linked to any client (EG. identity cookie)
      * @param invalidSessionCallback Callback, which is invoked when user session is found, but validation of this userSession failed. Callback not called when userSession not found or when all valiation successful
      * @return userSession with all the successful validations OR error. Result should never contain both session and error. The error contains the error code from {@link Errors}, so it can be directly used in the error event
      */
     private static UserSessionValidationResult findValidSession(KeycloakSession session, RealmModel realm,
                                                     AccessToken token, ClientModel client,
-                                                    AccessTokenContext.SessionType sessionType, boolean allowImpersonationFallback, boolean skipCheckClient, Consumer<UserSessionModel> invalidSessionCallback) {
+                                                    AccessTokenContext.SessionType sessionType, boolean skipCheckClient, Consumer<UserSessionModel> invalidSessionCallback) {
         logger.tracef("Lookup user session with the sessionType '%s'. Token session id: %s", sessionType, token.getSessionId());
         if (token.getSessionId() == null) {
             if (sessionType.isAllowTransientUserSession()) {
@@ -105,10 +101,6 @@ public class UserSessionUtil {
                     if (!checkTokenIssuedAt(token, clientSession)) {
                         return UserSessionValidationResult.error(Errors.INVALID_TOKEN, userSession, invalidSessionCallback);
                     }
-                }
-                if (userSession == null && allowImpersonationFallback) {
-                    // also try to resolve sessions created during token exchange when the user is impersonated
-                    userSession = getUserSessionWithImpersonatorClient(session, realm, token.getSessionId(), false, client.getId());
                 }
             }
 
@@ -253,11 +245,6 @@ public class UserSessionUtil {
             return true;
         }
     }
-
-    public static UserSessionModel getUserSessionWithImpersonatorClient(KeycloakSession session, RealmModel realm, String userSessionId, boolean offline, String clientUUID) {
-        return session.sessions().getUserSessionWithPredicate(realm, userSessionId, offline, userSession -> Objects.equals(clientUUID, userSession.getNote(ImpersonationSessionNote.IMPERSONATOR_CLIENT.toString())));
-    }
-
 
     public static class UserSessionValidationResult {
         private final UserSessionModel userSession;

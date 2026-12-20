@@ -24,7 +24,6 @@ import java.util.concurrent.ScheduledExecutorService;
 
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.connections.infinispan.NodeInfo;
-import org.keycloak.connections.infinispan.TopologyInfo;
 
 import org.infinispan.Cache;
 import org.infinispan.client.hotrod.RemoteCache;
@@ -40,13 +39,11 @@ import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.s
 
 public record RemoteInfinispanConnectionProvider(EmbeddedCacheManager embeddedCacheManager,
                                                  RemoteCacheManager remoteCacheManager,
-                                                 TopologyInfo topologyInfo,
                                                  NodeInfo nodeInfo) implements InfinispanConnectionProvider {
 
     public RemoteInfinispanConnectionProvider {
         Objects.requireNonNull(embeddedCacheManager);
         Objects.requireNonNull(remoteCacheManager);
-        Objects.requireNonNull(topologyInfo);
         Objects.requireNonNull(nodeInfo);
     }
 
@@ -58,11 +55,6 @@ public record RemoteInfinispanConnectionProvider(EmbeddedCacheManager embeddedCa
     @Override
     public <K, V> RemoteCache<K, V> getRemoteCache(String name) {
         return remoteCacheManager.getCache(name);
-    }
-
-    @Override
-    public TopologyInfo getTopologyInfo() {
-        return topologyInfo;
     }
 
     @Override

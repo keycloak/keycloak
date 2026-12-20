@@ -61,6 +61,7 @@ export const AddClientProfileModal = (props: AddClientProfileModalProps) => {
       );
 
       const profiles = allProfiles.profiles?.map((profiles) => ({
+        id: profiles.name,
         ...profiles,
         global: false,
       }));
@@ -89,6 +90,7 @@ export const AddClientProfileModal = (props: AddClientProfileModalProps) => {
       <ModalHeader title={t("addClientProfile")} />
       <ModalBody>
         <KeycloakDataTable
+          hasNoFooterToolbarPadding
           loader={loader}
           ariaLabelKey="profilesList"
           searchPlaceholderKey="searchProfile"

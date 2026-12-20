@@ -6,7 +6,7 @@ import {
   JumpLinksItem,
   PageSection,
 } from "@patternfly/react-core";
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useMemo } from "react";
 import { FormPanel } from "./FormPanel";
 import { FormSectionStack } from "./FormSections";
 import { ScrollPanel } from "./ScrollPanel";
@@ -15,6 +15,7 @@ export const mainPageContentId = "kc-main-content-page-container";
 
 type ScrollSection = {
   title: string;
+  description?: string;
   panel: ReactNode;
   isHidden?: boolean;
 };
@@ -40,32 +41,7 @@ export const ScrollForm = ({
     [sections],
   );
 
-  const [activeSection, setActiveSection] = useState(0);
-
-  useEffect(() => {
-    const scroller = document.getElementById(mainPageContentId);
-    if (!scroller) return;
-
-    const offset = 100;
-    const updateActive = () => {
-      const scrollTop = scroller.scrollTop + offset;
-      let active = 0;
-      shownSections.forEach(({ title }, index) => {
-        const id = spacesToHyphens(title.toLowerCase());
-        const el = document.getElementById(id);
-        if (el && scrollTop >= el.offsetTop) {
-          active = index;
-        }
-      });
-      setActiveSection(active);
-    };
-
-    updateActive();
-    scroller.addEventListener("scroll", updateActive);
-    return () => scroller.removeEventListener("scroll", updateActive);
-  }, [shownSections]);
-
-  const panels = shownSections.map(({ title, panel }) => {
+  const panels = shownSections.map(({ title, panel, description }) => {
     const scrollId = spacesToHyphens(title.toLowerCase());
 
     return borders ? (
@@ -78,7 +54,12 @@ export const ScrollForm = ({
         {panel}
       </FormPanel>
     ) : (
-      <ScrollPanel key={title} scrollId={scrollId} title={title}>
+      <ScrollPanel
+        key={title}
+        scrollId={scrollId}
+        title={title}
+        description={description}
+      >
         {panel}
       </ScrollPanel>
     );
@@ -97,26 +78,23 @@ export const ScrollForm = ({
       </GridItem>
       <GridItem md={4} sm={12} order={{ default: "-1", md: "1" }}>
         <PageSection hasBodyWrapper={false} className="pf-m-sticky-top-base">
-          <JumpLinks isVertical label={label}>
-            {shownSections.map(({ title }, index) => {
+          <JumpLinks
+            isVertical
+            scrollableSelector={`#${mainPageContentId}`}
+            label={label}
+            offset={100}
+          >
+            {shownSections.map(({ title }) => {
               const scrollId = spacesToHyphens(title.toLowerCase());
+              // PatternFly resolves `node` with querySelector; escape so titles
+              // with CSS metacharacters (e.g. French apostrophes) still match.
+              const scrollSelector = `#${CSS.escape(scrollId)}`;
 
               return (
                 <JumpLinksItem
                   key={title}
                   href={`#${scrollId}`}
-                  isActive={activeSection === index}
-                  onClick={(event) => {
-                    // HashRouter treats href hashes as routes; only scroll in-page.
-                    event.preventDefault();
-                    const element = document.getElementById(scrollId);
-                    if (element) {
-                      element.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
-                      });
-                    }
-                  }}
+                  node={scrollSelector}
                   data-testid={`jump-link-${scrollId}`}
                 >
                   {title}

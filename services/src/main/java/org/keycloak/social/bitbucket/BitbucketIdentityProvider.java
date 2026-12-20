@@ -17,24 +17,14 @@
 
 package org.keycloak.social.bitbucket;
 
-import java.io.IOException;
-
-import jakarta.ws.rs.core.Response;
-
-import org.keycloak.OAuthErrorException;
 import org.keycloak.broker.oidc.AbstractOAuth2IdentityProvider;
 import org.keycloak.broker.oidc.OAuth2IdentityProviderConfig;
 import org.keycloak.broker.oidc.mappers.AbstractJsonUserAttributeMapper;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.IdentityBrokerException;
 import org.keycloak.broker.social.SocialIdentityProvider;
-import org.keycloak.events.Details;
-import org.keycloak.events.Errors;
-import org.keycloak.events.EventBuilder;
 import org.keycloak.http.simple.SimpleHttp;
-import org.keycloak.http.simple.SimpleHttpResponse;
 import org.keycloak.models.KeycloakSession;
-import org.keycloak.services.ErrorResponseException;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -60,73 +50,6 @@ public class BitbucketIdentityProvider extends AbstractOAuth2IdentityProvider im
 		if (defaultScope ==  null || defaultScope.trim().equals("")) {
 			config.setDefaultScope(ACCOUNT_SCOPE + " " + EMAIL_SCOPE);
 		}
-	}
-
-	@Override
-	protected boolean supportsExternalExchange() {
-		return true;
-	}
-
-	@Override
-	protected String getProfileEndpointForValidation(EventBuilder event) {
-		return USER_URL;
-	}
-
-	@Override
-	protected BrokeredIdentityContext validateExternalTokenThroughUserInfo(EventBuilder event, String subjectToken, String subjectTokenType) {
-		event.detail("validation_method", "user info");
-		JsonNode profile;
-		try {
-			String userInfoUrl = getProfileEndpointForValidation(event);
-			try (SimpleHttpResponse response = buildUserInfoRequest(subjectToken, userInfoUrl).asResponse()) {
-				if (response.getStatus() != 200) {
-					logger.debug("Failed to invoke user info status: " + response.getStatus());
-					event.detail(Details.REASON, "user info call failure");
-					event.error(Errors.INVALID_TOKEN);
-					throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-				}
-				profile = response.asJson();
-			}
-		} catch (IOException e) {
-			logger.debug("Failed to invoke user info for external exchange", e);
-			event.detail(Details.REASON, "user info call failure");
-			event.error(Errors.INVALID_TOKEN);
-			throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-		}
-		String type = getJsonProperty(profile, "type");
-		if (type == null) {
-			event.detail(Details.REASON, "no type data in user info response");
-			event.error(Errors.INVALID_TOKEN);
-			throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-
-		}
-		if (type.equals("error")) {
-			JsonNode errorNode = profile.get("error");
-			if (errorNode != null) {
-				String errorMsg = getJsonProperty(errorNode, "message");
-				event.detail(Details.REASON, "user info call failure: " + errorMsg);
-				event.error(Errors.INVALID_TOKEN);
-				throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-			} else {
-				event.detail(Details.REASON, "user info call failure");
-				event.error(Errors.INVALID_TOKEN);
-				throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-			}
-		}
-		if (!type.equals("user")) {
-			event.detail(Details.REASON, "no user info in response");
-			event.error(Errors.INVALID_TOKEN);
-			throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-
-		}
-		String id = getJsonProperty(profile, "account_id");
-		if (id == null) {
-				event.detail(Details.REASON, "user info call failure");
-				event.error(Errors.INVALID_TOKEN);
-				throw new ErrorResponseException(OAuthErrorException.INVALID_TOKEN, "invalid token", Response.Status.BAD_REQUEST);
-
-		}
-		return extractUserInfo(subjectToken, profile);
 	}
 
 	private BrokeredIdentityContext extractUserInfo(String subjectToken, JsonNode profile) {

@@ -4,39 +4,17 @@ import java.io.FileInputStream;
 import java.util.List;
 import java.util.Properties;
 
-import jakarta.ws.rs.client.Client;
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.client.WebTarget;
-import jakarta.ws.rs.core.Form;
-import jakarta.ws.rs.core.HttpHeaders;
-import jakarta.ws.rs.core.Response;
-
-import org.keycloak.OAuth2Constants;
 import org.keycloak.admin.client.resource.IdentityProviderResource;
-import org.keycloak.authorization.model.Policy;
-import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.broker.oidc.mappers.AbstractJsonUserAttributeMapper;
-import org.keycloak.common.Profile;
-import org.keycloak.models.ClientModel;
 import org.keycloak.models.IdentityProviderMapperModel;
 import org.keycloak.models.IdentityProviderMapperSyncMode;
-import org.keycloak.models.IdentityProviderQuery;
-import org.keycloak.models.KeycloakSession;
-import org.keycloak.models.RealmModel;
-import org.keycloak.protocol.oidc.OIDCLoginProtocol;
-import org.keycloak.representations.AccessTokenResponse;
 import org.keycloak.representations.idm.IdentityProviderMapperRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
-import org.keycloak.representations.idm.authorization.ClientPolicyRepresentation;
-import org.keycloak.representations.idm.authorization.DecisionStrategy;
-import org.keycloak.services.resources.admin.fgap.AdminPermissionManagement;
-import org.keycloak.services.resources.admin.fgap.AdminPermissions;
 import org.keycloak.testframework.realm.IdentityProviderBuilder;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testsuite.AbstractKeycloakTest;
-import org.keycloak.testsuite.arquillian.annotation.EnableFeature;
 import org.keycloak.testsuite.arquillian.annotation.UncaughtServerErrorExpected;
 import org.keycloak.testsuite.auth.page.login.UpdateAccount;
 import org.keycloak.testsuite.pages.LoginPage;
@@ -52,12 +30,9 @@ import org.keycloak.testsuite.pages.social.MicrosoftLoginPage;
 import org.keycloak.testsuite.pages.social.OpenShiftLoginPage;
 import org.keycloak.testsuite.pages.social.PayPalLoginPage;
 import org.keycloak.testsuite.pages.social.StackOverflowLoginPage;
-import org.keycloak.testsuite.util.AdminClientUtil;
 import org.keycloak.testsuite.util.DroneUtils;
 import org.keycloak.testsuite.util.URLUtils;
 import org.keycloak.testsuite.util.WaitUtils;
-import org.keycloak.testsuite.util.oauth.OAuthClient;
-import org.keycloak.util.BasicAuthHelper;
 
 import com.google.common.collect.ImmutableMap;
 import org.jboss.arquillian.graphene.Graphene;
@@ -98,12 +73,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @author <a href="mailto:sthorger@redhat.com">Stian Thorgersen</a>
  * @author Vaclav Muzikar <vmuzikar@redhat.com>
  */
-@EnableFeature(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ)
 public class SocialLoginTest extends AbstractKeycloakTest {
 
     public static final String SOCIAL_CONFIG = "social.config";
     public static final String REALM = "social";
-    public static final String EXCHANGE_CLIENT = "exchange-client";
 
     private static final Properties config = new Properties();
 
@@ -181,16 +154,6 @@ public class SocialLoginTest extends AbstractKeycloakTest {
         oauth.realm("test");
     }
 
-    private void removeUser() {
-        List<UserRepresentation> users = adminClient.realm(REALM).users().search(null, null, null);
-        for (UserRepresentation user : users) {
-            if (user.getServiceAccountClientId() == null) {
-                log.infof("removing test user '%s'", user.getUsername());
-                adminClient.realm(REALM).users().get(user.getId()).remove();
-            }
-        }
-    }
-
     private void setTestProvider(Provider provider) {
         adminClient.realm(REALM).identityProviders().create(buildIdp(provider));
         log.infof("added '%s' identity provider", provider.id());
@@ -213,41 +176,12 @@ public class SocialLoginTest extends AbstractKeycloakTest {
         return true;
     }
 
-    public static void setupClientExchangePermissions(KeycloakSession session) {
-        RealmModel realm = session.realms().getRealmByName(REALM);
-        ClientModel client = session.clients().getClientByClientId(realm, EXCHANGE_CLIENT);
-        // lazy init
-        if (client != null) return;
-        client = realm.addClient(EXCHANGE_CLIENT);
-        client.setSecret("secret");
-        client.setPublicClient(false);
-        client.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
-        client.setEnabled(true);
-        client.setDirectAccessGrantsEnabled(true);
-
-        ClientPolicyRepresentation clientPolicyRep = new ClientPolicyRepresentation();
-        clientPolicyRep.setName("client-policy");
-        clientPolicyRep.addClient(client.getId());
-        AdminPermissionManagement management = AdminPermissions.management(session, realm);
-        management.users().setPermissionsEnabled(true);
-        ResourceServer server = management.realmResourceServer();
-        Policy clientPolicy = management.authz().getStoreFactory().getPolicyStore().create(server, clientPolicyRep);
-        management.users().adminImpersonatingPermission().addAssociatedPolicy(clientPolicy);
-        management.users().adminImpersonatingPermission().setDecisionStrategy(DecisionStrategy.AFFIRMATIVE);
-        session.identityProviders().getAllStream(IdentityProviderQuery.userAuthentication()).forEach(idp -> {
-            management.idps().setPermissionsEnabled(idp, true);
-            management.idps().exchangeToPermission(idp).addAssociatedPolicy(clientPolicy);
-        });
-    }
-
     @Test
-    @UncaughtServerErrorExpected
     public void openshift4Login() {
         setTestProvider(OPENSHIFT4);
         performLogin();
         assertUpdateProfile(false, false, true);
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-        testTokenExchange();
     }
 
     @Test
@@ -270,7 +204,6 @@ public class SocialLoginTest extends AbstractKeycloakTest {
     }
 
     @Test
-    @UncaughtServerErrorExpected
     public void googleLogin() throws InterruptedException {
         setTestProvider(GOOGLE);
         performLogin();
@@ -278,18 +211,15 @@ public class SocialLoginTest extends AbstractKeycloakTest {
         WaitUtils.pause(3000);
         WaitUtils.waitForPageToLoad();
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-        testTokenExchange();
     }
 
     @Test
-    @UncaughtServerErrorExpected
     public void googleHostedDomainLogin() throws InterruptedException {
         setTestProvider(GOOGLE_HOSTED_DOMAIN);
         navigateToLoginPage();
         assertTrue(driver.getCurrentUrl().contains("hd=" + getConfig(GOOGLE_HOSTED_DOMAIN, "hostedDomain")));
         doLogin();
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-        testTokenExchange();
     }
 
     @Test
@@ -309,41 +239,33 @@ public class SocialLoginTest extends AbstractKeycloakTest {
     }
 
     @Test
-    @UncaughtServerErrorExpected
     public void bitbucketLogin() throws InterruptedException {
         setTestProvider(BITBUCKET);
         performLogin();
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-        testTokenExchange();
     }
 
     @Test
-    @UncaughtServerErrorExpected
     public void gitlabLogin() throws InterruptedException {
         setTestProvider(GITLAB);
         performLogin();
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-        testTokenExchange();
     }
 
     @Test
-    @UncaughtServerErrorExpected
     public void facebookLogin() throws InterruptedException {
         setTestProvider(FACEBOOK);
         performLogin();
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-        testTokenExchange();
     }
 
     @Test
-    @UncaughtServerErrorExpected
     public void facebookLoginWithEnhancedScope() throws InterruptedException {
         setTestProvider(FACEBOOK_INCLUDE_BIRTHDAY);
         addAttributeMapper("birthday", "birthday");
         performLogin();
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
         assertAttribute("birthday", getConfig("profile.birthday"));
-        testTokenExchange();
     }
 
     @Test
@@ -357,13 +279,11 @@ public class SocialLoginTest extends AbstractKeycloakTest {
 
 
     @Test
-    @UncaughtServerErrorExpected
     public void githubLogin() throws InterruptedException {
         setTestProvider(GITHUB);
         performLogin();
         assertUpdateProfile(true, true, false);
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
-        testTokenExchange();
     }
 
     @Test
@@ -560,136 +480,5 @@ public class SocialLoginTest extends AbstractKeycloakTest {
         }
 
         updateAccountPage.submit();
-    }
-
-    private WebTarget getExchangeUrl(Client httpClient) {
-        return httpClient.target(OAuthClient.AUTH_SERVER_ROOT)
-                .path("/realms")
-                .path(REALM)
-                .path("protocol/openid-connect/token");
-    }
-
-    private AccessTokenResponse checkFeature(int expectedStatusCode, String username) {
-        Client httpClient = AdminClientUtil.createResteasyClient();
-        Response response = null;
-        try {
-            testingClient.server(REALM).run(SocialLoginTest::setupClientExchangePermissions);
-
-            WebTarget exchangeUrl = getExchangeUrl(httpClient);
-            response = exchangeUrl.request()
-                    .header(HttpHeaders.AUTHORIZATION, BasicAuthHelper.createHeader(EXCHANGE_CLIENT, "secret"))
-                    .post(Entity.form(
-                            new Form()
-                                    .param(OAuth2Constants.GRANT_TYPE, OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE)
-                                    .param(OAuth2Constants.REQUESTED_SUBJECT, username)
-                                    .param(OAuth2Constants.REQUESTED_TOKEN_TYPE, OAuth2Constants.ACCESS_TOKEN_TYPE)
-                                    .param(OAuth2Constants.REQUESTED_ISSUER, currentTestProvider.id())
-                    ));
-            Assertions.assertEquals(expectedStatusCode, response.getStatus());
-            if (expectedStatusCode == Response.Status.OK.getStatusCode())
-                return response.readEntity(AccessTokenResponse.class);
-            else
-                return null;
-        } finally {
-            if (response != null)
-                response.close();
-            httpClient.close();
-        }
-    }
-
-    protected void testTokenExchange() {
-        List<UserRepresentation> users = adminClient.realm(REALM).users().search(null, null, null);
-        Assertions.assertEquals(1, users.size());
-
-        String username = users.get(0).getUsername();
-        checkFeature(400, username);
-
-        testingClient.enableFeature(Profile.Feature.TOKEN_EXCHANGE);
-
-        Client httpClient = AdminClientUtil.createResteasyClient();
-
-        try {
-            AccessTokenResponse tokenResponse = checkFeature(200, username);
-            Assertions.assertNotNull(tokenResponse);
-            String socialToken = tokenResponse.getToken();
-            Assertions.assertNotNull(socialToken);
-
-            // remove all users
-            removeUser();
-
-            users = adminClient.realm(REALM).users().search(null, null, null);
-            Assertions.assertEquals(0, users.size());
-
-            // now try external exchange where we trust social provider and import the external token.
-            Response response = getExchangeUrl(httpClient).request()
-                    .header(HttpHeaders.AUTHORIZATION, BasicAuthHelper.createHeader(EXCHANGE_CLIENT, "secret"))
-                    .post(Entity.form(
-                            new Form()
-                                    .param(OAuth2Constants.GRANT_TYPE, OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE)
-                                    .param(OAuth2Constants.SUBJECT_TOKEN, socialToken)
-                                    .param(OAuth2Constants.SUBJECT_TOKEN_TYPE, OAuth2Constants.ACCESS_TOKEN_TYPE)
-                                    .param(OAuth2Constants.SUBJECT_ISSUER, currentTestProvider.id())
-                    ));
-            Assertions.assertEquals(200, response.getStatus());
-            response.close();
-
-            users = adminClient.realm(REALM).users().search(null, null, null);
-            Assertions.assertEquals(1, users.size());
-
-            Assertions.assertEquals(username, users.get(0).getUsername());
-
-            // remove all users
-            removeUser();
-
-            users = adminClient.realm(REALM).users().search(null, null, null);
-            Assertions.assertEquals(0, users.size());
-
-            ///// Test that we can update social token from session with stored tokens turned off.
-
-            // turn off store token
-            IdentityProviderRepresentation idp = adminClient.realm(REALM).identityProviders().get(currentTestProvider.id).toRepresentation();
-            idp.setStoreToken(false);
-            adminClient.realm(REALM).identityProviders().get(idp.getAlias()).update(idp);
-
-            // first exchange social token to get a user session that should store the social token there
-            response = getExchangeUrl(httpClient).request()
-                    .header(HttpHeaders.AUTHORIZATION, BasicAuthHelper.createHeader(EXCHANGE_CLIENT, "secret"))
-                    .post(Entity.form(
-                            new Form()
-                                    .param(OAuth2Constants.GRANT_TYPE, OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE)
-                                    .param(OAuth2Constants.SUBJECT_TOKEN, socialToken)
-                                    .param(OAuth2Constants.SUBJECT_TOKEN_TYPE, OAuth2Constants.ACCESS_TOKEN_TYPE)
-                                    .param(OAuth2Constants.SUBJECT_ISSUER, currentTestProvider.id())
-                    ));
-            Assertions.assertEquals(200, response.getStatus());
-            tokenResponse = response.readEntity(AccessTokenResponse.class);
-            String keycloakToken = tokenResponse.getToken();
-            response.close();
-
-            // now take keycloak token and make sure it can get back the social token from the user session since stored tokens are off
-            response = getExchangeUrl(httpClient).request()
-                    .header(HttpHeaders.AUTHORIZATION, BasicAuthHelper.createHeader(EXCHANGE_CLIENT, "secret"))
-                    .post(Entity.form(
-                            new Form()
-                                    .param(OAuth2Constants.GRANT_TYPE, OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE)
-                                    .param(OAuth2Constants.SUBJECT_TOKEN, keycloakToken)
-                                    .param(OAuth2Constants.SUBJECT_TOKEN_TYPE, OAuth2Constants.ACCESS_TOKEN_TYPE)
-                                    .param(OAuth2Constants.REQUESTED_TOKEN_TYPE, OAuth2Constants.ACCESS_TOKEN_TYPE)
-                                    .param(OAuth2Constants.REQUESTED_ISSUER, currentTestProvider.id())
-                    ));
-            Assertions.assertEquals(200, response.getStatus());
-            tokenResponse = response.readEntity(AccessTokenResponse.class);
-            response.close();
-
-            Assertions.assertEquals(socialToken, tokenResponse.getToken());
-            // turn on store token
-            idp = adminClient.realm(REALM).identityProviders().get(currentTestProvider.id).toRepresentation();
-            idp.setStoreToken(true);
-            adminClient.realm(REALM).identityProviders().get(idp.getAlias()).update(idp);
-        } finally {
-            httpClient.close();
-            testingClient.disableFeature(Profile.Feature.TOKEN_EXCHANGE);
-            checkFeature(400, username);
-        }
     }
 }

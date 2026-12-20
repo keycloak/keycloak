@@ -28,6 +28,7 @@ import org.keycloak.protocol.oidc.OIDCLoginProtocolFactory;
 import org.keycloak.protocol.oidc.grants.ciba.CibaGrantTypeFactory;
 import org.keycloak.protocol.oidc.grants.ciba.channel.AuthenticationChannelResponse;
 import org.keycloak.protocol.oidc.grants.ciba.endpoints.ClientNotificationEndpointRequest;
+import org.keycloak.protocol.oidc.mappers.AudienceProtocolMapper;
 import org.keycloak.protocol.oidc.mappers.HardcodedClaim;
 import org.keycloak.protocol.oidc.mappers.OIDCAttributeMapperHelper;
 import org.keycloak.protocol.oidc.mappers.ParameterizedScopeUserPropertyMapper;
@@ -1112,7 +1113,6 @@ public class TokenExchangeDelegationTest {
         clientRep.setSecret(secret);
         clientRep.setEnabled(true);
         clientRep.setPublicClient(false);
-        clientRep.setAttributes(Map.of(OIDCConfigAttributes.ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK, "true"));
         String clientUuid;
         try (Response response = realm.admin().clients().create(clientRep)) {
             clientUuid = ApiUtil.getCreatedId(response);
@@ -1287,7 +1287,11 @@ public class TokenExchangeDelegationTest {
                     .attribute(OIDCConfigAttributes.STANDARD_TOKEN_EXCHANGE_ENABLED, Boolean.TRUE.toString())
                     .attribute(CibaConfig.CIBA_BACKCHANNEL_TOKEN_DELIVERY_MODE_PER_CLIENT, "ping")
                     .attribute(CibaConfig.CIBA_BACKCHANNEL_CLIENT_NOTIFICATION_ENDPOINT, "http://localhost:8500/ciba/push-ciba-client-notification")
-                    .attribute(CibaConfig.OIDC_CIBA_GRANT_ENABLED, Boolean.TRUE.toString());
+                    .attribute(CibaConfig.OIDC_CIBA_GRANT_ENABLED, Boolean.TRUE.toString())
+                    // Custom audience so "cross-client-introspector" (created in delegationDroppedOnCrossClientIntrospectionAfterTargetUserRecreated,
+                    // after this client's tokens are already issued) can legitimately introspect a token issued to this client
+                    .protocolMappers(ModelToRepresentation.toRepresentation(
+                            AudienceProtocolMapper.createClaimMapper("audience-cross-client-introspector", null, "cross-client-introspector", true, false, true)));
         }
     }
 

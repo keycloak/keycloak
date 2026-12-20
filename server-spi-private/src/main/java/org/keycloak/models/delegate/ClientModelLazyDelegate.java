@@ -151,16 +151,6 @@ public class ClientModelLazyDelegate implements ClientModel {
     }
 
     @Override
-    public boolean isSurrogateAuthRequired() {
-        return getDelegate().isSurrogateAuthRequired();
-    }
-
-    @Override
-    public void setSurrogateAuthRequired(boolean surrogateAuthRequired) {
-        getDelegate().setSurrogateAuthRequired(surrogateAuthRequired);
-    }
-
-    @Override
     public Set<String> getWebOrigins() {
         return getDelegate().getWebOrigins();
     }

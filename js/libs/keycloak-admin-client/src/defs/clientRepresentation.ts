@@ -42,6 +42,7 @@ export default interface ClientRepresentation {
   serviceAccountsEnabled?: boolean;
   serviceAccountUserId?: string;
   standardFlowEnabled?: boolean;
+  /** @deprecated This setting is ignored by the server. */
   surrogateAuthRequired?: boolean;
   webOrigins?: string[];
 }

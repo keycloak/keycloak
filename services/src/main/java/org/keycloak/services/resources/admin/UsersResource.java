@@ -465,15 +465,7 @@ public class UsersResource {
             addCreatedTimestampConditions(parameters, createdAfter, createdBefore);
             // search /users equivalent to this doesn't include service-accounts so counting shouldn't as well
             parameters.put(UserModel.INCLUDE_SERVICE_ACCOUNT, "false");
-            if (userPermissionEvaluator.canView()) {
-                return session.users().getUsersCount(realm, parameters);
-            } else {
-                if (Profile.isFeatureEnabled(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ)) {
-                    return session.users().getUsersCount(realm, parameters, auth.groups().getGroupIdsWithViewPermission());
-                } else {
-                    return session.users().getUsersCount(realm, parameters);
-                }
-            }
+            return countUsers(parameters, userPermissionEvaluator);
         } else if (last != null || first != null || email != null || username != null || emailVerified != null
                 || idpAlias != null || idpUserId != null || enabled != null || exact != null || !searchAttributes.isEmpty()
                 || createdAfter != null || createdBefore != null) {
@@ -509,29 +501,29 @@ public class UsersResource {
             parameters.putAll(searchAttributes);
             // search /users equivalent to this does include service-accounts so we should be explicit
             parameters.put(UserModel.INCLUDE_SERVICE_ACCOUNT, "true");
-            if (userPermissionEvaluator.canView()) {
-                return session.users().getUsersCount(realm, parameters);
-            } else {
-                if (Profile.isFeatureEnabled(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ)) {
-                    return session.users().getUsersCount(realm, parameters, auth.groups().getGroupIdsWithViewPermission());
-                } else {
-                    return session.users().getUsersCount(realm, parameters);
-                }
-            }
+            return countUsers(parameters, userPermissionEvaluator);
         } else {
             Map<String, String> parameters = new HashMap<>();
             // list /users equivalent to this doesn't include service-accounts so counting shouldn't as well
             parameters.put(UserModel.INCLUDE_SERVICE_ACCOUNT, "false");
-            if (userPermissionEvaluator.canView()) {
-                return session.users().getUsersCount(realm, parameters);
-            } else {
-                if (Profile.isFeatureEnabled(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ)) {
-                    return session.users().getUsersCount(realm, parameters, auth.groups().getGroupIdsWithViewPermission());
-                } else {
-                    return session.users().getUsersCount(realm, parameters);
-                }
-            }
+            return countUsers(parameters, userPermissionEvaluator);
         }
+    }
+
+    /**
+     * Count users with the same visibility rules as {@link #getUsers}.
+     * Callers who can view all users get an unrestricted count. FGAP v2 realms apply authorization filters in the
+     * provider. FGAP v1 restricts to groups with view-members. Otherwise a caller without view permission sees no
+     * users on the list endpoint, so the count is {@code 0}.
+     */
+    private int countUsers(Map<String, String> parameters, UserPermissionEvaluator userPermissionEvaluator) {
+        if (userPermissionEvaluator.canView() || AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(realm)) {
+            return session.users().getUsersCount(realm, parameters);
+        }
+        if (Profile.isFeatureEnabled(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ)) {
+            return session.users().getUsersCount(realm, parameters, auth.groups().getGroupIdsWithViewPermission());
+        }
+        return 0;
     }
 
     /**

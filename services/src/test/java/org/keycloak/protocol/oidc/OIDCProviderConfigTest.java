@@ -29,6 +29,9 @@ import org.keycloak.utils.ScopeUtil;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Tests that {@link OIDCProviderConfig#getMaxLengthForTheParameter(String, boolean)} memoizes its result via the
@@ -71,6 +74,38 @@ public class OIDCProviderConfigTest {
         // but repeating either lookup afterwards must be served entirely from the cache with no further resolution.
         assertEquals("Underlying configuration should only be resolved once per (paramName, isTokenParam) combination",
                 2, config.getIntInvocations("req-params-max-size--subject_token"));
+    }
+
+    @Test
+    public void requestUriIsLimitedTo512CharactersByDefault() {
+        OIDCProviderConfig providerConfig = new OIDCProviderConfig(new CountingScope(new HashMap<>()), new FakeLocalCache<>(), new FakeLocalCache<>());
+
+        assertEquals(512, providerConfig.getMaxLengthForTheParameter(OIDCLoginProtocol.REQUEST_URI_PARAM, false));
+
+        providerConfig.checkParameterLength(OIDCLoginProtocol.REQUEST_URI_PARAM, null);
+        providerConfig.checkParameterLength(OIDCLoginProtocol.REQUEST_URI_PARAM, "a".repeat(512));
+        assertThrows(IllegalArgumentException.class,
+                () -> providerConfig.checkParameterLength(OIDCLoginProtocol.REQUEST_URI_PARAM, "a".repeat(513)));
+    }
+
+    @Test
+    public void requestUriLimitCanBeConfigured() {
+        Map<String, String> properties = new HashMap<>();
+        properties.put("req-params-max-size--request_uri", "1024");
+        OIDCProviderConfig providerConfig = new OIDCProviderConfig(new CountingScope(properties), new FakeLocalCache<>(), new FakeLocalCache<>());
+
+        providerConfig.checkParameterLength(OIDCLoginProtocol.REQUEST_URI_PARAM, "a".repeat(1024));
+        assertThrows(IllegalArgumentException.class,
+                () -> providerConfig.checkParameterLength(OIDCLoginProtocol.REQUEST_URI_PARAM, "a".repeat(1025)));
+    }
+
+    @Test
+    public void isLongerThanAllowedHandlesNullAndBoundaries() {
+        OIDCProviderConfig providerConfig = new OIDCProviderConfig(new CountingScope(new HashMap<>()), new FakeLocalCache<>(), new FakeLocalCache<>());
+
+        assertFalse(providerConfig.isLongerThanAllowed(OIDCLoginProtocol.LOGIN_HINT_PARAM, null));
+        assertFalse(providerConfig.isLongerThanAllowed(OIDCLoginProtocol.LOGIN_HINT_PARAM, "a".repeat(255)));
+        assertTrue(providerConfig.isLongerThanAllowed(OIDCLoginProtocol.LOGIN_HINT_PARAM, "a".repeat(256)));
     }
 
     /**

@@ -91,6 +91,7 @@ export const ExistingPoliciesDialog = ({
       <ModalHeader title={t("assignExistingPolicies")} />
       <ModalBody>
         <KeycloakDataTable
+          hasNoFooterToolbarPadding
           key={filterType}
           loader={loader}
           ariaLabelKey={t("chooseAPolicyType")}

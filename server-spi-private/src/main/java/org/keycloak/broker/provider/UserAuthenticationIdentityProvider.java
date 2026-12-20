@@ -15,7 +15,6 @@ import org.keycloak.sessions.AuthenticationSessionModel;
 
 public interface UserAuthenticationIdentityProvider<C extends IdentityProviderModel> extends IdentityProvider<C> {
 
-    String EXTERNAL_IDENTITY_PROVIDER = "EXTERNAL_IDENTITY_PROVIDER";
     String FEDERATED_ACCESS_TOKEN = "FEDERATED_ACCESS_TOKEN";
 
     interface AuthenticationCallback {

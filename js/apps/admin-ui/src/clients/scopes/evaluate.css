@@ -1,7 +1,3 @@
-.keycloak__scopes_evaluate__clipboard-copy input {
-  display: none;
-}
-
 .keycloak__scopes_evaluate__tabs {
   padding-top: var(--pf-t--global--spacer--2xl);
 }

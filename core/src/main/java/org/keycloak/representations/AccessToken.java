@@ -31,6 +31,7 @@ import org.keycloak.TokenCategory;
 import org.keycloak.representations.idm.authorization.Permission;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
@@ -44,18 +45,16 @@ public class AccessToken extends IDToken {
     public static final String RESOURCE_ACCESS = "resource_access";
     public static final String ROLES = "roles";
 
+    @JsonIgnoreProperties("verify_caller")
     public static class Access implements Serializable {
         @JsonProperty(ROLES)
         protected Set<String> roles;
-        @JsonProperty("verify_caller")
-        protected Boolean verifyCaller;
 
         public Access() {
         }
 
         public Access clone() {
             Access access = new Access();
-            access.verifyCaller = verifyCaller;
             if (roles != null) {
                 access.roles = new HashSet<>();
                 access.roles.addAll(roles);
@@ -81,15 +80,6 @@ public class AccessToken extends IDToken {
         public Access addRole(String role) {
             if (roles == null) roles = new HashSet<>();
             roles.add(role);
-            return this;
-        }
-
-        public Boolean getVerifyCaller() {
-            return verifyCaller;
-        }
-
-        public Access verifyCaller(Boolean required) {
-            this.verifyCaller = required;
             return this;
         }
     }
@@ -177,34 +167,6 @@ public class AccessToken extends IDToken {
 
     public void setResourceAccess(Map<String, Access> resourceAccess) {
         this.resourceAccess = resourceAccess;
-    }
-
-
-
-
-    /**
-     * Does the realm require verifying the caller?
-     *
-     * @return
-     */
-    @JsonIgnore
-    public boolean isVerifyCaller() {
-        if (getRealmAccess() != null && getRealmAccess().getVerifyCaller() != null)
-            return getRealmAccess().getVerifyCaller().booleanValue();
-        return false;
-    }
-
-    /**
-     * Does the resource override the requirement of verifying the caller?
-     *
-     * @param resource
-     * @return
-     */
-    @JsonIgnore
-    public boolean isVerifyCaller(String resource) {
-        Access access = getResourceAccess(resource);
-        if (access != null && access.getVerifyCaller() != null) return access.getVerifyCaller().booleanValue();
-        return false;
     }
 
     @JsonIgnore

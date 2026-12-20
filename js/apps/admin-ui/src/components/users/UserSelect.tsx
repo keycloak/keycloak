@@ -75,7 +75,7 @@ export const UserSelect = ({
   const [loadingMore, setLoadingMore] = useState(false);
   const [inputValue, setInputValue] = useState("");
   const [search, setSearch] = useState("");
-  const textInputRef = useRef<HTMLInputElement>();
+  const textInputRef = useRef<HTMLInputElement>(null);
 
   const debounceFn = useMemo(
     () =>

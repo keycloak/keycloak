@@ -220,11 +220,6 @@ public class KerberosFederationProvider implements UserStorageProvider,
                         state.put(KerberosConstants.RESPONSE_TOKEN, responseToken);
                     }
 
-                    String delegationCredential = spnegoAuthenticator.getSerializedDelegationCredential();
-                    if (delegationCredential != null) {
-                        state.put(KerberosConstants.GSS_DELEGATION_CREDENTIAL, delegationCredential);
-                    }
-
                     return new CredentialValidationOutput(user, CredentialValidationOutput.Status.AUTHENTICATED, state);
                 }
             }  else if (spnegoAuthenticator.getResponseToken() != null) {

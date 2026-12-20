@@ -214,11 +214,6 @@ public class JpaChangesPerformer<K, V extends SessionEntity> {
                 }
 
                 @Override
-                public SessionEntityWrapper mergeRemoteEntityWithLocalEntity(SessionEntityWrapper localEntityWrapper) {
-                    throw new IllegalStateException("not implemented");
-                }
-
-                @Override
                 public String getUserSessionId() {
                     return clientSessionModel.getUserSession().getId();
                 }
@@ -646,11 +641,6 @@ public class JpaChangesPerformer<K, V extends SessionEntity> {
             @Override
             public void setBrokerUserId(String brokerUserId) {
                 userSessionModel.setBrokerUserId(brokerUserId);
-            }
-
-            @Override
-            public SessionEntityWrapper mergeRemoteEntityWithLocalEntity(SessionEntityWrapper localEntityWrapper) {
-                throw new IllegalStateException("not supported");
             }
         };
         sessionUpdates.getUpdateTasks().forEach(vSessionUpdateTask -> {

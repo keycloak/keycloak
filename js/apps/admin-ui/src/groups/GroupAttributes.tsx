@@ -54,6 +54,9 @@ export const GroupAttributes = () => {
     <PageSection hasBodyWrapper={false}>
       <AttributesForm
         form={form}
+        hasSavedAttributes={Object.values(currentGroup?.attributes ?? {}).some(
+          (values) => Array.isArray(values) && values.length > 0,
+        )}
         save={save}
         fineGrainedAccess={currentGroup?.access?.manage}
         reset={() =>

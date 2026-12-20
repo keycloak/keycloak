@@ -65,6 +65,7 @@ export const OrganizationModal = ({
       <ModalHeader title={t(TITLES[mode])} />
       <ModalBody>
         <KeycloakDataTable
+          hasNoFooterToolbarPadding
           loader={loader}
           isPaginated
           ariaLabelKey="organizationsList"

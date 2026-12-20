@@ -250,16 +250,6 @@ public class ResetPasswordTest extends AbstractTestRealmKeycloakTest {
 
         updatePasswordPage.changePassword("resetPassword", "resetPassword");
 
-        event = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD)
-                .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
-                .clientId(expectedClientId)
-                .userId(userId).details(Details.USERNAME, username);
-        if (expectedRedirectUri != null) {
-            event.details(Details.REDIRECT_URI,  expectedRedirectUri);
-        } else {
-            event.withoutDetails(Details.REDIRECT_URI);
-        }
-
         event = EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                 .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
                 .clientId(expectedClientId)
@@ -461,7 +451,6 @@ public class ResetPasswordTest extends AbstractTestRealmKeycloakTest {
 
         updatePasswordPage.changePassword(password, password);
 
-        EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).userId(userId).details(Details.USERNAME, username.trim());
         EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL).details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE).userId(userId).details(Details.USERNAME, username.trim());
 
         if (relogin) {
@@ -965,11 +954,6 @@ public class ResetPasswordTest extends AbstractTestRealmKeycloakTest {
             // Change password in tab2
             changePasswordOnUpdatePage(driver);
 
-            EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_PASSWORD)
-                    .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
-                    .details(Details.REDIRECT_URI, redirectUri)
-                    .clientId(clientId)
-                    .userId(user.getId()).details(Details.USERNAME, user.getUsername());
             EventAssertion.expectRequiredAction(events.poll()).type(EventType.UPDATE_CREDENTIAL)
                     .details(Details.CREDENTIAL_TYPE, PasswordCredentialModel.TYPE)
                     .details(Details.REDIRECT_URI, redirectUri)

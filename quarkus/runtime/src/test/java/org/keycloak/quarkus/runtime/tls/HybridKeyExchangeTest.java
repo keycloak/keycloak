@@ -23,6 +23,8 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.equalToIgnoringCase;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -54,8 +56,9 @@ public class HybridKeyExchangeTest {
         // If this assertion fails because the groups changed, update the guide as well. Bear in mind that
         // might be considered a breaking change.
         assertEquals(List.of("X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024"), HybridKeyExchange.getHybridGroups());
-        assertEquals("X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024,X25519,secp256r1,x448,secp384r1,secp521r1",
-                System.getProperty(HybridKeyExchange.NAMED_GROUPS_PROPERTY));
+        // Vert.x 4 and 5 differ in the casing of secp256r1. JSSE matches group names case-insensitively.
+        assertThat(System.getProperty(HybridKeyExchange.NAMED_GROUPS_PROPERTY),
+                equalToIgnoringCase("X25519MLKEM768,SecP256r1MLKEM768,SecP384r1MLKEM1024,X25519,secp256r1,x448,secp384r1,secp521r1"));
     }
 
     @Test

@@ -76,11 +76,7 @@
         // If the client and origin from the event match the verified ones from the server, signal if the cookie has changed.
         if (clientId === init.clientId && origin === init.origin) {
           const hashedSessionId = await hashString(sessionState);
-          if (hashedSessionId === cookie) return "unchanged";
-
-          // Backwards compatibility with versions older than 26.1
-          const [, , cookieSessionState] = cookie.split("/");
-          return sessionState === cookieSessionState ? "unchanged" : "changed";
+          return hashedSessionId === cookie ? "unchanged" : "changed";
         }
 
         // Otherwise, if there is no match, then signal an error.

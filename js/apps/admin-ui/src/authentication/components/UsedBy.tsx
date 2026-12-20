@@ -101,6 +101,7 @@ const UsedByModal = ({ id, isSpecificClient, onClose }: UsedByModalProps) => {
       </ModalHeader>
       <ModalBody>
         <KeycloakDataTable
+          hasNoFooterToolbarPadding
           loader={loader}
           isPaginated
           ariaLabelKey="usedBy"

@@ -226,6 +226,7 @@ export const AddRoleMappingModal = ({
       />
       <ModalBody>
         <KeycloakDataTable
+          hasNoFooterToolbarPadding
           onSelect={(rows) => setSelectedRows([...rows])}
           searchPlaceholderKey={
             filterType === "roles" ? "searchByRoleName" : "search"

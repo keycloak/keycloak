@@ -114,10 +114,7 @@ public class MicrometerUserEventMetricsEventListenerProviderFactory implements E
     static void validateEvents(Set<String> events) {
         Set<String> known = new HashSet<>();
         for (EventType type : EventType.values()) {
-            // event is deprecated and no longer used in the code base
-            if (type != EventType.VALIDATE_ACCESS_TOKEN && type != EventType.VALIDATE_ACCESS_TOKEN_ERROR) {
-                known.add(MicrometerUserEventMetricsEventListenerProvider.format(type));
-            }
+            known.add(MicrometerUserEventMetricsEventListenerProvider.format(type));
         }
         Set<String> unknown = new TreeSet<>(events);
         unknown.removeAll(known);

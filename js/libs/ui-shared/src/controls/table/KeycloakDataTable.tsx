@@ -372,6 +372,7 @@ export type DataListProps<T> = Omit<
   searchTypeComponent?: ReactNode;
   toolbarItem?: ReactNode;
   compactToolbar?: boolean;
+  hasNoFooterToolbarPadding?: boolean;
   subToolbar?: ReactNode;
   emptyState?: ReactNode;
   icon?: ComponentClass<SVGIconProps>;
@@ -396,6 +397,7 @@ export type DataListProps<T> = Omit<
  * @param {string} props.searchPlaceholderKey - The i18n key to lookup the placeholder for the search box
  * @param {boolean} props.isPaginated - if true, the loader handles pagination and search
  * @param {boolean} props.compactToolbar - use a single top pager without a refresh button or divider
+ * @param {boolean} props.hasNoFooterToolbarPadding - remove the padding below the bottom pager
  * @param {(first?: number, max?: number, search?: string) => Promise<T[]>} props.loader - loader function that will fetch the data to display first, max and search are only applicable when isPaginated = true
  * @param {Field<T>} props.columns - definition of the columns
  * @param {Field<T>} props.detailColumns - definition of the columns expandable columns
@@ -422,6 +424,7 @@ export function KeycloakDataTable<T>({
   searchTypeComponent,
   toolbarItem,
   compactToolbar = false,
+  hasNoFooterToolbarPadding,
   subToolbar,
   emptyState,
   icon,
@@ -446,7 +449,7 @@ export function KeycloakDataTable<T>({
   const [searchInput, setSearchInput] = useState("");
 
   const [key, setKey] = useState(0);
-  const prevKey = useRef<number>();
+  const prevKey = useRef<number | undefined>(undefined);
   const refresh = () => setKey(key + 1);
   const id = useId();
 
@@ -626,6 +629,7 @@ export function KeycloakDataTable<T>({
           first={first}
           max={max}
           compactToolbar={compactToolbar}
+          hasNoFooterToolbarPadding={hasNoFooterToolbarPadding}
           onNextClick={setFirst}
           onPreviousClick={setFirst}
           onPerPageSelect={(first, max) => {

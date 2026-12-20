@@ -1,4 +1,3 @@
-import type UserRepresentation from "@keycloak/keycloak-admin-client/lib/defs/userRepresentation";
 import { PageSection } from "@patternfly/react-core";
 import { UseFormReturn, useFormContext } from "react-hook-form";
 
@@ -6,14 +5,18 @@ import {
   AttributeForm,
   AttributesForm,
 } from "../components/key-value-form/AttributeForm";
-import { UserFormFields, toUserFormFields } from "./form-state";
+import {
+  toUserFormFields,
+  type UIUserRepresentation,
+  type UserFormFields,
+} from "./form-state";
 import {
   UnmanagedAttributePolicy,
   UserProfileConfig,
 } from "@keycloak/keycloak-admin-client/lib/defs/userProfileMetadata";
 
 type UserAttributesProps = {
-  user: UserRepresentation;
+  user: UIUserRepresentation;
   save: (user: UserFormFields) => void;
   upConfig?: UserProfileConfig;
 };
@@ -29,6 +32,9 @@ export const UserAttributes = ({
     <PageSection hasBodyWrapper={false}>
       <AttributesForm
         form={form as UseFormReturn<AttributeForm>}
+        hasSavedAttributes={Object.values(user.unmanagedAttributes ?? {}).some(
+          (values) => values.length > 0,
+        )}
         save={save}
         fineGrainedAccess={user.access?.manage}
         reset={() =>

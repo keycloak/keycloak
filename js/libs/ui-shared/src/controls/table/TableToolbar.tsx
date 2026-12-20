@@ -17,6 +17,7 @@ type TableToolbarProps = {
   toolbarItem?: ReactNode;
   subToolbar?: ReactNode;
   toolbarItemFooter?: ReactNode;
+  hasNoFooterToolbarPadding?: boolean;
   searchTypeComponent?: ReactNode;
   inputGroupName?: string;
   inputGroupPlaceholder?: string;
@@ -30,6 +31,7 @@ export const TableToolbar = ({
   toolbarItem,
   subToolbar,
   toolbarItemFooter,
+  hasNoFooterToolbarPadding,
   children,
   searchTypeComponent,
   inputGroupName,
@@ -91,7 +93,7 @@ export const TableToolbar = ({
       {showDivider && <Divider />}
       {children}
       {toolbarItemFooter && (
-        <Toolbar inset={toolbarInset}>
+        <Toolbar inset={toolbarInset} hasNoPadding={hasNoFooterToolbarPadding}>
           <ToolbarContent>{toolbarItemFooter}</ToolbarContent>
         </Toolbar>
       )}

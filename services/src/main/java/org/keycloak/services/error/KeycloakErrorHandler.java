@@ -54,6 +54,8 @@ public class KeycloakErrorHandler implements ExceptionMapper<Throwable> {
     public static final String UNCAUGHT_SERVER_ERROR_TEXT = "Uncaught server error";
     public static final String ERROR_RESPONSE_TEXT = "Error response {0}";
 
+    private static final String ADMIN_API_V2_PATH = "admin/api";
+
     @Context
     KeycloakSession session;
 
@@ -62,9 +64,32 @@ public class KeycloakErrorHandler implements ExceptionMapper<Throwable> {
         return getResponse(session, throwable);
     }
 
+    private static boolean isAdminApiV2Request(KeycloakSession session) {
+        return isAdminApiV2Path(session.getContext().getUri().getPath());
+    }
+
+    /**
+     * @param path the request path relative to the root of the server, with or without a leading slash
+     * @return true if the path belongs to the Admin API v2
+     */
+    public static boolean isAdminApiV2Path(String path) {
+        if (path == null) {
+            return false;
+        }
+        if (path.startsWith("/")) {
+            path = path.substring(1);
+        }
+        return path.equals(ADMIN_API_V2_PATH) || path.startsWith(ADMIN_API_V2_PATH + "/");
+    }
+
     public static Response getResponse(KeycloakSession session, Throwable throwable) {
         KeycloakTransaction tx = session.getTransactionManager();
         tx.setRollbackOnly();
+
+        // Admin API v2 documents a single error format (RFC 9457), regardless of the Accept header
+        if (isAdminApiV2Request(session)) {
+            return ProblemDetailErrorFormatter.toResponse(throwable);
+        }
 
         Response.Status responseStatus = getResponseStatus(throwable);
         boolean isServerError = responseStatus.getFamily().equals(Response.Status.Family.SERVER_ERROR);

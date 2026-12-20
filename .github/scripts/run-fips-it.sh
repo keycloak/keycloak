@@ -3,11 +3,10 @@ set -x
 
 JAVA_VERSION=25
 
-rm -f /etc/system-fips
 dnf install -y "java-${JAVA_VERSION}-openjdk-devel"
-fips-mode-setup --enable --no-bootcfg
-fips-mode-setup --check | grep "FIPS mode is enabled."
-if [ $? -ne 0 ]; then
+# FIPS mode also needs the kernel FIPS flag, which the CI job sets with the .github/fake_fips module.
+if ! update-crypto-policies --set FIPS || [ "$(cat /proc/sys/crypto/fips_enabled)" != "1" ]; then
+  echo "FIPS mode is not enabled."
   exit 1
 fi
 STRICT_OPTIONS=""
@@ -24,6 +23,12 @@ if [ $? -ne 0 ]; then
 fi
 echo "Tests: $TESTS"
 export JAVA_HOME="/etc/alternatives/java_sdk_${JAVA_VERSION}"
+# Keycloak only logs whether its JVM is in FIPS mode, and the tests do not check it.
+if ! "$JAVA_HOME/bin/java" -XshowSettings:security:providers -version > /tmp/java-security-providers.txt 2>&1 || ! grep -q -E "Provider name: SunPKCS11(-NSS)?-FIPS$" /tmp/java-security-providers.txt; then
+  cat /tmp/java-security-providers.txt
+  echo "Java is not in FIPS mode."
+  exit 1
+fi
 # JDK 25.0.5+ offers the X25519MLKEM768 hybrid TLS group, which fails in FIPS mode when resolving from Maven Central
 export MAVEN_OPTS="$MAVEN_OPTS -Djdk.tls.namedGroups=secp256r1,secp384r1,secp521r1,x25519,ffdhe2048,ffdhe3072"
 set -o pipefail

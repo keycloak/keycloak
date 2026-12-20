@@ -22,7 +22,6 @@ import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.models.ClientModel;
-import org.keycloak.representations.AccessToken;
 
 /**
  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
@@ -41,12 +40,6 @@ public interface ClientPermissionManagement {
     Resource resource(ClientModel client);
 
     Map<String, String> getPermissions(ClientModel client);
-
-    boolean canExchangeTo(ClientModel authorizedClient, ClientModel to);
-
-    boolean canExchangeTo(ClientModel authorizedClient, ClientModel to, AccessToken token);
-
-    Policy exchangeToPermission(ClientModel client);
 
     Policy mapRolesPermission(ClientModel client);
 

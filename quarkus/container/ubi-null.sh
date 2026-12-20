@@ -19,17 +19,8 @@ EOF
 # Disallow list to block certain packages and their dependencies
 cat >disallow <<EOF
 alsa-lib
-copy-jdk-configs
 cups-libs
-chkconfig
-info
 gawk
-platform-python
-platform-python-setuptools
-python3
-python3-libs
-python3-pip-wheel
-python3-setuptools-wheel
 p11-kit
 
 EOF
@@ -44,7 +35,7 @@ dnf install -y findutils diffutils
 # Install core packages to chroot
 rootfs="$(realpath rootfs)"
 mkdir -p "$rootfs"
-<keep xargs dnf install -y --installroot "$rootfs" --releasever 9 --setopt install_weak_deps=false --nodocs
+<keep xargs dnf install -y --installroot "$rootfs" --releasever 10 --setopt install_weak_deps=false --nodocs
 dnf --installroot "$rootfs" clean all
 rm -rf "$rootfs"/var/cache/* "$rootfs"/var/log/dnf* "$rootfs"/var/log/yum.*
 { set +x; } 2>/dev/null

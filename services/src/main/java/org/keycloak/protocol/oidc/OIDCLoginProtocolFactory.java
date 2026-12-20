@@ -28,7 +28,6 @@ import org.keycloak.cache.LocalCache;
 import org.keycloak.cache.LocalCacheConfiguration;
 import org.keycloak.cache.LocalCacheProvider;
 import org.keycloak.common.Profile;
-import org.keycloak.common.constants.KerberosConstants;
 import org.keycloak.common.constants.ServiceAccountConstants;
 import org.keycloak.common.util.UriUtils;
 import org.keycloak.events.EventBuilder;
@@ -166,15 +165,6 @@ public class OIDCLoginProtocolFactory extends AbstractLoginProtocolFactory {
      */
     public static final String CONFIG_ALLOW_OIDC_PARAMS_IN_REDIRECT_URIS = "allow-oidc-params-in-redirect-uris";
 
-    public static final String CONFIG_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK = "allow-token-introspection-without-audience-check";
-
-    public static final String CONFIG_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN = "allow-userinfo-with-lightweight-access-token";
-
-    /**
-     * @deprecated To be removed in Keycloak 27
-     */
-    public static final String CONFIG_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING = "allow-client-initiated-account-linking";
-
     /**
      * @deprecated To be removed in Keycloak 27
      */
@@ -248,26 +238,6 @@ public class OIDCLoginProtocolFactory extends AbstractLoginProtocolFactory {
         if (this.providerConfig.isAllowMultipleAudiencesForJwtClientAuthentication()) {
             logger.warnf("It is allowed to have multiple audiences for the JWT client authentication. This option is not recommended and will be removed in one of the future releases."
                     + " It is recommended to update your OAuth/OIDC clients to rather use single audience in the JWT token used for the client authentication.");
-        }
-
-        if (this.providerConfig.isAllowTokenIntrospectionWithoutAudienceCheck()) {
-            logger.warnf("Token introspection audience check is disabled globally. " +
-                    "Any authenticated client can introspect any token. " +
-                    "Enable per-client settings and disable this option: %s=false",
-                    CONFIG_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK);
-        }
-
-        if (this.providerConfig.isAllowUserinfoWithLightweightAccessToken()) {
-            logger.warnf("UserInfo endpoint accepts lightweight access tokens globally. " +
-                    "Lightweight tokens should use token introspection instead. " +
-                    "Enable per-client settings and disable this option: %s=false",
-                    CONFIG_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN);
-        }
-
-        if (this.providerConfig.isAllowClientInitiatedAccountLinking()) {
-            logger.warnf("Legacy client-initiated account linking endpoint is enabled. This endpoint is deprecated" +
-                    "Migrate to Application Initiated Actions (AIA) with kc_action=idp_link and disable this option: %s=false",
-                    CONFIG_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING);
         }
 
         if (this.providerConfig.isAllowOidcParamsInRedirectUris()) {
@@ -365,12 +335,6 @@ public class OIDCLoginProtocolFactory extends AbstractLoginProtocolFactory {
 
         ProtocolMapperModel address = AddressMapper.createAddressMapper();
         builtins.put(ADDRESS, address);
-
-        model = UserSessionNoteMapper.createClaimMapper(KerberosConstants.GSS_DELEGATION_CREDENTIAL_DISPLAY_NAME,
-                KerberosConstants.GSS_DELEGATION_CREDENTIAL,
-                KerberosConstants.GSS_DELEGATION_CREDENTIAL, "String",
-                true, false, true);
-        builtins.put(KerberosConstants.GSS_DELEGATION_CREDENTIAL, model);
 
         model = UserRealmRoleMappingMapper.create(null, REALM_ROLES, "realm_access.roles", true, false, true, true);
         builtins.put(REALM_ROLES, model);
@@ -816,7 +780,7 @@ public class OIDCLoginProtocolFactory extends AbstractLoginProtocolFactory {
                     .name(CONFIG_OIDC_REQ_PARAMS_DEFAULT_MAX_SIZE)
                     .type("int")
                     .helpText("Maximum default length of the standard OIDC parameter sent to the OIDC authentication or token endpoints. This applies to most of the standard parameters like for example 'state', 'nonce' etc." +
-                            " The exception is 'login_hint' parameter, which has maximum length of 255 characters.")
+                            " The exceptions are the 'login_hint' parameter, which has maximum length of 255 characters, and the 'request_uri' parameter, which has maximum length of 512 characters.")
                     .defaultValue(DEFAULT_REQ_PARAMS_DEFAULT_MAX_SIZE)
                     .add()
                 .property()
@@ -841,13 +805,14 @@ public class OIDCLoginProtocolFactory extends AbstractLoginProtocolFactory {
                 .property()
                     .name(CONFIG_OIDC_ADD_REQ_PARAMS_MAX_SIZE)
                     .type("int")
-                    .helpText("Maximum size of single additional request parameter value See '" + CONFIG_OIDC_ADD_REQ_PARAMS_MAX_NUMBER + "' for more details about additional request parameters")
+                    .helpText("Maximum size of single additional request parameter name or value. See '" + CONFIG_OIDC_ADD_REQ_PARAMS_MAX_NUMBER + "' for more details about additional request parameters")
                     .defaultValue(DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_SIZE)
                     .add()
                 .property()
                     .name(CONFIG_OIDC_ADD_REQ_PARAMS_MAX_OVERALL_SIZE)
                     .type("int")
-                    .helpText("Maximum size of all additional request parameters values together. See '" + CONFIG_OIDC_ADD_REQ_PARAMS_MAX_NUMBER + "' for more details about additional request parameters")
+                    .helpText("Maximum size of all additional request parameters names and values together. See '" + CONFIG_OIDC_ADD_REQ_PARAMS_MAX_NUMBER + "' for more details about additional request parameters." +
+                            " The pushed authorization request endpoint applies this limit to all the parameters that it stores. By default the limit is Integer.MAX_VALUE, which means that the total size of a request is not limited.")
                     .defaultValue(DEFAULT_ADDITIONAL_REQ_PARAMS_MAX_OVERALL_SIZE)
                     .add()
                 .property()
@@ -872,24 +837,6 @@ public class OIDCLoginProtocolFactory extends AbstractLoginProtocolFactory {
                     .helpText("Maximum number of distinct OIDC parameter names for which the resolved max-length configuration is memoized in memory. " +
                             "Standard OIDC parameter names are a small, fixed set, so this limit is not expected to be reached in practice.")
                     .defaultValue(DEFAULT_REQ_PARAMS_MAX_LENGTH_CACHE_SIZE)
-                    .add()
-                .property()
-                    .name(CONFIG_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK)
-                    .type("boolean")
-                    .helpText("Allows token introspection without audience validation for any client. This option is deprecated and will be removed in some future release.")
-                    .defaultValue(OIDCProviderConfig.DEFAULT_ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK)
-                    .add()
-                .property()
-                    .name(CONFIG_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN)
-                    .type("boolean")
-                    .helpText("Allows lightweight access tokens to be used with the UserInfo endpoint. This option is deprecated and will be removed in some future release.")
-                    .defaultValue(OIDCProviderConfig.DEFAULT_ALLOW_USERINFO_WITH_LIGHTWEIGHT_ACCESS_TOKEN)
-                    .add()
-                .property()
-                    .name(CONFIG_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING)
-                    .type("boolean")
-                    .helpText("Allows the deprecated client-initiated account linking endpoint (/broker/{provider}/link). This endpoint will be removed in a future release. Use AIA with kc_action=idp_link instead.")
-                    .defaultValue(OIDCProviderConfig.DEFAULT_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING)
                     .add()
                 .property()
                     .name(CONFIG_ALLOW_OIDC_PARAMS_IN_REDIRECT_URIS)

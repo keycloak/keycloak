@@ -231,7 +231,7 @@ public class AbstractOAuth2IdentityProviderTest {
 		};
 
 		private Response buildTokenResponse(AccessTokenResponse tokenResponse) {
-			return buildTokenResponse(null, null, null, null, tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
+			return buildTokenResponse(tokenResponse, OAuth2Constants.ACCESS_TOKEN_TYPE);
 		}
 
 	};

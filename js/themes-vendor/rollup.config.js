@@ -33,23 +33,38 @@ function onwarn(warning, defaultHandler) {
 export default defineConfig([
   {
     input: [
-      "node_modules/react/cjs/react.production.min.js",
-      "node_modules/react/cjs/react-jsx-runtime.production.min.js",
+      "node_modules/react/cjs/react.production.js",
+      "node_modules/react/cjs/react-jsx-runtime.production.js",
     ],
     output: {
       dir: path.join(targetDir, "react"),
       format: "es",
+      // Keep stable import-map filenames used by admin/account theme FTLs.
+      entryFileNames: "[name].min.js",
     },
     plugins,
     onwarn,
   },
   {
-    input: "node_modules/react-dom/cjs/react-dom.production.min.js",
+    input: "node_modules/react-dom/cjs/react-dom.production.js",
     output: {
       dir: path.join(targetDir, "react-dom"),
       format: "es",
+      entryFileNames: "[name].min.js",
     },
     external: ["react"],
+    plugins,
+    onwarn,
+  },
+  {
+    // React 19 moved createRoot/hydrateRoot into react-dom/client.
+    input: "node_modules/react-dom/cjs/react-dom-client.production.js",
+    output: {
+      dir: path.join(targetDir, "react-dom"),
+      format: "es",
+      entryFileNames: "[name].min.js",
+    },
+    external: ["react", "react-dom"],
     plugins,
     onwarn,
   },
