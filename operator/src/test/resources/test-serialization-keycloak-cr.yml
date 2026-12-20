@@ -41,6 +41,8 @@ spec:
   startupProbe:
     periodSeconds: 40
     failureThreshold: 2
+    initialDelaySeconds: 30
+    timeoutSeconds: 5
   networkPolicy:
     enabled: true
     http:

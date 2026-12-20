@@ -44,6 +44,7 @@ import org.keycloak.operator.crds.v2beta1.deployment.KeycloakSpecBuilder;
 import org.keycloak.operator.crds.v2beta1.deployment.ValueOrSecret;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.HostnameSpecBuilder;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.HttpSpecBuilder;
+import org.keycloak.operator.crds.v2beta1.deployment.spec.ProbeSpec;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.UnsupportedSpec;
 import org.keycloak.operator.crds.v2beta1.realmimport.KeycloakRealmImportBuilder;
 import org.keycloak.operator.crds.v2beta1.realmimport.KeycloakRealmImportSpecBuilder;
@@ -58,6 +59,7 @@ import io.fabric8.kubernetes.api.model.IntOrString;
 import io.fabric8.kubernetes.api.model.LocalObjectReference;
 import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import io.fabric8.kubernetes.api.model.PodTemplateSpecBuilder;
+import io.fabric8.kubernetes.api.model.Probe;
 import io.fabric8.kubernetes.api.model.ProbeBuilder;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.SecretKeySelector;
@@ -318,6 +320,57 @@ public class PodTemplateTest {
         assertEquals(4, liveProbe.getFailureThreshold());
         assertEquals(5, liveProbe.getInitialDelaySeconds());
         assertEquals(6, liveProbe.getTimeoutSeconds());
+    }
+
+    @Test
+    public void testProbeDefaults() {
+        var container = getDeployment(null).getSpec().getTemplate().getSpec().getContainers().get(0);
+
+        assertProbe(container.getReadinessProbe(), 10, 3, null, null);
+        assertProbe(container.getLivenessProbe(), 10, 3, null, null);
+        assertProbe(container.getStartupProbe(), 1, 600, null, null);
+    }
+
+    @Test
+    public void testProbeSpecs() {
+        var container = getDeployment(null, new StatefulSet(), spec -> spec
+                .withReadinessProbeSpec(probeSpec(11, 12, 13, 14))
+                .withLivenessProbeSpec(probeSpec(21, 22, 23, 24))
+                .withStartupProbeSpec(probeSpec(31, 32, 33, 34)))
+                .getSpec().getTemplate().getSpec().getContainers().get(0);
+
+        assertProbe(container.getReadinessProbe(), 11, 12, 13, 14);
+        assertProbe(container.getLivenessProbe(), 21, 22, 23, 24);
+        assertProbe(container.getStartupProbe(), 31, 32, 33, 34);
+    }
+
+    @Test
+    public void testPartialProbeSpecsKeepDefaults() {
+        var container = getDeployment(null, new StatefulSet(), spec -> spec
+                .withReadinessProbeSpec(probeSpec(20, null, null, null))
+                .withLivenessProbeSpec(probeSpec(null, null, null, 5))
+                .withStartupProbeSpec(probeSpec(null, null, 30, null)))
+                .getSpec().getTemplate().getSpec().getContainers().get(0);
+
+        assertProbe(container.getReadinessProbe(), 20, 3, null, null);
+        assertProbe(container.getLivenessProbe(), 10, 3, null, 5);
+        assertProbe(container.getStartupProbe(), 1, 600, 30, null);
+    }
+
+    private static ProbeSpec probeSpec(Integer period, Integer failureThreshold, Integer initialDelay, Integer timeout) {
+        var probeSpec = new ProbeSpec();
+        probeSpec.setProbePeriodSeconds(period);
+        probeSpec.setProbeFailureThreshold(failureThreshold);
+        probeSpec.setProbeInitialDelaySeconds(initialDelay);
+        probeSpec.setProbeTimeoutSeconds(timeout);
+        return probeSpec;
+    }
+
+    private static void assertProbe(Probe probe, Integer period, Integer failureThreshold, Integer initialDelay, Integer timeout) {
+        assertEquals(period, probe.getPeriodSeconds());
+        assertEquals(failureThreshold, probe.getFailureThreshold());
+        assertEquals(initialDelay, probe.getInitialDelaySeconds());
+        assertEquals(timeout, probe.getTimeoutSeconds());
     }
 
     @Test
