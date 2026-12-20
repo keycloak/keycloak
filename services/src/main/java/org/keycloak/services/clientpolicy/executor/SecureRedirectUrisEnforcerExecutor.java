@@ -549,11 +549,13 @@ public class SecureRedirectUrisEnforcerExecutor implements ClientPolicyExecutorP
         }
 
         boolean isHttp() {
-            return "http".equals(uri.getScheme());
+            // URI schemes are case-insensitive (RFC 3986, section 3.1), and so is the scheme
+            // comparison RedirectUtils applies when the redirect is later used.
+            return "http".equalsIgnoreCase(uri.getScheme());
         }
 
         boolean isHttps() {
-            return "https".equals(uri.getScheme());
+            return "https".equalsIgnoreCase(uri.getScheme());
         }
 
         boolean isWildcardContextPath() {
