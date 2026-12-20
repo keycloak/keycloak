@@ -348,9 +348,6 @@ public class TokenUtil {
         if (access2.getRoles() != null) {
             access2.getRoles().forEach(access1::addRole);
         }
-        if (access1.getVerifyCaller() == null) {
-            access1.verifyCaller(access2.getVerifyCaller());
-        }
         access1.getOtherClaims().putAll(access2.getOtherClaims());
         return access1;
     }
