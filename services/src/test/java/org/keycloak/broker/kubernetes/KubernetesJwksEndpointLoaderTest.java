@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KubernetesJwksEndpointLoaderTest {
@@ -82,6 +83,18 @@ class KubernetesJwksEndpointLoaderTest {
         });
 
         server.createContext("/jwks", exchange -> {
+            recordedRequests.add(new RecordedRequest(exchange.getRequestURI().getPath(), exchange.getRequestHeaders().getFirst("Authorization")));
+            sendResponse(exchange, 200, jwksJson, "application/jwk-set+json");
+        });
+
+        server.createContext("/redirect-to-external", exchange -> {
+            recordedRequests.add(new RecordedRequest(exchange.getRequestURI().getPath(), exchange.getRequestHeaders().getFirst("Authorization")));
+            exchange.getResponseHeaders().set("Location", serverBaseUrl + "/external-redirect-target");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+
+        server.createContext("/external-redirect-target", exchange -> {
             recordedRequests.add(new RecordedRequest(exchange.getRequestURI().getPath(), exchange.getRequestHeaders().getFirst("Authorization")));
             sendResponse(exchange, 200, jwksJson, "application/jwk-set+json");
         });
@@ -214,6 +227,22 @@ class KubernetesJwksEndpointLoaderTest {
         assertNull(recordedRequests.get(0).authorization());
         assertEquals("/jwks", recordedRequests.get(1).path());
         assertNull(recordedRequests.get(1).authorization());
+    }
+
+    @Test
+    void loadKeysDoesNotFollowRedirectsOnAuthenticatedRequests(@TempDir Path tempDir) throws Exception {
+        String trustedIssuer = "https://kubernetes.default.svc";
+        Path tokenFile = tempDir.resolve("token");
+        String token = createToken(trustedIssuer);
+        Files.writeString(tokenFile, token);
+
+        KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(
+                session, trustedIssuer, "https://kubernetes.default.svc/redirect-to-external", Set.of(), tokenFile.toFile());
+
+        assertThrows(Exception.class, loader::loadKeys);
+        assertEquals(1, recordedRequests.size());
+        assertEquals("/redirect-to-external", recordedRequests.get(0).path());
+        assertEquals("Bearer " + token, recordedRequests.get(0).authorization());
     }
 
     @Test
