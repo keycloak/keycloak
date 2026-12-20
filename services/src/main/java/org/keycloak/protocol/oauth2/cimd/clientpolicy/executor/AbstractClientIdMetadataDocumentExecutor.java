@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -22,6 +23,7 @@ import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Time;
+import org.keycloak.connections.httpclient.HttpClientBuilder;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpRequest;
 import org.keycloak.http.simple.SimpleHttpResponse;
@@ -43,6 +45,7 @@ import org.keycloak.services.clientpolicy.ClientPolicyContext;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.PreAuthorizationRequestContext;
 import org.keycloak.services.clientpolicy.executor.ClientPolicyExecutorProvider;
+import org.keycloak.truststore.TruststoreProvider;
 import org.keycloak.util.JsonSerialization;
 import org.keycloak.utils.StringUtil;
 
@@ -51,6 +54,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.http.conn.DnsResolver;
+import org.apache.http.impl.client.CloseableHttpClient;
 import org.jboss.logging.Logger;
 
 /**
@@ -629,8 +634,18 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
     protected OIDCClientRepresentationWithCacheControl fetchClientMetadata(final URI clientIdURI, final boolean isUpdate,
                                                                            ClientIdMetadataDocumentProvider provider) throws ClientPolicyException {
         String clientId = clientIdURI.toString();
+        CloseableHttpClient pinnedClient = null;
+        if (!getConfiguration().isAllowPrivateUseAddresses()) {
+            // Resolve and validate once, then pin the connection to those exact addresses to prevent DNS rebinding.
+            InetAddress[] validated = resolveAndValidateAddresses(clientIdURI, (error, logMessageTemplate) -> {
+                getLogger().warnv(logMessageTemplate, "client_id", clientIdURI);
+                throw invalidClientIdMetadata(error);
+            });
+            pinnedClient = createPinnedHttpClient(clientIdURI.getHost(), validated);
+        }
 
-        SimpleHttpRequest simpleHttp = SimpleHttp.create(session).withMaxConsumedResponseSize(providerConfig.getUpperLimitMetadataBytes()).doGet(clientId);
+        SimpleHttp simpleHttpFactory = pinnedClient != null ? SimpleHttp.create(pinnedClient) : SimpleHttp.create(session);
+        SimpleHttpRequest simpleHttp = simpleHttpFactory.withMaxConsumedResponseSize(providerConfig.getUpperLimitMetadataBytes()).doGet(clientId);
 
         OIDCClientRepresentation clientOIDC;
         try (SimpleHttpResponse response = simpleHttp.asResponse()) {
@@ -667,6 +682,14 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
         } catch (IOException e) {
             getLogger().warnv("HTTP connection failure: {0}", e);
             throw new ClientPolicyException(OAuthErrorException.INVALID_REQUEST, ERR_METADATA_FETCH_FAILED);
+        } finally {
+            if (pinnedClient != null) {
+                try {
+                    pinnedClient.close();
+                } catch (IOException e) {
+                    getLogger().debugv("Closing pinned metadata HTTP client failed: {0}", e);
+                }
+            }
         }
     }
 
@@ -906,17 +929,76 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
 
     // SSRF countermeasure: a trusted domain is not enough, its owner controls the address the host resolves to
     private void verifyAddressClass(URI uri, ErrorHandler errorHandler) throws ClientPolicyException {
+        resolveAndValidateAddresses(uri, errorHandler);
+    }
+
+    private InetAddress[] resolveAndValidateAddresses(URI uri, ErrorHandler errorHandler) throws ClientPolicyException {
+        final String host = uri.getHost();
+        if (host == null) {
+            errorHandler.onError(ERR_HOST_UNRESOLVED, "Host unresolved: {0} = {1}");
+            return new InetAddress[0];
+        }
         final InetAddress[] addresses;
         try {
-            addresses = InetAddress.getAllByName(uri.getHost());
+            addresses = resolveHost(host);
         } catch (UnknownHostException e) {
             errorHandler.onError(ERR_HOST_UNRESOLVED, "Host unresolved: {0} = {1}");
-            return;
+            return new InetAddress[0];
         }
 
+        if (addresses == null || addresses.length == 0) {
+            errorHandler.onError(ERR_HOST_UNRESOLVED, "Host unresolved: {0} = {1}");
+            return new InetAddress[0];
+        }
         if (Arrays.stream(addresses).anyMatch(AbstractClientIdMetadataDocumentExecutor::isPrivateUseAddress)) {
             errorHandler.onError(ERR_NOTALLOWED_ADDRESS, "Address not allowed: {0} = {1}");
+            return new InetAddress[0];
         }
+        return addresses;
+    }
+
+    InetAddress[] resolveHost(String host) throws UnknownHostException {
+        return InetAddress.getAllByName(host);
+    }
+
+    CloseableHttpClient createPinnedHttpClient(String expectedHost, InetAddress[] pinnedAddresses) {
+        org.apache.http.impl.client.HttpClientBuilder apacheBuilder = org.apache.http.impl.client.HttpClientBuilder.create()
+                .setDnsResolver(pinnedDnsResolver(expectedHost, pinnedAddresses));
+        HttpClientBuilder builder = new HttpClientBuilder(apacheBuilder)
+                .socketTimeout(5000L, TimeUnit.MILLISECONDS)
+                .establishConnectionTimeout(5000L, TimeUnit.MILLISECONDS)
+                .connectionRequestTimeout(5000L, TimeUnit.MILLISECONDS)
+                .connectionPoolSize(1)
+                .maxPooledPerRoute(1)
+                .maxConnectionIdleTime(0L, TimeUnit.MILLISECONDS)
+                .reuseConnections(false)
+                .disableCookies(true)
+                .disableRedirectHandling();
+
+        TruststoreProvider truststoreProvider = session.getProvider(TruststoreProvider.class);
+        if (truststoreProvider != null && truststoreProvider.getTruststore() != null) {
+            builder.hostnameVerification(truststoreProvider.getPolicy());
+            builder.trustStore(truststoreProvider.getTruststore());
+        }
+        return builder.build();
+    }
+
+    static DnsResolver pinnedDnsResolver(String expectedHost, InetAddress[] pinnedAddresses) {
+        String normalizedExpected = stripIpv6Brackets(expectedHost);
+        InetAddress[] allowed = pinnedAddresses.clone();
+        return host -> {
+            if (!normalizedExpected.equalsIgnoreCase(stripIpv6Brackets(host))) {
+                throw new UnknownHostException("Unexpected host during pinned metadata fetch: " + host);
+            }
+            return allowed.clone();
+        };
+    }
+
+    private static String stripIpv6Brackets(String host) {
+        if (host != null && host.length() >= 2 && host.charAt(0) == '[' && host.charAt(host.length() - 1) == ']') {
+            return host.substring(1, host.length() - 1);
+        }
+        return host;
     }
 
     private static boolean isPrivateUseAddress(InetAddress address) {
