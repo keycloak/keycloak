@@ -7,7 +7,7 @@ summary="Migrate an existing multi-cluster v1 deployment to v2 (stateless mode).
 tileVisible="false"
 >
 
-This {section} describes how to migrate an existing <@links.ha id="multi-cluster-introduction" /> deployment to <@links.ha id="multi-cluster-v2-introduction" />.
+This {section} describes how to migrate an existing multi-cluster v1 deployment to <@links.ha id="multi-cluster-v2-introduction" />.
 
 Multi-cluster v2 uses the `stateless` feature to store volatile data in the database instead of an external {jdgserver_name} cluster.
 This simplifies the deployment architecture by removing {jdgserver_name}, its cross-site replication, the fencing automation, and {jdgserver_name}-specific monitoring.
@@ -71,12 +71,12 @@ The load balancer should probe the {project_name} `/lb-check` endpoint.
 
 == Prerequisites
 
-* A running multi-cluster v1 deployment as described in the <@links.ha id="multi-cluster-introduction" /> {section}.
+* A running multi-cluster v1 deployment.
 * Familiarity with the v2 architecture, its requirements, and limitations as described in the <@links.ha id="multi-cluster-v2-introduction" /> {section} and the <@links.ha id="multi-cluster-v2-concepts" /> {section}.
 * A database sized for the increased load.
 With v2, database CPU usage and write IOPS can roughly double.
 Review and adjust the database instance size, storage IOPS, and connection pool sizing accordingly.
-See the <@links.ha id="multi-cluster-concepts-database-connections" /> {section} for details.
+See the <@links.ha id="multi-cluster-v2-concepts-database-connections" /> {section} for details.
 * Network latency between database nodes that meets the requirements.
 +
 include::../partials/network-latency.adoc[]
@@ -168,7 +168,7 @@ See <@links.operator id="customizing-keycloak" /> for details.
 ----
 <1> Adjust this value based on your workload.
 With the `stateless` feature, authentication sessions and action tokens are stored in the database, which increases database load.
-See the <@links.ha id="multi-cluster-concepts-database-connections" /> {section} for details.
+See the <@links.ha id="multi-cluster-v2-concepts-database-connections" /> {section} for details.
 --
 +
 See the <@links.ha id="multi-cluster-v2-deploy-keycloak-kubernetes" /> {section} for a complete example of the v2 {project_name} CR.
@@ -222,7 +222,7 @@ Adjust the secret names to match your deployment.
 
 . Remove the fencing automation.
 +
-If using the AWS Lambda-based fencing as described in the <@links.ha id="multi-cluster-deploy-aws-accelerator-fencing-lambda" /> {section}:
+If using the AWS Lambda-based fencing from your v1 deployment:
 +
 --
 .. Delete the AWS Lambda function.
@@ -241,15 +241,15 @@ Remove any Prometheus `ServiceMonitor` or `PodMonitor` resources that target the
 After migrating to v2, several operational procedures from v1 are no longer applicable:
 
 {jdgserver_name} synchronization::
-The procedure described in the <@links.ha id="multi-cluster-operate-synchronize" /> {section} is no longer needed, as there is no external {jdgserver_name} to synchronize.
+The {jdgserver_name} synchronization procedure from v1 is no longer needed, as there is no external {jdgserver_name} to synchronize.
 
 Site offline/online for {jdgserver_name}::
-The {jdgserver_name}-specific steps in the <@links.ha id="multi-cluster-operate-site-offline" /> and <@links.ha id="multi-cluster-operate-site-online" /> {sections} are replaced by load balancer configuration changes.
+The {jdgserver_name}-specific site offline/online steps from v1 are replaced by load balancer configuration changes.
 To take a site offline, remove it from the load balancer.
 To bring it back online, add it to the load balancer.
 
 {jdgserver_name} health checks::
-The {jdgserver_name} health checks described in the <@links.ha id="multi-cluster-health-checks" /> {section} are no longer applicable.
+The {jdgserver_name} health checks from v1 are no longer applicable.
 
 For upgrade procedures, see the <@links.ha id="multi-cluster-v2-upgrades" /> {section}.
 

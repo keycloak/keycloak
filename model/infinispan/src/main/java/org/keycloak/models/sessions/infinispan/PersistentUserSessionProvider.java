@@ -29,7 +29,6 @@ import java.util.stream.Stream;
 import org.keycloak.cluster.ClusterProvider;
 import org.keycloak.common.Profile;
 import org.keycloak.common.Profile.Feature;
-import org.keycloak.common.util.MultiSiteUtils;
 import org.keycloak.common.util.Time;
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.models.AuthenticatedClientSessionModel;
@@ -94,7 +93,7 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
     public PersistentUserSessionProvider(KeycloakSession session,
                                          UserSessionPersistentChangelogBasedTransaction sessionTx,
                                          ClientSessionPersistentChangelogBasedTransaction clientSessionTx) {
-        if (!MultiSiteUtils.isPersistentSessionsEnabled()) {
+        if (!Profile.isFeatureEnabled(Feature.PERSISTENT_USER_SESSIONS)) {
             throw new IllegalStateException("Persistent user sessions are not enabled");
         }
 

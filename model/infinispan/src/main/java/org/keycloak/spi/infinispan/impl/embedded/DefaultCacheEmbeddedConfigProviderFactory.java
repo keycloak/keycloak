@@ -146,7 +146,7 @@ public class DefaultCacheEmbeddedConfigProviderFactory implements CacheEmbeddedC
     protected ConfigurationBuilderHolder createConfiguration(KeycloakSessionFactory factory) throws IOException {
         var holder = parseConfiguration(keycloakConfig, factory);
         if (InfinispanUtils.isRemoteInfinispan()) {
-            return configureMultiSite(holder, keycloakConfig);
+            return configureRemoteInfinispan(holder, keycloakConfig);
         }
         if (Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
             return configureSingleSiteWithPersistentSessions(holder, keycloakConfig, factory);
@@ -166,8 +166,8 @@ public class DefaultCacheEmbeddedConfigProviderFactory implements CacheEmbeddedC
         return holder;
     }
 
-    private static ConfigurationBuilderHolder configureMultiSite(ConfigurationBuilderHolder holder, Config.Scope keycloakConfig) {
-        logger.debug("Configuring Infinispan for multi-site deployment");
+    private static ConfigurationBuilderHolder configureRemoteInfinispan(ConfigurationBuilderHolder holder, Config.Scope keycloakConfig) {
+        logger.debug("Configuring Infinispan for remote deployment");
         CacheConfigurator.removeClusteredCaches(holder);
         CacheConfigurator.checkCachesExist(holder, Arrays.stream(LOCAL_CACHE_NAMES));
         configureMetrics(keycloakConfig, holder);

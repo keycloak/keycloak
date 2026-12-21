@@ -28,8 +28,7 @@ import static org.keycloak.quarkus.runtime.configuration.mappers.PropertyMapper.
 final class CachingPropertyMappers implements PropertyMapperGrouping {
 
     private static final String REMOTE_HOST_SET = "remote host is set";
-    private static final String MULTI_SITE_OR_EMBEDDED_REMOTE_FEATURE_SET = "feature '%s' or '%s' is set".formatted(Profile.Feature.MULTI_SITE.getKey(), Profile.Feature.CLUSTERLESS.getKey());
-    private static final String MULTI_SITE_FEATURE_SET = "feature '%s' or '%s' is set".formatted(Profile.Feature.MULTI_SITE.getKey(), Profile.Feature.CLUSTERLESS.getKey());
+    private static final String CLUSTERLESS_FEATURE_SET = "feature '%s' is set".formatted(Profile.Feature.CLUSTERLESS.getKey());
 
     private static final String STATELESS_FEATURE_SET = "feature '%s' is set".formatted(Profile.Feature.STATELESS.getKey());
 
@@ -140,8 +139,8 @@ final class CachingPropertyMappers implements PropertyMapperGrouping {
                 fromOption(CachingOptions.CACHE_REMOTE_HOST)
                         .paramLabel("hostname")
                         .to("kc.spi-cache-remote--default--hostname")
-                        .addValidateEnabled(CachingPropertyMappers::isRemoteCacheHostEnabled, MULTI_SITE_OR_EMBEDDED_REMOTE_FEATURE_SET)
-                        .isRequired(InfinispanUtils::isRemoteInfinispan, MULTI_SITE_FEATURE_SET)
+                        .addValidateEnabled(CachingPropertyMappers::isRemoteCacheHostEnabled, CLUSTERLESS_FEATURE_SET)
+                        .isRequired(InfinispanUtils::isRemoteInfinispan, CLUSTERLESS_FEATURE_SET)
                         .build(),
                 fromOption(CachingOptions.CACHE_REMOTE_PORT)
                         .isEnabled(CachingPropertyMappers::remoteHostSet, CachingPropertyMappers.REMOTE_HOST_SET)

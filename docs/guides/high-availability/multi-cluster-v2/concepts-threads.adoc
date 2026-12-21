@@ -7,7 +7,7 @@ summary="Understand concepts for avoiding resource exhaustion and congestion."
 tileVisible="false" >
 
 This section is intended when you want to understand the considerations and best practices on how to configure thread pools connection pools for {project_name}.
-For a configuration where this is applied, visit <@links.ha id="multi-cluster-deploy-keycloak-kubernetes" />.
+For a configuration where this is applied, visit <@links.ha id="multi-cluster-v2-deploy-keycloak-kubernetes" />.
 
 [#multi-cluster-threads-concept]
 == Concepts

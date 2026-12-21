@@ -132,8 +132,6 @@ public class Profile {
 
         LOGIN_FAILURES_V2("Persistent login failures", Type.DEFAULT, 2, FeatureUpdatePolicy.SHUTDOWN),
 
-        MULTI_SITE("Multi-site support", Type.DEPRECATED, 1, FeatureUpdatePolicy.SHUTDOWN),
-
         STATELESS("Stateless (stores authentication sessions, action tokens and login failure data in the database, allowing multiple clusters to be connected with just the database)", Type.DISABLED_BY_DEFAULT, FeatureUpdatePolicy.SHUTDOWN),
 
         CLUSTERLESS("Store all session data, work cache and login failure data in an external Infinispan cluster.", Type.EXPERIMENTAL, FeatureUpdatePolicy.SHUTDOWN),
@@ -359,6 +357,14 @@ public class Profile {
                     Feature.LOGIN_V3.getUnversionedKey(),
                     Feature.ROLLING_UPDATES_V2.getUnversionedKey())));
 
+    private static final Map<String, String> REMOVED_FEATURES = Map.of(
+            "multi-site", "Feature 'multi-site' has been removed. Use Multi-Cluster v2 (--features=clusterless) instead. See the migration guide at https://www.keycloak.org/high-availability/multi-cluster-v2-migrate-from-v1-to-v2"
+    );
+
+    public static Map<String, String> getRemovedFeatures() {
+        return REMOVED_FEATURES;
+    }
+
     private static final Logger logger = Logger.getLogger(Profile.class);
 
     private static volatile Profile CURRENT;
@@ -378,6 +384,13 @@ public class Profile {
         Map<Feature, Boolean> features = new LinkedHashMap<>();
 
         Map<Feature, Enablement> enablements = new LinkedHashMap<Profile.Feature, Enablement>();
+
+        for (String removedKey : REMOVED_FEATURES.keySet()) {
+            ProfileConfigResolver.FeatureConfig removedConfig = getFeatureConfig(removedKey, resolvers);
+            if (removedConfig == FeatureConfig.ENABLED) {
+                throw new ProfileException(REMOVED_FEATURES.get(removedKey));
+            }
+        }
 
         for (Map.Entry<String, TreeSet<Feature>> entry : getOrderedFeatures().entrySet()) {
 

@@ -36,6 +36,9 @@ public final class FeaturePropertyMappers implements PropertyMapperGrouping {
     }
 
     public static void validateSingleFeature(String feature, String value) {
+        if (Profile.getRemovedFeatures().containsKey(feature)) {
+            throw new PropertyException(Profile.getRemovedFeatures().get(feature));
+        }
         if (!Profile.getAllUnversionedFeatureNames().contains(feature)) {
             throw new PropertyException(unrecognizedFeatureMessage(feature, FeatureOptions.getFeatureValues(false, false)));
         }
@@ -55,6 +58,10 @@ public final class FeaturePropertyMappers implements PropertyMapperGrouping {
         }
         if (feature.equals(Profile.Feature.Type.PREVIEW.name().toLowerCase())) {
             return;
+        }
+        String unversionedFeature = feature.contains(":") ? feature.substring(0, feature.indexOf(':')) : feature;
+        if (Profile.getRemovedFeatures().containsKey(unversionedFeature)) {
+            throw new PropertyException(Profile.getRemovedFeatures().get(unversionedFeature));
         }
         Matcher matcher = VERSIONED_PATTERN.matcher(feature);
         if (!matcher.matches()) {

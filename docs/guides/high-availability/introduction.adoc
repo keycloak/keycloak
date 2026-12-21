@@ -63,34 +63,9 @@ Disadvantages::
 ** Two or more independent deployment environments must be operated. On {kubernetes}, this normally means multiple {kubernetes} clusters/control planes.
 ** Higher database load as session data is stored in the database and less data is cached. You might see approximately twice the CPU usage and write IOPS on your database, though your results might vary based on your use case.
 
-=== Multi-cluster deployments (v1) — deprecated
-
-WARNING: Multi-cluster v1 (the `multi-site` feature) is deprecated and will be removed in a future release. Use <@links.ha id="multi-cluster-v2-introduction" /> instead. See <@links.ha id="multi-cluster-v2-migrate-from-v1-to-v2" /> for migration instructions.
-
-Connect two {project_name} clusters deployed for example in different {kubernetes} clusters in two availability zones
-or data centers with the required network latency and database configuration using <@links.ha id="multi-cluster-introduction" />.
-
-Advantages::
-* Tolerate availability-zone failure
-* Tolerate {kubernetes} cluster failure
-* Bridge two networks that do not offer transparent networking
-* Regulatory compliance when distinct deployments are required
-
-Disadvantages::
-* Complexity:
-** External load-balancer required
-** Separate {jdgserver_name} cluster required on each site
-* Cost:
-** Additional load-balancer required
-** Additional compute is required for external {jdgserver_name} clusters
-** Two {kubernetes} control-planes must be provisioned
-* Not supported with three or more availability zones
-
 === Choose your topology
 
 Use the following comparison to decide between a single-cluster and a multi-cluster (v2) setup.
-
-WARNING: Multi-cluster (v1) is deprecated and will be removed in a future major release stream of {project_name}.
 
 [cols="1,1,1",options="header"]
 |===
@@ -139,7 +114,6 @@ To learn more about the different high-availability architectures and their supp
 
 <@profile.ifCommunity>
 * <@links.ha id="single-cluster-introduction" />
-* <@links.ha id="multi-cluster-introduction" />
 * <@links.ha id="multi-cluster-v2-introduction" />
 </@profile.ifCommunity>
 

@@ -39,24 +39,7 @@ public class ExternalInfinispanTest {
     @Test
     @Launch({
             "start-dev",
-            "--features=multi-site",
-            "--cache=ispn",
-            "--cache-remote-host=127.0.0.1",
-            "--cache-remote-username=keycloak",
-            "--cache-remote-password=Password1!",
-            "--cache-remote-tls-enabled=false",
-            "--spi-cache-embedded-default-site-name=ISPN",
-            "--spi-load-balancer-check-remote-poll-interval=500",
-            "--verbose"
-    })
-    void testLoadBalancerCheckFailureWithMultiSite() {
-        runLoadBalancerCheckFailureTest();
-    }
-
-    @Test
-    @Launch({
-            "start-dev",
-            "--features=multi-site,clusterless",
+            "--features=clusterless",
             "--cache=ispn",
             "--cache-remote-host=127.0.0.1",
             "--cache-remote-username=keycloak",

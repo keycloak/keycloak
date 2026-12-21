@@ -224,7 +224,7 @@ public abstract class AbstractQuarkusDeployableContainer implements DeployableCo
         spis.values().forEach(commands::addAll);
 
         var features = getDefaultFeatures();
-        if (features.contains("clusterless") || features.contains("multi-site")) {
+        if (features.contains("clusterless")) {
             commands.add("--cache-remote-host=127.0.0.1");
             commands.add("--cache-remote-username=keycloak");
             commands.add("--cache-remote-password=Password1!");

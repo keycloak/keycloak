@@ -277,6 +277,19 @@ public class ProfileTest {
         }
     }
 
+    @Test
+    public void removedFeatureThrowsException() {
+        CommaSeparatedListProfileConfigResolver resolver = new CommaSeparatedListProfileConfigResolver("multi-site", null);
+        ProfileException e = assertThrows(ProfileException.class, () -> Profile.configure(resolver));
+        Assertions.assertTrue(e.getMessage().contains("Feature 'multi-site' has been removed"));
+        Assertions.assertTrue(e.getMessage().contains("clusterless"));
+    }
+
+    @Test
+    public void removedFeaturesMapContainsMultiSite() {
+        Assertions.assertTrue(Profile.getRemovedFeatures().containsKey("multi-site"));
+    }
+
     public static void assertEquals(Set<Profile.Feature> actual, Collection<Profile.Feature> expected) {
         assertThat(actual, Matchers.equalTo(expected));
     }
