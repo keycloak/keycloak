@@ -358,7 +358,7 @@ public class Profile {
                     Feature.ROLLING_UPDATES_V2.getUnversionedKey())));
 
     private static final Map<String, String> REMOVED_FEATURES = Map.of(
-            "multi-site", "Feature 'multi-site' has been removed. Use Multi-Cluster v2 (--features=clusterless) instead. See the migration guide at https://www.keycloak.org/high-availability/multi-cluster-v2/migrate-from-v1-to-v2"
+            "multi-site", "Feature 'multi-site' has been removed. Use Multi-Cluster v2 (--features=stateless) instead. See the migration guide at https://www.keycloak.org/high-availability/multi-cluster-v2/migrate-from-v1-to-v2"
     );
 
     public static Map<String, String> getRemovedFeatures() {

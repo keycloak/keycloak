@@ -282,7 +282,7 @@ public class ProfileTest {
         CommaSeparatedListProfileConfigResolver resolver = new CommaSeparatedListProfileConfigResolver("multi-site", null);
         ProfileException e = assertThrows(ProfileException.class, () -> Profile.configure(resolver));
         Assertions.assertTrue(e.getMessage().contains("Feature 'multi-site' has been removed"));
-        Assertions.assertTrue(e.getMessage().contains("clusterless"));
+        Assertions.assertTrue(e.getMessage().contains("stateless"));
     }
 
     @Test
