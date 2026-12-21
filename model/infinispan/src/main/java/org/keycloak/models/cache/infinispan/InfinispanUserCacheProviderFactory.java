@@ -59,11 +59,13 @@ public class InfinispanUserCacheProviderFactory implements UserCacheProviderFact
 
                     Cache<String, Revisioned> cache = ispnProvider.getCache(InfinispanConnectionProvider.USER_CACHE_NAME);
                     Cache<String, Long> revisions = ispnProvider.getCache(USER_REVISIONS_CACHE_NAME);
-                    userCache = new UserCacheManager(cache, revisions);
+                    var manager = new UserCacheManager(cache, revisions);
 
-                    cluster.registerListener(USER_INVALIDATION_EVENTS, userCache::onInvalidateEvent);
-                    cluster.registerListener(USER_CLEAR_CACHE_EVENTS, userCache::onClearEvent);
+                    cluster.registerListener(USER_INVALIDATION_EVENTS, manager::onInvalidateEvent);
+                    cluster.registerListener(USER_CLEAR_CACHE_EVENTS, manager::onClearEvent);
                     log.debug("Registered cluster listeners");
+                    // publish only after the listeners are registered so that no clear or invalidation event is missed
+                    userCache = manager;
                 }
             }
         }
