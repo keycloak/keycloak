@@ -399,6 +399,19 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
                 .endStartupProbe();
         }
 
+        if (!containerBuilder.hasSecurityContext()) {
+            containerBuilder.withNewSecurityContext()
+                .withRunAsNonRoot(true)
+                .withAllowPrivilegeEscalation(false)
+                .withNewCapabilities()
+                    .withDrop("ALL")
+                .endCapabilities()
+                .withNewSeccompProfile()
+                    .withType("RuntimeDefault")
+                .endSeccompProfile()
+            .endSecurityContext();
+        }
+
         // add in ports - there's no merging being done here
         return containerBuilder
             .addNewPort()

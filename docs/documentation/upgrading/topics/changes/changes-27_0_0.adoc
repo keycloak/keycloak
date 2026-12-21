@@ -41,6 +41,22 @@ To change the time zone, set the `TZ` environment variable, for example `TZ=Euro
 
 If your custom image uses a UBI 9 build stage, change it to UBI 10 as shown in link:{server_guide_base_link}/containers[Running {project_name} in a container].
 
+=== Operator sets a security context on the {project_name} container
+
+The Operator now sets these fields on the `keycloak` container of the pods it creates, so that a {project_name} instance can run in a namespace that enforces the Kubernetes Pod Security `restricted` profile:
+
+* `runAsNonRoot: true`
+* `allowPrivilegeEscalation: false`
+* `capabilities.drop: ["ALL"]`
+* `seccompProfile.type: RuntimeDefault`
+
+After the Operator is upgraded, each existing {project_name} StatefulSet performs one rolling restart to pick up the new pod template.
+
+The {project_name} image runs as a non-root user, so the default image is not affected.
+A custom image that switches to `USER root`, or to a user name instead of a numeric user ID, fails to start with `runAsNonRoot: true`.
+Switch such an image back to a numeric non-root user, or set your own `securityContext` on the first container in `spec.unsupported.podTemplate`.
+When that container has a `securityContext`, the Operator uses it as it is and does not add any of these fields.
+
 === FIPS mode no longer supported on RHEL 8
 // https://github.com/keycloak/keycloak/issues/55509
 

@@ -184,6 +184,37 @@ public class PodTemplateTest {
     }
 
     @Test
+    public void testDefaultSecurityContext() {
+        var securityContext = getDeployment(null).getSpec().getTemplate().getSpec().getContainers().get(0).getSecurityContext();
+
+        assertThat(securityContext.getRunAsNonRoot()).isTrue();
+        assertThat(securityContext.getAllowPrivilegeEscalation()).isFalse();
+        assertThat(securityContext.getCapabilities().getDrop()).containsExactly("ALL");
+        assertThat(securityContext.getSeccompProfile().getType()).isEqualTo("RuntimeDefault");
+    }
+
+    @Test
+    public void testSecurityContextFromTemplateIsNotMerged() {
+        var additionalPodTemplate = new PodTemplateSpecBuilder()
+                .withNewSpec()
+                .addNewContainer()
+                .withNewSecurityContext()
+                .withRunAsUser(0L)
+                .endSecurityContext()
+                .endContainer()
+                .endSpec()
+                .build();
+
+        var securityContext = getDeployment(additionalPodTemplate).getSpec().getTemplate().getSpec().getContainers().get(0).getSecurityContext();
+
+        assertThat(securityContext.getRunAsUser()).isZero();
+        assertThat(securityContext.getRunAsNonRoot()).isNull();
+        assertThat(securityContext.getAllowPrivilegeEscalation()).isNull();
+        assertThat(securityContext.getCapabilities()).isNull();
+        assertThat(securityContext.getSeccompProfile()).isNull();
+    }
+
+    @Test
     public void testMetadataIsMerged() {
         // Arrange
         var additionalPodTemplate = new PodTemplateSpecBuilder()
