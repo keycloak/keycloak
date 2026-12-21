@@ -333,7 +333,7 @@ public class KeycloakServerConfigBuilder {
 
     private Set<String> toFeatureStrings(Profile.Feature... features) {
         return Arrays.stream(features).map(f -> {
-            if (f.getVersion() > 1 || Profile.getFeatureVersions(f.getKey()).size() > 1) {
+            if (f.getVersion() > 1 || Profile.getFeatureVersions(f.getUnversionedKey()).size() > 1) {
                 return f.getVersionedKey();
             }
             return f.getUnversionedKey();
