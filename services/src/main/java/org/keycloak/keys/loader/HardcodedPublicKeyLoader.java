@@ -37,43 +37,54 @@ public class HardcodedPublicKeyLoader implements PublicKeyLoader {
 
     private static final Logger logger = Logger.getLogger(HardcodedPublicKeyLoader.class);
 
+    private final String algorithm;
     private final KeyWrapper keyWrapper;
 
     public HardcodedPublicKeyLoader(String kid, String encodedKey, String algorithm) {
-        if (encodedKey != null && !encodedKey.trim().isEmpty()) {
+        this.algorithm = algorithm;
+        // Decode before the loader enters the shared key-storage reload task.
+        if (encodedKey == null || encodedKey.trim().isEmpty()) {
+            keyWrapper = null;
+        } else if (!isSupportedAlgorithm()) {
+            logger.warnf("Unrecognized or invalid algorithm %s for hardcoded public key", algorithm);
+            keyWrapper = null;
+        } else {
             KeyWrapper kw = new KeyWrapper();
             kw.setKid(kid);
             kw.setUse(KeyUse.SIG);
-            kw.setAlgorithm(algorithm);
-            // depending the algorithm load the correct key from the encoded string
             if (JavaAlgorithm.isRSAJavaAlgorithm(algorithm)) {
                 kw.setType(KeyType.RSA);
                 kw.setPublicKey(PemUtils.decodePublicKey(encodedKey, KeyType.RSA));
             } else if (JavaAlgorithm.isECJavaAlgorithm(algorithm)) {
                 kw.setType(KeyType.EC);
                 kw.setPublicKey(PemUtils.decodePublicKey(encodedKey, KeyType.EC));
-            } else if (JavaAlgorithm.isEddsaJavaAlgorithm(algorithm)) {
+            } else {
                 kw.setType(KeyType.OKP);
                 kw.setPublicKey(PemUtils.decodePublicKey(encodedKey, Algorithm.EdDSA));
                 kw.setCurve(kw.getPublicKey().getAlgorithm());
-            } else {
-                logger.warnf("Unrecognized or invalid algorithm %s for hardcoded public key", algorithm);
-                kw = null;
             }
             keyWrapper = kw;
-        } else {
-            keyWrapper = null;
         }
     }
 
     @Override
     public PublicKeysWrapper loadKeys() throws Exception {
-        return keyWrapper != null
-                ? new PublicKeysWrapper(Collections.singletonList(getSavedPublicKey()))
-                : PublicKeysWrapper.EMPTY;
+        return keyWrapper == null
+                ? PublicKeysWrapper.EMPTY
+                : new PublicKeysWrapper(Collections.singletonList(keyWrapper));
     }
 
-    protected KeyWrapper getSavedPublicKey() {
-        return keyWrapper;
+    public boolean isSupportedAlgorithm() {
+        if (algorithm == null) {
+            return false;
+        }
+
+        try {
+            return JavaAlgorithm.isRSAJavaAlgorithm(algorithm)
+                    || JavaAlgorithm.isECJavaAlgorithm(algorithm)
+                    || JavaAlgorithm.isEddsaJavaAlgorithm(algorithm);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 }

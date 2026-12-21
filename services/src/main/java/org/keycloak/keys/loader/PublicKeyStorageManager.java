@@ -83,10 +83,24 @@ public class PublicKeyStorageManager {
             if (StringUtil.isNotBlank(pem) && pem.trim().startsWith("{")) {
                 loader = new OIDCIdentityProviderPublicKeyLoader(session, idpConfig);
             } else if (StringUtil.isNotBlank(pem)) {
-                loader = new HardcodedPublicKeyLoader(
-                        StringUtil.isNotBlank(idpConfig.getPublicKeySignatureVerifierKeyId())
-                                ? idpConfig.getPublicKeySignatureVerifierKeyId().trim()
-                                : kid, pem, alg);
+                String configuredKid = StringUtil.isNotBlank(idpConfig.getPublicKeySignatureVerifierKeyId())
+                        ? idpConfig.getPublicKeySignatureVerifierKeyId().trim()
+                        : null;
+                if (configuredKid != null && kid != null && !configuredKid.equals(kid)) {
+                    return null;
+                }
+                HardcodedPublicKeyLoader hardcodedLoader = new HardcodedPublicKeyLoader(configuredKid, pem, alg);
+                if (!hardcodedLoader.isSupportedAlgorithm()) {
+                    return null;
+                }
+                KeyWrapper key = keyStorage.getKeys(modelKey, hardcodedLoader).stream().findFirst().orElse(null);
+                if (key == null) {
+                    return null;
+                }
+                key = key.cloneKey();
+                key.setKid(configuredKid != null ? configuredKid : kid);
+                key.setAlgorithm(alg);
+                return key;
             } else {
                 logger.warnf("No public key saved on identityProvider %s", idpConfig.getAlias());
                 return null;
