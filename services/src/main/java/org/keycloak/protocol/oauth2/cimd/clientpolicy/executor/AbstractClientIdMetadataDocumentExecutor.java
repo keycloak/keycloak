@@ -12,7 +12,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -23,7 +22,6 @@ import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Time;
-import org.keycloak.connections.httpclient.HttpClientBuilder;
 import org.keycloak.connections.httpclient.HttpClientProvider;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpRequest;
@@ -46,7 +44,6 @@ import org.keycloak.services.clientpolicy.ClientPolicyContext;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.PreAuthorizationRequestContext;
 import org.keycloak.services.clientpolicy.executor.ClientPolicyExecutorProvider;
-import org.keycloak.truststore.TruststoreProvider;
 import org.keycloak.util.JsonSerialization;
 import org.keycloak.utils.StringUtil;
 
@@ -964,36 +961,10 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
 
     CloseableHttpClient createPinnedHttpClient(String expectedHost, InetAddress[] pinnedAddresses) {
         HttpClientProvider provider = session.getProvider(HttpClientProvider.class);
-        if (provider != null) {
-            try {
-                return provider.createPinnedHttpClient(expectedHost, pinnedAddresses);
-            } catch (UnsupportedOperationException e) {
-                getLogger().debugv("HttpClientProvider {0} does not support pinned HTTP clients; falling back to standalone client", provider.getClass().getName());
-            }
+        if (provider == null) {
+            throw new IllegalStateException("No HttpClientProvider available for pinned metadata fetch");
         }
-        return createFallbackPinnedHttpClient(expectedHost, pinnedAddresses);
-    }
-
-    private CloseableHttpClient createFallbackPinnedHttpClient(String expectedHost, InetAddress[] pinnedAddresses) {
-        org.apache.http.impl.client.HttpClientBuilder apacheBuilder = org.apache.http.impl.client.HttpClientBuilder.create()
-                .setDnsResolver(pinnedDnsResolver(expectedHost, pinnedAddresses));
-        HttpClientBuilder builder = new HttpClientBuilder(apacheBuilder)
-                .socketTimeout(5000L, TimeUnit.MILLISECONDS)
-                .establishConnectionTimeout(5000L, TimeUnit.MILLISECONDS)
-                .connectionRequestTimeout(5000L, TimeUnit.MILLISECONDS)
-                .connectionPoolSize(1)
-                .maxPooledPerRoute(1)
-                .maxConnectionIdleTime(0L, TimeUnit.MILLISECONDS)
-                .reuseConnections(false)
-                .disableCookies(true)
-                .disableRedirectHandling();
-
-        TruststoreProvider truststoreProvider = session.getProvider(TruststoreProvider.class);
-        if (truststoreProvider != null && truststoreProvider.getTruststore() != null) {
-            builder.hostnameVerification(truststoreProvider.getPolicy());
-            builder.trustStore(truststoreProvider.getTruststore());
-        }
-        return builder.build();
+        return provider.createPinnedHttpClient(expectedHost, pinnedAddresses);
     }
 
     static DnsResolver pinnedDnsResolver(String expectedHost, InetAddress[] pinnedAddresses) {

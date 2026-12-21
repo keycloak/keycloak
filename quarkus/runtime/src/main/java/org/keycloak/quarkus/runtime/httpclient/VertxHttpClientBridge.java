@@ -4,12 +4,15 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.UnknownHostException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.net.ssl.SSLException;
 
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClient;
@@ -18,6 +21,7 @@ import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.core.net.ProxyOptions;
+import io.vertx.core.net.SocketAddress;
 import org.apache.http.Header;
 import org.apache.http.HttpEntity;
 import org.apache.http.HttpEntityEnclosingRequest;
@@ -42,10 +46,21 @@ public class VertxHttpClientBridge extends CloseableHttpClient {
 
     private final HttpClient httpClient;
     private final VertxHttpClientProvider provider;
+    private final String pinnedHost;
+    private final InetAddress[] pinnedAddresses;
+    private final boolean closeClientOnClose;
 
     VertxHttpClientBridge(HttpClient httpClient, VertxHttpClientProvider provider) {
+        this(httpClient, provider, null, null, false);
+    }
+
+    VertxHttpClientBridge(HttpClient httpClient, VertxHttpClientProvider provider,
+                          String pinnedHost, InetAddress[] pinnedAddresses, boolean closeClientOnClose) {
         this.httpClient = httpClient;
         this.provider = provider;
+        this.pinnedHost = pinnedHost;
+        this.pinnedAddresses = pinnedAddresses;
+        this.closeClientOnClose = closeClientOnClose;
     }
 
     @Override
@@ -60,6 +75,27 @@ public class VertxHttpClientBridge extends CloseableHttpClient {
 
     private CloseableHttpResponse doExecuteInternal(HttpHost target, HttpRequest request) throws IOException {
         URI uri = resolveUri(target, request);
+        if (pinnedHost != null) {
+            String requestHost = stripIpv6Brackets(uri.getHost());
+            if (requestHost == null || !pinnedHost.equalsIgnoreCase(requestHost)) {
+                throw new UnknownHostException("Unexpected host during pinned metadata fetch: " + uri.getHost());
+            }
+            IOException lastFailure = null;
+            for (InetAddress address : pinnedAddresses) {
+                try {
+                    return executeOnce(uri, request, address);
+                } catch (SSLException e) {
+                    throw e;
+                } catch (IOException e) {
+                    lastFailure = e;
+                }
+            }
+            throw lastFailure;
+        }
+        return executeOnce(uri, request, null);
+    }
+
+    private CloseableHttpResponse executeOnce(URI uri, HttpRequest request, InetAddress pinnedAddress) throws IOException {
         String method = request.getRequestLine().getMethod();
         long maxSize = provider.getMaxConsumedResponseSize();
 
@@ -93,14 +129,47 @@ public class VertxHttpClientBridge extends CloseableHttpClient {
 
         RequestOptions reqOptions = new RequestOptions()
                 .setMethod(HttpMethod.valueOf(method))
-                .setAbsoluteURI(uri.toString())
                 .setIdleTimeout(idleTimeoutMs);
+        String explicitHostHeader = null;
+        if (pinnedAddress != null) {
+            String scheme = uri.getScheme() != null ? uri.getScheme() : "http";
+            boolean isSsl = "https".equalsIgnoreCase(scheme);
+            int port = uri.getPort() > 0 ? uri.getPort() : (isSsl ? 443 : 80);
+            String pathAndQuery = (uri.getRawPath() == null || uri.getRawPath().isEmpty()) ? "/" : uri.getRawPath();
+            if (uri.getRawQuery() != null && !uri.getRawQuery().isEmpty()) {
+                pathAndQuery = pathAndQuery + "?" + uri.getRawQuery();
+            }
+            String pinnedIp = pinnedAddress.getHostAddress();
+            ProxyOptions proxy = provider.resolveProxyForHost(pinnedHost);
+            reqOptions.setSsl(isSsl)
+                    .setPort(port)
+                    .setURI(pathAndQuery)
+                    .setFollowRedirects(false);
+            if (proxy != null) {
+                reqOptions.setProxyOptions(proxy);
+                if (isSsl) {
+                    // Connect tunnel targets the validated IP via server while peerAddress keeps original host for SNI/verification.
+                    reqOptions.setServer(SocketAddress.inetSocketAddress(port, pinnedIp))
+                            .setHost(pinnedHost);
+                } else {
+                    reqOptions.setHost(pinnedIp);
+                }
+            } else {
+                reqOptions.setServer(SocketAddress.inetSocketAddress(port, pinnedIp))
+                        .setHost(pinnedHost);
+            }
+            if (!request.containsHeader("Host")) {
+                explicitHostHeader = buildHostHeader(pinnedHost, port, scheme);
+            }
+        } else {
+            reqOptions.setAbsoluteURI(uri.toString());
+            ProxyOptions proxy = provider.resolveProxyForHost(uri.getHost());
+            if (proxy != null) {
+                reqOptions.setProxyOptions(proxy);
+            }
+        }
         if (connectTimeoutMs > 0) {
             reqOptions.setConnectTimeout(connectTimeoutMs);
-        }
-        ProxyOptions proxy = provider.resolveProxyForHost(uri.getHost());
-        if (proxy != null) {
-            reqOptions.setProxyOptions(proxy);
         }
 
         CompletableFuture<CloseableHttpResponse> future = new CompletableFuture<>();
@@ -108,6 +177,7 @@ public class VertxHttpClientBridge extends CloseableHttpClient {
         Buffer sendBody = bodyBuffer;
         Header sendContentType = entityContentType;
         Header sendContentEncoding = entityContentEncoding;
+        String hostHeader = explicitHostHeader;
 
         httpClient.request(reqOptions).onComplete(reqAr -> {
             if (reqAr.failed()) {
@@ -124,6 +194,9 @@ public class VertxHttpClientBridge extends CloseableHttpClient {
 
             for (Header header : request.getAllHeaders()) {
                 clientReq.headers().add(header.getName(), header.getValue());
+            }
+            if (hostHeader != null) {
+                clientReq.putHeader("Host", hostHeader);
             }
 
             if (sendContentType != null && !request.containsHeader(sendContentType.getName())) {
@@ -191,6 +264,25 @@ public class VertxHttpClientBridge extends CloseableHttpClient {
 
     @Override
     public void close() {
+        if (closeClientOnClose) {
+            httpClient.close();
+        }
+    }
+
+    static String stripIpv6Brackets(String host) {
+        if (host != null && host.length() >= 2 && host.charAt(0) == '[' && host.charAt(host.length() - 1) == ']') {
+            return host.substring(1, host.length() - 1);
+        }
+        return host;
+    }
+
+    private static String buildHostHeader(String expectedHost, int port, String scheme) {
+        String host = expectedHost.contains(":") && !expectedHost.startsWith("[")
+                ? "[" + expectedHost + "]"
+                : expectedHost;
+        boolean defaultPort = ("http".equalsIgnoreCase(scheme) && port == 80)
+                || ("https".equalsIgnoreCase(scheme) && port == 443);
+        return defaultPort ? host : host + ":" + port;
     }
 
     @Override

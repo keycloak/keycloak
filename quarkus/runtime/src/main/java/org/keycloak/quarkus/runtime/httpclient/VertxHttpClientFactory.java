@@ -39,6 +39,8 @@ public class VertxHttpClientFactory implements HttpClientFactory, EnvironmentDep
 
     private volatile WebClient webClient;
     private volatile HttpClient httpClient;
+    private volatile Vertx vertx;
+    private volatile WebClientOptions baseOptions;
     private Config.Scope config;
     private long maxConsumedResponseSize;
     private long socketTimeoutMs;
@@ -52,8 +54,9 @@ public class VertxHttpClientFactory implements HttpClientFactory, EnvironmentDep
     @Override
     public HttpClientProvider create(KeycloakSession session) {
         lazyInit(session);
-        return new VertxHttpClientProvider(webClient, httpClient, maxConsumedResponseSize, socketTimeoutMs,
-                maxRetries, initialBackoffMillis, backoffMultiplier, useJitter, jitterFactor, proxyMappings);
+        return new VertxHttpClientProvider(vertx, baseOptions, webClient, httpClient, maxConsumedResponseSize,
+                socketTimeoutMs, maxRetries, initialBackoffMillis, backoffMultiplier, useJitter, jitterFactor,
+                proxyMappings);
     }
 
     @Override
@@ -111,9 +114,11 @@ public class VertxHttpClientFactory implements HttpClientFactory, EnvironmentDep
         if (webClient == null) {
             synchronized (this) {
                 if (webClient == null) {
-                    Vertx vertx = Arc.requireContainer().instance(Vertx.class).get();
+                    Vertx vertxInstance = Arc.requireContainer().instance(Vertx.class).get();
                     WebClientOptions options = buildOptions(session);
-                    httpClient = vertx.createHttpClient(options);
+                    vertx = vertxInstance;
+                    baseOptions = options;
+                    httpClient = vertxInstance.createHttpClient(options);
                     webClient = WebClient.wrap(httpClient, options);
                     logger.info("Vert.x HTTP client initialized (HTTP_CLIENT_V2)");
                 }

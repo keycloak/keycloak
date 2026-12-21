@@ -345,8 +345,27 @@ public class DefaultHttpClientFactory implements HttpClientFactory, EnvironmentD
         HttpHost proxyHost = proxyMapping != null ? proxyMapping.getProxyHost() : null;
         UsernamePasswordCredentials proxyCredentials = proxyMapping != null ? proxyMapping.getProxyCredentials() : null;
 
-        org.apache.http.impl.client.HttpClientBuilder apacheBuilder = org.apache.http.impl.client.HttpClientBuilder.create();
-        HttpClientBuilder builder;
+        HttpClientBuilder builder = newHttpClientBuilder(session);
+        if (proxyHost != null) {
+            Set<String> pinnedIpSet = Arrays.stream(allowed)
+                    .map(InetAddress::getHostAddress)
+                    .collect(Collectors.toSet());
+            org.apache.http.impl.client.HttpClientBuilder existingApacheBuilder = builder.getApacheHttpClientBuilder();
+            builder = new HttpClientBuilder(existingApacheBuilder) {
+                @Override
+                protected SSLConnectionSocketFactory createSSLSocketFactory(SSLContext sslContext, HostnameVerifier verifier) {
+                    return new SSLConnectionSocketFactory(sslContext, verifier) {
+                        @Override
+                        public Socket createLayeredSocket(Socket socket, String target, int port, HttpContext context) throws IOException {
+                            String sniAndVerifyHost = pinnedIpSet.contains(stripIpv6Brackets(target)) ? normalizedExpected : target;
+                            return super.createLayeredSocket(socket, sniAndVerifyHost, port, context);
+                        }
+                    };
+                }
+            };
+        }
+
+        org.apache.http.impl.client.HttpClientBuilder apacheBuilder = builder.getApacheHttpClientBuilder();
         if (proxyHost != null) {
             String normalizedProxyHost = stripIpv6Brackets(proxyHost.getHostName());
             apacheBuilder.setDnsResolver(host -> {
@@ -370,30 +389,14 @@ public class DefaultHttpClientFactory implements HttpClientFactory, EnvironmentD
                     return proxyHost;
                 }
             });
-
-            Set<String> pinnedIpSet = Arrays.stream(allowed)
-                    .map(InetAddress::getHostAddress)
-                    .collect(Collectors.toSet());
-            builder = new HttpClientBuilder(apacheBuilder) {
-                @Override
-                protected SSLConnectionSocketFactory createSSLSocketFactory(SSLContext sslContext, HostnameVerifier verifier) {
-                    return new SSLConnectionSocketFactory(sslContext, verifier) {
-                        @Override
-                        public Socket createLayeredSocket(Socket socket, String target, int port, HttpContext context) throws IOException {
-                            String sniAndVerifyHost = pinnedIpSet.contains(stripIpv6Brackets(target)) ? normalizedExpected : target;
-                            return super.createLayeredSocket(socket, sniAndVerifyHost, port, context);
-                        }
-                    };
-                }
-            };
         } else {
             apacheBuilder.setDnsResolver(pinnedDnsResolver(normalizedExpected, allowed));
-            builder = new HttpClientBuilder(apacheBuilder);
         }
 
         long establishConnectionTimeout = config.getLong("establish-connection-timeout-millis", 5000L);
         configureBuilder(session, builder, null, establishConnectionTimeout,
                 -1L, 0L, 1, 1, false, false);
+        configureRetries(builder);
 
         CloseableHttpClient client = builder.build();
         return proxyHost != null ? new PinnedProxiedHttpClient(client, normalizedExpected, allowed) : client;
