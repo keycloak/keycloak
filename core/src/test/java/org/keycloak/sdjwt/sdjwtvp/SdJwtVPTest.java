@@ -16,6 +16,7 @@
  */
 package org.keycloak.sdjwt.sdjwtvp;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -24,6 +25,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.keycloak.common.VerificationException;
+import org.keycloak.common.util.Base64Url;
 import org.keycloak.crypto.Algorithm;
 import org.keycloak.rule.CryptoInitRule;
 import org.keycloak.sdjwt.DisclosureSpec;
@@ -137,6 +139,19 @@ public abstract class SdJwtVPTest {
         assertEquals(8, sdJwtVP.getDisclosures().size());
         assertEquals(4, sdJwtVP.getRecursiveDigests().size());
         assertEquals(3, sdJwtVP.getGhostDigests().size());
+    }
+
+    @Test(timeout = 5000)
+    public void testManyGhostDisclosures() {
+        int generatedGhostDisclosures = 20000;
+        StringBuilder presentation = new StringBuilder(TestUtils.readFileAsString(getClass(), "sdjwt/s7.3-sdjwt+ghost.txt"));
+        for (int i = 0; i < generatedGhostDisclosures; i++) {
+            String disclosure = "[\"ghost-salt-" + i + "\",\"ghost-" + i + "\",\"value\"]";
+            presentation.append(Base64Url.encode(disclosure.getBytes(StandardCharsets.UTF_8))).append('~');
+        }
+
+        SdJwtVP sdJwtVP = SdJwtVP.of(presentation.toString());
+        assertEquals(generatedGhostDisclosures + 3, sdJwtVP.getGhostDigests().size());
     }
 
     @Test
