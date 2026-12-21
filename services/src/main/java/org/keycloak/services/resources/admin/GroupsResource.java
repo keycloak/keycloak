@@ -199,11 +199,13 @@ public class GroupsResource {
         @APIResponse(responseCode = "201", description = "Created"),
         @APIResponse(responseCode = "204", description = "No Content"),
         @APIResponse(responseCode = "400", description = "Bad Request"),
+        @APIResponse(responseCode = "403", description = "Forbidden"),
         @APIResponse(responseCode = "409", description = "Conflict")
     })
     @Tag(name = KeycloakOpenAPI.Admin.Tags.GROUPS)
     @Operation( summary = "create or add a top level realm groupSet or create child.",
-        description = "This will update the group and set the parent if it exists. Create it and set the parent if the group doesn’t exist.")
+        description = "This will update the group and set the parent if it exists. Create it and set the parent if the group doesn’t exist. " +
+                "Moving an existing group to the top level also requires permission to grant every admin role mapped to the moved group, its parents, and its subgroups.")
     public Response addTopLevelGroup(GroupRepresentation rep) {
         auth.groups().requireManage();
 

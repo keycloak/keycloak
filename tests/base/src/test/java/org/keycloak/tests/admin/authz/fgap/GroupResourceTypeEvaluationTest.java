@@ -206,6 +206,32 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
     }
 
     @Test
+    public void testRenameGroupHoldingDescendantAdminRoleIsNotEnoughToGrantIt() {
+        GroupRepresentation parent = createGroup("parent");
+        GroupRepresentation child = new GroupRepresentation();
+        child.setName("admin-child");
+        try (Response response = realm.admin().groups().group(parent.getId()).subGroup(child)) {
+            assertThat(response.getStatus(), equalTo(Response.Status.CREATED.getStatusCode()));
+            child.setId(ApiUtil.getCreatedId(response));
+        }
+
+        String realmManagementId = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        RoleRepresentation viewRealmRole = realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.VIEW_REALM).toRepresentation();
+        realm.admin().groups().group(child.getId()).roles().clientLevel(realmManagementId).add(List.of(viewRealmRole));
+
+        // The delegated manager holds the very same admin role the descendant maps, but is neither a realm admin nor allowed to grant it
+        String adminId = realm.admin().users().search("myadmin").get(0).getId();
+        realm.admin().users().get(adminId).roles().clientLevel(realmManagementId).add(List.of(viewRealmRole));
+
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy", adminId);
+        createGroupPermission(parent, Set.of(VIEW, MANAGE), policy);
+
+        parent.setName("renamed-parent");
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName()).groups().group(parent.getId()).update(parent));
+        assertEquals("parent", realm.admin().groups().group(parent.getId()).toRepresentation().getName());
+    }
+
+    @Test
     public void testUpdateDescriptionWithoutPermissionToGrantAdminRoles() {
         GroupRepresentation adminGroup = createGroup("admin-group");
         UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
