@@ -59,11 +59,13 @@ public class InfinispanCacheRealmProviderFactory implements CacheRealmProviderFa
 
                     Cache<String, Revisioned> cache = ispnProvider.getCache(REALM_CACHE_NAME);
                     Cache<String, Long> revisions = ispnProvider.getCache(REALM_REVISIONS_CACHE_NAME);
-                    realmCache = new RealmCacheManager(cache, revisions);
+                    var manager = new RealmCacheManager(cache, revisions);
 
-                    cluster.registerListener(REALM_INVALIDATION_EVENTS, realmCache::onInvalidateEvent);
-                    cluster.registerListener(REALM_CLEAR_CACHE_EVENTS, realmCache::onClearEvent);
+                    cluster.registerListener(REALM_INVALIDATION_EVENTS, manager::onInvalidateEvent);
+                    cluster.registerListener(REALM_CLEAR_CACHE_EVENTS, manager::onClearEvent);
                     log.debug("Registered cluster listeners");
+                    // publish only after the listeners are registered so that no clear or invalidation event is missed
+                    realmCache = manager;
                 }
             }
         }

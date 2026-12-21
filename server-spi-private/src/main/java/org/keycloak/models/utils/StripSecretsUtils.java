@@ -59,32 +59,17 @@ public class StripSecretsUtils {
 
     private static final Pattern VAULT_VALUE = Pattern.compile("^\\$\\{vault\\.(.+?)}$");
 
-    private static final Map<Class<?>, BiConsumer<KeycloakSession, Object>> REPRESENTATION_FORMATTER = new HashMap<>();
-
     /** interface to encapsulate the getComponentProperties() function in order to make the code unit-testable
      */
     protected interface GetComponentPropertiesFn {
         Map<String, ProviderConfigProperty> getComponentProperties(KeycloakSession session, String providerType, String providerId);
     }
 
-    static {
-        REPRESENTATION_FORMATTER.put(RealmRepresentation.class, (session, o) -> StripSecretsUtils.stripRealm(session, (RealmRepresentation) o));
-        REPRESENTATION_FORMATTER.put(UserRepresentation.class, (session, o) -> StripSecretsUtils.stripUser((UserRepresentation) o));
-        REPRESENTATION_FORMATTER.put(ClientRepresentation.class, (session, o) -> StripSecretsUtils.stripClient((ClientRepresentation) o));
-        REPRESENTATION_FORMATTER.put(IdentityProviderRepresentation.class, (session, o) -> StripSecretsUtils.stripBroker((IdentityProviderRepresentation) o));
-        REPRESENTATION_FORMATTER.put(ComponentRepresentation.class, (session, o) -> StripSecretsUtils.stripComponent(session, (ComponentRepresentation) o));
-        REPRESENTATION_FORMATTER.put(CredentialRepresentation.class, (session, o) -> StripSecretsUtils.stripCredentials((CredentialRepresentation) o));
-        REPRESENTATION_FORMATTER.put(AuthenticatorConfigRepresentation.class, (session, o) -> StripSecretsUtils.stripAuthenticatorConfig(session, (AuthenticatorConfigRepresentation) o));
-        REPRESENTATION_FORMATTER.put(CertificateRepresentation.class, (session, o) -> StripSecretsUtils.stripCertificate((CertificateRepresentation) o));
-    }
-
     public static <T> T stripSecrets(KeycloakSession session, T representation) {
-        return stripSecrets(session, representation, REPRESENTATION_FORMATTER);
+        return stripSecrets(session, representation, getBiConsumer(representation));
     }
 
-    protected static <T> T stripSecrets(KeycloakSession session, T representation, Map<Class<?>, BiConsumer<KeycloakSession, Object>> formatters) {
-        BiConsumer<KeycloakSession, Object> formatter = formatters.get(representation.getClass());
-
+    protected static <T> T stripSecrets(KeycloakSession session, T representation, BiConsumer<KeycloakSession, Object> formatter) {
         if (formatter == null) {
             return representation;
         }
@@ -106,6 +91,29 @@ public class StripSecretsUtils {
     protected static CredentialRepresentation stripCredentials(CredentialRepresentation rep) {
         rep.setValue(ComponentRepresentation.SECRET_VALUE);
         return rep;
+    }
+
+    protected static BiConsumer<KeycloakSession, Object> getBiConsumer(Object representation) {
+        return switch (representation) {
+            case RealmRepresentation realm ->
+                (s, o) -> StripSecretsUtils.stripRealm(s, realm);
+            case UserRepresentation user ->
+                (s, o) -> StripSecretsUtils.stripUser(user);
+            case ClientRepresentation client ->
+                (s, o) -> StripSecretsUtils.stripClient(client);
+            case IdentityProviderRepresentation broker ->
+                (s, o) -> StripSecretsUtils.stripBroker(broker);
+            case ComponentRepresentation component ->
+                (s, o) -> StripSecretsUtils.stripComponent(s, component);
+            case CredentialRepresentation credential ->
+                (s, o) -> StripSecretsUtils.stripCredentials(credential);
+            case AuthenticatorConfigRepresentation authConfig ->
+                (s, o) -> StripSecretsUtils.stripAuthenticatorConfig(s, authConfig);
+            case CertificateRepresentation cert ->
+                (s, o) -> StripSecretsUtils.stripCertificate(cert);
+            default ->
+                null;
+        };
     }
 
     private static ComponentRepresentation stripComponent(KeycloakSession session, ComponentRepresentation rep) {
