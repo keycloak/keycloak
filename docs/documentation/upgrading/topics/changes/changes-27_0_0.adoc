@@ -1034,7 +1034,7 @@ Remove `multi-site` from the enabled and disabled feature lists in your server c
 If you configured the feature individually, remove the `--feature-multi-site` option, the `KC_FEATURE_MULTI_SITE` environment variable, or the `feature-multi-site` entry in `keycloak.conf`.
 
 Use the `stateless` feature and multi-cluster v2 deployment instead.
-See https://www.keycloak.org/high-availability/multi-cluster-v2-migrate-from-v1-to-v2[Migrating from multi-cluster v1 to v2] for migration instructions.
+See https://www.keycloak.org/high-availability/multi-cluster-v2/migrate-from-v1-to-v2[Migrating from multi-cluster v1 to v2] for migration instructions.
 
 === Deprecated Infinispan SPI methods removed
 // https://github.com/keycloak/keycloak/issues/56219

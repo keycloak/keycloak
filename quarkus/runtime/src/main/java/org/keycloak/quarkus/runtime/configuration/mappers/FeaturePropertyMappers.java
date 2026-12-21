@@ -72,7 +72,7 @@ public final class FeaturePropertyMappers implements PropertyMapperGrouping {
             }
             throw new PropertyException(unrecognizedFeatureMessage(feature, FeatureOptions.getFeatureValues(false)));
         }
-        String unversionedFeature = matcher.group(1);
+        unversionedFeature = matcher.group(1);
         int version = Integer.parseInt(matcher.group(2));
         validateFeatureVersions(unversionedFeature, version);
     }
