@@ -23,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -44,6 +45,7 @@ import org.keycloak.broker.provider.IdentityProviderFactory;
 import org.keycloak.broker.provider.util.IdentityProviderTypeUtil;
 import org.keycloak.broker.social.SocialIdentityProvider;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
+import org.keycloak.models.Constants;
 import org.keycloak.models.IdentityProviderMapperModel;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.IdentityProviderQuery;
@@ -51,6 +53,7 @@ import org.keycloak.models.IdentityProviderShowInAccountConsole;
 import org.keycloak.models.IdentityProviderStorageProvider;
 import org.keycloak.models.IdentityProviderType;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.ModelDuplicateException;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.jpa.entities.IdentityProviderEntity;
@@ -97,6 +100,8 @@ public class JpaIdentityProviderStorageProvider implements IdentityProviderStora
 
     @Override
     public IdentityProviderModel create(IdentityProviderModel identityProvider) {
+        checkUniqueDisplayNamePerRealm(identityProvider.getDisplayName(), null);
+
         IdentityProviderEntity entity = new IdentityProviderEntity();
         if (identityProvider.getInternalId() == null) {
             entity.setInternalId(KeycloakModelUtils.generateId());
@@ -130,6 +135,11 @@ public class JpaIdentityProviderStorageProvider implements IdentityProviderStora
     public void update(IdentityProviderModel identityProvider) {
         // find idp by id and update it.
         IdentityProviderEntity entity = this.getEntityById(identityProvider.getInternalId(), true);
+        // Only check when the display name changes, so realms that already have duplicates stay editable.
+        if (!Objects.equals(IdentityProviderEntity.toDisplayNameKey(identityProvider.getDisplayName()), IdentityProviderEntity.toDisplayNameKey(entity.getDisplayName()))) {
+            checkUniqueDisplayNamePerRealm(identityProvider.getDisplayName(), entity.getInternalId());
+        }
+
         entity.setAlias(identityProvider.getAlias());
         entity.setDisplayName(identityProvider.getDisplayName());
         entity.setEnabled(identityProvider.isEnabled());
@@ -165,6 +175,38 @@ public class JpaIdentityProviderStorageProvider implements IdentityProviderStora
                 return session;
             }
         });
+    }
+
+    // This is a check before the write, not a constraint: the index is not unique so that realms with existing duplicates
+    // can still be migrated, so two concurrent requests with the same new display name can both succeed.
+    private void checkUniqueDisplayNamePerRealm(String displayName, String excludedInternalId) {
+        // A name made only of whitespace, control characters or Unicode spaces counts as blank, and blank names may repeat.
+        String key = IdentityProviderEntity.toDisplayNameKey(displayName);
+        if (key == null || Boolean.TRUE.equals(session.getAttribute(Constants.IDP_SKIP_DISPLAY_NAME_UNIQUENESS_CHECK))) {
+            return;
+        }
+
+        CriteriaBuilder builder = em.getCriteriaBuilder();
+        CriteriaQuery<String> query = builder.createQuery(String.class);
+        Root<IdentityProviderEntity> idp = query.from(IdentityProviderEntity.class);
+
+        List<Predicate> predicates = new ArrayList<>();
+        predicates.add(builder.equal(idp.get("realmId"), getRealm().getId()));
+        predicates.add(builder.equal(idp.get("displayNameKey"), key));
+        if (excludedInternalId != null) {
+            predicates.add(builder.notEqual(idp.get("internalId"), excludedInternalId));
+        }
+
+        // The indexed lookup follows the column collation, which can match keys that are not equal (utf8mb4_unicode_ci on
+        // MySQL ignores accents, for example), so only keys that are exactly equal count as duplicates.
+        TypedQuery<String> typedQuery = em.createQuery(query.select(idp.get("displayNameKey")).where(predicates.toArray(Predicate[]::new)));
+        boolean exists;
+        try (Stream<String> keys = typedQuery.getResultStream()) {
+            exists = keys.anyMatch(key::equals);
+        }
+        if (exists) {
+            throw new ModelDuplicateException("Display name '" + IdentityProviderEntity.trimDisplayName(displayName) + "' already exists.", DISPLAY_NAME);
+        }
     }
 
     @Override

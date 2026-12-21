@@ -109,6 +109,7 @@ public class OrganizationExportTest extends AbstractOrganizationTest {
         for (int i = 0; i < 2; i++) {
             IdentityProviderRepresentation broker = bc.setUpIdentityProvider();
             broker.setAlias("broker-org-" + i);
+            broker.setDisplayName("broker-org-" + i);
             broker.setInternalId(null);
             String domain = "org-" + i + ".org";
             OrganizationRepresentation orgRep = createOrganization(managedRealm.admin(), getCleanup(), "org-" + i, broker, domain);
