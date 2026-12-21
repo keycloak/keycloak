@@ -160,7 +160,13 @@ A `PUT` request, or a `PATCH` request that specifies `serviceAccountRoles`, sets
 Only the roles in the request are retained among the visible roles, and any other visible role is removed.
 Roles that are mapped to the service account but are not visible to the administrator are neither compared with the request nor removed.
 Because of this, the roles of the service account after the request can include roles that were not in the request, and the outcome of the request does not reveal whether there are any.
-A `PATCH` request that does not include `serviceAccountRoles` leaves all existing service account role mappings unchanged.
+A `PATCH` request that does not include `serviceAccountRoles` and keeps the `SERVICE_ACCOUNT` flow in `loginFlows` leaves all existing service account role mappings unchanged.
+
+The service account exists only while the `SERVICE_ACCOUNT` flow is listed in `loginFlows`.
+A non-empty `serviceAccountRoles` is rejected with `400 Bad Request` when `loginFlows` does not contain `SERVICE_ACCOUNT`.
+A `PATCH` request is merged into the current client before it is validated, so removing `SERVICE_ACCOUNT` from `loginFlows` is also rejected while the client has service account roles that the administrator can see, unless the request sets `serviceAccountRoles` to an empty list.
+A request that removes the `SERVICE_ACCOUNT` flow and is not rejected removes the service account, and with it all of its role mappings, including the roles that are not visible to the administrator.
+Enabling the flow again creates a new service account that has only the realm default role.
 
 To add or remove a role, the administrator must have permission to view the service account user, to map roles of the service account user, and to map that role.
 A request that would add or remove a role without these permissions is rejected with `403 Forbidden`.
