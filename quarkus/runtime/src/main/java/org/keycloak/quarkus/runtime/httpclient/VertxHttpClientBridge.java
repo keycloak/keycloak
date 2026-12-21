@@ -84,7 +84,7 @@ public class VertxHttpClientBridge extends CloseableHttpClient {
             for (InetAddress address : pinnedAddresses) {
                 try {
                     return executeOnce(uri, request, address);
-                } catch (SSLException e) {
+                } catch (SSLException | VertxHttpClientProvider.NonRetryableIOException e) {
                     throw e;
                 } catch (IOException e) {
                     lastFailure = e;

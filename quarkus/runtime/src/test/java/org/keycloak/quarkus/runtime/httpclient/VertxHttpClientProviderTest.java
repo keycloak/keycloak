@@ -49,6 +49,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class VertxHttpClientProviderTest {
 
@@ -117,6 +118,62 @@ public class VertxHttpClientProviderTest {
             shared.close();
             allowed.stop(0);
             rebound.stop(0);
+        }
+    }
+
+    @Test
+    public void pinnedHttpClientDoesNotRetryOtherAddressesWhenResponseExceedsMaxSize() throws Exception {
+        AtomicInteger firstHits = new AtomicInteger();
+        AtomicInteger secondHits = new AtomicInteger();
+
+        HttpServer oversized = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+        int port = oversized.getAddress().getPort();
+        oversized.createContext("/large", exchange -> {
+            firstHits.incrementAndGet();
+            try (exchange) {
+                byte[] body = "0123456789012345678901234567890123456789".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(body);
+                }
+            }
+        });
+        oversized.start();
+
+        HttpServer second = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.2"), port), 0);
+        second.createContext("/large", exchange -> {
+            secondHits.incrementAndGet();
+            try (exchange) {
+                byte[] body = "ok".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(body);
+                }
+            }
+        });
+        second.start();
+
+        WebClientOptions options = new WebClientOptions()
+                .setIdleTimeout(5000)
+                .setIdleTimeoutUnit(TimeUnit.MILLISECONDS);
+        HttpClient shared = vertx.createHttpClient(options);
+        VertxHttpClientProvider provider = new VertxHttpClientProvider(
+                vertx, options, WebClient.wrap(shared, options), shared,
+                16L, 5000L, 2, 10L, 1.0, false, 0.0, null);
+        try (CloseableHttpClient pinned = provider.createPinnedHttpClient(
+                "cimd-oversize.example",
+                new InetAddress[] { InetAddress.getByName("127.0.0.1"), InetAddress.getByName("127.0.0.2") })) {
+            VertxHttpClientProvider.NonRetryableIOException ex = assertThrows(
+                    VertxHttpClientProvider.NonRetryableIOException.class,
+                    () -> pinned.execute(new HttpGet("http://cimd-oversize.example:" + port + "/large")));
+            assertTrue("Expected size limit error, got: " + ex.getMessage(),
+                    ex.getMessage().contains("exceeds limit"));
+            assertEquals(1, firstHits.get());
+            assertEquals(0, secondHits.get());
+        } finally {
+            shared.close();
+            oversized.stop(0);
+            second.stop(0);
         }
     }
 

@@ -443,7 +443,7 @@ public class DefaultHttpClientFactory implements HttpClientFactory, EnvironmentD
             IOException lastFailure = null;
 
             for (InetAddress address : pinnedAddresses) {
-                HttpHost pinnedTarget = new HttpHost(address.getHostAddress(), port, scheme);
+                HttpHost pinnedTarget = new HttpHost(formatHostLiteral(address.getHostAddress()), port, scheme);
                 HttpRequestWrapper wrapped = HttpRequestWrapper.wrap(request, pinnedTarget);
                 if (request instanceof HttpUriRequest uriRequest && uriRequest.getURI() != null) {
                     try {
@@ -466,10 +466,12 @@ public class DefaultHttpClientFactory implements HttpClientFactory, EnvironmentD
             throw lastFailure;
         }
 
+        private static String formatHostLiteral(String host) {
+            return host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host;
+        }
+
         private static String buildHostHeader(String expectedHost, int port, String scheme) {
-            String host = expectedHost.contains(":") && !expectedHost.startsWith("[")
-                    ? "[" + expectedHost + "]"
-                    : expectedHost;
+            String host = formatHostLiteral(expectedHost);
             boolean defaultPort = ("http".equalsIgnoreCase(scheme) && port == 80)
                     || ("https".equalsIgnoreCase(scheme) && port == 443);
             return defaultPort ? host : host + ":" + port;

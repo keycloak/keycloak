@@ -390,6 +390,10 @@ public class DefaultHttpClientFactoryTest {
 
                 // 2. Trusted cert for wrong-host.example is rejected by hostname verification
                 runHttpsConnectProxyCheck(pool, tlsSession, wrongKs, password, false);
+
+                // 3. IPv6 pinned address uses bracketed authority in CONNECT and still preserves SNI/Host verification
+                runHttpsConnectProxyCheck(pool, tlsSession, validKs, password, true,
+                        InetAddress.getByName("2001:db8::10"));
             } finally {
                 ProxyMappings.clearCache();
                 pool.shutdownNow();
@@ -400,6 +404,13 @@ public class DefaultHttpClientFactoryTest {
 
         private void runHttpsConnectProxyCheck(ExecutorService pool, KeycloakSession tlsSession,
                                                KeyStore serverKs, char[] password, boolean expectSuccess) throws Exception {
+            runHttpsConnectProxyCheck(pool, tlsSession, serverKs, password, expectSuccess,
+                    InetAddress.getByName("127.0.0.1"));
+        }
+
+        private void runHttpsConnectProxyCheck(ExecutorService pool, KeycloakSession tlsSession,
+                                               KeyStore serverKs, char[] password, boolean expectSuccess,
+                                               InetAddress pinnedAddress) throws Exception {
             KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
             kmf.init(serverKs, password);
             SSLContext serverSsl = SSLContext.getInstance("TLS");
@@ -414,6 +425,10 @@ public class DefaultHttpClientFactoryTest {
                  ServerSocket proxySocket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
                 int tlsPort = tlsServer.getLocalPort();
                 int proxyPort = proxySocket.getLocalPort();
+                String expectedAuthorityHost = pinnedAddress.getHostAddress().contains(":")
+                        ? "[" + pinnedAddress.getHostAddress() + "]"
+                        : pinnedAddress.getHostAddress();
+                String expectedConnectLine = "CONNECT " + expectedAuthorityHost + ":" + tlsPort + " HTTP/1.1";
 
                 Future<?> tlsTask = pool.submit(() -> {
                     try (SSLSocket s = (SSLSocket) tlsServer.accept()) {
@@ -451,9 +466,7 @@ public class DefaultHttpClientFactoryTest {
                         while ((hdr = reader.readLine()) != null && !hdr.isEmpty()) {
                             // drain headers
                         }
-                        String[] parts = reqLine.split(" ");
-                        String[] hostPort = parts[1].split(":");
-                        try (Socket upstream = new Socket(hostPort[0], Integer.parseInt(hostPort[1]))) {
+                        try (Socket upstream = new Socket("127.0.0.1", tlsPort)) {
                             OutputStream clientOut = client.getOutputStream();
                             clientOut.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
                             clientOut.flush();
@@ -477,7 +490,7 @@ public class DefaultHttpClientFactoryTest {
                 HttpClientProvider provider = factory.create(tlsSession);
 
                 try (CloseableHttpClient pinned = provider.createPinnedHttpClient(
-                        "cimd-proxied-https.example", new InetAddress[] { InetAddress.getByName("127.0.0.1") })) {
+                        "cimd-proxied-https.example", new InetAddress[] { pinnedAddress })) {
                     if (expectSuccess) {
                         try (CloseableHttpResponse res = pinned.execute(
                                 new HttpGet("https://cimd-proxied-https.example:" + tlsPort + "/client"))) {
@@ -493,7 +506,7 @@ public class DefaultHttpClientFactoryTest {
                     }
                 }
                 proxyTask.get(5, TimeUnit.SECONDS);
-                assertEquals("CONNECT 127.0.0.1:" + tlsPort + " HTTP/1.1", connectLine.get());
+                assertEquals(expectedConnectLine, connectLine.get());
             } finally {
                 ProxyMappings.clearCache();
             }
