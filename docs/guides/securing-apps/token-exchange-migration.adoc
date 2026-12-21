@@ -747,7 +747,8 @@ curl -X POST \
     --data-urlencode "subject_token_type=urn:ietf:params:oauth:token-type:access_token" \
     --data-urlencode "subject_token=..." \
     --data-urlencode "actor_token_type=urn:ietf:params:oauth:token-type:access_token" \
-    --data-urlencode "actor_token=..."
+    --data-urlencode "actor_token=..." \
+    http://localhost:8080/realms/myrealm/protocol/openid-connect/token
 ----
 
 The `subject_token` identifies the user who delegates authority to the actor. In other words, the actor acts on behalf of the subject user. The `subject_token` must also contain a `may_act` claim that identifies the actor authorized to act on the subject user's behalf. In {project_name}, this claim is automatically added when the application requests the delegation scope (`delegation:user:<username>` for admin delegation or `delegation:client:<client_id>` for client delegation), the actor has the required delegation permission, and the user consents.
