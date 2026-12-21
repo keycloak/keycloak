@@ -18,6 +18,7 @@
 package org.keycloak.tests.broker;
 
 
+import org.keycloak.common.Profile;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.oauth.OAuthClient;
@@ -27,6 +28,8 @@ import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.remote.timeoffset.InjectTimeOffSet;
 import org.keycloak.testframework.remote.timeoffset.TimeOffSet;
+import org.keycloak.testframework.server.KeycloakServerConfig;
+import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.ui.annotations.InjectPage;
 import org.keycloak.testframework.ui.page.LoginPage;
 import org.keycloak.testsuite.util.oauth.AbstractHttpResponse;
@@ -35,7 +38,7 @@ import org.keycloak.testsuite.util.oauth.UserInfoResponse;
 
 import org.junit.jupiter.api.Assertions;
 
-@KeycloakIntegrationTest
+@KeycloakIntegrationTest(config = IdentityProviderStoreTokenV1Test.IdentityBrokeringAPIV1ServerConfig.class)
 public class IdentityProviderStoreTokenV1Test implements InterfaceIdentityProviderStoreTokenV1Test, InterfaceOIDCIdentityProviderStoreTokenTest {
 
     @InjectRealm(config = IdpRealmConfig.class)
@@ -109,5 +112,12 @@ public class IdentityProviderStoreTokenV1Test implements InterfaceIdentityProvid
         UserInfoResponse userInfoResponse = getOauthClientExternal().userInfoRequest(externalTokens.getAccessToken()).send();
         Assertions.assertEquals(200, userInfoResponse.getStatusCode());
         Assertions.assertNotNull(userInfoResponse.getUserInfo().getPreferredUsername());
+    }
+
+    static class IdentityBrokeringAPIV1ServerConfig implements KeycloakServerConfig {
+        @Override
+        public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
+            return config.features(Profile.Feature.IDENTITY_BROKERING_API_V1);
+        }
     }
 }

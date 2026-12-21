@@ -22,7 +22,8 @@ can use as it pertains to identity brokering.
 
 WARNING: Identity Brokering API V1 is *deprecated* and will be removed in a future version. Users should migrate to V2.
 
-Version 1 or V1 is the old feature and still enabled by default for backward compatibility.
+Version 1 or V1 is the old feature and is no longer enabled by default.
+To enable it, start the server with `--features=identity-brokering-api:v1`.
 
 You can use the `Store Tokens` configuration option in the `Advanced settings` section of the IDP's settings page. Once this option is enabled, when a user authenticates using a external Identity provider, the returned token will be stored inside the database for each user and IDP.
 
@@ -52,9 +53,7 @@ These external tokens can be re-established by either logging in again through t
 
 [NOTE]
 ====
-Identity Brokering API V2 is *supported* and disabled by default.
-
-To enable, start the server with `--features=identity-brokering-api:v2`.
+Identity Brokering API V2 is *supported* and enabled by default.
 ====
 
 Version 2 or V2 is the new feature that replaces V1. The new feature manages two different configuration options in the same Identity Provider page.
