@@ -11,6 +11,12 @@ summary="Install the {project_name} Operator on Kubernetes and OpenShift.">
 == Installing the {project_name} Operator
 This {section} describes how to install the {project_name} Operator in a Kubernetes or OpenShift cluster.
 
+=== Operator Pod Security
+
+Every installation method runs the Operator with the settings required by the Kubernetes Pod Security `restricted` profile: `runAsNonRoot: true` on the pod, and `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]` and `seccompProfile.type: RuntimeDefault` on the container. The Operator can therefore be installed in a namespace labeled `pod-security.kubernetes.io/enforce: restricted`. `runAsUser` is left unset, so the image's non-root user is used on Kubernetes and OpenShift assigns one from the namespace range.
+
+The Operator sets the same fields on the {project_name} pods it creates, as described in the upgrade notes for 27.0.0.
+
 === Operator container filesystem
 
 Every installation method sets `securityContext.readOnlyRootFilesystem: true` on the Operator container and mounts an `emptyDir` volume at `/tmp`.

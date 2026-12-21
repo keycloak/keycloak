@@ -56,11 +56,15 @@ import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.EnvVar;
 import io.fabric8.kubernetes.api.model.IntOrString;
 import io.fabric8.kubernetes.api.model.LocalObjectReference;
+import io.fabric8.kubernetes.api.model.PodSecurityContext;
+import io.fabric8.kubernetes.api.model.PodSecurityContextBuilder;
 import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import io.fabric8.kubernetes.api.model.PodTemplateSpecBuilder;
 import io.fabric8.kubernetes.api.model.ProbeBuilder;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.SecretKeySelector;
+import io.fabric8.kubernetes.api.model.SecurityContext;
+import io.fabric8.kubernetes.api.model.SecurityContextBuilder;
 import io.fabric8.kubernetes.api.model.Toleration;
 import io.fabric8.kubernetes.api.model.TopologySpreadConstraint;
 import io.fabric8.kubernetes.api.model.TopologySpreadConstraintBuilder;
@@ -181,6 +185,73 @@ public class PodTemplateTest {
 
         // Assert
         assertEquals("keycloak", podTemplate.getSpec().getContainers().get(0).getName());
+    }
+
+    @Test
+    public void testDefaultSecurityContext() {
+        var securityContext = getDeployment(null).getSpec().getTemplate().getSpec().getContainers().get(0).getSecurityContext();
+
+        assertThat(securityContext.getRunAsNonRoot()).isTrue();
+        assertThat(securityContext.getAllowPrivilegeEscalation()).isFalse();
+        assertThat(securityContext.getCapabilities().getDrop()).containsExactly("ALL");
+        assertThat(securityContext.getSeccompProfile().getType()).isEqualTo("RuntimeDefault");
+    }
+
+    @Test
+    public void testSecurityContextFromTemplateIsNotMerged() {
+        var additionalPodTemplate = new PodTemplateSpecBuilder()
+                .withNewSpec()
+                .addNewContainer()
+                .withNewSecurityContext()
+                .withRunAsUser(0L)
+                .endSecurityContext()
+                .endContainer()
+                .endSpec()
+                .build();
+
+        var securityContext = getDeployment(additionalPodTemplate).getSpec().getTemplate().getSpec().getContainers().get(0).getSecurityContext();
+
+        assertThat(securityContext.getRunAsUser()).isZero();
+        assertThat(securityContext.getRunAsNonRoot()).isNull();
+        assertThat(securityContext.getAllowPrivilegeEscalation()).isNull();
+        assertThat(securityContext.getCapabilities()).isNull();
+        assertThat(securityContext.getSeccompProfile()).isNull();
+    }
+
+    @Test
+    public void testDefaultSecurityContextRespectsPodSecurityContext() {
+        var additionalPodTemplate = new PodTemplateSpecBuilder()
+                .withNewSpec()
+                .withNewSecurityContext()
+                .withRunAsUser(0L)
+                .withNewSeccompProfile()
+                .withType("Unconfined")
+                .endSeccompProfile()
+                .endSecurityContext()
+                .endSpec()
+                .build();
+
+        var securityContext = getDeployment(additionalPodTemplate).getSpec().getTemplate().getSpec().getContainers().get(0).getSecurityContext();
+
+        assertThat(securityContext.getRunAsNonRoot()).isNull();
+        assertThat(securityContext.getSeccompProfile()).isNull();
+        assertThat(securityContext.getAllowPrivilegeEscalation()).isFalse();
+        assertThat(securityContext.getCapabilities().getDrop()).containsExactly("ALL");
+    }
+
+    @Test
+    public void testDefaultSecurityContextWithNonRootPodUser() {
+        var additionalPodTemplate = new PodTemplateSpecBuilder()
+                .withNewSpec()
+                .withNewSecurityContext()
+                .withRunAsUser(1000L)
+                .endSecurityContext()
+                .endSpec()
+                .build();
+
+        var securityContext = getDeployment(additionalPodTemplate).getSpec().getTemplate().getSpec().getContainers().get(0).getSecurityContext();
+
+        assertThat(securityContext.getRunAsNonRoot()).isTrue();
     }
 
     @Test
@@ -919,6 +990,121 @@ public class PodTemplateTest {
                 + "operator: \"value1\"\n"
                 + "tolerationSeconds: 10\n"
                 + "value: \"in\"\n", Serialization.asYaml(job.getSpec().getTemplate().getSpec().getTolerations().get(0)));
+    }
+
+    private static final Consumer<StatefulSetBuilder> REMOVE_SECURITY_CONTEXT = builder -> builder.editSpec().editTemplate().editSpec()
+            .editFirstContainer().withSecurityContext(null).endContainer().endSpec().endTemplate().endSpec();
+
+    private static Consumer<StatefulSetBuilder> currentSecurityContext(PodSecurityContext pod, SecurityContext container) {
+        return builder -> builder.editSpec().editTemplate().editSpec().withSecurityContext(pod)
+                .editFirstContainer().withSecurityContext(container).endContainer().endSpec().endTemplate().endSpec();
+    }
+
+    private static Consumer<KeycloakSpecBuilder> desiredPodSecurityContext(PodSecurityContext pod) {
+        return builder -> builder.withNewUnsupported().withNewPodTemplate().withNewSpec().withSecurityContext(pod)
+                .endSpec().endPodTemplate().endUnsupported();
+    }
+
+    @Test
+    public void testUpdateJobSecurityContext() {
+        var podSpec = getUpdateJob(builder -> {}, builder -> {}, builder -> {}).getSpec().getTemplate().getSpec();
+
+        assertThat(podSpec.getSecurityContext()).isNull();
+        assertThat(podSpec.getInitContainers().get(0).getSecurityContext()).isEqualTo(KeycloakDeploymentDependentResource.defaultSecurityContext(null));
+        assertThat(podSpec.getContainers().get(0).getSecurityContext()).isEqualTo(KeycloakDeploymentDependentResource.defaultSecurityContext(null));
+
+        podSpec = getUpdateJob(builder -> {}, builder -> {}, REMOVE_SECURITY_CONTEXT).getSpec().getTemplate().getSpec();
+
+        assertThat(podSpec.getInitContainers().get(0).getSecurityContext()).isNull();
+        assertThat(podSpec.getContainers().get(0).getSecurityContext()).isEqualTo(KeycloakDeploymentDependentResource.defaultSecurityContext(null));
+    }
+
+    @Test
+    public void testUpdateJobInitContainerUsesCurrentPodSecurityContext() {
+        var currentPod = new PodSecurityContextBuilder().withRunAsNonRoot(true).withNewSeccompProfile().withType("RuntimeDefault").endSeccompProfile().build();
+        var currentContainer = new SecurityContextBuilder().withAllowPrivilegeEscalation(false).withNewCapabilities().withDrop("ALL").endCapabilities().build();
+
+        var podSpec = getUpdateJob(builder -> {}, builder -> {}, currentSecurityContext(currentPod, currentContainer)).getSpec().getTemplate().getSpec();
+        var securityContext = podSpec.getInitContainers().get(0).getSecurityContext();
+
+        assertThat(podSpec.getSecurityContext()).isNull();
+        assertThat(securityContext.getRunAsNonRoot()).isTrue();
+        assertThat(securityContext.getSeccompProfile().getType()).isEqualTo("RuntimeDefault");
+        assertThat(securityContext.getAllowPrivilegeEscalation()).isFalse();
+        assertThat(securityContext.getCapabilities().getDrop()).containsExactly("ALL");
+    }
+
+    @Test
+    public void testUpdateJobContainersUseTheirOwnPodSecurityContext() {
+        var nonRoot = new PodSecurityContextBuilder().withRunAsNonRoot(true).build();
+        var root = new PodSecurityContextBuilder().withRunAsUser(0L).build();
+
+        var podSpec = getUpdateJob(desiredPodSecurityContext(root), builder -> {}, currentSecurityContext(nonRoot, null)).getSpec().getTemplate().getSpec();
+
+        assertThat(podSpec.getSecurityContext()).isNull();
+        assertThat(podSpec.getInitContainers().get(0).getSecurityContext().getRunAsNonRoot()).isTrue();
+        assertThat(podSpec.getInitContainers().get(0).getSecurityContext().getRunAsUser()).isNull();
+        assertThat(podSpec.getContainers().get(0).getSecurityContext().getRunAsUser()).isZero();
+
+        var user = new PodSecurityContextBuilder().withRunAsUser(1000L).withRunAsNonRoot(true).build();
+
+        podSpec = getUpdateJob(desiredPodSecurityContext(user), builder -> {}, currentSecurityContext(root, null)).getSpec().getTemplate().getSpec();
+
+        assertThat(podSpec.getSecurityContext()).isNull();
+        assertThat(podSpec.getInitContainers().get(0).getSecurityContext().getRunAsUser()).isZero();
+        assertThat(podSpec.getInitContainers().get(0).getSecurityContext().getRunAsNonRoot()).isNull();
+        assertThat(podSpec.getContainers().get(0).getSecurityContext().getRunAsUser()).isEqualTo(1000L);
+        assertThat(podSpec.getContainers().get(0).getSecurityContext().getRunAsNonRoot()).isTrue();
+    }
+
+    @Test
+    public void testUpdateJobInitContainerKeepsCurrentContainerAsIs() {
+        var nonRoot = new PodSecurityContextBuilder().withRunAsNonRoot(true).build();
+
+        var podSpec = getUpdateJob(desiredPodSecurityContext(nonRoot), builder -> {}, REMOVE_SECURITY_CONTEXT).getSpec().getTemplate().getSpec();
+
+        assertThat(podSpec.getInitContainers().get(0).getSecurityContext()).isNull();
+
+        var root = new SecurityContextBuilder().withRunAsUser(0L).build();
+
+        podSpec = getUpdateJob(desiredPodSecurityContext(nonRoot), builder -> {}, currentSecurityContext(null, root)).getSpec().getTemplate().getSpec();
+
+        assertThat(podSpec.getInitContainers().get(0).getSecurityContext()).isEqualTo(root);
+    }
+
+    @Test
+    public void testUpdateJobKeepsPodOnlySecurityContext() {
+        var desiredPod = new PodSecurityContextBuilder().withFsGroup(1000L).withRunAsUser(1000L).build();
+
+        var podSpec = getUpdateJob(desiredPodSecurityContext(desiredPod), builder -> {}, builder -> {}).getSpec().getTemplate().getSpec();
+
+        assertThat(podSpec.getSecurityContext().getFsGroup()).isEqualTo(1000L);
+        assertThat(podSpec.getSecurityContext().getRunAsUser()).isNull();
+        assertThat(podSpec.getContainers().get(0).getSecurityContext().getRunAsUser()).isEqualTo(1000L);
+    }
+
+    @Test
+    public void testUpdateJobTemplateInitContainersKeepPodSecurityContext() {
+        Consumer<KeycloakSpecBuilder> desired = builder -> builder.withNewUnsupported().withNewPodTemplate().withNewSpec()
+                .withNewSecurityContext().withRunAsNonRoot(true).withNewSeccompProfile().withType("RuntimeDefault").endSeccompProfile().endSecurityContext()
+                .addNewInitContainer().withName("setup").withImage("busybox").endInitContainer()
+                .endSpec().endPodTemplate().endUnsupported();
+
+        var podSpec = getUpdateJob(desired, builder -> {}, builder -> {}).getSpec().getTemplate().getSpec();
+        var setup = podSpec.getInitContainers().stream().filter(c -> c.getName().equals("setup")).findFirst().orElseThrow();
+
+        assertThat(podSpec.getSecurityContext()).isNull();
+        assertThat(setup.getSecurityContext().getRunAsNonRoot()).isTrue();
+        assertThat(setup.getSecurityContext().getSeccompProfile().getType()).isEqualTo("RuntimeDefault");
+    }
+
+    @Test
+    public void testRealmImportJobSecurityContext() {
+        Job job = getImportJob(builder -> {}, builder -> {}, builder -> {});
+        assertThat(job.getSpec().getTemplate().getSpec().getContainers().get(0).getSecurityContext()).isEqualTo(KeycloakDeploymentDependentResource.defaultSecurityContext(null));
+
+        job = getImportJob(builder -> {}, builder -> {}, REMOVE_SECURITY_CONTEXT);
+        assertThat(job.getSpec().getTemplate().getSpec().getContainers().get(0).getSecurityContext()).isNull();
     }
 
     @Test

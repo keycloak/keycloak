@@ -36,12 +36,17 @@ import org.keycloak.operator.crds.v2beta1.deployment.Keycloak;
 import org.keycloak.operator.crds.v2beta1.deployment.KeycloakSpecBuilder;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.UpdateSpec;
 
+import io.fabric8.kubernetes.api.model.ContainerBuilder;
 import io.fabric8.kubernetes.api.model.ContainerFluent;
 import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.api.model.ObjectMeta;
 import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
+import io.fabric8.kubernetes.api.model.PodSecurityContext;
+import io.fabric8.kubernetes.api.model.PodSecurityContextBuilder;
 import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.PodSpecBuilder;
+import io.fabric8.kubernetes.api.model.SecurityContext;
+import io.fabric8.kubernetes.api.model.SecurityContextBuilder;
 import io.fabric8.kubernetes.api.model.Volume;
 import io.fabric8.kubernetes.api.model.apps.StatefulSet;
 import io.fabric8.kubernetes.api.model.batch.v1.Job;
@@ -163,8 +168,13 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
         current.getSpec().getTemplate().getSpec().getVolumes().stream().filter(v -> !desiredVolumes.contains(v.getName())).forEach(builder::addToVolumes);
         // TODO: what else should get merged - there could be additional stuff from the unsupported PodTemplate
 
+        var desiredPodSecurityContext = builder.buildSecurityContext();
+        builder.withSecurityContext(podOnlySecurityContext(desiredPodSecurityContext));
+        Optional.ofNullable(builder.buildInitContainers()).ifPresent(initContainers -> builder.withInitContainers(initContainers.stream()
+                .map(c -> new ContainerBuilder(c).withSecurityContext(withPodSecurityContext(c.getSecurityContext(), desiredPodSecurityContext)).build())
+                .toList()));
         addInitContainer(builder, current);
-        addContainer(builder, desired);
+        addContainer(builder, desired, desiredPodSecurityContext);
         builder.addNewVolume()
                 .withName(WORK_DIR_VOLUME_NAME)
                 .withNewEmptyDir()
@@ -180,16 +190,66 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
 
     private static void addInitContainer(PodSpecBuilder builder, StatefulSet current) {
         var existing = CRDUtils.firstContainerOf(current).orElseThrow();
+        var securityContext = withPodSecurityContext(existing.getSecurityContext(), current.getSpec().getTemplate().getSpec().getSecurityContext());
         var containerBuilder = builder.addNewInitContainerLike(existing);
         configureContainer(containerBuilder, INIT_CONTAINER_NAME, INIT_CONTAINER_ARGS);
+        containerBuilder.withSecurityContext(securityContext);
         containerBuilder.endInitContainer();
     }
 
-    private static void addContainer(PodSpecBuilder builder, StatefulSet desired) {
+    private static void addContainer(PodSpecBuilder builder, StatefulSet desired, PodSecurityContext desiredPodSecurityContext) {
         var existing = CRDUtils.firstContainerOf(desired).orElseThrow();
+        var securityContext = withPodSecurityContext(existing.getSecurityContext(), desiredPodSecurityContext);
         var containerBuilder = builder.addNewContainerLike(existing);
         configureContainer(containerBuilder, CONTAINER_NAME, CONTAINER_ARGS);
+        containerBuilder.withSecurityContext(securityContext);
         containerBuilder.endContainer();
+    }
+
+    static SecurityContext withPodSecurityContext(SecurityContext container, PodSecurityContext pod) {
+        if (pod == null) {
+            return container;
+        }
+        var builder = container == null ? new SecurityContextBuilder() : new SecurityContextBuilder(container);
+        if (!builder.hasRunAsUser()) {
+            builder.withRunAsUser(pod.getRunAsUser());
+        }
+        if (!builder.hasRunAsGroup()) {
+            builder.withRunAsGroup(pod.getRunAsGroup());
+        }
+        if (!builder.hasRunAsNonRoot()) {
+            builder.withRunAsNonRoot(pod.getRunAsNonRoot());
+        }
+        if (!builder.hasSeccompProfile()) {
+            builder.withSeccompProfile(pod.getSeccompProfile());
+        }
+        if (!builder.hasSeLinuxOptions()) {
+            builder.withSeLinuxOptions(pod.getSeLinuxOptions());
+        }
+        if (!builder.hasAppArmorProfile()) {
+            builder.withAppArmorProfile(pod.getAppArmorProfile());
+        }
+        if (!builder.hasWindowsOptions()) {
+            builder.withWindowsOptions(pod.getWindowsOptions());
+        }
+        var securityContext = builder.build();
+        return container == null && securityContext.equals(new SecurityContext()) ? null : securityContext;
+    }
+
+    static PodSecurityContext podOnlySecurityContext(PodSecurityContext pod) {
+        if (pod == null) {
+            return null;
+        }
+        var podOnly = new PodSecurityContextBuilder(pod)
+                .withRunAsUser(null)
+                .withRunAsGroup(null)
+                .withRunAsNonRoot(null)
+                .withSeccompProfile(null)
+                .withSeLinuxOptions(null)
+                .withAppArmorProfile(null)
+                .withWindowsOptions(null)
+                .build();
+        return podOnly.equals(new PodSecurityContext()) ? null : podOnly;
     }
 
     private static void configureContainer(ContainerFluent<?> containerBuilder, String name, List<String> args) {

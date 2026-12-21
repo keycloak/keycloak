@@ -315,9 +315,12 @@ jobs:
         # ClusterRoleBinding ServiceAccount subjects must carry a namespace or
         # the API server rejects them. --wait blocks until the Deployment is
         # Available, so a crash-looping or unschedulable operator fails the job.
+        # The namespace enforces Pod Security "restricted": a pod that does not
+        # meet it is rejected, and --wait times out.
         run: |
           set -euo pipefail
           kubectl create namespace keycloak-operator
+          kubectl label namespace keycloak-operator pod-security.kubernetes.io/enforce=restricted
           helm install kc-op operator/target/helm/kubernetes/keycloak-operator-helm \
             --namespace keycloak-operator \
             --set operator.image=keycloak/keycloak-operator:ci \
@@ -337,6 +340,7 @@ jobs:
         run: |
           kubectl -n keycloak-operator get all || true
           kubectl -n keycloak-operator describe deployment/keycloak-operator || true
+          kubectl -n keycloak-operator get events --sort-by=.lastTimestamp || true
           kubectl -n keycloak-operator logs deployment/keycloak-operator --tail=300 || true
 
   test-olm:
