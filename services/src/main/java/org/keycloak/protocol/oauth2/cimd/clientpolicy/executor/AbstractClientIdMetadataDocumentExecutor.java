@@ -24,6 +24,7 @@ import org.keycloak.OAuthErrorException;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Time;
 import org.keycloak.connections.httpclient.HttpClientBuilder;
+import org.keycloak.connections.httpclient.HttpClientProvider;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpRequest;
 import org.keycloak.http.simple.SimpleHttpResponse;
@@ -962,6 +963,18 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
     }
 
     CloseableHttpClient createPinnedHttpClient(String expectedHost, InetAddress[] pinnedAddresses) {
+        HttpClientProvider provider = session.getProvider(HttpClientProvider.class);
+        if (provider != null) {
+            try {
+                return provider.createPinnedHttpClient(expectedHost, pinnedAddresses);
+            } catch (UnsupportedOperationException e) {
+                getLogger().debugv("HttpClientProvider {0} does not support pinned HTTP clients; falling back to standalone client", provider.getClass().getName());
+            }
+        }
+        return createFallbackPinnedHttpClient(expectedHost, pinnedAddresses);
+    }
+
+    private CloseableHttpClient createFallbackPinnedHttpClient(String expectedHost, InetAddress[] pinnedAddresses) {
         org.apache.http.impl.client.HttpClientBuilder apacheBuilder = org.apache.http.impl.client.HttpClientBuilder.create()
                 .setDnsResolver(pinnedDnsResolver(expectedHost, pinnedAddresses));
         HttpClientBuilder builder = new HttpClientBuilder(apacheBuilder)

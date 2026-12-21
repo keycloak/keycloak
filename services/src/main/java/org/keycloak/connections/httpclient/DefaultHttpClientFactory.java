@@ -20,9 +20,20 @@ package org.keycloak.connections.httpclient;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.UnknownHostException;
 import java.security.KeyStore;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLException;
 
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
@@ -36,14 +47,32 @@ import org.keycloak.provider.ProviderConfigurationBuilder;
 import org.keycloak.truststore.TruststoreProvider;
 
 import org.apache.http.HttpEntity;
+import org.apache.http.HttpHost;
+import org.apache.http.HttpRequest;
+import org.apache.http.auth.AuthScope;
+import org.apache.http.auth.UsernamePasswordCredentials;
+import org.apache.http.client.CredentialsProvider;
 import org.apache.http.client.entity.EntityBuilder;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpPost;
+import org.apache.http.client.methods.HttpRequestWrapper;
+import org.apache.http.client.methods.HttpUriRequest;
+import org.apache.http.client.protocol.HttpClientContext;
+import org.apache.http.client.utils.URIUtils;
+import org.apache.http.conn.ClientConnectionManager;
+import org.apache.http.conn.DnsResolver;
+import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
 import org.apache.http.entity.ContentType;
 import org.apache.http.impl.client.AbstractResponseHandler;
+import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.impl.client.BasicResponseHandler;
 import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.conn.DefaultRoutePlanner;
+import org.apache.http.impl.conn.DefaultSchemePortResolver;
+import org.apache.http.params.HttpParams;
+import org.apache.http.protocol.HTTP;
+import org.apache.http.protocol.HttpContext;
 import org.apache.http.util.EntityUtils;
 import org.checkerframework.checker.calledmethods.qual.EnsuresCalledMethods;
 import org.checkerframework.checker.mustcall.qual.CreatesMustCallFor;
@@ -166,6 +195,11 @@ public class DefaultHttpClientFactory implements HttpClientFactory, EnvironmentD
             public long getMaxConsumedResponseSize() {
                 return maxConsumedResponseSize;
             }
+
+            @Override
+            public @Owning CloseableHttpClient createPinnedHttpClient(String expectedHost, InetAddress[] pinnedAddresses) {
+                return DefaultHttpClientFactory.this.createPinnedHttpClient(session, expectedHost, pinnedAddresses);
+            }
         };
     }
 
@@ -196,84 +230,18 @@ public class DefaultHttpClientFactory implements HttpClientFactory, EnvironmentD
         if (httpClient == null) {
             synchronized(this) {
                 if (httpClient == null) {
-                    long socketTimeout = config.getLong("socket-timeout-millis", 5000L);
                     long establishConnectionTimeout = config.getLong("establish-connection-timeout-millis", -1L);
-                    long connectionRequestTimeout = config.getLong("connection-request-timeout-millis", HttpClientBuilder.DEFAULT_CONNECTION_REQUEST_TIMEOUT_MILLIS);
                     int maxPooledPerRoute = config.getInt("max-pooled-per-route", 64);
                     int connectionPoolSize = config.getInt("connection-pool-size", 128);
                     long connectionTTL = config.getLong("connection-ttl-millis", -1L);
                     long maxConnectionIdleTime = config.getLong("max-connection-idle-time-millis", 900000L);
-                    boolean disableCookies = config.getBoolean("disable-cookies", true);
-                    String clientKeystore = config.get("client-keystore");
-                    String clientKeystorePassword = config.get("client-keystore-password");
-                    String clientPrivateKeyPassword = config.get("client-key-password");
-                    boolean disableTrustManager = config.getBoolean("disable-trust-manager", false);
-
-                    boolean expectContinueEnabled = getBooleanConfigWithSysPropFallback("expect-continue-enabled", false);
                     boolean reuseConnections = getBooleanConfigWithSysPropFallback("reuse-connections", true);
-
-                    // optionally configure proxy mappings
-                    // direct SPI config (e.g. via standalone.xml) takes precedence over env vars
-                    // lower case env vars take precedence over upper case env vars
-                    ProxyMappings proxyMappings = ProxyMappings.valueOf(config.getArray("proxy-mappings"));
-                    if (proxyMappings == null || proxyMappings.isEmpty()) {
-                        logger.debug("Trying to use proxy mapping from env vars");
-                        String httpProxy = getEnvVarValue(HTTPS_PROXY);
-                        if (isBlank(httpProxy)) {
-                            httpProxy = getEnvVarValue(HTTP_PROXY);
-                        }
-                        String noProxy = getEnvVarValue(NO_PROXY);
-
-                        logger.debugf("httpProxy: %s, noProxy: %s", httpProxy, noProxy);
-                        proxyMappings = ProxyMappings.withFixedProxyMapping(httpProxy, noProxy);
-                    }
+                    boolean allowRedirects = config.getBoolean(ALLOW_REDIRECTS, false);
 
                     HttpClientBuilder builder = newHttpClientBuilder(session);
-
-                    builder.socketTimeout(socketTimeout, TimeUnit.MILLISECONDS)
-                            .establishConnectionTimeout(establishConnectionTimeout, TimeUnit.MILLISECONDS)
-                            .connectionRequestTimeout(connectionRequestTimeout, TimeUnit.MILLISECONDS)
-                            .maxPooledPerRoute(maxPooledPerRoute)
-                            .connectionPoolSize(connectionPoolSize)
-                            .connectionTTL(connectionTTL, TimeUnit.MILLISECONDS)
-                            .maxConnectionIdleTime(maxConnectionIdleTime, TimeUnit.MILLISECONDS)
-                            .disableCookies(disableCookies)
-                            .proxyMappings(proxyMappings)
-                            .expectContinueEnabled(expectContinueEnabled)
-                            .reuseConnections(reuseConnections);
-
-                    TruststoreProvider truststoreProvider = session.getProvider(TruststoreProvider.class);
-                    boolean disableTruststoreProvider = truststoreProvider == null || truststoreProvider.getTruststore() == null;
-
-                    if (disableTruststoreProvider) {
-                    	logger.warn("TruststoreProvider is disabled");
-                    } else {
-                        builder.hostnameVerification(truststoreProvider.getPolicy());
-                        try {
-                            builder.trustStore(truststoreProvider.getTruststore());
-                        } catch (Exception e) {
-                            throw new RuntimeException("Failed to load truststore", e);
-                        }
-                    }
-
-                    if (disableTrustManager) {
-                    	logger.warn("TrustManager is disabled");
-                    	builder.disableTrustManager();
-                    }
-
-                    if (!config.getBoolean(ALLOW_REDIRECTS, false)) {
-                        builder.disableRedirectHandling();
-                    }
-
-                    if (clientKeystore != null) {
-                        clientKeystore = EnvUtil.replace(clientKeystore);
-                        try {
-                            KeyStore clientCertKeystore = KeystoreUtil.loadKeyStore(clientKeystore, clientKeystorePassword);
-                            builder.keyStore(clientCertKeystore, clientPrivateKeyPassword);
-                        } catch (Exception e) {
-                            throw new RuntimeException("Failed to load keystore", e);
-                        }
-                    }
+                    configureBuilder(session, builder, resolveProxyMappings(), establishConnectionTimeout,
+                            connectionTTL, maxConnectionIdleTime, connectionPoolSize, maxPooledPerRoute,
+                            reuseConnections, allowRedirects);
 
                     // Configure retry behavior
                     configureRetries(builder);
@@ -281,6 +249,244 @@ public class DefaultHttpClientFactory implements HttpClientFactory, EnvironmentD
                     httpClient = builder.build();
                 }
             }
+        }
+    }
+
+    private ProxyMappings resolveProxyMappings() {
+        // optionally configure proxy mappings
+        // direct SPI config (e.g. via standalone.xml) takes precedence over env vars
+        // lower case env vars take precedence over upper case env vars
+        ProxyMappings proxyMappings = ProxyMappings.valueOf(config.getArray("proxy-mappings"));
+        if (proxyMappings == null || proxyMappings.isEmpty()) {
+            logger.debug("Trying to use proxy mapping from env vars");
+            String httpProxy = getEnvVarValue(HTTPS_PROXY);
+            if (isBlank(httpProxy)) {
+                httpProxy = getEnvVarValue(HTTP_PROXY);
+            }
+            String noProxy = getEnvVarValue(NO_PROXY);
+
+            logger.debugf("httpProxy: %s, noProxy: %s", httpProxy, noProxy);
+            proxyMappings = ProxyMappings.withFixedProxyMapping(httpProxy, noProxy);
+        }
+        return proxyMappings;
+    }
+
+    private void configureBuilder(KeycloakSession session, HttpClientBuilder builder, ProxyMappings proxyMappings,
+                                  long establishConnectionTimeout, long connectionTTL, long maxConnectionIdleTime,
+                                  int connectionPoolSize, int maxPooledPerRoute, boolean reuseConnections,
+                                  boolean allowRedirects) {
+        long socketTimeout = config.getLong("socket-timeout-millis", 5000L);
+        long connectionRequestTimeout = config.getLong("connection-request-timeout-millis", HttpClientBuilder.DEFAULT_CONNECTION_REQUEST_TIMEOUT_MILLIS);
+        boolean disableCookies = config.getBoolean("disable-cookies", true);
+        String clientKeystore = config.get("client-keystore");
+        String clientKeystorePassword = config.get("client-keystore-password");
+        String clientPrivateKeyPassword = config.get("client-key-password");
+        boolean disableTrustManager = config.getBoolean("disable-trust-manager", false);
+        boolean expectContinueEnabled = getBooleanConfigWithSysPropFallback("expect-continue-enabled", false);
+
+        builder.socketTimeout(socketTimeout, TimeUnit.MILLISECONDS)
+                .establishConnectionTimeout(establishConnectionTimeout, TimeUnit.MILLISECONDS)
+                .connectionRequestTimeout(connectionRequestTimeout, TimeUnit.MILLISECONDS)
+                .maxPooledPerRoute(maxPooledPerRoute)
+                .connectionPoolSize(connectionPoolSize)
+                .connectionTTL(connectionTTL, TimeUnit.MILLISECONDS)
+                .maxConnectionIdleTime(maxConnectionIdleTime, TimeUnit.MILLISECONDS)
+                .disableCookies(disableCookies)
+                .proxyMappings(proxyMappings)
+                .expectContinueEnabled(expectContinueEnabled)
+                .reuseConnections(reuseConnections);
+
+        TruststoreProvider truststoreProvider = session.getProvider(TruststoreProvider.class);
+        boolean disableTruststoreProvider = truststoreProvider == null || truststoreProvider.getTruststore() == null;
+
+        if (disableTruststoreProvider) {
+            logger.warn("TruststoreProvider is disabled");
+        } else {
+            builder.hostnameVerification(truststoreProvider.getPolicy());
+            try {
+                builder.trustStore(truststoreProvider.getTruststore());
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to load truststore", e);
+            }
+        }
+
+        if (disableTrustManager) {
+            logger.warn("TrustManager is disabled");
+            builder.disableTrustManager();
+        }
+
+        if (!allowRedirects) {
+            builder.disableRedirectHandling();
+        }
+
+        if (clientKeystore != null) {
+            clientKeystore = EnvUtil.replace(clientKeystore);
+            try {
+                KeyStore clientCertKeystore = KeystoreUtil.loadKeyStore(clientKeystore, clientKeystorePassword);
+                builder.keyStore(clientCertKeystore, clientPrivateKeyPassword);
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to load keystore", e);
+            }
+        }
+    }
+
+    private CloseableHttpClient createPinnedHttpClient(KeycloakSession session, String expectedHost, InetAddress[] pinnedAddresses) {
+        if (isBlank(expectedHost)) {
+            throw new IllegalArgumentException("expectedHost must not be blank");
+        }
+        if (pinnedAddresses == null || pinnedAddresses.length == 0) {
+            throw new IllegalArgumentException("pinnedAddresses must not be empty");
+        }
+
+        String normalizedExpected = stripIpv6Brackets(expectedHost);
+        InetAddress[] allowed = pinnedAddresses.clone();
+        ProxyMappings proxyMappings = resolveProxyMappings();
+        ProxyMappings.ProxyMapping proxyMapping = proxyMappings != null ? proxyMappings.getProxyFor(normalizedExpected) : null;
+        HttpHost proxyHost = proxyMapping != null ? proxyMapping.getProxyHost() : null;
+        UsernamePasswordCredentials proxyCredentials = proxyMapping != null ? proxyMapping.getProxyCredentials() : null;
+
+        org.apache.http.impl.client.HttpClientBuilder apacheBuilder = org.apache.http.impl.client.HttpClientBuilder.create();
+        HttpClientBuilder builder;
+        if (proxyHost != null) {
+            String normalizedProxyHost = stripIpv6Brackets(proxyHost.getHostName());
+            apacheBuilder.setDnsResolver(host -> {
+                String normalizedHost = stripIpv6Brackets(host);
+                if (normalizedExpected.equalsIgnoreCase(normalizedHost)) {
+                    return allowed.clone();
+                }
+                if (normalizedProxyHost.equalsIgnoreCase(normalizedHost)) {
+                    return InetAddress.getAllByName(host);
+                }
+                throw new UnknownHostException("Unexpected host during pinned metadata fetch: " + host);
+            });
+            apacheBuilder.setRoutePlanner(new DefaultRoutePlanner(DefaultSchemePortResolver.INSTANCE) {
+                @Override
+                protected HttpHost determineProxy(HttpHost target, HttpRequest request, HttpContext context) {
+                    if (proxyCredentials != null) {
+                        CredentialsProvider credsProvider = new BasicCredentialsProvider();
+                        credsProvider.setCredentials(new AuthScope(proxyHost.getHostName(), proxyHost.getPort()), proxyCredentials);
+                        context.setAttribute(HttpClientContext.CREDS_PROVIDER, credsProvider);
+                    }
+                    return proxyHost;
+                }
+            });
+
+            Set<String> pinnedIpSet = Arrays.stream(allowed)
+                    .map(InetAddress::getHostAddress)
+                    .collect(Collectors.toSet());
+            builder = new HttpClientBuilder(apacheBuilder) {
+                @Override
+                protected SSLConnectionSocketFactory createSSLSocketFactory(SSLContext sslContext, HostnameVerifier verifier) {
+                    return new SSLConnectionSocketFactory(sslContext, verifier) {
+                        @Override
+                        public Socket createLayeredSocket(Socket socket, String target, int port, HttpContext context) throws IOException {
+                            String sniAndVerifyHost = pinnedIpSet.contains(stripIpv6Brackets(target)) ? normalizedExpected : target;
+                            return super.createLayeredSocket(socket, sniAndVerifyHost, port, context);
+                        }
+                    };
+                }
+            };
+        } else {
+            apacheBuilder.setDnsResolver(pinnedDnsResolver(normalizedExpected, allowed));
+            builder = new HttpClientBuilder(apacheBuilder);
+        }
+
+        long establishConnectionTimeout = config.getLong("establish-connection-timeout-millis", 5000L);
+        configureBuilder(session, builder, null, establishConnectionTimeout,
+                -1L, 0L, 1, 1, false, false);
+
+        CloseableHttpClient client = builder.build();
+        return proxyHost != null ? new PinnedProxiedHttpClient(client, normalizedExpected, allowed) : client;
+    }
+
+    private static DnsResolver pinnedDnsResolver(String normalizedExpected, InetAddress[] allowed) {
+        return host -> {
+            if (!normalizedExpected.equalsIgnoreCase(stripIpv6Brackets(host))) {
+                throw new UnknownHostException("Unexpected host during pinned metadata fetch: " + host);
+            }
+            return allowed.clone();
+        };
+    }
+
+    private static String stripIpv6Brackets(String host) {
+        if (host != null && host.length() >= 2 && host.charAt(0) == '[' && host.charAt(host.length() - 1) == ']') {
+            return host.substring(1, host.length() - 1);
+        }
+        return host;
+    }
+
+    private static final class PinnedProxiedHttpClient extends CloseableHttpClient {
+
+        private final CloseableHttpClient delegate;
+        private final String normalizedExpected;
+        private final InetAddress[] pinnedAddresses;
+
+        private PinnedProxiedHttpClient(CloseableHttpClient delegate, String normalizedExpected, InetAddress[] pinnedAddresses) {
+            this.delegate = delegate;
+            this.normalizedExpected = normalizedExpected;
+            this.pinnedAddresses = pinnedAddresses;
+        }
+
+        @Override
+        protected CloseableHttpResponse doExecute(HttpHost target, HttpRequest request, HttpContext context) throws IOException {
+            if (target == null || !normalizedExpected.equalsIgnoreCase(stripIpv6Brackets(target.getHostName()))) {
+                String actualHost = target != null ? target.getHostName() : null;
+                throw new UnknownHostException("Unexpected host during pinned metadata fetch: " + actualHost);
+            }
+
+            String scheme = target.getSchemeName() != null ? target.getSchemeName() : "http";
+            int port = target.getPort() > 0 ? target.getPort() : ("https".equalsIgnoreCase(scheme) ? 443 : 80);
+            String hostHeader = buildHostHeader(normalizedExpected, port, scheme);
+            IOException lastFailure = null;
+
+            for (InetAddress address : pinnedAddresses) {
+                HttpHost pinnedTarget = new HttpHost(address.getHostAddress(), port, scheme);
+                HttpRequestWrapper wrapped = HttpRequestWrapper.wrap(request, pinnedTarget);
+                if (request instanceof HttpUriRequest uriRequest && uriRequest.getURI() != null) {
+                    try {
+                        wrapped.setURI(URIUtils.rewriteURI(uriRequest.getURI(), pinnedTarget));
+                    } catch (URISyntaxException e) {
+                        throw new IOException("Failed to rewrite URI to pinned target address", e);
+                    }
+                }
+                if (!wrapped.containsHeader(HTTP.TARGET_HOST)) {
+                    wrapped.setHeader(HTTP.TARGET_HOST, hostHeader);
+                }
+                try {
+                    return delegate.execute(pinnedTarget, wrapped, context);
+                } catch (SSLException e) {
+                    throw e;
+                } catch (IOException e) {
+                    lastFailure = e;
+                }
+            }
+            throw lastFailure;
+        }
+
+        private static String buildHostHeader(String expectedHost, int port, String scheme) {
+            String host = expectedHost.contains(":") && !expectedHost.startsWith("[")
+                    ? "[" + expectedHost + "]"
+                    : expectedHost;
+            boolean defaultPort = ("http".equalsIgnoreCase(scheme) && port == 80)
+                    || ("https".equalsIgnoreCase(scheme) && port == 443);
+            return defaultPort ? host : host + ":" + port;
+        }
+
+        @Override
+        public void close() throws IOException {
+            delegate.close();
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public HttpParams getParams() {
+            return delegate.getParams();
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public ClientConnectionManager getConnectionManager() {
+            return delegate.getConnectionManager();
         }
     }
 

@@ -1,7 +1,9 @@
 package org.keycloak.protocol.oauth2.cimd.clientpolicy.executor;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Proxy;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -14,12 +16,18 @@ import java.util.function.BiConsumer;
 
 import com.sun.net.httpserver.HttpServer;
 
+import org.apache.http.HttpHost;
+import org.apache.http.client.methods.CloseableHttpResponse;
+import org.apache.http.conn.ClientConnectionManager;
 import org.apache.http.conn.DnsResolver;
 import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.params.HttpParams;
+import org.apache.http.protocol.HttpContext;
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
 import org.keycloak.common.crypto.CryptoIntegration;
 import org.keycloak.common.crypto.CryptoProvider;
+import org.keycloak.connections.httpclient.HttpClientProvider;
 import org.keycloak.http.HttpRequest;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpResponse;
@@ -35,8 +43,11 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class ClientIdMetadataDocumentExecutorTest {
 
@@ -133,12 +144,88 @@ public class ClientIdMetadataDocumentExecutorTest {
     public void fetchClientMetadataResolvesOnceAndDoesNotFollowDnsRebind() throws Exception {
         AtomicInteger loopbackHits = new AtomicInteger();
         AtomicInteger resolveCalls = new AtomicInteger();
+        AtomicInteger unpinnedClientCalls = new AtomicInteger();
+        AtomicInteger pinnedClientCalls = new AtomicInteger();
+        AtomicReference<String> pinnedHost = new AtomicReference<>();
+        AtomicReference<InetAddress[]> pinnedAddresses = new AtomicReference<>();
+        AtomicReference<String> executedTarget = new AtomicReference<>();
+        AtomicReference<IOException> transportError = new AtomicReference<>();
         HttpServer loopbackServer = startServer(InetAddress.getByName("127.0.0.1"), 0, loopbackHits, null, "{}");
         int port = loopbackServer.getAddress().getPort();
         try {
             InetAddress publicIp = InetAddress.getByName("203.0.113.10");
             InetAddress loopbackIp = InetAddress.getByName("127.0.0.1");
-            ClientIdMetadataDocumentExecutor rebindingExecutor = executorWithResolver(host ->
+            HttpClientProvider delegateProvider = session.getProvider(HttpClientProvider.class);
+            HttpClientProvider instrumentedProvider = new HttpClientProvider() {
+                @Override
+                public CloseableHttpClient getHttpClient() {
+                    unpinnedClientCalls.incrementAndGet();
+                    throw new AssertionError("Unpinned session HttpClient must not be used when private addresses are disallowed");
+                }
+
+                @Override
+                public CloseableHttpClient createPinnedHttpClient(String expectedHost, InetAddress[] addresses) {
+                    pinnedClientCalls.incrementAndGet();
+                    pinnedHost.set(expectedHost);
+                    pinnedAddresses.set(addresses.clone());
+                    CloseableHttpClient delegateClient = delegateProvider.createPinnedHttpClient(expectedHost, addresses);
+                    return new CloseableHttpClient() {
+                        @Override
+                        protected CloseableHttpResponse doExecute(HttpHost target, org.apache.http.HttpRequest request, HttpContext context) throws IOException {
+                            executedTarget.set(target.toHostString());
+                            try {
+                                return delegateClient.execute(target, request, context);
+                            } catch (IOException e) {
+                                transportError.set(e);
+                                throw e;
+                            }
+                        }
+
+                        @Override
+                        public void close() throws IOException {
+                            delegateClient.close();
+                        }
+
+                        @Override
+                        @SuppressWarnings("deprecation")
+                        public HttpParams getParams() {
+                            return delegateClient.getParams();
+                        }
+
+                        @Override
+                        @SuppressWarnings("deprecation")
+                        public ClientConnectionManager getConnectionManager() {
+                            return delegateClient.getConnectionManager();
+                        }
+                    };
+                }
+
+                @Override
+                public int postText(String uri, String text) throws IOException {
+                    return delegateProvider.postText(uri, text);
+                }
+
+                @Override
+                public String getString(String uri) throws IOException {
+                    return delegateProvider.getString(uri);
+                }
+
+                @Override
+                public InputStream getInputStream(String uri) throws IOException {
+                    return delegateProvider.getInputStream(uri);
+                }
+
+                @Override
+                public long getMaxConsumedResponseSize() {
+                    return delegateProvider.getMaxConsumedResponseSize();
+                }
+
+                @Override
+                public void close() {
+                }
+            };
+            KeycloakSession instrumentedSession = sessionWithHttpClientProvider(instrumentedProvider);
+            ClientIdMetadataDocumentExecutor rebindingExecutor = executorWithResolver(instrumentedSession, host ->
                     new InetAddress[] { resolveCalls.getAndIncrement() == 0 ? publicIp : loopbackIp });
             rebindingExecutor.getConfiguration().setAllowHttpScheme(true);
 
@@ -147,6 +234,14 @@ public class ClientIdMetadataDocumentExecutorTest {
                             URI.create("http://cimd.attacker.example:" + port + "/client"), false, null));
             assertEquals(AbstractClientIdMetadataDocumentExecutor.ERR_METADATA_FETCH_FAILED, e.getErrorDetail());
             assertEquals(1, resolveCalls.get());
+            assertEquals(0, unpinnedClientCalls.get());
+            assertEquals(1, pinnedClientCalls.get());
+            assertEquals("cimd.attacker.example", pinnedHost.get());
+            assertArrayEquals(new InetAddress[] { publicIp }, pinnedAddresses.get());
+            assertEquals("cimd.attacker.example:" + port, executedTarget.get());
+            assertNotNull("Expected pinned transport to attempt connection", transportError.get());
+            assertTrue("Expected transport failure to target pinned address 203.0.113.10, got: " + transportError.get().getMessage(),
+                    transportError.get().getMessage().contains("203.0.113.10"));
             assertEquals(0, loopbackHits.get());
         } finally {
             loopbackServer.stop(0);
@@ -192,11 +287,15 @@ public class ClientIdMetadataDocumentExecutorTest {
     }
 
     private ClientIdMetadataDocumentExecutor executorWithResolver(HostResolver resolver) {
+        return executorWithResolver(session, resolver);
+    }
+
+    private ClientIdMetadataDocumentExecutor executorWithResolver(KeycloakSession targetSession, HostResolver resolver) {
         ClientIdMetadataDocumentExecutor.Configuration cfg = new ClientIdMetadataDocumentExecutor.Configuration();
         cfg.setTrustedDomains(List.of("cimd.attacker.example"));
         ClientIdMetadataDocumentExecutorFactoryProviderConfig providerConfig =
                 new ClientIdMetadataDocumentExecutorFactoryProviderConfig(Config.scope("cimd-test"));
-        ClientIdMetadataDocumentExecutor exec = new ClientIdMetadataDocumentExecutor(session, providerConfig) {
+        ClientIdMetadataDocumentExecutor exec = new ClientIdMetadataDocumentExecutor(targetSession, providerConfig) {
             @Override
             InetAddress[] resolveHost(String host) throws UnknownHostException {
                 return resolver.resolve(host);
@@ -204,6 +303,19 @@ public class ClientIdMetadataDocumentExecutorTest {
         };
         exec.setupConfiguration(cfg);
         return exec;
+    }
+
+    private static KeycloakSession sessionWithHttpClientProvider(HttpClientProvider provider) {
+        return (KeycloakSession) Proxy.newProxyInstance(
+                KeycloakSession.class.getClassLoader(),
+                new Class<?>[] { KeycloakSession.class },
+                (proxy, method, args) -> {
+                    if ("getProvider".equals(method.getName()) && args != null && args.length == 1
+                            && HttpClientProvider.class.equals(args[0])) {
+                        return provider;
+                    }
+                    return method.invoke(session, args);
+                });
     }
 
     @FunctionalInterface

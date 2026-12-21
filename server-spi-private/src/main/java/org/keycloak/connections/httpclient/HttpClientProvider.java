@@ -19,12 +19,14 @@ package org.keycloak.connections.httpclient;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 
 import org.keycloak.provider.Provider;
 
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.checkerframework.checker.mustcall.qual.MustCall;
 import org.checkerframework.checker.mustcall.qual.NotOwning;
+import org.checkerframework.checker.mustcall.qual.Owning;
 
 /**
  * @author <a href="mailto:sthorger@redhat.com">Stian Thorgersen</a>
@@ -108,6 +110,24 @@ public interface HttpClientProvider extends Provider {
      */
     default long getMaxConsumedResponseSize() {
         return DEFAULT_MAX_CONSUMED_RESPONSE_SIZE;
+    }
+
+    /**
+     * Creates a single-use {@link CloseableHttpClient} configured with this provider's settings
+     * (such as proxy mappings, client keystore, truststore, hostname verification, and timeouts),
+     * pinned so connections to {@code expectedHost} only use {@code pinnedAddresses}, never reuse
+     * connections, and never follow redirects.
+     * <p>
+     * <b>The caller owns the returned {@code CloseableHttpClient} instance and must {@code close()} it.</b>
+     *
+     * @param expectedHost hostname validated against {@code pinnedAddresses}
+     * @param pinnedAddresses validated addresses to pin connections to
+     * @return a dedicated pinned {@link CloseableHttpClient}
+     * @throws UnsupportedOperationException if this provider does not support pinned HTTP clients
+     */
+    @Owning
+    default CloseableHttpClient createPinnedHttpClient(String expectedHost, InetAddress[] pinnedAddresses) {
+        throw new UnsupportedOperationException("Pinned HTTP client is not supported by " + getClass().getName());
     }
 
 }

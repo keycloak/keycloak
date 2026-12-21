@@ -17,22 +17,39 @@
 
 package org.keycloak.connections.httpclient;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.net.ssl.SSLPeerUnverifiedException;
 
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.services.resteasy.ResteasyKeycloakSession;
 import org.keycloak.services.resteasy.ResteasyKeycloakSessionFactory;
+import org.keycloak.utils.JsonConfigProvider;
 import org.keycloak.utils.ScopeUtil;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
@@ -48,6 +65,8 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class DefaultHttpClientFactoryTest {
 	private static final String DISABLE_TRUST_MANAGER_PROPERTY = "disable-trust-manager";
@@ -202,6 +221,181 @@ public class DefaultHttpClientFactoryTest {
                     Assert.assertEquals(200, res2.getStatusLine().getStatusCode());
                     Assert.assertEquals("Hello world!", EntityUtils.toString(res2.getEntity(), StandardCharsets.UTF_8));
                 }
+            }
+        }
+
+        @Test
+        public void testPinnedHttpClientDirectPinsAddressAndDisablesRedirects() throws IOException {
+            AtomicInteger allowedHits = new AtomicInteger();
+            AtomicInteger reboundHits = new AtomicInteger();
+            AtomicReference<String> receivedHost = new AtomicReference<>();
+
+            HttpServer allowed = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+            int port = allowed.getAddress().getPort();
+            allowed.createContext("/redirect", exchange -> {
+                allowedHits.incrementAndGet();
+                receivedHost.set(exchange.getRequestHeaders().getFirst("Host"));
+                try (exchange) {
+                    exchange.getResponseHeaders().add("Location", "http://localhost:8280/hello");
+                    exchange.sendResponseHeaders(302, -1);
+                }
+            });
+            allowed.start();
+            HttpServer rebound = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.2"), port), 0);
+            rebound.createContext("/redirect", exchange -> {
+                reboundHits.incrementAndGet();
+                try (exchange) {
+                    exchange.sendResponseHeaders(200, -1);
+                }
+            });
+            rebound.start();
+            try {
+                ProxyMappings.clearCache();
+                HttpClientProvider provider = createProviderWithProperties(Map.of(
+                        DefaultHttpClientFactory.ALLOW_REDIRECTS, Boolean.TRUE.toString()));
+                try (CloseableHttpClient pinned = provider.createPinnedHttpClient(
+                        "cimd-direct.example", new InetAddress[] { InetAddress.getByName("127.0.0.1") })) {
+                    try (CloseableHttpResponse res = pinned.execute(new HttpGet("http://cimd-direct.example:" + port + "/redirect"))) {
+                        assertEquals(302, res.getStatusLine().getStatusCode());
+                        assertEquals("cimd-direct.example:" + port, receivedHost.get());
+                        assertEquals(1, allowedHits.get());
+                        assertEquals(0, reboundHits.get());
+                    }
+                    assertThrows(UnknownHostException.class,
+                            () -> pinned.execute(new HttpGet("http://other.example:" + port + "/redirect")));
+                }
+            } finally {
+                ProxyMappings.clearCache();
+                allowed.stop(0);
+                rebound.stop(0);
+            }
+        }
+
+        @Test
+        public void testPinnedHttpClientViaProxyUsesPinnedIpAndPreservesHostAndAuth() throws IOException {
+            AtomicReference<String> proxiedUri = new AtomicReference<>();
+            AtomicReference<String> receivedHost = new AtomicReference<>();
+            AtomicReference<String> receivedProxyAuth = new AtomicReference<>();
+
+            HttpServer proxyServer = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+            int proxyPort = proxyServer.getAddress().getPort();
+            proxyServer.createContext("/", exchange -> {
+                try (exchange) {
+                    String proxyAuth = exchange.getRequestHeaders().getFirst("Proxy-Authorization");
+                    if (proxyAuth == null) {
+                        exchange.getResponseHeaders().add("Proxy-Authenticate", "Basic realm=\"proxy\"");
+                        exchange.sendResponseHeaders(407, -1);
+                        return;
+                    }
+                    proxiedUri.set(exchange.getRequestURI().toString());
+                    receivedHost.set(exchange.getRequestHeaders().getFirst("Host"));
+                    receivedProxyAuth.set(proxyAuth);
+                    byte[] body = "proxied-ok".getBytes(StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(200, body.length);
+                    try (OutputStream os = exchange.getResponseBody()) {
+                        os.write(body);
+                    }
+                }
+            });
+            proxyServer.start();
+            try {
+                ProxyMappings.clearCache();
+                ObjectMapper mapper = new ObjectMapper();
+                ObjectNode root = mapper.createObjectNode();
+                root.putArray("proxy-mappings")
+                        .add("cimd-proxied\\.example;http://proxyuser:proxypass@127.0.0.1:" + proxyPort);
+                factory = new DefaultHttpClientFactory();
+                factory.init(new JsonConfigProvider(root).new JsonScope(root));
+                session = new ResteasyKeycloakSession(new ResteasyKeycloakSessionFactory());
+                HttpClientProvider provider = factory.create(session);
+
+                try (CloseableHttpClient pinned = provider.createPinnedHttpClient(
+                        "cimd-proxied.example", new InetAddress[] { InetAddress.getByName("203.0.113.10") })) {
+                    try (CloseableHttpResponse res = pinned.execute(new HttpGet("http://cimd-proxied.example:8088/client"))) {
+                        assertEquals(200, res.getStatusLine().getStatusCode());
+                        assertEquals("proxied-ok", EntityUtils.toString(res.getEntity(), StandardCharsets.UTF_8));
+                    }
+                    assertEquals("http://203.0.113.10:8088/client", proxiedUri.get());
+                    assertEquals("cimd-proxied.example:8088", receivedHost.get());
+                    String expectedAuth = "Basic " + Base64.getEncoder().encodeToString("proxyuser:proxypass".getBytes(StandardCharsets.UTF_8));
+                    assertEquals(expectedAuth, receivedProxyAuth.get());
+                    assertThrows(UnknownHostException.class,
+                            () -> pinned.execute(new HttpGet("http://other.example:8088/client")));
+                }
+            } finally {
+                ProxyMappings.clearCache();
+                proxyServer.stop(0);
+            }
+        }
+
+        @Test
+        public void testPinnedHttpClientViaHttpsProxyConnectsToPinnedIp() throws Exception {
+            AtomicReference<String> connectLine = new AtomicReference<>();
+            try (ServerSocket proxySocket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+                int proxyPort = proxySocket.getLocalPort();
+                ExecutorService pool = Executors.newSingleThreadExecutor();
+                Future<?> serverTask = pool.submit(() -> {
+                    try (Socket client = proxySocket.accept();
+                         BufferedReader reader = new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.US_ASCII));
+                         OutputStream out = client.getOutputStream()) {
+                        connectLine.set(reader.readLine());
+                        out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                        out.flush();
+                    } catch (IOException ignored) {
+                    }
+                });
+                try {
+                    ProxyMappings.clearCache();
+                    ObjectMapper mapper = new ObjectMapper();
+                    ObjectNode root = mapper.createObjectNode();
+                    root.putArray("proxy-mappings")
+                            .add("cimd-proxied-https\\.example;http://127.0.0.1:" + proxyPort);
+                    factory = new DefaultHttpClientFactory();
+                    factory.init(new JsonConfigProvider(root).new JsonScope(root));
+                    session = new ResteasyKeycloakSession(new ResteasyKeycloakSessionFactory());
+                    HttpClientProvider provider = factory.create(session);
+
+                    try (CloseableHttpClient pinned = provider.createPinnedHttpClient(
+                            "cimd-proxied-https.example", new InetAddress[] { InetAddress.getByName("203.0.113.10") });
+                         CloseableHttpResponse res = pinned.execute(new HttpGet("https://cimd-proxied-https.example:8443/client"))) {
+                        assertEquals(502, res.getStatusLine().getStatusCode());
+                    }
+                    serverTask.get(5, TimeUnit.SECONDS);
+                    assertEquals("CONNECT 203.0.113.10:8443 HTTP/1.1", connectLine.get());
+                } finally {
+                    ProxyMappings.clearCache();
+                    pool.shutdownNow();
+                }
+            }
+        }
+
+        @Test
+        public void testPinnedHttpClientUsesConfiguredClientKeystore() throws Exception {
+            File keystoreFile = File.createTempFile("kc-cimd-test-", ".p12");
+            try {
+                KeyStore ks = KeyStore.getInstance("PKCS12");
+                ks.load(null, "changeit".toCharArray());
+                try (FileOutputStream fos = new FileOutputStream(keystoreFile)) {
+                    ks.store(fos, "changeit".toCharArray());
+                }
+
+                factory = new DefaultHttpClientFactory();
+                factory.init(ScopeUtil.createScope(Map.of(
+                        "client-keystore", keystoreFile.getAbsolutePath(),
+                        "client-keystore-password", "changeit")));
+                session = new ResteasyKeycloakSession(new ResteasyKeycloakSessionFactory());
+                // Shared client initializes cleanly using the keystore
+                HttpClientProvider provider = factory.create(session);
+
+                // Remove the keystore so only createPinnedHttpClient's own keystore load can fail
+                Assert.assertTrue(keystoreFile.delete());
+                RuntimeException ex = assertThrows(RuntimeException.class, () ->
+                        provider.createPinnedHttpClient("cimd-keystore.example",
+                                new InetAddress[] { InetAddress.getByName("203.0.113.10") }));
+                assertTrue("Expected keystore load failure, got: " + ex.getMessage(),
+                        ex.getMessage().contains("Failed to load keystore"));
+            } finally {
+                keystoreFile.delete();
             }
         }
 
