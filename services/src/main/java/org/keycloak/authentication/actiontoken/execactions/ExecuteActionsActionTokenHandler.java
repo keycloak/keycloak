@@ -148,9 +148,10 @@ public class ExecuteActionsActionTokenHandler extends AbstractActionTokenHandler
         if (!session.revokedTokens().put(tokenKey, actionTokenKey.getExp() - Time.currentTime() + AuthenticationManager.CLOCK_SKEW_SECONDS)) {
             return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.EXPIRED_ACTION);
         }
-        // The token is already revoked with the right expiry; no need for
-        // finishedRequiredActions to record it again.
-        authSession.removeAuthNote(AuthenticationManager.INVALIDATE_ACTION_TOKEN);
+        // Keep INVALIDATE_ACTION_TOKEN so finishedRequiredActions still enforces
+        // the token expiry check; record that this session already revoked the
+        // key so its completion-time revocation can be skipped.
+        authSession.setAuthNote(AuthenticationManager.ACTION_TOKEN_REVOKED_ON_CONFIRMATION, tokenKey);
         return null;
     }
 

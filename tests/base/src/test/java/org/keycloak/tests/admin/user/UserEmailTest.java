@@ -333,6 +333,52 @@ public class UserEmailTest extends AbstractUserTest {
     }
 
     @Test
+    public void sendExecuteActionsEmailTokenConfirmedBeforeExpiryCannotCompleteAfterExpiry() throws IOException {
+        UserRepresentation userRep = UserBuilder.create()
+                .username("user1").name("User", "One").email("user1@test.com").emailVerified(false).build();
+
+        String id = createUser(userRep);
+
+        RealmRepresentation realmRep = managedRealm.admin().toRepresentation();
+        int originalLifespan = realmRep.getActionTokenGeneratedByAdminLifespan();
+        realmRep.setActionTokenGeneratedByAdminLifespan(60);
+        managedRealm.admin().update(realmRep);
+
+        try {
+            UserResource user = managedRealm.admin().users().get(id);
+            user.executeActionsEmail(Arrays.asList(
+                    UserModel.RequiredAction.VERIFY_EMAIL.name(),
+                    UserModel.RequiredAction.UPDATE_PASSWORD.name()));
+            AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.ACTION, AdminEventPaths.userResourcePath(id) + "/execute-actions-email", ResourceType.USER);
+
+            String link = MailUtils.getPasswordResetEmailLink(mailServer.getReceivedMessages()[0]);
+
+            // Confirm before expiry: this session revokes the token and keeps the
+            // expiry metadata on its authentication session.
+            driver.open(link);
+            proceedPage.assertCurrent();
+            proceedPage.clickProceedLink();
+            passwordUpdatePage.assertCurrent();
+
+            timeOffSet.set(70);
+
+            // The consuming session must still be rejected once the token has expired.
+            passwordUpdatePage.changePassword("new-pass", "new-pass");
+            errorPage.assertCurrent();
+            assertEquals("Action expired.", errorPage.getError());
+
+            // The second session is rejected as well.
+            driver.cookies().deleteAll();
+            driver.open("about:blank");
+            driver.open(link);
+            errorPage.assertCurrent();
+        } finally {
+            realmRep.setActionTokenGeneratedByAdminLifespan(originalLifespan);
+            managedRealm.admin().update(realmRep);
+        }
+    }
+
+    @Test
     public void sendExecuteActionsEmailTokenInvalidatedMidFlow() throws IOException {
         UserRepresentation userRep = UserBuilder.create()
                 .username("user1").name("User", "One").email("user1@test.com").emailVerified(false).build();
