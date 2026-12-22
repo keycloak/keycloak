@@ -66,8 +66,8 @@ public class ProtectionService {
         RealmModel realm = authorization.getRealm();
         ClientModel client = realm.getClientById(resourceServer.getClientId());
         KeycloakSession keycloakSession = authorization.getKeycloakSession();
-        UserModel serviceAccount = keycloakSession.users().getServiceAccount(client);
-        AdminEventBuilder adminEvent = new AdminEventBuilder(realm, new AdminAuth(realm, identity.getAccessToken(), serviceAccount, client), keycloakSession, clientConnection);
+        UserModel user = keycloakSession.getContext().getUserSession().getUser();
+        AdminEventBuilder adminEvent = new AdminEventBuilder(realm, new AdminAuth(realm, identity.getAccessToken(), user, client), keycloakSession, clientConnection);
         return adminEvent;
     }
 
