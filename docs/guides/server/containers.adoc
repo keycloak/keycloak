@@ -96,6 +96,9 @@ ADD --chown=keycloak:keycloak --chmod=644 <MY_PROVIDER_JAR_URL> /opt/keycloak/pr
 RUN /opt/keycloak/bin/kc.sh build
 ----
 
+The {project_name} container image uses OpenJDK {jdk_version_container}.
+Make sure that your providers and their dependencies support this version.
+
 === Installing additional RPM packages
 
 If you try to install new software in a stage `+FROM quay.io/keycloak/keycloak+`, you will notice that `+microdnf+`, `+dnf+`, and even `+rpm+` are not installed. Also, very few packages are available, only enough for a `+bash+` shell, and to run {project_name} itself. This is due to security hardening measures, which reduce the attack surface of the {project_name} container.
@@ -329,6 +332,9 @@ podman|docker run --name mykeycloak -p 127.0.0.1:8080:8080 -m 1g \
         quay.io/keycloak/keycloak:{containerlabel} \
         start-dev
 ----
+
+The {project_name} container image uses OpenJDK {jdk_version_container}.
+Make sure that the JVM options you set are supported by this version, because the server does not start with an option that the JVM rejects.
 
 WARNING: If the memory limit is not set, the memory consumption rapidly increases as the heap size can grow up to 70% of the total container memory.
 Once the JVM allocates the memory, it is returned to the OS reluctantly with the current {project_name} GC settings.

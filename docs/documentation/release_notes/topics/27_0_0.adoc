@@ -129,3 +129,16 @@ Each accepted type of that credential therefore links its own identity.
 The claim must be unique across all trusted issuers of a type, since any of them can issue a credential with that value.
 Links to an OID4VP identity provider created by an earlier version no longer match and block the first broker login of their users, so remove them.
 Only credentials in the `dc+sd-jwt` format can be requested.
+
+= Configuring and Running
+
+== Server container image runs on OpenJDK 25
+// https://github.com/keycloak/keycloak/issues/45830
+
+The server container image now uses OpenJDK 25 instead of OpenJDK 21.
+OpenJDK 25 is the latest long-term support release and the version that {project_name} suggests for production deployments.
+
+For FIPS 140-2 compliance, OpenJDK 21 is still recommended.
+In a container, this requires a custom image.
+Some JVM options that OpenJDK 21 accepts prevent the server from starting on OpenJDK 25.
+For details, see the link:{upgradingguide_link}[{upgradingguide_name}].
