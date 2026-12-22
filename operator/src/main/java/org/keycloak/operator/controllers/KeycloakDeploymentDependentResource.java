@@ -142,7 +142,7 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
 
         // default to the new revision - will be overriden to the old one if needed
         UpdateSpec.getRevision(primary).ifPresent(rev -> addUpdateRevisionAnnotation(rev, baseDeployment));
-        addUpdateHashAnnotation(KeycloakUpdateJobDependentResource.keycloakHash(primary), baseDeployment);
+        addUpdateHashAnnotation(KeycloakUpdateJobDependentResource.keycloakHash(primary, operatorConfig), baseDeployment);
 
         var existingDeployment = ContextUtils.getCurrentStatefulSet(context).orElse(null);
 
