@@ -41,6 +41,20 @@ To change the time zone, set the `TZ` environment variable, for example `TZ=Euro
 
 If your custom image uses a UBI 9 build stage, change it to UBI 10 as shown in link:{server_guide_base_link}/containers[Running {project_name} in a container].
 
+=== Server container image uses OpenJDK 25
+// https://github.com/keycloak/keycloak/issues/45830
+
+The {project_name} server container image now uses OpenJDK 25 instead of OpenJDK 21.
+Make sure that your custom extensions and their dependencies support OpenJDK 25.
+
+For FIPS 140-2 compliance, OpenJDK 21 is still recommended, because the BouncyCastle FIPS library is not officially validated with OpenJDK 25.
+If your FIPS image is based on the {project_name} container image, switch it to OpenJDK 21 as shown in link:{server_guide_base_link}/fips#fips-container[{project_name} server in FIPS mode in containers].
+
+OpenJDK 25 rejects some JVM options that OpenJDK 21 accepts, such as `-XX:MaxRAMFraction`.
+The server does not start if one of them is set.
+Check the `JAVA_OPTS`, `JAVA_OPTS_APPEND`, and `JAVA_OPTS_KC_HEAP` environment variables.
+For other changes, such as the default client certificate chain limit lowered from 10 to 8 certificates, see the https://www.oracle.com/java/technologies/javase/jdk-relnotes-index.html[release notes] of JDK 22 to JDK 25.
+
 === FIPS mode no longer supported on RHEL 8
 // https://github.com/keycloak/keycloak/issues/55509
 
