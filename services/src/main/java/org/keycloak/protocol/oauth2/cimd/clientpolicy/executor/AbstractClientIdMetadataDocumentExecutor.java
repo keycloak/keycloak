@@ -747,7 +747,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
         // "If the intersection of either of these two properties [grant_types, response_types]
         //  is empty, the Authorization Server MUST reject the request with invalid_client."
         List<String> documentGrantTypes = clientOIDC.getGrantTypes();
-        if (documentGrantTypes != null && !documentGrantTypes.isEmpty()) {
+        if (documentGrantTypes != null) {
             Set<String> supportedGrantTypes = getSupportedGrantTypes();
             Set<String> intersection = new HashSet<>(documentGrantTypes);
             intersection.retainAll(supportedGrantTypes);

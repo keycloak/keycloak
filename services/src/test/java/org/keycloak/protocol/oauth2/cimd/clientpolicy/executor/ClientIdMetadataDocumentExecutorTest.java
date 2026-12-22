@@ -124,9 +124,11 @@ public class ClientIdMetadataDocumentExecutorTest {
     }
 
     @Test
-    public void emptyGrantTypesListIsAccepted() throws Exception {
+    public void emptyGrantTypesListIsRejectedAsInvalidClient() {
         clientMetadata.setGrantTypes(List.of());
-        executor.verifyClientMetadata(CLIENT_ID, REDIRECT_URI, clientMetadata);
+        ClientPolicyException e = assertThrows(ClientPolicyException.class,
+                () -> executor.verifyClientMetadata(CLIENT_ID, REDIRECT_URI, clientMetadata));
+        assertEquals(OAuthErrorException.INVALID_CLIENT, e.getError());
     }
 
     @Test
