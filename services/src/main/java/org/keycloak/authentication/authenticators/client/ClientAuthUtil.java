@@ -25,12 +25,22 @@ import java.util.Set;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import org.keycloak.events.Errors;
+import org.keycloak.events.Event;
+import org.keycloak.events.EventBuilder;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
+
+import org.jboss.logging.Logger;
 
 /**
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
  */
 public class ClientAuthUtil {
+
+    private static final Logger logger = Logger.getLogger(ClientAuthUtil.class);
 
 
     public static Response errorResponse(int status, String error, String errorDescription) {
@@ -55,6 +65,25 @@ public class ClientAuthUtil {
             }
         }
         return false;
+    }
+
+    /**
+     * Records a {@link Errors#SERVER_ERROR} event for a client authentication that failed because of the database, on a
+     * best-effort basis. It is recorded in a new session and transaction, as the connection of the current one may be
+     * broken, and even reading the event settings of the realm can need the database.
+     * <p>
+     * A failure to record the event is only logged, as it must not replace the error response.
+     */
+    public static void recordServerError(KeycloakSession session, EventBuilder event) {
+        try {
+            Event snapshot = event.getEvent().clone();
+            KeycloakModelUtils.runJobInTransaction(session.getKeycloakSessionFactory(), session.getContext(), newSession -> {
+                RealmModel realm = newSession.realms().getRealm(snapshot.getRealmId());
+                new EventBuilder(realm, newSession, snapshot).storeImmediately(false).error(Errors.SERVER_ERROR);
+            });
+        } catch (RuntimeException e) {
+            logger.warn("Failed to record the server error event", e);
+        }
     }
 
 }

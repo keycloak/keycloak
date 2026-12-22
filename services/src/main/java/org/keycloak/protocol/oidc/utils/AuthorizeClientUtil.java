@@ -59,6 +59,9 @@ public class AuthorizeClientUtil {
             // Report a server error, as the processor does for failures while authenticating the client.
             logger.error("Failed to load the client authentication flow", e);
             session.getTransactionManager().setRollbackOnly();
+            if (event != null) {
+                ClientAuthUtil.recordServerError(session, event);
+            }
             if (cors != null) {
                 cors.allowAllOrigins();
                 cors.add();

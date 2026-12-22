@@ -923,12 +923,7 @@ public class AuthenticationProcessor {
             // instead of an authentication failure.
             ServicesLogger.LOGGER.errorAuthenticatingClient(failure);
             session.getTransactionManager().setRollbackOnly();
-            try {
-                event.error(Errors.SERVER_ERROR);
-            } catch (RuntimeException e) {
-                // Recording the event needs the database as well, which may still be unavailable. It must not replace the response.
-                logger.warn("Failed to record the server error event", e);
-            }
+            ClientAuthUtil.recordServerError(session, event);
             return ClientAuthUtil.errorResponse(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode(), OAuthErrorException.SERVER_ERROR, "Unexpected error when authenticating client");
         } else if (failure instanceof AuthenticationFlowException) {
             AuthenticationFlowException e = (AuthenticationFlowException) failure;

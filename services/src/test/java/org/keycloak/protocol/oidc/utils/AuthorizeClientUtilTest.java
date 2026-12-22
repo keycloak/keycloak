@@ -9,6 +9,10 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuthErrorException;
+import org.keycloak.authentication.RecordingEvents;
+import org.keycloak.events.Errors;
+import org.keycloak.events.EventBuilder;
+import org.keycloak.events.EventType;
 import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakTransactionManager;
@@ -46,6 +50,20 @@ class AuthorizeClientUtilTest {
     }
 
     @Test
+    void databaseFailureWhileLoadingTheFlowRecordsAServerErrorEvent() {
+        RecordingEvents recorded = new RecordingEvents();
+        KeycloakSession session = session(new AtomicBoolean(), new ModelException("Database operation failed",
+                new SQLException("connection closed", "08006")), recorded);
+        EventBuilder event = new EventBuilder(recorded.realm, session).event(EventType.LOGIN);
+
+        assertThrows(WebApplicationException.class, () -> AuthorizeClientUtil.authorizeClient(session, event, null));
+
+        assertEquals(1, recorded.events.size());
+        assertEquals(EventType.LOGIN_ERROR, recorded.events.get(0).getType());
+        assertEquals(Errors.SERVER_ERROR, recorded.events.get(0).getError());
+    }
+
+    @Test
     void otherFailureWhileLoadingTheFlowPropagates() {
         AtomicBoolean rollbackOnly = new AtomicBoolean();
         IllegalStateException failure = new IllegalStateException("unexpected");
@@ -57,6 +75,11 @@ class AuthorizeClientUtilTest {
     }
 
     private static KeycloakSession session(AtomicBoolean rollbackOnly, RuntimeException flowLookupFailure) {
+        return session(rollbackOnly, flowLookupFailure, new RecordingEvents());
+    }
+
+    private static KeycloakSession session(AtomicBoolean rollbackOnly, RuntimeException flowLookupFailure,
+                                           RecordingEvents recorded) {
         KeycloakTransactionManager tx = proxy(KeycloakTransactionManager.class, (p, m, a) -> {
             if (m.getName().equals("setRollbackOnly")) {
                 rollbackOnly.set(true);
@@ -74,6 +97,7 @@ class AuthorizeClientUtilTest {
         return proxy(KeycloakSession.class, (p, m, a) -> switch (m.getName()) {
             case "getTransactionManager" -> tx;
             case "getContext" -> context;
+            case "getKeycloakSessionFactory" -> recorded.factory;
             default -> defaultValue(m.getReturnType());
         });
     }

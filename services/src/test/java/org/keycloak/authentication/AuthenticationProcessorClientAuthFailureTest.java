@@ -12,8 +12,9 @@ import org.keycloak.OAuthErrorException;
 import org.keycloak.authentication.authenticators.client.ClientAuthUtil;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventBuilder;
+import org.keycloak.events.EventType;
+import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
-import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.KeycloakTransactionManager;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -93,7 +95,9 @@ class AuthenticationProcessorClientAuthFailureTest {
     void databaseFailureIsServerErrorAndRollsBackTheTransaction() {
         AtomicBoolean rollbackOnly = new AtomicBoolean();
         RecordingEventBuilder[] event = new RecordingEventBuilder[1];
-        AuthenticationProcessor processor = processor(rollbackOnly, event);
+        RecordingEvents recorded = new RecordingEvents();
+        AuthenticationProcessor processor = processor(rollbackOnly, event, recorded);
+        event[0].event(EventType.LOGIN);
 
         Response response = processor.handleClientAuthException(new ModelException("Database operation failed",
                 new SQLException("terminating connection due to administrator command", "57P01")));
@@ -102,15 +106,19 @@ class AuthenticationProcessorClientAuthFailureTest {
         OAuth2ErrorRepresentation error = (OAuth2ErrorRepresentation) response.getEntity();
         assertEquals(OAuthErrorException.SERVER_ERROR, error.getError());
         assertTrue(rollbackOnly.get());
-        assertEquals(Errors.SERVER_ERROR, event[0].error);
+        assertServerErrorRecorded(recorded);
+        // The event builder of the failed request is not used, as its realm and providers belong to the broken session
+        assertNull(event[0].error);
     }
 
     @Test
     void failureToRecordTheEventDoesNotReplaceTheServerError() {
         AtomicBoolean rollbackOnly = new AtomicBoolean();
         RecordingEventBuilder[] event = new RecordingEventBuilder[1];
-        AuthenticationProcessor processor = processor(rollbackOnly, event);
-        event[0].failToRecord = true;
+        RecordingEvents recorded = new RecordingEvents();
+        recorded.newSessionFailure = new ModelException("Database operation failed");
+        AuthenticationProcessor processor = processor(rollbackOnly, event, recorded);
+        event[0].event(EventType.LOGIN);
 
         Response response = processor.handleClientAuthException(new ModelException("Database operation failed",
                 new SQLException("connection closed", "08006")));
@@ -152,7 +160,6 @@ class AuthenticationProcessorClientAuthFailureTest {
     private static class RecordingEventBuilder extends EventBuilder {
 
         private String error;
-        private boolean failToRecord;
 
         RecordingEventBuilder(RealmModel realm, KeycloakSession session) {
             super(realm, session);
@@ -160,9 +167,6 @@ class AuthenticationProcessorClientAuthFailureTest {
 
         @Override
         public void error(String error) {
-            if (failToRecord) {
-                throw new ModelException("Database operation failed");
-            }
             this.error = error;
         }
     }
@@ -171,16 +175,18 @@ class AuthenticationProcessorClientAuthFailureTest {
     void databaseFailureWhileLookingUpTheFlowIsServerError() {
         AtomicBoolean rollbackOnly = new AtomicBoolean();
         RecordingEventBuilder[] event = new RecordingEventBuilder[1];
-        AuthenticationProcessor processor = processor(rollbackOnly, event, new ModelException("Database operation failed",
-                new SQLException("connection closed", "08006")));
+        RecordingEvents recorded = new RecordingEvents();
+        AuthenticationProcessor processor = processor(rollbackOnly, event, recorded,
+                new ModelException("Database operation failed", new SQLException("connection closed", "08006")));
         processor.setFlowId("client-flow");
+        event[0].event(EventType.LOGIN);
 
         Response response = processor.authenticateClient();
 
         assertEquals(500, response.getStatus());
         assertEquals(OAuthErrorException.SERVER_ERROR, ((OAuth2ErrorRepresentation) response.getEntity()).getError());
         assertTrue(rollbackOnly.get());
-        assertEquals(Errors.SERVER_ERROR, event[0].error);
+        assertServerErrorRecorded(recorded);
     }
 
     @Test
@@ -188,7 +194,7 @@ class AuthenticationProcessorClientAuthFailureTest {
         AtomicBoolean rollbackOnly = new AtomicBoolean();
         RecordingEventBuilder[] event = new RecordingEventBuilder[1];
         IllegalStateException failure = new IllegalStateException("unexpected");
-        AuthenticationProcessor processor = processor(rollbackOnly, event, failure);
+        AuthenticationProcessor processor = processor(rollbackOnly, event, new RecordingEvents(), failure);
         processor.setFlowId("client-flow");
 
         assertSame(failure, assertThrows(IllegalStateException.class, processor::authenticateClient));
@@ -196,23 +202,34 @@ class AuthenticationProcessorClientAuthFailureTest {
     }
 
     private static AuthenticationProcessor processor(AtomicBoolean rollbackOnly, RecordingEventBuilder[] eventHolder) {
-        return processor(rollbackOnly, eventHolder, null);
+        return processor(rollbackOnly, eventHolder, new RecordingEvents(), null);
+    }
+
+    private static AuthenticationProcessor processor(AtomicBoolean rollbackOnly, RecordingEventBuilder[] eventHolder,
+                                                     RecordingEvents recorded) {
+        return processor(rollbackOnly, eventHolder, recorded, null);
+    }
+
+    private static void assertServerErrorRecorded(RecordingEvents recorded) {
+        assertEquals(1, recorded.events.size());
+        assertEquals(EventType.LOGIN_ERROR, recorded.events.get(0).getType());
+        assertEquals(Errors.SERVER_ERROR, recorded.events.get(0).getError());
     }
 
     /** @param flowLookupFailure thrown when the authentication flow is looked up, if not null */
     private static AuthenticationProcessor processor(AtomicBoolean rollbackOnly, RecordingEventBuilder[] eventHolder,
-                                                     RuntimeException flowLookupFailure) {
+                                                     RecordingEvents recorded, RuntimeException flowLookupFailure) {
         KeycloakTransactionManager tx = proxy(KeycloakTransactionManager.class, (p, m, a) -> {
             if (m.getName().equals("setRollbackOnly")) {
                 rollbackOnly.set(true);
             }
             return defaultValue(m.getReturnType());
         });
-        KeycloakSessionFactory factory = proxy(KeycloakSessionFactory.class, (p, m, a) ->
-                m.getReturnType() == Stream.class ? Stream.empty() : defaultValue(m.getReturnType()));
+        KeycloakContext context = proxy(KeycloakContext.class, (p, m, a) -> defaultValue(m.getReturnType()));
         KeycloakSession session = proxy(KeycloakSession.class, (p, m, a) -> switch (m.getName()) {
             case "getTransactionManager" -> tx;
-            case "getKeycloakSessionFactory" -> factory;
+            case "getKeycloakSessionFactory" -> recorded.factory;
+            case "getContext" -> context;
             default -> defaultValue(m.getReturnType());
         });
         RealmModel realm = proxy(RealmModel.class, (p, m, a) -> {
