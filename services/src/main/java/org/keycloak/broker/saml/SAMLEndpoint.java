@@ -111,6 +111,7 @@ import org.keycloak.saml.SAMLRequestParser;
 import org.keycloak.saml.common.constants.GeneralConstants;
 import org.keycloak.saml.common.constants.JBossSAMLURIConstants;
 import org.keycloak.saml.common.exceptions.ConfigurationException;
+import org.keycloak.saml.common.exceptions.ParsingException;
 import org.keycloak.saml.common.exceptions.ProcessingException;
 import org.keycloak.saml.common.util.DocumentUtil;
 import org.keycloak.saml.processing.core.saml.v2.common.SAMLDocumentHolder;
@@ -552,8 +553,10 @@ public class SAMLEndpoint {
 
         protected Response handleLoginResponse(String samlResponse, SAMLDocumentHolder holder, ResponseType responseType, String relayState, String clientId) {
 
+            AuthenticationSessionModel authSession = null;
+            boolean assertionIsEncrypted = false;
+            boolean validatingDecryptedContent = false;
             try {
-                AuthenticationSessionModel authSession;
                 if (StringUtil.isNotBlank(clientId)) {
                     authSession = samlIdpInitiatedSSO(clientId);
                 } else if (StringUtil.isNotBlank(relayState)) {
@@ -582,7 +585,9 @@ public class SAMLEndpoint {
                     return callback.error(config, Errors.IDENTITY_PROVIDER_ERROR, Messages.IDENTITY_PROVIDER_UNEXPECTED_ERROR);
                 }
 
-                boolean assertionIsEncrypted = AssertionUtil.isAssertionEncrypted(responseType);
+                assertionIsEncrypted = AssertionUtil.isAssertionEncrypted(responseType);
+                // from here on the response must not reveal whether the ciphertext could be decrypted, see rejectResponse
+                validatingDecryptedContent = assertionIsEncrypted;
 
                 if (config.isWantAssertionsEncrypted() && !assertionIsEncrypted) {
                     logger.error("The assertion is not encrypted, which is required.");
@@ -597,9 +602,11 @@ public class SAMLEndpoint {
                     try {
                         XMLEncryptionUtil.DecryptionKeyLocator decryptionKeyLocator = new SAMLDecryptionKeysLocator(session, realm, config.getEncryptionAlgorithm());
                         assertionElement = AssertionUtil.decryptAssertion(responseType, decryptionKeyLocator);
-                    } catch (ProcessingException ex) {
+                    } catch (ProcessingException | ParsingException | ConfigurationException ex) {
                         logger.warnf(ex, "Not possible to decrypt SAML assertion. Please check realm keys of usage ENC in the realm '%s' and make sure there is a key able to decrypt the assertion encrypted by identity provider '%s'", realm.getName(), config.getAlias());
-                        throw new WebApplicationException(ex, Response.Status.BAD_REQUEST);
+                        event.event(EventType.IDENTITY_PROVIDER_RESPONSE);
+                        event.error(Errors.INVALID_SAML_RESPONSE);
+                        return rejectResponse(authSession, true, Messages.IDENTITY_PROVIDER_INVALID_RESPONSE);
                     }
                 } else {
                     /* We verify the assertion using original document to handle cases where the IdP
@@ -615,7 +622,7 @@ public class SAMLEndpoint {
                     logger.errorf("Response Issuer validation failed: expected %s, actual %s", config.getIdpEntityId(), responseIssuer);
                     event.event(EventType.IDENTITY_PROVIDER_RESPONSE);
                     event.error(Errors.INVALID_SAML_RESPONSE);
-                    return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.INVALID_REQUESTER);
+                    return rejectResponse(authSession, assertionIsEncrypted, Messages.INVALID_REQUESTER);
                 }
 
                 // Validate InResponseTo attribute: must match the generated request ID
@@ -628,7 +635,7 @@ public class SAMLEndpoint {
                         || !validateSubjectConfirmationData(responseType, expectedRequestId, expectedRecipient)) {
                     event.event(EventType.IDENTITY_PROVIDER_RESPONSE);
                     event.error(Errors.INVALID_SAML_RESPONSE);
-                    return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.INVALID_REQUESTER);
+                    return rejectResponse(authSession, assertionIsEncrypted, Messages.INVALID_REQUESTER);
                 }
 
                 boolean signed = AssertionUtil.isSignedElement(assertionElement);
@@ -640,16 +647,18 @@ public class SAMLEndpoint {
                     logger.error("validation failed");
                     event.event(EventType.IDENTITY_PROVIDER_RESPONSE);
                     event.error(Errors.INVALID_SIGNATURE);
-                    return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.IDENTITY_PROVIDER_INVALID_SIGNATURE);
+                    return rejectResponse(authSession, assertionIsEncrypted, Messages.IDENTITY_PROVIDER_INVALID_SIGNATURE);
                 }
 
                 if (AssertionUtil.isIdEncrypted(responseType)) {
                     try {
                         XMLEncryptionUtil.DecryptionKeyLocator decryptionKeyLocator = new SAMLDecryptionKeysLocator(session, realm, config.getEncryptionAlgorithm());
                         AssertionUtil.decryptId(responseType, decryptionKeyLocator);
-                    } catch (ProcessingException ex) {
+                    } catch (ProcessingException | ParsingException | ConfigurationException ex) {
                         logger.warnf(ex, "Not possible to decrypt SAML encryptedId. Please check realm keys of usage ENC in the realm '%s' and make sure there is a key able to decrypt the encryptedId encrypted by identity provider '%s'", realm.getName(), config.getAlias());
-                        throw new WebApplicationException(ex, Response.Status.BAD_REQUEST);
+                        event.event(EventType.IDENTITY_PROVIDER_RESPONSE);
+                        event.error(Errors.INVALID_SAML_RESPONSE);
+                        return rejectResponse(authSession, true, Messages.IDENTITY_PROVIDER_INVALID_RESPONSE);
                     }
                 }
 
@@ -663,7 +672,7 @@ public class SAMLEndpoint {
                     logger.errorf("Assertion Issuer validation failed: expected %s, actual %s", config.getIdpEntityId(), assertionIssuer);
                     event.event(EventType.IDENTITY_PROVIDER_RESPONSE);
                     event.error(Errors.INVALID_SAML_RESPONSE);
-                    return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.INVALID_REQUESTER);
+                    return rejectResponse(authSession, assertionIsEncrypted, Messages.INVALID_REQUESTER);
                 }
 
                 NameIDType subjectNameID = getSubjectNameID(assertion);
@@ -673,7 +682,7 @@ public class SAMLEndpoint {
                     logger.errorf("missing or blank principal in assertion; expected: %s", expectedPrincipalType());
                     event.event(EventType.IDENTITY_PROVIDER_RESPONSE);
                     event.error(Errors.INVALID_SAML_RESPONSE);
-                    return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.INVALID_REQUESTER);
+                    return rejectResponse(authSession, assertionIsEncrypted, Messages.INVALID_REQUESTER);
                 }
 
                 BrokeredIdentityContext identity = new BrokeredIdentityContext(principal, config);
@@ -724,7 +733,7 @@ public class SAMLEndpoint {
                         event.detail(Details.REASON, "Assertion conditions are not valid (expired, not yet valid, or audience mismatch)");
                     }
                     event.error(Errors.INVALID_SAML_RESPONSE);
-                    return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.EXPIRED_CODE);
+                    return rejectResponse(authSession, assertionIsEncrypted, Messages.EXPIRED_CODE);
                 }
 
                 AuthnStatementType authn = null;
@@ -749,12 +758,32 @@ public class SAMLEndpoint {
                  }
 
 
+                validatingDecryptedContent = false;
                 return callback.authenticated(identity);
             } catch (WebApplicationException e) {
                 return e.getResponse();
             } catch (Exception e) {
+                if (validatingDecryptedContent) {
+                    // an unexpected failure while processing the decrypted content must not be told apart from other rejections
+                    logger.warn("Could not process the decrypted SAML assertion", e);
+                    event.event(EventType.IDENTITY_PROVIDER_RESPONSE);
+                    event.error(Errors.INVALID_SAML_RESPONSE);
+                    return rejectResponse(authSession, true, Messages.IDENTITY_PROVIDER_INVALID_RESPONSE);
+                }
                 throw new IdentityBrokerException("Could not process response from SAML identity provider.", e);
             }
+        }
+
+        /**
+         * Builds the response for a rejected login response. Once an encrypted assertion has been decrypted, every
+         * rejection must look the same to the caller: the attacker-controlled ciphertext is decrypted before the
+         * signature inside it can be verified, so any difference between a failed decryption and a failure in
+         * a later check would turn the endpoint into a padding oracle for the realm encryption key.
+         * The specific reason is only recorded in the log and the event.
+         */
+        private Response rejectResponse(AuthenticationSessionModel authSession, boolean assertionIsEncrypted, String message) {
+            return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST,
+                    assertionIsEncrypted ? Messages.IDENTITY_PROVIDER_INVALID_RESPONSE : message);
         }
 
 
