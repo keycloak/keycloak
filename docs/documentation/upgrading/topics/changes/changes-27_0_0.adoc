@@ -1096,6 +1096,7 @@ Previously, `POST` already applied these defaults for SAML clients, but an omitt
 
 On `PUT`, an omitted or `null` value now resolves to the default.
 On `PATCH`, an omitted field keeps its current value, and a field explicitly set to `null` resets to the default.
+An OIDC `auth.secret` is not defaulted on `PUT`: when `auth.method` is secret-based, a `PUT` request must provide a non-blank `auth.secret`, otherwise it is rejected with a `400` validation error.
 To disable a setting or create a disabled client, specify `false` explicitly.
 Review existing scripts or automation that relied on omitted or `null` fields to disable these settings.
 
