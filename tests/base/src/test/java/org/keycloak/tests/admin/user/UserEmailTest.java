@@ -343,6 +343,7 @@ public class UserEmailTest extends AbstractUserTest {
         int originalLifespan = realmRep.getActionTokenGeneratedByAdminLifespan();
         realmRep.setActionTokenGeneratedByAdminLifespan(60);
         managedRealm.admin().update(realmRep);
+        AdminEventAssertion.assertSuccess(adminEvents.poll()).operationType(OperationType.UPDATE).representation(realmRep).resourceType(ResourceType.REALM);
 
         try {
             UserResource user = managedRealm.admin().users().get(id);
