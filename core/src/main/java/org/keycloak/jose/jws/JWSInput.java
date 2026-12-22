@@ -55,6 +55,7 @@ public class JWSInput implements JOSE {
             }
             byte[] headerBytes = Base64Url.decode(encodedHeader);
             header = KeycloakJsonMapperFactory.mapper().readValue(headerBytes, JWSHeader.class);
+            if (header == null) throw new IllegalArgumentException("Missing header");
         } catch (Throwable t) {
             throw new JWSInputException(t);
         }
@@ -93,7 +94,9 @@ public class JWSInput implements JOSE {
 
     public <T> T readJsonContent(Class<T> type) throws JWSInputException {
         try {
-            return KeycloakJsonMapperFactory.mapper().readValue(content, type);
+            T json = KeycloakJsonMapperFactory.mapper().readValue(content, type);
+            if (json == null) throw new JWSInputException("Missing content");
+            return json;
         } catch (IOException e) {
             throw new JWSInputException(e);
         }
