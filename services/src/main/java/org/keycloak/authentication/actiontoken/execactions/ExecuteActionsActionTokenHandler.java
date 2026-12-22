@@ -31,10 +31,12 @@ import org.keycloak.authentication.actiontoken.AbstractActionTokenHandler;
 import org.keycloak.authentication.actiontoken.ActionTokenContext;
 import org.keycloak.authentication.actiontoken.TokenUtils;
 import org.keycloak.authentication.requiredactions.util.RequiredActionsValidator;
+import org.keycloak.common.util.Time;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.models.Constants;
+import org.keycloak.models.DefaultActionTokenKey;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.RealmModel;
@@ -42,6 +44,7 @@ import org.keycloak.models.RequiredActionProviderModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.utils.RedirectUtils;
+import org.keycloak.services.ErrorPage;
 import org.keycloak.services.Urls;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.messages.Messages;
@@ -106,6 +109,13 @@ public class ExecuteActionsActionTokenHandler extends AbstractActionTokenHandler
                     .createInfoPage();
         }
 
+        if (!canUseTokenRepeatedly(token, tokenContext)) {
+            Response invalidatedResponse = invalidateTokenOnFirstRequiredAction(authSession, session);
+            if (invalidatedResponse != null) {
+                return invalidatedResponse;
+            }
+        }
+
         String redirectUri = RedirectUtils.verifyRedirectUri(tokenContext.getSession(), token.getRedirectUri(), authSession.getClient());
 
         if (redirectUri != null) {
@@ -124,6 +134,24 @@ public class ExecuteActionsActionTokenHandler extends AbstractActionTokenHandler
 
         String nextAction = AuthenticationManager.nextRequiredAction(tokenContext.getSession(), authSession, tokenContext.getRequest(), tokenContext.getEvent());
         return AuthenticationManager.redirectToRequiredActions(tokenContext.getSession(), tokenContext.getRealm(), authSession, tokenContext.getUriInfo(), nextAction);
+    }
+
+    private static Response invalidateTokenOnFirstRequiredAction(AuthenticationSessionModel authSession, KeycloakSession session) {
+        String tokenKey = authSession.getAuthNote(AuthenticationManager.INVALIDATE_ACTION_TOKEN);
+        if (tokenKey == null) {
+            return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.EXPIRED_ACTION);
+        }
+        DefaultActionTokenKey actionTokenKey = DefaultActionTokenKey.from(tokenKey);
+        if (actionTokenKey == null) {
+            return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.EXPIRED_ACTION);
+        }
+        if (!session.revokedTokens().put(tokenKey, actionTokenKey.getExp() - Time.currentTime() + AuthenticationManager.CLOCK_SKEW_SECONDS)) {
+            return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.EXPIRED_ACTION);
+        }
+        // The token is already revoked with the right expiry; no need for
+        // finishedRequiredActions to record it again.
+        authSession.removeAuthNote(AuthenticationManager.INVALIDATE_ACTION_TOKEN);
+        return null;
     }
 
     @Override
