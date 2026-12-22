@@ -15,7 +15,7 @@
   ~ * See the License for the specific language governing permissions and
   ~ * limitations under the License.
   -->
-<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
 
     <changeSet author="keycloak" id="24.0.0-9758">
         <addColumn tableName="USER_ATTRIBUTE">
@@ -47,7 +47,7 @@
     </changeSet>
 
     <changeSet author="keycloak" id="24.0.0-9758-2">
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.FederatedUserAttributeTextColumnMigration" />
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.FederatedUserAttributeTextColumnMigrationTask" />
     </changeSet>
 
     <changeSet author="keycloak" id="24.0.0-26618-drop-index-if-present">
@@ -66,7 +66,6 @@
     </changeSet>
 
     <changeSet author="keycloak" id="24.0.0-26618-reindex">
-        <validCheckSum>9:bd2bd0fc7768cf0845ac96a8786fa735</validCheckSum>
         <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
             <or>
                 <dbms type="mysql"/>

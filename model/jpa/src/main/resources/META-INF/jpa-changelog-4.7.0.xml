@@ -15,10 +15,9 @@
   ~ * See the License for the specific language governing permissions and
   ~ * limitations under the License.
   -->
-<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.1.xsd">
+<databaseChangeLog xmlns="urn:keycloak:jpa:changelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="urn:keycloak:jpa:changelog https://www.keycloak.org/schema/keycloak_jpa_changelog_1_0.xsd">
 
     <changeSet author="sguilhen@redhat.com" id="4.7.0-KEYCLOAK-1267">
-        <validCheckSum>7:c7aa4c8d9573500c2d347c1941ff0301</validCheckSum>
         <addColumn tableName="REALM">
             <column name="SSO_MAX_LIFESPAN_REMEMBER_ME" type="INT" defaultValueNumeric="0"/>
             <column name="SSO_IDLE_TIMEOUT_REMEMBER_ME" type="INT" defaultValueNumeric="0"/>
@@ -27,7 +26,6 @@
 
 
     <changeSet author="keycloak" id="4.7.0-KEYCLOAK-7275">
-        <validCheckSum>7:b207faee394fc074a442ecd42185a5dd</validCheckSum>
         <renameColumn tableName="OFFLINE_USER_SESSION" oldColumnName="LAST_SESSION_REFRESH" newColumnName="CREATED_ON" columnDataType="INT" />
 
         <addNotNullConstraint tableName="OFFLINE_USER_SESSION" columnName="CREATED_ON" columnDataType="INT" defaultNullValue="0" />
@@ -39,7 +37,7 @@
         </addColumn>
 
         <!--Update "lastSessionRefresh" to the current time when migrating from previous version-->
-        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate4_7_0_OfflineSessionsTimestamps"/>
+        <customChange class="org.keycloak.connections.jpa.updater.jdbc.task.JpaUpdate4_7_0_OfflineSessionsTimestampsTask"/>
 
         <createIndex indexName="IDX_OFFLINE_USS_CREATEDON" tableName="OFFLINE_USER_SESSION">
             <column name="CREATED_ON" type="INT"/>

@@ -18,6 +18,7 @@
 package org.keycloak.storage.datastore;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -147,6 +148,13 @@ public class DefaultMigrationManager implements MigrationManager {
             new MigrateTo26_8_3(),
             new MigrateTo27_0_0(),
     };
+
+    /**
+     * @return the registered migrations, in the order they are executed
+     */
+    public static List<Migration> getMigrations() {
+        return List.of(migrations);
+    }
 
     private final KeycloakSession session;
     private final boolean allowMigrateExistingDatabaseToSnapshot;
