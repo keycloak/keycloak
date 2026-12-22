@@ -16,6 +16,8 @@ import org.keycloak.authorization.client.util.HttpResponseException;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.store.ResourceStore;
+import org.keycloak.events.admin.OperationType;
+import org.keycloak.events.admin.ResourceType;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
@@ -25,11 +27,14 @@ import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceServerRepresentation;
 import org.keycloak.representations.idm.authorization.UmaPermissionRepresentation;
+import org.keycloak.testframework.annotations.InjectAdminEvents;
 import org.keycloak.testframework.annotations.InjectClient;
 import org.keycloak.testframework.annotations.InjectHttpClient;
 import org.keycloak.testframework.annotations.InjectKeycloakUrls;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.events.AdminEventAssertion;
+import org.keycloak.testframework.events.AdminEvents;
 import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.ClientConfig;
@@ -62,6 +67,9 @@ public class ProtectionApiTest {
     @InjectClient(config = TestResourceServerConfig.class, lifecycle = LifeCycle.METHOD)
     ManagedClient resourceServer;
 
+    @InjectAdminEvents
+    AdminEvents adminEvents;
+
     @InjectKeycloakUrls
     KeycloakUrls keycloakUrls;
 
@@ -87,6 +95,21 @@ public class ProtectionApiTest {
 
         authzClient = AuthzClient.create(new Configuration(keycloakUrls.getBase(), realm.getName(), resourceServer.getClientId(),
                 Map.of("secret", resourceServer.getSecret()), httpClient));
+    }
+
+    @Test
+    public void testResourceCreationAdminEventIdentifiesDelegatedUser() {
+        String userId = realm.admin().users().search("alice", true).get(0).getId();
+        adminEvents.skipAll();
+
+        ResourceRepresentation resource = authzClient.protection("alice", "password").resource()
+                .create(ownerManagedResource("alice-resource"));
+
+        assertEquals(userId, resource.getOwner().getId());
+        AdminEventAssertion.assertSuccess(adminEvents.poll())
+                .operationType(OperationType.CREATE)
+                .resourceType(ResourceType.AUTHORIZATION_RESOURCE)
+                .auth(realm.getId(), resourceServer.getId(), userId);
     }
 
     @Test
