@@ -326,6 +326,17 @@ The realm-wide client scope catalog retains its existing permissions.
 Grant per-client `manage` only to administrators trusted to assign any existing realm client scope to that client, including the scope's protocol mappers and role scope mappings.
 This change does not introduce restrictions on which scopes a delegated administrator may assign.
 
+=== Alias and provider ID of a required action are now immutable
+// https://github.com/keycloak/keycloak/issues/56475
+
+The `alias` and `providerId` of a required action can no longer be changed through the Admin REST API (`PUT /admin/realms/\{realm}/authentication/required-actions/\{alias}`).
+A request with a different value is now rejected with HTTP `400 Bad Request`.
+Previously, a different `alias` was stored and a different `providerId` was ignored.
+If either field is left out, the stored value is kept.
+
+A required action whose alias was changed before upgrading cannot be renamed back through this endpoint.
+Delete it and register it again.
+
 === Deleting required client scopes
 // https://github.com/keycloak/keycloak/issues/51248
 
