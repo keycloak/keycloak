@@ -1037,6 +1037,25 @@ This affects custom extensions that use these internal APIs:
 * The `initContainerManaged(...)`, `initEmbedded()`, `getKeysCacheConfig()` and `getCrlCacheConfig()` methods of `DefaultInfinispanConnectionProviderFactory`. Override `createEmbeddedCacheManager(KeycloakSession)` to customize the cache manager.
 * The constructor of `InfinispanClusterProvider` without the clock skew threshold parameter.
 
+=== User federation provider names are unique within a realm
+// https://github.com/keycloak/keycloak/issues/39099
+
+Two user federation providers in the same realm, such as LDAP or Kerberos providers, can no longer use the same name.
+Names are compared ignoring case and leading and trailing whitespace, including Unicode spaces such as the no-break space, so `Corporate LDAP`, `corporate ldap`, and ` Corporate LDAP ` are the same name.
+Empty names, and names made only of whitespace, are not checked.
+Other component types, such as key providers and LDAP mappers, are not affected.
+
+Creating a user federation provider, or renaming one, fails with HTTP status `409 Conflict` when the name is already used by another user federation provider in the realm.
+
+User federation providers that already share a name are kept as they are.
+They stay editable as long as their name does not change, and you can rename them to a unique name at any time.
+Importing a complete realm, for example from an export created by an earlier version, is not affected.
+
+The name is checked when a user federation provider is saved, not by a database constraint, so two requests that set the same new name at the same moment can both succeed.
+If that happens, rename one of the user federation providers.
+
+If your provisioning scripts or extensions create user federation providers with the same name, change them to use a unique name for each provider.
+
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
 

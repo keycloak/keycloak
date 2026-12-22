@@ -20,7 +20,6 @@ import java.io.Serializable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import org.keycloak.component.ComponentModel;
@@ -57,14 +56,16 @@ public class UserStorageGracefulDegradationTest extends AbstractTestRealmKeycloa
 
     @Before
     public void addUserStorageProvider() {
-        AtomicReference<String> providerIdRef = new AtomicReference<>();
-        
+        // The id is generated here, because the code below runs on the server and cannot set fields of this test.
+        String providerId = KeycloakModelUtils.generateId();
+        failingStorageProviderId = providerId;
+
         testingClient.server().run(session -> {
             RealmModel realm = session.realms().getRealm("test");
 
             // Create a failing user storage provider (will be highest priority)
             ComponentModel failingProvider = new ComponentModel();
-            failingProvider.setId(KeycloakModelUtils.generateId());
+            failingProvider.setId(providerId);
             failingProvider.setName("failing-user-storage");
             failingProvider.setProviderId("failing-user-storage");
             failingProvider.setProviderType(UserStorageProvider.class.getName());
@@ -73,7 +74,6 @@ public class UserStorageGracefulDegradationTest extends AbstractTestRealmKeycloa
             failingProvider.getConfig().putSingle("failOnSearch", "true");
             failingProvider.getConfig().putSingle("failOnCount", "true");
             realm.addComponentModel(failingProvider);
-            providerIdRef.set(failingProvider.getId());
 
             // Create local users in the realm (these should always work)
             UserModel localUser1 = session.users().addUser(realm, "local-user1");
@@ -88,8 +88,6 @@ public class UserStorageGracefulDegradationTest extends AbstractTestRealmKeycloa
             localUser3.setEnabled(true);
             localUser3.setEmail("admin@example.com");
         });
-
-        failingStorageProviderId = providerIdRef.get();
     }
 
     @After
