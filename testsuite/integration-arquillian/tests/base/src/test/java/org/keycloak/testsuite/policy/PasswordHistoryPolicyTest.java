@@ -16,6 +16,7 @@
  */
 package org.keycloak.testsuite.policy;
 
+import java.util.List;
 import java.util.function.Consumer;
 
 import jakarta.ws.rs.BadRequestException;
@@ -32,8 +33,11 @@ import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
 
+import static org.keycloak.models.credential.PasswordCredentialModel.PASSWORD_HISTORY;
 import static org.keycloak.representations.idm.CredentialRepresentation.PASSWORD;
 import static org.keycloak.testsuite.admin.ApiUtil.getCreatedId;
+
+import static org.junit.Assert.assertEquals;
 
 /**
  * @author <a href="mailto:tkyjovsk@redhat.com">Tomas Kyjovsky</a>
@@ -81,6 +85,10 @@ public class PasswordHistoryPolicyTest extends AbstractAuthTest {
         userResource.resetPassword(newCredential);
         CredentialRepresentation cr = userResource.credentials().stream().filter(credentialRepresentation -> credentialRepresentation.getType().equals(PASSWORD)).findFirst().get();
         userResource.setCredentialUserLabel(cr.getId(), "My Password");
+    }
+
+    private List<String> getCredentialTypes() {
+        return user.credentials().stream().map(CredentialRepresentation::getType).toList();
     }
 
     private void expectBadRequestException(Consumer<Void> f) {
@@ -191,6 +199,24 @@ public class PasswordHistoryPolicyTest extends AbstractAuthTest {
 
         setPasswordHistory(""); // history: 
         resetUserPassword(user, "secret"); // history: 
+    }
+
+    @Test
+    public void testPasswordHistory_historyWithoutPassword() {
+        setPasswordHistoryValue(3);
+        resetUserPassword(user, "secret"); // history: secret
+        resetUserPassword(user, "secret_2"); // history: secret_2, secret
+        resetUserPassword(user, "secret_3"); // history: secret_3, secret_2, secret
+
+        // remove the current password, only the password-history credentials are left
+        user.credentials().stream()
+                .filter(credential -> PASSWORD.equals(credential.getType()))
+                .forEach(credential -> user.removeCredential(credential.getId()));
+        assertEquals(List.of(PASSWORD_HISTORY, PASSWORD_HISTORY), getCredentialTypes());
+
+        setPasswordHistory(""); // history:
+        resetUserPassword(user, "secret_4"); // history:
+        assertEquals(List.of(PASSWORD), getCredentialTypes());
     }
 
     @Test
