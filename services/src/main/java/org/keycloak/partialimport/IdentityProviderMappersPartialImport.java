@@ -17,13 +17,21 @@
 
 package org.keycloak.partialimport;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
+import org.keycloak.broker.provider.ConfigConstants;
 import org.keycloak.models.IdentityProviderMapperModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.RepresentationToModel;
+import org.keycloak.organization.OrganizationProvider;
+import org.keycloak.organization.utils.Organizations;
 import org.keycloak.representations.idm.IdentityProviderMapperRepresentation;
+import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.PartialImportRepresentation;
 
 /**
@@ -32,6 +40,16 @@ import org.keycloak.representations.idm.PartialImportRepresentation;
  * @author Stan Silvert ssilvert@redhat.com (C) 2016 Red Hat Inc.
  */
 public class IdentityProviderMappersPartialImport extends AbstractPartialImport<IdentityProviderMapperRepresentation> {
+
+    private final Map<String, String> organizationAliasesByFileId = new HashMap<>();
+
+    @Override
+    public void prepare(PartialImportRepresentation partialImportRep, RealmModel realm, KeycloakSession session) {
+        super.prepare(partialImportRep, realm, session);
+        for (OrganizationRepresentation orgRep : Optional.ofNullable(partialImportRep.getOrganizations()).orElse(List.of())) {
+            organizationAliasesByFileId.put(orgRep.getId(), OrganizationsPartialImport.effectiveAlias(orgRep));
+        }
+    }
 
     @Override
     public List<IdentityProviderMapperRepresentation> getRepList(PartialImportRepresentation partialImportRep) {
@@ -77,8 +95,20 @@ public class IdentityProviderMappersPartialImport extends AbstractPartialImport<
         if (existing != null) {
             session.identityProviders().removeMapper(existing);
         }
+        idpMapperRep.setId(KeycloakModelUtils.generateId());
+        useOrganizationOfTheRealm(session, idpMapperRep.getConfig());
         IdentityProviderMapperModel idpMapper = RepresentationToModel.toModel(idpMapperRep);
         session.identityProviders().createMapper(idpMapper);
+    }
+
+    private void useOrganizationOfTheRealm(KeycloakSession session, Map<String, String> config) {
+        if (config == null || !Organizations.isEnabled(session)) {
+            return;
+        }
+        config.computeIfPresent(ConfigConstants.ORGANIZATION_ID, (key, fileId) -> {
+            String alias = organizationAliasesByFileId.get(fileId);
+            return alias == null ? fileId : session.getProvider(OrganizationProvider.class).getByAlias(alias).getId();
+        });
     }
 
 }
