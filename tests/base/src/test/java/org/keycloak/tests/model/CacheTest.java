@@ -17,17 +17,26 @@
 
 package org.keycloak.tests.model;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+import org.keycloak.models.AuthenticationExecutionModel;
+import org.keycloak.models.AuthenticationFlowModel;
 import org.keycloak.models.ClientModel;
+import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.RealmProvider;
 import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
 import org.keycloak.models.cache.infinispan.ClientAdapter;
 import org.keycloak.models.cache.infinispan.RealmAdapter;
+import org.keycloak.models.cache.infinispan.entities.CachedRealm;
+import org.keycloak.models.utils.KeycloakModelUtils;
+import org.keycloak.models.utils.RealmModelDelegate;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ClientBuilder;
@@ -36,6 +45,7 @@ import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
+import org.keycloak.tests.suites.DatabaseTest;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -111,6 +121,49 @@ public class CacheTest {
     }
 
     @Test
+    @DatabaseTest
+    public void testSubFlowsCommittedWhileRealmIsLoaded() {
+        String realmId = managedRealm.getId();
+
+        runOnServer.run(session -> {
+            KeycloakSessionFactory sessionFactory = session.getKeycloakSessionFactory();
+            KeycloakModelUtils.runJobInTransaction(sessionFactory, s -> addFlow(s.realms().getRealm(realmId), "parent", null));
+
+            // a new session, as the current one has already loaded the flows of the realm
+            KeycloakModelUtils.runJobInTransaction(sessionFactory, s -> {
+                RealmModel realm = s.getProvider(RealmProvider.class, "jpa").getRealm(realmId);
+                CachedRealm cached = new CachedRealm(0L, new ConcurrentlyUpdatedRealm(realm, sessionFactory));
+
+                Set<String> aliases = cached.getAuthenticationFlowList().stream().map(AuthenticationFlowModel::getAlias).collect(Collectors.toSet());
+                assertTrue(aliases.contains("parent"));
+                for (AuthenticationExecutionModel execution : cached.getExecutionsById().values()) {
+                    if (execution.isAuthenticatorFlow()) {
+                        assertNotNull(cached.getAuthenticationFlows().get(execution.getFlowId()), "Missing sub-flow of execution " + execution.getId());
+                    }
+                }
+                assertTrue(aliases.containsAll(Set.of("child", "grandchild")), "Missing sub-flows in " + aliases);
+            });
+        });
+    }
+
+    private static void addFlow(RealmModel realm, String alias, String parentAlias) {
+        AuthenticationFlowModel flow = new AuthenticationFlowModel();
+        flow.setAlias(alias);
+        flow.setProviderId("basic-flow");
+        flow.setTopLevel(parentAlias == null);
+        flow = realm.addAuthenticationFlow(flow);
+
+        if (parentAlias != null) {
+            AuthenticationExecutionModel execution = new AuthenticationExecutionModel();
+            execution.setParentFlow(realm.getFlowByAlias(parentAlias).getId());
+            execution.setFlowId(flow.getId());
+            execution.setAuthenticatorFlow(true);
+            execution.setRequirement(AuthenticationExecutionModel.Requirement.REQUIRED);
+            realm.addAuthenticatorExecution(execution);
+        }
+    }
+
+    @Test
     public void testAddUserNotAddedToCache() {
 
     	runOnServer.run(session -> {
@@ -162,6 +215,30 @@ public class CacheTest {
             Assertions.assertEquals(roles.size(), grantedRolesCount - 1);
         });
 
+    }
+
+    /**
+     * Another transaction commits nested sub-flows after the flows of the realm were read, but before their executions are.
+     */
+    private static final class ConcurrentlyUpdatedRealm extends RealmModelDelegate {
+
+        private final KeycloakSessionFactory sessionFactory;
+
+        private ConcurrentlyUpdatedRealm(RealmModel realm, KeycloakSessionFactory sessionFactory) {
+            super(realm);
+            this.sessionFactory = sessionFactory;
+        }
+
+        @Override
+        public Stream<AuthenticationFlowModel> getAuthenticationFlowsStream() {
+            List<AuthenticationFlowModel> flows = super.getAuthenticationFlowsStream().toList();
+            KeycloakModelUtils.runJobInTransaction(sessionFactory, session -> {
+                RealmModel realm = session.realms().getRealm(getId());
+                addFlow(realm, "child", "parent");
+                addFlow(realm, "grandchild", "child");
+            });
+            return flows.stream();
+        }
     }
 
     public static final class CacheRealmConfig implements RealmConfig {

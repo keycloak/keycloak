@@ -33,6 +33,7 @@ import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.RolesResource;
 import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.admin.client.resource.UsersResource;
+import org.keycloak.representations.idm.AuthenticationFlowRepresentation;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
@@ -143,6 +144,25 @@ public class ConcurrencyTest extends AbstractConcurrencyTest {
     public void createRole() throws Throwable {
         AtomicInteger uniqueCounter = new AtomicInteger();
         run(new CreateRole(uniqueCounter));
+    }
+
+    // Listing the executions of a flow must not fail while other requests add sub-flows to it
+    @Test
+    public void createSubFlow() throws Throwable {
+        AuthenticationFlowRepresentation parent = new AuthenticationFlowRepresentation();
+        parent.setAlias("parent-flow");
+        parent.setProviderId("basic-flow");
+        parent.setTopLevel(true);
+        parent.setBuiltIn(false);
+        managedRealm.admin().flows().createFlow(parent).close();
+
+        AtomicInteger uniqueCounter = new AtomicInteger();
+        concurrentTest((threadIndex, keycloak, realm) -> {
+            String alias = "sub-flow-" + uniqueCounter.getAndIncrement();
+            realm.flows().addExecutionFlow(parent.getAlias(), Map.of("alias", alias, "type", "basic-flow"));
+            assertTrue(realm.flows().getExecutions(parent.getAlias()).stream().anyMatch(e -> alias.equals(e.getDisplayName())),
+                    "Sub-flow " + alias + " not found in executions of " + parent.getAlias());
+        });
     }
 
     public void concurrentTest(KeycloakRunnable... tasks) throws Throwable {
