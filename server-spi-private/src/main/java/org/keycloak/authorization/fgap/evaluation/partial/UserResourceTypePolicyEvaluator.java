@@ -39,6 +39,7 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.GROUPS_RESOURCE_TYPE;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.USERS_RESOURCE_TYPE;
 
 public final class UserResourceTypePolicyEvaluator implements ResourceTypePolicyEvaluator {
 
@@ -52,28 +53,22 @@ public final class UserResourceTypePolicyEvaluator implements ResourceTypePolicy
     }
 
     private UserModel resolveUser(ResourcePermission permission, AuthorizationProvider authorization) {
-        RealmModel realm = authorization.getRealm();
-        KeycloakSession session = authorization.getKeycloakSession();
-        String resourceType = permission.getResourceType();
-
-        if (resourceType == null) {
-            return null;
-        }
-
         Resource resource = permission.getResource();
 
-        if (resource == null) {
+        if (resource == null || !USERS_RESOURCE_TYPE.equals(permission.getResourceType())) {
             return null;
         }
 
-        ResourceServer resourceServer = resource.getResourceServer();
-        String userName = AdminPermissionsSchema.SCHEMA.getResourceName(session, resourceServer, resourceType, resource.getName());
+        String userId = resource.getName();
 
-        if (userName == null) {
+        if (USERS_RESOURCE_TYPE.equals(userId)) {
             return null;
         }
 
-        return session.users().getUserByUsername(realm, userName);
+        KeycloakSession session = authorization.getKeycloakSession();
+        RealmModel realm = authorization.getRealm();
+
+        return session.users().getUserById(realm, userId);
     }
 
     private void evaluateGroupMembershipPermissions(ResourcePermission permission, UserModel user, AuthorizationProvider authorization, Consumer<Policy> policyConsumer) {
