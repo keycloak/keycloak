@@ -1100,6 +1100,10 @@ An OIDC `auth.secret` is not defaulted on `PUT`: when `auth.method` is secret-ba
 To disable a setting or create a disabled client, specify `false` explicitly.
 Review existing scripts or automation that relied on omitted or `null` fields to disable these settings.
 
+The {project_name} Operator `KeycloakOIDCClient` and `KeycloakSAMLClient` custom resources are applied with `PUT`.
+A custom resource that omits `spec.client.enabled`, or the SAML fields above, now results in an enabled client and the default values, so a client that was previously disabled by omitting the field becomes enabled the next time the custom resource is reconciled.
+To keep a client disabled, set `enabled: false` explicitly in the custom resource.
+
 The SAML `nameIdFormat` also defaults to `username` on `PUT`, as it already did on `POST`.
 On `PATCH` it is applied only if the client has a stored format, so that a client without one keeps negotiating the format with the SAML request.
 

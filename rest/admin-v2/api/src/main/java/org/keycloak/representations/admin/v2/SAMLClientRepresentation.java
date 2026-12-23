@@ -71,7 +71,7 @@ public class SAMLClientRepresentation extends BaseClientRepresentation {
         }
     }
 
-    @JsonPropertyDescription("Name ID format to use for the subject. Set to username when a client is created or replaced without a value. "
+    @JsonPropertyDescription("Name ID format to use for the subject when the SAML request does not specify one, or always when forceNameIdFormat is true. Set to username when a client is created or replaced without a value. "
             + "A client without a stored format, such as one created before this setting was always populated, "
             + "uses the format requested by the SAML client, which a partial update leaves unchanged unless a value is provided.")
     private NameIdFormat nameIdFormat;
