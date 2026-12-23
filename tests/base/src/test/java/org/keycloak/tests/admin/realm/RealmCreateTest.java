@@ -133,6 +133,29 @@ public class RealmCreateTest extends AbstractRealmTest {
     }
 
     @Test
+    public void createRealmWithInvalidSslRequired() {
+        RealmRepresentation rep = new RealmRepresentation();
+        rep.setRealm("new-realm");
+        rep.setSslRequired("bogus");
+        assertBadRequest("Invalid value for sslRequired: bogus", () -> adminClient.realms().create(rep));
+
+        Assert.assertNames(adminClient.realms().findAll(), "master", managedRealm.getName());
+    }
+
+    @Test
+    public void createRealmWithUnknownFlowBinding() {
+        FLOW_BINDINGS.forEach((field, setter) -> {
+            RealmRepresentation rep = new RealmRepresentation();
+            rep.setRealm("new-realm");
+            setter.accept(rep, "nope");
+            assertBadRequest("Invalid value for " + field + ": authentication flow 'nope' not found",
+                    () -> adminClient.realms().create(rep));
+        });
+
+        Assert.assertNames(adminClient.realms().findAll(), "master", managedRealm.getName());
+    }
+
+    @Test
     public void createRealmCheckDefaultPasswordPolicy() {
         RealmRepresentation rep = new RealmRepresentation();
         rep.setRealm("new-realm");
