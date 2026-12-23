@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ import jakarta.ws.rs.core.MediaType;
 import org.keycloak.common.Profile;
 import org.keycloak.common.Profile.Feature;
 import org.keycloak.common.enums.SslRequired;
+import org.keycloak.common.util.CollectionUtil;
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.connections.jpa.support.EntityManagers;
@@ -165,6 +167,8 @@ import static org.keycloak.models.utils.StripSecretsUtils.stripSecrets;
  * @author Alexander Schwartz
  */
 public class DefaultExportImportManager implements ExportImportManager {
+    private static final int CLIENT_IMPORT_BATCH_SIZE = 100;
+
     private final KeycloakSession session;
     private static final Logger logger = Logger.getLogger(DefaultExportImportManager.class);
 
@@ -422,9 +426,9 @@ public class DefaultExportImportManager implements ExportImportManager {
             }
         }
 
-        Map<String, ClientModel> createdClients = new HashMap<>();
-        if (rep.getClients() != null) {
-            createdClients = createClients(session, version, rep, newRealm, mappedFlows);
+        Map<String, String> createdClientIds = new LinkedHashMap<>();
+        for (List<ClientRepresentation> batch : CollectionUtil.partition(rep.getClients(), CLIENT_IMPORT_BATCH_SIZE)) {
+            EntityManagers.runInBatch(session, () -> createClients(version, batch, newRealm, mappedFlows, createdClientIds), true);
         }
 
         importRoles(rep.getRoles(), newRealm);
@@ -435,10 +439,12 @@ public class DefaultExportImportManager implements ExportImportManager {
         if (rep.getClientScopeMappings() != null) {
 
             for (Map.Entry<String, List<ScopeMappingRepresentation>> entry : rep.getClientScopeMappings().entrySet()) {
-                ClientModel app = createdClients.computeIfAbsent(entry.getKey(), k -> newRealm.getClientByClientId(entry.getKey()));
+                String id = createdClientIds.get(entry.getKey());
+                ClientModel app = id == null ? newRealm.getClientByClientId(entry.getKey()) : newRealm.getClientById(id);
                 if (app == null) {
                     throw new RuntimeException("Unable to find client role mappings for client: " + entry.getKey());
                 }
+                createdClientIds.putIfAbsent(entry.getKey(), app.getId());
                 createClientScopeMappings(newRealm, app, entry.getValue());
             }
         }
@@ -487,10 +493,8 @@ public class DefaultExportImportManager implements ExportImportManager {
 
         // Mapper validation may resolve other clients or realm components. Validate only after those
         // dependencies exist, but before importing users, which can commit batches independently.
-        for (ClientModel client : createdClients.values()) {
-            ValidationUtil.validateClient(session, client, false, r -> {
-                throw new ModelValidationException("Invalid client " + client.getClientId() + ": " + r.getAllErrorsAsString());
-            });
+        for (List<String> batch : CollectionUtil.partition(createdClientIds.values(), CLIENT_IMPORT_BATCH_SIZE)) {
+            EntityManagers.runInBatch(session, () -> validateClients(newRealm, batch), true);
         }
         for (ClientScopeModel clientScope : clientScopes.values()) {
             try {
@@ -615,10 +619,10 @@ public class DefaultExportImportManager implements ExportImportManager {
         }
     }
 
-    private static Map<String, ClientModel> createClients(KeycloakSession session, ModelVersion version, RealmRepresentation rep, RealmModel realm, Map<String, String> mappedFlows) {
-        Map<String, ClientModel> appMap = new HashMap<>();
+    private void createClients(ModelVersion version, List<ClientRepresentation> clients, RealmModel realm,
+                               Map<String, String> mappedFlows, Map<String, String> createdClientIds) {
         final boolean samlEncryptionAttributes = version != null && version.lessThan(new ModelVersion(26, 4, 0));
-        for (ClientRepresentation resourceRep : rep.getClients()) {
+        for (ClientRepresentation resourceRep : clients) {
             if (Profile.isFeatureEnabled(Feature.ADMIN_FINE_GRAINED_AUTHZ_V2)) {
                 if (realm.getAdminPermissionsClient() != null && realm.getAdminPermissionsClient().getClientId().equals(resourceRep.getClientId())) {
                     continue; // admin-permission-client is already imported at this point
@@ -632,9 +636,20 @@ public class DefaultExportImportManager implements ExportImportManager {
             if (samlEncryptionAttributes) {
                 addSamlEncryptionAttributes(app);
             }
-            appMap.put(app.getClientId(), app);
+            createdClientIds.put(app.getClientId(), app.getId());
         }
-        return appMap;
+    }
+
+    private void validateClients(RealmModel realm, List<String> clientIds) {
+        for (String id : clientIds) {
+            ClientModel client = realm.getClientById(id);
+            if (client == null) {
+                throw new ModelException("Unable to find imported client with ID: " + id);
+            }
+            ValidationUtil.validateClient(session, client, false, r -> {
+                throw new ModelValidationException("Invalid client " + client.getClientId() + ": " + r.getAllErrorsAsString());
+            });
+        }
     }
 
     private static Map<String, ClientScopeModel> createClientScopes(KeycloakSession session,

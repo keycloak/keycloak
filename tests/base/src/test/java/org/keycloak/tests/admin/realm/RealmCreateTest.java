@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import jakarta.ws.rs.BadRequestException;
@@ -16,8 +17,10 @@ import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.Constants;
 import org.keycloak.representations.idm.ClientRepresentation;
+import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.tests.utils.Assert;
@@ -26,6 +29,8 @@ import org.keycloak.util.JsonSerialization;
 import com.google.common.collect.ImmutableSet;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -130,6 +135,27 @@ public class RealmCreateTest extends AbstractRealmTest {
         rep.setRealm("new-realm");
         rep.setId("invalid;id");
         assertThrows(BadRequestException.class, () -> adminClient.realms().create(rep));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 100})
+    public void createRealmRejectsInvalidClientAcrossBatches(int invalidIndex) {
+        RealmRepresentation rep = new RealmRepresentation();
+        rep.setRealm("invalid-client-batch-" + invalidIndex);
+        rep.setClients(IntStream.rangeClosed(0, 100)
+                .mapToObj(i -> ClientBuilder.create("client-" + i).build())
+                .toList());
+        ClientRepresentation invalidClient = rep.getClients().get(invalidIndex);
+        invalidClient.setProtocol("invalid-protocol");
+
+        BadRequestException error = assertThrows(BadRequestException.class, () -> {
+            adminClient.realms().create(rep);
+            managedRealm.cleanup().add(r -> adminClient.realm(rep.getRealm()).remove());
+        });
+        String message = error.getResponse().readEntity(ErrorRepresentation.class).getErrorMessage();
+        assertThat(message, containsString("Invalid client " + invalidClient.getClientId() + ":"));
+        assertThat(message, containsString("Invalid protocol: " + invalidClient.getProtocol()));
+        assertThrows(NotFoundException.class, () -> adminClient.realm(rep.getRealm()).toRepresentation());
     }
 
     @Test
