@@ -1557,8 +1557,10 @@ public class RealmCacheSession implements CacheRealmProvider {
             for (String parentId : cached.getParentIds()) {
                 CachedRole cachedParent = cache.get(parentId, CachedRole.class);
                 if (cachedParent == null || cachedParent.getRevision() > cached.getRevision()) {
-                    // The parent has been modified or evicted, cache is invalid
+                    // The parent has been modified or evicted, cache is invalid.
+                    // Invalidate the entry to bump its revision, otherwise it is never replaced and the check fails on every lookup.
                     cached = null;
+                    cache.invalidateObject(id);
                     break;
                 }
             }
