@@ -10,6 +10,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.Model;
 import org.keycloak.models.Permissions;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.services.resources.admin.AdminAuth;
@@ -24,6 +25,7 @@ import org.keycloak.services.resources.admin.fgap.UserPermissionEvaluator;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.GROUPS_RESOURCE_TYPE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.REALMS_RESOURCE_TYPE;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.ROLES_RESOURCE_TYPE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.USERS_RESOURCE_TYPE;
 
 
@@ -56,6 +58,7 @@ public class DefaultPermissions implements Permissions {
             case GROUPS_RESOURCE_TYPE -> evaluateGroupPermission(model, scope);
             case REALMS_RESOURCE_TYPE -> evaluateRealmPermission(scope);
             case CLIENTS_RESOURCE_TYPE -> evaluateClientPermission(model, scope);
+            case ROLES_RESOURCE_TYPE -> evaluateRolePermission(model, scope);
             default -> false;
         };
     }
@@ -132,6 +135,23 @@ public class DefaultPermissions implements Permissions {
 
             if (AdminPermissionsSchema.VIEW.equals(scope)) {
                 return realms.canViewRealm();
+            }
+        }
+
+        return false;
+    }
+
+    private boolean evaluateRolePermission(Model model, String scope) {
+        Token token = context.getBearerToken();
+
+        if (token instanceof AccessToken accessToken) {
+            AdminPermissionEvaluator evaluator = getEvaluator(accessToken);
+
+            if (AdminPermissionsSchema.VIEW.equals(scope)) {
+                // without a specific role, the caller must be able to view both realm roles and the roles of any client
+                return model == null
+                        ? evaluator.realm().canViewRealm() && evaluator.clients().canView()
+                        : evaluator.roles().canView((RoleModel) model);
             }
         }
 

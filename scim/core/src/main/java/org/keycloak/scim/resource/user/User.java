@@ -55,6 +55,9 @@ public class User extends ResourceTypeRepresentation {
     @JsonProperty("groups")
     private List<GroupMembership> groups;
 
+    @JsonProperty("roles")
+    private List<Role> roles;
+
     // Enterprise User Extension
     @JsonProperty("urn:ietf:params:scim:schemas:extension:enterprise:2.0:User")
     private EnterpriseUser enterpriseUser;
@@ -163,6 +166,14 @@ public class User extends ResourceTypeRepresentation {
         this.groups = groups;
     }
 
+    public List<Role> getRoles() {
+        return roles;
+    }
+
+    public void setRoles(List<Role> roles) {
+        this.roles = roles;
+    }
+
     public EnterpriseUser getEnterpriseUser() {
         return enterpriseUser;
     }
@@ -225,5 +236,12 @@ public class User extends ResourceTypeRepresentation {
             groups = new ArrayList<>();
         }
         groups.add(membership);
+    }
+
+    public void addRole(Role role) {
+        if (roles == null) {
+            roles = new ArrayList<>();
+        }
+        roles.add(role);
     }
 }

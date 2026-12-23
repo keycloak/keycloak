@@ -114,7 +114,7 @@ public class SchemaResourceTypeProvider implements ScimResourceTypeProvider<Sche
                     // Core schema sub-attribute (e.g., "name.givenName" → parent "name", sub "givenName")
                     Attribute parent = topLevelAttributes.computeIfAbsent(parentName, k -> {
                         Attribute p = createAttribute(k, "complex", attribute.isMultivalued());
-                        p.setMutability(attribute.isImmutable() ? "immutable" : "readWrite");
+                        p.setMutability(attribute.getMutability());
                         p.setRequired(attribute.isRequired());
                         p.setCaseExact(attribute.isCaseExact());
                         p.setUniqueness(attribute.getUniqueness());
@@ -167,17 +167,19 @@ public class SchemaResourceTypeProvider implements ScimResourceTypeProvider<Sche
 
         if ("complex".equals(attribute.getType()) && attribute.getComplexType() != null
                 && MultiValuedAttribute.class.isAssignableFrom(attribute.getComplexType())) {
-            attr.setSubAttributes(createMultiValuedSubAttributes(attribute.getComplexType()));
+            attr.setSubAttributes(createMultiValuedSubAttributes(attribute));
         }
 
         return attr;
     }
 
-    private List<Attribute> createMultiValuedSubAttributes(Class<?> complexType) {
+    private List<Attribute> createMultiValuedSubAttributes(org.keycloak.scim.resource.schema.attribute.Attribute<?, ?> attribute) {
+        Class<?> complexType = attribute.getComplexType();
+
         boolean membership = GroupMembership.class.isAssignableFrom(complexType) || Member.class.isAssignableFrom(complexType);
         List<Attribute> subAttributes = new ArrayList<>();
 
-        subAttributes.add(createSubAttribute("value", "string", membership ? "immutable" : "readWrite", membership));
+        subAttributes.add(createSubAttribute("value", "string", attribute.getMutability(), membership));
         subAttributes.add(createSubAttribute("display", "string", "readOnly", false));
         subAttributes.add(createSubAttribute("type", "string", "readOnly", false));
         subAttributes.add(createSubAttribute("primary", "boolean", "readOnly", false));
@@ -212,7 +214,7 @@ public class SchemaResourceTypeProvider implements ScimResourceTypeProvider<Sche
         Attribute attribute = createAttribute(name, modelAttribute.getType(), multiValued);
 
         attribute.setReturned(modelAttribute.getReturned());
-        attribute.setMutability(modelAttribute.isImmutable() ? "immutable" : "readWrite");
+        attribute.setMutability(modelAttribute.getMutability());
         attribute.setRequired(required);
         attribute.setCaseExact(modelAttribute.isCaseExact());
         attribute.setUniqueness(modelAttribute.getUniqueness());

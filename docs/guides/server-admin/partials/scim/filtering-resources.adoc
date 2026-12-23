@@ -205,6 +205,19 @@ database directly. Retrieving a user's groups via `?attributes=groups` or a grou
 If you need membership-based filtering with LDAP federation, consider switching the group mapper to `IMPORT`
 mode so that memberships are also stored locally.
 
+=== Filtering by role
+
+You can filter users by the realm and client roles directly assigned to them using the `roles.value` attribute, which holds
+the role ID:
+
+----
+roles.value eq "{roleId}"
+(roles.value eq "{roleIdA}") and (roles.value eq "{roleIdB}")
+----
+
+NOTE: The `eq` operator requires permission to view the role being matched. The other operators, and negating an `eq`
+condition, require permission to view all realm and client roles. Otherwise, the filter returns empty results.
+
 === Filtering by extension attributes
 
 Filters can reference attributes from schema extensions by using the full schema URI as a prefix:
