@@ -96,6 +96,17 @@ The legacy account linking endpoints have been removed.
 Applications can link an existing account to an identity provider by adding `kc_action=idp_link:<provider-alias>` to an OpenID Connect authorization request.
 See link:{securing_apps_identitybrokering_clientlink_link}[{securing_apps_identitybrokering_clientlink_name}] for an example.
 
+== Restoring sessions on a new Android device (experimental)
+// https://github.com/keycloak/keycloak/issues/56365
+
+Google Play requires applications with sign-in to restore the account of the user when the user moves to a new Android device.
+Android provides Restore Credentials for this: a key that is transferred to the new device and signs the user in without interaction.
+
+{project_name} can now register these restore keys and exchange their signature for tokens.
+Enable it with `--features=restore-credentials`.
+
+For more details, see the link:{securing_apps_base_link}/android-restore-credentials[Android Restore Credentials] guide.
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6
