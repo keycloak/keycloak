@@ -56,10 +56,13 @@ import io.fabric8.kubernetes.api.model.EnvVar;
 import io.fabric8.kubernetes.api.model.EnvVarBuilder;
 import io.fabric8.kubernetes.api.model.EnvVarSource;
 import io.fabric8.kubernetes.api.model.EnvVarSourceBuilder;
+import io.fabric8.kubernetes.api.model.PodSecurityContext;
 import io.fabric8.kubernetes.api.model.PodSpecFluent;
 import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.api.model.SecretKeySelector;
+import io.fabric8.kubernetes.api.model.SecurityContext;
+import io.fabric8.kubernetes.api.model.SecurityContextBuilder;
 import io.fabric8.kubernetes.api.model.VolumeBuilder;
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder;
 import io.fabric8.kubernetes.api.model.apps.StatefulSet;
@@ -337,6 +340,7 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
         handleScheduling(keycloakCR, schedulingLabels, specBuilder);
 
         // there isn't currently an editOrNewFirstContainer, so we need to do this manually
+        var podSecurityContext = specBuilder.buildSecurityContext();
         var containerBuilder = specBuilder.buildContainers().isEmpty() ? specBuilder.addNewContainer() : specBuilder.editFirstContainer();
 
         containerBuilder.withName("keycloak");
@@ -399,6 +403,10 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
                 .endStartupProbe();
         }
 
+        if (!containerBuilder.hasSecurityContext()) {
+            containerBuilder.withSecurityContext(defaultSecurityContext(podSecurityContext));
+        }
+
         // add in ports - there's no merging being done here
         return containerBuilder
             .addNewPort()
@@ -417,6 +425,23 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
                 .withProtocol(Constants.KEYCLOAK_SERVICE_PROTOCOL)
             .endPort()
             .endContainer().endSpec().endTemplate().endSpec().build();
+    }
+
+    public static SecurityContext defaultSecurityContext(PodSecurityContext podSecurityContext) {
+        var builder = new SecurityContextBuilder()
+                .withAllowPrivilegeEscalation(false)
+                .withNewCapabilities()
+                    .withDrop("ALL")
+                .endCapabilities();
+        if (podSecurityContext == null || (podSecurityContext.getRunAsNonRoot() == null && !Long.valueOf(0L).equals(podSecurityContext.getRunAsUser()))) {
+            builder.withRunAsNonRoot(true);
+        }
+        if (podSecurityContext == null || podSecurityContext.getSeccompProfile() == null) {
+            builder.withNewSeccompProfile()
+                    .withType("RuntimeDefault")
+                .endSeccompProfile();
+        }
+        return builder.build();
     }
 
     private void handleScheduling(Keycloak keycloakCR, Map<String, String> labels, PodSpecFluent<?> specBuilder) {

@@ -55,6 +55,28 @@ The server does not start if one of them is set.
 Check the `JAVA_OPTS`, `JAVA_OPTS_APPEND`, and `JAVA_OPTS_KC_HEAP` environment variables.
 For other changes, such as the default client certificate chain limit lowered from 10 to 8 certificates, see the https://www.oracle.com/java/technologies/javase/jdk-relnotes-index.html[release notes] of JDK 22 to JDK 25.
 
+// https://github.com/keycloak/keycloak/issues/55399
+=== Operator sets a security context on the {project_name} container
+
+The Operator now sets these fields on the `keycloak` container of the pods it creates, so that a {project_name} instance can run in a namespace that enforces the Kubernetes Pod Security `restricted` profile:
+
+* `runAsNonRoot: true`
+* `allowPrivilegeEscalation: false`
+* `capabilities.drop: ["ALL"]`
+* `seccompProfile.type: RuntimeDefault`
+
+After the Operator is upgraded, each existing {project_name} StatefulSet performs one rolling restart to pick up the new pod template.
+If the Operator upgrade also changes the {project_name} image, the new fields are applied with that image change rather than in a separate restart.
+The update and realm import Jobs copy the container from the StatefulSet, so they follow its settings.
+Enforce the `restricted` profile on the namespace only after the StatefulSet has rolled out with these fields.
+Until then, the Jobs run the container as the current pods do and are rejected, which blocks updates that use the `Auto` strategy.
+
+The {project_name} image runs as a non-root user, so the default image is not affected.
+A custom image that switches to `USER root`, or to a user name instead of a numeric user ID, fails to start with `runAsNonRoot: true`.
+Switch such an image back to a numeric non-root user, or set your own `securityContext` on the first container in `spec.unsupported.podTemplate`.
+When that container has a `securityContext`, the Operator uses it as it is and does not add any of these fields.
+When the pod template sets `runAsNonRoot`, or `runAsUser: 0`, in the pod's `securityContext`, the Operator does not add `runAsNonRoot`, and when it sets a `seccompProfile` there, the Operator does not add one.
+
 === FIPS mode no longer supported on RHEL 8
 // https://github.com/keycloak/keycloak/issues/55509
 
