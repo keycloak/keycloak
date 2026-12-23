@@ -49,6 +49,24 @@ NOTE: if you do not use `--optimized` keep in mind that an `import` or `export` 
 
 To export a realm, you can use the `export` command. Your {project_name} server instance must not be started when invoking this command.
 
+[WARNING]
+====
+Realms exported with the `export` command are not masked and contain secrets in clear text.
+Treat the exported files as sensitive and restrict access to them.
+Before you store the files in source control, copy them to other systems, or embed them in other resources, remove the secrets or replace them with placeholders or vault expressions as described in <<Using Environment Variables within the Realm Configuration Files>>.
+The secrets include:
+
+* the `secret`, the `registrationAccessToken`, the `client.secret.rotated` attribute, and any attribute whose name ends in `private.key` for each client
+* the `config.clientSecret` for each identity provider
+* secret options in the configuration of components, such as the `bindCredential` of an LDAP user federation provider or the `privateKey` of a key provider
+* the `password` and the `authTokenClientSecret` of the `smtpServer`
+* secret values in the `authenticatorConfig` entries
+* the `credentials` of each user, when users are exported
+
+This list is not exhaustive.
+Review the exported files for any other value that you consider sensitive.
+====
+
 <@kc.export parameters="--help"/>
 
 To export a realm to a directory, you can use the `--dir <dir>` option.
@@ -140,6 +158,16 @@ You are able to use placeholders to resolve values from environment variables fo
 In the example above, the value set to the `MY_REALM_NAME` environment variable is going to be used to set the `realm` property.
 
 NOTE: There are currently no restrictions on what environment variables may be referenced. When environment variables are used to convey sensitive information, take care to ensure placeholders references do not inappropriately expose sensitive environment variable values.
+
+The value of the environment variable is inserted into the file as-is, before the JSON is parsed.
+If the value contains characters such as `"`, `\` or line breaks, it must be the JSON-escaped string content, without the surrounding quotes.
+The inserted value is itself scanned for placeholders, so a `$` followed by `{` in the value must be written as the JSON escape `\u0024`, which the JSON parser turns back into `$`.
+
+For some secrets, you can use a vault expression instead of a placeholder.
+A vault expression such as `${r"${vault.<secretname>}"}` is not resolved during the import.
+It is stored as is and resolved by the server when the secret is used, so the secret is not exposed to the import as an environment variable.
+Vault expressions are supported for the client `secret`, the `config.clientSecret` of OpenID Connect identity providers, the `bindCredential` of LDAP user federation providers, and the `smtpServer` `password`.
+See <@links.server id="vault"/> for how to configure a vault.
 
 == Importing a Realm during Startup
 
