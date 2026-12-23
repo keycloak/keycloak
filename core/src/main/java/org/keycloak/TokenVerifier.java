@@ -374,18 +374,23 @@ public class TokenVerifier<T extends JsonWebToken> {
                 throw new VerificationException("Token not set");
             }
 
+            JWSInput input;
             try {
-                jws = new JWSInput(tokenString);
+                input = new JWSInput(tokenString);
             } catch (JWSInputException e) {
                 throw new VerificationException("Failed to parse JWT", e);
             }
 
+            if (input.getHeader().getRawAlgorithm() == null) {
+                throw new VerificationException("Missing token algorithm");
+            }
 
             try {
-                token = jws.readJsonContent(clazz);
+                token = input.readJsonContent(clazz);
             } catch (JWSInputException e) {
                 throw new VerificationException("Failed to read access token from JWT", e);
             }
+            jws = input;
         }
         return this;
     }
