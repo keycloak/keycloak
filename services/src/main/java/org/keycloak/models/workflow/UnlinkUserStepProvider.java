@@ -55,7 +55,7 @@ public class UnlinkUserStepProvider implements WorkflowStepProvider {
         List<String> idpAliases = stepModel.getConfig().getOrDefault(CONFIG_ALIAS, List.of());
         if (idpAliases.isEmpty()) {
             log.warnv("Unlink operation skipped: no Identity Provider alias configured ({0}). " +
-                    "Specify one or more Identity Provider aliases or '*' for all.", CONFIG_ALIAS);
+                    "Specify one or more Identity Provider aliases or ''*'' for all.", CONFIG_ALIAS);
             return Stream.of();
         }
 

@@ -143,7 +143,7 @@ public class ResourceAdminManager {
             }
 
             if (adapterSessionIds == null || adapterSessionIds.isEmpty()) {
-                logger.debugv("Can't logout {0}: no logged adapter sessions", resource.getClientId());
+                logger.debugv("Can''t logout {0}: no logged adapter sessions", resource.getClientId());
                 return null;
             }
 
@@ -167,7 +167,7 @@ public class ResourceAdminManager {
                 return sendLogoutRequest(realm, resource, allSessionIds, userSessions, 0, managementUrl);
             }
         } else {
-            logger.debugv("Can't logout {0}: no management url", resource.getClientId());
+            logger.debugv("Can''t logout {0}: no management url", resource.getClientId());
             return null;
         }
     }

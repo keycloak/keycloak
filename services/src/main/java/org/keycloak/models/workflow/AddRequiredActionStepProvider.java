@@ -32,7 +32,7 @@ public class AddRequiredActionStepProvider implements WorkflowStepProvider {
         if (user != null) {
             String configuredAction = stepModel.getConfig().getFirst(REQUIRED_ACTION_KEY);
             if (configuredAction == null) {
-                log.warnv("Missing required configuration option '{0}' in {1}", REQUIRED_ACTION_KEY, AddRequiredActionStepProviderFactory.ID);
+                log.warnv("Missing required configuration option ''{0}'' in {1}", REQUIRED_ACTION_KEY, AddRequiredActionStepProviderFactory.ID);
                 return;
             }
             RequiredActionProviderModel provider =
