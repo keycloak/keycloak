@@ -51,7 +51,14 @@ public class JWSInput implements JOSE {
             if (parts.length > 2) {
                 encodedSignature = parts[2];
                 signature = Base64Url.decode(encodedSignature);
-
+                // RFC 7515, section 2: the signature segment is the unpadded base64url encoding of the
+                // signature. Base64Url.decode also accepts other strings for the same octets (padding,
+                // the standard alphabet, non-zero unused bits, data after the padding), and split drops
+                // trailing dots. The signature is verified on the octets, so only the canonical form of
+                // the whole token is accepted.
+                if (!wire.equals(encodedSignatureInput + '.' + Base64Url.encode(signature))) {
+                    throw new IllegalArgumentException("Signature is not unpadded base64url");
+                }
             }
             byte[] headerBytes = Base64Url.decode(encodedHeader);
             header = KeycloakJsonMapperFactory.mapper().readValue(headerBytes, JWSHeader.class);
