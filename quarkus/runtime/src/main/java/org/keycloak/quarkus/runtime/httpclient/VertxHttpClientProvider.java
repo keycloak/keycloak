@@ -2,6 +2,7 @@ package org.keycloak.quarkus.runtime.httpclient;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Map;
@@ -19,14 +20,17 @@ import java.util.function.BiConsumer;
 import org.keycloak.connections.httpclient.HttpClientProvider;
 import org.keycloak.connections.httpclient.ProxyMappings;
 
+import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClient;
+import io.vertx.core.http.HttpClientOptions;
 import io.vertx.core.http.HttpClientResponse;
 import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.core.net.ProxyOptions;
 import io.vertx.core.net.ProxyType;
 import io.vertx.ext.web.client.WebClient;
+import io.vertx.ext.web.client.WebClientOptions;
 import io.vertx.ext.web.codec.BodyCodec;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.jboss.logging.Logger;
@@ -36,6 +40,8 @@ public class VertxHttpClientProvider implements HttpClientProvider {
     private static final Logger logger = Logger.getLogger(VertxHttpClientProvider.class);
     static final long DEFAULT_TIMEOUT_SECONDS = 30;
 
+    private final Vertx vertx;
+    private final WebClientOptions baseOptions;
     private final WebClient webClient;
     private final HttpClient httpClient;
     private final CloseableHttpClient bridge;
@@ -52,6 +58,16 @@ public class VertxHttpClientProvider implements HttpClientProvider {
                             long maxConsumedResponseSize, long socketTimeoutMs, int maxRetries,
                             long initialBackoffMillis, double backoffMultiplier, boolean useJitter, double jitterFactor,
                             ProxyMappings proxyMappings) {
+        this(null, null, webClient, httpClient, maxConsumedResponseSize, socketTimeoutMs, maxRetries,
+                initialBackoffMillis, backoffMultiplier, useJitter, jitterFactor, proxyMappings);
+    }
+
+    VertxHttpClientProvider(Vertx vertx, WebClientOptions baseOptions, WebClient webClient, HttpClient httpClient,
+                            long maxConsumedResponseSize, long socketTimeoutMs, int maxRetries,
+                            long initialBackoffMillis, double backoffMultiplier, boolean useJitter, double jitterFactor,
+                            ProxyMappings proxyMappings) {
+        this.vertx = vertx;
+        this.baseOptions = baseOptions;
         this.webClient = webClient;
         this.httpClient = httpClient;
         this.maxConsumedResponseSize = maxConsumedResponseSize;
@@ -68,6 +84,26 @@ public class VertxHttpClientProvider implements HttpClientProvider {
     @Override
     public CloseableHttpClient getHttpClient() {
         return bridge;
+    }
+
+    @Override
+    public CloseableHttpClient createPinnedHttpClient(String expectedHost, InetAddress[] pinnedAddresses) {
+        if (expectedHost == null || expectedHost.isBlank()) {
+            throw new IllegalArgumentException("expectedHost must not be blank");
+        }
+        if (pinnedAddresses == null || pinnedAddresses.length == 0) {
+            throw new IllegalArgumentException("pinnedAddresses must not be empty");
+        }
+        if (vertx == null || baseOptions == null) {
+            throw new IllegalStateException("Vert.x instance and options are required to create a pinned HTTP client");
+        }
+        HttpClientOptions pinnedOptions = new HttpClientOptions(baseOptions)
+                .setKeepAlive(false)
+                .setMaxPoolSize(1)
+                .setForceSni(true);
+        HttpClient pinnedClient = vertx.createHttpClient(pinnedOptions);
+        return new VertxHttpClientBridge(pinnedClient, this,
+                VertxHttpClientBridge.stripIpv6Brackets(expectedHost), pinnedAddresses.clone(), true);
     }
 
     @Override
