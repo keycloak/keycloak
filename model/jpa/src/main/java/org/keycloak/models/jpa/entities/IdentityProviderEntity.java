@@ -54,6 +54,9 @@ public class IdentityProviderEntity {
     @Column(name="PROVIDER_DISPLAY_NAME")
     private String displayName;
 
+    @Column(name="DISPLAY_NAME_KEY")
+    private String displayNameKey;
+
     @Column(name="ENABLED")
     private boolean enabled;
 
@@ -205,6 +208,63 @@ public class IdentityProviderEntity {
 
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
+        this.displayNameKey = toDisplayNameKey(displayName);
+    }
+
+    public String getDisplayNameKey() {
+        return displayNameKey;
+    }
+
+    /**
+     * Returns the key used to find identity providers with the same display name: the display name without leading
+     * and trailing whitespace (see {@link #trimDisplayName(String)}), with case folded so that two keys are equal exactly
+     * when the trimmed names are equal by {@link String#equalsIgnoreCase(String)}. Returns {@code null} for a blank
+     * display name, which is not checked. The key is never longer than the display name, in characters or in UTF-8 bytes,
+     * so it fits the same column size.
+     */
+    public static String toDisplayNameKey(String displayName) {
+        if (displayName == null) {
+            return null;
+        }
+        String trimmed = trimDisplayName(displayName);
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        StringBuilder key = new StringBuilder(trimmed.length());
+        trimmed.codePoints().forEach(c -> key.appendCodePoint(foldCase(c)));
+        return key.toString();
+    }
+
+    /**
+     * Returns the display name without leading and trailing whitespace: control characters, as {@link String#trim()}
+     * removes them, and Unicode spaces, including the no-break space that is often pasted from web pages.
+     */
+    public static String trimDisplayName(String displayName) {
+        int start = 0;
+        int end = displayName.length();
+        while (start < end && isTrimmed(displayName.charAt(start))) {
+            start++;
+        }
+        while (end > start && isTrimmed(displayName.charAt(end - 1))) {
+            end--;
+        }
+        return displayName.substring(start, end);
+    }
+
+    private static boolean isTrimmed(char c) {
+        return c <= ' ' || Character.isWhitespace(c) || Character.isSpaceChar(c);
+    }
+
+    private static int foldCase(int codePoint) {
+        // Lower case of upper case gives the same result for all characters that equalsIgnoreCase treats as equal. For a
+        // few characters, such as U+023A, that form takes more UTF-8 bytes than the upper case one, so the shorter is used.
+        int lower = Character.toLowerCase(Character.toUpperCase(codePoint));
+        int upper = Character.toUpperCase(lower);
+        return utf8Length(upper) < utf8Length(lower) ? upper : lower;
+    }
+
+    private static int utf8Length(int codePoint) {
+        return codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
     }
 
     @Override

@@ -656,11 +656,21 @@ public class DefaultExportImportManager implements ExportImportManager {
 
     private static void importIdentityProviders(RealmRepresentation rep, RealmModel newRealm, KeycloakSession session) {
         if (rep.getIdentityProviders() != null) {
-            for (IdentityProviderRepresentation representation : rep.getIdentityProviders()) {
-                try {
-                    session.identityProviders().create(RepresentationToModel.toModel(newRealm, representation, session));
-                } catch (IllegalArgumentException e) {
-                    throw new ModelValidationException("Invalid configuration for identity provider '" + representation.getAlias() + "': " + e.getMessage());
+            Object previous = session.getAttribute(Constants.IDP_SKIP_DISPLAY_NAME_UNIQUENESS_CHECK);
+            session.setAttribute(Constants.IDP_SKIP_DISPLAY_NAME_UNIQUENESS_CHECK, Boolean.TRUE);
+            try {
+                for (IdentityProviderRepresentation representation : rep.getIdentityProviders()) {
+                    try {
+                        session.identityProviders().create(RepresentationToModel.toModel(newRealm, representation, session));
+                    } catch (IllegalArgumentException e) {
+                        throw new ModelValidationException("Invalid configuration for identity provider '" + representation.getAlias() + "': " + e.getMessage());
+                    }
+                }
+            } finally {
+                if (previous == null) {
+                    session.removeAttribute(Constants.IDP_SKIP_DISPLAY_NAME_UNIQUENESS_CHECK);
+                } else {
+                    session.setAttribute(Constants.IDP_SKIP_DISPLAY_NAME_UNIQUENESS_CHECK, previous);
                 }
             }
         }

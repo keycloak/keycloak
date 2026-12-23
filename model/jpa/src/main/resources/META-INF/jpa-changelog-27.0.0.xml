@@ -97,4 +97,36 @@
         <dropColumn tableName="CLIENT" columnName="SURROGATE_AUTH_REQUIRED"/>
     </changeSet>
 
+    <!-- Identity provider display names are unique within a realm, ignoring case and leading and trailing whitespace.
+         DISPLAY_NAME_KEY holds the display name in that comparison form, computed in Java, so the check is one indexed lookup.
+         The index is not unique, so realms that already have duplicate display names can still be migrated.
+         The key is never longer than the display name, so it has the same size as PROVIDER_DISPLAY_NAME. Larger sizes would
+         become TEXT on MySQL 8 and MariaDB (see MySQL8VarcharType), which cannot be indexed without a prefix. -->
+    <changeSet author="keycloak" id="27.0.0-39100-idp-display-name-key">
+        <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="IDENTITY_PROVIDER" columnName="DISPLAY_NAME_KEY"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="IDENTITY_PROVIDER">
+            <column name="DISPLAY_NAME_KEY" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet author="keycloak" id="27.0.0-39100-idp-display-name-key-populate">
+        <customChange class="org.keycloak.connections.jpa.updater.liquibase.custom.JpaUpdate27_0_0_IdentityProviderDisplayNameKey"/>
+    </changeSet>
+
+    <changeSet author="keycloak" id="27.0.0-39100-idp-display-name-key-index">
+        <preConditions onSqlOutput="TEST" onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="IDENTITY_PROVIDER" indexName="IDX_IDP_DISPLAY_NAME_KEY"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="IDENTITY_PROVIDER" indexName="IDX_IDP_DISPLAY_NAME_KEY">
+            <column name="REALM_ID"/>
+            <column name="DISPLAY_NAME_KEY"/>
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

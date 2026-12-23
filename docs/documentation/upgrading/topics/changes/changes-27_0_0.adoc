@@ -296,6 +296,28 @@ The original issuer cannot be recovered from those links, so {project_name} cann
 Configure a separate provider alias for every additional issuer and establish links to the intended local users after verifying account ownership.
 Update applications that select a provider alias to use the appropriate new alias.
 
+=== Identity provider display names are unique within a realm
+// https://github.com/keycloak/keycloak/issues/39100
+
+Two identity providers in the same realm can no longer use the same display name, regardless of their provider type.
+Display names are compared ignoring case and leading and trailing whitespace, including Unicode spaces such as the no-break space, so `Corporate SSO`, `corporate sso`, and ` Corporate SSO ` are the same name.
+Whitespace and other characters inside the name are compared as they are.
+Empty display names are not checked and can be used by any number of identity providers.
+
+Creating an identity provider, or changing its display name, fails with HTTP status `409 Conflict` when the display name is already used in the realm.
+This also applies to partial imports, including partial imports that overwrite an existing identity provider.
+
+Identity providers that already share a display name are kept as they are.
+They stay editable as long as their display name does not change, and you can rename them to a unique display name at any time.
+Importing a complete realm, for example from an export created by an earlier version, is not affected.
+
+If your provisioning scripts create identity providers by copying an existing one and changing only its alias, also set a unique display name.
+
+The display name is checked when an identity provider is saved, not by a database constraint, so two requests that set the same new display name at the same moment can both succeed.
+If that happens, rename one of the identity providers.
+
+To find identity providers with the same display name quickly, the upgrade adds the `DISPLAY_NAME_KEY` column and the `IDX_IDP_DISPLAY_NAME_KEY` index to the `IDENTITY_PROVIDER` table, and computes the column for existing identity providers.
+
 === JWT authorization grants respect the Account linking only setting (CVE-2026-133222)
 // https://github.com/keycloak/keycloak/issues/56243
 

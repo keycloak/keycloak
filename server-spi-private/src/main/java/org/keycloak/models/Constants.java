@@ -183,6 +183,12 @@ public final class Constants {
      */
     public static final String STORAGE_BATCH_SIZE = "org.keycloak.storage.batch_size";
 
+    /**
+     * If set as an attribute in the {@link KeycloakSession} with value {@link Boolean#TRUE}, skips identity provider
+     * display name uniqueness validation, as full realm imports do so that older exports with duplicates still import.
+     */
+    public static final String IDP_SKIP_DISPLAY_NAME_UNIQUENESS_CHECK = "org.keycloak.idp.skip_display_name_uniqueness_check";
+
     public static final String SNAPSHOT_VERSION = "999.0.0-SNAPSHOT";
 
     // Client Polices Realm Attributes Keys
