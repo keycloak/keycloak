@@ -192,12 +192,29 @@ public class KeycloakClientTest extends BaseOperatorTest {
                 String clientUuid = adminClient.realm("master").clients().findByClientId(clientName).get(0).getId();
                 assertThat(status.getUuid(), is(clientUuid));
 
+                // the digest of the secret value is kept in a Secret owned by the client
+                String trackingSecretName = clientName + "-oidc-hash";
+                Secret tracking = k8sclient.secrets().withName(trackingSecretName).get();
+                assertThat(tracking.getMetadata().getOwnerReferences().get(0).getUid(),
+                        is(k8sclient.resource(client).get().getMetadata().getUid()));
+                assertThat(tracking.getData().containsKey("nonce"), is(true));
+                assertThat(tracking.getData().containsKey("hash"), is(true));
+
+                // removing the reference to the Secret removes the tracking Secret, which requires the delete permission
+                K8sUtils.set(k8sclient, new KeycloakOIDCClientBuilder(client).editSpec().editClient().withAuth(null).endClient().endSpec().build());
+                Awaitility.await().until(() -> k8sclient.secrets().withName(trackingSecretName).get() == null);
+
+                // it is created again, and removed along with the client
+                K8sUtils.set(k8sclient, client);
+                Awaitility.await().ignoreExceptions().until(() -> k8sclient.secrets().withName(trackingSecretName).get() != null);
+
                 K8sUtils.set(k8sclient, new SecretBuilder().withNewMetadata().withName(CLIENT_SECRET).endMetadata()
                         .addToStringData("secret", "1234567890").build());
 
                 k8sclient.resource(client).withTimeout(10, TimeUnit.SECONDS).delete();
 
                 Awaitility.await().until(() -> adminClient.realm("master").clients().findAll().stream().noneMatch(cr -> cr.getClientId().equals(clientName)));
+                Awaitility.await().until(() -> k8sclient.secrets().withName(trackingSecretName).get() == null);
             }
 
             assertNull(k8sclient.resource(client).get());

@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +60,6 @@ import io.fabric8.kubernetes.api.model.EnvVarSourceBuilder;
 import io.fabric8.kubernetes.api.model.PodSpecFluent;
 import io.fabric8.kubernetes.api.model.PodTemplateSpec;
 import io.fabric8.kubernetes.api.model.Secret;
-import io.fabric8.kubernetes.api.model.SecretKeySelector;
 import io.fabric8.kubernetes.api.model.VolumeBuilder;
 import io.fabric8.kubernetes.api.model.VolumeMountBuilder;
 import io.fabric8.kubernetes.api.model.apps.StatefulSet;
@@ -91,6 +91,8 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
     public static final String CACHE_EMBEDDED_NODE_NAME = "KC_CACHE_EMBEDDED_NODE_NAME";
 
     private static final List<String> COPY_ENV = Arrays.asList("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY");
+    // the proxy URLs that may contain credentials, unlike NO_PROXY which is only a list of hosts
+    private static final List<String> PROXY_URL_ENV = Arrays.asList("HTTP_PROXY", "HTTPS_PROXY");
 
     public static final String CACHE_CONFIG_FILE_MOUNT_NAME = "cache-config-file-configmap";
 
@@ -480,11 +482,37 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
         var envVars = new ArrayList<>(varMap.values());
         baseDeployment.getSpec().getTemplate().getSpec().getContainers().get(0).setEnv(envVars);
 
-        // watch the secrets used by secret key - we don't currently expect configmaps or watch the initial-admin
-        TreeSet<String> serverConfigSecretsNames = envVars.stream().map(EnvVar::getValueFrom).filter(Objects::nonNull)
-                .map(EnvVarSource::getSecretKeyRef).filter(Objects::nonNull).peek(s -> allSecrets.add(s.getName(), s.getOptional())).map(SecretKeySelector::getName).collect(Collectors.toCollection(TreeSet::new));
+        // watch the secrets used by secret key - we don't currently expect configmaps or watch the bootstrap admin secrets
+        // the bootstrap admin references are excluded by the env var the first-class options produced rather than by name
+        // or secret name, so that a user supplied value for the same variable, or a secret that is also used by another
+        // setting, is still watched
+        // the tracking secret is not watched, it is written by the operator
+        Set<String> bootstrapAdminEnvNames = KeycloakDistConfigurator.BOOTSTRAP_ADMIN_OPTIONS.stream()
+                .map(o -> getKeycloakOptionEnvVarName(o)).collect(Collectors.toSet());
+        Set<EnvVar> unwatchedEnvVars = firstClasssEnvVars.stream()
+                .filter(e -> bootstrapAdminEnvNames.contains(e.getName())).collect(Collectors.toSet());
+        String trackingSecretName = SecretTracker.keycloakTrackingSecretName(keycloakCR);
+        // only store the values that are still referenced after the precedence merge, for example not those overridden by the pod template
+        getProxyCredentialValues().entrySet().stream()
+                .filter(e -> isTrackingSecretRef(varMap.get(e.getKey()), trackingSecretName, e.getKey()))
+                .forEach(e -> allSecrets.addSecretData(e.getKey(), e.getValue()));
+        TreeSet<String> serverConfigSecretsNames = new TreeSet<>();
+        envVars.stream().filter(e -> !unwatchedEnvVars.contains(e))
+                .map(EnvVar::getValueFrom).filter(Objects::nonNull)
+                .map(EnvVarSource::getSecretKeyRef).filter(Objects::nonNull)
+                .filter(s -> !trackingSecretName.equals(s.getName()))
+                .forEach(s -> {
+                    allSecrets.add(s.getName(), s.getOptional());
+                    serverConfigSecretsNames.add(s.getName());
+                });
 
         Log.debugf("Found config secrets names: %s", serverConfigSecretsNames);
+    }
+
+    private static boolean isTrackingSecretRef(EnvVar envVar, String trackingSecretName, String key) {
+        return envVar != null && envVar.getValueFrom() != null && envVar.getValueFrom().getSecretKeyRef() != null
+                && trackingSecretName.equals(envVar.getValueFrom().getSecretKeyRef().getName())
+                && key.equals(envVar.getValueFrom().getSecretKeyRef().getKey());
     }
 
     private static void setTelemetryEnvVars(Keycloak keycloakCR, Map<String, EnvVar> varMap) {
@@ -572,11 +600,14 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
                 })
                 .collect(Collectors.toCollection(ArrayList::new));
 
+        // proxy URLs with credentials are not added to the StatefulSet, which can be read without access to Secrets.
+        // They are stored in the tracking secret instead.
         for (String env : COPY_ENV) {
-            String value = System.getenv(env);
-            if (value != null) {
-                envVars.add(new EnvVarBuilder().withName(env).withValue(value).build());
+            String value = getEnv(env);
+            if (value == null) {
+                continue;
             }
+            envVars.add(hasCredentials(env, value) ? proxySecretRef(env, keycloakCR) : new EnvVarBuilder().withName(env).withValue(value).build());
         }
 
         envVars.add(new EnvVarBuilder().withName(POD_IP).withNewValueFrom().withNewFieldRef()
@@ -592,6 +623,81 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
                 .withFieldPath("metadata.name").withApiVersion("v1").endFieldRef().endValueFrom().build());
 
         return envVars;
+    }
+
+    // optional: the update job copies the references of the current StatefulSet, whose key may already be removed.
+    // A key that is missing is restored by the next reconciliation, which is polled for while values are tracked.
+    private static EnvVar proxySecretRef(String name, Keycloak keycloakCR) {
+        return new EnvVarBuilder().withName(name)
+                .withNewValueFrom().withNewSecretKeyRef().withName(SecretTracker.keycloakTrackingSecretName(keycloakCR))
+                .withKey(name).withOptional(true).endSecretKeyRef().endValueFrom().build();
+    }
+
+    /**
+     * Replaces proxy URLs with credentials that are literals with references to the tracking Secret.
+     * <p>
+     * To be used for containers that are copied from the current StatefulSet, which still has the literals
+     * if it was created by an earlier version of the operator. The literals may contain credentials, and the
+     * pods of jobs can be read, and their environment logged, by those without access to Secrets.
+     * The references are optional, so the proxy settings are simply not present if the key no longer exists.
+     * <p>
+     * Literals that are defined by the Keycloak CR itself are kept, as they are readable from the CR anyway
+     * and there is nowhere else to get them from.
+     */
+    public static List<EnvVar> hideProxyValues(List<EnvVar> env, Keycloak keycloakCR) {
+        return hideProxyValues(env, keycloakCR, System::getenv);
+    }
+
+    public static List<EnvVar> hideProxyValues(List<EnvVar> env, Keycloak keycloakCR, Function<String, String> envLookup) {
+        if (env == null) {
+            return null;
+        }
+        var userDefinedNames = userDefinedEnvNames(keycloakCR, envLookup);
+        return env.stream()
+                .map(e -> e.getValue() != null && hasCredentials(e.getName(), e.getValue())
+                        && !userDefinedNames.contains(e.getName())
+                                ? proxySecretRef(e.getName(), keycloakCR) : e)
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private static Set<String> userDefinedEnvNames(Keycloak keycloakCR, Function<String, String> envLookup) {
+        Set<String> result = new HashSet<>();
+        // podTemplate has higher precedence than operator environment
+        getPodTemplateSpec(keycloakCR).map(t -> t.getSpec()).map(s -> s.getContainers())
+                .flatMap(c -> c.stream().findFirst()).map(Container::getEnv)
+                .ifPresent(list -> list.stream().map(EnvVar::getName).forEach(result::add));
+        // spec.env only applies if the operator has not set the environment variable
+        Optional.ofNullable(keycloakCR.getSpec().getEnv()).orElse(List.of()).stream()
+                .map(ValueOrSecret::getName)
+                .filter(name -> envLookup.apply(name) == null)
+                .forEach(result::add);
+        return result;
+    }
+
+    // a conservative check, a false positive only results in the value being stored in the Secret
+    private static boolean hasCredentials(String name, String value) {
+        return PROXY_URL_ENV.contains(name) && value.contains("@");
+    }
+
+    /**
+     * @return the operator proxy values that must not be added to the StatefulSet
+     */
+    private Map<String, String> getProxyCredentialValues() {
+        Map<String, String> values = new LinkedHashMap<>();
+        for (String env : COPY_ENV) {
+            String value = getEnv(env);
+            if (value != null && hasCredentials(env, value)) {
+                values.put(env, value);
+            }
+        }
+        return values;
+    }
+
+    /**
+     * Reads from the environment of the operator, can be overridden to provide values for tests
+     */
+    protected String getEnv(String name) {
+        return System.getenv(name);
     }
 
     public static String getName(Keycloak keycloak) {
