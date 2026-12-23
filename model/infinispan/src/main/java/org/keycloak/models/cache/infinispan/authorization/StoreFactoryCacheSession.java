@@ -41,6 +41,7 @@ import org.keycloak.authorization.store.ResourceServerStore;
 import org.keycloak.authorization.store.ResourceStore;
 import org.keycloak.authorization.store.ScopeStore;
 import org.keycloak.authorization.store.StoreFactory;
+import org.keycloak.common.util.StringSerialization;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakTransaction;
@@ -331,79 +332,79 @@ public class StoreFactoryCacheSession implements CachedStoreFactoryProvider {
     }
 
     public static String getResourceServerByClientCacheKey(String clientId) {
-        return "resource.server.client.id." + clientId;
+        return StringSerialization.serialize("resource.server.client.id", clientId);
     }
 
     public static String getScopeByNameCacheKey(String name, String serverId) {
-        return "scope.name." + name + "." + serverId;
+        return StringSerialization.serialize("scope.name", name, serverId);
     }
 
     public static String getResourceByNameCacheKey(String name, String ownerId, String serverId) {
-        return "resource.name." + name + "." + ownerId + "." + serverId;
+        return StringSerialization.serialize("resource.name", name, ownerId, serverId);
     }
 
     public static String getResourceByOwnerCacheKey(String owner, String serverId) {
-        return "resource.owner." + owner + "." + serverId;
+        return StringSerialization.serialize("resource.owner", owner, serverId);
     }
 
     public static String getResourceByTypeCacheKey(String type, String serverId) {
-        return "resource.type." + type + "." + serverId;
+        return StringSerialization.serialize("resource.type", type, serverId);
     }
 
     public static String getResourceByTypeCacheKey(String type, String owner, String serverId) {
-        return "resource.type." + type + ".owner." + owner + "." + serverId;
+        return StringSerialization.serialize("resource.type.owner", type, owner, serverId);
     }
 
     public static String getResourceByTypeInstanceCacheKey(String type, String serverId) {
-        return "resource.type.instance." + type + "." + serverId;
+        return StringSerialization.serialize("resource.type.instance", type, serverId);
     }
 
     public static String getResourceByUriCacheKey(String uri, String serverId) {
-        return "resource.uri." + uri + "." + serverId;
+        return StringSerialization.serialize("resource.uri", uri, serverId);
     }
 
     public static String getResourceByScopeCacheKey(String scopeId, String serverId) {
-        return "resource.scope." + scopeId + "." + serverId;
+        return StringSerialization.serialize("resource.scope", scopeId, serverId);
     }
 
     public static String getPolicyByNameCacheKey(String name, String serverId) {
-        return "policy.name." + name + "." + serverId;
+        return StringSerialization.serialize("policy.name", name, serverId);
     }
 
     public static String getPolicyByResource(String resourceId, String serverId) {
-        return "policy.resource." + resourceId + "." + serverId;
+        return StringSerialization.serialize("policy.resource", resourceId, serverId);
     }
 
     public static String getPolicyByResourceType(String type, String serverId) {
-        return "policy.resource.type." + type + "." + serverId;
+        return StringSerialization.serialize("policy.resource.type", type, serverId);
     }
 
     public static String getPolicyByScope(String scope, String serverId) {
-        return "policy.scope." + scope + "." + serverId;
+        return StringSerialization.serialize("policy.scope", scope, serverId);
     }
 
     public static String getPolicyByResourceScope(String scope, String resourceId, String serverId) {
-        return "policy.resource. " + resourceId + ".scope." + scope + "." + serverId;
+        return StringSerialization.serialize("policy.resource.scope", scope, resourceId, serverId);
     }
 
     public static String getPermissionTicketByResource(String resourceId, String serverId) {
-        return "permission.ticket.resource." + resourceId + "." + serverId;
+        return StringSerialization.serialize("permission.ticket.resource", resourceId, serverId);
     }
 
     public static String getPermissionTicketByScope(String scopeId, String serverId) {
-        return "permission.ticket.scope." + scopeId + "." + serverId;
+        return StringSerialization.serialize("permission.ticket.scope", scopeId, serverId);
     }
 
     public static String getPermissionTicketByGranted(String userId, String serverId) {
-        return "permission.ticket.granted." + userId + "." + serverId;
+        return StringSerialization.serialize("permission.ticket.granted", userId, serverId);
     }
 
     public static String getPermissionTicketByResourceNameAndGranted(String resourceName, String userId, String serverId) {
-        return "permission.ticket.granted." + resourceName + "." + userId + "." + serverId;
+        return StringSerialization.serialize("permission.ticket.granted.name", resourceName, userId, serverId);
     }
 
     public static String getPermissionTicketByOwner(String owner, String serverId) {
-        return "permission.ticket.owner." + owner + "." + serverId;
+        return StringSerialization.serialize("permission.ticket.owner", owner, serverId);
     }
 
     public StoreFactory getDelegate() {
