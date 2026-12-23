@@ -43,6 +43,10 @@ To disable automatically trusting the cluster CAs entirely:
 
 Note that if the corresponding files are not mounted into the container, they will not be included regardless of the option values.
 
+When `--truststore-kubernetes-enabled=true` (the default) and at least one of these CA files is present, {project_name} writes a generated system truststore to the `data` directory during startup (`/opt/keycloak/data` in the container image). In the default configuration, the file is named `keycloak-truststore.p12`. In strict FIPS mode, it is named `keycloak-truststore.bcfks`. If {project_name} cannot write the truststore, startup fails.
+
+The `data` directory must be writable by the {project_name} process. If you cannot make it writable and do not need the cluster CAs, you can disable their automatic inclusion by setting `--truststore-kubernetes-enabled=false` or the `KC_TRUSTSTORE_KUBERNETES_ENABLED=false` environment variable. This prevents the Kubernetes and OpenShift CA files from being added to the system truststore. If you configure other truststore sources, {project_name} may still need to write a generated system truststore to the `data` directory.
+
 WARNING: When `https-client-auth` is set to `required` or `request` without an explicit `https-trust-store-file`, mTLS client certificate validation falls back to the system truststore. With `truststore-kubernetes-enabled=true`, this means certificates signed by the Kubernetes cluster CA will be accepted as valid client certificates. If this is not desired, either set `https-trust-store-file` explicitly or disable `truststore-kubernetes-enabled`.
 
 == Hostname Verification Policy
