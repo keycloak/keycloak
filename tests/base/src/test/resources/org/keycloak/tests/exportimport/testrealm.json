@@ -517,7 +517,7 @@
                         "logic": "POSITIVE",
                         "decisionStrategy": "UNANIMOUS",
                         "config": {
-                            "clients": "[\"broker\",\"admin-cli\"]"
+                            "clients": "[\"account\",\"admin-cli\"]"
                         }
                     },
                     {

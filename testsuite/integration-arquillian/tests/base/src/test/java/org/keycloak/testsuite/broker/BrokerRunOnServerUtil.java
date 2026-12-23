@@ -21,16 +21,11 @@ import org.keycloak.authentication.authenticators.browser.OTPFormAuthenticatorFa
 import org.keycloak.authentication.authenticators.browser.PasswordFormFactory;
 import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.AuthenticationFlowModel;
-import org.keycloak.models.ClientModel;
-import org.keycloak.models.Constants;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.RealmModel;
-import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
 import org.keycloak.models.session.UserSessionPersisterProvider;
-import org.keycloak.models.utils.KeycloakModelUtils;
-import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.testframework.remote.providers.runonserver.RunOnServer;
 import org.keycloak.testsuite.client.KeycloakTestingClient;
 import org.keycloak.testsuite.util.FlowUtil;
@@ -76,46 +71,6 @@ final class BrokerRunOnServerUtil {
             IdentityProviderModel idp = session.identityProviders().getByAlias(idpAlias);
             idp.setPostBrokerLoginFlowId(null);
             session.identityProviders().update(idp);
-        };
-    }
-
-    static RunOnServer grantReadTokenRole(String username) {
-        return session -> {
-            RealmModel realm = session.getContext().getRealm();
-            ClientModel brokerClient = getOrCreateBrokerServiceClient(realm);
-            RoleModel readTokenRole = brokerClient.getRole(Constants.READ_TOKEN_ROLE);
-            UserModel user = session.users().getUserByUsername(realm, username);
-            user.grantRole(readTokenRole);
-        };
-    }
-
-    /**
-     * The broker client/role are no longer set up automatically (identity-brokering-api v1 was removed);
-     * this test exercises the read-token role independently, so create them on demand.
-     */
-    private static ClientModel getOrCreateBrokerServiceClient(RealmModel realm) {
-        ClientModel brokerClient = realm.getClientByClientId(Constants.BROKER_SERVICE_CLIENT_ID);
-        if (brokerClient == null) {
-            brokerClient = KeycloakModelUtils.createManagementClient(realm, Constants.BROKER_SERVICE_CLIENT_ID);
-            brokerClient.setEnabled(true);
-            brokerClient.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
-            brokerClient.setFullScopeAllowed(false);
-            for (String role : Constants.BROKER_SERVICE_ROLES) {
-                brokerClient.addRole(role);
-            }
-        } else if (brokerClient.getRole(Constants.READ_TOKEN_ROLE) == null) {
-            brokerClient.addRole(Constants.READ_TOKEN_ROLE);
-        }
-        return brokerClient;
-    }
-
-    static RunOnServer revokeReadTokenRole(String username) {
-        return session -> {
-            RealmModel realm = session.getContext().getRealm();
-            ClientModel brokerClient = realm.getClientByClientId(Constants.BROKER_SERVICE_CLIENT_ID);
-            RoleModel readTokenRole = brokerClient.getRole(Constants.READ_TOKEN_ROLE);
-            UserModel user = session.users().getUserByUsername(realm, username);
-            user.deleteRoleMapping(readTokenRole);
         };
     }
 

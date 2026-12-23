@@ -32,6 +32,9 @@ Identity Brokering API V2 is now the only version, and it is enabled by default;
 
 If you previously set `--features=identity-brokering-api:v1`, remove that setting. Setting `--features=identity-brokering-api:v2` is still accepted but no longer necessary, since V2 is the default.
 Applications that retrieved stored external tokens using the V1 endpoint must switch to the authenticated V2 `+POST+` request, which requires the client to be confidential rather than relying on the user's `broker.read-token` role.
+The *Stored tokens readable* identity provider setting, which granted the `broker.read-token` role to users on their first login, is also removed.
+The `addReadTokenRoleOnCreate` property is no longer part of the identity provider representation, but realm exports and imports that still contain it continue to import, and the property is ignored.
+Existing `broker.read-token` role mappings are not removed automatically.
 
 If you maintain a custom identity provider, remove any override of the deprecated two-argument `retrieveToken(KeycloakSession, FederatedIdentityModel)` method on `UserAuthenticationIdentityProvider`; only the four-argument overload used by V2 remains.
 

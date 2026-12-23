@@ -56,7 +56,6 @@ public interface InterfaceSamlIdentityProviderStoreTokenTest extends InterfaceId
                     .attribute(SAMLIdentityProviderConfig.POST_BINDING_RESPONSE, Boolean.TRUE.toString())
                     .attribute(IdentityProviderModel.METADATA_DESCRIPTOR_URL, "http://localhost:8080/realms/" + EXTERNAL_REALM_NAME + "/protocol/saml/descriptor")
                     .storeToken(true)
-                    .addReadTokenRoleOnCreate(true)
                     .build());
             realm.identityProviderMappers(createMapper("email"))
                     .identityProviderMappers(createMapper("firstName"))

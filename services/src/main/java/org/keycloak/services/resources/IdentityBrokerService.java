@@ -624,20 +624,6 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
             event.user(federatedUser);
             event.detail(Details.USERNAME, federatedUser.getUsername());
 
-            if (Booleans.isTrue(context.getIdpConfig().isAddReadTokenRoleOnCreate())) {
-                ClientModel brokerClient = realmModel.getClientByClientId(Constants.BROKER_SERVICE_CLIENT_ID);
-                if (brokerClient == null) {
-                    logger.warnf("Identity provider '%s' has 'Stored tokens readable' enabled, but the broker client does not exist. This option requires the broker client with read-token role, which is only created when identity-broker-api:v1 is enabled.", context.getIdpConfig().getAlias());
-                } else {
-                    RoleModel readTokenRole = brokerClient.getRole(Constants.READ_TOKEN_ROLE);
-                    if (readTokenRole == null) {
-                        logger.warnf("Identity provider '%s' has 'Stored tokens readable' enabled, but the read-token role does not exist in the broker client.", context.getIdpConfig().getAlias());
-                    } else {
-                        federatedUser.grantRole(readTokenRole);
-                    }
-                }
-            }
-
             // Add federated identity link here
             if (!(federatedUser instanceof LightweightUserAdapter)) {
                 checkOverrideLink(authSession, federatedUser, providerAlias);
