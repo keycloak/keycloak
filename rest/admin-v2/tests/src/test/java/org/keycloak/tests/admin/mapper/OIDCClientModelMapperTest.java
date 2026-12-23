@@ -27,6 +27,7 @@ import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.representations.admin.v2.BaseClientRepresentation;
 import org.keycloak.representations.admin.v2.OIDCClientRepresentation;
+import org.keycloak.services.client.SimpleClientModel;
 import org.keycloak.services.client.scim.OIDCClientModelSchema;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -359,6 +360,60 @@ public class OIDCClientModelMapperTest {
             assertThat(clientModel.isStandardFlowEnabled(), is(false));
             assertThat(clientModel.isImplicitFlowEnabled(), is(false));
             assertThat(clientModel.isDirectAccessGrantsEnabled(), is(false));
+        } finally {
+            realm.removeClient(clientModel.getId());
+        }
+    }
+
+    @TestOnServer
+    public void toModel_clearsCollectionsWhenNull(KeycloakSession session) {
+        RealmModel realm = session.realms().getRealmByName("master");
+        session.getContext().setRealm(realm);
+
+        ClientModel clientModel = realm.addClient("test-tomodel-nullcollections");
+        try {
+            clientModel.setStandardFlowEnabled(true);
+            clientModel.setImplicitFlowEnabled(true);
+            clientModel.setDirectAccessGrantsEnabled(true);
+            clientModel.setRedirectUris(Set.of("http://example.com/callback"));
+            clientModel.setWebOrigins(Set.of("http://example.com"));
+
+            OIDCClientRepresentation rep = new OIDCClientRepresentation();
+            rep.setEnabled(true);
+            rep.setClientId("test-tomodel-nullcollections");
+            rep.setLoginFlows(null);
+            rep.setRedirectUris(null);
+            rep.setWebOrigins(null);
+
+            OIDCClientModelSchema schema = OIDCClientModelSchema.INSTANCE;
+            schema.populate(clientModel, rep);
+
+            assertThat(clientModel.isStandardFlowEnabled(), is(false));
+            assertThat(clientModel.isImplicitFlowEnabled(), is(false));
+            assertThat(clientModel.isDirectAccessGrantsEnabled(), is(false));
+            assertThat(clientModel.getRedirectUris(), empty());
+            assertThat(clientModel.getWebOrigins(), empty());
+
+            // Also verify SimpleClientModel (does not lazily replace null) never retains null
+            SimpleClientModel simpleModel = new SimpleClientModel("test-simple-nullcollections", realm);
+            simpleModel.setRedirectUris(Set.of("http://example.com/callback"));
+            simpleModel.setWebOrigins(Set.of("http://example.com"));
+            schema.populate(simpleModel, rep);
+
+            assertThat(simpleModel.getRedirectUris(), notNullValue());
+            assertThat(simpleModel.getRedirectUris(), empty());
+            assertThat(simpleModel.getWebOrigins(), notNullValue());
+            assertThat(simpleModel.getWebOrigins(), empty());
+
+            // And fromModel normalizes null model collections to empty sets
+            simpleModel.setRedirectUris(null);
+            simpleModel.setWebOrigins(null);
+            OIDCClientRepresentation mapped = (OIDCClientRepresentation) schema.fromModel(
+                    simpleModel, Set.of("clientId", "protocol", "redirectUris", "webOrigins"));
+            assertThat(mapped.getRedirectUris(), notNullValue());
+            assertThat(mapped.getRedirectUris(), empty());
+            assertThat(mapped.getWebOrigins(), notNullValue());
+            assertThat(mapped.getWebOrigins(), empty());
         } finally {
             realm.removeClient(clientModel.getId());
         }

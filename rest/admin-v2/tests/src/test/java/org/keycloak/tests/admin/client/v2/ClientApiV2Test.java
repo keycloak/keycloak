@@ -73,6 +73,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpOptions;
 import org.apache.http.client.methods.HttpPatch;
+import org.apache.http.client.methods.HttpPost;
+import org.apache.http.client.methods.HttpPut;
 import org.apache.http.client.utils.URIBuilder;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -89,6 +91,7 @@ import static org.keycloak.services.cors.Cors.ORIGIN_HEADER;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -1349,6 +1352,177 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
         // now turn this client to public one
         putAuth = getResultingAuthConfigPut(null, clientId);
         assertThat(putAuth, nullValue());
+    }
+
+    @Test
+    void putAndPatchWithNullCollectionsClearsCollections() throws IOException {
+        String clientId = "null-collections-client";
+        Set<OIDCClientRepresentation.Flow> allMappedFlows = Set.of(
+                OIDCClientRepresentation.Flow.STANDARD,
+                OIDCClientRepresentation.Flow.IMPLICIT,
+                OIDCClientRepresentation.Flow.DIRECT_GRANT,
+                OIDCClientRepresentation.Flow.SERVICE_ACCOUNT);
+
+        OIDCClientRepresentation rep = new OIDCClientRepresentation();
+        rep.setEnabled(true);
+        rep.setClientId(clientId);
+        rep.setRedirectUris(Set.of("http://localhost/callback"));
+        rep.setWebOrigins(Set.of("http://localhost"));
+        rep.setRoles(Set.of("role1"));
+        rep.setLoginFlows(allMappedFlows);
+        rep.setServiceAccountRoles(Set.of("offline_access"));
+        OIDCClientRepresentation.Auth auth = new OIDCClientRepresentation.Auth();
+        auth.setMethod(ClientIdAndSecretAuthenticator.PROVIDER_ID);
+        auth.setSecret("top-secret");
+        rep.setAuth(auth);
+
+        try (var response = getClientsApi().createClient(rep)) {
+            assertEquals(201, response.getStatus());
+            OIDCClientRepresentation created = response.readEntity(OIDCClientRepresentation.class);
+            testRealm.cleanup().add(realm -> realm.clients().delete(created.getUuid()));
+            assertThat(created.getLoginFlows(), is(allMappedFlows));
+            assertThat(created.getRedirectUris(), is(Set.of("http://localhost/callback")));
+            assertThat(created.getWebOrigins(), is(Set.of("http://localhost")));
+            assertThat(created.getRoles(), is(Set.of("role1")));
+            assertThat(created.getServiceAccountRoles(), is(Set.of("offline_access")));
+        }
+
+        // PATCH with explicit nulls clears all OIDC collections instead of preserving null or throwing NPE
+        HttpPatch patchRequest = new HttpPatch(getClientApiUrl(clientId));
+        setAuthHeader(patchRequest);
+        patchRequest.setHeader(HttpHeaders.CONTENT_TYPE, PatchTypeNames.JSON_MERGE);
+        patchRequest.setEntity(new StringEntity(
+                "{\"loginFlows\":null,\"redirectUris\":null,\"webOrigins\":null,\"roles\":null,\"serviceAccountRoles\":null}",
+                StandardCharsets.UTF_8));
+        try (var response = client.execute(patchRequest)) {
+            String body = EntityUtils.toString(response.getEntity());
+            assertEquals(200, response.getStatusLine().getStatusCode(), "Response body: " + body);
+            OIDCClientRepresentation patched = mapper.readValue(body, OIDCClientRepresentation.class);
+            assertThat(patched.getLoginFlows(), empty());
+            assertThat(patched.getRedirectUris(), empty());
+            assertThat(patched.getWebOrigins(), empty());
+            assertThat(patched.getRoles(), empty());
+            assertThat(patched.getServiceAccountRoles(), empty());
+        }
+        OIDCClientRepresentation afterPatch = (OIDCClientRepresentation) getClientsApi().client(clientId).getClient();
+        assertThat(afterPatch.getLoginFlows(), empty());
+        assertThat(afterPatch.getRedirectUris(), empty());
+        assertThat(afterPatch.getWebOrigins(), empty());
+        assertThat(afterPatch.getRoles(), empty());
+        assertThat(afterPatch.getServiceAccountRoles(), empty());
+
+        // Re-populate all collections before testing PUT with explicit nulls
+        try (var response = getClientsApi().client(clientId).createOrUpdateClient(rep)) {
+            assertEquals(200, response.getStatus());
+            OIDCClientRepresentation updated = response.readEntity(OIDCClientRepresentation.class);
+            assertThat(updated.getLoginFlows(), is(allMappedFlows));
+            assertThat(updated.getRedirectUris(), is(Set.of("http://localhost/callback")));
+            assertThat(updated.getWebOrigins(), is(Set.of("http://localhost")));
+            assertThat(updated.getRoles(), is(Set.of("role1")));
+            assertThat(updated.getServiceAccountRoles(), is(Set.of("offline_access")));
+        }
+
+        // PUT with explicit nulls clears all OIDC collections instead of preserving null or throwing NPE
+        HttpPut putRequest = new HttpPut(getClientApiUrl(clientId));
+        setAuthHeader(putRequest);
+        putRequest.setHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON);
+        String putBody = String.format(Locale.ROOT,
+                "{\"protocol\":\"openid-connect\",\"clientId\":\"%s\",\"enabled\":true,"
+                        + "\"auth\":{\"method\":\"client-secret\",\"secret\":\"top-secret\"},"
+                        + "\"loginFlows\":null,\"redirectUris\":null,\"webOrigins\":null,"
+                        + "\"roles\":null,\"serviceAccountRoles\":null}",
+                clientId);
+        putRequest.setEntity(new StringEntity(putBody, StandardCharsets.UTF_8));
+        try (var response = client.execute(putRequest)) {
+            String body = EntityUtils.toString(response.getEntity());
+            assertEquals(200, response.getStatusLine().getStatusCode(), "Response body: " + body);
+            OIDCClientRepresentation putResult = mapper.readValue(body, OIDCClientRepresentation.class);
+            assertThat(putResult.getLoginFlows(), empty());
+            assertThat(putResult.getRedirectUris(), empty());
+            assertThat(putResult.getWebOrigins(), empty());
+            assertThat(putResult.getRoles(), empty());
+            assertThat(putResult.getServiceAccountRoles(), empty());
+        }
+        OIDCClientRepresentation afterPut = (OIDCClientRepresentation) getClientsApi().client(clientId).getClient();
+        assertThat(afterPut.getLoginFlows(), empty());
+        assertThat(afterPut.getRedirectUris(), empty());
+        assertThat(afterPut.getWebOrigins(), empty());
+        assertThat(afterPut.getRoles(), empty());
+        assertThat(afterPut.getServiceAccountRoles(), empty());
+
+        // POST create with explicit nulls succeeds with empty collections
+        String createClientId = "post-null-collections-client";
+        HttpPost postRequest = new HttpPost(getClientsApiUrl());
+        setAuthHeader(postRequest);
+        postRequest.setHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON);
+        String postBody = String.format(Locale.ROOT,
+                "{\"protocol\":\"openid-connect\",\"clientId\":\"%s\",\"enabled\":true,"
+                        + "\"loginFlows\":null,\"redirectUris\":null,\"webOrigins\":null,"
+                        + "\"roles\":null,\"serviceAccountRoles\":null}",
+                createClientId);
+        postRequest.setEntity(new StringEntity(postBody, StandardCharsets.UTF_8));
+        try (var response = client.execute(postRequest)) {
+            String body = EntityUtils.toString(response.getEntity());
+            assertEquals(201, response.getStatusLine().getStatusCode(), "Response body: " + body);
+            OIDCClientRepresentation created = mapper.readValue(body, OIDCClientRepresentation.class);
+            testRealm.cleanup().add(realm -> realm.clients().delete(created.getUuid()));
+            assertThat(created.getLoginFlows(), empty());
+            assertThat(created.getRedirectUris(), empty());
+            assertThat(created.getWebOrigins(), empty());
+            assertThat(created.getRoles(), empty());
+            assertThat(created.getServiceAccountRoles(), empty());
+        }
+
+        // SAML PATCH and PUT with explicit null redirectUris and roles clear both collections
+        String samlClientId = "saml-null-collections-client";
+        SAMLClientRepresentation samlRep = new SAMLClientRepresentation();
+        samlRep.setEnabled(true);
+        samlRep.setClientId(samlClientId);
+        samlRep.setRedirectUris(Set.of("http://localhost/saml/callback"));
+        samlRep.setRoles(Set.of("saml-role"));
+        try (var response = getClientsApi().createClient(samlRep)) {
+            assertEquals(201, response.getStatus());
+            SAMLClientRepresentation created = response.readEntity(SAMLClientRepresentation.class);
+            testRealm.cleanup().add(realm -> realm.clients().delete(created.getUuid()));
+            assertThat(created.getRedirectUris(), is(Set.of("http://localhost/saml/callback")));
+            assertThat(created.getRoles(), is(Set.of("saml-role")));
+        }
+
+        HttpPatch samlPatch = new HttpPatch(getClientApiUrl(samlClientId));
+        setAuthHeader(samlPatch);
+        samlPatch.setHeader(HttpHeaders.CONTENT_TYPE, PatchTypeNames.JSON_MERGE);
+        samlPatch.setEntity(new StringEntity("{\"redirectUris\":null,\"roles\":null}", StandardCharsets.UTF_8));
+        try (var response = client.execute(samlPatch)) {
+            String body = EntityUtils.toString(response.getEntity());
+            assertEquals(200, response.getStatusLine().getStatusCode(), "Response body: " + body);
+            SAMLClientRepresentation patched = mapper.readValue(body, SAMLClientRepresentation.class);
+            assertThat(patched.getRedirectUris(), empty());
+            assertThat(patched.getRoles(), empty());
+        }
+        SAMLClientRepresentation afterSamlPatch = (SAMLClientRepresentation) getClientsApi().client(samlClientId).getClient();
+        assertThat(afterSamlPatch.getRedirectUris(), empty());
+        assertThat(afterSamlPatch.getRoles(), empty());
+
+        try (var response = getClientsApi().client(samlClientId).createOrUpdateClient(samlRep)) {
+            assertEquals(200, response.getStatus());
+        }
+        HttpPut samlPut = new HttpPut(getClientApiUrl(samlClientId));
+        setAuthHeader(samlPut);
+        samlPut.setHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON);
+        String samlPutBody = String.format(Locale.ROOT,
+                "{\"protocol\":\"saml\",\"clientId\":\"%s\",\"enabled\":true,\"redirectUris\":null,\"roles\":null}",
+                samlClientId);
+        samlPut.setEntity(new StringEntity(samlPutBody, StandardCharsets.UTF_8));
+        try (var response = client.execute(samlPut)) {
+            String body = EntityUtils.toString(response.getEntity());
+            assertEquals(200, response.getStatusLine().getStatusCode(), "Response body: " + body);
+            SAMLClientRepresentation putResult = mapper.readValue(body, SAMLClientRepresentation.class);
+            assertThat(putResult.getRedirectUris(), empty());
+            assertThat(putResult.getRoles(), empty());
+        }
+        SAMLClientRepresentation afterSamlPut = (SAMLClientRepresentation) getClientsApi().client(samlClientId).getClient();
+        assertThat(afterSamlPut.getRedirectUris(), empty());
+        assertThat(afterSamlPut.getRoles(), empty());
     }
 
     private OIDCClientRepresentation.Auth getResultingAuthConfigPost(OIDCClientRepresentation.Auth auth, String clientId, String... additionalFields) throws IllegalArgumentException {

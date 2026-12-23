@@ -26,6 +26,7 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
 import org.keycloak.representations.admin.v2.BaseClientRepresentation;
 import org.keycloak.representations.admin.v2.SAMLClientRepresentation;
+import org.keycloak.services.client.SimpleClientModel;
 import org.keycloak.services.client.scim.SAMLClientModelSchema;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -36,8 +37,10 @@ import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 
 @KeycloakIntegrationTest(config = SAMLClientModelMapperTest.ServerConfig.class)
@@ -252,6 +255,42 @@ public class SAMLClientModelMapperTest {
             assertThat(clientModel.getBaseUrl(), is("http://example.com/saml"));
             assertThat(clientModel.getRedirectUris(), contains("http://example.com/saml/callback"));
             assertThat(clientModel.getProtocol(), is(SAMLClientRepresentation.PROTOCOL));
+        } finally {
+            realm.removeClient(clientModel.getId());
+        }
+    }
+
+    @TestOnServer
+    public void toModel_clearsRedirectUrisWhenNull(KeycloakSession session) {
+        RealmModel realm = session.realms().getRealmByName("master");
+        session.getContext().setRealm(realm);
+
+        ClientModel clientModel = realm.addClient("test-saml-tomodel-null-redirecturis");
+        try {
+            clientModel.setProtocol(SAMLClientRepresentation.PROTOCOL);
+            clientModel.setRedirectUris(Set.of("http://example.com/saml/callback"));
+
+            SAMLClientRepresentation rep = new SAMLClientRepresentation();
+            rep.setEnabled(true);
+            rep.setClientId("test-saml-tomodel-null-redirecturis");
+            rep.setRedirectUris(null);
+
+            SAMLClientModelSchema schema = SAMLClientModelSchema.INSTANCE;
+            schema.populate(clientModel, rep);
+            assertThat(clientModel.getRedirectUris(), empty());
+
+            SimpleClientModel simpleModel = new SimpleClientModel("test-saml-simple-null", realm);
+            simpleModel.setProtocol(SAMLClientRepresentation.PROTOCOL);
+            simpleModel.setRedirectUris(Set.of("http://example.com/saml/callback"));
+            schema.populate(simpleModel, rep);
+            assertThat(simpleModel.getRedirectUris(), notNullValue());
+            assertThat(simpleModel.getRedirectUris(), empty());
+
+            simpleModel.setRedirectUris(null);
+            SAMLClientRepresentation mapped = (SAMLClientRepresentation) schema.fromModel(
+                    simpleModel, Set.of("clientId", "protocol", "redirectUris"));
+            assertThat(mapped.getRedirectUris(), notNullValue());
+            assertThat(mapped.getRedirectUris(), empty());
         } finally {
             realm.removeClient(clientModel.getId());
         }

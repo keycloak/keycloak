@@ -44,7 +44,7 @@ public abstract class BaseClientModelSchema<R extends BaseClientRepresentation>
         map.put("description",      stringAttr("description",      "description",           BaseClientRepresentation::setDescription,    ClientModel::setDescription));
         map.put("displayName",      stringAttr("displayName",      "name",                  BaseClientRepresentation::setDisplayName,    ClientModel::setName));
         map.put("appUrl",           stringAttr("appUrl",           "baseUrl",               BaseClientRepresentation::setAppUrl,         ClientModel::setBaseUrl));
-        map.put("redirectUris",     multivaluedStringAttr("redirectUris",    "redirectUris", BaseClientRepresentation::setRedirectUris, (BiConsumer<ClientModel, Set<String>>) (model, uris) -> model.setRedirectUris(uris != null ? new LinkedHashSet<>(uris) : null)));
+        map.put("redirectUris",     multivaluedStringAttr("redirectUris",    "redirectUris", BaseClientRepresentation::setRedirectUris, (BiConsumer<ClientModel, Set<String>>) (model, uris) -> model.setRedirectUris(uris != null ? new LinkedHashSet<>(uris) : new LinkedHashSet<>())));
         map.put("roles",            multivaluedStringAttr("roles",           "roles",       BaseClientRepresentation::setRoles, null));
         map.put("createdTimestamp", longAttr  ("createdTimestamp", "createdTimestamp",      BaseClientRepresentation::setCreatedTimestamp,  null));  // read-only
         map.put("updatedTimestamp", longAttr  ("updatedTimestamp", "lastModifiedTimestamp", BaseClientRepresentation::setUpdatedTimestamp, null));  // read-only
@@ -200,7 +200,7 @@ public abstract class BaseClientModelSchema<R extends BaseClientRepresentation>
             case "description"           -> model.getDescription();
             case "displayName"           -> model.getName();
             case "appUrl"                -> model.getBaseUrl();
-            case "redirectUris"          -> model.getRedirectUris() != null ? new LinkedHashSet<>(model.getRedirectUris()) : null;
+            case "redirectUris"          -> model.getRedirectUris() != null ? new LinkedHashSet<>(model.getRedirectUris()) : new LinkedHashSet<>();
             case "roles"                 -> model.getRolesStream().map(RoleModel::getName).collect(Collectors.toCollection(LinkedHashSet::new));
             case "createdTimestamp"      -> model.getCreatedTimestamp();
             case "updatedTimestamp"      -> model.getLastModifiedTimestamp();
