@@ -637,7 +637,9 @@ public class FreeMarkerLoginFormsProvider implements LoginFormsProvider {
         // language links do not carry, so pointing them back at the broker URL only leads to an
         // error page. Use the action URI instead, which opens the current login step.
         if (actionUri != null && isIdentityProviderBrokerPath(requestPath)) {
-            return UriBuilder.fromUri(actionUri.getPath()).replaceQuery(baseUri.getQuery());
+            // getRawQuery(): getQuery() decodes percent escapes, so a client_id such as
+            // foo%26bar would turn into foo&bar and resolve to the wrong client.
+            return UriBuilder.fromUri(actionUri.getPath()).replaceQuery(baseUri.getRawQuery());
         }
         return UriBuilder.fromUri(baseUri).path(requestPath);
     }

@@ -60,6 +60,14 @@ public class FreeMarkerLoginFormsProviderTest {
     }
 
     @Test
+    public void loginExpiredLocaleLinksKeepEncodedQueryParameters() {
+        URI baseUri = URI.create("http://localhost:8080/?client_id=foo%26bar&tab_id=tab");
+        URI uri = FreeMarkerLoginFormsProvider.loginExpiredPageUriForLocale(baseUri,
+                "realms/test/broker/github/login", ACTION_URI).build();
+        Assert.assertEquals("/realms/test/login-actions/authenticate?client_id=foo%26bar&tab_id=tab", uri.toString());
+    }
+
+    @Test
     public void brokerPathDetection() {
         Assert.assertTrue(FreeMarkerLoginFormsProvider.isIdentityProviderBrokerPath("realms/test/broker/github/login"));
         Assert.assertTrue(FreeMarkerLoginFormsProvider.isIdentityProviderBrokerPath("realms/test/broker/github/endpoint"));
