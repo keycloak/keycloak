@@ -140,11 +140,11 @@ public class ClientRepresentationComparator {
         compare("attr[saml_name_id_format]→nameIdFormat", attrs.get(SAML_NAME_ID_FORMAT_ATTRIBUTE),
                 saml.getNameIdFormat() != null ? saml.getNameIdFormat().toJson() : null);
         compareSamlBoolean(SAML_FORCE_NAME_ID_FORMAT_ATTRIBUTE, "forceNameIdFormat", saml.getForceNameIdFormat());
-        compareSamlBoolean(SAML_AUTHNSTATEMENT, "includeAuthnStatement", saml.getIncludeAuthnStatement());
-        compareSamlBoolean(SAML_SERVER_SIGNATURE, "signDocuments", saml.getSignDocuments());
+        compareSamlEffectiveBoolean(SAML_AUTHNSTATEMENT, "includeAuthnStatement", saml.getIncludeAuthnStatement());
+        compareSamlEffectiveBoolean(SAML_SERVER_SIGNATURE, "signDocuments", saml.getSignDocuments());
         compareSamlBoolean(SAML_ASSERTION_SIGNATURE, "signAssertions", saml.getSignAssertions());
-        compareSamlBoolean(SAML_CLIENT_SIGNATURE_ATTRIBUTE, "clientSignatureRequired", saml.getClientSignatureRequired());
-        compareSamlBoolean(SAML_FORCE_POST_BINDING, "forcePostBinding", saml.getForcePostBinding());
+        compareSamlEffectiveBoolean(SAML_CLIENT_SIGNATURE_ATTRIBUTE, "clientSignatureRequired", saml.getClientSignatureRequired());
+        compareSamlEffectiveBoolean(SAML_FORCE_POST_BINDING, "forcePostBinding", saml.getForcePostBinding());
         compareSamlBoolean(SAML_ALLOW_ECP_FLOW, "allowEcpFlow", saml.getAllowEcpFlow());
         compare("attr[saml.signature.algorithm]→signatureAlgorithm", attrs.get(SAML_SIGNATURE_ALGORITHM), saml.getSignatureAlgorithm() != null ? saml.getSignatureAlgorithm().name() : null);
         compare("attr[saml_signature_canonicalization_method]→signatureCanonicalizationMethod", attrs.get(SAML_CANONICALIZATION_METHOD_ATTRIBUTE), saml.getSignatureCanonicalizationMethod());
@@ -154,6 +154,13 @@ public class ClientRepresentationComparator {
     private void compareSamlBoolean(String attrName, String v2FieldName, Boolean v2Value) {
         String attrValue = v1.getAttributes() != null ? v1.getAttributes().get(attrName) : null;
         Boolean v1Value = attrValue != null ? Boolean.parseBoolean(attrValue) : null;
+        compare("attr[" + attrName + "]→" + v2FieldName, v1Value, v2Value);
+    }
+
+    private void compareSamlEffectiveBoolean(String attrName, String v2FieldName, Boolean v2Value) {
+        String attrValue = v1.getAttributes() != null ? v1.getAttributes().get(attrName) : null;
+        // for defaults of true, an absent attribute is effectively false, which is what v2 reports
+        Boolean v1Value = Boolean.parseBoolean(attrValue);
         compare("attr[" + attrName + "]→" + v2FieldName, v1Value, v2Value);
     }
 

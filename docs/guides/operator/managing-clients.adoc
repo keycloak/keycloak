@@ -184,6 +184,10 @@ kubectl apply -f my-oidc-client.yaml
 The Custom Resource must contain the complete desired client configuration.
 The operator detects changes and updates the client on the {project_name} server.
 
+The operator replaces the whole client on every update, so a field that is omitted from the CR is reset to its default value rather than keeping its current value on the server.
+For example, `enabled` defaults to `true`, so a client is enabled unless the CR sets `enabled: false`.
+For the defaults of each field, see the client representations in the <@links.adminapi id="admin-api-v2"/> guide.
+
 === Deleting a Client
 
 To delete a client from {project_name}, delete the CR:
