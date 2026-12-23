@@ -21,6 +21,7 @@ import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.keycloak.OAuthErrorException;
 import org.keycloak.dom.saml.v2.protocol.AuthnRequestType;
@@ -124,6 +125,7 @@ public class SamlSecureClientUrisExecutorTest {
                         case "getWebOrigins" -> Set.of();
                         case "getAttributes" -> attributes;
                         case "getAttribute" -> attributes.get(args[0]);
+                        case "getProtocolMappersStream" -> Stream.empty();
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
         }

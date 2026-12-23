@@ -19,16 +19,22 @@ package org.keycloak.validation;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.keycloak.common.util.UriUtils;
 import org.keycloak.models.CibaConfig;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.Constants;
+import org.keycloak.models.ProtocolMapperModel;
 import org.keycloak.protocol.oidc.OIDCConfigAttributes;
+import org.keycloak.protocol.oidc.mappers.PairwiseSubMapperHelper;
 import org.keycloak.protocol.saml.SamlConfigAttributes;
 import org.keycloak.protocol.saml.SamlProtocol;
 import org.keycloak.representations.idm.ClientRepresentation;
+import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 
 /**
  * Catalog of URI fields stored in a client model or representation.
@@ -264,7 +270,7 @@ public enum ClientUriField {
     }
 
     public List<String> getValues(ClientRepresentation client) {
-        return switch (source) {
+        List<String> values = switch (source) {
             case ROOT -> singleton(client.getRootUrl());
             case ADMIN -> singleton(client.getAdminUrl());
             case BASE -> singleton(client.getBaseUrl());
@@ -272,10 +278,11 @@ public enum ClientUriField {
             case ORIGINS -> nonEmpty(client.getWebOrigins());
             case ATTRIBUTE, MULTIVALUED -> attributeValues(client.getAttributes() == null ? null : client.getAttributes().get(attribute));
         };
+        return this == SECTOR_IDENTIFIER_URI ? union(values, mapperValues(client)) : values;
     }
 
     public List<String> getValues(ClientModel client) {
-        return switch (source) {
+        List<String> values = switch (source) {
             case ROOT -> singleton(client.getRootUrl());
             case ADMIN -> singleton(client.getManagementUrl());
             case BASE -> singleton(client.getBaseUrl());
@@ -283,6 +290,7 @@ public enum ClientUriField {
             case ORIGINS -> nonEmpty(client.getWebOrigins());
             case ATTRIBUTE, MULTIVALUED -> attributeValues(client.getAttribute(attribute));
         };
+        return this == SECTOR_IDENTIFIER_URI ? union(values, mapperValues(client)) : values;
     }
 
     /**
@@ -290,12 +298,28 @@ public enum ClientUriField {
      * A field the request does not carry keeps the value of the stored client, which is null on registration.
      */
     public List<String> getValues(ClientRepresentation proposed, ClientModel stored) {
+        if (this == SECTOR_IDENTIFIER_URI) {
+            // the client attribute and the pairwise mapper hold the same field, and a request carries them
+            // separately, so each of the two falls back to the stored client on its own
+            return union(mergeAttribute(proposed, stored), mergeMappers(proposed, stored));
+        }
         if (isSetIn(proposed)) {
             return getValues(proposed);
         }
         List<String> values = stored == null ? List.of() : getValues(stored);
         // persistence falls back to defaultWebOrigins, which derives origins from the effective redirect URIs
         return this == WEB_ORIGINS && values.isEmpty() ? defaultWebOrigins(REDIRECT_URIS.getValues(proposed, stored)) : values;
+    }
+
+    private List<String> mergeAttribute(ClientRepresentation proposed, ClientModel stored) {
+        return isSetIn(proposed) || stored == null
+                ? attributeValues(proposed.getAttributes() == null ? null : proposed.getAttributes().get(attribute))
+                : attributeValues(stored.getAttribute(attribute));
+    }
+
+    // a client update that carries protocol mappers replaces every mapper the client has
+    private List<String> mergeMappers(ClientRepresentation proposed, ClientModel stored) {
+        return proposed.getProtocolMappers() != null || stored == null ? mapperValues(proposed) : mapperValues(stored);
     }
 
     private static List<String> defaultWebOrigins(List<String> redirectUris) {
@@ -311,6 +335,30 @@ public enum ClientUriField {
             case ORIGINS -> client.getWebOrigins() != null;
             case ATTRIBUTE, MULTIVALUED -> client.getAttributes() != null && client.getAttributes().containsKey(attribute);
         };
+    }
+
+    /**
+     * The sector identifier URI of a pairwise subject mapper, read under the same key name as the client
+     * attribute. Keycloak dereferences it while the mapper is validated, so the policies have to see it
+     * wherever the client stores it. The key is read from every mapper rather than from the mapper types
+     * known here, so a pairwise mapper that is not the built-in one is covered as well.
+     */
+    private static List<String> mapperValues(ClientRepresentation client) {
+        return client.getProtocolMappers() == null ? List.of()
+                : mapperValues(client.getProtocolMappers().stream().map(ProtocolMapperRepresentation::getConfig));
+    }
+
+    private static List<String> mapperValues(ClientModel client) {
+        return mapperValues(client.getProtocolMappersStream().map(ProtocolMapperModel::getConfig));
+    }
+
+    private static List<String> mapperValues(Stream<Map<String, String>> configs) {
+        return nonEmpty(configs.filter(Objects::nonNull)
+                .map(config -> config.get(PairwiseSubMapperHelper.SECTOR_IDENTIFIER_URI)).toList());
+    }
+
+    private static List<String> union(List<String> values, List<String> more) {
+        return more.isEmpty() ? values : Stream.concat(values.stream(), more.stream()).distinct().toList();
     }
 
     private List<String> attributeValues(String value) {

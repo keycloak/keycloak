@@ -26,6 +26,7 @@ import org.keycloak.component.ComponentModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.Constants;
 import org.keycloak.protocol.oidc.OIDCConfigAttributes;
+import org.keycloak.protocol.oidc.mappers.SHA256PairwiseSubMapper;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.AdminClientRegisterContext;
@@ -404,6 +405,39 @@ public class ClientUriFieldTest {
         ClientModel stored = ClientUriPolicyTest.clientModel(storedRep);
 
         assertEquals(List.of("https://origin.example"), ClientUriField.WEB_ORIGINS.getValues(new ClientRepresentation(), stored));
+    }
+
+    @Test
+    public void sectorIdentifierUriIsReadFromThePairwiseMapperAsWell() {
+        ClientRepresentation client = new ClientRepresentation();
+        client.setProtocolMappers(List.of(SHA256PairwiseSubMapper.createPairwiseMapper("https://untrusted.example/sector.json", null)));
+        assertEquals(List.of("https://untrusted.example/sector.json"), ClientUriField.SECTOR_IDENTIFIER_URI.getValues(client));
+        OIDCClientRegistrationContext context = new OIDCClientRegistrationContext(null, client, null, null);
+        assertThrows(ClientRegistrationPolicyException.class, () -> ClientUriPolicyTest.trustedHostPolicy().beforeRegister(context));
+        assertThrows(ClientPolicyException.class, () -> ClientUriPolicyTest.patternPolicy(List.of("sectorIdentifierUri"))
+                .executeOnEvent(new AdminClientRegisterContext(client, null)));
+    }
+
+    @Test
+    public void sectorIdentifierUriMergesTheAttributeAndTheMapperOnTheirOwn() {
+        ClientModel stored = storedPairwiseClient();
+
+        ClientRepresentation replacesTheMappers = new ClientRepresentation();
+        replacesTheMappers.setProtocolMappers(List.of(SHA256PairwiseSubMapper.createPairwiseMapper("https://updated.example/mapper.json", null)));
+        assertEquals(List.of("https://stored.example/sector.json", "https://updated.example/mapper.json"),
+                ClientUriField.SECTOR_IDENTIFIER_URI.getValues(replacesTheMappers, stored));
+
+        ClientRepresentation replacesTheAttribute = new ClientRepresentation();
+        replacesTheAttribute.setAttributes(Map.of(OIDCConfigAttributes.SECTOR_IDENTIFIER_URI, "https://updated.example/sector.json"));
+        assertEquals(List.of("https://updated.example/sector.json", "https://stored.example/mapper.json"),
+                ClientUriField.SECTOR_IDENTIFIER_URI.getValues(replacesTheAttribute, stored));
+    }
+
+    private static ClientModel storedPairwiseClient() {
+        ClientRepresentation stored = new ClientRepresentation();
+        stored.setAttributes(Map.of(OIDCConfigAttributes.SECTOR_IDENTIFIER_URI, "https://stored.example/sector.json"));
+        stored.setProtocolMappers(List.of(SHA256PairwiseSubMapper.createPairwiseMapper("https://stored.example/mapper.json", null)));
+        return ClientUriPolicyTest.clientModel(stored);
     }
 
     private static ClientModel storedClient() {
