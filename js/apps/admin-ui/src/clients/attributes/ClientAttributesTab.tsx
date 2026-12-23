@@ -1,12 +1,12 @@
 import {
+  Content,
+  ContentVariants,
   InputGroup,
   InputGroupItem,
   InputGroupText,
   PageSection,
   SearchInput,
-  Text,
   TextInput,
-  TextVariants,
 } from "@patternfly/react-core";
 import { useState } from "react";
 import { Controller, useFormContext } from "react-hook-form";
@@ -125,8 +125,10 @@ export const ClientAttributesTab = ({
   };
 
   return (
-    <PageSection variant="light">
-      <Text component={TextVariants.p}>{t("customAttributesHelp")}</Text>
+    <PageSection hasBodyWrapper={false}>
+      <Content component={ContentVariants.p}>
+        {t("customAttributesHelp")}
+      </Content>
       <SearchInput
         data-testid="attributes-search"
         aria-label={t("searchAttributes")}
