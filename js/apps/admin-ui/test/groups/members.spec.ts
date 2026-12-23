@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { v4 as uuid } from "uuid";
 import adminClient from "../utils/AdminClient.ts";
 import { login } from "../utils/login.ts";
@@ -93,6 +93,20 @@ test.describe.serial("Members", () => {
     await clickTableRowItem(page, predefinedGroups[2]);
     await goToMembersTab(page);
     await assertRowExists(page, users[2].username, true);
+  });
+
+  test("Switch groups on the Members tab with sub-group users included", async ({
+    page,
+  }) => {
+    await toggleIncludeSubGroupUsers(page);
+    await assertRowExists(page, users[1].username, true);
+
+    const tree = page.getByRole("tree");
+    await tree.getByText(emptyGroup, { exact: true }).click();
+    await expect(page.getByTestId("no-users-found-empty-action")).toBeVisible();
+
+    await tree.getByText(predefinedGroups[0], { exact: true }).click();
+    await assertRowExists(page, users[1].username, true);
   });
 
   test("Add member from empty state", async ({ page }) => {
