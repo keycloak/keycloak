@@ -47,6 +47,8 @@ import org.keycloak.operator.crds.v2beta1.deployment.spec.HttpSpecBuilder;
 import org.keycloak.operator.crds.v2beta1.deployment.spec.UnsupportedSpec;
 import org.keycloak.operator.crds.v2beta1.realmimport.KeycloakRealmImportBuilder;
 import org.keycloak.operator.crds.v2beta1.realmimport.KeycloakRealmImportSpecBuilder;
+import org.keycloak.operator.update.UpdateType;
+import org.keycloak.operator.update.impl.RecreateOnImageChangeUpdateLogic;
 import org.keycloak.representations.idm.RealmRepresentation;
 
 import io.fabric8.kubernetes.api.model.Affinity;
@@ -80,16 +82,19 @@ import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.AdditionalAnswers;
 import org.mockito.Mockito;
 
 import static org.keycloak.operator.ContextUtils.DIST_CONFIGURATOR_KEY;
 import static org.keycloak.operator.ContextUtils.NEW_DEPLOYMENT_KEY;
 import static org.keycloak.operator.ContextUtils.OLD_DEPLOYMENT_KEY;
 import static org.keycloak.operator.ContextUtils.OPERATOR_CONFIG_KEY;
+import static org.keycloak.operator.ContextUtils.UPDATE_TYPE_KEY;
 import static org.keycloak.operator.ContextUtils.WATCHED_RESOURCES_KEY;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -964,6 +969,81 @@ public class PodTemplateTest {
         assertEquals("key", envVar.getValueFrom().getSecretKeyRef().getKey());
 
         Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "instance-initial-admin", "my-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testDefaultImageChangeTriggersUpdate() {
+        Consumer<KeycloakSpecBuilder> defaultImage = builder -> {};
+        setDefaultImage("keycloak:old");
+        var existing = getDeployment(null, null, defaultImage);
+        setDefaultImage("keycloak:new");
+
+        assertUpdateType(UpdateType.RECREATE, existing, defaultImage);
+    }
+
+    @Test
+    public void testUpdateJobIsNotReusedAfterDefaultImageChange() {
+        setDefaultImage("keycloak:old");
+        var job = getUpdateJob(builder -> {}, builder -> {}, builder -> {});
+        var keycloak = createKeycloak(null, builder -> {});
+        keycloak.getMetadata().setUid("uid");
+        job.addOwnerReference(keycloak);
+        assertTrue(KeycloakUpdateJobDependentResource.isJobFromCurrentKeycloakCr(job, keycloak, context));
+
+        setDefaultImage("keycloak:new");
+        mockContext(null);
+        assertFalse(KeycloakUpdateJobDependentResource.isJobFromCurrentKeycloakCr(job, keycloak, context));
+    }
+
+    @Test
+    public void testDefaultImageChangeIgnoredWithCustomImage() {
+        Consumer<KeycloakSpecBuilder> customImage = builder -> builder.withImage("keycloak:custom");
+        setDefaultImage("keycloak:old");
+        var existing = getDeployment(null, null, customImage);
+        setDefaultImage("keycloak:new");
+
+        assertEquals(CRDUtils.getUpdateHash(existing), CRDUtils.getUpdateHash(getDeployment(null, null, customImage)));
+        assertUpdateType(null, existing, customImage);
+    }
+
+    @Test
+    public void testCustomImageSameAsDefaultTriggersUpdate() {
+        // the image is the same, but a custom image is started with --optimized
+        setDefaultImage("keycloak:same");
+        var existing = getDeployment(null, null, builder -> {});
+
+        assertUpdateType(UpdateType.ROLLING, existing, builder -> builder.withImage("keycloak:same"));
+    }
+
+    @Test
+    public void testHashChangeAloneDoesNotTriggerUpdate() {
+        // e.g. the hash was stored by an operator version that calculated it differently
+        var existing = getDeployment(null, null, builder -> {});
+        existing.getMetadata().getAnnotations().put(Constants.KEYCLOAK_UPDATE_HASH_ANNOTATION, "other");
+
+        assertUpdateType(null, existing, builder -> {});
+    }
+
+    private void setDefaultImage(String image) {
+        var keycloakConfig = Mockito.mock(Config.Keycloak.class, AdditionalAnswers.delegatesTo(operatorConfig.keycloak()));
+        Mockito.doReturn(image).when(keycloakConfig).image();
+        operatorConfig = Mockito.mock(Config.class);
+        Mockito.when(operatorConfig.keycloak()).thenReturn(keycloakConfig);
+    }
+
+    private void assertUpdateType(UpdateType expected, StatefulSet existing, Consumer<KeycloakSpecBuilder> newSpec) {
+        var desired = getDeployment(null, existing, newSpec);
+        mockContext(existing);
+        var workflowContext = context.managedWorkflowAndDependentResourceContext();
+        Mockito.when(workflowContext.getMandatory(NEW_DEPLOYMENT_KEY, StatefulSet.class)).thenReturn(desired);
+
+        new RecreateOnImageChangeUpdateLogic(context, createKeycloak(null, newSpec)).decideUpdate();
+
+        if (expected == null) {
+            Mockito.verify(workflowContext, Mockito.never()).put(Mockito.eq(UPDATE_TYPE_KEY), Mockito.any());
+        } else {
+            Mockito.verify(workflowContext).put(UPDATE_TYPE_KEY, expected);
+        }
     }
 
 }

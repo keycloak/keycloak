@@ -57,7 +57,7 @@ public class AutoUpdateLogic extends BaseUpdateLogic {
         }
 
         // Keycloak CR may be updated while the job is running; we need to delete and start over.
-        if (!KeycloakUpdateJobDependentResource.isJobFromCurrentKeycloakCr(existingJob.get(), keycloak)) {
+        if (!KeycloakUpdateJobDependentResource.isJobFromCurrentKeycloakCr(existingJob.get(), keycloak, context)) {
             context.getClient().resource(existingJob.get()).lockResourceVersion().delete();
             return Optional.of(UpdateControl.noUpdate());
         }
