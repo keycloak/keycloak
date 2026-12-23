@@ -3,6 +3,7 @@ import {
   convertAttributeNameToForm,
   convertFormValuesToObject,
   convertToFormValues,
+  pickChangedAttributes,
   resolveDisplayName,
 } from "./util";
 
@@ -173,5 +174,35 @@ describe("resolveDisplayName", () => {
 
   it("returns fallback when display name is empty", () => {
     expect(resolveDisplayName(mockT, "", "my-realm")).toBe("my-realm");
+  });
+});
+
+describe("pickChangedAttributes", () => {
+  it("compares the attributes with the baseline", () => {
+    const attributes = { a: "1", b: "new", c: undefined, d: [] };
+    const baseline = { a: "1", b: "2", c: "3", d: ["4"] };
+
+    expect(
+      pickChangedAttributes(attributes, baseline, { a: true }),
+    ).toStrictEqual({ b: "new", c: undefined, d: [] });
+  });
+
+  it("ignores empty values that the fields added", () => {
+    const attributes = { a: "", b: [], c: [{ acr: "gold", uri: "" }] };
+    const baseline = { a: undefined, b: undefined, c: [{ acr: "gold" }] };
+
+    expect(pickChangedAttributes(attributes, baseline)).toEqual({});
+  });
+
+  it("uses the dirty fields for attributes without a baseline", () => {
+    const attributes = { a: "1", b: "2", c: "3" };
+
+    expect(
+      pickChangedAttributes(attributes, {}, { a: true, b: false }),
+    ).toEqual({ a: "1" });
+  });
+
+  it("returns no attributes when there are none", () => {
+    expect(pickChangedAttributes()).toEqual({});
   });
 });

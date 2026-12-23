@@ -8,10 +8,11 @@ import { FormAccess } from "../../components/form/FormAccess";
 import { DefaultSwitchControl } from "../../components/SwitchControl";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
 import { convertToFormValues } from "../../util";
+import { useChangedAttributes } from "../useChangedAttributes";
 
 type ThemeSettingsTabProps = {
   realm: RealmRepresentation;
-  save: (realm: RealmRepresentation) => void;
+  save: (realm: RealmRepresentation) => Promise<boolean>;
 };
 
 export const ThemeSettingsTab = ({ realm, save }: ThemeSettingsTabProps) => {
@@ -19,12 +20,25 @@ export const ThemeSettingsTab = ({ realm, save }: ThemeSettingsTabProps) => {
 
   const form = useForm<RealmRepresentation>();
   const { handleSubmit, setValue } = form;
+  const { initBaseline, updateLoaded, updateSaved, getChanged } =
+    useChangedAttributes(form);
   const themeTypes = useServerInfo().themes!;
 
   const setupForm = () => {
     convertToFormValues(realm, setValue);
+    updateLoaded(realm.attributes);
   };
-  useEffect(setupForm, []);
+  useEffect(() => {
+    setupForm();
+    initBaseline();
+  }, []);
+
+  const onSubmit = async (values: RealmRepresentation) => {
+    const attributes = getChanged(values.attributes);
+    if (await save({ ...values, attributes })) {
+      updateSaved(attributes);
+    }
+  };
 
   const appendEmptyChoice = (items: { key: string; value: string }[]) => [
     { key: "", value: t("choose") },
@@ -37,7 +51,7 @@ export const ThemeSettingsTab = ({ realm, save }: ThemeSettingsTabProps) => {
         isHorizontal
         role="manage-realm"
         className="pf-v6-u-mt-lg"
-        onSubmit={handleSubmit(save)}
+        onSubmit={handleSubmit(onSubmit)}
       >
         <FormProvider {...form}>
           <DefaultSwitchControl

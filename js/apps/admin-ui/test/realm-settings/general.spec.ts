@@ -96,6 +96,53 @@ test.describe.serial("Realm settings general tab tests", () => {
     await assertDisplayName(page, name);
   });
 
+  test("Keep realm attributes that were set after the page was loaded", async ({
+    page,
+  }) => {
+    const attributes = {
+      "custom.attribute": "custom-value",
+      frontendUrl: "http://external.example.com",
+    };
+    await expect(page.getByTestId("displayName")).toBeVisible();
+
+    const realm = await adminClient.getRealm(realmName);
+    await adminClient.updateRealm(realmName, {
+      ...realm,
+      attributes: { ...realm!.attributes, ...attributes },
+    });
+
+    await switchOn(page, "#userManagedAccessAllowed");
+    await clickSaveRealm(page);
+    await assertNotificationMessage(page, "Realm successfully updated");
+
+    let updatedRealm = await adminClient.getRealm(realmName);
+    expect(updatedRealm?.userManagedAccessAllowed).toBe(true);
+    expect(updatedRealm?.attributes).toMatchObject(attributes);
+
+    // The form still does not contain the attributes when it is saved again.
+    await switchOff(page, "#userManagedAccessAllowed");
+    await clickSaveRealm(page);
+    await assertNotificationMessage(page, "Realm successfully updated");
+
+    updatedRealm = await adminClient.getRealm(realmName);
+    expect(updatedRealm?.userManagedAccessAllowed).toBe(false);
+    expect(updatedRealm?.attributes).toMatchObject(attributes);
+
+    // A new mapping row must not mark the untouched attributes as changed.
+    const mapping = "attributes.acr🍺loa🍺map";
+    await page.getByTestId(`${mapping}-add-row`).click();
+    await page.getByTestId(`${mapping}-acr`).fill("gold");
+    await page.getByTestId(`${mapping}-loa`).fill("2");
+    await clickSaveRealm(page);
+    await assertNotificationMessage(page, "Realm successfully updated");
+
+    updatedRealm = await adminClient.getRealm(realmName);
+    expect(updatedRealm?.attributes).toMatchObject({
+      ...attributes,
+      "acr.loa.map": JSON.stringify({ gold: "2" }),
+    });
+  });
+
   test("Modify front end URL", async ({ page }) => {
     const frontendUrl = "www.example.com";
     await goToRealmSettings(page);
