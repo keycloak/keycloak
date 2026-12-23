@@ -45,7 +45,10 @@ import org.keycloak.authentication.authenticators.browser.IdentityProviderAuthen
 import org.keycloak.common.util.StreamUtil;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
+import org.keycloak.models.AuthenticationExecutionModel;
+import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.DefaultAuthenticationFlows;
+import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.AuthenticationExecutionExportRepresentation;
 import org.keycloak.representations.idm.AuthenticationExecutionInfoRepresentation;
 import org.keycloak.representations.idm.AuthenticationFlowRepresentation;
@@ -56,6 +59,8 @@ import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.AdminEventAssertion;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.tests.utils.admin.AdminEventPaths;
@@ -80,6 +85,43 @@ import static org.junit.Assert.fail;
  */
 @KeycloakIntegrationTest
 public class FlowTest extends AbstractAuthenticationTest {
+
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
+
+    @Test
+    public void testExecutionsSkipMissingSubflow() {
+        String parentId = createFlow(newFlow("parent", "Parent flow", "generic", true, false));
+        String realmId = testRealmId;
+        String executionId = KeycloakModelUtils.generateId();
+        try {
+            addFlowToParent("parent", "child");
+            // Model the view of a reader that sees a new execution before its sub-flow.
+            runOnServer.run(session -> {
+                RealmModel realm = session.realms().getRealm(realmId);
+                AuthenticationExecutionModel execution = new AuthenticationExecutionModel();
+                execution.setId(executionId);
+                execution.setParentFlow(parentId);
+                execution.setAuthenticatorFlow(true);
+                execution.setFlowId(KeycloakModelUtils.generateId());
+                execution.setRequirement(AuthenticationExecutionModel.Requirement.DISABLED);
+                execution.setPriority(-1);
+                realm.addAuthenticatorExecution(execution);
+            });
+
+            List<AuthenticationExecutionInfoRepresentation> executions = authMgmtResource.getExecutions("parent");
+            assertEquals(1, executions.size());
+            assertEquals("child", executions.get(0).getDisplayName());
+            assertEquals(0, executions.get(0).getIndex());
+        } finally {
+            runOnServer.run(session -> {
+                AuthenticationExecutionModel execution = new AuthenticationExecutionModel();
+                execution.setId(executionId);
+                session.realms().getRealm(realmId).removeAuthenticatorExecution(execution);
+            });
+            adminEvents.skipAll();
+        }
+    }
 
     // KEYCLOAK-3681: Delete top flow doesn't delete all subflows
     @Test
