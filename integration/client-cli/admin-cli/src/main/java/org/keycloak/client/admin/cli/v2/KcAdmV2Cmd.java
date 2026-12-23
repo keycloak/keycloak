@@ -36,9 +36,12 @@ public class KcAdmV2Cmd extends AbstractTargetAuthOptionsCmd {
             Path.of(KcAdmMain.DEFAULT_CONFIG_FILE_PATH).getParent().resolve("command-descriptors").resolve("v2");
     static final String CONNECTION_OPTIONS_HINT = "[CONNECTION OPTIONS]";
     static final String CONFIG_OPTION = "--config";
+    private static final String NO_CONFIG_OPTION = "--no-config";
+    private static final String SERVER_OPTION = "--server";
 
     private final Path cacheDir;
-    private final String configFilePath;
+    private final String[] args;
+    private String descriptorServerUrl;
 
     @Spec
     CommandSpec spec;
@@ -57,7 +60,15 @@ public class KcAdmV2Cmd extends AbstractTargetAuthOptionsCmd {
 
     public KcAdmV2Cmd(Path cacheDir, String[] args) {
         this.cacheDir = cacheDir;
-        this.configFilePath = findConfigPath(args);
+        this.args = args;
+    }
+
+    /**
+     * The server the command descriptor in use was cached for, or {@code null} for the bundled descriptor,
+     * which is not tied to a server.
+     */
+    String getDescriptorServerUrl() {
+        return descriptorServerUrl;
     }
 
     @Override
@@ -117,7 +128,7 @@ public class KcAdmV2Cmd extends AbstractTargetAuthOptionsCmd {
         setConfigSubcommandSynopsis(openApiCli);
         setConfigSubcommandSynopsis(editorCli);
         cli.addSubcommand(configCmd);
-        KcAdmV2CommandDescriptor descriptor = loadDescriptor();
+        KcAdmV2CommandDescriptor descriptor = loadDescriptor(rootSpec);
         new KcAdmV2CommandBuilder(this, rootSpec).addCommands(cli, descriptor);
     }
 
@@ -144,13 +155,14 @@ public class KcAdmV2Cmd extends AbstractTargetAuthOptionsCmd {
         spec.usageMessage().customSynopsis(synopsis.toString());
     }
 
-    private KcAdmV2CommandDescriptor loadDescriptor() {
+    private KcAdmV2CommandDescriptor loadDescriptor(CommandSpec rootSpec) {
         KcAdmV2DescriptorCache cache = new KcAdmV2DescriptorCache(cacheDir);
 
-        String serverUrl = readServerUrlFromConfig();
+        String serverUrl = resolveServerUrl(ConnectionArgs.find(rootSpec, args));
         if (serverUrl != null) {
             KcAdmV2CommandDescriptor cached = cache.loadForServer(serverUrl);
             if (cached != null) {
+                descriptorServerUrl = serverUrl;
                 return cached;
             }
         }
@@ -158,12 +170,17 @@ public class KcAdmV2Cmd extends AbstractTargetAuthOptionsCmd {
         return loadBundledDescriptor();
     }
 
-    private String readServerUrlFromConfig() {
-        if (configFilePath != null) {
-            String fromConfig = readServerUrlFrom(configFilePath);
-            if (fromConfig != null) {
-                return fromConfig;
-            }
+    // Must agree with KcAdmV2RequestExecutor.prepareRequest(), which refuses a descriptor cached for another server:
+    // --server wins over the config file, and --no-config means that no config file is read at all.
+    private String resolveServerUrl(ConnectionArgs connection) {
+        if (connection.server() != null) {
+            return connection.server();
+        }
+        if (connection.noConfig()) {
+            return null;
+        }
+        if (connection.config() != null) {
+            return readServerUrlFrom(connection.config());
         }
         String fromCacheDir = readServerUrlFrom(cacheDir.resolve(CONFIG_FILE_NAME).toString());
         if (fromCacheDir != null) {
@@ -187,15 +204,46 @@ public class KcAdmV2Cmd extends AbstractTargetAuthOptionsCmd {
         }
     }
 
-    private static String findConfigPath(String[] args) {
-        if (args != null) {
-            for (int i = 0; i < args.length - 1; i++) {
-                if (CONFIG_OPTION.equals(args[i])) {
-                    return args[i + 1];
+    /**
+     * The connection options that decide which server a request goes to. The sub-commands are built from the
+     * descriptor before the arguments are parsed, so the options are read from the raw arguments. They are only
+     * defined on the root command, hence reading stops at the first argument that is not one of its options.
+     */
+    private record ConnectionArgs(String server, String config, boolean noConfig) {
+
+        static ConnectionArgs find(CommandSpec rootSpec, String[] args) {
+            String server = null;
+            String config = null;
+            boolean noConfig = false;
+            for (int i = 0; args != null && i < args.length; i++) {
+                String name = args[i];
+                String value = null;
+                int separator = name.indexOf('=');
+                if (name.startsWith("-") && separator > 0) {
+                    value = name.substring(separator + 1);
+                    name = name.substring(0, separator);
+                }
+                OptionSpec option = name.startsWith("-") ? rootSpec.findOption(name) : null;
+                if (option == null) {
+                    break;
+                }
+                if (value == null && option.arity().max() > 0) {
+                    if (++i == args.length) {
+                        break;
+                    }
+                    value = args[i];
+                }
+                String optionName = option.longestName();
+                if (SERVER_OPTION.equals(optionName)) {
+                    server = value;
+                } else if (CONFIG_OPTION.equals(optionName)) {
+                    config = value;
+                } else if (NO_CONFIG_OPTION.equals(optionName)) {
+                    noConfig = value == null || Boolean.parseBoolean(value);
                 }
             }
+            return new ConnectionArgs(server, config, noConfig);
         }
-        return null;
     }
 
     public static KcAdmV2CommandDescriptor loadBundledDescriptor() {
