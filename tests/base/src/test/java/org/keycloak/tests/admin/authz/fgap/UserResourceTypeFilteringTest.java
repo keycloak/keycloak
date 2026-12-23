@@ -17,9 +17,12 @@
 
 package org.keycloak.tests.admin.authz.fgap;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -37,6 +40,7 @@ import org.keycloak.admin.client.resource.BearerAuthFilter;
 import org.keycloak.admin.client.resource.RolePoliciesResource;
 import org.keycloak.admin.ui.rest.model.SessionRepresentation;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.Constants;
 import org.keycloak.models.utils.KeycloakModelUtils;
@@ -57,21 +61,31 @@ import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ManagedClient;
 import org.keycloak.testframework.realm.RoleBuilder;
 import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testframework.remote.providers.runonserver.RunOnServer;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakUrls;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.suites.DatabaseTest;
 
 import org.hamcrest.Matchers;
+import org.hibernate.SessionFactory;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.event.service.spi.EventListenerGroup;
+import org.hibernate.event.spi.AutoFlushEventListener;
+import org.hibernate.event.spi.EventType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.GROUPS_RESOURCE_TYPE;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.MANAGE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.MANAGE_MEMBERS;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.MANAGE_MEMBERSHIP;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.USERS_RESOURCE_TYPE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.VIEW;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.VIEW_MEMBERS;
 
+import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.hasItems;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -94,6 +108,9 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
 
     @InjectClient(ref = "test_client")
     ManagedClient testClient;
+
+    @InjectRunOnServer(permittedPackages = "org.keycloak.tests")
+    RunOnServerClient runOnServer;
 
     private final String usersType = AdminPermissionsSchema.USERS.getType();
 
@@ -998,6 +1015,152 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
 
         assertThat(roleMembers, hasSize(allowedUsers.size()));
         assertThat(roleMembers, hasItems(allowedUsers.toArray(new String[0])));
+    }
+
+    @Test
+    public void testRealmRoleMembersAvoidsRedundantUsernameLookups() {
+        RoleRepresentation role = new RoleRepresentation();
+        role.setName("test_realm_role_perf");
+        realm.admin().roles().create(role);
+        role = realm.admin().roles().get(role.getName()).toRepresentation();
+
+        List<UserRepresentation> assignedUsers = realm.admin().users().search("user-", 0, 10);
+        for (UserRepresentation u : assignedUsers) {
+            realm.admin().users().get(u.getId()).roles().realmLevel().add(List.of(role));
+        }
+
+        String myadminId = realm.admin().users().search("myadmin").get(0).getId();
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Myadmin user policy", myadminId);
+        createAllPermission(adminPermissionsClient, usersType, policy, Set.of(VIEW));
+
+        String realmMgmtClientId = realm.admin().clients()
+                .findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        RoleRepresentation viewRealmRole = realm.admin().clients().get(realmMgmtClientId)
+                .roles().get(AdminRoles.VIEW_REALM).toRepresentation();
+        realm.admin().users().get(myadminId).roles().clientLevel(realmMgmtClientId).add(List.of(viewRealmRole));
+
+        // Pre-acquire myadmin's token after role-grant cache invalidation so token grant does not run inside stats window
+        realmAdminClient.realm(realm.getName()).roles().get(role.getName()).toRepresentation();
+
+        boolean wasEnabled = HibernateStatsHelper.enableAndClear(runOnServer, 10);
+        try {
+            List<UserRepresentation> members = realmAdminClient.realm(realm.getName())
+                    .roles().get(role.getName()).getUserMembers(0, 10);
+
+            assertThat(members, hasSize(10));
+            assertThat(members.get(0).getAccess(), is(Map.of("manage", false)));
+            assertThat(HibernateStatsHelper.getExecutedQueries(runOnServer),
+                    not(containsString("u.username = :username")));
+            assertThat(HibernateStatsHelper.getAutoFlushCount(runOnServer), is(0));
+        } finally {
+            HibernateStatsHelper.restore(runOnServer, wasEnabled);
+        }
+    }
+
+    @Test
+    public void testUserNamedUsersDoesNotAffectResourceTypeEvaluation() {
+        String usersAccountId;
+        try (Response response = realm.admin().users().create(UserBuilder.create()
+                .username("users")
+                .email("users-account@localhost")
+                .firstName("Users")
+                .lastName("Account")
+                .build())) {
+            assertThat(response.getStatus(), is(Response.Status.CREATED.getStatusCode()));
+            usersAccountId = ApiUtil.getCreatedId(response);
+        }
+
+        GroupRepresentation deniedGroup = createGroup("fgap-denied-" + KeycloakModelUtils.generateId());
+        realm.admin().users().get(usersAccountId).joinGroup(deniedGroup.getId());
+
+        String myadminId = realm.admin().users().search("myadmin").get(0).getId();
+        UserPolicyRepresentation allowMyAdmin = createUserPolicy(
+                realm, adminPermissionsClient, "Allow My Admin Policy", myadminId);
+        createAllPermission(adminPermissionsClient, usersType, allowMyAdmin, Set.of(VIEW, MANAGE));
+
+        UserPolicyRepresentation denyMyAdmin = createUserPolicy(
+                Logic.NEGATIVE, realm, adminPermissionsClient, "Deny My Admin Policy", myadminId);
+        createPermission(adminPermissionsClient, deniedGroup.getId(), GROUPS_RESOURCE_TYPE,
+                Set.of(VIEW_MEMBERS, MANAGE_MEMBERS), denyMyAdmin);
+
+        try (Response response = realmAdminClient.realm(realm.getName()).users().create(UserBuilder.create()
+                .username("created-by-myadmin")
+                .email("created-by-myadmin@localhost")
+                .firstName("Created")
+                .lastName("Admin")
+                .build())) {
+            assertThat(response.getStatus(), is(Response.Status.CREATED.getStatusCode()));
+        }
+
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName())
+                .users().get(usersAccountId).toRepresentation());
+    }
+
+    private static class HibernateStatsHelper {
+        private static final AtomicInteger AUTO_FLUSH_COUNT = new AtomicInteger();
+
+        static boolean enableAndClear(RunOnServerClient runOnServer, int minProcessedEntities) {
+            return runOnServer.fetch(session -> {
+                SessionFactoryImplementor sf = session.getProvider(JpaConnectionProvider.class)
+                        .getEntityManager()
+                        .getEntityManagerFactory()
+                        .unwrap(SessionFactoryImplementor.class);
+                removeHelperListeners(sf);
+                AUTO_FLUSH_COUNT.set(0);
+                sf.getEventListenerRegistry().getEventListenerGroup(EventType.AUTO_FLUSH).appendListener(event -> {
+                    if (event.getNumberOfEntitiesProcessed() >= minProcessedEntities) {
+                        AUTO_FLUSH_COUNT.incrementAndGet();
+                    }
+                });
+                boolean wasEnabled = sf.getStatistics().isStatisticsEnabled();
+                sf.getStatistics().setStatisticsEnabled(true);
+                sf.getStatistics().clear();
+                return wasEnabled;
+            }, Boolean.class);
+        }
+
+        static String getExecutedQueries(RunOnServerClient runOnServer) {
+            return runOnServer.fetchString(session -> {
+                SessionFactory sf = session.getProvider(JpaConnectionProvider.class)
+                        .getEntityManager()
+                        .getEntityManagerFactory()
+                        .unwrap(SessionFactory.class);
+                return String.join("\n", sf.getStatistics().getQueries());
+            });
+        }
+
+        static int getAutoFlushCount(RunOnServerClient runOnServer) {
+            return runOnServer.fetch(session -> AUTO_FLUSH_COUNT.get(), Integer.class);
+        }
+
+        static void restore(RunOnServerClient runOnServer, boolean wasEnabled) {
+            runOnServer.run((RunOnServer) session -> {
+                AUTO_FLUSH_COUNT.set(0);
+                SessionFactoryImplementor sf = session.getProvider(JpaConnectionProvider.class)
+                        .getEntityManager()
+                        .getEntityManagerFactory()
+                        .unwrap(SessionFactoryImplementor.class);
+                removeHelperListeners(sf);
+                sf.getStatistics().clear();
+                sf.getStatistics().setStatisticsEnabled(wasEnabled);
+            });
+        }
+
+        private static void removeHelperListeners(SessionFactoryImplementor sf) {
+            EventListenerGroup<AutoFlushEventListener> group = sf.getEventListenerRegistry()
+                    .getEventListenerGroup(EventType.AUTO_FLUSH);
+            List<AutoFlushEventListener> originals = new ArrayList<>();
+            for (AutoFlushEventListener listener : group.listeners()) {
+                if (!listener.getClass().getName().startsWith(HibernateStatsHelper.class.getName())) {
+                    originals.add(listener);
+                }
+            }
+            if (originals.size() == group.count()) {
+                return;
+            }
+            group.clearListeners();
+            originals.forEach(group::appendListener);
+        }
     }
 
     @Test
