@@ -34,17 +34,13 @@ public interface InterfaceIdentityProviderStoreTokenV2Test extends InterfaceIden
     TimeOffSet getTimeOffSet();
 
     @Override
-    default boolean isIdentityBrokeringAPIV1() {
-        return false;
-    }
-
-    @Override
     default AbstractHttpResponse doFetchExternalIdpToken(String token) {
         return getOAuthClient().doFetchExternalIdpTokenPost(IDP_ALIAS, token);
     }
 
     @Test
-    default void testIdentityBrokeringAPIV1Disabled() {
+    default void testGetTokenEndpointRemoved() {
+        // The V1 GET endpoint was removed; only the authenticated V2 POST endpoint remains.
         OAuthClient oauth = getOAuthClient();
 
         oauth.openLoginForm();
@@ -54,13 +50,7 @@ public interface InterfaceIdentityProviderStoreTokenV2Test extends InterfaceIden
         Assertions.assertTrue(internalTokens.isSuccess());
 
         AbstractHttpResponse externalTokens = oauth.doFetchExternalIdpTokenString(IDP_ALIAS, internalTokens.getAccessToken());
-        Assertions.assertFalse(externalTokens.isSuccess());
-    }
-
-    @Override
-    default void assertPublicClientTokenResponse(AbstractHttpResponse response) {
-        Assertions.assertEquals(403, response.getStatusCode());
-        Assertions.assertEquals(OAuthErrorException.INVALID_CLIENT, ((AccessTokenResponse) response).getError());
+        Assertions.assertEquals(404, externalTokens.getStatusCode());
     }
 
     @Test

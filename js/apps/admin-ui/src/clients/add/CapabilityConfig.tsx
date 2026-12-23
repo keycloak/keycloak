@@ -60,10 +60,9 @@ export const CapabilityConfig = ({
   const showSsfReceiverToggle =
     isFeatureEnabled(Feature.Ssf) &&
     realmRepresentation.attributes?.["ssf.transmitterEnabled"] === "true";
-  // V2 rejects public clients, but V1 accepts bearer tokens issued to any client
+  // The identity brokering API only allows confidential clients to retrieve external tokens
   const showExternalTokenSettings =
-    isFeatureEnabled(Feature.IdentityBrokeringAPIV1) ||
-    (isFeatureEnabled(Feature.IdentityBrokeringAPIV2) && !clientAuthentication);
+    isFeatureEnabled(Feature.IdentityBrokeringAPIV2) && !clientAuthentication;
   return (
     <FormAccess
       isHorizontal
