@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import org.keycloak.common.util.Retry;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.testsuite.arquillian.ContainerInfo;
 
@@ -73,7 +74,7 @@ public abstract class AbstractInvalidationClusterTest<T, TR> extends AbstractClu
         }
 
         log.info("(3) assertEntityOnSurvivorNodesEqualsTo");
-        assertEntityOnSurvivorNodesEqualsTo(testEntity);
+        eventuallyAssertEntityOnSurvivorNodesEqualsTo(testEntity);
 
         log.info("(4) failback");
         failback();
@@ -94,7 +95,8 @@ public abstract class AbstractInvalidationClusterTest<T, TR> extends AbstractClu
         }
 
         log.info("(9) assertEntityOnSurvivorNodesIsDeleted");
-        assertEntityOnSurvivorNodesIsDeleted(testEntity);
+        T deletedEntity = testEntity;
+        retryUntilClusterSync(() -> assertEntityOnSurvivorNodesIsDeleted(deletedEntity));
     }
 
     protected abstract TR entityResource(T testEntity, ContainerInfo node);
@@ -230,7 +232,7 @@ public abstract class AbstractInvalidationClusterTest<T, TR> extends AbstractClu
             failure();
         }
 
-        assertEntityOnSurvivorNodesEqualsTo(testEntity);
+        eventuallyAssertEntityOnSurvivorNodesEqualsTo(testEntity);
 
         failback();
         // Wait for cluster rebalancing to complete after failback
@@ -239,6 +241,19 @@ public abstract class AbstractInvalidationClusterTest<T, TR> extends AbstractClu
     }
 
     protected List<String> excludedComparisonFields = new ArrayList<>();
+
+    /**
+     * Cache invalidation events reach the other nodes asynchronously, so a survivor node may
+     * still serve a stale cached entity right after a change on the fail node. Retries the
+     * (possibly overridden) assertion until it passes or the cluster sync timeout is reached.
+     */
+    protected void eventuallyAssertEntityOnSurvivorNodesEqualsTo(T testEntity) {
+        retryUntilClusterSync(() -> assertEntityOnSurvivorNodesEqualsTo(testEntity));
+    }
+
+    private void retryUntilClusterSync(Runnable assertion) {
+        Retry.execute(assertion, (int) (CLUSTER_SYNC_TIMEOUT_MS / CLUSTER_SYNC_POLL_INTERVAL_MS), CLUSTER_SYNC_POLL_INTERVAL_MS);
+    }
 
     protected void assertEntityOnSurvivorNodesEqualsTo(T testEntityOnFailNode) {
         boolean entityDiffers = false;
