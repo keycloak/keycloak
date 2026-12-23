@@ -107,6 +107,15 @@ class RolePermissionsV2 extends RolePermissions {
 
     @Override
     public boolean canMapClientScope(RoleModel role) {
+        if (isRealmAdminRole(role)) {
+            return canMapRealmAdminClientScope(role);
+        }
+
+        // a non-admin composite role may still grant admin roles through its children
+        if (!canMapCompositeAdminRoles(role, this::canMapRealmAdminClientScope)) {
+            return false;
+        }
+
         if (role.getContainer() instanceof ClientModel clientModel) {
             if (root.hasOneAdminRole(AdminRoles.MANAGE_CLIENTS)) {
                 return true;
@@ -199,6 +208,15 @@ class RolePermissionsV2 extends RolePermissions {
         }
         // otherwise, check if the user is granted with manage-realm or manage-client roles and is granted with the role being granted
         return canManageDefault(role) && checkAdminRoles(role);
+    }
+
+    private boolean canMapRealmAdminClientScope(RoleModel role) {
+        if (realm.isAdminPermissionsEnabled()) {
+            // only server or realm admins can map roles if FGAP is enabled
+            return root.isRealmAdmin();
+        }
+        // otherwise, check if the user is granted with manage-clients and is granted with the role being granted
+        return root.hasOneAdminRole(AdminRoles.MANAGE_CLIENTS) && checkAdminRoles(role);
     }
 
     private boolean canMapCompositeAdminRoles(RoleModel role, Predicate<RoleModel> check) {

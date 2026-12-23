@@ -89,11 +89,14 @@ public interface RolePermissionEvaluator {
     void requireView(RoleModel role);
 
     /**
-     * Returns {@code true} if {@link ClientPermissions#canManageClientsDefault()} returns {@code true}.
+     * Returns {@code true} if {@link ClientPermissions#canManageClientsDefault()} and
+     * {@link RolePermissions#checkAdminRoles(RoleModel)} returns {@code true}.
      * <p/>
-     * Or if the role is a client role and {@link ClientPermissions#canMapClientScopeRoles(ClientModel)} returns {@code true}.
+     * Or if the role is a client role and {@link ClientPermissions#canMapClientScopeRoles(ClientModel)} and
+     * {@link RolePermissions#checkAdminRoles(RoleModel)} returns {@code true}.
      * <p/>
-     * Or if the caller has permission to {@link RolePermissionManagement#MAP_ROLE_CLIENT_SCOPE_SCOPE}.
+     * Or if the caller has permission to {@link RolePermissionManagement#MAP_ROLE_CLIENT_SCOPE_SCOPE} and
+     * {@link RolePermissions#checkAdminRoles(RoleModel)} returns {@code true}.
      * <p/>
      * For V2 only: Also if the caller has a permission to {@link RolePermissionManagement#MAP_ROLE_CLIENT_SCOPE_SCOPE} all roles.
      */

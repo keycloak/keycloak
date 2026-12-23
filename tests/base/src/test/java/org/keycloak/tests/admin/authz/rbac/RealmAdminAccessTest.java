@@ -2009,6 +2009,155 @@ public class RealmAdminAccessTest extends AbstractAdminRBACTest {
         assertEquals(adminGroup.getId(), organization.groups().group(source.getId()).toRepresentation(false).getParentId());
     }
 
+    @Test
+    public void testManageClientsAdminCannotMapAdminRolesToClientScopeMapping() {
+        String realmName = "test-realm";
+        RealmResource testRealm = createRealm(adminClient, realmName);
+        String attackerName = "client-admin";
+        createUser(testRealm, attackerName);
+
+        grantRealmManagementRole(testRealm, attackerName, AdminRoles.MANAGE_CLIENTS);
+        grantRealmManagementRole(testRealm, attackerName, AdminRoles.VIEW_CLIENTS);
+        // manage-realm authorizes mapping ordinary realm roles, but does not grant the administrative roles tested below
+        grantRealmManagementRole(testRealm, attackerName, AdminRoles.MANAGE_REALM);
+
+        ClientRepresentation mgmtClient = testRealm.clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0);
+        RoleRepresentation realmAdminRole = testRealm.clients().get(mgmtClient.getId()).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        RoleRepresentation manageUsersRole = testRealm.clients().get(mgmtClient.getId()).roles().get(AdminRoles.MANAGE_USERS).toRepresentation();
+
+        testRealm.roles().create(RoleBuilder.create().name("composite-wrapper").build());
+        testRealm.roles().get("composite-wrapper").addComposites(List.of(realmAdminRole));
+        RoleRepresentation wrapper = testRealm.roles().get("composite-wrapper").toRepresentation();
+
+        testRealm.roles().create(RoleBuilder.create().name("plain-role").build());
+        RoleRepresentation plainRole = testRealm.roles().get("plain-role").toRepresentation();
+
+        ClientRepresentation targetClient = createRestrictedScopeClient(testRealm, "target-client");
+
+        runAs(realmName, attackerName, attackerClient -> {
+            RoleMappingResource scopeMappings = attackerClient.realm(realmName).clients().get(targetClient.getId()).getScopeMappings();
+
+            assertForbidden("manage-clients admin should not map realm-admin to client scope mapping directly",
+                    () -> scopeMappings.clientLevel(mgmtClient.getId()).add(List.of(realmAdminRole)));
+            assertForbidden("manage-clients admin should not map manage-users to client scope mapping directly",
+                    () -> scopeMappings.clientLevel(mgmtClient.getId()).add(List.of(manageUsersRole)));
+            assertForbidden("manage-clients admin should not map composite wrapping realm-admin to client scope mapping",
+                    () -> scopeMappings.realmLevel().add(List.of(wrapper)));
+
+            List<String> availableClientRoles = scopeMappings.clientLevel(mgmtClient.getId()).listAvailable().stream()
+                    .map(RoleRepresentation::getName).toList();
+            assertFalse(availableClientRoles.contains(AdminRoles.REALM_ADMIN));
+            assertFalse(availableClientRoles.contains(AdminRoles.MANAGE_USERS));
+
+            List<String> availableRealmRoles = scopeMappings.realmLevel().listAvailable().stream()
+                    .map(RoleRepresentation::getName).toList();
+            assertFalse(availableRealmRoles.contains("composite-wrapper"));
+            assertTrue(availableRealmRoles.contains("plain-role"));
+
+            scopeMappings.realmLevel().add(List.of(plainRole));
+        });
+
+        assertTrue(testRealm.clients().get(targetClient.getId()).getScopeMappings().realmLevel().listAll().stream()
+                .map(RoleRepresentation::getName).toList().contains("plain-role"));
+
+        // When the admin is legitimately granted manage-users, mapping manage-users to client scope mapping succeeds
+        grantRealmManagementRole(testRealm, attackerName, AdminRoles.MANAGE_USERS);
+        runAs(realmName, attackerName, attackerClient -> {
+            RoleMappingResource scopeMappings = attackerClient.realm(realmName).clients().get(targetClient.getId()).getScopeMappings();
+            scopeMappings.clientLevel(mgmtClient.getId()).add(List.of(manageUsersRole));
+        });
+
+        assertTrue(testRealm.clients().get(targetClient.getId()).getScopeMappings().clientLevel(mgmtClient.getId()).listAll().stream()
+                .map(RoleRepresentation::getName).toList().contains(AdminRoles.MANAGE_USERS));
+    }
+
+    @Test
+    public void testManageClientsAdminCannotMapAdminRolesToClientScope() {
+        String realmName = "test-realm";
+        RealmResource testRealm = createRealm(adminClient, realmName);
+        String attackerName = "client-admin";
+        createUser(testRealm, attackerName);
+
+        grantRealmManagementRole(testRealm, attackerName, AdminRoles.MANAGE_CLIENTS);
+        grantRealmManagementRole(testRealm, attackerName, AdminRoles.VIEW_CLIENTS);
+        // manage-realm authorizes mapping ordinary realm roles, but does not grant the administrative roles tested below
+        grantRealmManagementRole(testRealm, attackerName, AdminRoles.MANAGE_REALM);
+
+        ClientRepresentation mgmtClient = testRealm.clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0);
+        RoleRepresentation realmAdminRole = testRealm.clients().get(mgmtClient.getId()).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+
+        testRealm.roles().create(RoleBuilder.create().name("composite-wrapper").build());
+        testRealm.roles().get("composite-wrapper").addComposites(List.of(realmAdminRole));
+        RoleRepresentation wrapper = testRealm.roles().get("composite-wrapper").toRepresentation();
+
+        testRealm.roles().create(RoleBuilder.create().name("plain-role").build());
+        RoleRepresentation plainRole = testRealm.roles().get("plain-role").toRepresentation();
+
+        ClientScopeRepresentation clientScope = new ClientScopeRepresentation();
+        clientScope.setName("test-scope");
+        clientScope.setProtocol("openid-connect");
+        try (Response response = testRealm.clientScopes().create(clientScope)) {
+            clientScope.setId(ApiUtil.getCreatedId(response));
+        }
+
+        runAs(realmName, attackerName, attackerClient -> {
+            RoleMappingResource scopeMappings = attackerClient.realm(realmName).clientScopes().get(clientScope.getId()).getScopeMappings();
+
+            assertForbidden("manage-clients admin should not map realm-admin to client scope directly",
+                    () -> scopeMappings.clientLevel(mgmtClient.getId()).add(List.of(realmAdminRole)));
+            assertForbidden("manage-clients admin should not map composite wrapping realm-admin to client scope",
+                    () -> scopeMappings.realmLevel().add(List.of(wrapper)));
+
+            List<String> availableClientRoles = scopeMappings.clientLevel(mgmtClient.getId()).listAvailable().stream()
+                    .map(RoleRepresentation::getName).toList();
+            assertFalse(availableClientRoles.contains(AdminRoles.REALM_ADMIN));
+
+            List<String> availableRealmRoles = scopeMappings.realmLevel().listAvailable().stream()
+                    .map(RoleRepresentation::getName).toList();
+            assertFalse(availableRealmRoles.contains("composite-wrapper"));
+            assertTrue(availableRealmRoles.contains("plain-role"));
+
+            scopeMappings.realmLevel().add(List.of(plainRole));
+        });
+
+        assertTrue(testRealm.clientScopes().get(clientScope.getId()).getScopeMappings().realmLevel().listAll().stream()
+                .map(RoleRepresentation::getName).toList().contains("plain-role"));
+    }
+
+    @Test
+    public void testMasterManageClientsAdminCannotMapMasterAdminRolesToClientScopeMapping() {
+        String realmName = "test-realm";
+        createRealm(adminClient, realmName);
+        RealmResource master = masterRealm.admin();
+
+        grantMasterRealmManagementRole(masterRealm.getName(), masterUser.getUsername(), AdminRoles.MANAGE_CLIENTS);
+
+        ClientRepresentation testRealmClient = master.clients().findByClientId(realmName + "-realm").get(0);
+        RoleRepresentation testRealmManageRealmRole = master.clients().get(testRealmClient.getId()).roles().get(AdminRoles.MANAGE_REALM).toRepresentation();
+        master.roles().create(RoleBuilder.create().name("composite-wrapper").build());
+        master.roles().get("composite-wrapper").addComposites(List.of(testRealmManageRealmRole));
+        RoleRepresentation wrapper = master.roles().get("composite-wrapper").toRepresentation();
+
+        RoleRepresentation adminRole = master.roles().get(AdminRoles.ADMIN).toRepresentation();
+
+        ClientRepresentation restrictedClient = createRestrictedScopeClient(master, "master-restricted-client");
+
+        try {
+            runAs(masterRealm.getName(), masterUser.getUsername(), userClient -> {
+                RoleMappingResource scopeMappings = userClient.realm(masterRealm.getName()).clients().get(restrictedClient.getId()).getScopeMappings();
+                assertForbidden("master manage-clients admin should not map another realm's manage-realm to client scope directly",
+                        () -> scopeMappings.clientLevel(testRealmClient.getId()).add(List.of(testRealmManageRealmRole)));
+                assertForbidden("master manage-clients admin should not map a composite wrapping another realm's manage-realm to client scope",
+                        () -> scopeMappings.realmLevel().add(List.of(wrapper)));
+                assertForbidden("master manage-clients admin should not map master admin role to client scope",
+                        () -> scopeMappings.realmLevel().add(List.of(adminRole)));
+            });
+        } finally {
+            master.roles().deleteRole("composite-wrapper");
+            master.clients().get(restrictedClient.getId()).remove();
+        }
+    }
+
     private void addAdminApiScope(RealmResource realm, String clientDbId) {
         realm.clientScopes().findAll().stream()
                 .filter(scope -> Constants.KEYCLOAK_ADMIN_API_SCOPE.equals(scope.getName()))

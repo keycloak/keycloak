@@ -476,12 +476,12 @@ class RolePermissions implements RolePermissionEvaluator, RolePermissionManageme
 
     @Override
     public boolean canMapClientScope(RoleModel role) {
-        if (root.clients().canManageClientsDefault()) return true;
+        if (root.clients().canManageClientsDefault()) return checkAdminRoles(role);
         if (!root.isAdminSameRealm()) {
             return false;
         }
         if (role.getContainer() instanceof ClientModel) {
-            if (root.clients().canMapClientScopeRoles((ClientModel)role.getContainer())) return true;
+            if (root.clients().canMapClientScopeRoles((ClientModel)role.getContainer())) return checkAdminRoles(role);
         }
         if (!isPermissionsEnabled(role)){
             return false;
@@ -497,7 +497,11 @@ class RolePermissions implements RolePermissionEvaluator, RolePermissionManageme
 
         Resource roleResource = resource(role);
         Scope scope = mapClientScope(resourceServer);
-        return root.evaluatePermission(roleResource, resourceServer, scope);
+        if (root.evaluatePermission(roleResource, resourceServer, scope)) {
+            return checkAdminRoles(role);
+        } else {
+            return false;
+        }
     }
 
     @Override

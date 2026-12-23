@@ -478,6 +478,43 @@ public class RoleResourceTypeEvaluationTest extends AbstractPermissionTest {
     }
 
     @Test
+    public void testMappingAdminRolesToClientScope() {
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+        ClientRepresentation realmManagement = realm.admin().clients().findByClientId("realm-management").get(0);
+        RoleRepresentation createClientRole = realm.admin().clients().get(realmManagement.getId()).roles().get(AdminRoles.CREATE_CLIENT).toRepresentation();
+
+        // create permission to map roles from all clients to client scopes
+        UserPolicyRepresentation onlyMyAdminUserPolicy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy", myadmin.getId());
+        createAllPermission(adminPermissionsClient, AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE, onlyMyAdminUserPolicy, Set.of(AdminPermissionsSchema.MAP_ROLES_CLIENT_SCOPE, VIEW, MANAGE));
+        createAllPermission(adminPermissionsClient, rolesType, onlyMyAdminUserPolicy, Set.of(MAP_ROLE_CLIENT_SCOPE));
+
+        // create a role
+        ClientRepresentation myclient = realm.admin().clients().findByClientId("myclient").get(0);
+        RoleRepresentation role = new RoleRepresentation();
+        role.setName("myScopeRole");
+        realm.admin().clients().get(myclient.getId()).roles().create(role);
+        role = realm.admin().clients().get(myclient.getId()).roles().get("myScopeRole").toRepresentation();
+
+        // mapping non-admin role to client scope should pass
+        realmAdminClient.realm(realm.getName()).clients().get(myclient.getId()).getScopeMappings().clientLevel(myclient.getId()).add(List.of(role));
+
+        // should fail as it is admin role and myadmin does not have realm admin role assigned
+        try {
+            realmAdminClient.realm(realm.getName()).clients().get(myclient.getId()).getScopeMappings().clientLevel(realmManagement.getId())
+                    .add(List.of(createClientRole));
+            fail("Expected exception wasn't thrown.");
+        } catch (Exception ex) {
+            assertThat(ex, instanceOf(ForbiddenException.class));
+        }
+
+        RoleRepresentation realmAdminRole = realm.admin().clients().get(realmManagement.getId()).roles().get(AdminRoles.REALM_ADMIN).toRepresentation();
+        realm.admin().users().get(myadmin.getId()).roles().clientLevel(realmManagement.getId()).add(List.of(realmAdminRole));
+        // should pass, user is a realm admin
+        realmAdminClient.realm(realm.getName()).clients().get(myclient.getId()).getScopeMappings().clientLevel(realmManagement.getId())
+                .add(List.of(createClientRole));
+    }
+
+    @Test
     public void testUiExtRoleMappingDeleteRespectsPerRolePermission() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserRepresentation targetUser = createUser("targetUser");

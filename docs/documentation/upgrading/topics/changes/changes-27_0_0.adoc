@@ -208,6 +208,17 @@ The realm-wide client scope catalog retains its existing permissions.
 Grant per-client `manage` only to administrators trusted to assign any existing realm client scope to that client, including the scope's protocol mappers and role scope mappings.
 This change does not introduce restrictions on which scopes a delegated administrator may assign.
 
+=== Client scope role mappings enforce administrative role checks
+// https://github.com/keycloak/keycloak/issues/55285
+
+Previously, delegated administrators with only the `manage-clients` role could add realm administrator roles (such as `realm-admin`, `manage-users`, or `manage-realm`) and composite roles containing them to client scope mappings or client scopes, even if the administrator was not granted those administrative roles.
+
+{project_name} now verifies that the caller has been granted the administrative role being mapped before allowing it to be added to a client's scope mappings or to a client scope.
+After upgrading, delegated administrators attempting to map administrative roles they do not hold receive an HTTP `403 Forbidden` response.
+
+When fine-grained admin permissions v2 is enabled for the realm, only realm administrators can map administrative roles to client scope mappings or client scopes.
+Holding `manage-clients` and the administrative role being mapped is not sufficient in this configuration.
+
 === Deleting required client scopes
 // https://github.com/keycloak/keycloak/issues/51248
 
