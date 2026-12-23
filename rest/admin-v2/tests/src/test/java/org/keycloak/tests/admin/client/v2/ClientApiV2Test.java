@@ -73,6 +73,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpOptions;
 import org.apache.http.client.methods.HttpPatch;
+import org.apache.http.client.methods.HttpPost;
+import org.apache.http.client.methods.HttpPut;
 import org.apache.http.client.utils.URIBuilder;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -89,6 +91,7 @@ import static org.keycloak.services.cors.Cors.ORIGIN_HEADER;
 import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -1349,6 +1352,91 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
         // now turn this client to public one
         putAuth = getResultingAuthConfigPut(null, clientId);
         assertThat(putAuth, nullValue());
+    }
+
+    @Test
+    void putAndPatchWithNullLoginFlowsClearsFlows() throws IOException {
+        String clientId = "null-login-flows-client";
+        Set<OIDCClientRepresentation.Flow> allMappedFlows = Set.of(
+                OIDCClientRepresentation.Flow.STANDARD,
+                OIDCClientRepresentation.Flow.IMPLICIT,
+                OIDCClientRepresentation.Flow.DIRECT_GRANT,
+                OIDCClientRepresentation.Flow.SERVICE_ACCOUNT);
+
+        OIDCClientRepresentation rep = new OIDCClientRepresentation();
+        rep.setEnabled(true);
+        rep.setClientId(clientId);
+        rep.setRedirectUris(Set.of("http://localhost/callback"));
+        rep.setLoginFlows(allMappedFlows);
+        OIDCClientRepresentation.Auth auth = new OIDCClientRepresentation.Auth();
+        auth.setMethod(ClientIdAndSecretAuthenticator.PROVIDER_ID);
+        auth.setSecret("top-secret");
+        rep.setAuth(auth);
+
+        try (var response = getClientsApi().createClient(rep)) {
+            assertEquals(201, response.getStatus());
+            OIDCClientRepresentation created = response.readEntity(OIDCClientRepresentation.class);
+            testRealm.cleanup().add(realm -> realm.clients().delete(created.getUuid()));
+            assertThat(created.getLoginFlows(), is(allMappedFlows));
+        }
+
+        // PATCH with explicit null clears all login flows instead of throwing NPE
+        HttpPatch patchRequest = new HttpPatch(getClientApiUrl(clientId));
+        setAuthHeader(patchRequest);
+        patchRequest.setHeader(HttpHeaders.CONTENT_TYPE, PatchTypeNames.JSON_MERGE);
+        patchRequest.setEntity(new StringEntity("{\"loginFlows\":null}", StandardCharsets.UTF_8));
+        try (var response = client.execute(patchRequest)) {
+            String body = EntityUtils.toString(response.getEntity());
+            assertEquals(200, response.getStatusLine().getStatusCode(), "Response body: " + body);
+            OIDCClientRepresentation patched = mapper.readValue(body, OIDCClientRepresentation.class);
+            assertThat(patched.getLoginFlows(), empty());
+        }
+        OIDCClientRepresentation afterPatch = (OIDCClientRepresentation) getClientsApi().client(clientId).getClient();
+        assertThat(afterPatch.getLoginFlows(), empty());
+
+        // Re-enable all flows before testing PUT with explicit null
+        try (var response = getClientsApi().client(clientId).createOrUpdateClient(rep)) {
+            assertEquals(200, response.getStatus());
+            OIDCClientRepresentation updated = response.readEntity(OIDCClientRepresentation.class);
+            assertThat(updated.getLoginFlows(), is(allMappedFlows));
+        }
+
+        // PUT with explicit null clears all login flows instead of throwing NPE
+        HttpPut putRequest = new HttpPut(getClientApiUrl(clientId));
+        setAuthHeader(putRequest);
+        putRequest.setHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON);
+        String putBody = String.format(Locale.ROOT,
+                "{\"protocol\":\"openid-connect\",\"clientId\":\"%s\",\"enabled\":true,"
+                        + "\"redirectUris\":[\"http://localhost/callback\"],"
+                        + "\"auth\":{\"method\":\"client-secret\",\"secret\":\"top-secret\"},"
+                        + "\"loginFlows\":null}",
+                clientId);
+        putRequest.setEntity(new StringEntity(putBody, StandardCharsets.UTF_8));
+        try (var response = client.execute(putRequest)) {
+            String body = EntityUtils.toString(response.getEntity());
+            assertEquals(200, response.getStatusLine().getStatusCode(), "Response body: " + body);
+            OIDCClientRepresentation putResult = mapper.readValue(body, OIDCClientRepresentation.class);
+            assertThat(putResult.getLoginFlows(), empty());
+        }
+        OIDCClientRepresentation afterPut = (OIDCClientRepresentation) getClientsApi().client(clientId).getClient();
+        assertThat(afterPut.getLoginFlows(), empty());
+
+        // POST create with explicit null succeeds with empty login flows
+        String createClientId = "post-null-login-flows-client";
+        HttpPost postRequest = new HttpPost(getClientsApiUrl());
+        setAuthHeader(postRequest);
+        postRequest.setHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON);
+        String postBody = String.format(Locale.ROOT,
+                "{\"protocol\":\"openid-connect\",\"clientId\":\"%s\",\"enabled\":true,\"loginFlows\":null}",
+                createClientId);
+        postRequest.setEntity(new StringEntity(postBody, StandardCharsets.UTF_8));
+        try (var response = client.execute(postRequest)) {
+            String body = EntityUtils.toString(response.getEntity());
+            assertEquals(201, response.getStatusLine().getStatusCode(), "Response body: " + body);
+            OIDCClientRepresentation created = mapper.readValue(body, OIDCClientRepresentation.class);
+            testRealm.cleanup().add(realm -> realm.clients().delete(created.getUuid()));
+            assertThat(created.getLoginFlows(), empty());
+        }
     }
 
     private OIDCClientRepresentation.Auth getResultingAuthConfigPost(OIDCClientRepresentation.Auth auth, String clientId, String... additionalFields) throws IllegalArgumentException {

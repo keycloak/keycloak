@@ -365,6 +365,35 @@ public class OIDCClientModelMapperTest {
     }
 
     @TestOnServer
+    public void toModel_clearsFlowsWhenNull(KeycloakSession session) {
+        RealmModel realm = session.realms().getRealmByName("master");
+        session.getContext().setRealm(realm);
+
+        ClientModel clientModel = realm.addClient("test-tomodel-nullflows");
+        try {
+            clientModel.setStandardFlowEnabled(true);
+            clientModel.setImplicitFlowEnabled(true);
+            clientModel.setDirectAccessGrantsEnabled(true);
+
+            OIDCClientRepresentation rep = new OIDCClientRepresentation();
+            rep.setEnabled(true);
+            rep.setClientId("test-tomodel-nullflows");
+            rep.setLoginFlows(null);
+            rep.setRedirectUris(Set.of());
+            rep.setWebOrigins(Set.of());
+
+            OIDCClientModelSchema schema = OIDCClientModelSchema.INSTANCE;
+            schema.populate(clientModel, rep);
+
+            assertThat(clientModel.isStandardFlowEnabled(), is(false));
+            assertThat(clientModel.isImplicitFlowEnabled(), is(false));
+            assertThat(clientModel.isDirectAccessGrantsEnabled(), is(false));
+        } finally {
+            realm.removeClient(clientModel.getId());
+        }
+    }
+
+    @TestOnServer
     public void toModel_setsConfidentialClientAuth(KeycloakSession session) {
         RealmModel realm = session.realms().getRealmByName("master");
         session.getContext().setRealm(realm);
