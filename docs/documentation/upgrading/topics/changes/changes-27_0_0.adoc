@@ -1537,6 +1537,14 @@ To change the priority of an execution, send the new value in the request.
 The `getPriority()` and `setPriority()` methods of `AuthenticationExecutionInfoRepresentation` now use `Integer` instead of `int`.
 The value is `null` when a representation is created without a priority.
 
+=== Empty credential labels are rejected
+// https://github.com/keycloak/keycloak/issues/51440
+
+Empty or blank credential labels are now rejected in the Account REST API and in the OTP and Passkey setup flows.
+The first OTP device, like every later device, requires a device name.
+Clients that previously omitted a label when creating or renaming a credential must supply a non-empty value.
+The Admin REST API already rejected empty labels and is unchanged.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 
