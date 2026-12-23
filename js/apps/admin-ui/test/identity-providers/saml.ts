@@ -60,6 +60,8 @@ export async function editSAMLSettings(page: Page, samlProviderName: string) {
     page.getByTestId("config.allowCreate"),
     page.getByTestId("config.wantAssertionsEncrypted"),
     page.getByTestId("config.forceAuthn"),
+    page.getByTestId("config.loginHint"),
+    page.getByTestId("config.loginQueryHint"),
   ];
   for (const field of switches) {
     await switchOn(page, field);
