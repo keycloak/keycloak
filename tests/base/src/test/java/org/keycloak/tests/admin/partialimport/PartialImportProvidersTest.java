@@ -13,7 +13,11 @@ import org.keycloak.partialimport.PartialImportResults;
 import org.keycloak.partialimport.ResourceType;
 import org.keycloak.representations.idm.IdentityProviderMapperRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
+import org.keycloak.representations.idm.RealmRepresentation;
+import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.injection.LifeCycle;
+import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.tests.suites.DatabaseTest;
 
 import org.junit.jupiter.api.Test;
@@ -24,6 +28,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @KeycloakIntegrationTest(config = AbstractPartialImportTest.PartialImportServerConfig.class)
 public class PartialImportProvidersTest extends AbstractPartialImportTest {
+
+    @InjectRealm(ref = "source", lifecycle = LifeCycle.METHOD)
+    ManagedRealm sourceRealm;
 
     @Test
     public void testAddProvidersWithoutSignatureSettingsKeepsThemAbsent() {
@@ -89,6 +96,20 @@ public class PartialImportProvidersTest extends AbstractPartialImportTest {
                 assertEquals("TEST_ROLE", idpMap.getConfig().get("role"));
             }
         }
+    }
+
+    @Test
+    public void testAddProviderMappersExportedFromAnotherRealm() {
+        setFail();
+        addProviderMappers();
+        sourceRealm.admin().partialImport(piRep).close();
+        RealmRepresentation exported = sourceRealm.admin().partialExport(false, false);
+        piRep.setIdentityProviders(exported.getIdentityProviders());
+        piRep.setIdentityProviderMappers(exported.getIdentityProviderMappers());
+
+        PartialImportResults results = doImport();
+
+        assertEquals(IDP_ALIASES.length * 2, results.getAdded(), results.getErrorMessage());
     }
 
     @Test
