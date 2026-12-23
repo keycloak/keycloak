@@ -4,7 +4,7 @@ import { Environment } from "../../environment-types";
 import { joinPath } from "../../utils/joinPath";
 import { usePreviewBackground } from "./BackgroundContext";
 import { usePreviewLogo } from "./LogoContext";
-import { pf5VarsToPf6Css } from "./pf5ToPf6Tokens";
+import { themeVarsToCss } from "./PatternflyVars";
 
 type LoginPreviewWindowProps = {
   cssVars: Record<string, string>;
@@ -46,7 +46,7 @@ export const LoginPreviewWindow = ({ cssVars }: LoginPreviewWindowProps) => {
       <link rel="stylesheet" href={`${loginResourceUrl}/css/styles.css`} />
       <style>{`
         .login-preview {
-          ${pf5VarsToPf6Css(themeCssVars)}
+          ${themeVarsToCss(themeCssVars)}
 
           --keycloak-logo-url: url('${logoUrl}');
           --keycloak-bg-logo-url: url('${bgUrl}');
