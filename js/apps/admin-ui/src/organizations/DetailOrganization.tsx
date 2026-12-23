@@ -85,7 +85,6 @@ export default function DetailOrganization() {
       form.reset({
         ...org,
         domains: undefined,
-        serverDomains: org.domains,
         attributes: arrayToKeyValue(org.attributes),
       });
     },
