@@ -35,6 +35,7 @@ import org.keycloak.scim.protocol.response.ListResponse;
 import org.keycloak.scim.resource.Scim;
 import org.keycloak.scim.resource.group.Group;
 import org.keycloak.scim.resource.user.GroupMembership;
+import org.keycloak.scim.resource.user.Role;
 import org.keycloak.scim.resource.user.User;
 import org.keycloak.testframework.annotations.InjectHttpClient;
 import org.keycloak.testframework.annotations.InjectRealm;
@@ -58,6 +59,7 @@ import static org.keycloak.scim.model.user.AbstractUserModelSchema.ANNOTATION_SC
 import static org.keycloak.scim.model.user.UserExtensionModelSchema.KEYCLOAK_USER_SCHEMA;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -1664,6 +1666,49 @@ public class AuthorizationTest extends AbstractScimTest {
         ListResponse<User> prResponse = noAccessClient.users().search("groups.value pr");
         assertEquals(0, prResponse.getTotalResults(),
                 "query-users client must not infer group membership via groups.value pr filter when it lacks view-groups");
+    }
+
+    @Test
+    public void testRolesRequirePermissionToViewRoles() {
+        ClientRepresentation account = realm.admin().clients().findByClientId(Constants.ACCOUNT_MANAGEMENT_CLIENT_ID).get(0);
+        realm.admin().roles().create(new RoleRepresentation("visible-role", null, false));
+        RoleRepresentation realmRole = realm.admin().roles().get("visible-role").toRepresentation();
+        RoleRepresentation clientRole = realm.admin().clients().get(account.getId()).roles().get("delete-account").toRepresentation();
+        realm.admin().roles().create(new RoleRepresentation("unassigned-role", null, false));
+        RoleRepresentation unassignedRole = realm.admin().roles().get("unassigned-role").toRepresentation();
+        managedUser.admin().roles().realmLevel().add(List.of(realmRole));
+        managedUser.admin().roles().clientLevel(account.getId()).add(List.of(clientRole));
+
+        String hasRealmRole = "roles.value eq \"" + realmRole.getId() + "\"";
+        String hasClientRole = "roles.value eq \"" + clientRole.getId() + "\"";
+
+        // view-users allows to view the user but not the roles
+        grantAdminRole(AdminRoles.VIEW_USERS);
+        assertNull(noAccessClient.users().get(managedUser.getId(), List.of("roles")).getRoles());
+        for (String filter : List.of(hasRealmRole, "ROLES.VALUE eq \"" + realmRole.getId() + "\"",
+                "roles eq \"" + realmRole.getId() + "\"", "roles[value eq \"" + realmRole.getId() + "\"]",
+                hasClientRole, "roles pr", "roles.value ne \"" + realmRole.getId() + "\"", "not (" + hasRealmRole + ")")) {
+            assertEquals(0, noAccessClient.users().getAll(filter).getTotalResults(), filter);
+        }
+
+        // view-realm allows to view realm roles only
+        grantAdminRole(AdminRoles.VIEW_REALM);
+        List<String> roles = noAccessClient.users().get(managedUser.getId(), List.of("roles")).getRoles().stream().map(Role::getValue).toList();
+        assertTrue(roles.contains(realmRole.getId()));
+        assertFalse(roles.contains(clientRole.getId()));
+        assertEquals(1, noAccessClient.users().getAll(hasRealmRole).getTotalResults());
+        for (String filter : List.of(hasClientRole, "roles pr", "not (" + hasRealmRole + ")")) {
+            assertEquals(0, noAccessClient.users().getAll(filter).getTotalResults(), filter);
+        }
+
+        // with view-clients all roles can be viewed and any operator can be used
+        grantAdminRole(AdminRoles.VIEW_CLIENTS);
+        roles = noAccessClient.users().get(managedUser.getId(), List.of("roles")).getRoles().stream().map(Role::getValue).toList();
+        assertTrue(roles.containsAll(List.of(realmRole.getId(), clientRole.getId())));
+        assertEquals(1, noAccessClient.users().getAll(hasClientRole).getTotalResults());
+        assertEquals(1, noAccessClient.users().getAll("roles pr").getTotalResults());
+        assertEquals(0, noAccessClient.users().getAll("not (" + hasRealmRole + ")").getTotalResults());
+        assertEquals(1, noAccessClient.users().getAll("not (roles.value eq \"" + unassignedRole.getId() + "\")").getTotalResults());
     }
 
     @Test

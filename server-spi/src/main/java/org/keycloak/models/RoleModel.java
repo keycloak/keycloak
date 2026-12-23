@@ -27,7 +27,7 @@ import org.keycloak.provider.ProviderEvent;
  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
  * @version $Revision: 1 $
  */
-public interface RoleModel {
+public interface RoleModel extends Model {
 
     interface RoleNameChangeEvent extends ProviderEvent {
         RealmModel getRealm();

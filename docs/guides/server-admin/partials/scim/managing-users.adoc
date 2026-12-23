@@ -188,6 +188,46 @@ a sub-attribute (for example, `name.familyName`), only that specific sub-attribu
 NOTE: Attribute names in query parameters are case-insensitive, as specified by RFC 7644. The `id` and `schemas`
 attributes are always included and cannot be excluded.
 
+=== Retrieving user roles
+
+The `roles` attribute contains the realm and client roles directly assigned to a user. Like `groups`, it is only returned when
+explicitly requested:
+
+[source,bash]
+----
+curl "http://localhost:8080/realms/myrealm/scim/v2/Users/{id}?attributes=userName,roles" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Accept: application/scim+json"
+----
+
+[source,json]
+----
+{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+  "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "userName": "jdoe",
+  "roles": [
+    {
+      "value": "{realmRoleId}",
+      "display": "manager",
+      "type": "realm"
+    },
+    {
+      "value": "{clientRoleId}",
+      "display": "myclient.editor",
+      "type": "client"
+    }
+  ]
+}
+----
+
+Roles inherited from groups or composite roles are not included. Only the roles that the caller is allowed to view are
+returned, following the same rules as the Admin REST API. For example, `view-realm` allows viewing realm roles,
+`view-clients` allows viewing client roles, and `manage-users` allows viewing the roles that the caller can assign to users.
+
+NOTE: The `roles` attribute is read-only. It is ignored when creating or replacing a user, and a `PATCH` operation on
+it is rejected with a `400 Bad Request` response and `scimType: "mutability"`.
+
 === Updating a user
 
 To fully replace a user resource, send a `PUT` request:
