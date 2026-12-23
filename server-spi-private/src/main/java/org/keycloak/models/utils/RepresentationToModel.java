@@ -856,7 +856,7 @@ public class RepresentationToModel {
             for (String path : userRep.getGroups()) {
                 GroupModel group = KeycloakModelUtils.findGroupByPath(session, newRealm, path);
                 if (group == null) {
-                    throw new RuntimeException("Unable to find group specified by path: " + path);
+                    throw new ModelException("Unable to find group specified by path: " + path);
 
                 }
                 membershipHandler.accept(group);
