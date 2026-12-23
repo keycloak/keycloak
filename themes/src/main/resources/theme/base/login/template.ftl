@@ -151,6 +151,37 @@
             link.setAttribute("aria-disabled", "true");
         });
     </script>
+    <script type="module">
+        // Send each form once: a second submit would arrive with a spent session code and end on "Page has expired".
+        // The second submit is cancelled instead of disabling the buttons up front, because a disabled button leaves
+        // the form data and several forms read which button was pressed (cancel-aia, submitAction, accept/cancel).
+        const submitButtons = "button[type=submit], input[type=submit]";
+
+        document.addEventListener("submit", (event) => {
+            const form = event.target;
+
+            if (form.dataset.submitted) {
+                event.preventDefault();
+                return;
+            }
+
+            form.dataset.submitted = "true";
+            // The form data is built once this handler returns; disable the buttons after that.
+            setTimeout(() => form.querySelectorAll(submitButtons).forEach((button) => (button.disabled = true)));
+        }, true);
+
+        // A page restored from the back-forward cache keeps the form marked as sent: let it be sent again.
+        window.addEventListener("pageshow", (event) => {
+            if (!event.persisted) {
+                return;
+            }
+
+            document.querySelectorAll("form[data-submitted]").forEach((form) => {
+                delete form.dataset.submitted;
+                form.querySelectorAll(submitButtons).forEach((button) => (button.disabled = false));
+            });
+        });
+    </script>
     <#if authenticationSession??>
         <script type="module">
              <#outputformat "JavaScript">
