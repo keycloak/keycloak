@@ -130,6 +130,55 @@ public class KcOidcBrokerForcedReauthenticationDifferentUserTest {
                 "The session of the user holding it must be left alone");
     }
 
+    /**
+     * Same forced re-authentication, but the identity the user signs in with at the provider is already linked
+     * to a different consumer user, so the broker resolves an existing federated user instead of running
+     * first-broker-login. That must also end on the different-user error page, not on an unexpected error when
+     * the authentication session user is replaced. See #56440.
+     */
+    @Test // #56440
+    public void linkedDifferentUserIsRejectedOnForcedReauthentication() {
+        createProviderUser(FIRST_USER);
+        createProviderUser(SECOND_USER);
+
+        // Link the second user first, then sign it out everywhere so only the first user's session remains.
+        oauth.openLoginForm();
+        loginPage.clickSocial(IDP_ALIAS);
+        loginPage.fillLogin(SECOND_USER, PASSWORD);
+        loginPage.submit();
+        assertTrue(oauth.parseLoginResponse().isSuccess(), "The second user should be linked by logging in");
+        AccountHelper.logout(consumerRealm.admin(), SECOND_USER);
+        AccountHelper.logout(providerRealm.admin(), SECOND_USER);
+
+        oauth.openLoginForm();
+        loginPage.clickSocial(IDP_ALIAS);
+        loginPage.fillLogin(FIRST_USER, PASSWORD);
+        loginPage.submit();
+        assertTrue(oauth.parseLoginResponse().isSuccess(), "The first user should be logged in");
+        String firstUserSessionId = singleSessionId(FIRST_USER);
+        AccountHelper.logout(providerRealm.admin(), FIRST_USER);
+        consumerRealm.admin().clearEvents();
+
+        oauth.loginForm().prompt(OIDCLoginProtocol.PROMPT_VALUE_LOGIN).open();
+        loginPage.assertCurrent();
+        loginPage.clickSocial(IDP_ALIAS);
+        loginPage.fillLogin(SECOND_USER, PASSWORD);
+        loginPage.submit();
+
+        errorPage.assertCurrent();
+        assertTrue(errorPage.getError().contains("already authenticated as different user"),
+                "Unexpected error: " + errorPage.getError());
+        assertEquals(List.of(firstUserSessionId), userSessionIds(FIRST_USER),
+                "The session of the user holding it must be left alone");
+        List<EventRepresentation> events = consumerRealm.admin().getEvents();
+        EventRepresentation rejection = events.stream()
+                .filter(e -> Errors.DIFFERENT_USER_AUTHENTICATED.equals(e.getError()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No " + Errors.DIFFERENT_USER_AUTHENTICATED + " event among " + events));
+        assertEquals(consumerUserId(FIRST_USER), rejection.getDetails().get(Details.EXISTING_USER),
+                "The event must name the user holding the session");
+    }
+
     @Test // #54344
     public void rejectionIsRecordedAsDifferentUserAuthenticated() {
         loginFirstUserAndStartForcedReauthentication();
