@@ -50,6 +50,14 @@ import useToggle from "../utils/useToggle";
 import { AdvancedTab } from "./AdvancedTab";
 import { ClientSessions } from "./ClientSessions";
 import { ClientSettings } from "./ClientSettings";
+import { ClientAttributesTab } from "./attributes/ClientAttributesTab";
+import {
+  toClientFormModel,
+  toClientToSave,
+  toCustomAttributeFieldErrors,
+  toSavedClient,
+  validateCustomAttributes,
+} from "./attributes/clientAttributes";
 import { SsfTab } from "./ssf/SsfTab";
 import { AuthorizationEvaluate } from "./authorization/AuthorizationEvaluate";
 import { AuthorizationExport } from "./authorization/AuthorizationExport";
@@ -245,7 +253,7 @@ export type SaveOptions = {
 export type FormFields = Omit<
   ClientRepresentation,
   "authorizationSettings" | "resources"
->;
+> & { customAttributes?: KeyValueType[] };
 
 type SaveSubmission = {
   formValuesAtSubmission: FormFields;
@@ -402,6 +410,7 @@ function ClientDetailsForm() {
   const sessionsTab = useRoutableTab(tab("sessions"));
   const permissionsTab = useRoutableTab(tab("permissions"));
   const advancedTab = useRoutableTab(tab("advanced"));
+  const attributesTab = useRoutableTab(tab("attributes"));
   const ssfTab = useRoutableTab(tab("ssf"));
   const eventsTab = useRoutableTab(tab("events"));
 
@@ -477,7 +486,9 @@ function ClientDetailsForm() {
   });
 
   const setupForm = (client: ClientRepresentation) => {
-    convertToFormValues(client, form.setValue);
+    const { formClient, customAttributes } = toClientFormModel(client);
+    convertToFormValues(formClient, form.setValue);
+    form.setValue("customAttributes", customAttributes);
     if (client.attributes?.["acr.loa.map"]) {
       form.setValue(
         convertAttributeNameToForm("attributes.acr.loa.map"),
@@ -584,6 +595,26 @@ function ClientDetailsForm() {
         return false;
       }
 
+      const currentClient = clientRef.current;
+      if (!currentClient) {
+        return false;
+      }
+
+      const { customAttributes = [], ...submittedClientValues } =
+        submittedFormValues;
+      const violations = validateCustomAttributes(
+        customAttributes,
+        currentClient.attributes,
+      );
+      if (violations.length > 0) {
+        toCustomAttributeFieldErrors(violations).forEach(
+          ({ name, messageKey }) =>
+            form.setError(name, { type: "manual", message: t(messageKey) }),
+        );
+        addAlert(t("customAttributesInvalid"), AlertVariant.danger);
+        return false;
+      }
+
       if (
         !clientRef.current?.publicClient &&
         clientRef.current?.clientAuthenticatorType !==
@@ -598,7 +629,7 @@ function ClientDetailsForm() {
         return false;
       }
 
-      const values = convertFormValuesToObject(submittedFormValues);
+      const values = convertFormValuesToObject(submittedClientValues);
 
       const submittedClient =
         convertFormValuesToObject<ClientRepresentation>(values);
@@ -614,10 +645,11 @@ function ClientDetailsForm() {
       }
 
       try {
-        const newClient: ClientRepresentation = {
-          ...clientRef.current,
-          ...submittedClient,
-        };
+        const newClient = toClientToSave(
+          currentClient,
+          submittedClient,
+          customAttributes,
+        );
         reconcileCertificateAttributes(
           newClient,
           clientAtSubmission,
@@ -646,10 +678,11 @@ function ClientDetailsForm() {
           return false;
         }
         const currentFormValues = cloneDeep(form.getValues());
-        setupForm(newClient);
+        const savedClient = toSavedClient(newClient);
+        setupForm(savedClient);
         reapplyFormEdits(formValuesAtSubmission, currentFormValues);
         setPendingSave(undefined);
-        updateClient(newClient);
+        updateClient(savedClient);
         addAlert(t(messageKey), AlertVariant.success);
         return true;
       } catch (error) {
@@ -1024,6 +1057,20 @@ function ClientDetailsForm() {
             >
               <AdvancedTab save={save} client={client} />
             </Tab>
+            {!isRealmClient(client) && (
+              <Tab
+                id="attributes"
+                data-testid="attributesTab"
+                title={<TabTitleText>{t("attributes")}</TabTitleText>}
+                {...attributesTab}
+              >
+                <ClientAttributesTab
+                  save={save}
+                  reset={() => setupForm(client)}
+                  isReadOnly={!(hasManageClients || client.access?.configure)}
+                />
+              </Tab>
+            )}
             {client.protocol === "openid-connect" &&
               !client.publicClient &&
               showSsfTab && (
