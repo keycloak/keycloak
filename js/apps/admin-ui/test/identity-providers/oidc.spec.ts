@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { v4 as uuid } from "uuid";
 import adminClient from "../utils/AdminClient.ts";
-import { switchOn } from "../utils/form.ts";
+import { switchOff, switchOn } from "../utils/form.ts";
 import { login } from "../utils/login.ts";
 import { assertNotificationMessage } from "../utils/masthead.ts";
 import { clickTableRowItem } from "../utils/table.ts";
@@ -81,6 +81,104 @@ test.describe.serial("OIDC identity provider test", () => {
     await clickSaveButton(page);
 
     await assertNotificationMessage(page, "Provider successfully updated");
+  });
+});
+
+test.describe.serial("OIDC identity provider issuer warning", () => {
+  const issuerWarning = "Setting an issuer is strongly recommended.";
+  const issuer = "https://issuer.example.com";
+  const secret = "123";
+
+  test.describe("create form", () => {
+    const alias = `issuer-warning-${uuid()}`;
+
+    test.beforeEach(async ({ page }) => {
+      await login(page, {
+        to: { pathname: `/${realmName}/identity-providers/oidc/add` },
+      });
+      await switchOff(page, "#kc-discovery-endpoint-switch");
+    });
+
+    test.afterAll(() => adminClient.deleteIdentityProvider(alias, realmName));
+
+    test("should show the warning until an issuer is entered and again once it is cleared", async ({
+      page,
+    }) => {
+      await expect(page.getByText(issuerWarning)).toBeVisible();
+
+      await page.getByTestId("config.issuer").fill(issuer);
+      await expect(page.getByText(issuerWarning)).toBeHidden();
+
+      await page.getByTestId("config.issuer").clear();
+      await expect(page.getByText(issuerWarning)).toBeVisible();
+    });
+
+    test("should still allow saving without an issuer", async ({ page }) => {
+      await page.getByTestId("alias").fill(alias);
+      await page
+        .getByTestId("config.authorizationUrl")
+        .fill("https://idp.example.com/auth");
+      await page
+        .getByTestId("config.tokenUrl")
+        .fill("https://idp.example.com/token");
+      await page.getByTestId("config.clientId").fill("client");
+      await page.getByTestId("config.clientSecret").fill(secret);
+      await expect(page.getByText(issuerWarning)).toBeVisible();
+
+      await page.getByTestId("createProvider").click();
+      await assertNotificationMessage(
+        page,
+        "Identity provider successfully created",
+      );
+    });
+  });
+
+  test.describe("edit form", () => {
+    const oidcProviderName = "OpenID Connect v1.0";
+    const alias = `edit-issuer-warning-${uuid()}`;
+
+    test.afterEach(() => adminClient.deleteIdentityProvider(alias, realmName));
+
+    test("should show the warning for a provider without an issuer", async ({
+      page,
+    }) => {
+      await adminClient.createIdentityProvider(
+        oidcProviderName,
+        alias,
+        realmName,
+      );
+      await login(page, {
+        to: { pathname: `/${realmName}/identity-providers` },
+      });
+      await clickTableRowItem(page, oidcProviderName);
+
+      await expect(page.getByTestId("config.issuer")).toHaveValue("");
+      await expect(page.getByText(issuerWarning)).toBeVisible();
+
+      await page.getByTestId("config.issuer").fill(issuer);
+      await expect(page.getByText(issuerWarning)).toBeHidden();
+    });
+
+    test("should not show the warning for a provider with an issuer and show it once cleared", async ({
+      page,
+    }) => {
+      await adminClient.createIdentityProvider(
+        oidcProviderName,
+        alias,
+        realmName,
+        { issuer },
+      );
+      await login(page, {
+        to: { pathname: `/${realmName}/identity-providers` },
+      });
+      await clickTableRowItem(page, oidcProviderName);
+
+      await expect(page.getByTestId("config.issuer")).toHaveValue(issuer);
+      await expect(page.getByText(issuerWarning)).toBeHidden();
+
+      await page.getByTestId("config.issuer").clear();
+      await expect(page.getByText(issuerWarning)).toBeVisible();
+    });
   });
 });
 
