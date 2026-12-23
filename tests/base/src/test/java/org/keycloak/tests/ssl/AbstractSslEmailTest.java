@@ -57,7 +57,8 @@ abstract class AbstractSslEmailTest {
     @InjectRealm(config = SslEmailRealmConfig.class)
     ManagedRealm realm;
 
-    @InjectUser(config = TestUser.class)
+    // each method receives a new userId
+    @InjectUser(config = TestUser.class, lifecycle = LifeCycle.METHOD)
     ManagedUser user;
 
     @InjectEvents
