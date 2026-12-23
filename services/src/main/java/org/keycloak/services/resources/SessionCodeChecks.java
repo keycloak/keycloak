@@ -199,6 +199,7 @@ public class SessionCodeChecks {
             if (isUserDisabled(user) && !AuthenticationSessionModel.Action.LOGGING_OUT.name().equals(resolvedAuthSession.getAction())) {
                 event.user(user);
                 event.detail(Details.USERNAME, user.getUsername());
+                event.detail(Details.CODE_ID, resolvedAuthSession.getParentSession().getId());
                 event.error(Errors.USER_DISABLED);
                 response = ErrorPage.error(session, null, Response.Status.BAD_REQUEST, Messages.ACCOUNT_DISABLED);
                 return null;

@@ -40,9 +40,12 @@ import org.keycloak.authentication.authenticators.browser.UsernamePasswordFormFa
 import org.keycloak.authentication.authenticators.conditional.ConditionalLoaAuthenticator;
 import org.keycloak.authentication.authenticators.conditional.ConditionalLoaAuthenticatorFactory;
 import org.keycloak.common.util.UriUtils;
+import org.keycloak.cookie.CookieType;
 import org.keycloak.models.AuthenticationExecutionModel;
+import org.keycloak.models.Constants;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.OrganizationModel;
+import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserCredentialModel;
 import org.keycloak.models.UserModel.RequiredAction;
 import org.keycloak.models.utils.DefaultAuthenticationFlows;
@@ -63,7 +66,11 @@ import org.keycloak.representations.idm.OrganizationIdentityProviderLinkRepresen
 import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.services.managers.AuthenticationManager;
+import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.services.validation.Validation;
+import org.keycloak.sessions.AuthenticationSessionModel;
+import org.keycloak.sessions.RootAuthenticationSessionModel;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.oauth.OAuthClient;
@@ -1299,7 +1306,7 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
 
     @Test
     public void testStaleSsoAuthNoteAccountTakeover() {
-        // allow the reset-credentials transition used to clear the authenticated user mid-session
+        // Allow reset-credentials to fork when the selected user cannot be cleared.
         realm.updateWithCleanup(r -> r.resetPasswordAllowed(true));
 
         // attacker: member of two orgs (forced to the select-organization challenge, which keeps SSO_AUTH set)
@@ -1317,19 +1324,18 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
         Cookie identityCookie = harvestIdentityCookieAndClearSession();
 
         // 2-5) in a fresh session: restart the flow with the attacker cookie so the cookie authenticator stamps
-        // SSO_AUTH with the attacker id, clear the authenticated user through reset-credentials and then submit the
-        // victim's username on the identity-first page.
+        // SSO_AUTH with the attacker id, fork through reset-credentials and then submit the victim's username in the
+        // fresh browser flow.
         //
-        // Secure expectation: the authentication session still carries the attacker's SSO_AUTH note (never removed
-        // by clearUser). Re-authentication must only be trusted for the user it was started for, so binding that note
-        // to a now-different user (the victim) must abort the flow instead of silently reusing the attacker's prior
-        // authentication state. No authorization code is issued for the victim.
-        replayStaleNotesAgainstVictim(openLogin, identityCookie, ctx.victimEmail());
+        // Secure expectation: the original tab retains the attacker and their SSO_AUTH note. The fork starts without
+        // that identity or authentication state, so the victim must authenticate independently. No authorization code
+        // is issued for the victim without a credential.
+        replayStaleNotesAgainstVictim(openLogin, identityCookie, ctx.victimEmail(), false);
     }
 
     @Test
     public void testStaleLoaMapStepUpBypass() {
-        // allow the reset-credentials transition used to clear the authenticated user mid-session
+        // Allow reset-credentials to fork when the selected user cannot be cleared.
         realm.updateWithCleanup(r -> r.resetPasswordAllowed(true));
 
         // add a LoA-based OTP step-up to the browser flow: when an authentication of level >= 2 is requested, the
@@ -1354,12 +1360,12 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
         Cookie identityCookie = harvestIdentityCookieAndClearSession();
 
         // 2-5) in a fresh session: restart the level-2 flow with the attacker cookie so the cookie authenticator copies
-        // the attacker's LOA_MAP (containing level 2) into the authentication session, clear the authenticated user
-        // through reset-credentials and then submit the victim's username on the identity-first page.
+        // the attacker's LOA_MAP (containing level 2) into the authentication session, fork through reset-credentials
+        // and then submit the victim's username in the fresh browser flow.
         //
-        // Secure expectation: same as above, the stale SSO_AUTH note bound to a different user aborts the flow, so the
-        // attacker can never reuse the attacker's LOA_MAP to skip the victim's OTP.
-        replayStaleNotesAgainstVictim(openLogin, identityCookie, ctx.victimEmail());
+        // Secure expectation: the fork inherits neither SSO_AUTH nor LOA_MAP, so the victim must supply their own
+        // password and OTP. The attacker's previous level 2 authentication cannot satisfy the victim's step-up.
+        replayStaleNotesAgainstVictim(openLogin, identityCookie, ctx.victimEmail(), true);
     }
 
     // --- Helper methods ---
@@ -1443,14 +1449,14 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
      * <li>re-inject the attacker identity cookie and restart the flow: resetFlow clears the execution statuses, so the
      * cookie authenticator runs again and stamps its notes (SSO_AUTH, LOA_MAP) for the attacker, then defers to the
      * select-organization challenge. The identity cookie is dropped again.</li>
-     * <li>clear the authenticated user without finalizing the flow: the reset-credentials choose-user form renders (no
-     * identity cookie) and submitting an unknown username triggers clearUser(). The notes stay set on the still-open
-     * authentication session.</li>
-     * <li>re-enter the identity-first username page and submit the victim's username</li>
-     * <li>expect the error page and no authorization code</li>
+     * <li>submit an unknown reset-credentials username to fork into a fresh browser flow without finalizing the original</li>
+     * <li>verify the original tab retains the attacker and the fork has no inherited authentication state, then submit
+     * the victim's username in the fork</li>
+     * <li>reject an incorrect password and require the victim's OTP after a correct password when step-up is requested;
+     * no authorization code is issued</li>
      * </ol>
      */
-    private void replayStaleNotesAgainstVictim(Runnable openLogin, Cookie identityCookie, String victimEmail) {
+    private void replayStaleNotesAgainstVictim(Runnable openLogin, Cookie identityCookie, String victimEmail, boolean requireOtp) {
         openLogin.run();
         loginUsernamePage.assertCurrent();
 
@@ -1477,15 +1483,62 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
         loginPasswordResetPage.assertCurrent();
         loginPasswordResetPage.changePassword("does-not-exist@nowhere.test");
 
+        loginUsernamePage.assertCurrent();
+        String forkActionUrl = driver.findElement(By.id("kc-form-login")).getAttribute("action");
+        String forkTabId = queryParam(forkActionUrl, "tab_id");
+        assertNotNull(forkTabId);
+        assertFalse(tabId.equals(forkTabId), "password reset should fork into a different authentication tab");
+        String authSessionCookie = driver.cookies().get(CookieType.AUTH_SESSION_ID).getValue();
+
         driver.open(authenticateUrl);
+        selectOrganizationPage.assertCurrent();
+        assertFalse(loginPage.isUsernameInputPresent());
+        runOnServer.run(session -> {
+            RealmModel realm = session.getContext().getRealm();
+            String rootId = new AuthenticationSessionManager(session).decodeBase64AndValidateSignature(authSessionCookie);
+            assertNotNull(rootId);
+            RootAuthenticationSessionModel root = session.authenticationSessions().getRootAuthenticationSession(realm, rootId);
+            assertNotNull(root);
+            AuthenticationSessionModel original = root.getAuthenticationSessions().get(tabId);
+            AuthenticationSessionModel fork = root.getAuthenticationSessions().get(forkTabId);
+            assertNotNull(original);
+            assertNotNull(fork);
+            assertNotNull(original.getAuthenticatedUser());
+            assertEquals(ATTACKER_EMAIL, original.getAuthenticatedUser().getUsername());
+            assertEquals(original.getAuthenticatedUser().getId(), original.getAuthNote(AuthenticationManager.SSO_AUTH));
+            if (requireOtp) {
+                assertNotNull(original.getAuthNote(Constants.LOA_MAP));
+            }
+            assertNull(fork.getAuthenticatedUser());
+            assertNull(fork.getAuthNote(AuthenticationManager.SSO_AUTH));
+            assertNull(fork.getAuthNote(AuthenticationManager.PASSWORD_VALIDATED));
+            assertNull(fork.getAuthNote(Constants.LOA_MAP));
+            assertNull(fork.getAuthNote(Constants.LEVEL_OF_AUTHENTICATION));
+            assertTrue(fork.getUserSessionNotes().isEmpty());
+        });
+
+        driver.open(loginAction(loginActionsBase, "authenticate", clientId, forkTabId, clientData));
         loginUsernamePage.assertCurrent();
         loginUsernamePage.fillLoginWithUsernameOnly(victimEmail);
         loginUsernamePage.submit();
 
-        errorPage.assertCurrent();
-        assertThat(errorPage.getError(), Matchers.containsString("Invalid username or password"));
+        loginPage.assertCurrent();
+        assertTrue(loginPage.isPasswordInputPresent());
+        assertEquals(victimEmail, loginPage.getAttemptedUsername());
+        loginPage.fillPassword("wrong-password");
+        loginPage.submit();
+        loginPage.assertCurrent();
+        assertThat(loginPage.getPasswordInputError().orElse(null), Matchers.containsString("Invalid username or password"));
         assertNull(queryParam(driver.getCurrentUrl(), "code"),
                 "no authorization code should be issued for the victim without a credential");
+
+        if (requireOtp) {
+            loginPage.fillPassword(memberPassword);
+            loginPage.submit();
+            loginTotpPage.assertCurrent();
+            assertNull(queryParam(driver.getCurrentUrl(), "code"),
+                    "the attacker's previous authentication must not bypass the victim's OTP");
+        }
     }
 
     private void setOtpTimeOffset() {
