@@ -21,12 +21,14 @@ import java.net.URI;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.keycloak.OAuth2Constants;
@@ -68,6 +70,8 @@ public class RedirectUtils {
 
     private static final Logger logger = Logger.getLogger(RedirectUtils.class);
 
+    private static final Comparator<String> LONGEST_FIRST = (String s1, String s2) -> s1.length() == s2.length()? s1.compareTo(s2) : s1.length() < s2.length()? 1 : -1;
+
     public static String verifyRedirectUri(KeycloakSession session, String redirectUri, ClientModel client) {
         return verifyRedirectUri(session, redirectUri, client, true);
     }
@@ -81,7 +85,7 @@ public class RedirectUtils {
     public static Set<String> resolveValidRedirects(KeycloakSession session, String rootUrl, Set<String> validRedirects) {
         // If the valid redirect URI is relative (no scheme, host, port) then use the request's scheme, host, and port
         // the set is ordered by length to get the longest match first
-        Set<String> resolveValidRedirects = new TreeSet<>((String s1, String s2) -> s1.length() == s2.length()? s1.compareTo(s2) : s1.length() < s2.length()? 1 : -1);
+        Set<String> resolveValidRedirects = new TreeSet<>(LONGEST_FIRST);
         for (String validRedirect : validRedirects) {
             if (validRedirect.startsWith("/")) {
                 validRedirect = relativeToAbsoluteURI(session, rootUrl, validRedirect);
@@ -97,6 +101,18 @@ public class RedirectUtils {
     }
 
     public static String verifyRedirectUri(KeycloakSession session, String rootUrl, String redirectUri, Set<String> validRedirects, boolean requireRedirectUri, Set<String> forbiddenParams) {
+        return verifyRedirectUri(session, rootUrl, redirectUri, validRedirects, requireRedirectUri, forbiddenParams, true);
+    }
+
+    /**
+     * Verifies a {@code request_uri} against the registered ones. The server fetches this URI, so a loopback
+     * request URI registered with a port only matches that port.
+     */
+    public static String verifyRequestUri(KeycloakSession session, String rootUrl, String requestUri, Set<String> validRequestUris) {
+        return verifyRedirectUri(session, rootUrl, requestUri, validRequestUris, false, FORBIDDEN_OIDC_PARAMS, false);
+    }
+
+    private static String verifyRedirectUri(KeycloakSession session, String rootUrl, String redirectUri, Set<String> validRedirects, boolean requireRedirectUri, Set<String> forbiddenParams, boolean anyLoopbackPort) {
         KeycloakUriInfo uriInfo = session.getContext().getUri();
         RealmModel realm = session.getContext().getRealm();
 
@@ -141,7 +157,8 @@ public class RedirectUtils {
                         .scheme(originalRedirect.getScheme().toLowerCase(Locale.ROOT))
                         .port(80)
                         .buildAsString();
-                valid = matchesRedirects(resolveValidRedirects, redirectWithDefaultPort, allowWildcards);
+                // RFC 8252 section 7.3: any port is allowed for a loopback redirect URI, also when the registered one has a port
+                valid = matchesRedirects(anyLoopbackPort ? withoutLoopbackPorts(resolveValidRedirects) : resolveValidRedirects, redirectWithDefaultPort, allowWildcards);
             }
 
             if (valid != null && !originalRedirect.isAbsolute()) {
@@ -169,6 +186,26 @@ public class RedirectUtils {
         } else {
             return redirectUri;
         }
+    }
+
+    private static Set<String> withoutLoopbackPorts(Set<String> validRedirects) {
+        Set<String> result = new TreeSet<>(LONGEST_FIRST);
+        for (String validRedirect : validRedirects) {
+            // A trailing wildcard such as http://localhost:33418* is not part of the port
+            boolean wildcard = validRedirect.endsWith("*");
+            String base = wildcard ? validRedirect.substring(0, validRedirect.length() - 1) : validRedirect;
+            URI uri = toUri(base);
+            String authority = uri == null ? null : uri.getRawAuthority();
+            if (uri != null && uri.getPort() != -1 && authority != null
+                    && "http".equalsIgnoreCase(uri.getScheme())
+                    && LOOPBACK_INTERFACES.contains(uri.getHost().toLowerCase(Locale.ROOT))) {
+                String authorityWithoutPort = authority.substring(0, authority.lastIndexOf(':'));
+                base = base.replaceFirst(Pattern.quote("//" + authority), Matcher.quoteReplacement("//" + authorityWithoutPort));
+                validRedirect = wildcard ? base + "*" : base;
+            }
+            result.add(validRedirect);
+        }
+        return result;
     }
 
     private static boolean containsForbiddenOidcParameters(URI originalRedirect, Set<String> forbiddenParams) {
