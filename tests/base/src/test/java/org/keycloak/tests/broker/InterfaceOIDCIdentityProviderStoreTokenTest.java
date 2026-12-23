@@ -160,20 +160,18 @@ public interface InterfaceOIDCIdentityProviderStoreTokenTest extends InterfaceId
         Assertions.assertNotEquals(((AccessTokenResponse) externalTokensPasswordGrant).getAccessToken(),
                 ((AccessTokenResponse) externalTokensPasswordGrant2).getAccessToken());
 
-        if (!isIdentityBrokeringAPIV1()) {
-            //disable the store token
-            realm.updateIdentityProvider(IDP_ALIAS, idp -> {
-                idp.setStoreToken(false);
-            });
+        //disable the store token
+        realm.updateIdentityProvider(IDP_ALIAS, idp -> {
+            idp.setStoreToken(false);
+        });
 
-            //success because external token are in the user session after the broker login
-            AbstractHttpResponse externalTokens = doFetchExternalIdpToken(internalTokens.getAccessToken());
-            Assertions.assertEquals(200, externalTokens.getStatusCode());
+        //success because external token are in the user session after the broker login
+        AbstractHttpResponse externalTokens = doFetchExternalIdpToken(internalTokens.getAccessToken());
+        Assertions.assertEquals(200, externalTokens.getStatusCode());
 
-            //fail because external token are not in the user session
-            externalTokensPasswordGrant = doFetchExternalIdpToken(internalTokensPasswordGrant.getAccessToken());
-            Assertions.assertEquals(400, externalTokensPasswordGrant.getStatusCode());
-        }
+        //fail because external token are not in the user session
+        externalTokensPasswordGrant = doFetchExternalIdpToken(internalTokensPasswordGrant.getAccessToken());
+        Assertions.assertEquals(400, externalTokensPasswordGrant.getStatusCode());
 
         getTimeOffSet().set(0);
     }

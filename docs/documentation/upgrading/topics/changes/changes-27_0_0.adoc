@@ -24,14 +24,16 @@ The OIDC identity provider setting `disableTypeClaimCheck` no longer has any eff
 If you maintain a custom identity provider or token exchange provider, remove references to the `ExchangeExternalToken` and `ExchangeTokenToIdentityProviderToken` interfaces.
 Update any affected overrides of token exchange or token retrieval methods and rebuild the provider against {project_name} 27.
 
-=== Identity Brokering API V2 enabled by default
+=== Identity Brokering API V1 removed
 // https://github.com/keycloak/keycloak/issues/49890
 
-Identity Brokering API V2 is now enabled by default, replacing V1 as the default version.
-Starting the server without `--features` or with `--features=identity-brokering-api` now enables V2 instead of V1.
+Identity Brokering API V1, including its `+GET /realms/{realm}/broker/{provider_alias}/token+` endpoint, has been removed.
+Identity Brokering API V2 is now the only version, and it is enabled by default; the server fails to start if `--features=identity-brokering-api:v1` is explicitly configured.
 
-Applications that retrieve stored external tokens using the V1 endpoint (`+GET /realms/{realm}/broker/{provider_alias}/token+`) must switch to the V2 endpoint, which uses `+POST+` and requires the request to be authenticated as a confidential client rather than relying on the user's `broker.read-token` role.
-To keep using V1 during the migration, start the server with `--features=identity-brokering-api:v1`.
+If you previously set `--features=identity-brokering-api:v1`, remove that setting. Setting `--features=identity-brokering-api:v2` is still accepted but no longer necessary, since V2 is the default.
+Applications that retrieved stored external tokens using the V1 endpoint must switch to the authenticated V2 `+POST+` request, which requires the client to be confidential rather than relying on the user's `broker.read-token` role.
+
+If you maintain a custom identity provider, remove any override of the deprecated two-argument `retrieveToken(KeycloakSession, FederatedIdentityModel)` method on `UserAuthenticationIdentityProvider`; only the four-argument overload used by V2 remains.
 
 === OpenJDK 17 support removed
 
@@ -322,16 +324,6 @@ When an OpenID Connect authorization request with `Accept: application/json` is 
 For example, an unknown client returns `{"error":"invalid_client","error_description":"Client not found."}`.
 Applications should use `error` rather than matching translated messages. HTTP status codes and HTML error pages retain their existing behavior, and errors sent to a validated redirect URI continue to use that redirect.
 Other JSON error pages, including direct-grant authenticator errors, are unchanged.
-
-=== Identity brokering API V1 token retrieval requires the client to be allowed for the identity provider
-// https://github.com/keycloak/keycloak/issues/53059
-
-The V1 identity brokering token endpoint (`+GET /realms/{realm}/broker/{provider_alias}/token+`) previously only required the user to have the `broker.read-token` role, which allowed a user linked to one identity provider to retrieve stored tokens from any other identity provider in the realm.
-
-The endpoint now additionally requires the client for which the bearer token was issued to be allowed to retrieve external tokens from the requested identity provider, which is the same authorization model as used by the V2 endpoint.
-Existing V1 clients without this configuration receive an HTTP 403 response when retrieving a stored token. To continue using the V1 endpoint, enable *Allow retrieve external tokens* in the client's *Capability config* and add the identity provider to *Allowed Identity Providers for External Tokens*.
-
-While V1 is enabled, these settings are also shown in the Admin Console for public clients. V2 hides them for public clients because it only supports confidential clients.
 
 === Realm-level default client scopes require `manage-realm`
 // https://github.com/keycloak/keycloak/issues/50588

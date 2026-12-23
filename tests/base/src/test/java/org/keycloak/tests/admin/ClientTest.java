@@ -263,7 +263,7 @@ public class ClientTest {
 
     @Test
     public void updateBuiltInBrokerPreservesMissingSecret() {
-        // the built-in broker client is only created when identity-brokering-api v1 is active, so exercise
+        // the built-in broker client is no longer created (identity-brokering-api v1 was removed), so exercise
         // the same scenario (updating a bearer-only client without a secret) with a regular client instead.
         String id = createClientNonPublic(rep -> rep.setBearerOnly(true)).getId();
         clearClientSecret();

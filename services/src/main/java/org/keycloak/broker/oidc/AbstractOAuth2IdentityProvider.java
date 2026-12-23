@@ -286,30 +286,6 @@ public abstract class AbstractOAuth2IdentityProvider<C extends OAuth2IdentityPro
 
     }
 
-    @Override
-    public Response retrieveToken(KeycloakSession session, FederatedIdentityModel identity) {
-        try {
-            if (identity.getToken().startsWith("{")) {
-                OAuthResponse previousResponse = JsonSerialization.readValue(identity.getToken(), OAuthResponse.class);
-                Long exp = previousResponse.getAccessTokenExpiration();
-                if (needsRefresh(exp) && previousResponse.getRefreshToken() != null) {
-                    OAuthResponse newResponse = refreshToken(previousResponse, session);
-                    if (newResponse.getExpiresIn() != null && newResponse.getExpiresIn() > 0) {
-                        long accessTokenExpiration = Time.currentTime() + newResponse.getExpiresIn();
-                        newResponse.setAccessTokenExpiration(accessTokenExpiration);
-                    }
-                    identity.setToken(JsonSerialization.writeValueAsString(newResponse));
-                }
-            }
-        } catch (IOException | IdentityBrokerException e) {
-            ErrorRepresentation error = new ErrorRepresentation();
-            error.setErrorMessage("Unable to refresh token");
-            throw new WebApplicationException("Unable to refresh token", e,
-                    Response.status(Response.Status.BAD_GATEWAY).entity(error).type(MediaType.APPLICATION_JSON).build());
-        }
-        return Response.ok(identity.getToken()).type(MediaType.APPLICATION_JSON).build();
-    }
-
     private boolean needsRefresh(Long exp) {
         return exp != null && exp != 0 && exp <= Time.currentTime() + getConfig().getMinValidityToken();
     }

@@ -19,7 +19,6 @@ package org.keycloak.services.resources;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Iterator;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -101,13 +100,11 @@ import org.keycloak.representations.AccessTokenResponse;
 import org.keycloak.services.CorsErrorResponseException;
 import org.keycloak.services.ErrorPage;
 import org.keycloak.services.ErrorPageException;
-import org.keycloak.services.ErrorResponse;
 import org.keycloak.services.ServicesLogger;
 import org.keycloak.services.Urls;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.IdentityBrokeringAPIContext;
 import org.keycloak.services.cors.Cors;
-import org.keycloak.services.managers.AppAuthManager;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.services.managers.BruteForceProtector;
@@ -301,13 +298,6 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
         return Cors.builder().auth().preflight().add(Response.ok());
     }
 
-    @GET
-    @NoCache
-    @Path("{provider_alias}/token")
-    public Response retrieveTokenV1(@PathParam("provider_alias") String providerAlias) {
-        return getTokenV1(providerAlias);
-    }
-
     @POST
     @NoCache
     @Path("{provider_alias}/token")
@@ -427,104 +417,6 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
             event.detail(Details.REASON, e.getMessage());
             event.error(Errors.INVALID_REQUEST);
             throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_REQUEST, "Failed to retrieve token from identity provider", Response.Status.BAD_REQUEST);
-        }
-    }
-
-    private boolean canReadBrokerToken(AccessToken token) {
-        Map<String, AccessToken.Access> resourceAccess = token.getResourceAccess();
-        AccessToken.Access brokerRoles = resourceAccess == null ? null : resourceAccess.get(Constants.BROKER_SERVICE_CLIENT_ID);
-        return brokerRoles != null && brokerRoles.isUserInRole(Constants.READ_TOKEN_ROLE);
-    }
-
-    private Response getTokenV1(String providerAlias) {
-        this.event.event(EventType.IDENTITY_PROVIDER_RETRIEVE_TOKEN)
-                .detail(Details.IDENTITY_PROVIDER, providerAlias);
-
-        if (!Profile.isFeatureEnabled(Profile.Feature.IDENTITY_BROKERING_API_V1)) {
-            return badRequest("Identity Brokering API feature not enabled");
-        }
-
-        try {
-            AuthenticationManager.AuthResult authResult = new AppAuthManager.BearerTokenAuthenticator(session)
-                    .setRealm(realmModel)
-                    .setConnection(clientConnection)
-                    .setHeaders(request.getHttpHeaders())
-                    .authenticate();
-
-            if (authResult == null) {
-                return badRequest("Invalid token");
-            }
-
-            AccessToken token = authResult.token();
-            ClientModel clientModel = authResult.client();
-            UserModel user = authResult.user();
-
-            this.event.client(clientModel);
-            this.event.user(user);
-            this.session.getContext().setClient(clientModel);
-
-            ClientModel brokerClient = realmModel.getClientByClientId(Constants.BROKER_SERVICE_CLIENT_ID);
-            if (brokerClient == null) {
-                return corsResponse(forbidden("Realm has not migrated to support the broker token exchange service"), clientModel);
-            }
-
-            if (!canReadBrokerToken(token)) {
-                event.detail(Details.REASON, "Client not authorized to retrieve tokens for provider");
-                event.error(Errors.UNAUTHORIZED_CLIENT);
-                errorEventSent = true;
-                return corsResponse(forbidden("Client not authorized to retrieve tokens from identity provider"), clientModel);
-            }
-
-            // check the client is allowed to retrieve tokens from this provider
-            OIDCAdvancedConfigWrapper oidcClient = OIDCAdvancedConfigWrapper.fromClientModel(clientModel);
-            if (!oidcClient.getExternalTokenEnabled() || !oidcClient.getExternalAllowedIdentityProviders().contains(providerAlias)) {
-                event.detail(Details.REASON, "Client not allowed to retrieve token for the provider");
-                event.error(Errors.NOT_ALLOWED);
-                errorEventSent = true;
-                return corsResponse(forbidden("Client [" + clientModel.getClientId() + "] not allowed to retrieve tokens from identity provider [" + providerAlias + "]."), clientModel);
-            }
-
-            UserAuthenticationIdentityProvider<?> identityProvider = getIdentityProvider(session, providerAlias);
-            IdentityProviderModel identityProviderConfig = getIdentityProviderConfig(providerAlias);
-            if (Booleans.isFalse(identityProviderConfig.isStoreToken())) {
-                return corsResponse(badRequest("Identity provider does not support this operation"), clientModel);
-            }
-
-            FederatedIdentityModel identity = this.session.users().getFederatedIdentity(this.realmModel, user, providerAlias);
-            if (identity == null) {
-                return corsResponse(badRequest("User is not associated with identity provider"), clientModel);
-            }
-            if (identity.getToken() == null) {
-                return corsResponse(notFound("No token stored for user with associated identity provider"), clientModel);
-            }
-
-            String oldToken = identity.getToken();
-            try {
-                Response response = corsResponse(identityProvider.retrieveToken(session, identity), clientModel);
-                this.event.success();
-                return response;
-            } catch (WebApplicationException e) {
-                this.event.detail(Details.REASON, e.getMessage());
-                this.event.error(Errors.IDENTITY_PROVIDER_ERROR);
-                errorEventSent = true;
-                return corsResponse(e.getResponse(), clientModel);
-            } finally {
-                if (Booleans.isTrue(identityProviderConfig.isStoreToken()) && !Objects.equals(oldToken, identity.getToken())) {
-                    session.users().updateFederatedIdentity(session.getContext().getRealm(), user, identity);
-                }
-            }
-
-        } catch (WebApplicationException e) {
-            if (!errorEventSent) {
-                this.event.detail(Details.REASON, e.getMessage());
-                this.event.error(Errors.IDENTITY_PROVIDER_ERROR);
-                errorEventSent = true;
-            }
-            return e.getResponse();
-        } catch (IdentityBrokerException e) {
-            return redirectToErrorPage(Response.Status.BAD_GATEWAY, Messages.COULD_NOT_OBTAIN_TOKEN, e, providerAlias);
-        } catch (Exception e) {
-            return redirectToErrorPage(Response.Status.BAD_GATEWAY, Messages.UNEXPECTED_ERROR_RETRIEVING_TOKEN, e, providerAlias);
         }
     }
 
@@ -1341,21 +1233,6 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
     }
 
 
-    private Response badRequest(String message) {
-        fireErrorEvent(message);
-        throw ErrorResponse.error(message, Response.Status.BAD_REQUEST);
-    }
-
-    private Response forbidden(String message) {
-        fireErrorEvent(message);
-        throw ErrorResponse.error(message, Response.Status.FORBIDDEN);
-    }
-
-    private Response notFound(String message) {
-        fireErrorEvent(message);
-        throw ErrorResponse.error(message, Response.Status.NOT_FOUND);
-    }
-
     public static UserAuthenticationIdentityProvider<?> getIdentityProvider(KeycloakSession session, String alias) {
         IdentityProviderModel identityProviderModel = getIdentityProviderModel(session, alias);
         UserAuthenticationIdentityProvider<?> identityProvider = getIdentityProvider(session, identityProviderModel, UserAuthenticationIdentityProvider.class);
@@ -1389,18 +1266,6 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
                 .orElse(null);
     }
 
-    private IdentityProviderModel getIdentityProviderConfig(String providerAlias) {
-        IdentityProviderModel model = getIdentityProviderModel(session, providerAlias);
-        if (model == null) {
-            throw new IdentityBrokerException("Configuration for identity provider [" + providerAlias + "] not found.");
-        }
-        return model;
-    }
-
-    private Response corsResponse(Response response, ClientModel clientModel) {
-        return Cors.builder().auth().checkAllowedOrigins(session, clientModel).add(Response.fromResponse(response));
-    }
-
     private void fireErrorEvent(String message, Throwable throwable) {
         if (!errorEventSent) {
             this.event.detail(Details.REASON, message);
@@ -1417,10 +1282,6 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
         } else {
             logger.error(message);
         }
-    }
-
-    private void fireErrorEvent(String message) {
-        fireErrorEvent(message, null);
     }
 
     private boolean isDebugEnabled() {

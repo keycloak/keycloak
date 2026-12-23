@@ -108,10 +108,10 @@ public class IdentityProviderStoreTokenV2Test implements InterfaceIdentityProvid
     }
 
     @Test
-    public void testBrokerClientNotCreatedWhenV1Disabled() {
+    public void testBrokerClientNotCreated() {
         List<ClientRepresentation> brokerClients = realm.admin().clients()
                 .findByClientId(Constants.BROKER_SERVICE_CLIENT_ID);
-        Assertions.assertTrue(brokerClients.isEmpty(), "Broker client should not exist when identity-broker-api:v1 is disabled");
+        Assertions.assertTrue(brokerClients.isEmpty(), "Broker client should not exist now that identity-brokering-api v1 has been removed");
     }
 
     @Test

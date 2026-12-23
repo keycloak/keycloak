@@ -90,8 +90,8 @@ final class BrokerRunOnServerUtil {
     }
 
     /**
-     * The broker client/role are only set up automatically when the identity-brokering-api v1 feature is active;
-     * this test exercises the read-token role independently of that feature, so create them on demand.
+     * The broker client/role are no longer set up automatically (identity-brokering-api v1 was removed);
+     * this test exercises the read-token role independently, so create them on demand.
      */
     private static ClientModel getOrCreateBrokerServiceClient(RealmModel realm) {
         ClientModel brokerClient = realm.getClientByClientId(Constants.BROKER_SERVICE_CLIENT_ID);
