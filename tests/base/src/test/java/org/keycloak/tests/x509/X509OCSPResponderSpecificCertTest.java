@@ -16,7 +16,7 @@
  *
  */
 
-package org.keycloak.testsuite.x509;
+package org.keycloak.tests.x509;
 
 import java.util.List;
 
@@ -24,18 +24,17 @@ import jakarta.ws.rs.core.Response;
 
 import org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel;
 import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
-import org.keycloak.testsuite.util.HtmlUnitBrowser;
-import org.keycloak.testsuite.util.MutualTLSUtils;
+import org.keycloak.testframework.annotations.InjectHttpServer;
+import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.https.InjectCertificates;
+import org.keycloak.testframework.https.ManagedCertificates;
+import org.keycloak.tests.client.AbstractMutualTLSClientTest;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
-import io.undertow.Undertow;
-import io.undertow.server.handlers.BlockingHandler;
-import org.jboss.arquillian.drone.api.annotation.Drone;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
-import org.openqa.selenium.WebDriver;
+import org.junit.jupiter.api.Test;
 
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.IdentityMapperType.USERNAME_EMAIL;
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTDN_EMAIL;
@@ -47,54 +46,54 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Verifies Certificate revocation using OCSP responder but specifying specific
  * responder cert.
- * The tests rely on an OCSP responder service listening
- * for OCSP requests on http://localhost:8888
+ * The tests rely on an OCSP responder service registered
+ * on the injected HTTP server. The test that takes the responder URL
+ * from the client certificate starts the service on http://localhost:8888
  * @author rmartinc
  * @version $Revision: 1 $
  * @since 11/2/2016
  */
+@KeycloakIntegrationTest
 public class X509OCSPResponderSpecificCertTest extends AbstractX509AuthenticationTest {
 
-    private static final String OCSP_RESPONDER_HOST = "localhost";
+    @InjectCertificates(config = X509CertificatesEnabled.class)
+    ManagedCertificates managedCertificates;
 
-    private static final int OCSP_RESPONDER_PORT = 8888;
+    @InjectHttpServer
+    HttpServer httpServer;
 
-    private Undertow ocspResponder;
-
-    @Drone
-    @HtmlUnitBrowser
-    private WebDriver htmlUnit;
-
-    @Before
-    public void replaceTheDefaultDriver() {
-        replaceDefaultWebDriver(htmlUnit);
-    }
+    private OcspResponder ocspResponder;
 
     @Test
     public void loginFailedInvalidResponderOnOCSPResponderRevocationCheck() throws Exception {
+        ocspResponder = OcspResponder.startAtCertificateUrl(OcspHandler.OCSP_RESPONDER_CERT_PATH_SPECIFIC, OcspHandler.OCSP_RESPONDER_KEYPAIR_PATH_SPECIFIC);
+
         X509AuthenticatorConfigModel config = new X509AuthenticatorConfigModel()
                 .setOCSPEnabled(true)
                 .setMappingSourceType(SUBJECTDN_EMAIL)
                 .setUserIdentityMapperType(USERNAME_EMAIL)
-                .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-directgrant-config", config.getConfig());
         String cfgId = createConfig(directGrantExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
-        oauth.client("resource-owner", "secret");
         AccessTokenResponse response = oauth.doPasswordGrantRequest("", "");
 
         assertEquals(Response.Status.UNAUTHORIZED.getStatusCode(), response.getStatusCode());
         assertEquals("invalid_request", response.getError());
 
         assertThat(response.getErrorDescription(), containsString("Responder's certificate is not authorized to sign OCSP responses"));
+        assertEquals(1, ocspResponder.getRequestCount());
     }
 
     @Test
     public void loginFailedOnOCSPResponderRevocationCheck() throws Exception {
+        // The other test faces the same responder without a configured responder certificate and proves that the
+        // server rejects its responses, so this test can only pass by using the configured responder certificate.
+        ocspResponder = new OcspResponder(httpServer, OcspHandler.OCSP_RESPONDER_CERT_PATH_SPECIFIC, OcspHandler.OCSP_RESPONDER_KEYPAIR_PATH_SPECIFIC);
         X509AuthenticatorConfigModel config = new X509AuthenticatorConfigModel()
                 .setOCSPEnabled(true)
-                .setOCSPResponder("http://" + OCSP_RESPONDER_HOST + ":" + OCSP_RESPONDER_PORT + "/oscp")
+                .setOCSPResponder(ocspResponder.getUrl())
                 .setOCSPResponderCertificate(
                         "MIIDSDCCAjACCQDutBlh01xKxDANBgkqhkiG9w0BAQsFADBmMQswCQYDVQQGEwJV\n"
                         + "UzELMAkGA1UECBMCTUExETAPBgNVBAcTCFdlc3R3b3JkMRAwDgYDVQQKEwdSZWQg\n"
@@ -116,34 +115,24 @@ public class X509OCSPResponderSpecificCertTest extends AbstractX509Authenticatio
                         + "qpwfJXd9AZO7DdDJdZ75lR9N1YSnhSq3Ur6IJg==")
                 .setMappingSourceType(SUBJECTDN_EMAIL)
                 .setUserIdentityMapperType(USERNAME_EMAIL)
-                .setCASubjectDN(List.of(MutualTLSUtils.CA_CERTIFICATE_SUBJECT_DN));
+                .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
         AuthenticatorConfigRepresentation cfg = newConfig("x509-directgrant-config", config.getConfig());
         String cfgId = createConfig(directGrantExecution.getId(), cfg);
         Assertions.assertNotNull(cfgId);
 
-        oauth.client("resource-owner", "secret");
         AccessTokenResponse response = oauth.doPasswordGrantRequest("", "");
 
         assertEquals(Response.Status.UNAUTHORIZED.getStatusCode(), response.getStatusCode());
         assertEquals("invalid_request", response.getError());
 
         assertThat(response.getErrorDescription(), containsString("Certificate's been revoked."));
+        assertEquals(1, ocspResponder.getRequestCount());
     }
 
-    @Before
-    public void startOCSPResponder() throws Exception {
-        ocspResponder = Undertow.builder().addHttpListener(OCSP_RESPONDER_PORT, OCSP_RESPONDER_HOST)
-                .setHandler(new BlockingHandler(new OcspHandler(
-                        OcspHandler.OCSP_RESPONDER_CERT_PATH_SPECIFIC,
-                        OcspHandler.OCSP_RESPONDER_KEYPAIR_PATH_SPECIFIC))
-                ).build();
-
-        ocspResponder.start();
+    @AfterEach
+    void stopOCSPResponder() {
+        if (ocspResponder != null) {
+            ocspResponder.close();
+        }
     }
-
-    @After
-    public void stopOCSPResponder() {
-        ocspResponder.stop();
-    }
-
 }

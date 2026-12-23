@@ -15,6 +15,11 @@ import org.keycloak.tests.broker.oidc.KcOidcBrokerPrivateKeyJwtTest;
 import org.keycloak.tests.broker.oidc.KcOidcBrokerTest;
 import org.keycloak.tests.broker.saml.KcSamlBrokerTest;
 import org.keycloak.tests.httpclient.VertxHttpClientTest;
+import org.keycloak.tests.x509.X509BrowserCRLTest;
+import org.keycloak.tests.x509.X509MaxConsumedResponseSizeTest;
+import org.keycloak.tests.x509.X509OCSPResponderFailOpenTest;
+import org.keycloak.tests.x509.X509OCSPResponderSpecificCertTest;
+import org.keycloak.tests.x509.X509OCSPResponderTest;
 
 import org.junit.platform.suite.api.AfterSuite;
 import org.junit.platform.suite.api.BeforeSuite;
@@ -40,7 +45,12 @@ import org.junit.platform.suite.api.Suite;
         TracingTest.class,
         // Wiring — verifies v2 provider is active
         VertxHttpClientTest.class,
-        // TODO add x509 revocation tests (CRL via getInputStream, OCSP via postBinary) after #50770
+        // X.509 revocation — exercises CRL download, OCSP request and the response size limit
+        X509BrowserCRLTest.class,
+        X509MaxConsumedResponseSizeTest.class,
+        X509OCSPResponderFailOpenTest.class,
+        X509OCSPResponderSpecificCertTest.class,
+        X509OCSPResponderTest.class,
 })
 public class HttpClientV2TestSuite {
 
