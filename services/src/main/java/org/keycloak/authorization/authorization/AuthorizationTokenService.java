@@ -736,15 +736,14 @@ public class AuthorizationTokenService {
 
                         ResourcePermission resourcePermission = addPermission(request, resourceServer, authorization,
                                 permissionsToEvaluate, limit,
-                                grantedScopesModel, grantedResource);
+                                requestedScopesModel, grantedResource);
                         if (resourcePermission != null) {
                             resolved = true;
                             Collection<Scope> permissionScopes = resourcePermission.getScopes();
-                            if (permissionScopes != null) {
-                                permissionScopes.retainAll(scopes);
+                            if (permissionScopes == null || scopes.containsAll(permissionScopes)) {
+                                // all requested scopes are explicitly granted by the owner, mark this permission as granted so that we don't run the evaluation engine on it
+                                resourcePermission.setGranted(true);
                             }
-                            // the permission is explicitly granted by the owner, mark this permission as granted so that we don't run the evaluation engine on it
-                            resourcePermission.setGranted(true);
                         }
                     }
                 }
