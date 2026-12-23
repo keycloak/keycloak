@@ -71,6 +71,8 @@ When {project_name} creates the LDAP provider, {project_name} also creates a set
 
 Console Display Name::
 The name of the provider to display in the admin console.
+The name must be unique among the user federation providers of the realm.
+{project_name} compares names ignoring case and leading and trailing whitespace.
 
 Priority::
 The priority of the provider when looking up users or adding a user.

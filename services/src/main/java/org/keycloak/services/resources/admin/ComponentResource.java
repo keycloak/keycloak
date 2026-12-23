@@ -50,6 +50,7 @@ import org.keycloak.component.SubComponentFactory;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.ModelDuplicateException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.ModelToRepresentation;
 import org.keycloak.models.utils.RepresentationToModel;
@@ -160,6 +161,8 @@ public class ComponentResource {
             return Response.created(session.getContext().getUri().getAbsolutePathBuilder().path(model.getId()).build()).build();
         } catch (ComponentValidationException e) {
             return localizedErrorResponse(e);
+        } catch (ModelDuplicateException e) {
+            throw ErrorResponse.exists(e.getMessage());
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("Invalid provider type or no such provider", e);
         }
@@ -213,11 +216,13 @@ public class ComponentResource {
                 session.setAttribute(SECRET_PLACEHOLDER_FIELDS_ATTR, secretPlaceholderFields);
             }
             RepresentationToModel.updateComponent(session, rep, model, false);
-            adminEvent.operation(OperationType.UPDATE).resourcePath(session.getContext().getUri()).representation(rep).success();
             realm.updateComponent(model);
+            adminEvent.operation(OperationType.UPDATE).resourcePath(session.getContext().getUri()).representation(rep).success();
             return Response.noContent().build();
         } catch (ComponentValidationException e) {
             return localizedErrorResponse(e);
+        } catch (ModelDuplicateException e) {
+            throw ErrorResponse.exists(e.getMessage());
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("Invalid provider type or no such provider", e);
         }

@@ -173,6 +173,9 @@ public class UserFederationLdapConnectionTest extends AbstractAdminTest {
         cfg.put(LDAPConstants.CONNECTION_URL, "ldap://invalid:10389 ldap://localhost:10389");
         cfg.put(LDAPConstants.CONNECTION_TIMEOUT, "1000");
         String ldapModelId = runOnServerAdminClientTest.fetchString(LdapHelper.createLDAPProvider(cfg, false)).replace("\"", "");
+        getCleanup().addCleanup(() -> {
+            adminClient.realm(REALM_NAME).components().removeComponent(ldapModelId);
+        });
 
         // Only 2nd server works with stored LDAP federation provider
         response = realm.testLDAPConnection(new TestLdapConnectionRepresentation(LDAPServerCapabilitiesManager.TEST_AUTHENTICATION,
