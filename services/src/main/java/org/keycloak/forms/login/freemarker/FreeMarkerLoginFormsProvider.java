@@ -548,7 +548,7 @@ public class FreeMarkerLoginFormsProvider implements LoginFormsProvider {
                             b = UriBuilder.fromUri(Urls.logoutConfirm(baseUri, realm.getName()));
                             break;
                         case LOGIN_PAGE_EXPIRED:
-                            b = UriBuilder.fromUri(baseUri).path(uriInfo.getPath());
+                            b = getLoginExpiredPageUriForLocale(baseUri);
                             break;
                         case INFO:
                         case ERROR:
@@ -626,6 +626,34 @@ public class FreeMarkerLoginFormsProvider implements LoginFormsProvider {
         // Using "actionUri" by default in the language combobox when available
         return actionUri != null ? UriBuilder.fromUri(actionUri.getPath()).replaceQuery(baseUri.getQuery()) :
                 UriBuilder.fromUri(baseUri).path(uriInfo.getPath());
+    }
+
+    private UriBuilder getLoginExpiredPageUriForLocale(URI baseUri) {
+        return loginExpiredPageUriForLocale(baseUri, uriInfo.getPath(), actionUri);
+    }
+
+    static UriBuilder loginExpiredPageUriForLocale(URI baseUri, String requestPath, URI actionUri) {
+        // The broker login and endpoint URLs require a session_code or state parameter that the
+        // language links do not carry, so pointing them back at the broker URL only leads to an
+        // error page. Use the action URI instead, which opens the current login step.
+        if (actionUri != null && isIdentityProviderBrokerPath(requestPath)) {
+            return UriBuilder.fromUri(actionUri.getPath()).replaceQuery(baseUri.getQuery());
+        }
+        return UriBuilder.fromUri(baseUri).path(requestPath);
+    }
+
+    static boolean isIdentityProviderBrokerPath(String requestPath) {
+        if (requestPath == null) {
+            return false;
+        }
+        String[] segments = requestPath.split("/");
+        for (int i = 0; i + 2 < segments.length; i++) {
+            if ("broker".equals(segments[i])
+                    && ("login".equals(segments[segments.length - 1]) || "endpoint".equals(segments[segments.length - 1]))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
