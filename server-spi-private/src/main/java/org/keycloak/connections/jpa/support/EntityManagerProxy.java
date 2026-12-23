@@ -243,6 +243,9 @@ public class EntityManagerProxy {
                         || throwable instanceof ConstraintViolationException
                         || isSqlStateClass23(throwable)
                         || throwable instanceof SQLIntegrityConstraintViolationException;
+        // The outermost JDBC exception, which is kept as the cause: its own causes (for example the I/O exception
+        // of a dropped connection) are still reachable from it, and the failure can be recognized as a database failure.
+        Throwable jdbcException = null;
         while (true) {
             if (t instanceof ModelException me) {
                 throw me;
@@ -251,8 +254,11 @@ public class EntityManagerProxy {
             } else if (t instanceof OptimisticLockException) {
                 return new ModelIllegalStateException("Database operation failed", t);
             } else if (t.getCause() == null) {
-                return new ModelException("Database operation failed", t);
+                return new ModelException("Database operation failed", jdbcException != null ? jdbcException : t);
             } else {
+                if (jdbcException == null && t instanceof SQLException) {
+                    jdbcException = t;
+                }
                 t = t.getCause();
             }
         }

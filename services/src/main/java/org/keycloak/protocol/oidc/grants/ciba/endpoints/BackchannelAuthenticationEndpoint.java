@@ -178,6 +178,10 @@ public class BackchannelAuthenticationEndpoint extends AbstractCibaEndpoint {
         try {
             client = authenticateClient();
         } catch (WebApplicationException wae) {
+            if (wae.getResponse().getStatusInfo().getFamily() == Response.Status.Family.SERVER_ERROR) {
+                // A server error is not a failed client authentication, so it must not become a 401
+                throw wae;
+            }
             OAuth2ErrorRepresentation errorRep = (OAuth2ErrorRepresentation)wae.getResponse().getEntity();
             throw new ErrorResponseException(errorRep.getError(), errorRep.getErrorDescription(), Response.Status.UNAUTHORIZED);
         }
