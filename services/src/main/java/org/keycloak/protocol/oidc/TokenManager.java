@@ -1158,16 +1158,30 @@ public class TokenManager {
 
     // Sets the "act" claim (RFC 8693 Section 4.1) so downstream resource servers can identify the impersonator for audit purposes
     private static void setActClaimFromImpersonator(JsonWebToken token, UserSessionModel userSession) {
-        String impersonatorId = userSession.getNote(ImpersonationSessionNote.IMPERSONATOR_ID.toString());
-        if (StringUtil.isNotBlank(impersonatorId)) {
-            Map<String, Object> act = new HashMap<>();
-            act.put(SUBJECT, impersonatorId);
-            String impersonatorUsername = userSession.getNote(ImpersonationSessionNote.IMPERSONATOR_USERNAME.toString());
-            if (StringUtil.isNotBlank(impersonatorUsername)) {
-                act.put(PREFERRED_USERNAME, impersonatorUsername);
-            }
+        Map<String, Object> act = getActClaimFromImpersonator(userSession);
+        if (act != null) {
             token.getOtherClaims().put(ACT, act);
         }
+    }
+
+    /**
+     * Returns the "act" claim that names the impersonator of the given user session.
+     *
+     * @param userSession the user session
+     * @return the content of the claim, or {@code null} if the user session was not started by an impersonation
+     */
+    public static Map<String, Object> getActClaimFromImpersonator(UserSessionModel userSession) {
+        String impersonatorId = userSession.getNote(ImpersonationSessionNote.IMPERSONATOR_ID.toString());
+        if (StringUtil.isBlank(impersonatorId)) {
+            return null;
+        }
+        Map<String, Object> act = new HashMap<>();
+        act.put(SUBJECT, impersonatorId);
+        String impersonatorUsername = userSession.getNote(ImpersonationSessionNote.IMPERSONATOR_USERNAME.toString());
+        if (StringUtil.isNotBlank(impersonatorUsername)) {
+            act.put(PREFERRED_USERNAME, impersonatorUsername);
+        }
+        return act;
     }
 
     private Long getTokenExpiration(RealmModel realm, ClientModel client, UserSessionModel userSession,
