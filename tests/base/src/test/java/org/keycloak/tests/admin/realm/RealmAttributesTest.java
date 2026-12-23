@@ -187,6 +187,39 @@ public class RealmAttributesTest extends AbstractRealmTest {
         adminClient.realms().realm("attributes").remove();
     }
 
+    /**
+     * Checks CIBA and PAR settings are not reset on update realm without attributes
+     */
+    @Test
+    public void testCibaAndParSettingsNotResetOnUpdateWithoutAttributes() {
+        RealmRepresentation rep = new RealmRepresentation();
+        rep.setRealm("attributes");
+        rep.setAttributes(new HashMap<>());
+        rep.getAttributes().put(CibaConfig.CIBA_BACKCHANNEL_TOKEN_DELIVERY_MODE, CibaConfig.CIBA_PING_MODE);
+        rep.getAttributes().put(CibaConfig.CIBA_EXPIRES_IN, "300");
+        rep.getAttributes().put(CibaConfig.CIBA_INTERVAL, "10");
+        rep.getAttributes().put(CibaConfig.CIBA_AUTH_REQUESTED_USER_HINT, "id_token_hint");
+        rep.getAttributes().put(ParConfig.PAR_REQUEST_URI_LIFESPAN, "120");
+
+        adminClient.realms().create(rep);
+
+        try {
+            RealmRepresentation update = new RealmRepresentation();
+            update.setDisplayName("DISPLAY_NAME");
+            adminClient.realm("attributes").update(update);
+
+            rep = adminClient.realm("attributes").toRepresentation();
+            assertEquals("DISPLAY_NAME", rep.getDisplayName());
+            assertEquals(CibaConfig.CIBA_PING_MODE, rep.getAttributes().get(CibaConfig.CIBA_BACKCHANNEL_TOKEN_DELIVERY_MODE));
+            assertEquals("300", rep.getAttributes().get(CibaConfig.CIBA_EXPIRES_IN));
+            assertEquals("10", rep.getAttributes().get(CibaConfig.CIBA_INTERVAL));
+            assertEquals("id_token_hint", rep.getAttributes().get(CibaConfig.CIBA_AUTH_REQUESTED_USER_HINT));
+            assertEquals("120", rep.getAttributes().get(ParConfig.PAR_REQUEST_URI_LIFESPAN));
+        } finally {
+            adminClient.realms().realm("attributes").remove();
+        }
+    }
+
     @Test
     public void testWebAuthnPolicyResidentKey() {
         RealmRepresentation rep = new RealmRepresentation();
