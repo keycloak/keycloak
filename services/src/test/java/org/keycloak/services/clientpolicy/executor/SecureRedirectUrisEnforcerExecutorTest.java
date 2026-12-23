@@ -124,6 +124,22 @@ public class SecureRedirectUrisEnforcerExecutorTest {
     }
 
     @Test
+    public void uppercaseSchemeIsNotTreatedAsPrivateUseUriScheme() {
+        enable(ALLOW_PRIVATE_USE_URI_SCHEME);
+        permittedDomains("allowed\\.example");
+        checkFail("HTTPS://evil.example/callback", false, SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI);
+        checkFail("HTTP://evil.example/callback", false, SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI);
+        checkSuccess("HTTPS://allowed.example/callback", false);
+    }
+
+    @Test
+    public void uppercaseSchemeLoopbackStillNeedsHttpScheme() {
+        enable(ALLOW_IPV4_LOOPBACK_ADDRESS, ALLOW_IPV6_LOOPBACK_ADDRESS);
+        checkFail("HTTP://127.0.0.1:8080/callback", false, SecureRedirectUrisEnforcerExecutor.ERR_LOOPBACK);
+        checkFail("HTTP://[::1]:8080/callback", false, SecureRedirectUrisEnforcerExecutor.ERR_LOOPBACK);
+    }
+
+    @Test
     public void failValidatePrivateUseUriScheme() {
         // default config
         checkFail("myapp:/oauth.redirect", false, SecureRedirectUrisEnforcerExecutor.ERR_PRIVATESCHEME);
