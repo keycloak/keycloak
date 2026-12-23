@@ -1446,7 +1446,7 @@ public class AuthenticationManager {
                     return nextActionAfterAuthentication(session, authSession, session.getContext().getConnection(), request, session.getContext().getUri(), event, ignoredActions);
                 }
             } else if (!model.isEnabled()) {
-                logger.debugv("Requested action {0} is disabled and can't be invoked with kc_action", factory.getId());
+                logger.debugv("Requested action {0} is disabled and can''t be invoked with kc_action", factory.getId());
                 setKcActionStatus(factory.getId(), RequiredActionContext.KcActionStatus.ERROR, authSession);
                 ignoredActions.add(factory.getId());
                 return nextActionAfterAuthentication(session, authSession, session.getContext().getConnection(), request, session.getContext().getUri(), event, ignoredActions);
