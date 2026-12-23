@@ -236,7 +236,6 @@ public class OAuth2IdentityProviderStoreTokenV2Test implements InterfaceIdentity
                             "http://localhost:8080/realms/" + EXTERNAL_REALM_NAME + "/protocol/openid-connect/userinfo")
                     .attribute("defaultScope", "openid")
                     .storeToken(true)
-                    .addReadTokenRoleOnCreate(true)
                     .build());
             return realm;
         }

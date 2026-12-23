@@ -156,8 +156,8 @@ public class PartialImportClientTest extends AbstractPartialImportTest {
     public void testOverwriteExistingClientWithRoles() {
         setOverwrite();
 
-        ClientRepresentation client = masterRealm.admin().clients().findByClientId("broker").get(0);
-        List<RoleRepresentation> clientRoles = masterRealm.admin().clients().get(client.getId()).roles().list();
+        ClientRepresentation client = managedRealm.admin().clients().findByClientId("realm-management").get(0);
+        List<RoleRepresentation> clientRoles = managedRealm.admin().clients().get(client.getId()).roles().list();
 
         Map<String, List<RoleRepresentation>> clients = new HashMap<>();
         clients.put(client.getClientId(), clientRoles);

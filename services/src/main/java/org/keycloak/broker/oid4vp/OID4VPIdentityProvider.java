@@ -153,11 +153,6 @@ public class OID4VPIdentityProvider extends AbstractIdentityProvider<OID4VPIdent
     }
 
     @Override
-    public Response retrieveToken(KeycloakSession session, FederatedIdentityModel identity) {
-        return null;
-    }
-
-    @Override
     public Response retrieveToken(
             KeycloakSession session, FederatedIdentityModel identity, UserSessionModel userSession, UserModel user) {
         return null;

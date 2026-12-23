@@ -66,11 +66,6 @@ public class IdentityProviderBuilder extends Builder<IdentityProviderRepresentat
         return this;
     }
 
-    public IdentityProviderBuilder addReadTokenRoleOnCreate(boolean addReadTokenRoleOnCreate) {
-        rep.setAddReadTokenRoleOnCreate(addReadTokenRoleOnCreate);
-        return this;
-    }
-
     public IdentityProviderBuilder enabled(boolean enabled) {
         rep.setEnabled(enabled);
         return this;

@@ -122,7 +122,7 @@ public class ExportImportUtil {
         Assertions.assertEquals(0, userRsc.getFederatedIdentity().size());
 
         List<ClientRepresentation> resources = realmRsc.clients().findAll();
-        Assertions.assertEquals(13, resources.size());
+        Assertions.assertEquals(12, resources.size());
 
         // Test applications imported
         ClientRepresentation application = AdminApiUtil.findClientByClientId(realmRsc, "Application").toRepresentation();
@@ -134,7 +134,7 @@ public class ExportImportUtil {
         Assertions.assertNotNull(otherApp);
         Assertions.assertNull(nonExisting);
         List<ClientRepresentation> clients = realmRsc.clients().findAll();
-        Assertions.assertEquals(13, clients.size());
+        Assertions.assertEquals(12, clients.size());
         Assertions.assertTrue(hasClient(clients, application));
         Assertions.assertTrue(hasClient(clients, otherApp));
         Assertions.assertTrue(hasClient(clients, accountApp));

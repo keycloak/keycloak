@@ -233,7 +233,6 @@ public class KcSamlBrokerConfiguration implements BrokerConfiguration {
         IdentityProviderRepresentation idp = createIdentityProvider(IDP_SAML_ALIAS, IDP_SAML_PROVIDER_ID);
 
         idp.setTrustEmail(true);
-        idp.setAddReadTokenRoleOnCreate(true);
         idp.setStoreToken(true);
 
         Map<String, String> config = idp.getConfig();

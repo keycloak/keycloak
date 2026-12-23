@@ -279,11 +279,6 @@ public class SAMLIdentityProvider extends AbstractIdentityProvider<SAMLIdentityP
     }
 
     @Override
-    public Response retrieveToken(KeycloakSession session, FederatedIdentityModel identity) {
-        return Response.ok(identity.getToken()).type(MediaType.TEXT_PLAIN_TYPE).build();
-    }
-
-    @Override
     public Response retrieveToken(KeycloakSession session, FederatedIdentityModel identity, UserSessionModel userSession, UserModel user) {
         String token = null;
         if (userSession != null && getConfig().isStoreTokenInSession()) {

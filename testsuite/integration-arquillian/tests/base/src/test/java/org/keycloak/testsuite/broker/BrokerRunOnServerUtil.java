@@ -21,11 +21,8 @@ import org.keycloak.authentication.authenticators.browser.OTPFormAuthenticatorFa
 import org.keycloak.authentication.authenticators.browser.PasswordFormFactory;
 import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.AuthenticationFlowModel;
-import org.keycloak.models.ClientModel;
-import org.keycloak.models.Constants;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.RealmModel;
-import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
 import org.keycloak.models.session.UserSessionPersisterProvider;
@@ -74,26 +71,6 @@ final class BrokerRunOnServerUtil {
             IdentityProviderModel idp = session.identityProviders().getByAlias(idpAlias);
             idp.setPostBrokerLoginFlowId(null);
             session.identityProviders().update(idp);
-        };
-    }
-
-    static RunOnServer grantReadTokenRole(String username) {
-        return session -> {
-            RealmModel realm = session.getContext().getRealm();
-            ClientModel brokerClient = realm.getClientByClientId(Constants.BROKER_SERVICE_CLIENT_ID);
-            RoleModel readTokenRole = brokerClient.getRole(Constants.READ_TOKEN_ROLE);
-            UserModel user = session.users().getUserByUsername(realm, username);
-            user.grantRole(readTokenRole);
-        };
-    }
-
-    static RunOnServer revokeReadTokenRole(String username) {
-        return session -> {
-            RealmModel realm = session.getContext().getRealm();
-            ClientModel brokerClient = realm.getClientByClientId(Constants.BROKER_SERVICE_CLIENT_ID);
-            RoleModel readTokenRole = brokerClient.getRole(Constants.READ_TOKEN_ROLE);
-            UserModel user = session.users().getUserByUsername(realm, username);
-            user.deleteRoleMapping(readTokenRole);
         };
     }
 

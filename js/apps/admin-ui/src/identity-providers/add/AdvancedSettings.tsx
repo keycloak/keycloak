@@ -109,7 +109,6 @@ export const AdvancedSettings = ({
   isSAML,
   isOAuth2,
 }: AdvancedSettingsProps) => {
-  const { adminClient } = useAdminClient();
   const { t } = useTranslation();
   const { hasAccess } = useAccess();
   const {
@@ -130,9 +129,6 @@ export const AdvancedSettings = ({
     Feature.ClientAuthFederated,
   );
   const jwtAuthorizationGrant = isFeatureEnabled(Feature.JWTAuthorizationGrant);
-  const isIdentityBrokeringAPIV1Enabled = isFeatureEnabled(
-    Feature.IdentityBrokeringAPIV1,
-  );
   const transientUsers = useWatch({
     control,
     name: "config.doNotStoreUsers",
@@ -148,36 +144,6 @@ export const AdvancedSettings = ({
     name: "config.supportsClientAssertions",
   });
 
-  const [hasBrokerReadTokenRole, setHasBrokerReadTokenRole] = useState(false);
-  const storedTokensReadableSupported =
-    (isOIDC || isSAML || isOAuth2) && isIdentityBrokeringAPIV1Enabled;
-
-  useFetch(
-    async () => {
-      if (!storedTokensReadableSupported) {
-        return false;
-      }
-      if (!hasAccess("view-clients")) {
-        return true;
-      }
-      const brokerClient = (
-        await adminClient.clients.find({ clientId: "broker" })
-      ).find((client) => client.clientId === "broker");
-      if (!brokerClient?.id) {
-        return false;
-      }
-      const role = await adminClient.clients.findRole({
-        id: brokerClient.id,
-        roleName: "read-token",
-      });
-      return !!role;
-    },
-    (hasRole) => {
-      setHasBrokerReadTokenRole(hasRole);
-    },
-    [storedTokensReadableSupported],
-  );
-
   return (
     <>
       {!isOIDC && !isSAML && !isOAuth2 && (
@@ -192,13 +158,6 @@ export const AdvancedSettings = ({
         />
       )}
       <SwitchField field="storeToken" label="storeTokens" fieldType="boolean" />
-      {storedTokensReadableSupported && hasBrokerReadTokenRole && (
-        <SwitchField
-          field="addReadTokenRoleOnCreate"
-          label="storedTokensReadable"
-          fieldType="boolean"
-        />
-      )}
       {!isOIDC && !isSAML && !isOAuth2 && (
         <>
           <SwitchField
