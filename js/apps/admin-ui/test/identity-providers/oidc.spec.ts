@@ -133,3 +133,44 @@ test.describe.serial("Edit OIDC Provider", () => {
     await assertOnMappingPage(page);
   });
 });
+
+test.describe("OIDC provider details page", () => {
+  const oidcProviderName = "OpenID Connect v1.0";
+  const alias = `details-oidc-${uuid()}`;
+
+  test.beforeEach(async ({ page }) => {
+    await adminClient.createIdentityProvider(
+      oidcProviderName,
+      alias,
+      realmName,
+    );
+    await login(page, { to: { pathname: `/${realmName}/identity-providers` } });
+  });
+
+  test.afterEach(() => adminClient.deleteIdentityProvider(alias, realmName));
+
+  test("should fetch the provider only once", async ({ page }) => {
+    const providerRequests: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (
+        request.method() === "GET" &&
+        pathname.endsWith(`/identity-provider/instances/${alias}`)
+      ) {
+        providerRequests.push(request.url());
+      }
+    });
+
+    await clickTableRowItem(page, oidcProviderName);
+    // The header shows the name only once it has the provider, so any second
+    // request has been sent by the time these pass.
+    await expect(page.getByTestId("view-header")).toHaveText(oidcProviderName);
+    await expect(page.getByTestId("displayName")).toHaveValue(oidcProviderName);
+
+    // The dev server serves a development build, where StrictMode runs every
+    // effect, and so every fetch, twice.
+    const onDevServer =
+      (await page.locator('script[src*="@vite/client"]').count()) > 0;
+    expect(providerRequests).toHaveLength(onDevServer ? 2 : 1);
+  });
+});
