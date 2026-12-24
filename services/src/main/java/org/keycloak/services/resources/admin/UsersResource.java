@@ -139,7 +139,9 @@ public class UsersResource {
         @APIResponse(responseCode = "500", description = "Internal Server Error", content = @Content(schema = @Schema(implementation = ErrorRepresentation.class)))
     })
     @Tag(name = KeycloakOpenAPI.Admin.Tags.USERS)
-    @Operation(summary = "Create a new user Username must be unique.")
+    @Operation(summary = "Create a new user Username must be unique.",
+        description = "If the representation contains groups, the user is added to them. " +
+                "Members inherit the roles of these groups and their parents, so this requires permission to grant every admin role mapped to them.")
     public Response createUser(final UserRepresentation rep) {
         // first check if user has manage rights
         try {
