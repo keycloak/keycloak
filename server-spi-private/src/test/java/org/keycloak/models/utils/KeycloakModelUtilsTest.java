@@ -18,11 +18,19 @@
 package org.keycloak.models.utils;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.crypto.Algorithm;
+import org.keycloak.models.RoleContainerModel;
+import org.keycloak.models.RoleModel;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -32,6 +40,42 @@ import org.junit.Test;
  * @author rmartinc
  */
 public class KeycloakModelUtilsTest {
+
+    @Test
+    public void testSearchForDirectChild() {
+        StubRole leaf = new StubRole("leaf");
+        StubRole parent = new StubRole("parent", leaf);
+
+        Assert.assertTrue(KeycloakModelUtils.searchFor(leaf, parent, new HashSet<>()));
+    }
+
+    @Test
+    public void testSearchForNestedChild() {
+        StubRole leaf = new StubRole("leaf");
+        StubRole mid = new StubRole("mid", leaf);
+        StubRole root = new StubRole("root", mid);
+
+        Assert.assertTrue(KeycloakModelUtils.searchFor(leaf, root, new HashSet<>()));
+    }
+
+    @Test
+    public void testSearchForMiss() {
+        StubRole other = new StubRole("other");
+        StubRole leaf = new StubRole("leaf");
+        StubRole parent = new StubRole("parent", leaf);
+
+        Assert.assertFalse(KeycloakModelUtils.searchFor(other, parent, new HashSet<>()));
+    }
+
+    @Test
+    public void testSearchForCycle() {
+        StubRole a = new StubRole("a");
+        StubRole b = new StubRole("b", a);
+        a.addCompositeRole(b);
+
+        Assert.assertFalse(KeycloakModelUtils.searchFor(new StubRole("missing"), a, new HashSet<>()));
+        Assert.assertTrue(KeycloakModelUtils.searchFor(b, a, new HashSet<>()));
+    }
 
     @Test
     public void testGenerateId() {
@@ -72,5 +116,120 @@ public class KeycloakModelUtilsTest {
         final long msb = bb.getLong();
         final long lsb = bb.getLong();
         return new UUID(msb, lsb);
+    }
+
+    /**
+     * Minimal RoleModel stub for {@link KeycloakModelUtils#searchFor}; equality matches adapters (by id).
+     */
+    private static final class StubRole implements RoleModel {
+        private final String id;
+        private final List<RoleModel> composites = new ArrayList<>();
+
+        StubRole(String id, RoleModel... composites) {
+            this.id = id;
+            for (RoleModel composite : composites) {
+                this.composites.add(composite);
+            }
+        }
+
+        @Override
+        public String getId() {
+            return id;
+        }
+
+        @Override
+        public boolean isComposite() {
+            return !composites.isEmpty();
+        }
+
+        @Override
+        public void addCompositeRole(RoleModel role) {
+            composites.add(role);
+        }
+
+        @Override
+        public Stream<RoleModel> getCompositesStream(String search, Integer first, Integer max) {
+            return composites.stream();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof RoleModel)) {
+                return false;
+            }
+            return Objects.equals(id, ((RoleModel) o).getId());
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hashCode(id);
+        }
+
+        @Override
+        public String getName() {
+            return id;
+        }
+
+        @Override
+        public String getDescription() {
+            return null;
+        }
+
+        @Override
+        public void setDescription(String description) {
+        }
+
+        @Override
+        public void setName(String name) {
+        }
+
+        @Override
+        public void removeCompositeRole(RoleModel role) {
+        }
+
+        @Override
+        public boolean isClientRole() {
+            return false;
+        }
+
+        @Override
+        public String getContainerId() {
+            return null;
+        }
+
+        @Override
+        public RoleContainerModel getContainer() {
+            return null;
+        }
+
+        @Override
+        public boolean hasRole(RoleModel role) {
+            return equals(role) || KeycloakModelUtils.searchFor(role, this, new HashSet<>());
+        }
+
+        @Override
+        public void setSingleAttribute(String name, String value) {
+        }
+
+        @Override
+        public void setAttribute(String name, List<String> values) {
+        }
+
+        @Override
+        public void removeAttribute(String name) {
+        }
+
+        @Override
+        public Stream<String> getAttributeStream(String name) {
+            return Stream.empty();
+        }
+
+        @Override
+        public Map<String, List<String>> getAttributes() {
+            return Map.of();
+        }
     }
 }
