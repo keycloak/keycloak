@@ -6,7 +6,7 @@ import {
   TextInputProps,
   ValidatedOptions,
 } from "@patternfly/react-core";
-import { ReactNode } from "react";
+import { ReactNode, useId } from "react";
 import {
   FieldPath,
   FieldValues,
@@ -41,12 +41,14 @@ export const TextControl = <
     helperText,
     label,
     name,
+    id = name,
     rules,
     defaultValue: defaultValueProp,
     control,
     shouldUnregister,
     disabled,
     isDisabled,
+    "aria-describedby": describedBy,
     "data-testid": dataTestId,
     ...rest
   } = props;
@@ -62,17 +64,29 @@ export const TextControl = <
     disabled,
   });
 
+  const descriptionId = useId();
+  const helperId = helperText ? `${descriptionId}-helper` : undefined;
+  const errorId = fieldState.error?.message
+    ? `${descriptionId}-error`
+    : undefined;
+
   return (
     <FormLabel
+      id={id}
       name={name}
       label={label}
       labelIcon={labelIcon}
       isRequired={required}
       error={fieldState.error}
+      errorId={errorId}
     >
       <TextInput
         isRequired={required}
-        id={name}
+        id={id}
+        aria-describedby={
+          [describedBy, helperId, errorId].filter(Boolean).join(" ") ||
+          undefined
+        }
         data-testid={dataTestId || name}
         validated={
           fieldState.error ? ValidatedOptions.error : ValidatedOptions.default
@@ -82,7 +96,7 @@ export const TextControl = <
         {...field}
       />
       {helperText && (
-        <FormHelperText>
+        <FormHelperText id={helperId}>
           <HelperText>
             <HelperTextItem>{helperText}</HelperTextItem>
           </HelperText>
