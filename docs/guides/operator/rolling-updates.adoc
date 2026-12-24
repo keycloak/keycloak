@@ -97,6 +97,29 @@ If it matches the previous deployment, it performs a rolling update.
 
 |===
 
+=== Giving the load balancer time to pick up a new pod
+
+During a rolling update, the StatefulSet updates the next pod as soon as the new pod is ready.
+A load balancer in front of {project_name} often needs a few more seconds before it sends traffic to the new pod.
+With only a few replicas, requests can fail in between, as the load balancer has no healthy pod to use.
+
+Set `minReadySeconds` in the `update` section to make the StatefulSet wait until a new pod has been ready for that many seconds before it updates the next pod:
+
+[source,yaml]
+----
+apiVersion: k8s.keycloak.org/v2beta1
+kind: Keycloak
+metadata:
+  name: example-kc
+spec:
+  update:
+    minReadySeconds: 20
+----
+
+The value is copied to `minReadySeconds` of the StatefulSet.
+The StatefulSet starts its pods one after the other, so the value also delays a scale up and the restart after a recreate update: each pod starts only after the previous one has been ready for that many seconds.
+If unset, the Kubernetes default of `0` applies.
+
 === Understanding `Auto` and `Explicit` Update Strategies
 
 When using the `Auto` update strategy, the {project_name} Operator automatically starts a Job to assess the feasibility of a rolling update.

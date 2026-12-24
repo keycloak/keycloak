@@ -30,6 +30,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import io.fabric8.generator.annotation.Default;
+import io.fabric8.generator.annotation.Min;
 import io.fabric8.generator.annotation.ValidationRule;
 import io.sundr.builder.annotations.Buildable;
 
@@ -59,6 +60,12 @@ public class UpdateSpec {
     @JsonProperty("labels")
     @JsonPropertyDescription("Optionally set to add additional labels to the Job created for the update.")
     Map<String, String> labels = new LinkedHashMap<String, String>();
+
+    @JsonPropertyDescription("The number of seconds a new pod must be ready before the StatefulSet considers it available and updates the next pod during a rolling update. "
+            + "Sets minReadySeconds on the StatefulSet. A load balancer in front of the pods usually needs a few seconds after a pod is ready before it sends traffic to it. "
+            + "If unset, the Kubernetes default of 0 applies.")
+    @Min(0)
+    private Integer minReadySeconds;
 
     public UpdateStrategy getStrategy() {
         return strategy;
@@ -97,6 +104,20 @@ public class UpdateSpec {
                 .map(UpdateSpec::getRevision);
     }
     
+    public Integer getMinReadySeconds() {
+        return minReadySeconds;
+    }
+
+    public void setMinReadySeconds(Integer minReadySeconds) {
+        this.minReadySeconds = minReadySeconds;
+    }
+
+    public static Optional<Integer> getMinReadySeconds(Keycloak keycloak) {
+        return CRDUtils.keycloakSpecOf(keycloak)
+                .map(KeycloakSpec::getUpdateSpec)
+                .map(UpdateSpec::getMinReadySeconds);
+    }
+
     public Map<String, String> getLabels() {
         return labels;
     }

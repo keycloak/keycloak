@@ -315,6 +315,11 @@ public class KeycloakDeploymentDependentResource extends CRUDKubernetesDependent
                     .endTemplate()
                     .withReplicas(keycloakCR.getSpec().getInstances())
                 .endSpec();
+
+        var minReadySeconds = UpdateSpec.getMinReadySeconds(keycloakCR);
+        if (minReadySeconds.isPresent()) {
+            baseDeploymentBuilder = baseDeploymentBuilder.editSpec().withMinReadySeconds(minReadySeconds.get()).endSpec();
+        }
         
         if (KeycloakController.isMultiNamespace(context)) {
             baseDeploymentBuilder = baseDeploymentBuilder.editSpec().editTemplate().editSpec().withServiceAccount(null)
