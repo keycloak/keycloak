@@ -41,9 +41,9 @@ import static org.hamcrest.Matchers.arrayWithSize;
 public class RegisterDoubleSubmitTest {
 
     // The verification email is sent while the registration POST is processed. Delaying the SMTP server keeps that
-    // POST in flight when the second click lands, as in a real double click on a slow server.
+    // POST in flight when the second submit lands, as in a real double click on a slow server.
     private static final long SMTP_DELAY_MILLIS = 2000;
-    private static final long SECOND_CLICK_DELAY_MILLIS = 500;
+    private static final long SECOND_SUBMIT_DELAY_MILLIS = 500;
 
     @InjectRealm(config = RegisterDoubleSubmitRealmConfig.class)
     ManagedRealm realm;
@@ -91,11 +91,13 @@ public class RegisterDoubleSubmitTest {
             driver.findElement(By.name("email")).sendKeys("double-submit@email");
             driver.findElement(By.name("username")).sendKeys("double-submit");
 
-            // Both clicks run in the page, so WebDriver does not wait for the first navigation before the second click
+            // Both submits run in the page, so WebDriver does not wait for the first navigation before the second one.
+            // The second one uses requestSubmit() because by then the button is disabled and a click would not submit,
+            // so this exercises the cancellation of a repeated submit (a second Enter press, for example).
             ((JavascriptExecutor) driver.driver()).executeScript(
                     "const button = document.querySelector('[type=submit]');" +
                     "button.click();" +
-                    "setTimeout(() => button.click(), arguments[0]);", SECOND_CLICK_DELAY_MILLIS);
+                    "setTimeout(() => button.form.requestSubmit(), arguments[0]);", SECOND_SUBMIT_DELAY_MILLIS);
 
             // The first POST registers the user and asks to verify the email; a second POST would end on "Page has expired"
             verifyEmailPage.assertCurrent();
