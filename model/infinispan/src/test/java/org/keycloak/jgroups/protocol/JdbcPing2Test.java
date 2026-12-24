@@ -50,6 +50,7 @@ import org.jgroups.protocols.pbcast.GMS;
 import org.jgroups.protocols.pbcast.ViewHandler;
 import org.jgroups.protocols.relay.SiteUUID;
 import org.jgroups.stack.IpAddress;
+import org.jgroups.util.MergeId;
 import org.jgroups.util.NameCache;
 import org.jgroups.util.Responses;
 import org.jgroups.util.ThreadFactory;
@@ -610,9 +611,9 @@ public class JdbcPing2Test {
             try {
                 coordinator.writeAll();
                 coordinator.runHealthCheck(new CapturingLog());
-                Time.setOffset(80);
-                // pretend GMS is busy with another membership change
+                // pretend GMS is busy with another membership change, before the scheduled health check can hand over
                 viewHandler.processing(true);
+                Time.setOffset(80);
                 Thread healthCheck = new Thread(() -> coordinator.runHealthCheck(new CapturingLog()));
                 healthCheck.start();
                 Thread.sleep(500);
@@ -624,6 +625,37 @@ public class JdbcPing2Test {
                 assertFalse(viewHandler.suspended());
             } finally {
                 viewHandler.processing(false);
+                Time.setOffset(0);
+                coordinator.setDatabaseAvailable(true);
+            }
+        }
+    }
+
+    @Test
+    public void testHandOverCancelsMergeInProgress() throws Exception {
+        try (JChannel first = createChannel("coordinator"); JChannel second = createChannel("member")) {
+            first.getProtocolStack().removeProtocol(org.jgroups.protocols.FD_SOCK2.class);
+            second.getProtocolStack().removeProtocol(org.jgroups.protocols.FD_SOCK2.class);
+            first.connect("quarantine-handover-merge");
+            second.connect("quarantine-handover-merge");
+            Util.waitUntilAllChannelsHaveSameView(10000, 50, first, second);
+            KEYCLOAK_JDBC_PING2_FOR_TESTING coordinator = first.getProtocolStack().findProtocol(KEYCLOAK_JDBC_PING2_FOR_TESTING.class);
+            first.getProtocolStack().<FD_ALL3>findProtocol(FD_ALL3.class).stopFailureDetection();
+            second.getProtocolStack().<FD_ALL3>findProtocol(FD_ALL3.class).stopFailureDetection();
+            GMS gms = first.getProtocolStack().findProtocol(GMS.class);
+            coordinator.setDatabaseAvailable(false);
+            try {
+                coordinator.writeAll();
+                coordinator.runHealthCheck(new CapturingLog());
+                Time.setOffset(80);
+                // a merge started by this node suspends the view handler
+                gms.getMerger().setMergeId(null, MergeId.create(first.getAddress()));
+                assertTrue(gms.isMergeInProgress());
+                coordinator.runHealthCheck(new CapturingLog());
+                Util.waitUntil(2000, 50, () -> second.getView().size() == 1);
+                assertFalse(gms.isMergeInProgress());
+                assertFalse(gms.getViewHandler().suspended());
+            } finally {
                 Time.setOffset(0);
                 coordinator.setDatabaseAvailable(true);
             }

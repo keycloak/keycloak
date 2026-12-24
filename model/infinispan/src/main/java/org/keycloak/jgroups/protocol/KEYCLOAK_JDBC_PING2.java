@@ -632,6 +632,7 @@ public class KEYCLOAK_JDBC_PING2 extends JDBC_PING2 {
      * instead of waiting for the failure detection to expire. The first member of the old view becomes the coordinator.
      * <p>
      * While the view is sent, this node still sends membership messages but receives none, so that no merge can start.
+     * A merge in progress is cancelled first, as its leader casts views without the view handler.
      * The view handler of GMS is paused while the view ID is chosen and the view is sent, so that the ID can't collide
      * with a membership change in flight.
      * It does not wait for the acknowledgements, as they would be dropped. A peer that misses the view is removed by the
@@ -652,9 +653,16 @@ public class KEYCLOAK_JDBC_PING2 extends JDBC_PING2 {
         CountDownLatch sent = new CountDownLatch(1);
         viewSent = sent;
         ViewHandler<?> viewHandler = gms.getViewHandler();
+        boolean suspendedByThisNode = false;
         try {
+            if (gms.isMergeInProgress()) {
+                // The merge leader casts its view directly and keeps the view handler suspended; the hand-over view must win.
+                logger.info("Cancelling the merge in progress for the hand-over of cluster '%s'.", cluster_name);
+                gms.cancelMerge();
+            }
             // GMS reserves the next view ID in its view handler before it installs the view.
             // Without a pause here, this view could get the same ID as a change in flight, and peers would discard one of them.
+            suspendedByThisNode = !viewHandler.suspended();
             viewHandler.suspend();
             viewHandler.waitUntilComplete(HANDOVER_TIMEOUT_MILLIS);
             if (viewHandler.processing()) {
@@ -680,7 +688,9 @@ public class KEYCLOAK_JDBC_PING2 extends JDBC_PING2 {
         } catch (RuntimeException e) {
             logger.warn("Unable to hand over coordination, relying on failure detection to remove this node from the view of its peers.", e);
         } finally {
-            viewHandler.resume();
+            if (suspendedByThisNode && !gms.isMergeInProgress()) {
+                viewHandler.resume();
+            }
             viewSent = null;
         }
     }
