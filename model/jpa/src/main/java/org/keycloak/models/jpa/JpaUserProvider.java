@@ -43,6 +43,7 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.common.Profile;
 import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.common.util.Time;
 import org.keycloak.component.ComponentModel;
@@ -58,6 +59,7 @@ import org.keycloak.models.IssuedVerifiableCredentialModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelDuplicateException;
 import org.keycloak.models.ModelException;
+import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.ProtocolMapperModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RequiredActionProviderModel;
@@ -78,6 +80,7 @@ import org.keycloak.models.jpa.entities.UserGroupMembershipEntity;
 import org.keycloak.models.jpa.entities.UserRoleMappingEntity;
 import org.keycloak.models.jpa.entities.UserVerifiableCredentialEntity;
 import org.keycloak.models.utils.KeycloakModelUtils;
+import org.keycloak.representations.idm.MembershipType;
 import org.keycloak.storage.StorageId;
 import org.keycloak.storage.UserStorageProvider;
 import org.keycloak.storage.client.ClientStorageProvider;
@@ -90,6 +93,7 @@ import org.keycloak.utils.StringUtil;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 
+import static org.keycloak.broker.provider.util.IdentityProviderTypeUtil.isUserAuthenticationFactory;
 import static org.keycloak.models.jpa.PaginationUtils.paginateQuery;
 import static org.keycloak.storage.jpa.JpaHashUtils.predicateForFilteringUsersByAttributes;
 import static org.keycloak.utils.StreamsUtil.closing;
@@ -183,6 +187,10 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
 
     @Override
     public void addFederatedIdentity(RealmModel realm, UserModel user, FederatedIdentityModel identity) {
+        // Serialize link additions with each other and with promotion to managed membership.
+        em.find(UserEntity.class, user.getId(), LockModeType.PESSIMISTIC_WRITE);
+        validateFederatedIdentityLink(realm, user, identity.getIdentityProvider());
+
         FederatedIdentityEntity entity = new FederatedIdentityEntity();
         entity.setRealmId(realm.getId());
         entity.setIdentityProvider(identity.getIdentityProvider());
@@ -193,6 +201,51 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
         entity.setUser(userEntity);
         em.persist(entity);
         em.flush();
+    }
+
+    private record ManagedMemberIdentityProvider(String alias, String factoryId, String linkedProviderId) {
+    }
+
+    private void validateFederatedIdentityLink(RealmModel realm, UserModel user, String providerAlias) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.ORGANIZATION) || !realm.isOrganizationsEnabled()) {
+            return;
+        }
+
+        // Read policy under the user lock. Match the requested provider before checking its association
+        // so each managing organization contributes one row, even without a matching association.
+        List<ManagedMemberIdentityProvider> providers = em.createNamedQuery("getManagedMemberIdentityProvider", ManagedMemberIdentityProvider.class)
+                .setParameter("realmId", realm.getId())
+                .setParameter("userId", user.getId())
+                .setParameter("membershipType", MembershipType.MANAGED.name())
+                .setParameter("providerAlias", providerAlias)
+                .getResultList();
+        if (providers.isEmpty()) {
+            return;
+        }
+
+        List<FederatedIdentityModel> existingLinks;
+        try (Stream<FederatedIdentityModel> links = getFederatedIdentitiesStream(realm, user)) {
+            existingLinks = links.toList();
+        }
+
+        if (existingLinks.stream().anyMatch(link -> Objects.equals(link.getIdentityProvider(), providerAlias))) {
+            return;
+        }
+
+        if (!existingLinks.isEmpty() || !hasAssociatedAuthenticationProvider(providers, providerAlias)) {
+            throw new ModelValidationException("Cannot add identity provider link to a managed organization member.");
+        }
+    }
+
+    private boolean hasAssociatedAuthenticationProvider(List<ManagedMemberIdentityProvider> providers, String providerAlias) {
+        String factoryId = providers.stream()
+                .filter(provider -> provider.linkedProviderId() != null && Objects.equals(providerAlias, provider.alias()))
+                .map(ManagedMemberIdentityProvider::factoryId)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+
+        return factoryId != null && isUserAuthenticationFactory(session, factoryId);
     }
 
     @Override

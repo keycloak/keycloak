@@ -27,7 +27,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.core.Response;
 
+import org.keycloak.models.FederatedIdentityModel;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.IdentityProviderStorageProvider;
 import org.keycloak.models.IdentityProviderStorageProvider.FetchMode;
@@ -46,6 +48,7 @@ import org.keycloak.models.cache.infinispan.organization.CachedOrganizationIds;
 import org.keycloak.models.cache.infinispan.organization.InfinispanOrganizationProvider;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.organization.OrganizationProvider;
+import org.keycloak.organization.jpa.JpaOrganizationProviderFactory;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.MembershipType;
 import org.keycloak.representations.idm.OrganizationDomainRepresentation;
@@ -274,6 +277,41 @@ public class OrganizationCacheTest extends AbstractOrganizationTest {
         assertMemberships(foreignRealmName, 0);
 
         assertMemberships(realm.getName(), 1);
+    }
+
+    @Test
+    public void testLinkWriteUsesCurrentMembershipType() {
+        IdentityProviderRepresentation idp = createOrgBroker("realm-level");
+        String alias = idp.getAlias();
+        try (Response response = realm.admin().identityProviders().create(idp)) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+        }
+
+        runOnServer.run(session -> {
+            RealmModel realm = session.getContext().getRealm();
+            OrganizationProvider organizations = session.getProvider(OrganizationProvider.class);
+            OrganizationModel organization = organizations.getByAlias("orga");
+            UserModel member = session.users().addUser(realm, "member");
+            assertTrue(organizations.addManagedMember(organization, member));
+        });
+
+        runOnServer.run(session -> {
+            RealmModel realm = session.getContext().getRealm();
+            OrganizationProvider organizations = session.getProvider(OrganizationProvider.class);
+            OrganizationModel organization = organizations.getByAlias("orga");
+            UserModel member = session.users().getUserByUsername(realm, "member");
+            assertNotNull(organizations.getMemberById(organization, member.getId()));
+
+            // Change the persisted membership without evicting the cached value yet.
+            OrganizationProvider storage = session.getProvider(OrganizationProvider.class, JpaOrganizationProviderFactory.ID);
+            assertTrue(storage.updateMembershipType(organization, member, MembershipType.UNMANAGED));
+            assertTrue(organizations.isManagedMember(organization, member));
+
+            session.users().addFederatedIdentity(realm, member, new FederatedIdentityModel(alias, "subject", "external-user"));
+            assertNotNull(session.users().getFederatedIdentity(realm, member, alias));
+
+            organizations.updateMembershipType(organization, member, MembershipType.UNMANAGED);
+        });
     }
 
     private void assertMemberships(String contextRealmName, int expected) {

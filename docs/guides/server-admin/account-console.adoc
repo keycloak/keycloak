@@ -109,6 +109,12 @@ image::account-console-device.png[Devices]
 
 You can link your account with an <@links.serveradmin id="identity-brokering" anchor="identity_broker" title="identity broker"/>. This option is often used to link social provider accounts.
 
+If your account is a managed member of an organization, you can link only one identity provider, and it must be associated with one of your managing organizations.
+The Account Console does not list any providers as available for linking for managed members.
+Existing links are not removed.
+If you have multiple links or a link to a provider that is not associated with a managing organization, you cannot use those links to sign in until the links are corrected.
+An account-linking action is rejected if you already have an identity provider link.
+
 .Procedure
 
 . Log into the Admin Console.

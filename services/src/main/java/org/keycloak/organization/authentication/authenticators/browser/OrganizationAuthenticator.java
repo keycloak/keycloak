@@ -62,16 +62,21 @@ import org.keycloak.services.validation.Validation;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.util.Booleans;
 
+import org.jboss.logging.Logger;
+
 import static org.keycloak.authentication.AuthenticatorUtil.isSSOAuthentication;
 import static org.keycloak.authentication.authenticators.browser.AbstractUsernameFormAuthenticator.USER_SET_BEFORE_USERNAME_PASSWORD_AUTH;
 import static org.keycloak.models.utils.KeycloakModelUtils.findUserByNameOrEmail;
 import static org.keycloak.organization.utils.Organizations.getEmailDomain;
 import static org.keycloak.organization.utils.Organizations.getMatchingDomain;
+import static org.keycloak.organization.utils.Organizations.isBrokerLinkAllowed;
 import static org.keycloak.organization.utils.Organizations.isEnabledAndOrganizationsPresent;
 import static org.keycloak.organization.utils.Organizations.resolveHomeBroker;
 import static org.keycloak.utils.StringUtil.isBlank;
 
 public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
+
+    private static final Logger LOG = Logger.getLogger(OrganizationAuthenticator.class);
 
     private final KeycloakSession session;
     private final WebAuthnConditionalUIAuthenticator webauthnAuth;
@@ -350,17 +355,15 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         List<IdentityProviderModel> broker = resolveHomeBroker(session, user);
 
         if (broker.size() == 1) {
-            // user is a managed member and associated with a broker, redirect automatically
-            redirect(context, broker.get(0).getAlias(), loginHint);
-            return true;
+            return redirectIfLinkAllowed(context, user, broker.getFirst().getAlias(), loginHint);
         }
 
         domain = domain == null ? getEmailDomain(user) : domain;
 
-        return redirect(context, organization, loginHint, domain);
+        return redirect(context, organization, user, loginHint, domain);
     }
 
-    private boolean redirect(AuthenticationFlowContext context, OrganizationModel organization, String username, String domain) {
+    private boolean redirect(AuthenticationFlowContext context, OrganizationModel organization, UserModel user, String username, String domain) {
         if (domain == null) {
             return false;
         }
@@ -374,11 +377,23 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         String idpAlias = matching.getIdentityProviderAlias();
 
         if (idpAlias != null && matching.isAutoRedirect()) {
-            redirect(context, idpAlias, username);
-            return true;
+            return redirectIfLinkAllowed(context, user, idpAlias, username);
         }
 
         return false;
+    }
+
+    private boolean redirectIfLinkAllowed(AuthenticationFlowContext context, UserModel user, String providerAlias, String username) {
+        RealmModel realm = context.getRealm();
+        if (user != null && !isBrokerLinkAllowed(session, realm, user, providerAlias)) {
+            LOG.debugf("Skipping automatic redirect to identity provider '%s' for managed user '%s' in realm '%s': "
+                    + "the provider does not comply with the managed-member federated link policy.",
+                    providerAlias, user.getId(), realm.getName());
+            return false;
+        }
+
+        redirect(context, providerAlias, username);
+        return true;
     }
 
     private UserModel resolveUser(AuthenticationFlowContext context, String username) {

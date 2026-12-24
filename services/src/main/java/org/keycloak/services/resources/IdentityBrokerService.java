@@ -80,6 +80,7 @@ import org.keycloak.models.IdentityProviderSyncMode;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.ModelDuplicateException;
+import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.OrganizationModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
@@ -127,6 +128,7 @@ import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.NoCache;
 
 import static org.keycloak.broker.provider.AbstractIdentityProvider.BROKER_REGISTERED_NEW_USER;
+import static org.keycloak.organization.utils.Organizations.isBrokerLinkAllowed;
 
 public class IdentityBrokerService implements UserAuthenticationIdentityProvider.AuthenticationCallback {
 
@@ -663,6 +665,13 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
                 return response;
             }
 
+            if (!isBrokerLinkAllowed(session, realmModel, federatedUser, providerAlias)) {
+                event.user(federatedUser).detail(Details.REASON, Messages.FEDERATED_IDENTITY_BOUND_ORGANIZATION);
+                event.error(Errors.NOT_ALLOWED);
+                errorEventSent = true;
+                return ErrorPage.error(session, authenticationSession, Response.Status.BAD_REQUEST, Messages.FEDERATED_IDENTITY_BOUND_ORGANIZATION);
+            }
+
             updateFederatedIdentity(context, federatedUser);
             if (shouldMigrateId) {
                 migrateFederatedIdentityId(context, federatedUser);
@@ -754,6 +763,11 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
                         context.getUsername(), context.getToken());
                 try {
                     session.users().addFederatedIdentity(realmModel, federatedUser, federatedIdentityModel);
+                } catch (ModelValidationException e) {
+                    event.detail(Details.REASON, Messages.FEDERATED_IDENTITY_BOUND_ORGANIZATION);
+                    event.error(Errors.NOT_ALLOWED);
+                    errorEventSent = true;
+                    return ErrorPage.error(session, authSession, Response.Status.BAD_REQUEST, Messages.FEDERATED_IDENTITY_BOUND_ORGANIZATION);
                 } catch (ModelDuplicateException de) {
                     String idpDisplayName = KeycloakModelUtils.getIdentityProviderDisplayName(session, context.getIdpConfig());
                     return redirectToErrorPage(authSession, Status.CONFLICT, Messages.IDENTITY_PROVIDER_ALREADY_LINKED_TO_CURRENT_USER, de, idpDisplayName);
@@ -1029,8 +1043,17 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
             return redirectToErrorWhenLinkingFailed(authSession, Errors.USER_DISABLED, Messages.ACCOUNT_DISABLED);
         }
 
-        if (!Organizations.resolveHomeBroker(session, authenticatedUser).isEmpty()) {
-            return redirectToErrorWhenLinkingFailed(authSession, Errors.NOT_ALLOWED, Messages.FEDERATED_IDENTITY_BOUND_ORGANIZATION);
+        if (!Organizations.getManagedOrganizations(session, authenticatedUser).isEmpty()) {
+            boolean hasExistingLink = federatedUser != null;
+            if (!hasExistingLink) {
+                try (Stream<FederatedIdentityModel> links = session.users().getFederatedIdentitiesStream(realmModel, authenticatedUser)) {
+                    hasExistingLink = links.findAny().isPresent();
+                }
+            }
+
+            if (hasExistingLink) {
+                return redirectToErrorWhenLinkingFailed(authSession, Errors.NOT_ALLOWED, Messages.FEDERATED_IDENTITY_BOUND_ORGANIZATION);
+            }
         }
 
         if (federatedUser != null) {
@@ -1047,6 +1070,8 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
             try {
                 this.session.users().addFederatedIdentity(this.realmModel, authenticatedUser, newModel);
                 federatedUser = authenticatedUser;
+            } catch (ModelValidationException e) {
+                return redirectToErrorWhenLinkingFailed(authSession, Errors.NOT_ALLOWED, Messages.FEDERATED_IDENTITY_BOUND_ORGANIZATION);
             } catch(ModelDuplicateException e) {
                 logger.warnf(e,"Cannot link user '%s' to identity provider '%s' as the link already exists for this user and identity provider",
                         authenticatedUser.getUsername(), context.getIdpConfig().getAlias());

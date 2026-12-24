@@ -41,6 +41,7 @@ import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.IdentityProviderType;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
+import org.keycloak.organization.utils.Organizations;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.TokenManager;
@@ -169,6 +170,10 @@ public class JWTAuthorizationGrantType extends OAuth2GrantTypeBase {
             }
             event.user(user);
             event.detail(Details.USERNAME, user.getUsername());
+
+            if (!Organizations.isBrokerLinkAllowed(session, realm, user, identityProviderModel.getAlias())) {
+                throw new RuntimeException("Identity Provider is not allowed for managed organization member");
+            }
 
             String scopeParam = getRequestedScopes();
 
