@@ -24,14 +24,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.Decision.Effect;
-import org.keycloak.authorization.attribute.Attributes;
 import org.keycloak.authorization.attribute.Attributes.Entry;
 import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider;
+import org.keycloak.authorization.identity.Identity;
+import org.keycloak.authorization.identity.UserModelIdentity;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.policy.evaluation.Evaluation;
@@ -55,9 +57,8 @@ import static org.keycloak.authorization.fgap.AdminPermissionsSchema.runWithoutA
 import static org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.Outcome.DENY;
 import static org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.Outcome.GRANT;
 import static org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.Outcome.INVALID;
-import static org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider.Outcome.SKIP;
 import static org.keycloak.models.utils.ModelToRepresentation.buildGroupPath;
-import static org.keycloak.models.utils.RoleUtils.isDirectMember;
+
 
 /**
  * @author <a href="mailto:psilva@redhat.com">Pedro Igor</a>
@@ -88,15 +89,11 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
         AuthorizationProvider authorizationProvider = evaluation.getAuthorizationProvider();
         GroupPolicyRepresentation policy = representationFunction.apply(evaluation.getPolicy(), authorizationProvider);
         RealmModel realm = authorizationProvider.getRealm();
-        Attributes.Entry groupsClaim = evaluation.getContext().getIdentity().getAttributes().getValue(policy.getGroupsClaim());
-
-        if (groupsClaim == null || groupsClaim.isEmpty()) {
-            List<String> userGroups = evaluation.getRealm().getUserGroups(evaluation.getContext().getIdentity().getId());
-            groupsClaim = new Entry(policy.getGroupsClaim(), userGroups);
-        }
+        Identity identity = evaluation.getContext().getIdentity();
+        Entry groupsClaim = resolveGroups(policy.getGroupsClaim(), identity, () -> evaluation.getRealm().getUserGroups(identity.getId()));
 
         KeycloakSession session = authorizationProvider.getKeycloakSession();
-        Outcome outcome = evaluateGroups(session, realm, null, policy, groupsClaim,
+        Outcome outcome = evaluateGroups(session, realm, policy, groupsClaim,
                 Logic.NEGATIVE.equals(evaluation.getPolicy().getLogic()));
 
         if (INVALID.equals(outcome)) {
@@ -108,8 +105,7 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
         logger.debugf("Groups policy %s evaluated to %s with identity groups %s", policy.getName(), evaluation.getEffect(), groupsClaim);
     }
 
-    private Outcome evaluateGroups(KeycloakSession session, RealmModel realm, UserModel subject, GroupPolicyRepresentation policy, Entry groupsClaim, boolean negative) {
-        boolean skipped = false;
+    private Outcome evaluateGroups(KeycloakSession session, RealmModel realm, GroupPolicyRepresentation policy, Entry groupsClaim, boolean negative) {
         boolean granted = false;
         boolean hasResolvedGroup = false;
 
@@ -127,11 +123,6 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
                 continue;
             }
 
-            if (subject != null && !definition.isExtendChildren() && !isDirectMember(subject.getGroupsStream(), allowedGroup)) {
-                skipped = true;
-                continue;
-            }
-
             if (matchesGroup(session, realm, allowedGroup, definition.isExtendChildren(), groupsClaim)) {
                 if (!negative) {
                     return GRANT;
@@ -143,14 +134,8 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
         if (!hasResolvedGroup) {
             return INVALID;
         }
-        if (granted) {
-            return GRANT;
-        }
-        if (skipped) {
-            return SKIP;
-        }
 
-        return DENY;
+        return granted ? GRANT : DENY;
     }
 
     private boolean matchesGroup(KeycloakSession session, RealmModel realm, GroupModel allowedGroup, boolean extendChildren, Entry groupsClaim) {
@@ -227,9 +212,21 @@ public class GroupPolicyProvider implements PolicyProvider, PartialEvaluationPol
         RealmModel realm = session.getContext().getRealm();
         AuthorizationProvider authorizationProvider = session.getProvider(AuthorizationProvider.class);
         GroupPolicyRepresentation groupPolicy = representationFunction.apply(policy, authorizationProvider);
-        List<String> userGroups = resolveSubjectGroupPaths(session, subject);
-        return evaluateGroups(session, realm, subject, groupPolicy, new Entry(groupPolicy.getGroupsClaim(), userGroups),
-                Logic.NEGATIVE.equals(policy.getLogic()));
+        // Partial evaluation has no bound request context, so a group policy resolves against the subject's actual
+        // memberships rather than a token claim.
+        Entry groups = new Entry(groupPolicy.getGroupsClaim(), resolveSubjectGroupPaths(session, subject));
+        return evaluateGroups(session, realm, groupPolicy, groups, Logic.NEGATIVE.equals(policy.getLogic()));
+    }
+
+    private Entry resolveGroups(String claim, Identity identity, Supplier<List<String>> memberships) {
+        // A model-backed identity exposes user attributes, which are not token claims.
+        if (claim != null && identity != null && !(identity instanceof UserModelIdentity)) {
+            Entry groups = identity.getAttributes().getValue(claim);
+            if (groups != null && !groups.isEmpty()) {
+                return groups;
+            }
+        }
+        return new Entry(claim, memberships.get());
     }
 
     private GroupModel getRealmGroup(RealmModel realm, GroupDefinition definition) {

@@ -51,6 +51,7 @@ public final class PartialEvaluationContext {
     private CriteriaBuilder criteriaBuilder;
     private final Set<String> allowedResources;
     private final Set<String> deniedResources;
+    private Set<String> ungrantedGroups = Set.of();
     private Set<String> allowedGroups = Set.of();
     private Set<String> deniedGroups = Set.of();
     private final AuthorizationProviderFactory authorizationProviderFactory;
@@ -81,6 +82,14 @@ public final class PartialEvaluationContext {
 
     public Set<String> getDeniedGroupIds() {
         return deniedGroups.stream().filter(not(resourceType.getGroupType()::equals)).collect(Collectors.toSet());
+    }
+
+    void setUngrantedGroups(Set<String> ungrantedGroups) {
+        this.ungrantedGroups = ungrantedGroups;
+    }
+
+    public Set<String> getUngrantedGroups() {
+        return ungrantedGroups;
     }
 
     public void setAllowedGroups(Set<String> allowedGroups) {

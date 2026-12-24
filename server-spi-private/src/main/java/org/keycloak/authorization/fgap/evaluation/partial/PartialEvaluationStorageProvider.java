@@ -19,8 +19,12 @@
 package org.keycloak.authorization.fgap.evaluation.partial;
 
 import java.util.List;
+import java.util.Set;
+import java.util.function.BiConsumer;
 
 import jakarta.persistence.criteria.Predicate;
+
+import org.keycloak.models.KeycloakSession;
 
 /**
  * If a realm has the {@link org.keycloak.common.Profile.Feature#ADMIN_FINE_GRAINED_AUTHZ} feature enabled,
@@ -28,6 +32,11 @@ import jakarta.persistence.criteria.Predicate;
  * to filter their results based on the permissions available from the realm.
  */
 public interface PartialEvaluationStorageProvider {
+
+    /** Visits the (parent ID, child ID) pairs for the given realm groups in member-scope queries. */
+    default void forEachChildGroup(KeycloakSession session, Set<String> parentIds, BiConsumer<String, String> consumer) {
+        ExtendChildrenPartialEvaluator.forEachChildGroup(session, parentIds, consumer);
+    }
 
     /**
      * A callback method that will be called when building queries for realm resources to grant access to resources. It returns a list of
