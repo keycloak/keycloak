@@ -110,7 +110,7 @@ public class UserSessionPersistentChangelogBasedTransaction extends PersistentSe
             // the transaction can hold a session of another realm, read through its own realm before
             SessionEntityWrapper<UserSessionEntity> wrappedEntity = myUpdates.getEntityWrapper();
             if (!Objects.equals(wrappedEntity.getEntity().getRealmId(), realm.getId())) {
-                LOG.warnf("Realm mismatch for session %s. Expected realm %s, but found realm %s", wrappedEntity.getEntity(), realm.getId(), wrappedEntity.getEntity().getRealmId());
+                LOG.debugf("Realm mismatch for session %s. Expected realm %s, but found realm %s", wrappedEntity.getEntity(), realm.getId(), wrappedEntity.getEntity().getRealmId());
                 return null;
             }
 
