@@ -35,6 +35,7 @@ import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.From;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
@@ -89,6 +90,7 @@ import org.keycloak.util.JsonSerialization;
 import org.keycloak.utils.StringUtil;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 
 import static org.keycloak.models.jpa.PaginationUtils.paginateQuery;
 import static org.keycloak.storage.jpa.JpaHashUtils.predicateForFilteringUsersByAttributes;
@@ -1236,29 +1238,35 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
         }
     }
 
-    private static Predicate getSearchOptionPredicate(String value, CriteriaBuilder builder, From<?, UserEntity> from) {
-        value = value.toLowerCase();
+    /**
+     * Lowercases the search term in the database, so that the term and the column are folded by the same rules.
+     */
+    private static Expression<String> lower(CriteriaBuilder builder, String term) {
+        // value() binds the term as a parameter, literal() would write it into the statement
+        return builder.lower(((HibernateCriteriaBuilder) builder).value(term));
+    }
 
+    private static Predicate getSearchOptionPredicate(String value, CriteriaBuilder builder, From<?, UserEntity> from) {
         List<Predicate> orPredicates = new ArrayList<>();
 
         if (value.length() >= 2 && value.charAt(0) == '"' && value.charAt(value.length() - 1) == '"') {
             // exact search
             value = value.substring(1, value.length() - 1);
 
-            orPredicates.add(builder.equal(from.get(USERNAME), value));
-            orPredicates.add(builder.equal(from.get(EMAIL), value));
-            orPredicates.add(builder.equal(builder.lower(from.get(FIRST_NAME)), value));
-            orPredicates.add(builder.equal(builder.lower(from.get(LAST_NAME)), value));
+            orPredicates.add(builder.equal(from.get(USERNAME), value.toLowerCase()));
+            orPredicates.add(builder.equal(from.get(EMAIL), value.toLowerCase()));
+            orPredicates.add(builder.equal(builder.lower(from.get(FIRST_NAME)), lower(builder, value)));
+            orPredicates.add(builder.equal(builder.lower(from.get(LAST_NAME)), lower(builder, value)));
         } else {
             boolean endsWithWildcard = value.endsWith("*");
             value = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
             value = value.replace("*", "%");
             if (value.isEmpty() || !endsWithWildcard) value += "%";
 
-            orPredicates.add(builder.like(from.get(USERNAME), value, ESCAPE_BACKSLASH));
-            orPredicates.add(builder.like(from.get(EMAIL), value, ESCAPE_BACKSLASH));
-            orPredicates.add(builder.like(builder.lower(from.get(FIRST_NAME)), value, ESCAPE_BACKSLASH));
-            orPredicates.add(builder.like(builder.lower(from.get(LAST_NAME)), value, ESCAPE_BACKSLASH));
+            orPredicates.add(builder.like(from.get(USERNAME), value.toLowerCase(), ESCAPE_BACKSLASH));
+            orPredicates.add(builder.like(from.get(EMAIL), value.toLowerCase(), ESCAPE_BACKSLASH));
+            orPredicates.add(builder.like(builder.lower(from.get(FIRST_NAME)), lower(builder, value), ESCAPE_BACKSLASH));
+            orPredicates.add(builder.like(builder.lower(from.get(LAST_NAME)), lower(builder, value), ESCAPE_BACKSLASH));
         }
 
         return builder.or(orPredicates);
@@ -1292,9 +1300,9 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
                 case FIRST_NAME:
                 case LAST_NAME:
                     if (Boolean.parseBoolean(attributes.get(UserModel.EXACT))) {
-                        predicates.add(builder.equal(builder.lower(root.get(key)), value.toLowerCase()));
+                        predicates.add(builder.equal(builder.lower(root.get(key)), lower(builder, value)));
                     } else {
-                        predicates.add(builder.like(builder.lower(root.get(key)), "%" + value.toLowerCase() + "%"));
+                        predicates.add(builder.like(builder.lower(root.get(key)), lower(builder, "%" + value + "%")));
                     }
                     break;
                 case USERNAME:
@@ -1350,11 +1358,11 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
                         if (Boolean.parseBoolean(attributes.getOrDefault(UserModel.EXACT, Boolean.TRUE.toString()))) {
                             attributePredicates.add(builder.and(
                                 builder.equal(attributesJoin.get("name"), key),
-                                builder.equal(builder.lower(attributesJoin.get("value")), value.toLowerCase())));
+                                builder.equal(builder.lower(attributesJoin.get("value")), lower(builder, value))));
                         } else {
                             attributePredicates.add(builder.and(
                                 builder.equal(attributesJoin.get("name"), key),
-                                builder.like(builder.lower(attributesJoin.get("value")), "%" + value.toLowerCase() + "%")));
+                                builder.like(builder.lower(attributesJoin.get("value")), lower(builder, "%" + value + "%"))));
                         }
                     }
                     break;
