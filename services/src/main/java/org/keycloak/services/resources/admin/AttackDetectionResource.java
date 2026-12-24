@@ -108,14 +108,13 @@ public class AttackDetectionResource {
         UserLoginFailureModel model = session.loginFailures().getUserLoginFailure(realm, userId);
         if (model == null) return data;
 
-        boolean disabled = isUserDisabled(model, user);
-        if (disabled) {
+        boolean temporarilyDisabled = isUserTemporarilyDisabled(model, user);
+        if (temporarilyDisabled) {
             data.put("disabled", true);
-            if(session.getProvider(BruteForceProtector.class).isTemporarilyDisabled(session, realm, user)) {
-                data.put("failedLoginNotBefore", model.getFailedLoginNotBefore());
-            } else {
-                data.put("failedLoginNotBefore", Long.MAX_VALUE);
-            }
+            data.put("failedLoginNotBefore", model.getFailedLoginNotBefore());
+        } else if (user != null && session.getProvider(BruteForceProtector.class).isPermanentlyLockedOut(session, realm, user)) {
+            data.put("disabled", true);
+            data.put("failedLoginNotBefore", Long.MAX_VALUE);
         }
 
         data.put("numFailures", model.getNumFailures());
@@ -126,17 +125,12 @@ public class AttackDetectionResource {
         return data;
     }
 
-    private boolean isUserDisabled(UserLoginFailureModel model, UserModel user) {
-        if(user == null) {
+    private boolean isUserTemporarilyDisabled(UserLoginFailureModel model, UserModel user) {
+        if (user == null) {
             return Time.currentTime() < model.getFailedLoginNotBefore();
         }
 
-        return isUserDisabledOrLockedByBruteForce(session, realm, user);
-    }
-
-    private boolean isUserDisabledOrLockedByBruteForce(KeycloakSession session, RealmModel realm, UserModel user) {
-        return session.getProvider(BruteForceProtector.class).isPermanentlyLockedOut(session, realm, user) 
-        || session.getProvider(BruteForceProtector.class).isTemporarilyDisabled(session, realm, user);
+        return session.getProvider(BruteForceProtector.class).isTemporarilyDisabled(session, realm, user);
     }
 
     /**
