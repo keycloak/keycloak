@@ -30,6 +30,11 @@ import org.keycloak.provider.ProviderEvent;
  */
 public interface GroupModel extends RoleMapperModel, Model {
 
+    /**
+     * The maximum number of characters allowed in the name of a group.
+     */
+    int NAME_MAX_LENGTH = 255;
+
     enum Type {
         REALM(0),
         ORGANIZATION(1);
