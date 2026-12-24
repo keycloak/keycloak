@@ -249,18 +249,14 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
         KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
         RealmModel realm = session.getContext().getRealm();
         checkUserMembershipPermission(session.getContext().getPermissions(), model);
-        List<GroupModel> remove = new ArrayList<>();
-
-        for (GroupUtils.GroupMembership membership : GroupUtils.getAllMemberships(session, model.getGroupsStream().toList())) {
-            // Indirect parents are not a SCIM groups value, and organization groups are hidden from SCIM.
-            // Putting either in the removal set authorizes a group this replace does not change.
-            if (!membership.direct() || isOrganizationGroup(membership.group())) {
-                continue;
-            }
-            if (values.stream().noneMatch(m -> membership.group().getId().equals(m.getValue()))) {
-                remove.add(membership.group());
-            }
-        }
+        // Read the direct memberships from the model: GroupUtils.getAllMemberships reports a group the user joined directly
+        // as indirect when it reaches it through a child group first. Groups hidden from SCIM (organization groups and
+        // groups the caller cannot view) are left untouched.
+        List<GroupModel> remove = model.getGroupsStream()
+                .filter(group -> !isOrganizationGroup(group))
+                .filter(this::canViewGroup)
+                .filter(group -> values.stream().noneMatch(m -> group.getId().equals(m.getValue())))
+                .toList();
 
         for (GroupMembership membership : values) {
             if (isBlank(membership.getValue())) {

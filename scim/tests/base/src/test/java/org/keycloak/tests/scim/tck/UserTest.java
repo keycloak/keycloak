@@ -2198,6 +2198,49 @@ public class UserTest extends AbstractScimTest {
     }
 
     @Test
+    public void testPatchReplaceGroupsRemovesDirectParentAndChild() {
+        User user = createUser();
+        List<GroupRepresentation> parents = new ArrayList<>();
+        List<GroupRepresentation> children = new ArrayList<>();
+
+        // the order in which the user's groups are read is not defined, so use several pairs, with names sorting both
+        // ways, to have at least one child read before its parent
+        for (int i = 0; i < 6; i++) {
+            String parentPrefix = i % 2 == 0 ? "a-" : "z-";
+            GroupRepresentation parent = createGroup(parentPrefix + KeycloakModelUtils.generateId());
+            GroupRepresentation child = createSubGroup(parent, "m-" + KeycloakModelUtils.generateId());
+            parents.add(parent);
+            children.add(child);
+            user.addGroup(parent.getId());
+            user.addGroup(child.getId());
+        }
+        User created = createUserWithCleanup(user);
+        adminEvents.clear();
+
+        // keeping only the children leaves every parent the user joined directly
+        String[] childIds = children.stream().map(GroupRepresentation::getId).toArray(String[]::new);
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups", groupsJson(childIds))
+                .build());
+        assertEquals(sortedIds(childIds), getDirectGroupIds(created.getId()));
+        assertReplaceGroupEvents(created, parents, List.of());
+
+        for (GroupRepresentation parent : parents) {
+            realm.admin().users().get(created.getId()).joinGroup(parent.getId());
+        }
+        adminEvents.clear();
+
+        // empty replace leaves both the parents and the children
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups", "[]")
+                .build());
+        assertEquals(List.of(), getDirectGroupIds(created.getId()));
+        List<GroupRepresentation> removed = new ArrayList<>(parents);
+        removed.addAll(children);
+        assertReplaceGroupEvents(created, removed, List.of());
+    }
+
+    @Test
     public void testPatchReplaceGroupsLeavesOrganizationMembership() {
         realm.updateWithCleanup(realm -> realm.organizationsEnabled(true));
 
@@ -3077,6 +3120,16 @@ public class UserTest extends AbstractScimTest {
     private List<String> getGroupIds(String userId) {
         List<GroupMembership> groups = client.users().get(userId, List.of("groups")).getGroups();
         return groups == null ? List.of() : groups.stream().map(GroupMembership::getValue).sorted().toList();
+    }
+
+    /**
+     * The ids of the groups the user joined directly, read through the Admin API, sorted.
+     */
+    private List<String> getDirectGroupIds(String userId) {
+        return ofNullable(realm.admin().users().get(userId).groups()).orElse(List.of()).stream()
+                .map(GroupRepresentation::getId)
+                .sorted()
+                .toList();
     }
 
     /**
