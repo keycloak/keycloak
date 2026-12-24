@@ -163,6 +163,39 @@ public class PathMatcherTest {
     }
 
     @Test
+    public void testBackslashTreatedAsPathSeparator() {
+        // containers that accept a backslash (e.g. Tomcat with allowBackslash=true) route it as a path separator,
+        // so /api%5cadmin must not fall through to a broader path than the one the container serves
+        PathMatcher<String> matcher = createMatcher("/api/admin", "/*");
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5cadmin"));
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5Cadmin"));
+        Assertions.assertEquals("/api/admin", matcher.matches("/api\\admin"));
+        Assertions.assertEquals("/api/admin", matcher.matches("/api/foo%5c..%5cadmin"));
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5c%5cadmin%5c"));
+        // an encoded backslash is a separator before dot segments are resolved, as the container sees it
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5cfoo/../admin"));
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5Cfoo%5c..%5Cadmin"));
+    }
+
+    @Test
+    public void testBackslashInAbsoluteUriPath() {
+        PathMatcher<String> matcher = createMatcher("https://my.domain/api/admin", "https://my.domain/*");
+        Assertions.assertEquals("https://my.domain/api/admin", matcher.matches("https://my.domain/api\\admin"));
+        Assertions.assertEquals("https://my.domain/api/admin", matcher.matches("https://my.domain/api%5cadmin"));
+        Assertions.assertEquals("https://my.domain/api/admin", matcher.matches("https://my.domain/api%5cfoo/../admin"));
+        // a backslash in the authority is still rejected rather than read as a path
+        Assertions.assertNull(matcher.matches("https://my.domain\\@other.domain/api/admin"));
+        Assertions.assertNull(matcher.matches("https://my\\domain/api/admin"));
+    }
+
+    @Test
+    public void testBackslashMatchesSeparatedPathWithoutCatchAll() {
+        PathMatcher<String> matcher = createMatcher("/api/admin");
+        Assertions.assertEquals("/api/admin", matcher.matches("/api%5cadmin"));
+        Assertions.assertNull(matcher.matches("/apiadmin"));
+    }
+
+    @Test
     public void testDoubleEncodedSlashNotFurtherDecoded() {
         // a double-encoded slash ("%252F") decodes exactly once, to the literal text "%2F" - it must not be
         // decoded a second time into a real path separator. Servlet containers only ever decode one layer, so
