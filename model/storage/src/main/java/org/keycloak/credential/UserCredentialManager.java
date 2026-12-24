@@ -25,6 +25,7 @@ import java.util.stream.Stream;
 
 import org.keycloak.common.util.reflections.Types;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.ModelException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.credential.PasswordCredentialModel;
@@ -199,9 +200,33 @@ public class UserCredentialManager extends AbstractStorageManager<UserStoragePro
     @Override
     public void updateCredentialLabel(String credentialId, String userLabel) {
         throwExceptionIfInvalidUser(user);
-        CredentialModel credential = getStoredCredentialById(credentialId);
-        credential.setUserLabel(userLabel);
-        updateStoredCredential(credential);
+        // The credential may be changed concurrently between reading and writing it (for example, a recovery code
+        // being consumed), in which case the copy read here must not be written back. Hence update it only if it is
+        // still unchanged, and retry a few times otherwise.
+        for (int attempt = 0; attempt < 3; attempt++) {
+            CredentialModel credential = getStoredCredentialById(credentialId);
+            if (credential == null) {
+                throw new ModelException("Credential not found");
+            }
+            CredentialModel updated = copyOf(credential);
+            updated.setUserLabel(userLabel);
+            if (updateStoredCredential(credential, updated)) {
+                return;
+            }
+        }
+        throw new ModelException("Credential was changed concurrently, label not updated");
+    }
+
+    private static CredentialModel copyOf(CredentialModel credential) {
+        CredentialModel copy = new CredentialModel();
+        copy.setId(credential.getId());
+        copy.setType(credential.getType());
+        copy.setUserLabel(credential.getUserLabel());
+        copy.setCreatedDate(credential.getCreatedDate());
+        copy.setSecretData(credential.getSecretData());
+        copy.setCredentialData(credential.getCredentialData());
+        copy.setFederationLink(credential.getFederationLink());
+        return copy;
     }
 
     @Override
