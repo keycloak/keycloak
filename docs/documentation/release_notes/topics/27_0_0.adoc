@@ -96,6 +96,13 @@ The legacy account linking endpoints have been removed.
 Applications can link an existing account to an identity provider by adding `kc_action=idp_link:<provider-alias>` to an OpenID Connect authorization request.
 See link:{securing_apps_identitybrokering_clientlink_link}[{securing_apps_identitybrokering_clientlink_name}] for an example.
 
+= Extension Development
+
+== Email Sender SPI is now a supported extension point
+
+The `emailSender` SPI, which delivers the emails {project_name} sends, is no longer an internal SPI. Custom email sender providers, for example for an HTTP email API, no longer cause the warning that the SPI is internal and may change without notice at startup.
+The `EmailSenderProvider` interface now documents what an implementation has to do, and a new Email Sender SPI guide in the link:{developerguide_link}[{developerguide_name}] describes how to implement and select one.
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6
