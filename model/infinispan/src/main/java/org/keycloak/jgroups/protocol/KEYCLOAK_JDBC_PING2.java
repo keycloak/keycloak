@@ -57,6 +57,7 @@ import org.jgroups.protocols.PingData;
 import org.jgroups.protocols.PingHeader;
 import org.jgroups.protocols.VERIFY_SUSPECT2;
 import org.jgroups.protocols.pbcast.GMS;
+import org.jgroups.protocols.pbcast.ViewHandler;
 import org.jgroups.protocols.relay.SiteUUID;
 import org.jgroups.stack.IpAddress;
 import org.jgroups.util.MessageBatch;
@@ -631,6 +632,8 @@ public class KEYCLOAK_JDBC_PING2 extends JDBC_PING2 {
      * instead of waiting for the failure detection to expire. The first member of the old view becomes the coordinator.
      * <p>
      * While the view is sent, this node still sends membership messages but receives none, so that no merge can start.
+     * The view handler of GMS is paused while the view ID is chosen and the view is sent, so that the ID can't collide
+     * with a membership change in flight.
      * It does not wait for the acknowledgements, as they would be dropped. A peer that misses the view is removed by the
      * failure detection, as this node stops sending heartbeats to it once it is a singleton.
      * <p>
@@ -648,7 +651,17 @@ public class KEYCLOAK_JDBC_PING2 extends JDBC_PING2 {
         receiveBlocked = true;
         CountDownLatch sent = new CountDownLatch(1);
         viewSent = sent;
+        ViewHandler<?> viewHandler = gms.getViewHandler();
         try {
+            // GMS reserves the next view ID in its view handler before it installs the view.
+            // Without a pause here, this view could get the same ID as a change in flight, and peers would discard one of them.
+            viewHandler.suspend();
+            viewHandler.waitUntilComplete(HANDOVER_TIMEOUT_MILLIS);
+            if (viewHandler.processing()) {
+                logger.warn("A membership change is still in progress, relying on failure detection "
+                        + "to remove this node from the view of its peers.");
+                return;
+            }
             View current = gms.view();
             List<Address> remaining = current.getMembers().stream().filter(address -> !address.equals(local_addr)).toList();
             if (remaining.isEmpty()) {
@@ -667,6 +680,7 @@ public class KEYCLOAK_JDBC_PING2 extends JDBC_PING2 {
         } catch (RuntimeException e) {
             logger.warn("Unable to hand over coordination, relying on failure detection to remove this node from the view of its peers.", e);
         } finally {
+            viewHandler.resume();
             viewSent = null;
         }
     }

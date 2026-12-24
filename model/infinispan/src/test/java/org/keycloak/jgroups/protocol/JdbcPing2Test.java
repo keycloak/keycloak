@@ -47,6 +47,7 @@ import org.jgroups.protocols.FD_ALL3;
 import org.jgroups.protocols.MERGE3;
 import org.jgroups.protocols.PingData;
 import org.jgroups.protocols.pbcast.GMS;
+import org.jgroups.protocols.pbcast.ViewHandler;
 import org.jgroups.protocols.relay.SiteUUID;
 import org.jgroups.stack.IpAddress;
 import org.jgroups.util.NameCache;
@@ -587,6 +588,42 @@ public class JdbcPing2Test {
                 Util.waitUntil(2000, 50, () -> second.getView().size() == 1);
                 assertEquals(second.getAddress(), second.getView().getCoord());
             } finally {
+                Time.setOffset(0);
+                coordinator.setDatabaseAvailable(true);
+            }
+        }
+    }
+
+    @Test
+    public void testHandOverWaitsForMembershipChangeInFlight() throws Exception {
+        try (JChannel first = createChannel("coordinator"); JChannel second = createChannel("member")) {
+            first.getProtocolStack().removeProtocol(org.jgroups.protocols.FD_SOCK2.class);
+            second.getProtocolStack().removeProtocol(org.jgroups.protocols.FD_SOCK2.class);
+            first.connect("quarantine-handover-in-flight");
+            second.connect("quarantine-handover-in-flight");
+            Util.waitUntilAllChannelsHaveSameView(10000, 50, first, second);
+            KEYCLOAK_JDBC_PING2_FOR_TESTING coordinator = first.getProtocolStack().findProtocol(KEYCLOAK_JDBC_PING2_FOR_TESTING.class);
+            first.getProtocolStack().<FD_ALL3>findProtocol(FD_ALL3.class).stopFailureDetection();
+            second.getProtocolStack().<FD_ALL3>findProtocol(FD_ALL3.class).stopFailureDetection();
+            ViewHandler<?> viewHandler = first.getProtocolStack().<GMS>findProtocol(GMS.class).getViewHandler();
+            coordinator.setDatabaseAvailable(false);
+            try {
+                coordinator.writeAll();
+                coordinator.runHealthCheck(new CapturingLog());
+                Time.setOffset(80);
+                // pretend GMS is busy with another membership change
+                viewHandler.processing(true);
+                Thread healthCheck = new Thread(() -> coordinator.runHealthCheck(new CapturingLog()));
+                healthCheck.start();
+                Thread.sleep(500);
+                assertEquals(2, second.getView().size());
+                assertTrue(viewHandler.suspended());
+                viewHandler.processing(false);
+                healthCheck.join(10000);
+                Util.waitUntil(2000, 50, () -> second.getView().size() == 1);
+                assertFalse(viewHandler.suspended());
+            } finally {
+                viewHandler.processing(false);
                 Time.setOffset(0);
                 coordinator.setDatabaseAvailable(true);
             }
