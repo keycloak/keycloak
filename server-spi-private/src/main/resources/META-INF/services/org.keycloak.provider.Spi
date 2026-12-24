@@ -43,6 +43,7 @@ org.keycloak.services.managers.BruteForceProtectorSpi
 org.keycloak.services.resource.AccountResourceSpi
 org.keycloak.services.resource.RealmResourceSPI
 org.keycloak.services.ui.extend.UiPageSpi
+org.keycloak.services.ui.extend.UiScriptSpi
 org.keycloak.services.ui.extend.UiTabSpi
 org.keycloak.sessions.AuthenticationSessionSpi
 org.keycloak.protocol.ClientInstallationSpi
