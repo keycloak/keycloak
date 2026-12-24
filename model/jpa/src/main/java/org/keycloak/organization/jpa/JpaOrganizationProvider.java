@@ -1091,6 +1091,9 @@ public class JpaOrganizationProvider implements OrganizationProvider {
 
         RealmModel realm = getRealm();
         if (!realm.getId().equals(entity.getRealmId())) {
+            if (!failIfNotFound) {
+                return null;
+            }
             throw new ModelException("Organization [" + entity.getId() + "] does not belong to realm [" + realm.getId() + "]");
         }
 
