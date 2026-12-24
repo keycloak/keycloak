@@ -1547,6 +1547,19 @@ To change the priority of an execution, send the new value in the request.
 The `getPriority()` and `setPriority()` methods of `AuthenticationExecutionInfoRepresentation` now use `Integer` instead of `int`.
 The value is `null` when a representation is created without a priority.
 
+=== Account REST API preflight requests honor the Web origins of the account clients
+// https://github.com/keycloak/keycloak/issues/45310
+
+A CORS preflight request (`OPTIONS`) to the Account REST API no longer receives CORS headers when its `Origin` is not permitted by the *Web origins* of the `account` or `account-console` client.
+The browser then does not send the actual request.
+The preflight cannot be tied to a client because it carries no access token, so the *Web origins* of both clients are combined.
+The value `+` permits the origins of the *Valid redirect URIs*, and the value `*` permits all origins.
+
+If neither client has *Web origins* configured, which is the default, preflight requests are not restricted and behave as before.
+Requests from an application served from another origin keep working in that case.
+If you configure *Web origins* on the `account` or `account-console` client and a custom application at another origin calls the Account REST API, add the origin of that application to the *Web origins* of one of these two clients.
+Actual requests continue to be validated against the *Web origins* of the client that issued the access token.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 
