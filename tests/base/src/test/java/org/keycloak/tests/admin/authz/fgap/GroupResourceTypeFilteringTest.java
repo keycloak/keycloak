@@ -27,6 +27,7 @@ import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.GroupResource;
+import org.keycloak.admin.client.resource.GroupsResource;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.Constants;
 import org.keycloak.representations.idm.GroupRepresentation;
@@ -275,6 +276,28 @@ public class GroupResourceTypeFilteringTest extends AbstractPermissionTest {
         search = realmAdminClient.realm(realm.getName()).groups().groups();
         assertFalse(search.isEmpty());
         assertTrue(search.stream().map(GroupRepresentation::getId).noneMatch(notAllowedGroups::contains));
+    }
+
+    @Test
+    @DatabaseTest
+    public void testGroupCountMatchesVisibleGroups() {
+        GroupsResource groups = realmAdminClient.realm(realm.getName()).groups();
+        assertEquals(0L, groups.count(true).get("count"));
+        assertEquals(0L, groups.count("group-1").get("count"));
+
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy", realm.admin().users().search("myadmin").get(0).getId());
+        createAllPermission(adminPermissionsClient, GROUPS_RESOURCE_TYPE, policy, Set.of(VIEW));
+        assertEquals(50L, groups.count(true).get("count"));
+        assertEquals(300L, groups.count().get("count"));
+
+        UserPolicyRepresentation notMyAdminPolicy = createUserPolicy(Logic.NEGATIVE, realm, adminPermissionsClient, "Not My Admin User Policy", realm.admin().users().search("myadmin").get(0).getId());
+        Set<String> notAllowedGroups = groups.groups().stream()
+                .filter((g) -> Set.of("group-0", "group-15", "group-30", "group-45").contains(g.getName()))
+                .map(GroupRepresentation::getId)
+                .collect(Collectors.toSet());
+        createPermission(adminPermissionsClient, notAllowedGroups, GROUPS_RESOURCE_TYPE, Set.of(VIEW), notMyAdminPolicy);
+        assertEquals((long) groups.groups().size(), groups.count(true).get("count"));
+        assertEquals(46L, groups.count(true).get("count"));
     }
 
     @Test
