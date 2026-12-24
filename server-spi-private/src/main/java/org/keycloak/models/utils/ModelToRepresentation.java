@@ -987,7 +987,8 @@ public class ModelToRepresentation {
         providerRep.setProviderId(identityProviderModel.getProviderId());
         providerRep.setAlias(identityProviderModel.getAlias());
         providerRep.setDisplayName(identityProviderModel.getDisplayName());
-        providerRep.setEnabled(identityProviderModel.isEnabled());
+        providerRep.setEnabled(identityProviderModel.isConfiguredEnabled());
+        providerRep.setEffectivelyEnabled(identityProviderModel.isEnabled());
 
         return providerRep;
     }
@@ -1023,6 +1024,11 @@ public class ModelToRepresentation {
                 throw new ModelException("Couldn't find authentication flow with id " + postBrokerLoginFlowId);
             }
             providerRep.setPostBrokerLoginFlowAlias(flow.getAlias());
+        }
+
+        if (export) {
+            providerRep.setEnabled(identityProviderModel.isEnabled());
+            providerRep.setEffectivelyEnabled(null);
         }
 
         if (!export) {

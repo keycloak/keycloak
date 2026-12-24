@@ -132,7 +132,7 @@ public class JpaIdentityProviderStorageProvider implements IdentityProviderStora
         IdentityProviderEntity entity = this.getEntityById(identityProvider.getInternalId(), true);
         entity.setAlias(identityProvider.getAlias());
         entity.setDisplayName(identityProvider.getDisplayName());
-        entity.setEnabled(identityProvider.isEnabled());
+        entity.setEnabled(identityProvider.isConfiguredEnabled());
         entity.setTrustEmail(identityProvider.isTrustEmail());
         entity.setAuthenticateByDefault(identityProvider.isAuthenticateByDefault());
         entity.setFirstBrokerLoginFlowId(identityProvider.getFirstBrokerLoginFlowId());
