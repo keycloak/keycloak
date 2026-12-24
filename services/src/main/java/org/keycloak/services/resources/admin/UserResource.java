@@ -661,11 +661,21 @@ public class UserResource {
     @Operation(summary = "Add a social login provider to the user")
     @APIResponses(value = {
         @APIResponse(responseCode = "204", description = "No Content"),
+        @APIResponse(responseCode = "400", description = "Bad Request", content = @Content(schema = @Schema(implementation = ErrorRepresentation.class))),
         @APIResponse(responseCode = "403", description = "Forbidden"),
+        @APIResponse(responseCode = "404", description = "Not Found"),
         @APIResponse(responseCode = "409", description = "Conflict", content = @Content(schema = @Schema(implementation = ErrorRepresentation.class)))
     })
     public Response addFederatedIdentity(final @Parameter(description = "Social login provider id") @PathParam("provider") String provider, FederatedIdentityRepresentation rep) {
         auth.users().requireManage(user);
+        if (rep == null || StringUtil.isBlank(rep.getUserId())) {
+            throw ErrorResponse.error("Identity provider user id is required.", Status.BAD_REQUEST);
+        }
+
+        if (session.identityProviders().getByAlias(provider) == null) {
+            throw new NotFoundException("Identity provider not found");
+        }
+
         if (session.users().getFederatedIdentity(realm, user, provider) != null) {
             throw ErrorResponse.exists("User is already linked with provider");
         }

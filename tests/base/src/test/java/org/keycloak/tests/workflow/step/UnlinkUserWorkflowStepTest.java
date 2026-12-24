@@ -20,6 +20,7 @@ import org.keycloak.representations.workflows.WorkflowStepRepresentation;
 import org.keycloak.storage.UserStoragePrivateUtil;
 import org.keycloak.storage.UserStorageProvider;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.realm.IdentityProviderBuilder;
 import org.keycloak.testframework.remote.providers.runonserver.RunOnServer;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.ui.annotations.InjectPage;
@@ -68,6 +69,9 @@ public class UnlinkUserWorkflowStepTest extends AbstractWorkflowTest {
         String userId = addFederatedUser(componentId, USER_NAME, USER_PASSWORD);
 
         // Add federated identities for user
+        createIdentityProvider(FIRST_IDP_OIDC_ALIAS);
+        createIdentityProvider(SECOND_IDP_OIDC_ALIAS);
+        createIdentityProvider(THIRD_IDP_OIDC_ALIAS);
         addFederatedIdentity(userId, USER_NAME, FIRST_IDP_OIDC_ALIAS);
         addFederatedIdentity(userId, USER_NAME, SECOND_IDP_OIDC_ALIAS);
         addFederatedIdentity(userId, USER_NAME, THIRD_IDP_OIDC_ALIAS);
@@ -145,6 +149,10 @@ public class UnlinkUserWorkflowStepTest extends AbstractWorkflowTest {
         loginPage.submit();
 
         Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
+    }
+
+    private void createIdentityProvider(String alias) {
+        managedRealm.admin().identityProviders().create(IdentityProviderBuilder.create().alias(alias).providerId("oidc").build()).close();
     }
 
     private void addFederatedIdentity(String userId, String username, String idpAlias) {
