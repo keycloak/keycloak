@@ -46,6 +46,8 @@ import org.keycloak.utils.StringUtil;
         @NamedQuery(name="getCount", query="select count(o) from OrganizationEntity o where o.realmId = :realmId"),
         @NamedQuery(name="deleteOrganizationsByRealm", query="delete from OrganizationEntity o where o.realmId = :realmId"),
         @NamedQuery(name="existsByRealm", query="select o.id from OrganizationEntity o where o.realmId = :realmId"),
+        @NamedQuery(name="getOrganizationIdsByMemberAndMembershipType", query="select o.id from OrganizationEntity o, UserGroupMembershipEntity m" +
+                " where o.realmId = :realmId and o.groupId = m.groupId and m.user.id = :userId and m.membershipType = :membershipType"),
 })
 public class OrganizationEntity {
 
