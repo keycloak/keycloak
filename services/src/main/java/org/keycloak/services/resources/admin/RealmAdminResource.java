@@ -1059,7 +1059,11 @@ public class RealmAdminResource {
         if (operationTypes != null && !operationTypes.isEmpty()) {
             OperationType[] t = new OperationType[operationTypes.size()];
             for (int i = 0; i < t.length; i++) {
-                t[i] = OperationType.valueOf(operationTypes.get(i));
+                try {
+                    t[i] = OperationType.valueOf(operationTypes.get(i));
+                } catch (IllegalArgumentException e) {
+                    throw new BadRequestException("Invalid value for 'operationTypes': " + operationTypes.get(i));
+                }
             }
             query.operation(t);
         }
@@ -1067,7 +1071,11 @@ public class RealmAdminResource {
         if (resourceTypes != null && !resourceTypes.isEmpty()) {
             ResourceType[] t = new ResourceType[resourceTypes.size()];
             for (int i = 0; i < t.length; i++) {
-                t[i] = ResourceType.valueOf(resourceTypes.get(i));
+                try {
+                    t[i] = ResourceType.valueOf(resourceTypes.get(i));
+                } catch (IllegalArgumentException e) {
+                    throw new BadRequestException("Invalid value for 'resourceTypes': " + resourceTypes.get(i));
+                }
             }
             query.resourceType(t);
         }
