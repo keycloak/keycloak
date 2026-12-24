@@ -348,6 +348,24 @@ public final class KeycloakModelUtils {
     }
 
     /**
+     * Checks whether the given email is the username of a user other than the given one. Such an email can shadow
+     * that user in {@link #findUserByNameOrEmail} when "Login with email" is enabled.
+     *
+     * @param realm the realm to search within
+     * @param user the user the email is meant for
+     * @param email the email to check
+     * @return {@code true} if "Login with email" is enabled and the email is the username of another user
+     */
+    public static boolean isEmailUsernameOfAnotherUser(KeycloakSession session, RealmModel realm, UserModel user, String email) {
+        if (!realm.isLoginWithEmailAllowed()) {
+            return false;
+        }
+
+        UserModel userByUsername = session.users().getUserByUsername(realm, toLowerCaseSafe(email));
+        return userByUsername != null && !userByUsername.getId().equals(user.getId());
+    }
+
+    /**
      * Enlists a task that will run in a new, independent transaction when the current
      * transaction rolls back. The task is a no-op if the current transaction commits normally.
      *
