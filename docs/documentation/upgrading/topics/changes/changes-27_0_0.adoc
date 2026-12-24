@@ -198,6 +198,32 @@ When a redirect URI is rejected, {project_name} displays an error page instead o
 Review affected client configurations and use literal loopback addresses where appropriate, or ensure that legitimate hostnames satisfy the configured scheme and permitted-domain rules.
 Existing registrations are not automatically rewritten or removed.
 
+=== Case-sensitive lookup of entity names (CVE-2026-133435)
+// https://github.com/keycloak/keycloak/issues/55389
+
+{project_name} now requires that realm names, client IDs, role names, group names, identity provider aliases and mappers, identity provider links of users, organization aliases, and the names of authorization resources, scopes, and policies match the stored value exactly, including their case.
+Previously, databases with a case-insensitive collation, such as MySQL, MariaDB, or Microsoft SQL Server, also returned entities that differed only in case, for example when requesting `/realms/MASTER` instead of `/realms/master`.
+That allowed requests to bypass reverse proxy rules that match paths case-sensitively.
+Usernames and email addresses are not affected as {project_name} stores them in lowercase.
+
+References that only worked due to a different case now fail, for example in scripts, imports, identity provider mapper configurations, or custom extensions.
+Creating an entity whose name differs only in case from an existing one continues to be rejected on those databases.
+
+To upgrade and clean up the references at your own pace, set the option `strict-name-matching` to `false` on the affected providers:
+
+* `--spi-realm--jpa--strict-name-matching=false` for realm names
+* `--spi-client--jpa--strict-name-matching=false` for client IDs
+* `--spi-role--jpa--strict-name-matching=false` for realm and client role names
+* `--spi-group--jpa--strict-name-matching=false` for group names
+* `--spi-identity-provider-storage--jpa--strict-name-matching=false` for identity provider aliases and mapper names
+* `--spi-organization--jpa--strict-name-matching=false` for organization aliases
+* `--spi-user--jpa--strict-name-matching=false` for the identity provider alias and the broker user ID when finding a user by an identity provider link
+* `--spi-authorization-persister--jpa--strict-name-matching=false` for the names of authorization resources, scopes, and policies
+
+{project_name} then accepts the case-insensitive match and logs a warning that names the requested and the stored value.
+To find the origin of a request, add the MDC keys such as `realmName`, `clientId`, or `ipAddress` to the log format, or set the logger `org.keycloak.STACK_TRACE` to `trace` to include the caller.
+The option to disable strict name matching is deprecated and will be removed in a future release.
+
 === Client registration policies restrict full scope (CVE-2026-109081)
 // https://github.com/keycloak/keycloak/issues/54702
 

@@ -35,8 +35,11 @@ import static org.keycloak.models.jpa.JpaRealmProviderFactory.PROVIDER_PRIORITY;
  */
 public class JpaUserProviderFactory implements UserProviderFactory {
 
+    private boolean strictNameMatching = true;
+
     @Override
     public void init(Config.Scope config) {
+        strictNameMatching = StrictNameMatching.isStrict(config, "user");
     }
 
     @Override
@@ -52,7 +55,7 @@ public class JpaUserProviderFactory implements UserProviderFactory {
     @Override
     public UserProvider create(KeycloakSession session) {
         EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
-        return new JpaUserProvider(session, em);
+        return new JpaUserProvider(session, em, strictNameMatching);
     }
 
     @Override
