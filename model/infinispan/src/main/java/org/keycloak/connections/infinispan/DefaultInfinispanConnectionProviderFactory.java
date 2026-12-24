@@ -308,6 +308,7 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
         return duration;
     }
 
+    @SuppressWarnings("return") // DefaultCacheManager is @MustCall("close"), EmbeddedCacheManager is @MustCall({}); the caller owns the result via the cacheManager field.
     protected EmbeddedCacheManager createEmbeddedCacheManager(KeycloakSession session) {
         var holder = session.getProvider(CacheEmbeddedConfigProvider.class).configuration();
         if (cacheManager != null) {
@@ -351,6 +352,7 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
         return cm;
     }
 
+    @SuppressWarnings("required.method.not.called") // ownership is transferred to the caller via the returned reference
     private static DefaultCacheManager getDefaultCacheManager(KeycloakSession session, ConfigurationBuilderHolder holder) {
         // This disables the JTA transaction context to avoid binding all JDBC_PING2 interactions to the current transaction
         DefaultCacheManager[] _cm = new DefaultCacheManager[1];

@@ -169,7 +169,7 @@ jobs:
 
       - name: Run Checker Framework
         run: |
-          # Select production dependencies via the distribution. Quarkus, model/infinispan,
+          # Select production dependencies via the distribution. Quarkus,
           # admin-cli, db-compatibility-verifier, src/test sources and skipDefs classes are not checked.
           # Always do a clean build to ensure all resources are checked for leaks, as the Checker Framework plugin only checks resources that are compiled in the current build.
           ./mvnw clean package -e --fail-at-end -am -DskipTests -Pcheckerframework -pl quarkus/dist
