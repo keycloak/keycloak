@@ -84,7 +84,10 @@ public class VerifyEmailActionTokenHandler extends AbstractActionTokenHandler<Ve
         KeycloakSession session = tokenContext.getSession();
         AuthenticationSessionModel authSession = tokenContext.getAuthenticationSession();
         EventBuilder event = tokenContext.getEvent();
-        LoginFormsProvider forms = session.getProvider(LoginFormsProvider.class);
+        // the user is set first, so that getMessage() resolves the user's locale like the rendered page
+        LoginFormsProvider forms = session.getProvider(LoginFormsProvider.class)
+                .setAuthenticationSession(authSession)
+                .setUser(user);
 
         event.event(EventType.VERIFY_EMAIL).detail(Details.EMAIL, user.getEmail());
 
@@ -92,10 +95,8 @@ public class VerifyEmailActionTokenHandler extends AbstractActionTokenHandler<Ve
             event.user(user).error(Errors.EMAIL_ALREADY_VERIFIED);
 
             return forms
-                    .setAuthenticationSession(authSession)
                     .setAttribute("messageHeader", forms.getMessage(Messages.EMAIL_VERIFIED_ALREADY_HEADER, user.getEmail()))
                     .setInfo(Messages.EMAIL_VERIFIED_ALREADY, user.getEmail())
-                    .setUser(user)
                     .createInfoPage();
         }
 
@@ -113,11 +114,9 @@ public class VerifyEmailActionTokenHandler extends AbstractActionTokenHandler<Ve
             String confirmUri = builder.build(realm.getName()).toString();
 
             return forms
-                    .setAuthenticationSession(authSession)
                     .setAttribute("messageHeader", forms.getMessage(Messages.CONFIRM_EMAIL_ADDRESS_VERIFICATION_HEADER, user.getEmail()))
                     .setSuccess(Messages.CONFIRM_EMAIL_ADDRESS_VERIFICATION, user.getEmail())
                     .setAttribute(Constants.TEMPLATE_ATTR_ACTION_URI, confirmUri)
-                    .setUser(user)
                     .createInfoPage();
         }
 
@@ -166,10 +165,8 @@ public class VerifyEmailActionTokenHandler extends AbstractActionTokenHandler<Ve
                 asm.removeAuthenticationSession(tokenContext.getRealm(), authSession, true);
 
                 return forms
-                        .setAuthenticationSession(authSession)
                         .setAttribute("messageHeader", forms.getMessage(Messages.EMAIL_VERIFIED_HEADER, user.getEmail()))
                         .setSuccess(Messages.EMAIL_VERIFIED)
-                        .setUser(user)
                         .createInfoPage();
             } else {
                 // Updating current authSession to end after required actions (should be marked already, but just to re-add in case of some corner case scenarios)
