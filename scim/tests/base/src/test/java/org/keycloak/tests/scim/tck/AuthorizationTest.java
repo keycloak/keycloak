@@ -629,6 +629,13 @@ public class AuthorizationTest extends AbstractScimTest {
                 .add("groups", group.getId())
                 .build()));
 
+        // unfiltered replace is the same permission, including when the target matches the current groups
+        assertAccessDenied(() -> noAccessClient.users().patch(managedUser.getId(), PatchRequest.create()
+                .replace("groups", "[{\"value\":\"" + group.getId() + "\"}]")
+                .build()));
+        User unchanged = noAccessClient.users().get(managedUser.getId(), List.of("groups"));
+        assertTrue(unchanged.getGroups() == null || unchanged.getGroups().isEmpty());
+
         // Verify the client CANNOT set group membership via PUT
         user = noAccessClient.users().get(managedUser.getId());
         user.addGroup(group.getId());
@@ -646,6 +653,13 @@ public class AuthorizationTest extends AbstractScimTest {
         assertAccessDenied(() -> noAccessClient.groups().patch(group.getId(), PatchRequest.create()
                 .add("members", managedUser.getId())
                 .build()));
+
+        // PATCH replace of the whole member list is denied the same way and changes nothing
+        assertAccessDenied(() -> noAccessClient.groups().patch(group.getId(), PatchRequest.create()
+                .replace("members", "[{\"value\":\"" + managedUser.getId() + "\"}]")
+                .build()));
+        List<GroupRepresentation> groups = managedUser.admin().groups();
+        assertTrue(groups == null || groups.stream().noneMatch(g -> group.getId().equals(g.getId())));
     }
 
     @Test
@@ -725,6 +739,49 @@ public class AuthorizationTest extends AbstractScimTest {
         assertAccessDenied(() -> noAccessClient.groups().patch(group.getId(), PatchRequest.create()
                 .add("members", managedUser.getId())
                 .build()));
+
+        // a no-op replace still requires manage-membership, even when the caller can manage the group itself
+        managedUser.admin().joinGroup(group.getId());
+        assertAccessDenied(() -> noAccessClient.groups().patch(group.getId(), PatchRequest.create()
+                .replace("members", "[{\"value\":\"" + managedUser.getId() + "\"}]")
+                .build()));
+        assertTrue(managedUser.admin().groups().stream().anyMatch(g -> group.getId().equals(g.getId())));
+    }
+
+    @Test
+    public void testPatchReplaceGroupsIgnoresUnmanageableParent() {
+        realm.updateWithCleanup(realm -> realm.adminPermissionsEnabled(true));
+
+        GroupRepresentation parent = createGroup("restricted-parent");
+        GroupRepresentation child = new GroupRepresentation();
+        child.setName("managed-child");
+        try (Response response = realm.admin().groups().group(parent.getId()).subGroup(child)) {
+            child.setId(ApiUtil.getCreatedId(response));
+        }
+        realm.cleanup().add(realm -> realm.groups().group(child.getId()).remove());
+
+        // The caller can view the parent but cannot manage its membership. The user is only a direct member of the child.
+        UserPolicyRepresentation policy = createUserPolicy(getServiceAccount().getId());
+        createPermission(AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, Set.of(parent.getId()),
+                Set.of(AdminPermissionsSchema.VIEW), policy.getName());
+        createPermission(AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, Set.of(child.getId()),
+                Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE, AdminPermissionsSchema.MANAGE_MEMBERSHIP),
+                policy.getName());
+        createPermission(AdminPermissionsSchema.USERS_RESOURCE_TYPE, null,
+                Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE, AdminPermissionsSchema.MANAGE_GROUP_MEMBERSHIP),
+                policy.getName());
+
+        managedUser.admin().joinGroup(child.getId());
+
+        noAccessClient.users().patch(managedUser.getId(), PatchRequest.create()
+                .replace("groups", "[{\"value\":\"" + child.getId() + "\"}]")
+                .build());
+
+        User fetched = noAccessClient.users().get(managedUser.getId(), List.of("groups"));
+        assertNotNull(fetched.getGroups());
+        assertTrue(fetched.getGroups().stream().anyMatch(g -> child.getId().equals(g.getValue()) && "direct".equals(g.getType())));
+        assertTrue(fetched.getGroups().stream().anyMatch(g -> parent.getId().equals(g.getValue()) && "indirect".equals(g.getType())));
+        assertTrue(managedUser.admin().groups().stream().anyMatch(g -> child.getId().equals(g.getId())));
     }
 
     @Test
@@ -853,6 +910,17 @@ public class AuthorizationTest extends AbstractScimTest {
         assertNotNull(fetched.getMembers());
         assertEquals(1, fetched.getMembers().size());
 
+        // unfiltered replace must see the current member through the id query and remove them
+        noAccessClient.groups().patch(group.getId(), PatchRequest.create()
+                .replace("members", "[]")
+                .build());
+        fetched = noAccessClient.groups().get(group.getId(), List.of("members"));
+        assertTrue(fetched.getMembers() == null || fetched.getMembers().isEmpty());
+
+        noAccessClient.groups().patch(group.getId(), PatchRequest.create()
+                .add("members", managedUser.getId())
+                .build());
+
         // PATCH remove member should succeed with all required FGAP scopes
         noAccessClient.groups().patch(group.getId(), PatchRequest.create()
                 .remove("members[value eq \"" + managedUser.getId() + "\"]")
@@ -902,6 +970,13 @@ public class AuthorizationTest extends AbstractScimTest {
         assertAccessDenied(() -> noAccessClient.groups().patch(group.getId(), PatchRequest.create()
                 .add("members", managedUser.getId())
                 .build()));
+
+        // a replace that keeps a member the caller cannot manage is rejected the same way, and the membership stays
+        managedUser.admin().joinGroup(group.getId());
+        assertAccessDenied(() -> noAccessClient.groups().patch(group.getId(), PatchRequest.create()
+                .replace("members", "[{\"value\":\"" + managedUser.getId() + "\"}]")
+                .build()));
+        assertTrue(managedUser.admin().groups().stream().anyMatch(g -> group.getId().equals(g.getId())));
     }
 
     @Test

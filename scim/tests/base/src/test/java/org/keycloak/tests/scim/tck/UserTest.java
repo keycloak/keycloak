@@ -2256,6 +2256,193 @@ public class UserTest extends AbstractScimTest {
     }
 
     @Test
+    public void testPatchReplaceGroups() {
+        GroupRepresentation groupA = createGroup(KeycloakModelUtils.generateId());
+        GroupRepresentation groupB = createGroup(KeycloakModelUtils.generateId());
+        GroupRepresentation groupC = createGroup(KeycloakModelUtils.generateId());
+        User user = createUser();
+        user.addGroup(groupA.getId());
+        user.addGroup(groupB.getId());
+        User created = createUserWithCleanup(user);
+        adminEvents.clear();
+
+        // partial overlap: A,B replaced with B,C drops A and adds C
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups", groupsJson(groupB.getId(), groupC.getId()))
+                .build());
+        assertEquals(sortedIds(groupB.getId(), groupC.getId()), getGroupIds(created.getId()));
+        assertReplaceGroupEvents(created, List.of(groupA), List.of(groupC));
+
+        // full swap
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups", groupsJson(groupA.getId()))
+                .build());
+        assertEquals(List.of(groupA.getId()), getGroupIds(created.getId()));
+        assertReplaceGroupEvents(created, List.of(groupB, groupC), List.of(groupA));
+
+        // same groups again is a no-op: the generic PATCH event only
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups", groupsJson(groupA.getId()))
+                .build());
+        assertEquals(List.of(groupA.getId()), getGroupIds(created.getId()));
+        AdminEventAssertion.assertSuccess(adminEvents.poll())
+                .operationType(OperationType.UPDATE)
+                .resourceType(ResourceType.USER);
+        assertNull(adminEvents.poll());
+
+        // empty replace removes every direct group
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups", "[]")
+                .build());
+        assertEquals(List.of(), getGroupIds(created.getId()));
+        assertReplaceGroupEvents(created, List.of(groupA), List.of());
+    }
+
+    @Test
+    public void testPatchReplaceGroupsRemovesDirectParentAndChild() {
+        User user = createUser();
+        List<GroupRepresentation> parents = new ArrayList<>();
+        List<GroupRepresentation> children = new ArrayList<>();
+
+        // the order in which the user's groups are read is not defined, so use several pairs, with names sorting both
+        // ways, to have at least one child read before its parent
+        for (int i = 0; i < 6; i++) {
+            String parentPrefix = i % 2 == 0 ? "a-" : "z-";
+            GroupRepresentation parent = createGroup(parentPrefix + KeycloakModelUtils.generateId());
+            GroupRepresentation child = createSubGroup(parent, "m-" + KeycloakModelUtils.generateId());
+            parents.add(parent);
+            children.add(child);
+            user.addGroup(parent.getId());
+            user.addGroup(child.getId());
+        }
+        User created = createUserWithCleanup(user);
+        adminEvents.clear();
+
+        // keeping only the children leaves every parent the user joined directly
+        String[] childIds = children.stream().map(GroupRepresentation::getId).toArray(String[]::new);
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups", groupsJson(childIds))
+                .build());
+        assertEquals(sortedIds(childIds), getDirectGroupIds(created.getId()));
+        assertReplaceGroupEvents(created, parents, List.of());
+
+        for (GroupRepresentation parent : parents) {
+            realm.admin().users().get(created.getId()).joinGroup(parent.getId());
+        }
+        adminEvents.clear();
+
+        // empty replace leaves both the parents and the children
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups", "[]")
+                .build());
+        assertEquals(List.of(), getDirectGroupIds(created.getId()));
+        List<GroupRepresentation> removed = new ArrayList<>(parents);
+        removed.addAll(children);
+        assertReplaceGroupEvents(created, removed, List.of());
+    }
+
+    @Test
+    public void testPatchReplaceGroupsLeavesOrganizationMembership() {
+        realm.updateWithCleanup(realm -> realm.organizationsEnabled(true));
+
+        OrganizationRepresentation orgRep = new OrganizationRepresentation();
+        String orgName = KeycloakModelUtils.generateId();
+        orgRep.setName(orgName);
+        orgRep.setAlias(orgName);
+        orgRep.addDomain(new OrganizationDomainRepresentation(orgName + ".org"));
+        try (Response response = realm.admin().organizations().create(orgRep)) {
+            orgRep.setId(ApiUtil.getCreatedId(response));
+        }
+        realm.cleanup().add(realm -> realm.organizations().get(orgRep.getId()).delete().close());
+
+        OrganizationResource orgResource = realm.admin().organizations().get(orgRep.getId());
+        GroupRepresentation orgGroup = new GroupRepresentation();
+        orgGroup.setName(KeycloakModelUtils.generateId());
+        try (Response response = orgResource.groups().addTopLevelGroup(orgGroup)) {
+            orgGroup.setId(ApiUtil.getCreatedId(response));
+        }
+
+        GroupRepresentation realmGroup = createGroup(KeycloakModelUtils.generateId());
+        GroupRepresentation replacement = createGroup(KeycloakModelUtils.generateId());
+        User user = createUser();
+        user.addGroup(realmGroup.getId());
+        User created = createUserWithCleanup(user);
+        try (Response response = orgResource.members().addMember(created.getId())) {
+            assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
+        orgResource.groups().group(orgGroup.getId()).addMember(created.getId());
+
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups", groupsJson(replacement.getId()))
+                .build());
+
+        assertEquals(List.of(replacement.getId()), getGroupIds(created.getId()));
+        // organization groups are not returned by the realm user groups API; read them from the organization
+        assertEquals(created.getId(), orgResource.members().member(created.getId()).toRepresentation().getId());
+        List<GroupRepresentation> orgGroups = orgResource.members().member(created.getId()).groups(0, 10, false);
+        assertTrue(orgGroups.stream().anyMatch(g -> orgGroup.getId().equals(g.getId())),
+                "Organization group membership must stay after a SCIM groups replace");
+        List<String> storedGroups = ofNullable(realm.admin().users().get(created.getId()).groups()).orElse(List.of()).stream()
+                .map(GroupRepresentation::getId)
+                .toList();
+        assertTrue(storedGroups.contains(replacement.getId()));
+        assertFalse(storedGroups.contains(realmGroup.getId()));
+    }
+
+    @Test
+    public void testPatchReplaceGroupsPathless() {
+        GroupRepresentation groupA = createGroup(KeycloakModelUtils.generateId());
+        GroupRepresentation groupB = createGroup(KeycloakModelUtils.generateId());
+        User user = createUser();
+        user.addGroup(groupA.getId());
+        User created = createUserWithCleanup(user);
+        String userName = created.getUserName();
+        adminEvents.clear();
+
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("{\"groups\":" + groupsJson(groupB.getId()) + "}")
+                .build());
+
+        assertEquals(userName, client.users().get(created.getId()).getUserName());
+        assertEquals(List.of(groupB.getId()), getGroupIds(created.getId()));
+        assertReplaceGroupEvents(created, List.of(groupA), List.of(groupB));
+    }
+
+    @Test
+    public void testPatchReplaceFilteredGroupKeepsOthers() {
+        GroupRepresentation groupA = createGroup(KeycloakModelUtils.generateId());
+        GroupRepresentation groupB = createGroup(KeycloakModelUtils.generateId());
+        GroupRepresentation groupC = createGroup(KeycloakModelUtils.generateId());
+        User user = createUser();
+        user.addGroup(groupA.getId());
+        user.addGroup(groupB.getId());
+        User created = createUserWithCleanup(user);
+
+        // a filter selects one value; the rest of the collection stays
+        client.users().patch(created.getId(), PatchRequest.create()
+                .replace("groups[value eq \"" + groupA.getId() + "\"]", groupC.getId())
+                .build());
+
+        assertEquals(sortedIds(groupB.getId(), groupC.getId()), getGroupIds(created.getId()));
+    }
+
+    @Test
+    public void testPatchReplaceGroupsRejectsUnknownGroup() {
+        GroupRepresentation groupA = createGroup(KeycloakModelUtils.generateId());
+        User user = createUser();
+        user.addGroup(groupA.getId());
+        User created = createUserWithCleanup(user);
+
+        ScimClientException sce = assertThrows(ScimClientException.class,
+                () -> client.users().patch(created.getId(), PatchRequest.create()
+                        .replace("groups", groupsJson(KeycloakModelUtils.generateId()))
+                        .build()));
+        assertEquals(Status.BAD_REQUEST.getStatusCode(), sce.getError().getStatusInt());
+        assertTrue(sce.getError().getDetail().contains("not found"), sce.getError().getDetail());
+        assertEquals(List.of(groupA.getId()), getGroupIds(created.getId()));
+    }
+
+    @Test
     public void testPatchGroupsRejectsEntriesThatAreNotObjects() {
         GroupRepresentation groupA = createGroup(KeycloakModelUtils.generateId());
         GroupRepresentation groupB = createGroup(KeycloakModelUtils.generateId());
@@ -2445,6 +2632,51 @@ public class UserTest extends AbstractScimTest {
             events.remove(event);
             assertMembershipEvent(event, operationType, group, user);
         }
+    }
+
+    private void assertReplaceGroupEvents(User user, List<GroupRepresentation> removed, List<GroupRepresentation> added) {
+        AdminEventAssertion.assertSuccess(adminEvents.poll())
+                .operationType(OperationType.UPDATE)
+                .resourceType(ResourceType.USER);
+        List<AdminEventRepresentation> events = new ArrayList<>();
+        for (int i = 0; i < removed.size() + added.size(); i++) {
+            events.add(adminEvents.poll());
+        }
+        for (GroupRepresentation group : removed) {
+            assertMembershipEvent(takeGroupEvent(events, group.getId()), OperationType.DELETE, group, user);
+        }
+        for (GroupRepresentation group : added) {
+            assertMembershipEvent(takeGroupEvent(events, group.getId()), OperationType.CREATE, group, user);
+        }
+        assertTrue(events.isEmpty());
+        assertNull(adminEvents.poll());
+    }
+
+    private static AdminEventRepresentation takeGroupEvent(List<AdminEventRepresentation> events, String groupId) {
+        String resourcePathSuffix = "/" + groupId;
+        AdminEventRepresentation event = events.stream()
+                .filter(e -> e.getResourcePath().endsWith(resourcePathSuffix))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No membership event found for group " + groupId));
+        events.remove(event);
+        return event;
+    }
+
+    private static String groupsJson(String... groupIds) {
+        StringBuilder builder = new StringBuilder("[");
+        for (int i = 0; i < groupIds.length; i++) {
+            if (i > 0) {
+                builder.append(',');
+            }
+            builder.append("{\"value\":\"").append(groupIds[i]).append("\"}");
+        }
+        return builder.append(']').toString();
+    }
+
+    private static List<String> sortedIds(String... ids) {
+        List<String> sorted = new ArrayList<>(List.of(ids));
+        sorted.sort(null);
+        return sorted;
     }
 
     @Test
@@ -2989,6 +3221,16 @@ public class UserTest extends AbstractScimTest {
     private List<String> getGroupIds(String userId) {
         List<GroupMembership> groups = client.users().get(userId, List.of("groups")).getGroups();
         return groups == null ? List.of() : groups.stream().map(GroupMembership::getValue).sorted().toList();
+    }
+
+    /**
+     * The ids of the groups the user joined directly, read through the Admin API, sorted.
+     */
+    private List<String> getDirectGroupIds(String userId) {
+        return ofNullable(realm.admin().users().get(userId).groups()).orElse(List.of()).stream()
+                .map(GroupRepresentation::getId)
+                .sorted()
+                .toList();
     }
 
     /**

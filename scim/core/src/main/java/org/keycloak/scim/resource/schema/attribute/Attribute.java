@@ -288,6 +288,14 @@ public class Attribute<M extends Model, R> {
         mapper.removeValue(model, value);
     }
 
+    public boolean hasModelReplacer() {
+        return mapper.hasModelReplacer();
+    }
+
+    public void replace(M model, JsonNode value) {
+        mapper.replaceValue(model, value);
+    }
+
     /**
      * Determines whether the given attribute should be skipped during population based on
      * the {@code returned} characteristic and the requested attribute filters.
@@ -399,6 +407,7 @@ public class Attribute<M extends Model, R> {
         private boolean multivalued;
         private TriConsumer<M, String, Set<?>> modelRemover;
         private TriConsumer<M, String, Set<?>> modelAdder;
+        private TriConsumer<M, String, Set<?>> modelReplacer;
         private boolean required;
         private boolean caseExact = false;
         private boolean storedLowerCase;
@@ -480,7 +489,7 @@ public class Attribute<M extends Model, R> {
 
         public List<Attribute<M, R>> build() {
             Attribute<M, R> attribute = assembleAttribute(name, null, null,
-                    new AttributeMapper<>(modelSetter, representationSetter, modelRemover, modelAdder),
+                    new AttributeMapper<>(modelSetter, representationSetter, modelRemover, modelAdder, modelReplacer),
                     modelAttributeResolver, type, mutability, returned, multivalued, required, caseExact, storedLowerCase, uniqueness, complexType);
             if (attributes.isEmpty()) {
                 // do not add the root attribute if there are subattributes
@@ -527,6 +536,15 @@ public class Attribute<M extends Model, R> {
 
         public <C> Builder<M, R> withModelAdder(TriConsumer<M, String, Set<C>> adder) {
             this.modelAdder = (m, s, objects) -> adder.accept(m, s, (Set<C>) objects);
+            return this;
+        }
+
+        /**
+         * Full replacement of a multivalued attribute for an unfiltered PATCH {@code replace}.
+         * Used instead of remove-then-add, which cannot see the current values when the path has no filter.
+         */
+        public <C> Builder<M, R> withModelReplacer(TriConsumer<M, String, Set<C>> replacer) {
+            this.modelReplacer = (m, s, objects) -> replacer.accept(m, s, (Set<C>) objects);
             return this;
         }
 
