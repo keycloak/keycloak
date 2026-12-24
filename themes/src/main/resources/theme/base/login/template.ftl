@@ -166,8 +166,22 @@
             }
 
             form.dataset.submitted = "true";
-            // The form data is built once this handler returns; disable the buttons after that.
-            setTimeout(() => form.querySelectorAll(submitButtons).forEach((button) => (button.disabled = true)));
+            // The form data is built once every submit listener has run; look at the outcome after that.
+            setTimeout(() => {
+                // Another listener cancelled this submit (client-side validation, for example): nothing was sent.
+                if (event.defaultPrevented) {
+                    delete form.dataset.submitted;
+                    return;
+                }
+
+                // Only disable buttons that were enabled, so a restore does not enable a button the page keeps disabled.
+                form.querySelectorAll(submitButtons).forEach((button) => {
+                    if (!button.disabled) {
+                        button.disabled = true;
+                        button.dataset.disabledOnSubmit = "true";
+                    }
+                });
+            });
         }, true);
 
         // A page restored from the back-forward cache keeps the form marked as sent: let it be sent again.
@@ -176,9 +190,10 @@
                 return;
             }
 
-            document.querySelectorAll("form[data-submitted]").forEach((form) => {
-                delete form.dataset.submitted;
-                form.querySelectorAll(submitButtons).forEach((button) => (button.disabled = false));
+            document.querySelectorAll("form[data-submitted]").forEach((form) => delete form.dataset.submitted);
+            document.querySelectorAll("[data-disabled-on-submit]").forEach((button) => {
+                button.disabled = false;
+                delete button.dataset.disabledOnSubmit;
             });
         });
     </script>
