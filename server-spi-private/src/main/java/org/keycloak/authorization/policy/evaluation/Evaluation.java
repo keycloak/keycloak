@@ -114,6 +114,11 @@ public interface Evaluation {
         return grantedPolicy.getScopes().contains(grantedScope);
     }
 
+    /** Whether a failed permission can deny the given scope for the evaluated identity. */
+    default boolean isDenialApplicable(Result.PolicyResult permission, Scope scope) {
+        return true;
+    }
+
     /**
      * If the given scope should not be granted when the given {@code deniedPolicy} is associated with a resource group.
      *

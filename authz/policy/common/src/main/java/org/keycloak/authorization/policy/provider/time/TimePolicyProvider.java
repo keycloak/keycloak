@@ -41,6 +41,11 @@ public class TimePolicyProvider implements PolicyProvider {
     static String CONTEXT_TIME_ENTRY = "kc.time.date_time";
 
     @Override
+    public boolean supportsResourceIndependentEvaluation() {
+        return true;
+    }
+
+    @Override
     public void evaluate(Evaluation evaluation) {
         Policy policy = evaluation.getPolicy();
         SimpleDateFormat dateFormat = new SimpleDateFormat(DEFAULT_DATE_PATTERN);

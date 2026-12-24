@@ -30,6 +30,14 @@ public interface PolicyProvider extends Provider {
     void evaluate(Evaluation evaluation);
 
     /**
+     * Whether this provider can evaluate its policies using only the policy configuration and request context.
+     * During partial evaluation there is no target resource or requested scope, and the result is reused across targets.
+     */
+    default boolean supportsResourceIndependentEvaluation() {
+        return false;
+    }
+
+    /**
      * Checks configuration without evaluating a subject or request. Partial evaluation uses this
      * check even when the provider does not support partial evaluation of its policy conditions.
      *
