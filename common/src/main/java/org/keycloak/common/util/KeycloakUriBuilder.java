@@ -852,7 +852,7 @@ public class KeycloakUriBuilder {
     public KeycloakUriBuilder removeQueryParamByDecodedName(String name) {
         if (name == null) throw new IllegalArgumentException("name parameter is null");
         if (query == null || query.isEmpty()) return this;
-        query = removeParams(query, rawName -> name.equals(Encode.decode(rawName)));
+        query = removeParams(query, rawName -> name.equals(UriUtils.stripLeadingQueryDelimiters(Encode.decode(rawName))));
         return this;
     }
 
@@ -872,7 +872,7 @@ public class KeycloakUriBuilder {
     public KeycloakUriBuilder removeFragmentParamByDecodedName(String name) {
         if (name == null) throw new IllegalArgumentException("name parameter is null");
         if (fragment == null || fragment.isEmpty()) return this;
-        fragment = removeParams(fragment, rawName -> name.equals(Encode.decode(rawName)));
+        fragment = removeParams(fragment, rawName -> name.equals(UriUtils.stripLeadingQueryDelimiters(Encode.decode(rawName))));
         return this;
     }
 
