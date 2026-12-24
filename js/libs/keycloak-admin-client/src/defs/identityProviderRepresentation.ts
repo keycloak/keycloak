@@ -18,6 +18,7 @@ export default interface IdentityProviderRepresentation {
   config?: Record<string, any>;
   displayName?: string;
   enabled?: boolean;
+  effectivelyEnabled?: boolean;
   firstBrokerLoginFlowAlias?: string;
   internalId?: string;
   linkOnly?: boolean;

@@ -53,7 +53,7 @@ const DetailLink = (identityProvider: IdentityProviderRepresentation) => {
       })}
     >
       {identityProvider.displayName || identityProvider.alias}
-      {!identityProvider.enabled && (
+      {!identityProvider.effectivelyEnabled && (
         <Badge
           key={`${identityProvider.providerId}-disabled`}
           isRead

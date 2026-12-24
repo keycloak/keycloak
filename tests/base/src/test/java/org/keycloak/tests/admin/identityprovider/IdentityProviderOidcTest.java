@@ -356,6 +356,7 @@ public class IdentityProviderOidcTest extends AbstractIdentityProviderTest {
         // Changing non-sensitive fields keeps the masked secret reusable
         identityProviderResource.update(representation);
         AdminEventRepresentation event = adminEvents.poll();
+        representation.setEffectivelyEnabled(null);
         AdminEventAssertion.assertEvent(event, OperationType.UPDATE, AdminEventPaths.identityProviderPath("update-identity-provider"), representation, ResourceType.IDENTITY_PROVIDER);
         assertFalse(event.getRepresentation().contains("some secret value"));
         assertTrue(event.getRepresentation().contains(ComponentRepresentation.SECRET_VALUE));
@@ -384,6 +385,7 @@ public class IdentityProviderOidcTest extends AbstractIdentityProviderTest {
         representation.getConfig().put("clientSecret", "${vault.key}");
         identityProviderResource.update(representation);
         event = adminEvents.poll();
+        representation.setEffectivelyEnabled(null);
         AdminEventAssertion.assertEvent(event, OperationType.UPDATE, AdminEventPaths.identityProviderPath(representation.getInternalId()), representation, ResourceType.IDENTITY_PROVIDER);
         assertThat(event.getRepresentation(), containsString("${vault.key}"));
         assertThat(event.getRepresentation(), not(containsString(ComponentRepresentation.SECRET_VALUE)));

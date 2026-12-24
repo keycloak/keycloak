@@ -34,6 +34,7 @@ public class IdentityProviderRepresentation {
     protected String internalId;
     protected String providerId;
     protected boolean enabled = true;
+    protected Boolean effectivelyEnabled;
 
     public static final String UPFLM_ON = "on";
     public static final String UPFLM_MISSING = "missing";
@@ -104,6 +105,17 @@ public class IdentityProviderRepresentation {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    /**
+     * Read-only. Whether this identity provider can be used. When it is linked to organizations, at least one of them must be enabled and organizations must be enabled for the realm.
+     */
+    public Boolean isEffectivelyEnabled() {
+        return effectivelyEnabled;
+    }
+
+    public void setEffectivelyEnabled(Boolean effectivelyEnabled) {
+        this.effectivelyEnabled = effectivelyEnabled;
     }
 
     public Boolean isLinkOnly() {

@@ -1104,6 +1104,20 @@ This affects custom extensions that use these internal APIs:
 * The `initContainerManaged(...)`, `initEmbedded()`, `getKeysCacheConfig()` and `getCrlCacheConfig()` methods of `DefaultInfinispanConnectionProviderFactory`. Override `createEmbeddedCacheManager(KeycloakSession)` to customize the cache manager.
 * The constructor of `InfinispanClusterProvider` without the clock skew threshold parameter.
 
+=== Identity providers linked to organizations return their own `enabled` value
+// https://github.com/keycloak/keycloak/issues/56560
+
+The Admin REST API now returns the configured value in the `enabled` field of an identity provider that is linked to organizations.
+Previously, this field was `false` while all of these organizations were disabled or while organizations were disabled for the realm.
+Updating the identity provider with that value left it disabled after the organization was enabled again.
+
+The new read-only field `effectivelyEnabled` tells whether the identity provider can be used.
+If your application reads `enabled` to find out whether users can log in through one of these identity providers, read `effectivelyEnabled` instead.
+The realm export has not changed and does not contain this field.
+
+An identity provider can already be stored as disabled because of the previous behavior.
+Enable it again after the upgrade if users need it.
+
 // ------------------------ Notable changes ------------------------ //
 == Notable changes
 

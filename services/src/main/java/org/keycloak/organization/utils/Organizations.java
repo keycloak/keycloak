@@ -199,6 +199,7 @@ public class Organizations {
 
     public static void stripOrganizationId(IdentityProviderRepresentation representation) {
         representation.setOrganizationLinks(null);
+        representation.setEffectivelyEnabled(null);
         if (representation.getConfig() != null) {
             representation.getConfig().remove(OrganizationModel.ORGANIZATION_ATTRIBUTE);
         }
