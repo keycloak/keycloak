@@ -154,6 +154,9 @@ public class GroupResource {
                 throw ErrorResponse.error("Group name contains control characters", Response.Status.BAD_REQUEST);
             }
 
+            // reject a name that is too long before loading the subtree
+            KeycloakModelUtils.validateGroupNameLength(groupName);
+
             // renaming changes the path of every descendant
             GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
 

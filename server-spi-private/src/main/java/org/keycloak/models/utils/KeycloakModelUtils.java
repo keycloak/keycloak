@@ -83,6 +83,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.KeycloakSessionTask;
 import org.keycloak.models.KeycloakSessionTaskWithResult;
+import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.OrganizationModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
@@ -967,6 +968,17 @@ public final class KeycloakModelUtils {
         StringBuilder sb = new StringBuilder();
         buildGroupPath(sb, group.getName(), otherParentGroup, group.escapeSlashesInGroupPath(), getOrgId(group));
         return sb.toString();
+    }
+
+    /**
+     * Checks that the given group name does not exceed {@link GroupModel#NAME_MAX_LENGTH}.
+     *
+     * @throws ModelValidationException if the name is too long
+     */
+    public static void validateGroupNameLength(String name) {
+        if (name != null && name.length() > GroupModel.NAME_MAX_LENGTH) {
+            throw new ModelValidationException("Group name must not exceed " + GroupModel.NAME_MAX_LENGTH + " characters");
+        }
     }
 
     /**

@@ -168,6 +168,8 @@ public class OrganizationGroupResource {
 
             // name changed: fire path change event
             if (!Objects.equals(groupName, group.getName())) {
+                // reject a name that is too long before loading the subtree
+                KeycloakModelUtils.validateGroupNameLength(groupName);
                 // renaming changes the path of every descendant
                 GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
                 String previousPath = KeycloakModelUtils.buildGroupPath(group);
