@@ -16,8 +16,9 @@ updated with a discovery URL, {project_name} resolves the discovery document aga
 When an issuer discovery URL is configured, Keycloak invokes its
 `<DISCOVERY_URL>/.well-known/openid-configuration` endpoint when the provider is saved or updated and persists the returned JWKS
 URL. Otherwise, it discovers keys from `<ISSUER>/.well-known/openid-configuration` when needed. {project_name} uses the token from
-`/var/run/secrets/kubernetes.io/serviceaccount/token` to access the in-cluster discovery endpoint. When loading JWKS,
-it uses the token when its `iss` claim matches the configured issuer.
+`/var/run/secrets/kubernetes.io/serviceaccount/token` to access a trusted in-cluster discovery endpoint. At runtime, {project_name} forwards the token only when its `iss` claim matches the configured issuer and the request destination is a trusted Kubernetes API server endpoint or an origin explicitly allowed by the server operator. Trusted endpoints use HTTPS on port 443 and one of `kubernetes.default.svc`, `kubernetes.default.svc.cluster.local`, or `kubernetes.default`, or the exact host and HTTPS port configured by the pod environment variables `KUBERNETES_SERVICE_HOST` and `KUBERNETES_SERVICE_PORT_HTTPS`.
+
+By default, the token is not sent to external discovery or JWKS endpoints. If an external endpoint requires authentication, the server operator can allow its HTTPS origin with the server option `spi-identity-provider--kubernetes--additional-token-forwarding-allowed-origins`. Configure origins only; paths, query strings, and fragments are not accepted. This is a server-level setting because the token belongs to the Keycloak deployment and must not be exposed by a realm administrator.
 
 Each identity provider must have a unique issuer. Each client must also have a unique subject identifier for each
 issuer. As the subject identifier is built from the namespace and service account name, each client must have its own
