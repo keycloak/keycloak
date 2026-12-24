@@ -1547,6 +1547,13 @@ To change the priority of an execution, send the new value in the request.
 The `getPriority()` and `setPriority()` methods of `AuthenticationExecutionInfoRepresentation` now use `Integer` instead of `int`.
 The value is `null` when a representation is created without a priority.
 
+=== Client scope assignments without effect are rejected
+// https://github.com/keycloak/keycloak/issues/56586
+
+The Admin REST API endpoints `PUT /admin/realms/\{realm}/clients/\{id}/default-client-scopes/\{clientScopeId}` and `PUT /admin/realms/\{realm}/clients/\{id}/optional-client-scopes/\{clientScopeId}` now return HTTP `409 Conflict` if the client already has the scope in the other list, and HTTP `400 Bad Request` if the client does not accept the protocol of the scope.
+Previously, both requests returned HTTP `204 No Content` and recorded an admin event, although nothing was assigned.
+To move a scope from one list to the other, remove the assignment and then assign the scope again.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 

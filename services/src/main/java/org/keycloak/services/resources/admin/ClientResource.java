@@ -70,6 +70,7 @@ import org.keycloak.protocol.LoginProtocol;
 import org.keycloak.protocol.LoginProtocolFactory;
 import org.keycloak.protocol.ProtocolMapperUtils;
 import org.keycloak.protocol.oidc.OIDCClientSecretConfigWrapper;
+import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.representations.adapters.action.GlobalRequestResult;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ClientScopeRepresentation;
@@ -469,6 +470,16 @@ public class ClientResource {
         }
 
         validateClientScopeAssignment(session, clientScope, defaultScope, realm, false);
+
+        String protocol = clientScope.getProtocol() == null ? OIDCLoginProtocol.LOGIN_PROTOCOL : clientScope.getProtocol();
+        if (!KeycloakModelUtils.getAcceptedClientScopeProtocols(client).contains(protocol)) {
+            throw new ErrorResponseException("invalid_request", "Client scope protocol [" + protocol + "] is not accepted by the client", Response.Status.BAD_REQUEST);
+        }
+
+        // the model ignores a scope that the client already has in the other list, so the caller has to change the list explicitly
+        if (client.getClientScopes(!defaultScope).containsKey(clientScope.getName())) {
+            throw ErrorResponse.exists("Client scope is already assigned to the client as " + (defaultScope ? "an optional" : "a default") + " scope");
+        }
 
         client.addClientScope(clientScope, defaultScope);
 
