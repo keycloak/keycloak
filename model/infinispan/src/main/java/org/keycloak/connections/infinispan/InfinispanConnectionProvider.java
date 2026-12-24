@@ -65,7 +65,6 @@ public interface InfinispanConnectionProvider extends Provider {
 
     String KEYS_CACHE_NAME = "keys";
     int KEYS_CACHE_DEFAULT_MAX = 1000;
-    int KEYS_CACHE_MAX_IDLE_SECONDS = 3600;
 
     String CRL_CACHE_NAME = "crl";
     int CRL_CACHE_DEFAULT_MAX = 1000;

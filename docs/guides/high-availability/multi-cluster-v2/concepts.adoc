@@ -62,7 +62,7 @@ Invalidation messages are queued for up to 60 seconds, which is in line with the
 
 When a {project_name} instance temporarily loses its database connection, it may miss cache invalidation messages sent by other clusters during the outage.
 Once the database connection is restored, all local caches are cleared automatically to ensure consistency.
-As an additional safeguard, any cached realm information expires by default after one hour so that stale entries do not persist indefinitely.
+As an additional safeguard, entries in the local caches expire by default after one hour so that stale entries do not persist indefinitely, see <@links.server id="caching" anchor="cache-entry-lifespan" />.
 
 == Causes of data and service loss
 

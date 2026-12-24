@@ -59,7 +59,7 @@ The following data is kept local to each node in the cluster using local caches:
 * *keys*
 
 Local caches for realms, users, and authorization are configured to hold up to 10,000 entries per default.
-The local key cache can hold up to 1,000 entries per default and defaults to expire every one hour.
+The local key cache can hold up to 1,000 entries per default.
 Therefore, keys are forced to be periodically downloaded from external clients or identity providers.
 
 In order to achieve an optimal runtime and avoid additional round-trips to the database you should consider looking at
@@ -156,6 +156,18 @@ apply the upper bound to. For example, to apply an upper-bound of `1000` to the 
 `actionToken`, `authenticationSessions`, `work`.
 
 When volatile user sessions are in use, limits on the `sessions` and `clientSessions` caches are ignored; only the offline session cache limits remain supported in that mode.
+
+[#cache-entry-lifespan]
+=== Configuring cache entry lifespan
+
+The local caches `realms`, `users`, `authorization`, `keys` and `crl` expire entries one hour after creation by default.
+This bounds how long a node can serve stale data if a cache invalidation message is lost.
+To change this, use the SPI option `+spi-cache-embedded--default--<cache>-lifespan+`, for example `+--spi-cache-embedded--default--users-lifespan=30m+`.
+A value of zero or a negative value disables the expiration for that cache.
+
+The lifespan applies to entries without an explicit expiration.
+Entries that define their own expiration, such as keys with a SAML metadata validity or a CRL with a next update time, keep that expiration even if it is longer than the cache lifespan.
+For the `users` cache, the cache policy of a user storage provider, such as *Evict weekly*, takes precedence and can keep federated users cached longer than the cache lifespan.
 
 === Specify your own cache configuration file
 
