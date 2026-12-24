@@ -523,7 +523,8 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
      * routing through nested JAX-RS resources (which are not suited for in-process service calls).
      */
     protected void handleServiceAccount(ClientModel model, OIDCClientRepresentation rep) {
-        boolean serviceAccountEnabled = rep.getLoginFlows().contains(OIDCClientRepresentation.Flow.SERVICE_ACCOUNT);
+        Set<OIDCClientRepresentation.Flow> loginFlows = rep.getLoginFlows();
+        boolean serviceAccountEnabled = loginFlows != null && loginFlows.contains(OIDCClientRepresentation.Flow.SERVICE_ACCOUNT);
 
         ClientManager.updateClientServiceAccount(session, model, serviceAccountEnabled);
 
