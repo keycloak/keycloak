@@ -116,6 +116,7 @@ import org.keycloak.utils.ReservedCharValidator;
 import org.keycloak.utils.SMTPUtil;
 import org.keycloak.workflow.admin.resource.WorkflowsResource;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
@@ -1345,6 +1346,7 @@ public class RealmAdminResource {
     @Operation(summary = "Partial import from a JSON file to an existing realm.")
     @APIResponses(value = {
         @APIResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = PartialImportResults.class))),
+        @APIResponse(responseCode = "400", description = "Bad Request"),
         @APIResponse(responseCode = "403", description = "Forbidden"),
         @APIResponse(responseCode = "409", description = "Conflict")
     })
@@ -1361,6 +1363,12 @@ public class RealmAdminResource {
             ).build();
         } catch (ModelDuplicateException e) {
             throw ErrorResponse.exists(e.getLocalizedMessage());
+        } catch (ModelException e) {
+            // the request body could not be read as a partial import representation
+            if (e.getCause() instanceof JsonProcessingException) {
+                throw ErrorResponse.error("Cannot parse the JSON", Status.BAD_REQUEST);
+            }
+            throw e;
         }
     }
 
