@@ -30,6 +30,11 @@
     <name>Keycloak Model Infinispan</name>
     <description>Keycloak Model Infinispan</description>
 
+    <properties>
+        <!-- Keep the Infinispan annotation processors active next to the Checker Framework ones in the checkerframework profile. -->
+        <checkerframework.processors>org.checkerframework.checker.resourceleak.ResourceLeakChecker,org.checkerframework.checker.formatter.FormatterChecker,org.infinispan.component.processor.ComponentAnnotationProcessor,org.infinispan.component.processor.external.JGroupsComponentProcessor,org.infinispan.protostream.processor.ProtoSchemaAnnotationProcessor,org.keycloak.checker.InfinispanRemoveResultChecker</checkerframework.processors>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.keycloak</groupId>
@@ -187,21 +192,6 @@
                                     <version>${project.version}</version>
                                 </path>
                             </annotationProcessorPaths>
-                            <!-- ResourceLeakChecker is excluded until keycloak/keycloak#54332. -->
-                            <compilerArgs combine.self="override">
-                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED</arg>
-                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
-                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED</arg>
-                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED</arg>
-                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED</arg>
-                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED</arg>
-                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED</arg>
-                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED</arg>
-                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED</arg>
-                                <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED</arg>
-                                <arg>-processor</arg>
-                                <arg>org.infinispan.component.processor.ComponentAnnotationProcessor,org.infinispan.component.processor.external.JGroupsComponentProcessor,org.infinispan.protostream.processor.ProtoSchemaAnnotationProcessor,org.keycloak.checker.InfinispanRemoveResultChecker</arg>
-                            </compilerArgs>
                         </configuration>
                     </plugin>
                 </plugins>

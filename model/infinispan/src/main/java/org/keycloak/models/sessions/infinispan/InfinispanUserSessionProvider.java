@@ -565,7 +565,7 @@ public class InfinispanUserSessionProvider implements UserSessionProvider, Sessi
 
         int removed = LocalSessionRemoval.removeUserSessionsByRealm(realmId, localCache, localClientSessionCache);
 
-        log.debugf("Removed %d sessions in realm %s. Offline: %b", (Object) removed, realmId, offline);
+        log.debugf("Removed %s sessions in realm %s. Offline: %b", (Object) removed, realmId, offline);
     }
 
     @Override

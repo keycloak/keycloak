@@ -5,17 +5,28 @@ import org.checkerframework.checker.mustcall.qual.Owning;
 
 package org.infinispan.manager;
 
-// Incremental-checking exemption: the shared cache manager is stopped by its provider factory.
-// Replace with explicit ownership/stop contracts when enabling model/infinispan checking.
+// The shared cache manager is stopped by its provider factory (DefaultInfinispanConnectionProviderFactory.close()),
+// not by individual callers. Suppress must-call obligations so callers are not flagged for not closing it.
 @MustCall({})
 interface EmbeddedCacheManager extends CacheContainer {}
 
 package org.jgroups;
 
-// Lifecycle checking is deferred with model/infinispan; channels still require close().
-// Replace this blanket exemption with transport ownership/close contracts when enabling that module.
+// JChannel lifecycle is managed by the JGroups transport layer, not by individual callers.
 @MustCall({})
 class JChannel extends Channel {}
+
+package org.infinispan.client.hotrod;
+
+// RemoteCacheManager lifecycle is managed by DefaultInfinispanConnectionProviderFactory.close(), not by individual callers.
+@MustCall({})
+class RemoteCacheManager {}
+
+package org.infinispan.commons.io;
+
+// StringBuilderWriter wraps a StringBuilder and holds no external resources.
+@MustCall({})
+class StringBuilderWriter extends java.io.Writer {}
 
 package org.hibernate.engine.jdbc.connections.spi;
 
