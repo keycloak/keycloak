@@ -109,6 +109,32 @@ public class ClientScopeTest extends AbstractClientScopeTest {
         Assertions.assertEquals("Unexpected name \"マルチバイト\" for ClientScope", error.getErrorMessage());
     }
 
+    @Test
+    public void testAddFailureWithMissingScopeName() {
+        ClientScopeRepresentation scopeRep = new ClientScopeRepresentation();
+        scopeRep.setProtocol("openid-connect");
+
+        handleExpectedCreateFailure(scopeRep, 400, "Unexpected name \"null\" for ClientScope");
+    }
+
+    @Test
+    public void testUpdateFailureWithMissingScopeName() {
+        ClientScopeRepresentation scopeRep = new ClientScopeRepresentation();
+        scopeRep.setName("scope-missing-name-update");
+        scopeRep.setProtocol("openid-connect");
+        String scopeId = createClientScopeWithCleanup(scopeRep);
+
+        scopeRep = clientScopes().get(scopeId).toRepresentation();
+        scopeRep.setName(null);
+
+        try (Response response = updateClientScopeRaw(scopeId, scopeRep)) {
+            Assertions.assertEquals(400, response.getStatus());
+            ErrorRepresentation error = response.readEntity(ErrorRepresentation.class);
+            Assertions.assertEquals("Unexpected name \"null\" for ClientScope", error.getErrorMessage());
+        }
+        Assertions.assertEquals("scope-missing-name-update", clientScopes().get(scopeId).toRepresentation().getName());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"abc", "1.5", "1e3", " 5", "2147483648"})
     public void testAddFailureWithInvalidGuiOrder(String guiOrder) {
