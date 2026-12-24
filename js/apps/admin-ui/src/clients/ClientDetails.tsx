@@ -78,6 +78,10 @@ import { getProtocolName, isRealmClient } from "./utils";
 import { UserEvents } from "../events/UserEvents";
 import { useIsAdminPermissionsClient } from "../utils/useIsAdminPermissionsClient";
 import { AdminEvents } from "../events/AdminEvents";
+import {
+  saveTranslations,
+  Translations,
+} from "../realm-settings/user-profile/attribute/TranslatableField";
 
 type ClientDetailHeaderProps = {
   onChange: (value: boolean) => void;
@@ -290,7 +294,7 @@ export default function ClientDetails() {
 function ClientDetailsForm() {
   const { adminClient } = useAdminClient();
 
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { addAlert, addError } = useAlerts();
   const { realm, realmRepresentation } = useRealm();
   const { hasAccess } = useAccess();
@@ -598,7 +602,9 @@ function ClientDetailsForm() {
         return false;
       }
 
-      const values = convertFormValuesToObject(submittedFormValues);
+      const { translation, ...formFieldsWithoutTranslation } =
+        submittedFormValues as FormFields & Translations;
+      const values = convertFormValuesToObject(formFieldsWithoutTranslation);
 
       const submittedClient =
         convertFormValuesToObject<ClientRepresentation>(values);
@@ -642,6 +648,19 @@ function ClientDetailsForm() {
           { id: clientId, realm },
           { ...newClient, attributes: settingsAttributes },
         );
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- translation is undefined when user hasn't interacted with translation dialogs
+        if (translation) {
+          try {
+            await saveTranslations({
+              adminClient,
+              realmName: realm,
+              translationsData: { translation },
+            });
+            await i18n.reloadResources();
+          } catch (error) {
+            addError(t("errorSavingTranslations"), error);
+          }
+        }
         if (!isMounted.current) {
           return false;
         }
