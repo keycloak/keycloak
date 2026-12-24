@@ -10,6 +10,7 @@ export type FieldProps<T extends FieldValues = FieldValues> = {
   name: string;
   labelIcon?: string | ReactNode;
   error?: FieldError | Merge<FieldError, T>;
+  errorId?: string;
   isRequired: boolean;
 };
 
@@ -21,6 +22,7 @@ export const FormLabel = ({
   label,
   labelIcon,
   error,
+  errorId,
   children,
   ...rest
 }: PropsWithChildren<FormLabelProps>) => (
@@ -38,7 +40,11 @@ export const FormLabel = ({
   >
     {children}
     {error && (
-      <FormErrorText data-testid={`${name}-helper`} message={error.message} />
+      <FormErrorText
+        id={errorId}
+        data-testid={`${name}-helper`}
+        message={error.message}
+      />
     )}
   </FormGroup>
 );
