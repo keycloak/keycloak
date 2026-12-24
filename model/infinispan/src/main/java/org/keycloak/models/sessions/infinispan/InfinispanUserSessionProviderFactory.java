@@ -28,7 +28,6 @@ import org.keycloak.authentication.jpa.JpaAuthenticationSessionProviderFactory;
 import org.keycloak.cluster.ClusterProvider;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Environment;
-import org.keycloak.common.util.MultiSiteUtils;
 import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.infinispan.util.InfinispanUtils;
@@ -108,7 +107,7 @@ public class InfinispanUserSessionProviderFactory implements UserSessionProvider
 
     @Override
     public UserSessionProvider create(KeycloakSession session) {
-        if (MultiSiteUtils.isPersistentSessionsEnabled()) {
+        if (Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
             var tx = createPersistentTransaction(session);
             var provider = new PersistentUserSessionProvider(
                     session,
@@ -132,7 +131,7 @@ public class InfinispanUserSessionProviderFactory implements UserSessionProvider
     @Override
     public void init(Config.Scope config) {
         // Deprecated since 26.8: disabling persistent user sessions (volatile sessions) is deprecated.
-        if (!MultiSiteUtils.isPersistentSessionsEnabled()) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
             log.warn("Disabling the persistent-user-sessions feature is deprecated since Keycloak 26.8 and will not be supported in a future release. Persistent user sessions will become the only supported mode.");
         }
         useCaches = config.getBoolean(CONFIG_USE_CACHES, DEFAULT_USE_CACHES) && InfinispanUtils.isEmbeddedInfinispan() && !Profile.isFeatureEnabled(Profile.Feature.STATELESS);
@@ -146,7 +145,7 @@ public class InfinispanUserSessionProviderFactory implements UserSessionProvider
                 if (useCaches) {
                     KeycloakModelUtils.runJobInTransaction(factory, (KeycloakSession session) -> {
 
-                        if (!MultiSiteUtils.isPersistentSessionsEnabled()) {
+                        if (!Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
                             initializePersisterLastSessionRefreshStore(factory);
                         }
                         registerClusterListeners(session);
@@ -171,7 +170,7 @@ public class InfinispanUserSessionProviderFactory implements UserSessionProvider
             }
         });
 
-        if (MultiSiteUtils.isPersistentSessionsEnabled()) {
+        if (Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
             if (useCaches) {
                 try (var session = factory.create()) {
                     sessionCacheHolder = InfinispanChangesUtils.createWithCache(session, USER_SESSION_CACHE_NAME, SessionTimeouts::getUserSessionLifespanMs, SessionTimeouts::getUserSessionMaxIdleMs, SecretGenerator.SECURE_ID_GENERATOR, true);
@@ -332,7 +331,7 @@ public class InfinispanUserSessionProviderFactory implements UserSessionProvider
 
     @Override
     public boolean isSupported(Config.Scope config) {
-        return InfinispanUtils.isEmbeddedInfinispan() || MultiSiteUtils.isPersistentSessionsEnabled();
+        return InfinispanUtils.isEmbeddedInfinispan() || Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS);
     }
 
     @Override

@@ -2,7 +2,7 @@ package org.keycloak.tests.session;
 
 import java.util.Map;
 
-import org.keycloak.common.util.MultiSiteUtils;
+import org.keycloak.common.Profile;
 import org.keycloak.infinispan.util.InfinispanUtils;
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
@@ -51,7 +51,7 @@ public class SessionNotePersistenceTest {
 
     @BeforeEach
     public void assumePersistentUserSessionsWithEmbeddedCaches() {
-        boolean supported = runOnServer.fetch(session -> MultiSiteUtils.isPersistentSessionsEnabled() && InfinispanUtils.isEmbeddedInfinispan(), Boolean.class);
+        boolean supported = runOnServer.fetch(session -> Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS) && InfinispanUtils.isEmbeddedInfinispan(), Boolean.class);
         Assumptions.assumeTrue(supported, "Requires persistent user sessions with embedded Infinispan caches");
     }
 

@@ -105,7 +105,7 @@ The {project_name} will eventually remove the unreachable pods from its local vi
 
 === Multiple Zones
 
-During testing of the high availability <@links.ha id="multi-cluster-introduction" anchor="multi-cluster-supported-configuration" />, we observed the following
+During testing of the high availability <@links.ha id="multi-cluster-v2-introduction" anchor="multi-cluster-v2-tested-configuration" />, we observed the following
 restore times for the events described:
 
 [%autowidth]

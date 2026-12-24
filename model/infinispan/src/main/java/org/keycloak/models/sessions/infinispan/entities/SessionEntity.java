@@ -17,7 +17,7 @@
 
 package org.keycloak.models.sessions.infinispan.entities;
 
-import org.keycloak.common.util.MultiSiteUtils;
+import org.keycloak.common.Profile;
 
 import org.infinispan.api.annotations.indexing.Basic;
 import org.infinispan.protostream.annotations.ProtoField;
@@ -62,14 +62,14 @@ public abstract class SessionEntity {
     public abstract int hashCode();
 
     public boolean isOffline() {
-        if (!MultiSiteUtils.isPersistentSessionsEnabled()) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
             throw new IllegalArgumentException("Offline flags are not supported in non-persistent-session environments.");
         }
         return isOffline;
     }
 
     public void setOffline(boolean offline) {
-        if (!MultiSiteUtils.isPersistentSessionsEnabled()) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
             throw new IllegalArgumentException("Offline flags are not supported in non-persistent-session environments.");
         }
         isOffline = offline;

@@ -1093,6 +1093,16 @@ Custom CIBA extensions that call this method must update their code accordingly.
 `TokenVerifier` no longer accepts a `publicKey(PublicKey)` or `secretKey(SecretKey)` for direct signature verification.
 Use `verifierContext(SignatureVerifierContext)` instead.
 
+=== Multi-site feature removed
+// https://github.com/keycloak/keycloak/issues/55983
+
+The `multi-site` feature and its multi-cluster v1 deployment guides have been removed.
+Remove `multi-site` from the enabled and disabled feature lists in your server configuration.
+If you configured the feature individually, remove the `--feature-multi-site` option, the `KC_FEATURE_MULTI_SITE` environment variable, or the `feature-multi-site` entry in `keycloak.conf`.
+
+Use the `stateless` feature and multi-cluster v2 deployment instead.
+See https://www.keycloak.org/high-availability/multi-cluster-v2/migrate-from-v1-to-v2[Migrating from multi-cluster v1 to v2] for migration instructions.
+
 === Deprecated Infinispan SPI methods removed
 // https://github.com/keycloak/keycloak/issues/56219
 

@@ -41,7 +41,6 @@ import jakarta.persistence.EntityManager;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.common.Profile;
-import org.keycloak.common.util.MultiSiteUtils;
 import org.keycloak.common.util.Time;
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
@@ -188,7 +187,7 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
                     .forEach(userSessionLooper -> persistUserSession(session, userSessionLooper, true));
         });
 
-        if (!MultiSiteUtils.isPersistentSessionsEnabled()) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
             inComittedTransaction(session -> {
                 // Persist 1 online session
                 RealmModel realm = session.realms().getRealm(realmId);
@@ -691,7 +690,7 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
             session.getProvider(UserSessionPersisterProvider.class).createUserSession(offlineSession, true);
             session.getProvider(UserSessionPersisterProvider.class).removeUserSession(origSessionsAt.get()[0].getId(), false);
             UserSessionModel onlineSession = session.sessions().getUserSession(realm, origSessionsAt.get()[1].getId());
-            if (!MultiSiteUtils.isPersistentSessionsEnabled()) {
+            if (!Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
                 persistUserSession(session, onlineSession, false);
             }
         });
@@ -833,7 +832,7 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
             return null;
         });
 
-        if (MultiSiteUtils.isPersistentSessionsEnabled()) {
+        if (Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
             try {
                 // Simulate a concurrently created session with a different user
                 withRealm(realmId, (session, realm) -> {
@@ -1000,7 +999,7 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
 
     @Test
     public void testUserSessionWithRememberMeRemovedAfterRememberMeDisabled() {
-        Assume.assumeTrue(MultiSiteUtils.isPersistentSessionsEnabled());
+        Assume.assumeTrue(Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS));
 
         RealmExpiration realmExpiration = withRealm(realmId, (session, realm) -> {
             // enable remember me
@@ -1053,12 +1052,12 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
 
     private UserSessionCount getUserSessionCount() {
         if (InfinispanUtils.isEmbeddedInfinispan()) {
-            return MultiSiteUtils.isPersistentSessionsEnabled() ?
+            return Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS) ?
                     new UserSessionCount(getPersistedUserSessionsCount(), getEmbeddedCachedUserSessionsCount()) :
                     new UserSessionCount(-1, getEmbeddedCachedUserSessionsCount());
 
         }
-        return MultiSiteUtils.isPersistentSessionsEnabled() ?
+        return Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS) ?
                 new UserSessionCount(getPersistedUserSessionsCount(), -1) :
                 new UserSessionCount(-1, getRemoteCachedUserSessionsCount());
     }
@@ -1101,7 +1100,7 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
 
     @Test
     public void testSessionExpirationBatch() {
-        Assume.assumeTrue(MultiSiteUtils.isPersistentSessionsEnabled());
+        Assume.assumeTrue(Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS));
         String userId = withRealm(realmId, (session, realm) -> {
             // enable events
             realm.setEventsEnabled(true);
@@ -1126,7 +1125,7 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
 
     @Test
     public void testExpirationDistribution() throws InterruptedException {
-        Assume.assumeTrue(MultiSiteUtils.isPersistentSessionsEnabled());
+        Assume.assumeTrue(Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS));
         closeKeycloakSessionFactory();
 
         final int clusterSize = 4;
@@ -1219,7 +1218,7 @@ public class UserSessionPersisterProviderTest extends KeycloakModelTest {
 
     @Test
     public void testExpirationTaskFrequency() {
-        Assume.assumeTrue(MultiSiteUtils.isPersistentSessionsEnabled());
+        Assume.assumeTrue(Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS));
         final AtomicInteger counter = new AtomicInteger();
         final int sleepSeconds = 5;
 

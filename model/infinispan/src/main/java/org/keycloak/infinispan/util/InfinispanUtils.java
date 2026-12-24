@@ -21,10 +21,7 @@ import java.util.Map;
 
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
-import org.keycloak.common.util.MultiSiteUtils;
 import org.keycloak.provider.ProviderConfigurationBuilder;
-
-import static org.keycloak.common.Profile.Feature.CLUSTERLESS;
 
 public final class InfinispanUtils {
 
@@ -48,7 +45,7 @@ public final class InfinispanUtils {
 
     // true if running with external infinispan mode only
     public static boolean isRemoteInfinispan() {
-        return MultiSiteUtils.isMultiSiteEnabled() || Profile.isFeatureEnabled(CLUSTERLESS);
+        return Profile.isFeatureEnabled(Profile.Feature.CLUSTERLESS);
     }
 
     // true if running with embedded caches.

@@ -323,7 +323,7 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
                     .forEach(holder.getNamedConfigurationBuilders()::remove);
         }
 
-        // login failures are always stored in the database (or in a remote Infinispan for multi-site/clusterless)
+        // login failures are always stored in the database (or in a remote Infinispan for clusterless)
         holder.getNamedConfigurationBuilders().remove(LOGIN_FAILURE_CACHE_NAME);
 
         StringBuilderWriter sw = new StringBuilderWriter();
