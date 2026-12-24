@@ -2506,6 +2506,81 @@ public class EntitlementAPITest extends AbstractAuthzTest {
         assertEquals(1, permissions.get(0).getScopes().size());
         assertEquals("scope1", permissions.get(0).getScopes().iterator().next());
     }
+    @Test
+    public void testDisjointTicketAndPolicyScopesByNameAndById() throws Exception {
+        ClientResource client = getClient(getRealm(), RESOURCE_SERVER_TEST);
+        AuthorizationResource authorization = client.authorization();
+        ResourceRepresentation resource = new ResourceRepresentation();
+
+        resource.setName(KeycloakModelUtils.generateId());
+        resource.addScope("View", "Manage");
+        resource.setOwnerManagedAccess(true);
+
+        try (Response response = authorization.resources().create(resource)) {
+            resource = response.readEntity(ResourceRepresentation.class);
+        }
+
+        UserPolicyRepresentation policy = new UserPolicyRepresentation();
+        policy.setName(KeycloakModelUtils.generateId());
+        policy.addUser("marta");
+        authorization.policies().user().create(policy).close();
+
+        ScopePermissionRepresentation scopePermission = new ScopePermissionRepresentation();
+        scopePermission.setName(KeycloakModelUtils.generateId());
+        scopePermission.addScope("View");
+        scopePermission.addPolicy(policy.getName());
+        authorization.permissions().scope().create(scopePermission).close();
+
+        AuthzClient authzClient = getAuthzClient(AUTHZ_CLIENT_CONFIG);
+        PermissionTicketRepresentation ticket = new PermissionTicketRepresentation();
+        ticket.setResource(resource.getId());
+        ticket.setRequesterName("marta");
+        ticket.setGranted(true);
+        ticket.setScopeName("Manage");
+        authzClient.protection().permission().create(ticket);
+
+        ResourceRepresentation finalResource = resource;
+        String[][] cases = new String[][] {
+            {"View", "Manage"},
+            {},
+            {"Manage"},
+            {"View"}
+        };
+        Set<String>[] expected = new Set[] {
+            Set.of("View", "Manage"),
+            Set.of("View", "Manage"),
+            Set.of("Manage"),
+            Set.of("View")
+        };
+
+        for (int i = 0; i < cases.length; i++) {
+            AuthorizationRequest byIdReq = new AuthorizationRequest();
+            if (cases[i].length == 0) {
+                byIdReq.addPermission(finalResource.getId());
+            } else {
+                byIdReq.addPermission(finalResource.getId(), cases[i]);
+            }
+            AccessToken byIdRpt = toAccessToken(authzClient.authorization("marta", "password").authorize(byIdReq).getToken());
+            List<Permission> byIdPerms = byIdRpt.getAuthorization().getPermissions().stream()
+                    .filter(p -> p.getResourceId().equals(finalResource.getId()))
+                    .collect(Collectors.toList());
+            assertEquals(1, byIdPerms.size());
+            assertEquals(expected[i], byIdPerms.get(0).getScopes());
+
+            AuthorizationRequest byNameReq = new AuthorizationRequest();
+            if (cases[i].length == 0) {
+                byNameReq.addPermission(finalResource.getName());
+            } else {
+                byNameReq.addPermission(finalResource.getName(), cases[i]);
+            }
+            AccessToken byNameRpt = toAccessToken(authzClient.authorization("marta", "password").authorize(byNameReq).getToken());
+            List<Permission> byNamePerms = byNameRpt.getAuthorization().getPermissions().stream()
+                    .filter(p -> p.getResourceId().equals(finalResource.getId()))
+                    .collect(Collectors.toList());
+            assertEquals(1, byNamePerms.size());
+            assertEquals(expected[i], byNamePerms.get(0).getScopes());
+        }
+    }
 
     @Test
     public void testDeleteConcurrency() throws Exception {
