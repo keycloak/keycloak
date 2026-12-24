@@ -1138,12 +1138,23 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
         // Skip DB write if tokens are null or equal
         updateToken(context, federatedUser, federatedIdentityModel);
         context.getIdp().updateBrokeredUser(session, realmModel, federatedUser, context);
+        String emailBeforeMappers = federatedUser.getEmail();
+        boolean emailVerifiedBeforeMappers = federatedUser.isEmailVerified();
         KeycloakSessionFactory sessionFactory = session.getKeycloakSessionFactory();
         session.identityProviders().getMappersByAliasStream(context.getIdpConfig().getAlias()).forEach(mapper -> {
             IdentityProviderMapper target = (IdentityProviderMapper) sessionFactory
                     .getProviderFactory(IdentityProviderMapper.class, mapper.getIdentityProviderMapper());
             IdentityProviderMapperSyncModeDelegate.delegateUpdateBrokeredUser(session, realmModel, federatedUser, mapper, context, target);
         });
+
+        String mappedEmail = federatedUser.getEmail();
+        if (mappedEmail != null && !mappedEmail.equals(emailBeforeMappers)
+                && KeycloakModelUtils.isEmailUsernameOfAnotherUser(session, realmModel, federatedUser, mappedEmail)) {
+            logger.warnf("Email of user '%s' not updated by the mappers of identity provider '%s' because it is the username of another user",
+                    federatedUser.getUsername(), context.getIdpConfig().getAlias());
+            federatedUser.setEmail(emailBeforeMappers);
+            federatedUser.setEmailVerified(emailVerifiedBeforeMappers);
+        }
     }
 
     private void setBasicUserAttributes(BrokeredIdentityContext context, UserModel federatedUser) {

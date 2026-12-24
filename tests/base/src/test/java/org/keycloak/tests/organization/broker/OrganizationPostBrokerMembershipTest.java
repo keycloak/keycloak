@@ -23,12 +23,16 @@ import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
+import org.keycloak.authentication.authenticators.broker.IdpEmailVerificationAuthenticatorFactory;
 import org.keycloak.cookie.CookieType;
+import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.IdentityProviderMapperSyncMode;
 import org.keycloak.models.IdentityProviderSyncMode;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.utils.DefaultAuthenticationFlows;
 import org.keycloak.organization.OrganizationProvider;
+import org.keycloak.representations.idm.AuthenticationExecutionInfoRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.MemberRepresentation;
 import org.keycloak.representations.idm.MembershipType;
@@ -206,6 +210,33 @@ public class OrganizationPostBrokerMembershipTest {
         assertTrue(verifiedUser.isEmailVerified());
         assertTrue(oAuth.parseLoginResponse().isSuccess());
         assertIsMemberWithType(user.getId(), org.getId(), MembershipType.MANAGED);
+    }
+
+    @Test
+    public void testForceSyncDoesNotSetEmailToUsernameOfAnotherUserWhenLinkingAccount() {
+        setupBroker(IDP_ALIAS);
+        consumerRealm.updateIdentityProvider(IDP_ALIAS, idp -> idp.getConfig().put("syncMode", IdentityProviderSyncMode.FORCE.name()));
+        OrganizationRepresentation org = createOrg("org-a", "acme.com");
+        linkIdpToOrg(org.getId(), IDP_ALIAS, true, MembershipType.MANAGED.name());
+        requirePasswordToLinkAccount();
+        createProviderUser("alice", "bob@acme.com", "password");
+        consumerRealm.addUser(UserBuilder.create("bob@acme.com").email("bob@other.com"));
+        consumerRealm.addUser(UserBuilder.create("alice").email("alice@acme.com").emailVerified(true).password("password"));
+
+        oAuth.openLoginForm();
+        driver.driver().navigate().to(driver.getCurrentUrl() + "&kc_idp_hint=" + IDP_ALIAS);
+        loginPage.assertCurrent();
+        loginPage.fillLogin("alice", "password");
+        loginPage.submit();
+        confirmLinkPage.assertCurrent();
+        confirmLinkPage.clickLinkAccount();
+        loginPage.fillLogin("alice", "password");
+        loginPage.submit();
+
+        UserRepresentation linkedUser = consumerRealm.admin().users().searchByUsername("alice", true).get(0);
+        assertEquals("alice@acme.com", linkedUser.getEmail());
+        assertTrue(oAuth.parseLoginResponse().isSuccess());
+        assertIsMemberWithType(linkedUser.getId(), org.getId(), MembershipType.MANAGED);
     }
 
     @Test
@@ -666,6 +697,15 @@ public class OrganizationPostBrokerMembershipTest {
         String userId = loginViaBrokerWithIdpHint(IDP_ALIAS, providerUser.getUsername(), "password", providerUser.getEmail());
         verifyEmailPage.assertCurrent();
         return consumerRealm.admin().users().get(userId).toRepresentation();
+    }
+
+    private void requirePasswordToLinkAccount() {
+        AuthenticationExecutionInfoRepresentation emailVerification = consumerRealm.admin().flows()
+                .getExecutions(DefaultAuthenticationFlows.FIRST_BROKER_LOGIN_FLOW).stream()
+                .filter(execution -> IdpEmailVerificationAuthenticatorFactory.PROVIDER_ID.equals(execution.getProviderId()))
+                .findFirst().orElseThrow();
+        emailVerification.setRequirement(AuthenticationExecutionModel.Requirement.DISABLED.name());
+        consumerRealm.admin().flows().updateExecutions(DefaultAuthenticationFlows.FIRST_BROKER_LOGIN_FLOW, emailVerification);
     }
 
     private void verifyEmailInAnotherBrowser() throws Exception {

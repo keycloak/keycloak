@@ -32,6 +32,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
+import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.AccessTokenResponse;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.util.Booleans;
@@ -160,6 +161,13 @@ public abstract class AbstractIdentityProvider<C extends IdentityProviderModel> 
         boolean isNewUser = Boolean.parseBoolean(authSession.getAuthNote(BROKER_REGISTERED_NEW_USER));
 
         if (isNewUser || IdentityProviderSyncMode.FORCE.equals(getConfig().getSyncMode())) {
+            if (!KeycloakModelUtils.toLowerCaseSafe(email).equals(user.getEmail())
+                    && KeycloakModelUtils.isEmailUsernameOfAnotherUser(session, authSession.getRealm(), user, email)) {
+                logger.warnf("Email of user '%s' not updated from identity provider '%s' because it is the username of another user",
+                        user.getUsername(), getConfig().getAlias());
+                return;
+            }
+
             if (Boolean.parseBoolean(authSession.getAuthNote(UPDATE_PROFILE_EMAIL_CHANGED))) {
                 // user updated the email and needs verification
                 user.setEmailVerified(false);

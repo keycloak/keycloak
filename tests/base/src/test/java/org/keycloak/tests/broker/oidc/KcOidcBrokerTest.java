@@ -4,16 +4,22 @@ import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.admin.client.resource.ClientScopeResource;
+import org.keycloak.broker.oidc.mappers.UserAttributeMapper;
+import org.keycloak.models.IdentityProviderMapperSyncMode;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.IdentityProviderSyncMode;
+import org.keycloak.models.UserModel;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.mappers.HardcodedClaim;
 import org.keycloak.protocol.oidc.mappers.OIDCAttributeMapperHelper;
 import org.keycloak.representations.IDToken;
+import org.keycloak.representations.idm.IdentityProviderMapperRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.realm.IdentityProviderMapperBuilder;
+import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.broker.AbstractKcOidcBrokerTest;
 import org.keycloak.tests.utils.admin.AdminApiUtil;
@@ -23,6 +29,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @KeycloakIntegrationTest
@@ -169,6 +176,118 @@ public class KcOidcBrokerTest extends AbstractKcOidcBrokerTest {
         UserRepresentation reloginUser = AccountHelper.getUserRepresentation(consumerRealm.admin(), getUserLogin());
         assertFalse(reloginUser.isEmailVerified(),
                 "second login with FORCE sync: email_verified=false from ID token must override locally-set true");
+    }
+
+    @Test
+    public void testForceSyncDoesNotSetEmailToUsernameOfAnotherUser() {
+        enableForceSync();
+
+        assertEmailNotSetToUsernameOfAnotherUser("previous@localhost.com");
+    }
+
+    @Test
+    public void testForceSyncDoesNotSetEmailToUsernameOfAnotherUserWhenOnlyUnicodeCaseDiffers() {
+        enableForceSync();
+
+        assertEmailNotSetToUsernameOfAnotherUser("user@localho\u017Ft.com");
+    }
+
+    @Test
+    public void testForceMapperDoesNotSetEmailToUsernameOfAnotherUser() {
+        addForceEmailMapper();
+
+        assertEmailNotSetToUsernameOfAnotherUser("previous@localhost.com");
+    }
+
+    @Test
+    public void testForceMapperDoesNotSetEmailToUsernameOfAnotherUserWhenOnlyUnicodeCaseDiffers() {
+        addForceEmailMapper();
+
+        assertEmailNotSetToUsernameOfAnotherUser("user@localho\u017Ft.com");
+    }
+
+    @Test
+    public void testForceMapperSetsEmail() {
+        addForceEmailMapper();
+
+        logInAsLinkedUser("linked-user");
+
+        assertEquals(getUserEmail(), AccountHelper.getUserRepresentation(consumerRealm.admin(), "linked-user").getEmail());
+    }
+
+    @Test
+    public void testForceSyncSetsEmailToOwnUsername() {
+        enableForceSync();
+
+        logInAsLinkedUser(getUserEmail());
+
+        assertEquals(getUserEmail(), AccountHelper.getUserRepresentation(consumerRealm.admin(), getUserEmail()).getEmail());
+    }
+
+    @Test
+    public void testForceSyncSetsEmailToUsernameOfAnotherUserWhenLoginWithEmailIsDisabled() {
+        consumerRealm.updateWithCleanup(realm -> realm.loginWithEmailAllowed(false));
+        enableForceSync();
+        consumerRealm.addUser(UserBuilder.create(getUserEmail()).email("other@localhost.com"));
+
+        logInAsLinkedUser("linked-user");
+
+        assertEquals(getUserEmail(), AccountHelper.getUserRepresentation(consumerRealm.admin(), "linked-user").getEmail());
+    }
+
+    @Test
+    public void testLinkedUserWithoutEmailLogsIn() {
+        logInAsLinkedUser(UserBuilder.create("linked-user"));
+
+        assertNull(AccountHelper.getUserRepresentation(consumerRealm.admin(), "linked-user").getEmail());
+    }
+
+    private void addForceEmailMapper() {
+        IdentityProviderMapperRepresentation emailMapper = IdentityProviderMapperBuilder.create()
+                .name("email")
+                .identityProviderAlias(getIdpAlias())
+                .identityProviderMapper(UserAttributeMapper.PROVIDER_ID)
+                .attribute(IdentityProviderModel.SYNC_MODE, IdentityProviderMapperSyncMode.FORCE.name())
+                .attribute(UserAttributeMapper.CLAIM, IDToken.EMAIL)
+                .attribute(UserAttributeMapper.USER_ATTRIBUTE, UserModel.EMAIL)
+                .build();
+        ApiUtil.getCreatedId(consumerRealm.admin().identityProviders().get(getIdpAlias()).addMapper(emailMapper));
+    }
+
+    private void enableForceSync() {
+        consumerRealm.updateIdentityProvider(getIdpAlias(), idp -> {
+            idp.setTrustEmail(true);
+            idp.getConfig().put(IdentityProviderModel.SYNC_MODE, IdentityProviderSyncMode.FORCE.name());
+        });
+    }
+
+    private void logInAsLinkedUser(String username) {
+        logInAsLinkedUser(UserBuilder.create(username).email("previous@localhost.com"));
+    }
+
+    private void logInAsLinkedUser(UserBuilder user) {
+        String providerUserId = AccountHelper.getUserRepresentation(providerRealm.admin(), getUserLogin()).getId();
+        consumerRealm.addUser(user.federatedLink(getIdpAlias(), providerUserId, getUserLogin()));
+
+        disableUpdateProfileOnFirstLogin();
+        logInAsUserInIDP();
+        assertTrue(oauth.parseLoginResponse().isSuccess());
+    }
+
+    private void assertEmailNotSetToUsernameOfAnotherUser(String linkedUserEmail) {
+        consumerRealm.addUser(UserBuilder.create(getUserEmail()).email("other@localhost.com").password(getUserPassword()));
+
+        logInAsLinkedUser(UserBuilder.create("linked-user").email(linkedUserEmail));
+
+        UserRepresentation linkedUser = AccountHelper.getUserRepresentation(consumerRealm.admin(), "linked-user");
+        assertEquals(linkedUserEmail, linkedUser.getEmail());
+        assertFalse(linkedUser.isEmailVerified());
+
+        AccountHelper.logout(consumerRealm.admin(), "linked-user");
+        oauth.openLoginForm();
+        loginPage.fillLogin(getUserEmail(), getUserPassword());
+        loginPage.submit();
+        assertTrue(oauth.parseLoginResponse().isSuccess());
     }
 
     private void addIdTokenEmailVerifiedFalseMapper(ClientResource client, String mapperName) {
