@@ -16,6 +16,9 @@
  */
 package org.keycloak.authentication.actiontoken.resetcred;
 
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.TokenVerifier.Predicate;
@@ -25,9 +28,11 @@ import org.keycloak.authentication.actiontoken.ActionTokenContext;
 import org.keycloak.authentication.actiontoken.TokenUtils;
 import org.keycloak.authentication.authenticators.broker.AbstractIdpAuthenticator;
 import org.keycloak.authentication.authenticators.broker.util.SerializedBrokeredIdentityContext;
+import org.keycloak.credential.CredentialModel;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.credential.PasswordCredentialModel;
 import org.keycloak.services.messages.Messages;
 import org.keycloak.services.resources.LoginActionsService;
 import org.keycloak.services.resources.LoginActionsServiceChecks.IsActionRequired;
@@ -59,7 +64,25 @@ public class ResetCredentialsActionTokenHandler extends AbstractActionTokenHandl
 
             verifyEmail(tokenContext),
 
+            verifyIssuedAfterLastPasswordChange(tokenContext),
+
             new IsActionRequired(tokenContext, Action.AUTHENTICATE)
+        );
+    }
+
+    /**
+     * Each reset email contains its own token, and using one does not affect the others. Once the password was changed,
+     * with one of these tokens or in any other way, tokens issued before the change are no longer accepted.
+     */
+    private static Predicate<ResetCredentialsActionToken> verifyIssuedAfterLastPasswordChange(ActionTokenContext<ResetCredentialsActionToken> tokenContext) {
+        return TokenUtils.checkThat(
+            token -> tokenContext.getAuthenticationSession().getAuthenticatedUser().credentialManager()
+                    .getStoredCredentialsByTypeStream(PasswordCredentialModel.TYPE)
+                    .map(CredentialModel::getCreatedDate)
+                    .filter(Objects::nonNull)
+                    // the token has a precision of seconds, so one from the same second is still accepted
+                    .allMatch(passwordChanged -> token.getIat() >= TimeUnit.MILLISECONDS.toSeconds(passwordChanged)),
+            Errors.EXPIRED_CODE, Messages.EXPIRED_ACTION
         );
     }
 
