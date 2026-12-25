@@ -85,6 +85,7 @@ import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.ModelToRepresentation;
 import org.keycloak.models.utils.RepresentationToModel;
 import org.keycloak.organization.admin.resource.OrganizationsResource;
+import org.keycloak.partialimport.ClientsPartialImport;
 import org.keycloak.partialimport.PartialImportResult;
 import org.keycloak.partialimport.PartialImportResults;
 import org.keycloak.representations.adapters.action.GlobalRequestResult;
@@ -1355,6 +1356,8 @@ public class RealmAdminResource {
                     KeycloakModelUtils.runJobInTransactionWithResult(session.getKeycloakSessionFactory(), session.getContext(), kcSession -> {
                         RealmModel realmClone = kcSession.realms().getRealm(realm.getId());
                         AdminEventBuilder adminEventClone = adminEvent.clone(kcSession);
+                        // evaluate the realm's client policies for imported clients, as the client endpoints do
+                        kcSession.setAttribute(ClientsPartialImport.ADMIN_AUTH_ATTRIBUTE, auth.adminAuth());
                         // calling a static method to avoid using the wrong instances
                         return getPartialImportResults(requestBody, kcSession, realmClone, adminEventClone);
                     }, "Partial import in realm " + realm.getName())
