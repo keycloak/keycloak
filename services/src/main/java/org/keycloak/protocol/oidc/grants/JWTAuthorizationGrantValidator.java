@@ -20,6 +20,8 @@ public interface JWTAuthorizationGrantValidator extends JWTAuthorizationGrantVal
     void validateSubject();
     
     boolean validateTokenActive(int allowedClockSkew, int maxExp, boolean reusePermitted); 
+
+    boolean validateTokenActive(int allowedClockSkew, int maxExp, boolean reusePermitted, String assertionIdClaim);
     
     boolean validateSignatureAlgorithm(String expectedSignatureAlg);
     

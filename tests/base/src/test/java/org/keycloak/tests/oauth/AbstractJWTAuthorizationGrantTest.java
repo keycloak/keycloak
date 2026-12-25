@@ -3,6 +3,7 @@ package org.keycloak.tests.oauth;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
@@ -211,6 +212,29 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
 
         response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
         assertSuccess("test-app", response);
+    }
+
+    @Test
+    public void testReplayTokenWithCustomAssertionIdClaim() {
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> {
+            rep.getConfig().put(OIDCIdentityProviderConfig.JWT_AUTHORIZATION_GRANT_ASSERTION_ID_CLAIM, "uti");
+        });
+
+        JsonWebToken token = createDefaultAuthorizationGrantToken();
+        token.id(null);
+        String jwt = getIdentityProvider().encodeToken(token);
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("Token uti claim is required", response, events.poll());
+
+        token = createDefaultAuthorizationGrantToken();
+        token.id(null);
+        token.setOtherClaims("uti", UUID.randomUUID().toString());
+        jwt = getIdentityProvider().encodeToken(token);
+        response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertSuccess("test-app", response);
+
+        response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("Token reuse detected", response, events.poll());
     }
 
     @Test
