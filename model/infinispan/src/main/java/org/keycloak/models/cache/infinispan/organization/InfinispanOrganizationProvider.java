@@ -281,7 +281,8 @@ public class InfinispanOrganizationProvider implements OrganizationProvider {
 
     @Override
     public long getMembersCount(OrganizationModel organization) {
-        if (realmCache == null) {
+        // with admin permissions enabled the count depends on what the caller is allowed to view
+        if (realmCache == null || AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(getRealm())) {
             return getDelegate().getMembersCount(organization);
         }
 
