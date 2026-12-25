@@ -44,6 +44,7 @@ List of organization names below is based on information collected using Keycloa
 * Netdava International
 * Ohio Supercomputer Center
 * Okta
+* [Oreon IT](https://www.oreonit.com/)
 * PharmaPartners B.V.
 * Plivo
 * Price Insight
