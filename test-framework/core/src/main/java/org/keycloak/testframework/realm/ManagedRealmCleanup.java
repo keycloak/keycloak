@@ -21,6 +21,17 @@ public class ManagedRealmCleanup {
         return this;
     }
 
+    /**
+     * Add a cleanup task that runs before the tasks added so far. Changes that depend on each other, such as client
+     * profiles and the client policies that use them, are undone in the reverse order they were made in.
+     *
+     * @param realmCleanup the cleanup to perform on the realm
+     */
+    ManagedRealmCleanup addFirst(RealmCleanup realmCleanup) {
+        this.cleanupTasks.add(0, realmCleanup);
+        return this;
+    }
+
     void resetToOriginalRepresentation(RealmRepresentation rep) {
         if (cleanupTasks.stream().noneMatch(c -> c instanceof ResetRealm)) {
             RealmRepresentation clone = RepresentationUtils.clone(rep);
