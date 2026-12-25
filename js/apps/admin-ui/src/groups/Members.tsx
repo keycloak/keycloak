@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { useAdminClient } from "../admin-client";
 import { KeycloakSpinner } from "@keycloak/keycloak-ui-shared";
+import { ValidatedEmail } from "../components/users/ValidatedEmail";
 import { useAccess } from "../context/access/Access";
 import { useRealm } from "../context/realm-context/RealmContext";
 import { toUser } from "../user/routes/User";
@@ -319,7 +320,7 @@ export const Members = () => {
           {
             name: "email",
             displayKey: "email",
-            cellFormatters: [emptyFormatter()],
+            cellRenderer: ValidatedEmail,
           },
           {
             name: "firstName",
