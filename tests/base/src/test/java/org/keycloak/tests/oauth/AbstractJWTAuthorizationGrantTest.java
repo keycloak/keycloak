@@ -4,8 +4,11 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
+import jakarta.ws.rs.core.Response;
+
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
+import org.keycloak.broker.jwtauthorizationgrant.JWTAuthorizationGrantConfig;
 import org.keycloak.broker.oidc.OIDCIdentityProviderConfig;
 import org.keycloak.common.util.PemUtils;
 import org.keycloak.common.util.Time;
@@ -19,6 +22,7 @@ import org.keycloak.jose.jwk.JWK;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientScopeModel;
+import org.keycloak.models.Constants;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserConsentModel;
 import org.keycloak.models.UserModel;
@@ -26,12 +30,16 @@ import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.IDToken;
 import org.keycloak.representations.JsonWebToken;
+import org.keycloak.representations.idm.EventRepresentation;
+import org.keycloak.representations.idm.FederatedIdentityRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.services.managers.UserConsentManager;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.oauth.OAuthIdentityProvider;
+import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
+import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 import org.keycloak.util.JsonSerialization;
 
@@ -571,5 +579,156 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
         String jwt = getIdentityProvider().encodeToken(createDefaultAuthorizationGrantToken());
         AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
         assertSuccess("test-app", response);
+    }
+
+    @Test
+    public void testLinkExistingUserByEmailDisabledByDefault() {
+        createUnlinkedUser("link-user", "link-user@localhost", true);
+
+        String jwt = getIdentityProvider().encodeToken(createAuthorizationGrantTokenWithEmail("link-user-id", "link-user@localhost"));
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("User not found", response, events.poll());
+    }
+
+    @Test
+    public void testLinkExistingUserByEmail() {
+        String userId = createUnlinkedUser("link-user", "link-user@localhost", true);
+        enableLinkExistingUserByEmail(true, null);
+
+        String jwt = getIdentityProvider().encodeToken(createAuthorizationGrantTokenWithEmail("link-user-id", "Link-User@localhost"));
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        Assertions.assertTrue(response.isSuccess());
+        AccessToken accessToken = oAuthClient.parseToken(response.getAccessToken(), AccessToken.class);
+        Assertions.assertEquals("link-user", accessToken.getPreferredUsername());
+        EventAssertion.assertSuccess(events.poll())
+                .type(EventType.JWT_AUTHORIZATION_GRANT)
+                .userId(userId)
+                .details(Details.IDENTITY_PROVIDER, IDP_ALIAS)
+                .details(Details.IDENTITY_PROVIDER_USER_ID, "link-user-id")
+                .details(Details.IDENTITY_PROVIDER_LINKED_BY_EMAIL, "true");
+
+        List<FederatedIdentityRepresentation> links = realm.admin().users().get(userId).getFederatedIdentity();
+        Assertions.assertEquals(1, links.size());
+        Assertions.assertEquals(IDP_ALIAS, links.get(0).getIdentityProvider());
+        Assertions.assertEquals("link-user-id", links.get(0).getUserId());
+
+        // the second request resolves the user through the federated identity link
+        jwt = getIdentityProvider().encodeToken(createAuthorizationGrantTokenWithEmail("link-user-id", "link-user@localhost"));
+        response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        Assertions.assertTrue(response.isSuccess());
+        EventRepresentation event = events.poll();
+        EventAssertion.assertSuccess(event).userId(userId);
+        Assertions.assertFalse(event.getDetails().containsKey(Details.IDENTITY_PROVIDER_LINKED_BY_EMAIL));
+    }
+
+    @Test
+    public void testLinkExistingUserByEmailRequiresTrustEmail() {
+        createUnlinkedUser("link-user", "link-user@localhost", true);
+        enableLinkExistingUserByEmail(false, null);
+
+        String jwt = getIdentityProvider().encodeToken(createAuthorizationGrantTokenWithEmail("link-user-id", "link-user@localhost"));
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("Linking users by email requires the identity provider to trust emails", response, events.poll());
+    }
+
+    @Test
+    public void testLinkExistingUserByEmailRejectsUnverifiedLocalEmail() {
+        createUnlinkedUser("link-user", "link-user@localhost", false);
+        enableLinkExistingUserByEmail(true, null);
+
+        String jwt = getIdentityProvider().encodeToken(createAuthorizationGrantTokenWithEmail("link-user-id", "link-user@localhost"));
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("User email is not verified", response, events.poll());
+    }
+
+    @Test
+    public void testLinkExistingUserByEmailRejectsUnverifiedAssertedEmail() {
+        createUnlinkedUser("link-user", "link-user@localhost", true);
+        enableLinkExistingUserByEmail(true, null);
+
+        JsonWebToken token = createAuthorizationGrantTokenWithEmail("link-user-id", "link-user@localhost");
+        token.setOtherClaims(IDToken.EMAIL_VERIFIED, false);
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(getIdentityProvider().encodeToken(token)).send();
+        assertFailure("Email not verified by the identity provider", response, events.poll());
+    }
+
+    @Test
+    public void testLinkExistingUserByEmailDomainNotAllowed() {
+        createUnlinkedUser("link-user", "link-user@localhost", true);
+        enableLinkExistingUserByEmail(true, "example.org" + Constants.CFG_DELIMITER + "example.com");
+
+        String jwt = getIdentityProvider().encodeToken(createAuthorizationGrantTokenWithEmail("link-user-id", "link-user@localhost"));
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("Email domain not allowed for linking", response, events.poll());
+
+        enableLinkExistingUserByEmail(true, "example.org" + Constants.CFG_DELIMITER + "LOCALHOST");
+        jwt = getIdentityProvider().encodeToken(createAuthorizationGrantTokenWithEmail("link-user-id", "link-user@localhost"));
+        response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        Assertions.assertTrue(response.isSuccess());
+        events.poll();
+    }
+
+    @Test
+    public void testLinkExistingUserByEmailUnknownEmail() {
+        enableLinkExistingUserByEmail(true, null);
+
+        String jwt = getIdentityProvider().encodeToken(createAuthorizationGrantTokenWithEmail("unknown-user-id", "unknown@localhost"));
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("User not found", response, events.poll());
+    }
+
+    @Test
+    public void testLinkExistingUserByEmailUserAlreadyLinked() {
+        enableLinkExistingUserByEmail(true, null);
+
+        // basic-user is already linked to the identity provider with another subject
+        String jwt = getIdentityProvider().encodeToken(createAuthorizationGrantTokenWithEmail("another-user-id", "basic@localhost"));
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("User is already linked to another identity of the identity provider", response, events.poll());
+    }
+
+    @Test
+    public void testLinkExistingUserByEmailLinkOnlyIdentityProvider() {
+        String userId = createUnlinkedUser("link-user", "link-user@localhost", true);
+        enableLinkExistingUserByEmail(true, null);
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> {
+            rep.setLinkOnly(true);
+        });
+
+        String jwt = getIdentityProvider().encodeToken(createAuthorizationGrantTokenWithEmail("link-user-id", "link-user@localhost"));
+        AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+        assertFailure("Identity Provider is not allowed to perform a login", response, events.poll());
+        Assertions.assertTrue(realm.admin().users().get(userId).getFederatedIdentity().isEmpty());
+    }
+
+    private JsonWebToken createAuthorizationGrantTokenWithEmail(String subject, String email) {
+        JsonWebToken token = createAuthorizationGrantToken(subject, oAuthClient.getEndpoints().getIssuer(), IDP_ISSUER, Time.currentTime() + 300L);
+        token.setOtherClaims(IDToken.EMAIL, email);
+        return token;
+    }
+
+    private void enableLinkExistingUserByEmail(boolean trustEmail, String domains) {
+        realm.updateIdentityProvider(IDP_ALIAS, rep -> {
+            rep.setTrustEmail(trustEmail);
+            rep.getConfig().put(JWTAuthorizationGrantConfig.JWT_AUTHORIZATION_GRANT_LINK_EXISTING_USER_BY_EMAIL, Boolean.TRUE.toString());
+            if (domains == null) {
+                rep.getConfig().remove(JWTAuthorizationGrantConfig.JWT_AUTHORIZATION_GRANT_LINK_EMAIL_DOMAINS);
+            } else {
+                rep.getConfig().put(JWTAuthorizationGrantConfig.JWT_AUTHORIZATION_GRANT_LINK_EMAIL_DOMAINS, domains);
+            }
+        });
+    }
+
+    private String createUnlinkedUser(String username, String email, boolean emailVerified) {
+        try (Response response = realm.admin().users().create(UserBuilder.create()
+                .username(username)
+                .email(email)
+                .emailVerified(emailVerified)
+                .name("Link", "User")
+                .build())) {
+            String id = ApiUtil.getCreatedId(response);
+            realm.cleanup().add(r -> r.users().delete(id).close());
+            return id;
+        }
     }
 }

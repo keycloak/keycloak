@@ -42,6 +42,7 @@ public interface Details {
     String IDENTITY_PROVIDER_ISSUER = "identity_provider_issuer";
     String IDENTITY_PROVIDER_USERNAME = "identity_provider_identity";
     String IDENTITY_PROVIDER_USER_ID = "identity_provider_user_id";
+    String IDENTITY_PROVIDER_LINKED_BY_EMAIL = "identity_provider_linked_by_email";
     String IDENTITY_PROVIDER_BROKER_SESSION_ID = "identity_provider_broker_session_id";
     String REGISTER_METHOD = "register_method";
     String USERNAME = "username";

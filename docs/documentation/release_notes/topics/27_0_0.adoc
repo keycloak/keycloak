@@ -96,6 +96,16 @@ The legacy account linking endpoints have been removed.
 Applications can link an existing account to an identity provider by adding `kc_action=idp_link:<provider-alias>` to an OpenID Connect authorization request.
 See link:{securing_apps_identitybrokering_clientlink_link}[{securing_apps_identitybrokering_clientlink_name}] for an example.
 
+== Link existing users by email in the JWT Authorization Grant
+// https://github.com/keycloak/keycloak/issues/56188
+
+Until now, the JWT Authorization Grant found the user only through a federated identity link for the subject of the assertion, so every user had to be linked to the identity provider beforehand.
+
+A new identity provider option links an existing user by the email claim of the assertion on the first request, when the identity provider trusts emails and the user has a verified email.
+The linking can be restricted to a list of email domains, and the option is disabled by default.
+
+For more details, see the link:{securing_apps_base_link}/jwt-authorization-grant[JWT Authorization Grant guide].
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6
