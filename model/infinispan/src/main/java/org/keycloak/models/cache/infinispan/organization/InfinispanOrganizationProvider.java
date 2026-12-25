@@ -358,7 +358,7 @@ public class InfinispanOrganizationProvider implements OrganizationProvider {
             userCache.getCache().addRevisioned(cached, userCache.getStartupRevision());
         }
 
-        return cached.getOrgIds().stream().map(this::getById);
+        return cached.getOrgIds().stream().map(this::getById).filter(Objects::nonNull);
     }
 
     @Override
@@ -596,7 +596,7 @@ public class InfinispanOrganizationProvider implements OrganizationProvider {
     }
 
     private Stream<OrganizationModel> getCacheDelegates(Stream<OrganizationModel> backendOrganizations) {
-        return backendOrganizations.map(OrganizationModel::getId).map(this::getById);
+        return backendOrganizations.map(OrganizationModel::getId).map(this::getById).filter(Objects::nonNull);
     }
 
     public static String cacheKeyByDomain(RealmModel realm, String domainName) {

@@ -62,7 +62,7 @@ public interface OrganizationProvider extends Provider {
      * Returns a {@link OrganizationModel} by its {@code id};
      *
      * @param id the id of an organization
-     * @return the organization with the given {@code id} or {@code null} if there is no such an organization.
+     * @return the organization with the given {@code id} or {@code null} if there is no such an organization in the current realm.
      */
     OrganizationModel getById(String id);
 
