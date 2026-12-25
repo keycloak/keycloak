@@ -43,6 +43,28 @@ public class OIDCRedirectUriBuilderTest {
     }
 
     @Test
+    public void testQueryModeStripsForbiddenParamsFromOpaqueUri() {
+        OIDCRedirectUriBuilder builder = OIDCRedirectUriBuilder.fromUri("myapp:callback?code=evil&legit=keep",
+                OIDCResponseMode.QUERY, null, null);
+        builder.addParam("code", "real_code");
+        String url = builder.build().getLocation().toString();
+
+        Assertions.assertEquals("myapp:callback?legit=keep&code=real_code", url);
+    }
+
+    @Test
+    public void testFragmentModeStripsForbiddenParamsFromOpaqueUri() {
+        OIDCRedirectUriBuilder builder = OIDCRedirectUriBuilder.fromUri("myapp:callback?state=evil#code=evil",
+                OIDCResponseMode.FRAGMENT, null, null);
+        builder.addParam("code", "real_code");
+        String url = builder.build().getLocation().toString();
+
+        Assertions.assertFalse(url.contains("evil"), "Forbidden params of an opaque URI should be stripped: " + url);
+        Assertions.assertTrue(url.contains("code=real_code"), "Legitimate code param should be present: " + url);
+        Assertions.assertEquals(url.indexOf('?'), url.lastIndexOf('?'), "Only one query delimiter: " + url);
+    }
+
+    @Test
     public void testQueryModeStripsForbiddenParamsFromFragment() {
         OIDCRedirectUriBuilder builder = OIDCRedirectUriBuilder.fromUri("https://client.com/callback#state=evil",
                 OIDCResponseMode.QUERY, null, null);
