@@ -1123,7 +1123,12 @@ function ClientDetailsForm() {
                     eventKey="adminEvents"
                     title={<TabTitleText>{t("adminEvents")}</TabTitleText>}
                   >
-                    <AdminEvents resourcePath={`clients/${client.id}`} />
+                    <AdminEvents
+                      resourcePath={[
+                        `clients/${client.id}`,
+                        `clients/${client.id}/*`,
+                      ]}
+                    />
                   </Tab>
                 </AdminTabs>
               </Tab>
