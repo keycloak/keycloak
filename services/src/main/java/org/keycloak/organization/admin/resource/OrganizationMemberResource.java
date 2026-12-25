@@ -57,6 +57,7 @@ import org.keycloak.services.ErrorResponse;
 import org.keycloak.services.resources.KeycloakOpenAPI;
 import org.keycloak.services.resources.admin.AdminEventBuilder;
 import org.keycloak.services.resources.admin.fgap.AdminPermissionEvaluator;
+import org.keycloak.utils.GroupUtils;
 import org.keycloak.utils.StringUtil;
 
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -392,7 +393,13 @@ public class OrganizationMemberResource {
         auth.users().requireView(member);
 
         return provider.getOrganizationGroupsByMember(organization, member, search, firstResult, maxResults)
-                .map(group -> ModelToRepresentation.toRepresentation(group, !briefRepresentation));
+                .map(group -> {
+                    GroupRepresentation rep = ModelToRepresentation.toRepresentation(group, !briefRepresentation);
+                    if (!briefRepresentation) {
+                        GroupUtils.filterRolesInRepresentation(rep, realm, session, auth);
+                    }
+                    return rep;
+                });
     }
 
     /**
