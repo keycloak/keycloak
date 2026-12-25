@@ -2,6 +2,8 @@ package org.keycloak.services.client.scim;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -254,7 +256,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     
             EntityManagers.flush(session, false); // flush to ensure the timestamps are updated
             fireAdminEvent(create ? OperationType.CREATE : OperationType.UPDATE, schema.fromModel(model));
-            return schema.fromModel(model);
+            return restrictServiceAccountRoles(schema.fromModel(model), model);
         } catch (ClientPolicyException e) {
             throw new ProblemException(ProblemType.POLICY_VIOLATION, e.getErrorDetail());
         }
@@ -420,7 +422,27 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
         if (!permissions.clients().canManage(model)) {
             result = StripSecretsUtilsV2.stripSecrets(session, result);
         }
-        return result;
+        return restrictServiceAccountRoles(result, model);
+    }
+
+    /**
+     * Limits the service account roles of the representation to those the current admin may view,
+     * consistent with the v1 role-mapping endpoints.
+     */
+    private BaseClientRepresentation restrictServiceAccountRoles(BaseClientRepresentation rep, ClientModel model) {
+        if (rep instanceof OIDCClientRepresentation oidc && oidc.getServiceAccountRoles() != null && !oidc.getServiceAccountRoles().isEmpty()) {
+            UserModel serviceAccount = model.isServiceAccountsEnabled() ? session.users().getServiceAccount(model) : null;
+            oidc.setServiceAccountRoles(serviceAccount == null ? new HashSet<>()
+                    : getVisibleRoleMappings(serviceAccount).stream().map(RoleModel::getName).collect(Collectors.toCollection(HashSet::new)));
+        }
+        return rep;
+    }
+
+    private List<RoleModel> getVisibleRoleMappings(UserModel serviceAccount) {
+        if (!permissions.users().canView(serviceAccount)) {
+            return List.of();
+        }
+        return serviceAccount.getRoleMappingsStream().filter(permissions.roles()::canView).toList();
     }
     
     private static <R extends BaseClientRepresentation> R populateFromSchema(
@@ -518,6 +540,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
 
     /**
      * Declaratively manage service account - enables/disables it and ensures it has exactly the roles specified (realm and client roles)
+     * that are visible to the admin. Roles that are mapped to the service account but are not visible to the admin are kept.
      * <p>
      * Applies mappings on the {@link UserModel} with the same permission checks as the Admin REST role-mapping resources, but without
      * routing through nested JAX-RS resources (which are not suited for in-process service calls).
@@ -536,15 +559,30 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
 
         RealmModel realm = model.getRealm();
         Set<String> desiredRoleNames = Optional.ofNullable(rep.getServiceAccountRoles()).orElse(Collections.emptySet());
-        Set<RoleModel> currentRoles = serviceAccountUser.getRoleMappingsStream().collect(Collectors.toSet());
-        Set<String> currentRoleNames = currentRoles.stream().map(RoleModel::getName).collect(Collectors.toSet());
+        // The declared set replaces the roles that the admin can see, which are the ones returned by a get. Mappings that
+        // are not visible are neither compared with nor removed, so the outcome never depends on whether there are any.
+        List<RoleModel> visibleRoles = getVisibleRoleMappings(serviceAccountUser);
+        Set<String> visibleRoleNames = visibleRoles.stream().map(RoleModel::getName).collect(Collectors.toSet());
+
+        List<RoleModel> rolesToRemove = visibleRoles.stream()
+                .filter(role -> !desiredRoleNames.contains(role.getName()))
+                .toList();
+        Set<String> roleNamesToAdd = desiredRoleNames.stream()
+                .filter(roleName -> !visibleRoleNames.contains(roleName))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+
+        if (rolesToRemove.isEmpty() && roleNamesToAdd.isEmpty()) {
+            return;
+        }
+
+        // The permissions on the user are required before a role name is resolved, so that whether a role exists is not
+        // reported to an admin that is not allowed to change the mappings.
+        permissions.users().requireView(serviceAccountUser);
+        permissions.users().requireMapRoles(serviceAccountUser);
 
         // serviceAccountRoles are plain names; client roles on this client are resolved before realm roles (name collisions favor the client).
         List<RoleModel> rolesToAdd = new ArrayList<>();
-        for (String roleName : desiredRoleNames) {
-            if (currentRoleNames.contains(roleName)) {
-                continue;
-            }
+        for (String roleName : roleNamesToAdd) {
             RoleModel clientRole = model.getRole(roleName);
             RoleModel resolved = clientRole != null ? clientRole : realm.getRole(roleName);
             if (resolved == null) {
@@ -553,21 +591,9 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             rolesToAdd.add(resolved);
         }
 
-        List<RoleModel> rolesToRemove = new ArrayList<>();
-        for (RoleModel role : currentRoles) {
-            if (!desiredRoleNames.contains(role.getName())) {
-                rolesToRemove.add(role);
-            }
-        }
-
-        if (rolesToAdd.isEmpty() && rolesToRemove.isEmpty()) {
-            return;
-        }
-
-        permissions.users().requireMapRoles(serviceAccountUser);
         for (RoleModel role : rolesToAdd) {
             permissions.roles().requireMapRole(role);
-            serviceAccountUser.grantRole(role);
+            serviceAccountUser.grantRole(role); // a role that is mapped but not visible is already in place, which is not reported
         }
         for (RoleModel role : rolesToRemove) {
             permissions.roles().requireMapRole(role);

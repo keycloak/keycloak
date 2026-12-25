@@ -150,6 +150,33 @@ Error responses follow a structured JSON schema:
 
 Any HTTP status without an explicit catalogue entry falls back to `urn:keycloak:admin-api:v2:problem:http-<status>`.
 
+== Service Account Roles and Role Visibility
+
+The `serviceAccountRoles` field of an OpenID Connect client contains the roles that are mapped to the client's service account.
+Only the roles that the calling administrator is permitted to view are returned.
+If the administrator is not permitted to view the service account user, the field is empty.
+
+A `PUT` request, or a `PATCH` request that specifies `serviceAccountRoles`, sets the complete list of the roles that the administrator can see.
+Only the roles in the request are retained among the visible roles, and any other visible role is removed.
+Roles that are mapped to the service account but are not visible to the administrator are neither compared with the request nor removed.
+Because of this, the roles of the service account after the request can include roles that were not in the request, and the outcome of the request does not reveal whether there are any.
+A `PATCH` request that does not include `serviceAccountRoles` and keeps the `SERVICE_ACCOUNT` flow in `loginFlows` leaves all existing service account role mappings unchanged.
+
+The service account exists only while the `SERVICE_ACCOUNT` flow is listed in `loginFlows`.
+A non-empty `serviceAccountRoles` is rejected with `400 Bad Request` when `loginFlows` does not contain `SERVICE_ACCOUNT`.
+A `PATCH` request is merged into the current client before it is validated, so removing `SERVICE_ACCOUNT` from `loginFlows` is also rejected while the client has service account roles that the administrator can see, unless the request sets `serviceAccountRoles` to an empty list.
+A request that removes the `SERVICE_ACCOUNT` flow and is not rejected removes the service account, and with it all of its role mappings, including the roles that are not visible to the administrator.
+Enabling the flow again creates a new service account that has only the realm default role.
+
+To add or remove a role, the administrator must have permission to view the service account user, to map roles of the service account user, and to map that role.
+A request that would add or remove a role without these permissions is rejected with `403 Forbidden`.
+The permissions on the service account user are checked before the roles in the request are looked up, so a role that does not exist is not reported to an administrator that is not allowed to change the roles.
+A request that does not change the visible roles, such as a `PUT` request that sends back the roles that were returned, needs none of these permissions.
+
+Every new service account is mapped to the realm default role, `default-roles-<realm>`, when it is created.
+That mapping is not restored if it is removed.
+A `PUT` request from an administrator that can see the default role removes it unless it is listed in `serviceAccountRoles`.
+
 == Available Resources
 
 For details on filtering and projection, see <@links.adminapi id="querying" />.

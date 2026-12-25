@@ -10,7 +10,7 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.api.client.ClientApi;
-import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.representations.admin.v2.BaseClientRepresentation;
 import org.keycloak.services.DefaultKeycloakSessionFactory;
@@ -97,13 +97,18 @@ public class DefaultClientApi implements ClientApi {
         PatchType patchType = PatchType.getByMediaType(contentType)
                 .orElseThrow(() -> new ProblemException(ProblemType.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type"));
 
-        var current = typeProvider.get(clientId);
+        // typeProvider.get enforces VIEW (same as GET), producing the same filtered representation that
+        // is used as the merge-patch base, so a PATCH with an empty body cannot expose fields that GET
+        // would not. It returns null for a missing resource after checking canQuery for the 403/404 choice.
+        BaseClientRepresentation current = typeProvider.get(clientId);
 
         if (current == null) {
             throw clientNotFound();
         }
 
-        if (!typeProvider.hasPermission(current, AdminPermissionsSchema.MANAGE)) {
+        ClientModel model = typeProvider.getModel(clientId);
+
+        if (!typeProvider.getPermissions().clients().canManage(model)) {
             throw new jakarta.ws.rs.ForbiddenException();
         }
 
