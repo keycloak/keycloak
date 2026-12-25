@@ -197,9 +197,12 @@ public class ClientScopeResource {
         auth.clients().requireManage(clientScope);
         long clientScopesCount =  Arrays.stream(realm.getClientScopesStream().toArray()).count();
         if (clientScopesCount > 1) {
+            ClientScopeRepresentation rep = new ClientScopeRepresentation();
+            rep.setId(clientScope.getId());
+            rep.setName(clientScope.getName());
             try {
                 realm.removeClientScope(clientScope.getId());
-                adminEvent.operation(OperationType.DELETE).resourcePath(session.getContext().getUri()).success();
+                adminEvent.operation(OperationType.DELETE).representation(rep).resourcePath(session.getContext().getUri()).success();
                 return Response.noContent().build();
             } catch (ModelIllegalStateException e) {
                 logger.error(e.getMessage(), e);
