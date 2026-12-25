@@ -357,6 +357,25 @@ test.describe("Existing users", () => {
     await assertRowExists(page, "test-group");
   });
 
+  test("refreshes credentials added outside the console", async ({ page }) => {
+    await using testBed = await createTestBed(overrides);
+    const { realm } = testBed;
+    const user = await adminClient.findUserByUsername(realm, existingUserName);
+
+    await login(page, {
+      to: toUser({ realm, id: user.id!, tab: "credentials" }),
+    });
+    await expect(page.getByTestId("no-credentials-empty-action")).toBeVisible();
+
+    await adminClient.updateUser(user.id!, {
+      realm,
+      credentials: [{ type: "password", value: "test" }],
+    });
+    await page.getByRole("button", { name: "Refresh" }).click();
+
+    await expect(page.getByTestId("credentialType")).toHaveText("Password");
+  });
+
   test("shows credentials of a disabled user", async ({ page }) => {
     await using testBed = await createTestBed({
       users: [
