@@ -175,7 +175,6 @@ public abstract class AbstractConformanceTest {
     @ParameterizedTest
     @MethodSource("moduleVariants")
     public void conformance(ConformanceModuleVariant moduleVariant) {
-        ConformanceResult expectedResult = moduleVariant.expectedResult();
         ConformanceAttempts.Outcome outcome;
         try {
             outcome = ConformanceAttempts.run(moduleVariant.name(), attempts(defaultRetries()), attempt -> {
@@ -187,7 +186,8 @@ public abstract class AbstractConformanceTest {
                 } finally {
                     cleanUpAttempt();
                 }
-            }, result -> failure(result, expectedResult), AbstractConformanceTest::printRetryNotice);
+            }, result -> matchesExpectedResult(moduleVariant, result) ? null : result.failureSummary(),
+                    AbstractConformanceTest::printRetryNotice);
         } finally {
             attemptAliases = null;
         }
@@ -220,11 +220,8 @@ public abstract class AbstractConformanceTest {
         System.out.println("[conformance retry] " + message);
     }
 
-    /**
-     * Why the module did not finish as expected, or {@code null} if it did.
-     */
-    private static String failure(ConformanceModuleResult result, ConformanceResult expectedResult) {
-        return result.finishedWith(expectedResult) ? null : result.failureSummary();
+    protected boolean matchesExpectedResult(ConformanceModuleVariant variant, ConformanceModuleResult result) {
+        return result.finishedWith(variant.expectedResult());
     }
 
     public static class TlsCertificates implements CertificatesConfig {
