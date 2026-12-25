@@ -23,11 +23,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
+import org.keycloak.common.util.Time;
 import org.keycloak.models.SingleUseObjectProvider;
 import org.keycloak.models.sessions.infinispan.entities.SingleUseObjectValueEntity;
 import org.keycloak.models.sessions.infinispan.remote.transaction.SingleUseObjectTransaction;
 
 import org.infinispan.client.hotrod.Flag;
+import org.infinispan.client.hotrod.MetadataValue;
 import org.infinispan.client.hotrod.RemoteCache;
 import org.infinispan.client.hotrod.exceptions.HotRodClientException;
 import org.jboss.logging.Logger;
@@ -94,8 +96,22 @@ public class RemoteInfinispanSingleUseObjectProvider implements SingleUseObjectP
     public boolean replace(String key, Map<String, String> notes) {
         Objects.requireNonNull(key);
         var data = transaction.getCache().getWithMetadata(key);
-        return data != null && !data.getValue().isTombstone()
-                && transaction.getCache().replaceWithVersion(key, wrap(notes), data.getVersion());
+        if (data == null || data.getValue().isTombstone()) {
+            return false;
+        }
+        // HotRod lifespan 0 means the cache default, and a negative lifespan means immortal.
+        long maxIdleSeconds = data.getMaxIdle() > 0 ? data.getMaxIdle() : -1L;
+        return transaction.getCache().replaceWithVersion(key, wrap(notes), data.getVersion(),
+                remainingLifespanMillis(data), TimeUnit.MILLISECONDS, maxIdleSeconds, TimeUnit.SECONDS);
+    }
+
+    private static long remainingLifespanMillis(MetadataValue<?> data) {
+        int lifespanSeconds = data.getLifespan();
+        if (lifespanSeconds < 0) {
+            return -1L;
+        }
+        long remaining = data.getCreated() + TimeUnit.SECONDS.toMillis(lifespanSeconds) - Time.currentTimeMillis();
+        return Math.max(remaining, 1L);
     }
 
     @Override
