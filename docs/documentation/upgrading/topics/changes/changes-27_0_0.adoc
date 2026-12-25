@@ -4,6 +4,13 @@
 Breaking changes are identified as those that might require changes for existing users to their configurations or applications.
 In minor or patch releases, {project_name} will only introduce breaking changes to fix bugs.
 
+=== OCSP requests use SHA-256 certificate identifiers
+// https://github.com/keycloak/keycloak/issues/55542
+
+The default OCSP provider now identifies certificates in OCSP requests with SHA-256 CertID issuer name and key hashes, as required by RFC 9919.
+Configured OCSP responders must accept SHA-256 certificate identifiers.
+Responders that only accept SHA-1 certificate identifiers will fail revocation checks, subject to the configured fail-open behavior.
+
 === Legacy Token Exchange V1 removed
 // https://github.com/keycloak/keycloak/issues/44123
 
