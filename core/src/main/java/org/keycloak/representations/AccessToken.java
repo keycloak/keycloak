@@ -30,6 +30,8 @@ import org.keycloak.OAuth2Constants;
 import org.keycloak.TokenCategory;
 import org.keycloak.representations.idm.authorization.Permission;
 
+import com.fasterxml.jackson.annotation.JsonAnyGetter;
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -50,6 +52,8 @@ public class AccessToken extends IDToken {
         @JsonProperty(ROLES)
         protected Set<String> roles;
 
+        protected Map<String, Object> otherClaims = new HashMap<>();
+
         public Access() {
         }
 
@@ -59,6 +63,7 @@ public class AccessToken extends IDToken {
                 access.roles = new HashSet<>();
                 access.roles.addAll(roles);
             }
+            access.otherClaims.putAll(getOtherClaims());
             return access;
         }
 
@@ -81,6 +86,25 @@ public class AccessToken extends IDToken {
             if (roles == null) roles = new HashSet<>();
             roles.add(role);
             return this;
+        }
+
+        /**
+         * Any other members of this claim besides the roles, for example set by a protocol mapper whose claim name
+         * is a path below {@code realm_access} or {@code resource_access.<client>}.
+         *
+         * @return the other members, never {@code null}
+         */
+        @JsonAnyGetter
+        public Map<String, Object> getOtherClaims() {
+            if (otherClaims == null) {
+                otherClaims = new HashMap<>();
+            }
+            return otherClaims;
+        }
+
+        @JsonAnySetter
+        public void setOtherClaims(String name, Object value) {
+            getOtherClaims().put(name, value);
         }
     }
 
