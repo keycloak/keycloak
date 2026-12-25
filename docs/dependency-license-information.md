@@ -2,7 +2,7 @@
 
 ## Why should we track license info?
 
-We need to keep track of the licenses that apply to each third party (non-Keycloak) dependency (maven or otherwise) that Keycloak uses. This information can be used to check if there are conflicts or other issues that could create a legal encumberance for the users or developers of Keycloak.
+We need to keep track of the licenses that apply to each third party (non-Keycloak) dependency (maven or otherwise) that Keycloak uses. This information can be used to check if there are conflicts or other issues that could create a legal encumbrance for the users or developers of Keycloak.
 
 ## How to determine a dependency's license info
 
