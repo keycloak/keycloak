@@ -18,6 +18,7 @@
 package org.keycloak.authorization.fgap.evaluation.partial;
 
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -43,6 +44,7 @@ import static java.util.function.Predicate.not;
 public final class PartialEvaluationContext {
 
     private static final Logger LOG = Logger.getLogger(PartialEvaluationContext.class);
+    private static final String FEDERATED_USERS_PERMISSION_CHECK = "kc.authz.fgap.federated.users.permission.check";
 
     private final ResourceType resourceType;
     private CriteriaQuery<?> criteriaQuery;
@@ -55,6 +57,24 @@ public final class PartialEvaluationContext {
     private Set<String> deniedGroups = Set.of();
     private final AuthorizationProviderFactory authorizationProviderFactory;
     private int parameterCount;
+
+    public static <T> T runWithFederatedUsersPermissionCheck(KeycloakSession session, Supplier<T> query) {
+        Object previous = session.getAttribute(FEDERATED_USERS_PERMISSION_CHECK);
+        session.setAttribute(FEDERATED_USERS_PERMISSION_CHECK, Boolean.TRUE);
+        try {
+            return query.get();
+        } finally {
+            if (previous == null) {
+                session.removeAttribute(FEDERATED_USERS_PERMISSION_CHECK);
+            } else {
+                session.setAttribute(FEDERATED_USERS_PERMISSION_CHECK, previous);
+            }
+        }
+    }
+
+    public static boolean isFederatedUsersPermissionCheckRequired(KeycloakSession session) {
+        return Boolean.TRUE.equals(session.getAttribute(FEDERATED_USERS_PERMISSION_CHECK));
+    }
 
     public PartialEvaluationContext(KeycloakSession session, PartialEvaluationStorageProvider storage, CriteriaBuilder criteriaBuilder, CriteriaQuery<?> criteriaQuery, Path<?> path) {
         this(session, null, Set.of(), Set.of(), storage, criteriaBuilder, criteriaQuery, path);
