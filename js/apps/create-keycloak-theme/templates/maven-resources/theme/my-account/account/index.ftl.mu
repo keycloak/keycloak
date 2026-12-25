@@ -111,12 +111,12 @@
             <span class="pf-c-spinner__tail-ball"></span>
           </span>
           <div>
-            <p id="loading-text">Loading the Account Console</p>
+            <p id="loading-text">Loading the {{Type}} Console</p>
           </div>
         </div>
       </main>
     </div>
-    <noscript>JavaScript is required to use the Account Console.</noscript>
+    <noscript>JavaScript is required to use the {{Type}} Console.</noscript>
     <script id="environment" type="application/json">
       {
         "serverBaseUrl": "${serverBaseUrl}",

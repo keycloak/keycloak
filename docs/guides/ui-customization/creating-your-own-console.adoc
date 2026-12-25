@@ -7,66 +7,95 @@ priority=70
 summary="Learn to create your own version of Admin Console or Account Console.">
 
 The Admin Console and Account Console are based on React.
-To create your own version of these consoles, you can use these React based npm packages:
+You can customize them without forking every page.
+Match the size of your change to the lightest approach that works.
 
-* `@keycloak/keycloak-admin-ui`: This is the base theme for the Admin Console.
-* `@keycloak/keycloak-account-ui`: This is the base theme for the Account Console.
+== Choose the right approach
 
-Both packages are available in the public npm repository.
+.Branding, logos, colors, and message text
+Use a theme.
+Change stylesheets, images, and message bundles without building a custom React app.
+See <@links.uicustomization id="themes"/>, <@links.uicustomization id="quick-theme"/>, and <@links.uicustomization id="localization"/>.
 
-The goal of these packages is to allow the developer to create new React-based consoles that will continue to function properly with new versions of {project_name}.
+.Admin Console extensions without custom frontend code
+For the Admin Console only, Declarative UI lets you add menu sections and tabs by implementing server-side providers (`UiPageProvider` and `UiTabProvider`).
+Enable the `declarative-ui` feature and follow the https://github.com/keycloak/keycloak-quickstarts/tree/main/extension/extend-admin-console-spi[extend-admin-console-spi quickstart].
+The Account Console has no equivalent SPI.
 
-Additionally, {project_name} provides a tool called `create-keycloak-theme` that helps you get started.  Full documentation for this tool can be found https://github.com/keycloak/keycloak/tree/main/js/apps/create-keycloak-theme[here].
+.Add pages or assemble a custom console from library pages
+Use the React npm packages and optionally `create-keycloak-theme` (described in this guide):
+
+* `@keycloak/keycloak-admin-ui`: building blocks for the Admin Console
+* `@keycloak/keycloak-account-ui`: building blocks for the Account Console
+
+Both packages are in the public npm repository.
+They track {project_name} releases so you can reuse shipped pages and APIs instead of copying source from GitHub.
+
+.Deep changes to a stock page
+Replace a library page with your own component only when branding, Declarative UI, navigation changes, or adding pages are not enough.
+You then own that page across upgrades.
+See <<_replacing_a_stock_page>>.
 
 == Getting started
 
-First, we install the `create-keycloak-theme` tool.  Note that we are using `pnpm`, but plain `npm` should work as well.
+This section scaffolds a thin React theme that reuses Account Console pages from `@keycloak/keycloak-account-ui`.
+Your project owns routes, messages, and any pages you add.
+Stock pages stay in the library until you deliberately replace them.
+
+First, install the `create-keycloak-theme` tool.
+This example uses `pnpm`; `npm` works as well.
 [source,bash]
 ----
 pnpm install -g create-keycloak-theme
 ----
 
-Next, we use the tool to create a full build environment for our new console.  In this example, we create a new Account Console, but everything that follows applies to creation of an Admin Console.  You would just change the `-t` parameter in the following command.
+Create a project.
+This example creates an Account Console theme; for Admin, pass `admin` instead of `account`.
+With `npm create`, prefer the positional type (npm treats `-t` as its own `--tag` flag).
 [source,bash]
 ----
-pnpm create keycloak-theme my-theme -t account
+pnpm create keycloak-theme my-theme account
 ----
 
-Next, we install npm libraries.
+
+Install dependencies.
 [source,bash]
 ----
 cd my-theme
 pnpm install
 ----
 
-Now, we start up the development environment, which uses https://vite.dev/guide/[Vite]. This will allow code changes to immediately show up in your browser.
+Start the Vite development server so code changes show up immediately in the browser.
 [source,bash]
 ----
 pnpm run dev
 ----
 
-Then we start a keycloak server.  It will be automatically downloaded, started, and linked to the development environment.
+Start a {project_name} server.
+It is downloaded, started, and linked to the development environment.
 [source,bash]
 ----
 pnpm run start-keycloak
 ----
 
-Now everything is set up and we are ready to start hacking.  To see a customized version of the Account Console, point your browser to `+http://localhost:8080/realms/master/account+`.
-
-The user name and password are both `admin`.  Once logged in, you will see the new Account Console rendered:
+Open `+http://localhost:8080/realms/master/account+`.
+The username and password are both `admin`.
+You should see the custom Account Console:
 
 image::ui-customization/custom-account-console.png[title="Custom Account Console"]
 
 [NOTE]
-If you need to use the Admin Console, go to `+http://localhost:8080+`
+If you need the Admin Console, go to `+http://localhost:8080+`.
+
+Full documentation for `create-keycloak-theme` is https://github.com/keycloak/keycloak/tree/main/js/apps/create-keycloak-theme[in the repository].
 
 == Adding a new page
 
-The first thing we want to do is add a new page to our custom Account Console.  You will see that there is already a template for this, `/src/MyPage.tsx`.
+The scaffold includes `/src/MyPage.tsx` as a starting point for a page you own.
 
 image::ui-customization/myPage.png[title="MyPage.tsx"]
 
-There are a few parts of the code to take note of.  First, there is the import statement starting with line 1:
+Import components and APIs from `@keycloak/keycloak-account-ui` rather than copying Keycloak source into your project:
 [source,javascript]
 ----
 import {
@@ -75,21 +104,24 @@ import {
   UserRepresentation,
   getPersonalInfo,
   savePersonalInfo,
-  useAlerts,
+  useAccountAlerts,
   useEnvironment,
   usePromise,
 } from "@keycloak/keycloak-account-ui";
 ----
 
-These imports of components and functions are from the aformentioned library `@keycloak/keycloak-account-ui`.  This library will stay up to date with new versions of {project_name}.  Therefore, you can rely on this library across releases and not worry that your version of Account Console will break.
+That library tracks new versions of {project_name}, so shared building blocks stay compatible across releases.
 
-For a full list of the exports from this library, see the https://github.com/keycloak/keycloak/blob/main/js/apps/account-ui/src/index.ts[source code.]
+For a full list of exports, see the https://github.com/keycloak/keycloak/blob/main/js/apps/account-ui/src/index.ts[Account UI source].
+For Admin Console exports, see the https://github.com/keycloak/keycloak/blob/main/js/apps/admin-ui/src/index.ts[Admin UI source].
 
-Incidentally, if you are instead creating an Admin Console, see this https://github.com/keycloak/keycloak/blob/main/js/apps/admin-ui/src/index.ts[source code.]
+[NOTE]
+====
+If you are extending the Admin Console and only need a new section or tab with a declarative form, prefer Declarative UI instead of a full React theme.
+See the https://github.com/keycloak/keycloak-quickstarts/tree/main/extension/extend-admin-console-spi[extend-admin-console-spi quickstart].
+====
 
-You may notice that there is already a link in the lefthand navigation for `MyPage.tsx`, which shows up as `myPage`.  If you click on that link, you will see `MyPage.tsx` in action.  This was accomplished in the `routes.tsx` file.
-
-For `myPage`, the important parts in `routes.tsx` are as follows:
+The scaffold already registers `MyPage` in the left-hand navigation via `routes.tsx`:
 [source,javascript]
 ----
 import { MyPage } from "./MyPage";
@@ -118,40 +150,33 @@ export const RootRoute: RouteObject = {
 };
 ----
 
-The last thing to notice is that in your development environment, the navigation link to `MyPage.tsx` is rendered as "myPage".  We would rather see this rendered as "My Page".  The good news is that when you do the production build of your custom Account Console, it will be properly rendered.  `myPage` is a localization key that will be resolved to the proper language at runtime.  To see the keys and values for English, look in `\maven-resources\theme\my-account\account\messages\messages_en.properties`.
+In development, the navigation label may show as `myPage`.
+That string is a localization key.
+After a production build it resolves from the message bundle; for English, see `\maven-resources\theme\my-account\account\messages\messages_en.properties`.
 
-== Modifying an existing page
+== Changing navigation
 
-You may wish to modify one of the Account Console pages that already exists in {project_name}.  One approach is to simply re-create the entire page yourself using the method in the previous section.
+You do not need to fork a page to hide or reorder Account Console menu items.
 
-But you may instead wish to start with the source code from the Keycloak project.  If that is your choice, you can find the source code for all the pages in the Keycloak GitHub project https://github.com/keycloak/keycloak/tree/main/js/apps/account-ui/src[here].
+* In a theme that extends the Account Console, override `content.json` in the theme resources to change which entries appear and how they are nested.
+* In a React scaffold from `create-keycloak-theme`, edit the `children` list in `routes.tsx` to add, remove, or replace routes while still rendering library pages for the ones you keep.
 
-As an example, we will use the Device Activity page (`DeviceActivity.tsx`).  Let's assume that we want to remove the details from each device.  We start with a screen that looks like this:
+== Replacing a stock page
+[[_replacing_a_stock_page]]
+
+Prefer branding, Declarative UI (Admin), navigation changes, or adding pages first.
+Replace a stock page only when you need different markup or behavior than the library component provides.
+
+When you replace a page, you copy or rewrite it in your project and point the route at your component.
+You then maintain that page when {project_name} changes the upstream UI.
+
+As an example, suppose you want to remove the details block from Device Activity:
 
 image::ui-customization/device-activity-before.png[title="We want to remove the indicated details from DeviceActivity.tsx"]
 
-We will need to modify the original source code and replace the page found in `@keycloak/keycloak-account-ui`.
+Start from the upstream page if that is faster than writing from scratch.
+Download https://github.com/keycloak/keycloak/blob/main/js/apps/account-ui/src/account-security/DeviceActivity.tsx[`DeviceActivity.tsx`], remove the details block and unused imports, and switch relative imports to the library:
 
-First, download DeviceActivity.tsx from https://github.com/keycloak/keycloak/blob/main/js/apps/account-ui/src/account-security/DeviceActivity.tsx[GitHub].
-
-Then remove the details block from template and remove any unused imports.
-
-In addition to this, there are some other changes you will need to make in order to allow your new page to work properly with your custom Account Console.
-
-These imports will now come from the library `@keycloak/keycloak-account-ui`:
-
-[source,javascript,subs="specialcharacters,quotes"]
-----
-import { deleteSession, getDevices } from "../api/methods";
-import {
-  ClientRepresentation,
-  DeviceRepresentation,
-  SessionRepresentation,
-} from "../api/representations";*/
-import { Page } from "../components/page/Page";
-----
-
-Here is the new import statement:
 [source,javascript]
 ----
 import {
@@ -162,39 +187,38 @@ import {
   SessionRepresentation,
   deleteSession,
   getDevices,
-  useAlerts,
-  useEnvironment, // <---- moved from ui-shared
+  useAccountAlerts,
+  useEnvironment,
 } from "@keycloak/keycloak-account-ui";
 ----
 
-Note that the `useEnvironment' function is also added to this import.
-
-The last problem to take care of is the PatternFly icons.  These icons are not referenced anywhere else in your project.  So you will need to add this as a dependency.
+Install PatternFly icons if the page needs them and your project does not already depend on them:
 
 [source,bash]
 ----
 pnpm install @patternfly/react-icons
 ----
 
-Finally, we need to change `routes.tsx` in order to replace the old Device Activity page with our new version.  This is just a matter of removing the `DeviceActivity` import from `@keycloak/keycloak-account-ui` and adding an import that points to our new source file:
+In `routes.tsx`, stop using the library `DeviceActivity` and import your local file instead:
 
 [source,javascript]
 ----
 import { DeviceActivity } from "./DeviceActivity";
 ----
 
-Once all this is complete, your new Device Activity page will look like this:
+The result looks like this:
 
 image::ui-customization/device-activity-after.png[title="DeviceActivity.tsx with details removed"]
 
 == Deploying your custom console
 
-The last step is to build and deploy your custom console.  For this, you may need to https://maven.apache.org/[install Maven].  With Maven installed, run:
+Build the theme with Maven (https://maven.apache.org/[install Maven] if needed):
 
 [source,bash]
 ----
 mvn package
 ----
 
-If the build is successful, you will see a jar created in the `/target` directory.  This jar can now be deployed to production by copying it to the `/providers` directory of the {project_name} server.
+A successful build produces a JAR under `/target`.
+Deploy it by copying the JAR to the `/providers` directory of the {project_name} server.
 </@tmpl.guide>
