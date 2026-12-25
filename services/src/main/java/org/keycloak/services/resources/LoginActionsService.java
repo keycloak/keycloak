@@ -16,6 +16,7 @@
  */
 package org.keycloak.services.resources;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.LinkedList;
 import java.util.List;
@@ -60,6 +61,7 @@ import org.keycloak.common.Profile;
 import org.keycloak.common.VerificationException;
 import org.keycloak.common.util.Time;
 import org.keycloak.common.util.TriFunction;
+import org.keycloak.common.util.UriUtils;
 import org.keycloak.crypto.SignatureProvider;
 import org.keycloak.crypto.SignatureVerifierContext;
 import org.keycloak.events.Details;
@@ -108,6 +110,7 @@ import org.keycloak.services.Urls;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.services.managers.ClientSessionCode;
+import org.keycloak.services.managers.ImpersonationManager;
 import org.keycloak.services.managers.UserConsentManager;
 import org.keycloak.services.messages.Messages;
 import org.keycloak.services.util.AuthenticationFlowURLHelper;
@@ -116,7 +119,10 @@ import org.keycloak.services.util.CacheControlUtil;
 import org.keycloak.services.util.LocaleUtil;
 import org.keycloak.sessions.AuthenticationSessionModel;
 import org.keycloak.sessions.RootAuthenticationSessionModel;
+import org.keycloak.utils.FreemarkerUtils;
+import org.keycloak.utils.ProfileHelper;
 
+import freemarker.template.TemplateException;
 import org.jboss.logging.Logger;
 
 import static org.keycloak.authentication.actiontoken.DefaultActionToken.ACTION_TOKEN_BASIC_CHECKS;
@@ -139,6 +145,8 @@ public class LoginActionsService {
     public static final String RESTART_PATH = "restart";
 
     public static final String DETACHED_INFO_PATH = "detached-info";
+
+    public static final String IMPERSONATE_PATH = "impersonate";
 
     public static final String FORWARDED_ERROR_MESSAGE_NOTE = "forwardedErrorMessage";
 
@@ -270,6 +278,37 @@ public class LoginActionsService {
         logger.debugf("Flow restart requested. Redirecting to %s", redirectUri);
         event.success();
         return Response.status(Response.Status.FOUND).location(redirectUri).build();
+    }
+
+    /**
+     * Impersonation landing page, which redeems the admin console's one-time code on the realm's own host.
+     */
+    @Path(IMPERSONATE_PATH)
+    @GET
+    public Response impersonationLandingPage() throws IOException, TemplateException {
+        ProfileHelper.requireFeature(Profile.Feature.IMPERSONATION);
+        Map<String, Object> attributes = Map.of("adminConsoleOrigins", ImpersonationManager.adminConsoleOrigins(session, realm));
+        String page = FreemarkerUtils.loadTemplateFromClasspath(attributes, "impersonate.ftl", LoginActionsService.class);
+        return Response.ok(page, org.keycloak.utils.MediaType.TEXT_HTML_UTF_8_TYPE).build();
+    }
+
+    @Path(IMPERSONATE_PATH)
+    @POST
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response impersonate() {
+        ProfileHelper.requireFeature(Profile.Feature.IMPERSONATION);
+        if (!checkSsl()) {
+            return ErrorPage.error(session, null, Response.Status.BAD_REQUEST, Messages.HTTPS_REQUIRED);
+        }
+        // only the landing page can redeem a code, so no other site can sign a browser in as someone else
+        if (!UriUtils.originEquals(headers.getHeaderString("Origin"), UriUtils.getOrigin(session.getContext().getUri().getBaseUri()))) {
+            return ErrorPage.error(session, null, Response.Status.FORBIDDEN, Messages.INVALID_REQUEST);
+        }
+        MultivaluedMap<String, String> formData = request.getDecodedFormParameters();
+        if (!ImpersonationManager.redeemCode(session, realm, formData.getFirst(OAuth2Constants.CODE), formData.getFirst(OAuth2Constants.CODE_VERIFIER), event)) {
+            return ErrorPage.error(session, null, Response.Status.BAD_REQUEST, Messages.INVALID_REQUEST);
+        }
+        return Response.status(Response.Status.FOUND).location(Urls.accountBase(session.getContext().getUri().getBaseUri()).build(realm.getName())).build();
     }
 
     /**

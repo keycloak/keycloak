@@ -7,6 +7,7 @@ const viewport: ViewportSize = { width: 1920, height: 1080 };
  */
 export default defineConfig({
   testDir: "./test",
+  globalSetup: "./test/support/global-setup.ts",
   // Tests within a file run in order, as many files share state in 'beforeAll'.
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
