@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { v4 as uuid } from "uuid";
 import adminClient from "../utils/AdminClient.ts";
 import { login } from "../utils/login.ts";
@@ -23,6 +23,7 @@ test.describe.serial("Members", () => {
   const realmName = `groups-members-${uuid()}`;
   const predefinedGroups = ["level", "level1", "level2", "level3"];
   const emptyGroup = "empty-group";
+  const leafGroup = "leaf-group";
   const users: { id: string; username: string }[] = [];
   const username = "test-user";
   const tableName = "Members";
@@ -50,6 +51,8 @@ test.describe.serial("Members", () => {
       );
     }
     await adminClient.createGroup(emptyGroup, realmName);
+    const leaf = await adminClient.createGroup(leafGroup, realmName);
+    await adminClient.addUserToGroup(users[0].id, leaf.id, realmName);
     await adminClient.createUser({
       realm: realmName,
       username: "new",
@@ -93,6 +96,29 @@ test.describe.serial("Members", () => {
     await clickTableRowItem(page, predefinedGroups[2]);
     await goToMembersTab(page);
     await assertRowExists(page, users[2].username, true);
+  });
+
+  test("Open on Members tab when the group has members but no child groups", async ({
+    page,
+  }) => {
+    await goToGroups(page);
+    await clickTableRowItem(page, leafGroup);
+    await assertRowExists(page, users[0].username, true);
+    await expect(page.getByTestId("members")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  test("Open on Child groups tab when the group has child groups", async ({
+    page,
+  }) => {
+    await goToGroups(page);
+    await clickTableRowItem(page, predefinedGroups[0]);
+    await expect(page.getByTestId("groups")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   test("Add member from empty state", async ({ page }) => {
