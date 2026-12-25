@@ -37,12 +37,14 @@ import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.events.Events;
+import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.mail.MailServer;
 import org.keycloak.testframework.mail.annotations.InjectMailServer;
 import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.ClientConfig;
+import org.keycloak.testframework.realm.CredentialBuilder;
 import org.keycloak.testframework.realm.IdentityProviderBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.ManagedUser;
@@ -70,7 +72,6 @@ import org.keycloak.testsuite.util.MailServerConfiguration;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
 import org.awaitility.Awaitility;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.keycloak.protocol.oidc.par.endpoints.ParEndpoint.REQUEST_URI_PREFIX;
@@ -102,7 +103,7 @@ public class ResetPasswordTest {
     @InjectRealm(ref = CONSUMER_REALM_NAME, config = ConsumerRealmConfig.class)
     protected ManagedRealm consumerRealm;
 
-    @InjectUser(realmRef = CONSUMER_REALM_NAME, ref = "consumerUser", config = ConsumerUserConfig.class)
+    @InjectUser(realmRef = CONSUMER_REALM_NAME, ref = "consumerUser", config = ConsumerUserConfig.class, lifecycle = LifeCycle.METHOD)
     protected ManagedUser consumerUser;;
 
     @InjectOAuthClient(realmRef = CONSUMER_REALM_NAME, config = BrokerAppClientConfig.class)
@@ -141,9 +142,7 @@ public class ResetPasswordTest {
     @InjectRunOnServer(realmRef = CONSUMER_REALM_NAME)
     RunOnServerClient runOnServer;
 
-    // the user is shared, so a reset email requested by the test before would stop the next one
-    @BeforeEach
-    public void clearEmailCooldown() {
+    private void clearEmailCooldown() {
         String cooldownKey = EmailCooldownManager.getHashedCacheKey(ResetCredentialEmail.EMAIL_COOLDOWN_KEY_PREFIX, consumerUser.getId());
         runOnServer.run(session -> session.singleUseObjects().remove(cooldownKey));
     }
@@ -343,6 +342,38 @@ public class ResetPasswordTest {
         driver.cookies().deleteAll();
 
         assertSecondPasswordResetFails(changePasswordUrl, oauth.getClientId());
+    }
+
+    @Test
+    public void resetPasswordRevokesEarlierLinks() throws IOException {
+        String earlierUrl = requestResetPasswordEmail();
+
+        timeOffSet.set(10);
+        resetPassword(USER_LOGIN);
+        events.clear();
+
+        assertSecondPasswordResetFails(earlierUrl, oauth.getClientId());
+    }
+
+    @Test
+    public void passwordChangedByAdminRevokesEarlierLinks() throws IOException {
+        String earlierUrl = requestResetPasswordEmail();
+
+        timeOffSet.set(10);
+        consumerUser.admin().resetPassword(CredentialBuilder.password(USER_PASSWORD).build());
+
+        assertSecondPasswordResetFails(earlierUrl, oauth.getClientId());
+    }
+
+    @Test
+    public void earlierResetPasswordLinkWorksUntilPasswordIsChanged() throws IOException {
+        initiateResetPasswordFromResetPasswordPage(USER_LOGIN);
+        String earlierUrl = MailUtils.getPasswordResetEmailLink(mailServer.getLastReceivedMessage());
+        initiateResetPasswordFromResetPasswordPage(USER_LOGIN);
+
+        driver.open(earlierUrl);
+
+        updatePasswordPage.assertCurrent();
     }
 
     @Test

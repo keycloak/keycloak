@@ -1373,6 +1373,14 @@ The *Forgot password* form now sends at most one email to the same user every 30
 
 To change the cooldown, click the settings icon of the *Send Reset Email* step in the *Reset Credentials* flow and set *Cooldown between reset emails (seconds)*. The value `0` turns the cooldown off.
 
+=== Changing the password revokes earlier reset password links
+// https://github.com/keycloak/keycloak/issues/26815
+
+When the password of a user is changed, links in reset password emails requested before the change are no longer accepted.
+Opening such a link shows the same error as opening a link that was already used.
+Before, a user who requested several emails could change the password again with each of the links until it expired.
+This does not apply to users whose password is stored outside of {project_name}, for example in LDAP.
+
 === OIDC identity provider now respects `email_verified=false` from the ID token when Trust Email is enabled
 // https://github.com/keycloak/keycloak/issues/54245
 
