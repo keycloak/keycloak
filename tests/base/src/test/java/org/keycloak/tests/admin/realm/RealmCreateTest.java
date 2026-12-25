@@ -125,6 +125,10 @@ public class RealmCreateTest extends AbstractRealmTest {
         RealmRepresentation rep = new RealmRepresentation();
         rep.setRealm("new-re;alm");
         assertThrows(BadRequestException.class, () -> adminClient.realms().create(rep));
+        rep.setRealm("test%realm");
+        assertThrows(BadRequestException.class, () -> adminClient.realms().create(rep));
+        rep.setRealm("test^realm");
+        assertThrows(BadRequestException.class, () -> adminClient.realms().create(rep));
         rep.setRealm("");
         assertThrows(BadRequestException.class, () -> adminClient.realms().create(rep));
         rep.setRealm("new-realm");
