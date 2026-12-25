@@ -659,6 +659,15 @@ describe("Users", () => {
         userId: "userid1",
         userName: "username1",
       };
+
+      await kcAdminClient.identityProviders.create({
+        alias: "foobar",
+        providerId: "oidc",
+      });
+    });
+
+    after(async () => {
+      await kcAdminClient.identityProviders.del({ alias: "foobar" });
     });
 
     it("should list user federated identities and expect empty", async () => {

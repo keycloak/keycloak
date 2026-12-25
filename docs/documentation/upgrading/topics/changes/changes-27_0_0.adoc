@@ -1537,6 +1537,13 @@ With `ifResourceExists=FAIL`, such a request now fails.
 With `ifResourceExists=OVERWRITE`, it fails as well, because the partial import does not overwrite organizations.
 To import the other resources of the file with these policies, remove the organizations from the file.
 
+=== Linking a user to an unknown identity provider is rejected
+// https://github.com/keycloak/keycloak/issues/56588
+
+The Admin REST API endpoint `POST /admin/realms/\{realm}/users/\{id}/federated-identity/\{provider}` now returns HTTP `404 Not Found` if the realm has no identity provider with this alias, and HTTP `400 Bad Request` if the request has no user id.
+Previously, both requests returned HTTP `204 No Content` and stored the link.
+If a script links users to an identity provider, create the identity provider first.
+
 === Updating an authentication execution without a priority keeps its priority
 // https://github.com/keycloak/keycloak/issues/55932
 
