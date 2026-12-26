@@ -90,6 +90,7 @@ public class OID4VPIdentityProvider extends AbstractIdentityProvider<OID4VPIdent
     public static final String KEY_STATE = "state";
     public static final String KEY_RESPONSE_CODE = "responseCode";
     public static final String KEY_CROSS_DEVICE = "crossDevice";
+    public static final String KEY_ERROR = "error";
 
     public static final int QR_CODE_SIZE = 246;
 

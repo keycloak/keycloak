@@ -21,5 +21,6 @@ package org.keycloak.broker.oid4vp;
  * The response parameters unsealed from a {@code direct_post.jwt} JWE, together with the request
  * context they were resolved against.
  */
-public record DecryptedResponse(String vpToken, String state, RequestContext context) {
+public record DecryptedResponse(String vpToken, String error, String errorDescription, String state,
+        RequestContext context) {
 }

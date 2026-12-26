@@ -267,6 +267,14 @@ public abstract class OID4VPVerifierTestBase extends OID4VCIssuerTestBase {
         }
     }
 
+    // A wallet error leads back to the login page, which shows the message.
+    protected void assertReturnedToLoginPage(String message) {
+        String page = driver.driver().getPageSource();
+        assertTrue(page.contains("kc-form-login"),
+                "Expected the login page, was: " + driver.driver().getCurrentUrl());
+        assertTrue(page.contains(message), "Expected the message '" + message + "', was: " + page);
+    }
+
     protected void assertLoginContinued() {
         assertTrue(driver.driver().getCurrentUrl().contains("login-actions"),
                 "Expected to continue into the login flow, was: " + driver.driver().getCurrentUrl());

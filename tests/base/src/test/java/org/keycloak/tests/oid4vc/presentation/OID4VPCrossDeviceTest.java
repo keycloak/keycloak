@@ -110,6 +110,22 @@ public class OID4VPCrossDeviceTest extends OID4VPVerifierTestBase {
     }
 
     @Test
+    public void walletErrorReachesTheBrowserViaStatusPolling() throws Exception {
+        JsonNode request = crossDeviceRequestObject();
+        String state = request.path("state").asText();
+
+        Oid4vpDirectPostResponse response = wallet.directPostError(request, "access_denied", null);
+        assertEquals(200, response.getStatusCode());
+        assertTrue(response.getBody().isEmpty(),
+                "A cross device error must be answered with an empty JSON object");
+
+        JsonNode status = pollStatus(state);
+        assertEquals("complete", status.path("status").asText());
+        driver.open(status.path("redirectUri").asText());
+        assertReturnedToLoginPage("Access denied when authenticating with " + IDP_ALIAS);
+    }
+
+    @Test
     public void statusRevealsNothingWithoutTheBrowserSessionCookie() throws Exception {
         OID4VCTestContext credential = issueCredential();
         JsonNode request = crossDeviceRequestObject();

@@ -33,6 +33,9 @@ import org.keycloak.common.util.KeyUtils;
 import org.keycloak.common.util.PemUtils;
 import org.keycloak.crypto.Algorithm;
 import org.keycloak.crypto.KeyUse;
+import org.keycloak.events.Details;
+import org.keycloak.events.Errors;
+import org.keycloak.events.EventType;
 import org.keycloak.jose.jwk.JWK;
 import org.keycloak.jose.jwk.JWKBuilder;
 import org.keycloak.jose.jws.JWSHeader;
@@ -44,6 +47,7 @@ import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.annotations.TestSetup;
+import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.tests.oid4vc.OID4VCBasicWallet;
 import org.keycloak.tests.oid4vc.OID4VCTestContext;
 import org.keycloak.testsuite.util.oauth.oid4vc.Oid4vpDirectPostResponse;
@@ -189,6 +193,65 @@ public class OID4VPX509HashDirectPostTest extends OID4VPVerifierTestBase {
 
         driver.open(response.getRedirectUri());
         assertLoginContinued();
+    }
+
+    @Test
+    public void walletRefusalReturnsToTheLoginPageAndCanBeRetried() throws Exception {
+        OID4VCTestContext credential = issueCredential();
+        JsonNode request = requestObject();
+        events.clear();
+
+        Oid4vpDirectPostResponse response =
+                wallet.directPostError(request, "access_denied", "The user refused to share the credential");
+        assertNotCacheable(response);
+        assertEquals(200, response.getStatusCode());
+        EventAssertion.assertError(events.poll())
+                .type(EventType.IDENTITY_PROVIDER_LOGIN_ERROR)
+                .error(Errors.IDENTITY_PROVIDER_LOGIN_FAILURE)
+                .details(Details.IDENTITY_PROVIDER, IDP_ALIAS)
+                .details(Details.REASON, "access_denied: The user refused to share the credential");
+
+        driver.open(response.getRedirectUri());
+        assertReturnedToLoginPage("Access denied when authenticating with " + IDP_ALIAS);
+
+        JsonNode retry = requestObject();
+        driver.open(wallet.directPost(retry, wallet.present(credential, retry)).getRedirectUri());
+        assertLoginContinued();
+    }
+
+    @Test
+    public void otherWalletErrorReturnsToTheLoginPageAsUnexpectedError() {
+        JsonNode request = requestObject();
+
+        Oid4vpDirectPostResponse response = wallet.directPostError(request, "vp_formats_not_supported", null);
+        assertEquals(200, response.getStatusCode());
+
+        driver.open(response.getRedirectUri());
+        assertReturnedToLoginPage("Unexpected error when authenticating with identity provider");
+    }
+
+    @Test
+    public void walletErrorConsumesTheState() throws Exception {
+        OID4VCTestContext credential = issueCredential();
+        JsonNode request = requestObject();
+        assertEquals(200, wallet.directPostError(request, "access_denied", null).getStatusCode());
+
+        Oid4vpDirectPostResponse repeated = wallet.directPostError(request, "access_denied", null);
+        assertEquals(400, repeated.getStatusCode());
+        assertEquals("invalid_request", repeated.getError());
+        Oid4vpDirectPostResponse late = wallet.directPost(request, wallet.present(credential, request));
+        assertEquals(400, late.getStatusCode());
+        assertEquals("invalid_request", late.getError());
+    }
+
+    @Test
+    public void walletErrorIsNotShownInAnotherBrowser() {
+        JsonNode request = requestObject();
+        String completeAuth = wallet.directPostError(request, "access_denied", null).getRedirectUri();
+
+        driver.cookies().deleteAll();
+        driver.open(completeAuth);
+        assertLoginRejected();
     }
 
     @Test

@@ -83,7 +83,8 @@ import org.jboss.logging.Logger;
  *   <li>{@code GET /request-object/{handle}} serves the signed authorization request object.</li>
  *   <li>{@code POST /} receives the wallet's {@code direct_post} presentation, verifies it, and
  *       returns the browser redirect that finalizes login, or an empty JSON object for the cross
- *       device flow where the remote wallet cannot drive the browser.</li>
+ *       device flow where the remote wallet cannot drive the browser. An error response of the wallet
+ *       is answered the same way, so that the browser learns that the login failed.</li>
  *   <li>{@code GET /status} tells the polling login page whether the cross device presentation
  *       arrived.</li>
  *   <li>{@code GET /complete-auth} resolves the deferred identity and hands control back to Keycloak.</li>
@@ -161,10 +162,12 @@ public class OID4VPIdentityProviderEndpoint {
     public Response directPost(@FormParam(OID4VCConstants.VP_TOKEN) String vpToken,
             @FormParam(OAuth2Constants.STATE) String state,
             @FormParam(OAuth2Constants.RESPONSE) String response,
+            @FormParam(OAuth2Constants.ERROR) String error,
+            @FormParam(OAuth2Constants.ERROR_DESCRIPTION) String errorDescription,
             @QueryParam(FLOW_PARAM) String flow) {
         RequestContext requestContext;
         if (StringUtil.isNotBlank(response)) {
-            // direct_post.jwt, a JWE whose plaintext carries vp_token and state.
+            // direct_post.jwt, a JWE whose plaintext carries vp_token or error, and state.
             DecryptedResponse decrypted;
             try {
                 decrypted = decryptResponse(response);
@@ -174,12 +177,14 @@ public class OID4VPIdentityProviderEndpoint {
                         e.getMessage(), Errors.INVALID_REQUEST);
             }
             vpToken = decrypted.vpToken();
+            error = decrypted.error();
+            errorDescription = decrypted.errorDescription();
             state = decrypted.state();
             requestContext = decrypted.context();
         } else {
-            if (StringUtil.isBlank(vpToken) || StringUtil.isBlank(state)) {
+            if ((StringUtil.isBlank(vpToken) && StringUtil.isBlank(error)) || StringUtil.isBlank(state)) {
                 return loginError(Response.Status.BAD_REQUEST, OAuthErrorException.INVALID_REQUEST,
-                        "Missing vp_token or state", Errors.INVALID_REQUEST);
+                        "Missing vp_token, error or state", Errors.INVALID_REQUEST);
             }
             Map<String, String> stored = session.singleUseObjects().get(OID4VPIdentityProvider.CONTEXT_PREFIX + state);
             if (stored == null) {
@@ -187,8 +192,9 @@ public class OID4VPIdentityProviderEndpoint {
                         "Unknown or expired state", Errors.INVALID_REQUEST);
             }
             requestContext = RequestContext.fromMap(stored);
-            // The request object promised an encrypted response, so a plain post is a downgrade.
-            if (requestContext.isEncrypted()) {
+            // The request object promised an encrypted response, so a plain post is a downgrade. Only an
+            // error may be sent unencrypted, by a wallet unable to encrypt it (OID4VP 1.0 §8.3.1).
+            if (requestContext.isEncrypted() && StringUtil.isBlank(error)) {
                 return loginError(Response.Status.BAD_REQUEST, OAuthErrorException.INVALID_REQUEST,
                         "Expected an encrypted response", Errors.INVALID_REQUEST);
             }
@@ -199,6 +205,10 @@ public class OID4VPIdentityProviderEndpoint {
         if (authSession == null) {
             return loginError(Response.Status.BAD_REQUEST, OAuthErrorException.INVALID_REQUEST,
                     "Authentication session not found", Errors.INVALID_REQUEST);
+        }
+
+        if (StringUtil.isNotBlank(error)) {
+            return walletError(state, requestContext, error, errorDescription, isCrossDevice(flow));
         }
 
         String claimsJson;
@@ -221,24 +231,48 @@ public class OID4VPIdentityProviderEndpoint {
         // where the browser turns them into the brokered identity, and mark the login as deferred
         // under a fresh response_code. Deliberately only the claims and not a serialized identity
         // context: deserializing and later reserializing a context restores stale user property
-        // entries over whatever the identity provider mappers set in between. The state may have
-        // leaked through the request_uri, so only this direct_post response reveals the
-        // response_code (OID4VP session fixation defense).
-        String responseCode = UUID.randomUUID().toString();
+        // entries over whatever the identity provider mappers set in between.
         authSession.setAuthNote(OID4VPIdentityProvider.VERIFIED_CLAIMS_NOTE, claimsJson);
-        session.singleUseObjects().put(
-                OID4VPIdentityProvider.DEFERRED_PREFIX + state,
-                realm.getAccessCodeLifespanLogin(),
-                isCrossDevice(flow)
-                    ? Map.of(OID4VPIdentityProvider.KEY_ROOT_SESSION_ID, requestContext.rootSessionId(),
-                        OID4VPIdentityProvider.KEY_TAB_ID, requestContext.tabId(),
-                        OID4VPIdentityProvider.KEY_RESPONSE_CODE, responseCode,
-                        OID4VPIdentityProvider.KEY_CROSS_DEVICE, Boolean.TRUE.toString())
-                    : Map.of(OID4VPIdentityProvider.KEY_ROOT_SESSION_ID, requestContext.rootSessionId(),
-                        OID4VPIdentityProvider.KEY_TAB_ID, requestContext.tabId(),
-                        OID4VPIdentityProvider.KEY_RESPONSE_CODE, responseCode));
+        return deferToBrowser(state, requestContext, null, isCrossDevice(flow));
+    }
 
-        return isCrossDevice(flow)
+    // An error response of the wallet ends the presentation like a verified one does, and
+    // complete-auth reports it in the browser. The wallet is not authenticated, so whoever knows the
+    // state can end the presentation, but only the browser that started the login sees the result
+    // and it can start over.
+    protected Response walletError(String state, RequestContext requestContext, String error,
+            String errorDescription, boolean crossDevice) {
+        if (session.singleUseObjects().remove(OID4VPIdentityProvider.CONTEXT_PREFIX + state) == null) {
+            return loginError(Response.Status.BAD_REQUEST, OAuthErrorException.INVALID_REQUEST,
+                    "Unknown or expired state", Errors.INVALID_REQUEST);
+        }
+        event.event(EventType.IDENTITY_PROVIDER_LOGIN)
+                .detail(Details.IDENTITY_PROVIDER, provider.getConfig().getAlias())
+                .detail(Details.REASON, StringUtil.isBlank(errorDescription) ? error : error + ": " + errorDescription)
+                .error(Errors.IDENTITY_PROVIDER_LOGIN_FAILURE);
+        return deferToBrowser(state, requestContext, error, crossDevice);
+    }
+
+    // Leaves the outcome for complete-auth under a fresh response_code. The state may have leaked
+    // through the request_uri, so only this direct_post response reveals the response_code (OID4VP
+    // session fixation defense).
+    protected Response deferToBrowser(String state, RequestContext requestContext, String error,
+            boolean crossDevice) {
+        String responseCode = UUID.randomUUID().toString();
+        Map<String, String> deferred = new HashMap<>();
+        deferred.put(OID4VPIdentityProvider.KEY_ROOT_SESSION_ID, requestContext.rootSessionId());
+        deferred.put(OID4VPIdentityProvider.KEY_TAB_ID, requestContext.tabId());
+        deferred.put(OID4VPIdentityProvider.KEY_RESPONSE_CODE, responseCode);
+        if (crossDevice) {
+            deferred.put(OID4VPIdentityProvider.KEY_CROSS_DEVICE, Boolean.TRUE.toString());
+        }
+        if (error != null) {
+            deferred.put(OID4VPIdentityProvider.KEY_ERROR, error);
+        }
+        session.singleUseObjects().put(OID4VPIdentityProvider.DEFERRED_PREFIX + state,
+                realm.getAccessCodeLifespanLogin(), deferred);
+
+        return crossDevice
                 ? Response.ok(Map.of())
                         .type(MediaType.APPLICATION_JSON_TYPE).cacheControl(CacheControlUtil.noCache()).build()
                 : Response.ok(Map.of(OAuth2Constants.REDIRECT_URI, completeAuthUrl(state, responseCode)))
@@ -315,14 +349,23 @@ public class OID4VPIdentityProviderEndpoint {
             return loginErrorPage(authSession, Messages.SESSION_NOT_ACTIVE);
         }
 
+        session.getContext().setAuthenticationSession(authSession);
+        session.getContext().setClient(authSession.getClient());
+
+        String error = deferred.get(OID4VPIdentityProvider.KEY_ERROR);
+        if (error != null) {
+            // Both lead back to the login page, where the user can try again.
+            return OAuthErrorException.ACCESS_DENIED.equals(error)
+                    ? callback.cancelled(provider.getConfig())
+                    : callback.error(provider.getConfig(), Errors.IDENTITY_PROVIDER_LOGIN_FAILURE,
+                            Messages.IDENTITY_PROVIDER_UNEXPECTED_ERROR);
+        }
+
         String claimsJson = authSession.getAuthNote(OID4VPIdentityProvider.VERIFIED_CLAIMS_NOTE);
         if (claimsJson == null) {
             return loginErrorPage(authSession, Messages.IDENTITY_PROVIDER_UNEXPECTED_ERROR);
         }
         authSession.removeAuthNote(OID4VPIdentityProvider.VERIFIED_CLAIMS_NOTE);
-
-        session.getContext().setAuthenticationSession(authSession);
-        session.getContext().setClient(authSession.getClient());
 
         BrokeredIdentityContext context;
         try {
@@ -398,15 +441,20 @@ public class OID4VPIdentityProviderEndpoint {
             throw new VerificationException("Failed to decrypt the response", e);
         }
 
+        String error = payload.path(OAuth2Constants.ERROR).asText(null);
         JsonNode vpTokenNode = payload.get(OID4VCConstants.VP_TOKEN);
-        if (vpTokenNode == null || vpTokenNode.isNull()
-                || (vpTokenNode.isTextual() && StringUtil.isBlank(vpTokenNode.asText()))) {
+        if (StringUtil.isBlank(error) && (vpTokenNode == null || vpTokenNode.isNull()
+                || (vpTokenNode.isTextual() && StringUtil.isBlank(vpTokenNode.asText())))) {
             throw new VerificationException("Encrypted response is missing vp_token");
         }
         // The state sealed inside the ciphertext must match the one this key id was issued for.
         JsonNode stateNode = payload.get(OAuth2Constants.STATE);
         if (stateNode == null || !state.equals(stateNode.asText())) {
             throw new VerificationException("Encrypted response state mismatch");
+        }
+        if (StringUtil.isNotBlank(error)) {
+            return new DecryptedResponse(null, error,
+                    payload.path(OAuth2Constants.ERROR_DESCRIPTION).asText(null), state, requestContext);
         }
 
         String vpToken;
@@ -416,7 +464,7 @@ public class OID4VPIdentityProviderEndpoint {
         } catch (IOException e) {
             throw new VerificationException("Malformed vp_token in the encrypted response", e);
         }
-        return new DecryptedResponse(vpToken, state, requestContext);
+        return new DecryptedResponse(vpToken, null, null, state, requestContext);
     }
 
     /**

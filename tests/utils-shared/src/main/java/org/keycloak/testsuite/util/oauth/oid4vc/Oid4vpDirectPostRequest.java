@@ -15,6 +15,8 @@ public class Oid4vpDirectPostRequest extends AbstractHttpPostRequest<Oid4vpDirec
     private String vpToken;
     private String state;
     private String response;
+    private String error;
+    private String errorDescription;
 
     public Oid4vpDirectPostRequest(AbstractOAuthClient<?> client, String responseUri) {
         super(client);
@@ -37,6 +39,12 @@ public class Oid4vpDirectPostRequest extends AbstractHttpPostRequest<Oid4vpDirec
         return this;
     }
 
+    public Oid4vpDirectPostRequest error(String error, String errorDescription) {
+        this.error = error;
+        this.errorDescription = errorDescription;
+        return this;
+    }
+
     @Override
     protected String getEndpoint() {
         return responseUri;
@@ -47,6 +55,8 @@ public class Oid4vpDirectPostRequest extends AbstractHttpPostRequest<Oid4vpDirec
         parameter(OID4VCConstants.VP_TOKEN, vpToken);
         parameter(OAuth2Constants.STATE, state);
         parameter(OAuth2Constants.RESPONSE, response);
+        parameter(OAuth2Constants.ERROR, error);
+        parameter(OAuth2Constants.ERROR_DESCRIPTION, errorDescription);
     }
 
     @Override
