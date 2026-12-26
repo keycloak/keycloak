@@ -84,7 +84,12 @@ public class CookieAuthenticator implements Authenticator {
                 if (acrStore.getRequestedLevelOfAuthentication(context.getTopLevelFlow()) > Math.max(previouslyAuthenticatedLevel, Constants.MINIMUM_LOA)) {
                     // Step-up authentication, we keep the loa from the existing user session.
                     // The cookie alone is not enough and other authentications must follow.
-                    acrStore.setLevelAuthenticatedToCurrentRequest(previouslyAuthenticatedLevel);
+                    // A level that only records that the SSO cookie authenticated the session is not carried over: the authentication
+                    // that follows decides the level, and an authentication that records no level counts as the default level when the
+                    // flow has no level condition to set one.
+                    if (previouslyAuthenticatedLevel > Constants.MINIMUM_LOA) {
+                        acrStore.setLevelAuthenticatedToCurrentRequest(previouslyAuthenticatedLevel);
+                    }
 
                     if (authSession.getClientNote(Constants.KC_ACTION) != null) {
                         context.setForwardedInfoMessage(Messages.AUTHENTICATE_STRONG);
