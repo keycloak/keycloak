@@ -265,6 +265,13 @@ public class AcrStore {
 
 
     /**
+     * @return true if the flow configures a max age for at least one level, so the levels recorded by previous authentications apply
+     */
+    boolean isLevelAuthenticationConfigured(String flowId) {
+        return !LoAUtil.getLoaMaxAgesConfiguredInRealmFlow(authSession.getRealm(), flowId).isEmpty();
+    }
+
+    /**
      * @return highest authenticated level from previous authentication, which is still valid (not yet expired)
      */
     public int getHighestAuthenticatedLevelFromPreviousAuthentication(String flowId) {
