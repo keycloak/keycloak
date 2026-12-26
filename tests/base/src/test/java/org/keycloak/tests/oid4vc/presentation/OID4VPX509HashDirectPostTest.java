@@ -208,6 +208,7 @@ public class OID4VPX509HashDirectPostTest extends OID4VPVerifierTestBase {
         EventAssertion.assertError(events.poll())
                 .type(EventType.IDENTITY_PROVIDER_LOGIN_ERROR)
                 .error(Errors.IDENTITY_PROVIDER_LOGIN_FAILURE)
+                .clientId(OID4VCI_CLIENT_ID)
                 .details(Details.IDENTITY_PROVIDER, IDP_ALIAS)
                 .details(Details.REASON, "access_denied: The user refused to share the credential");
 

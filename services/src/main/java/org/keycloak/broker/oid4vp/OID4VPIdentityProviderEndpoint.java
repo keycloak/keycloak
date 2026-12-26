@@ -206,6 +206,7 @@ public class OID4VPIdentityProviderEndpoint {
             return loginError(Response.Status.BAD_REQUEST, OAuthErrorException.INVALID_REQUEST,
                     "Authentication session not found", Errors.INVALID_REQUEST);
         }
+        event.client(authSession.getClient());
 
         if (StringUtil.isNotBlank(error)) {
             return walletError(state, requestContext, error, errorDescription, isCrossDevice(flow));
