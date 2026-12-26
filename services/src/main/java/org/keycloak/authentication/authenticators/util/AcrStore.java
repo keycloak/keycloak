@@ -272,18 +272,34 @@ public class AcrStore {
         Map<Integer, Integer> levels = getCurrentAuthenticatedLevelsMap();
         if (levels == null || levels.isEmpty()) return NO_LOA;
 
+        Map<Integer, Integer> configuredMaxAges = LoAUtil.getLoaMaxAgesConfiguredInRealmFlow(authSession.getRealm(), flowId);
+        int maxLevel = getHighestLevelStillValid(levels, configuredMaxAges, Time.currentTime());
+
+        logger.tracef("Highest authenticated level from previous authentication of client '%s' in authentication '%s' was: %d",
+                authSession.getClient().getClientId(), authSession.getParentSession().getId(), maxLevel);
+        return maxLevel;
+    }
+
+    /**
+     * Highest level recorded by a previous authentication that is still valid.
+     *
+     * @param levels level to the time the level was authenticated, as recorded in the authentication session
+     * @param configuredMaxAges level to its max age, as configured in the level conditions of the flow
+     * @param currentTime current time
+     * @return the highest level that has not expired, {@link Constants#MINIMUM_LOA} if none has
+     */
+    static int getHighestLevelStillValid(Map<Integer, Integer> levels, Map<Integer, Integer> configuredMaxAges, int currentTime) {
         // Map was already saved, so it is SSO authentication at minimum. Using "0" level as the minimum level in this case
         int maxLevel = Constants.MINIMUM_LOA;
-        int currentTime = Time.currentTime();
 
-        Map<Integer, Integer> configuredMaxAges = LoAUtil.getLoaMaxAgesConfiguredInRealmFlow(authSession.getRealm(), flowId);
         if (configuredMaxAges.isEmpty()) {
-            // the flow has no level conditions, the levels of the previous authentications do not apply to it
-            return NO_LOA;
+            // The flow has no level conditions, so it has no max age for the levels of the previous authentications. None of them can
+            // be reused, but the session is still authenticated at the level the SSO cookie alone satisfies. Returning "no level" here
+            // would record NO_LOA for a session that is authenticated, see #56487.
+            return maxLevel;
         }
-        levels = new TreeMap<>(levels);
 
-        for (Map.Entry<Integer, Integer> entry : levels.entrySet()) {
+        for (Map.Entry<Integer, Integer> entry : new TreeMap<>(levels).entrySet()) {
             Integer levelMaxAge = configuredMaxAges.get(entry.getKey());
             if (levelMaxAge == null) {
                 logger.warnf("No condition found for level '%d' in the authentication flow", entry.getKey());
@@ -298,8 +314,6 @@ public class AcrStore {
             }
         }
 
-        logger.tracef("Highest authenticated level from previous authentication of client '%s' in authentication '%s' was: %d",
-                authSession.getClient().getClientId(), authSession.getParentSession().getId(), maxLevel);
         return maxLevel;
     }
 
