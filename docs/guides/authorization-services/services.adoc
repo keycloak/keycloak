@@ -73,6 +73,7 @@ operations create, read, update and delete resources and scopes in {project_name
 +
 A UMA-compliant Permission Endpoint which resource servers can use to manage permission tickets. This endpoint provides
 operations create, read, update, and delete permission tickets in {project_name}.
+Like the rest of the Protection API, this endpoint requires a protection API token (PAT) issued to the resource server, or to a user or service account granted the *uma_protection* role.
 
 [[obtaining-permissions]]
 == Obtaining permissions
