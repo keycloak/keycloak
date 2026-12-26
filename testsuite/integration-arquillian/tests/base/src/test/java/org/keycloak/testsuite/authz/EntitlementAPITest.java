@@ -140,7 +140,8 @@ public class EntitlementAPITest extends AbstractAuthzTest {
     public void addTestRealms(List<RealmRepresentation> testRealms) {
         testRealms.add(RealmBuilder.create().name("authz-test")
                 .realmRoles("uma_authorization")
-                .users(UserBuilder.create().username("marta").password("password").realmRoles("uma_authorization"))
+                .users(UserBuilder.create().username("marta").password("password").realmRoles("uma_authorization")
+                        .clientRoles(RESOURCE_SERVER_TEST, "uma_protection"))
                 .users(UserBuilder.create().username("kolo").password("password"))
                 .users(UserBuilder.create().username("offlineuser").password("password").realmRoles("offline_access"))
                 .clients(ClientBuilder.create().clientId(RESOURCE_SERVER_TEST)

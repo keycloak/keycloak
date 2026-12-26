@@ -1,5 +1,6 @@
 package org.keycloak.tests.authz.services.uma;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,8 +24,10 @@ import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
+import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.authorization.AuthorizationRequest;
+import org.keycloak.representations.idm.authorization.PermissionRequest;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceServerRepresentation;
@@ -48,12 +51,14 @@ import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakUrls;
+import org.keycloak.util.JsonSerialization;
 
 import org.apache.http.client.HttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -156,6 +161,52 @@ public class ProtectionApiTest {
         ResourceRepresentation created = authzClient.protection("marta", "password").resource()
                 .create(new ResourceRepresentation("marta-resource", Set.of()));
         assertNotNull(created.getId());
+    }
+
+    // the Permission API issues signed permission tickets that carry caller-supplied claims evaluated by claim-based
+    // policies, so, like the rest of the Protection API, it must only be available to the resource server itself and
+    // to holders of the uma_protection role
+    @Test
+    public void testPermissionApiRejectsUserWithoutProtectionRole() throws IOException {
+        ResourceRepresentation resource = createAdminManagedResource("permission-api-resource");
+
+        assertPermissionApiRejected("bob", new PermissionRequest(resource.getId()));
+
+        PermissionRequest withClaims = new PermissionRequest(resource.getId());
+        withClaims.setClaim("dept", "engineering");
+        assertPermissionApiRejected("bob", withClaims);
+    }
+
+    @Test
+    public void testPermissionApiAllowsResourceServerAndProtectionRoleHolder() {
+        ResourceRepresentation resource = createAdminManagedResource("permission-api-resource");
+
+        PermissionRequest withClaims = new PermissionRequest(resource.getId());
+        withClaims.setClaim("dept", "engineering");
+
+        assertNotNull(authzClient.protection().permission().create(withClaims).getTicket());
+        assertNotNull(authzClient.protection("alice", "password").permission().create(withClaims).getTicket());
+    }
+
+    // unlike the Permission API, the Policy API is intended for regular users: the token represents the consent given
+    // to the resource server to manage the permissions of the resources the user owns
+    @Test
+    public void testPolicyApiDoesNotRequireProtectionRole() {
+        ResourceRepresentation resource = ownerManagedResource("bob-resource");
+        resource.setOwner(realm.admin().users().search("bob", true).get(0).getId());
+        try (Response response = resourceServer.admin().authorization().resources().create(resource)) {
+            resource = response.readEntity(ResourceRepresentation.class);
+        }
+
+        UmaPermissionRepresentation permission = new UmaPermissionRepresentation();
+        permission.setName("share-bob-resource");
+        permission.addUser("alice");
+
+        ProtectionResource bob = authzClient.protection("bob", "password");
+        UmaPermissionRepresentation created = bob.policy(resource.getId()).create(permission);
+
+        assertNotNull(created.getId());
+        assertEquals(created.getId(), bob.policy(resource.getId()).findById(created.getId()).getId());
     }
 
     // findById(), delete() and update() resolved the target policy by resource ownership alone, with no
@@ -323,6 +374,23 @@ public class ProtectionApiTest {
         return resource;
     }
 
+    private ResourceRepresentation ownerManagedResource(String name) {
+        ResourceRepresentation resource = new ResourceRepresentation(name, Set.of());
+        resource.setOwnerManagedAccess(true);
+        return resource;
+    }
+
+    private void assertPermissionApiRejected(String username, PermissionRequest request) throws IOException {
+        RuntimeException exception = assertThrows(RuntimeException.class,
+                () -> authzClient.protection(username, "password").permission().create(request));
+        HttpResponseException response = assertInstanceOf(HttpResponseException.class, exception.getCause());
+        assertEquals(Status.FORBIDDEN.getStatusCode(), response.getStatusCode());
+
+        OAuth2ErrorRepresentation error = JsonSerialization.readValue(response.getBytes(), OAuth2ErrorRepresentation.class);
+        assertEquals("invalid_scope", error.getError());
+        assertEquals("Requires uma_protection scope.", error.getErrorDescription());
+    }
+
     /**
      * Creates a policy of the given type, associated with the given resource, directly through the
      * authorization model rather than through the self-service protection API. This simulates a policy
@@ -419,7 +487,8 @@ public class ProtectionApiTest {
         public RealmBuilder configure(RealmBuilder realm) {
             return realm
                     .users(UserBuilder.create("alice").name("Alice", "Test").email("alice@example.org").emailVerified(true).password("password"))
-                    .users(UserBuilder.create("marta").name("Marta", "Test").email("marta@example.org").emailVerified(true).password("password"));
+                    .users(UserBuilder.create("marta").name("Marta", "Test").email("marta@example.org").emailVerified(true).password("password"))
+                    .users(UserBuilder.create("bob").name("Bob", "Test").email("bob@example.org").emailVerified(true).password("password"));
         }
     }
 
