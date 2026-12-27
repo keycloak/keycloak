@@ -248,6 +248,9 @@ public final class LDAPContextManager implements AutoCloseable {
                         + "Current URL: %s", url);
             }
             env.put(Context.PROVIDER_URL, url);
+            // Kept separately from PROVIDER_URL, which JNDI narrows to the selected server and which the referral
+            // context rewrites, so that referrals are checked against every configured server on every hop.
+            env.put(LDAPConstants.PROVIDER_CONNECTION_URL, url);
         } else {
             logger.warn("LDAP URL is null. LDAPOperationManager won't work correctly");
         }

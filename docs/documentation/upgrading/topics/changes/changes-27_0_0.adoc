@@ -1559,6 +1559,16 @@ To change the priority of an execution, send the new value in the request.
 The `getPriority()` and `setPriority()` methods of `AuthenticationExecutionInfoRepresentation` now use `Integer` instead of `int`.
 The value is `null` when a representation is created without a priority.
 
+=== LDAP referrals are followed only to a configured server
+// https://github.com/keycloak/keycloak/issues/55764
+
+A referral is followed with the connection properties of the provider that received it, which include the bind credentials of the federation service account, or the password of the user being authenticated.
+{project_name} now follows a referral only when its URL names one of the servers of the provider's connection URL, comparing the scheme, the host and the port, so those credentials are not sent to a host that is not configured, nor over a transport that is not configured.
+A referral to any other host is not followed and the search continues with the next referral, as it already does for a referral that is not an LDAP URL.
+
+If your directory returns referrals to other hosts and *Referral* is set to `follow`, add those hosts to the connection URL of the provider, for example `ldap://ldap1.example.com:389 ldap://ldap2.example.com:389`.
+To restore the original behavior, set the option `spi-storage--ldap--secure-referral` to `false`, which disables the filtering of referrals altogether and is deprecated.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 

@@ -59,6 +59,18 @@ public class LDAPContextManagerTest {
     }
 
     @Test
+    public void getNonAuthConnectionPropertiesKeepsTheWholeFailoverListForReferralChecks() {
+        LDAPConfig config = ldapConfig(LDAPConstants.AUTH_TYPE_SIMPLE, "uid=admin,dc=example,dc=org",
+                "ldap://ldap1.example.org:389 ldap://ldap2.example.org:389");
+
+        Hashtable<Object, Object> env = LDAPContextManager.getNonAuthConnectionProperties(config);
+
+        // JNDI narrows PROVIDER_URL to the server it connected to, so referral checks read this property instead.
+        Assert.assertEquals("ldap://ldap1.example.org:389 ldap://ldap2.example.org:389",
+                env.get(LDAPConstants.PROVIDER_CONNECTION_URL));
+    }
+
+    @Test
     public void setAuthConnectionPropertiesPutsBindCredentialsIntoInitialEnv() {
         LDAPConfig config = ldapConfig(LDAPConstants.AUTH_TYPE_SIMPLE, "uid=admin,dc=example,dc=org", "ldap://localhost:389");
 
