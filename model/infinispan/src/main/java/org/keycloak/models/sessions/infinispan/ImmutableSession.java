@@ -79,7 +79,7 @@ public final class ImmutableSession {
                 return;
             }
             UserModel user;
-            if (Profile.isFeatureEnabled(Profile.Feature.TRANSIENT_USERS) && entity.getNotes().containsKey(SESSION_NOTE_LIGHTWEIGHT_USER)) {
+            if (Profile.isFeatureEnabled(Profile.Feature.TRANSIENT_USERS) && entity.getNotes() != null && entity.getNotes().containsKey(SESSION_NOTE_LIGHTWEIGHT_USER)) {
                 user = LightweightUserAdapter.fromString(session, expiration.realm(), entity.getNotes().get(SESSION_NOTE_LIGHTWEIGHT_USER));
             } else {
                 user = users.getUserById(expiration.realm(), entity.getUser());
@@ -97,7 +97,7 @@ public final class ImmutableSession {
                     entity.getIpAddress(),
                     entity.getAuthMethod(),
                     new HashMap<>(), // to break cyclic dependency between user and client session
-                    Map.copyOf(entity.getNotes()),
+                    entity.getNotes() == null ? Map.of() : Map.copyOf(entity.getNotes()),
                     entity.getState(),
                     entity.getStarted(),
                     entity.getLastSessionRefresh(),
@@ -108,6 +108,9 @@ public final class ImmutableSession {
             userSessionMap.put(copy.id(), copy);
         });
 
+        if (userSessionMap.isEmpty()) {
+            return Stream.empty();
+        }
         populateClientSessions(userSessionMap, clientSessionKeys, expiration, cache);
         return userSessionMap.values().stream()
                 .map(UserSessionModel.class::cast);
@@ -131,7 +134,7 @@ public final class ImmutableSession {
                 return;
             }
             UserModel user;
-            if (Profile.isFeatureEnabled(Profile.Feature.TRANSIENT_USERS) && entity.getNotes().containsKey(SESSION_NOTE_LIGHTWEIGHT_USER)) {
+            if (Profile.isFeatureEnabled(Profile.Feature.TRANSIENT_USERS) && entity.getNotes() != null && entity.getNotes().containsKey(SESSION_NOTE_LIGHTWEIGHT_USER)) {
                 user = LightweightUserAdapter.fromString(session, expiration.realm(), entity.getNotes().get(SESSION_NOTE_LIGHTWEIGHT_USER));
             } else {
                 user = users.getUserById(expiration.realm(), entity.getUserId());
@@ -149,7 +152,7 @@ public final class ImmutableSession {
                     entity.getIpAddress(),
                     entity.getAuthMethod(),
                     new HashMap<>(), // to break cyclic dependency between user and client session
-                    Map.copyOf(entity.getNotes()),
+                    entity.getNotes() == null ? Map.of() : Map.copyOf(entity.getNotes()),
                     entity.getState(),
                     entity.getStarted(),
                     entity.getLastSessionRefresh(),
@@ -160,6 +163,9 @@ public final class ImmutableSession {
         });
 
 
+        if (userSessionMap.isEmpty()) {
+            return Stream.empty();
+        }
         populateClientSessions(userSessionMap, expiration, cache, batchSize);
         return userSessionMap.values().stream().map(UserSessionModel.class::cast);
     }
@@ -182,7 +188,7 @@ public final class ImmutableSession {
                             entry.getKey().toId(),
                             client,
                             userSession,
-                            Map.copyOf(clientSession.getNotes()),
+                            clientSession.getNotes() == null ? Map.of() : Map.copyOf(clientSession.getNotes()),
                             clientSession.getRedirectUri(),
                             clientSession.getAction(),
                             clientSession.getAuthMethod(),
@@ -208,7 +214,7 @@ public final class ImmutableSession {
                     entity.createId(),
                     client,
                     userSession,
-                    Map.copyOf(entity.getNotes()),
+                    entity.getNotes() == null ? Map.of() : Map.copyOf(entity.getNotes()),
                     entity.getRedirectUri(),
                     entity.getAction(),
                     entity.getProtocol(),
