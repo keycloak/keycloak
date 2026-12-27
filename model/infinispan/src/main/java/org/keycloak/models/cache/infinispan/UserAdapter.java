@@ -115,6 +115,14 @@ public class UserAdapter implements CachedUserModel {
         return updated != null;
     }
 
+    boolean invalidateAndCheckExists() {
+        if (updated == null) {
+            userProviderCache.registerUserInvalidation(cached);
+            updated = modelSupplier.get();
+        }
+        return updated != null;
+    }
+
     @Override
     public void invalidate() {
         try {
