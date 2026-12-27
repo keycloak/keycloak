@@ -25,11 +25,9 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.keycloak.authorization.model.CachedModel;
-import org.keycloak.authorization.model.PermissionTicket;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.model.Scope;
-import org.keycloak.authorization.store.PermissionTicketStore;
 import org.keycloak.authorization.store.PolicyStore;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.cache.infinispan.LazyModel;
@@ -203,17 +201,6 @@ public class ResourceAdapter implements Resource, CachedModel<Resource> {
     @Override
     public void updateScopes(Set<Scope> scopes) {
         Resource updated = getDelegateForUpdate();
-
-        for (Scope scope : updated.getScopes()) {
-            if (!scopes.contains(scope)) {
-                PermissionTicketStore permissionStore = cacheSession.getPermissionTicketStore();
-                List<PermissionTicket> permissions = permissionStore.findByScope(getResourceServer(), scope);
-
-                for (PermissionTicket permission : permissions) {
-                    permissionStore.delete(permission.getId());
-                }
-            }
-        }
 
         PolicyStore policyStore = cacheSession.getPolicyStore();
 
