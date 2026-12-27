@@ -11,6 +11,7 @@ import jakarta.ws.rs.core.Response.Status;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.client.AuthzClient;
 import org.keycloak.authorization.client.Configuration;
+import org.keycloak.authorization.client.resource.ProtectedResource;
 import org.keycloak.authorization.client.resource.ProtectionResource;
 import org.keycloak.authorization.client.util.HttpResponseException;
 import org.keycloak.authorization.model.Policy;
@@ -128,6 +129,33 @@ public class ProtectionApiTest {
         ResourceRepresentation created = authzClient.protection("marta", "password").resource()
                 .create(new ResourceRepresentation("marta-resource", Set.of()));
         assertNotNull(created.getId());
+    }
+
+    @Test
+    public void testFindByMatchingUriOnlyReturnsResourcesOfDelegatedUser() {
+        // AuthzClient reuses the token of the last user, so get this before switching to a user
+        ProtectedResource serverResources = authzClient.protection().resource();
+        ResourceRepresentation serverResource = new ResourceRepresentation("server-resource", Set.of());
+        serverResource.setUris(Set.of("/server/*"));
+        serverResource = serverResources.create(serverResource);
+
+        ResourceRepresentation aliceResource = ownerManagedResource("alice-resource");
+        aliceResource.setUris(Set.of("/alice/*"));
+        aliceResource = authzClient.protection("alice", "password").resource().create(aliceResource);
+
+        for (String user : List.of("alice", "marta")) {
+            ProtectedResource resources = authzClient.protection(user, "password").resource();
+            assertEquals(List.of(), resources.findByMatchingUri("/server/a"));
+            assertEquals(0, resources.find(null, null, "/server/a", null, null, null, true, null, null).length);
+        }
+
+        assertEquals(List.of(), authzClient.protection("marta", "password").resource().findByMatchingUri("/alice/a"));
+
+        List<ResourceRepresentation> found = authzClient.protection("alice", "password").resource().findByMatchingUri("/alice/a");
+        assertEquals(List.of(aliceResource.getId()), found.stream().map(ResourceRepresentation::getId).toList());
+
+        found = serverResources.findByMatchingUri("/server/a");
+        assertEquals(List.of(serverResource.getId()), found.stream().map(ResourceRepresentation::getId).toList());
     }
 
     // findById(), delete() and update() resolved the target policy by resource ownership alone, with no

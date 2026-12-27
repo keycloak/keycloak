@@ -484,7 +484,7 @@ public class ResourceSetService {
             Map<Resource.FilterOption, String[]> attributes = new EnumMap<>(Resource.FilterOption.class);
 
             attributes.put(Resource.FilterOption.URI_NOT_NULL, new String[] {"true"});
-            attributes.put(Resource.FilterOption.OWNER, new String[] {resourceServer.getClientId()});
+            attributes.put(Resource.FilterOption.OWNER, search.getOrDefault(Resource.FilterOption.OWNER, new String[] {resourceServer.getClientId()}));
 
             List<Resource> serverResources = storeFactory.getResourceStore().find(this.resourceServer, attributes, firstResult != null ? firstResult : -1, maxResult != null ? maxResult : -1);
 
