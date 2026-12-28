@@ -286,6 +286,9 @@ public class SecureRequestObjectExecutor implements ClientPolicyExecutorProvider
             throw new ClientPolicyException(INVALID_REQUEST_OBJECT, "Request object not encrypted");
         }
 
+        // Record that this executor handled the current request, so the baseline nbf check can defer to it.
+        session.setAttribute(AuthzEndpointRequestParser.SECURE_REQUEST_OBJECT_HANDLED, Boolean.TRUE);
+
         logger.trace("Passed.");
     }
 

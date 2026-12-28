@@ -7,6 +7,7 @@ import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 
+import org.keycloak.OAuthErrorException;
 import org.keycloak.common.Profile;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
@@ -19,6 +20,7 @@ import org.keycloak.models.UserSessionModel;
 import org.keycloak.protocol.AuthorizationEndpointBase;
 import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequest;
 import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequestParserProcessor;
+import org.keycloak.protocol.oidc.endpoints.request.AuthzEndpointRequestObjectParser;
 import org.keycloak.representations.docker.DockerAccess;
 import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.Urls;
@@ -85,6 +87,14 @@ public class DockerEndpoint extends AuthorizationEndpointBase {
             event.error(Errors.INVALID_REQUEST);
 
             throw new ErrorResponseException("invalid_request", authRequest.getInvalidRequestMessage(), Response.Status.BAD_REQUEST);
+        }
+
+        try {
+            AuthzEndpointRequestObjectParser.validateRegisteredClaims(session, client);
+        } catch (RuntimeException e) {
+            event.detail(Details.REASON, e.getMessage());
+            event.error(OAuthErrorException.INVALID_REQUEST_OBJECT);
+            throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST_OBJECT, e.getMessage(), Response.Status.BAD_REQUEST);
         }
 
         authenticationSession = createAuthenticationSession(client, authRequest.getState());

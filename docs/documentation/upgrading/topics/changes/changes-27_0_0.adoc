@@ -296,6 +296,22 @@ The original issuer cannot be recovered from those links, so {project_name} cann
 Configure a separate provider alias for every additional issuer and establish links to the intended local users after verifying account ownership.
 Update applications that select a provider alias to use the appropriate new alias.
 
+=== OIDC request objects validate registered JWT claims
+// https://github.com/keycloak/keycloak/issues/55066
+
+{project_name} now checks the registered JWT claims of an OIDC request object after the signature is verified.
+If `exp` is present and the current time is on or after that value, if `nbf` is present and is more than 15 seconds in the future, if `aud` is present and does not include the realm issuer URL, or if `iss` is present and is not the client ID, the authorization request is rejected.
+When the `secure-request-object` executor handles the authorization request, that executor keeps its own `nbf` and `allowed-clock-skew` settings.
+Device, Docker, and pushed authorization requests still use the default `nbf` check, because that executor does not run there.
+`exp` and `nbf` may be fractional JSON numbers, as RFC 7519 allows. String timestamps are rejected.
+
+A request object that omits these claims is still accepted, unless a client policy with the `secure-request-object` executor requires them.
+The same checks apply to request objects sent to the authorization endpoint, retrieved from `request_uri`, and submitted through pushed authorization requests.
+A pushed authorization request with an invalid registered claim is rejected with HTTP 400 and `invalid_request_object` before a `request_uri` is issued.
+When the `secure-request-object` executor is attached, that executor still reports its own `invalid_request_object` errors.
+
+If a client sends request objects with an expired `exp`, a future `nbf`, an audience for another authorization server, or an issuer that is not the client ID, update the client so those claims are valid.
+
 === JWT authorization grants respect the Account linking only setting (CVE-2026-133222)
 // https://github.com/keycloak/keycloak/issues/56243
 

@@ -72,6 +72,11 @@ public abstract class AuthzEndpointRequestParser {
 
     public static final String AUTHZ_REQUEST_OBJECT = "ParsedRequestObject";
     public static final String AUTHZ_REQUEST_OBJECT_ENCRYPTED = "EncryptedRequestObject";
+    /**
+     * Set by the {@code secure-request-object} executor after it has checked the request object for the current
+     * authorization request. The baseline {@code nbf} check is skipped only when this is set.
+     */
+    public static final String SECURE_REQUEST_OBJECT_HANDLED = "SecureRequestObjectHandled";
 
     /** Set of known protocol GET params not to be stored into additionalReqParams} */
     public static final Set<String> KNOWN_REQ_PARAMS = new HashSet<>();
