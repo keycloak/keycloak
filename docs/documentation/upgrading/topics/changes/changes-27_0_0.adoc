@@ -73,9 +73,7 @@ Until then, the Jobs run the container as the current pods do and are rejected, 
 
 The {project_name} image runs as a non-root user, so the default image is not affected.
 A custom image that switches to `USER root`, or to a user name instead of a numeric user ID, fails to start with `runAsNonRoot: true`.
-Switch such an image back to a numeric non-root user, or set your own `securityContext` on the first container in `spec.unsupported.podTemplate`.
-When that container has a `securityContext`, the Operator uses it as it is and does not add any of these fields.
-When the pod template sets `runAsNonRoot`, or `runAsUser: 0`, in the pod's `securityContext`, the Operator does not add `runAsNonRoot`, and when it sets a `seccompProfile` there, the Operator does not add one.
+Switch such an image back to a numeric non-root user.
 
 === FIPS mode no longer supported on RHEL 8
 // https://github.com/keycloak/keycloak/issues/55509
