@@ -24,6 +24,7 @@ import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.userprofile.DefaultAttributes;
+import org.keycloak.userprofile.validator.UsernameIDNHomographValidator;
 import org.keycloak.userprofile.validator.UsernameProhibitedCharactersValidator;
 
 import org.apache.commons.lang3.RandomStringUtils;
@@ -230,7 +231,7 @@ public class UserSearchTest extends AbstractUserTest {
                 .username("inci").name("\u0130nci", "\u0130lhan").email("inci@localhost")
                 .attribute("attr", "\u0130nci").build();
         UserRepresentation ayse = UserBuilder.create()
-                .username("ayse").name("Ayse", "Yilmaz").email("ayse@localhost")
+                .username("ayse").name("Ayse", "Kaya").email("ayse@localhost")
                 .attribute("attr", "Ayse").build();
         UserRepresentation special = UserBuilder.create()
                 .username("special").name("O'Brien", "Back_slash").email("special@localhost").build();
@@ -260,12 +261,12 @@ public class UserSearchTest extends AbstractUserTest {
         assertThat(managedRealm.admin().users().count("\u0130lhan", "\u0130nci", null, null), is(1));
 
         // plain ASCII terms are still matched regardless of case
-        for (String term : List.of("AYSE", "ayse", "Ayse", "YILMAZ", "\"AYSE\"", "\"yilmaz\"")) {
+        for (String term : List.of("AYSE", "ayse", "Ayse", "KAYA", "\"AYSE\"", "\"kaya\"")) {
             assertThat(term, managedRealm.admin().users().search(term, null, null).stream().map(UserRepresentation::getUsername).collect(Collectors.toList()), contains("ayse"));
         }
         assertThat(managedRealm.admin().users().search(null, "AYS", null, null, null, null), hasSize(1));
         assertThat(managedRealm.admin().users().searchByFirstName("AYSE", true), hasSize(1));
-        assertThat(managedRealm.admin().users().searchByLastName("yilmaz", true), hasSize(1));
+        assertThat(managedRealm.admin().users().searchByLastName("kaya", true), hasSize(1));
         assertThat(managedRealm.admin().users().searchByAttributes(mapToSearchQuery(Map.of("attr", "AYSE"))), hasSize(1));
         assertThat(managedRealm.admin().users().searchByAttributes(mapToSearchQuery(Map.of("attr", "YS")), false), hasSize(1));
         assertThat(managedRealm.admin().users().count("AYSE"), is(1));
@@ -781,6 +782,21 @@ public class UserSearchTest extends AbstractUserTest {
             upConfig.getAttribute(UserModel.USERNAME).addValidation(UsernameProhibitedCharactersValidator.ID, prohibitedCharsOrigCfg);
             upResource.update(upConfig);
         }
+    }
+
+    @Test
+    public void usernameIsLowercasedBeforeEscaping() {
+        UserProfileResource upResource = managedRealm.admin().users().userProfile();
+        UPConfig upConfig = upResource.getConfiguration();
+        upConfig.getAttribute(UserModel.USERNAME).getValidations().remove(UsernameIDNHomographValidator.ID);
+        upResource.update(upConfig);
+        adminEvents.clear();
+
+        // Java lowercases a sigma at the end of a word to U+03C2, and with an escaped underscore before it to U+03C3
+        createUser("A_\u03A3", "sigma@localhost");
+
+        assertThat(managedRealm.admin().users().search("A_\u03A3", null, null), hasSize(1));
+        assertThat(managedRealm.admin().users().search("\"A_\u03A3\"", null, null), hasSize(1));
     }
 
     @Test

@@ -1258,18 +1258,25 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
             orPredicates.add(builder.equal(builder.lower(from.get(FIRST_NAME)), lower(builder, value)));
             orPredicates.add(builder.equal(builder.lower(from.get(LAST_NAME)), lower(builder, value)));
         } else {
-            boolean endsWithWildcard = value.endsWith("*");
-            value = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-            value = value.replace("*", "%");
-            if (value.isEmpty() || !endsWithWildcard) value += "%";
+            // lowercase before escaping, the lowercase of a letter can depend on the characters next to it
+            String lowercasePattern = prefixPattern(value.toLowerCase());
+            String pattern = prefixPattern(value);
 
-            orPredicates.add(builder.like(from.get(USERNAME), value.toLowerCase(), ESCAPE_BACKSLASH));
-            orPredicates.add(builder.like(from.get(EMAIL), value.toLowerCase(), ESCAPE_BACKSLASH));
-            orPredicates.add(builder.like(builder.lower(from.get(FIRST_NAME)), lower(builder, value), ESCAPE_BACKSLASH));
-            orPredicates.add(builder.like(builder.lower(from.get(LAST_NAME)), lower(builder, value), ESCAPE_BACKSLASH));
+            orPredicates.add(builder.like(from.get(USERNAME), lowercasePattern, ESCAPE_BACKSLASH));
+            orPredicates.add(builder.like(from.get(EMAIL), lowercasePattern, ESCAPE_BACKSLASH));
+            orPredicates.add(builder.like(builder.lower(from.get(FIRST_NAME)), lower(builder, pattern), ESCAPE_BACKSLASH));
+            orPredicates.add(builder.like(builder.lower(from.get(LAST_NAME)), lower(builder, pattern), ESCAPE_BACKSLASH));
         }
 
         return builder.or(orPredicates);
+    }
+
+    private static String prefixPattern(String value) {
+        boolean endsWithWildcard = value.endsWith("*");
+        value = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        value = value.replace("*", "%");
+        if (value.isEmpty() || !endsWithWildcard) value += "%";
+        return value;
     }
 
     private UserEntity userInEntityManagerContext(String id) {
