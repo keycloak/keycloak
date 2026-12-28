@@ -45,7 +45,7 @@ public abstract class AbstractClaimToRoleMapper extends AbstractClaimMapper {
             return;
         }
 
-        if (applies(mapperModel, context)) {
+        if (applies(mapperModel, context) && isAdminRoleGrantAllowed(session, realm, role, mapperModel)) {
             user.grantRole(role);
         }
     }
@@ -57,8 +57,9 @@ public abstract class AbstractClaimToRoleMapper extends AbstractClaimMapper {
             return;
         }
 
-        if (!applies(mapperModel, context)) {
-            user.deleteRoleMapping(role);
+        String roleName = mapperModel.getConfig().get(ConfigConstants.ROLE);
+        if (!context.hasMapperGrantedRole(roleName) && !applies(mapperModel, context)) {
+            revokeRole(user, role, context);
         }
     }
 
@@ -74,9 +75,11 @@ public abstract class AbstractClaimToRoleMapper extends AbstractClaimMapper {
         if (!context.hasMapperGrantedRole(roleName)) {
             if (applies(mapperModel, context)) {
                 context.addMapperGrantedRole(roleName);
-                user.grantRole(role);
+                if (isAdminRoleGrantAllowed(session, realm, role, mapperModel, context)) {
+                    user.grantRole(role);
+                }
             } else {
-                user.deleteRoleMapping(role);
+                revokeRole(user, role, context);
             }
         }
     }
@@ -109,10 +112,6 @@ public abstract class AbstractClaimToRoleMapper extends AbstractClaimMapper {
         if (role == null) {
             LOG.warnf("Unable to find role '%s' referenced by mapper '%s' on realm '%s'.", roleName,
                     mapperModel.getName(), realm.getName());
-            return null;
-        }
-
-        if (!isAdminRoleGrantAllowed(session, realm, role, mapperModel)) {
             return null;
         }
 
