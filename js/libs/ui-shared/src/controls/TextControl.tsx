@@ -62,6 +62,19 @@ export const TextControl = <
     disabled,
   });
 
+  // Surrounding white-space is almost always a typing or pasting mistake, so
+  // it is removed when the field loses focus. Passwords are left as entered.
+  const onBlur = () => {
+    const value: unknown = field.value;
+    if (rest.type !== "password" && typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed !== value) {
+        field.onChange(trimmed);
+      }
+    }
+    field.onBlur();
+  };
+
   return (
     <FormLabel
       name={name}
@@ -80,6 +93,7 @@ export const TextControl = <
         isDisabled={isDisabled}
         {...rest}
         {...field}
+        onBlur={onBlur}
       />
       {helperText && (
         <FormHelperText>
