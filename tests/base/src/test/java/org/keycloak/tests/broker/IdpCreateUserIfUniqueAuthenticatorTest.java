@@ -251,6 +251,7 @@ public class IdpCreateUserIfUniqueAuthenticatorTest {
         idpReviewPage.update("Attacker", "User", "victim-review@example.org");
 
         assertNotLinked(victimId);
+        assertAutoLinkBlockedReason(EventType.UPDATE_PROFILE_ERROR, IdpAutoLinkAuthenticator.REASON_PROFILE_EDITED);
         consumerRealm.admin().users().search("attacker-review", true).forEach(
                 u -> consumerRealm.admin().users().get(u.getId()).remove());
     }
@@ -283,6 +284,7 @@ public class IdpCreateUserIfUniqueAuthenticatorTest {
         idpReviewPage.prepareUpdate().firstName("Attacker").lastName("User").username("victim-username-review").submit();
 
         assertNotLinked(victimId);
+        assertAutoLinkBlockedReason(EventType.UPDATE_PROFILE_ERROR, IdpAutoLinkAuthenticator.REASON_PROFILE_EDITED);
         consumerRealm.admin().users().search("attacker-username-review", true).forEach(
                 u -> consumerRealm.admin().users().get(u.getId()).remove());
         consumerRealm.admin().users().search("victim-username-review", true).stream()
@@ -390,6 +392,7 @@ public class IdpCreateUserIfUniqueAuthenticatorTest {
         loginViaBroker("attacker-mapped");
 
         assertNotLinked(victimId);
+        assertFirstBrokerLoginErrorReason(IdpAutoLinkAuthenticator.REASON_EMAIL_MISMATCH);
     }
 
     @Test // 1131
@@ -660,11 +663,20 @@ public class IdpCreateUserIfUniqueAuthenticatorTest {
     }
 
     private void assertFirstBrokerLoginErrorReason(String reason) {
+        assertAutoLinkBlockedReason(EventType.IDENTITY_PROVIDER_FIRST_LOGIN_ERROR, reason);
+    }
+
+    /**
+     * Checks that the reason auto-link was blocked is recorded on the error event that ends the flow. When the block
+     * happens after the review profile page is submitted, that event is UPDATE_PROFILE_ERROR rather than
+     * IDENTITY_PROVIDER_FIRST_LOGIN_ERROR.
+     */
+    private void assertAutoLinkBlockedReason(EventType errorType, String reason) {
         EventRepresentation event = events.poll();
-        while (event != null && !EventType.IDENTITY_PROVIDER_FIRST_LOGIN_ERROR.name().equals(event.getType())) {
+        while (event != null && !errorType.name().equals(event.getType())) {
             event = events.poll();
         }
-        assertNotNull(event, "Expected an IDENTITY_PROVIDER_FIRST_LOGIN_ERROR event");
+        assertNotNull(event, "Expected an " + errorType.name() + " event");
         EventAssertion.assertError(event).details(Details.REASON, reason);
     }
 
