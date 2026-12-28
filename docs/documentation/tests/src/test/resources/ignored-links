@@ -60,6 +60,8 @@ https://keycloak.org/auth-type/dynamic-oauth2-scope
 https://keycloak.org/auth-type/parameterized-oauth2-scope
 # Will fail until the post-quantum cryptography guide is published in 27
 https://www.keycloak.org/server/post-quantum-cryptography
+# Will fail until the Android Restore Credentials guide is published in 27
+https://www.keycloak.org/securing-apps/android-restore-credentials
 https://www.keycloak.org/guides#extensions
 https://www.keycloak.org/authorization-services/policies
 https://www.keycloak.org/authorization-services/services#discovering-endpoints-and-metadata

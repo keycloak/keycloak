@@ -122,6 +122,10 @@ public abstract class AbstractOAuthClient<T> {
         return jwtAuthorizationGrantRequest(assertion).send();
     }
 
+    public RestoreCredentialGrantRequest restoreCredentialGrantRequest(String restoreCredential) {
+        return new RestoreCredentialGrantRequest(restoreCredential, this);
+    }
+
     public PermissionGrantRequest permissionGrantRequest() {
         return new PermissionGrantRequest(this);
     }

@@ -93,6 +93,8 @@ public final class OIDCConfigAttributes {
     public static final String JWT_AUTHORIZATION_GRANT_IDP = "oauth2.jwt.authorization.grant.idp";
     public static final String JWT_AUTHORIZATION_GRANT_AUDIENCE = "oauth2.jwt.authorization.grant.audience";
 
+    public static final String RESTORE_CREDENTIAL_ALLOWED_ORIGINS = "restore.credential.allowed.origins";
+
     public static final String EXTERNAL_TOKEN_ENABLED = "external.token.enabled";
     public static final String EXTERNAL_TOKEN_IDP = "external.token.idp";
 
