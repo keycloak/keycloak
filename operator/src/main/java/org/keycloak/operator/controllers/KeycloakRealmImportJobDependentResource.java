@@ -77,6 +77,10 @@ public class KeycloakRealmImportJobDependentResource extends KubernetesDependent
         buildKeycloakJobContainer(keycloakPodTemplate.getSpec().getContainers().get(0), primary, volumeName, config);
         keycloakPodTemplate.getSpec().getVolumes().add(buildSecretVolume(volumeName, secretName));
 
+        // the existing StatefulSet may have a digest derived from the secrets, which the job does not need
+        Optional.ofNullable(keycloakPodTemplate.getMetadata().getAnnotations()).ifPresent(a -> a.keySet()
+                .removeIf(k -> k.startsWith(WatchedResources.KEYCLOAK_WATCHED_HASH_ANNOTATION_PREFIX)));
+
         var labels = keycloakPodTemplate.getMetadata().getLabels();
 
         // The Job should not be selected with app=keycloak
@@ -85,11 +89,10 @@ public class KeycloakRealmImportJobDependentResource extends KubernetesDependent
         var kc = ContextUtils.getKeycloak(context);
         handleJobScheduling(kc, Optional.ofNullable(kc.getSpec().getImportSpec()).map(ImportSpec::getSchedulingSpec), keycloakPodTemplate.getSpec());
 
-        var envvars = keycloakPodTemplate
-                .getSpec()
-                .getContainers()
-                .get(0)
-                .getEnv();
+        var kcContainer = keycloakPodTemplate.getSpec().getContainers().get(0);
+        // the existing StatefulSet may have literal proxy values, which must not be copied to the job
+        kcContainer.setEnv(KeycloakDeploymentDependentResource.hideProxyValues(kcContainer.getEnv(), kc));
+        var envvars = kcContainer.getEnv();
 
         var cacheEnvVarName = getKeycloakOptionEnvVarName("cache");
         var healthEnvVarName = getKeycloakOptionEnvVarName("health-enabled");

@@ -18,8 +18,10 @@ package org.keycloak.operator.controllers;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
 
 import org.keycloak.operator.Constants;
+import org.keycloak.operator.Utils;
 import org.keycloak.operator.crds.v2alpha1.client.KeycloakOIDCClient;
 import org.keycloak.operator.crds.v2alpha1.client.KeycloakOIDCClientRepresentation;
 import org.keycloak.representations.admin.v2.OIDCClientRepresentation;
@@ -31,7 +33,9 @@ import io.fabric8.kubernetes.api.model.SecretKeySelector;
 import io.fabric8.kubernetes.client.ResourceNotFoundException;
 import io.javaoperatorsdk.operator.api.reconciler.Context;
 import io.javaoperatorsdk.operator.api.reconciler.ControllerConfiguration;
+import io.quarkiverse.operatorsdk.annotations.RBACRule;
 
+@RBACRule(apiGroups = "", resources = "secrets", verbs = {"get", "create", "update", "delete"})
 @ControllerConfiguration
 public class KeycloakOIDCClientController extends KeycloakClientBaseController<KeycloakOIDCClient, OIDCClientRepresentation, KeycloakOIDCClientRepresentation> {
 
@@ -41,10 +45,11 @@ public class KeycloakOIDCClientController extends KeycloakClientBaseController<K
     }
 
     @Override
-    boolean prepareRepresentation(
+    PreparedClient prepareRepresentation(
             KeycloakOIDCClientRepresentation crRepresentation, OIDCClientRepresentation targetRepresentation,
             Context<?> context) {
         boolean poll = false;
+        String secretValue = null;
         // create the payload via inlining of the secret
         Auth auth = crRepresentation.getAuth();
         if (auth != null) {
@@ -73,12 +78,26 @@ public class KeycloakOIDCClientController extends KeycloakClientBaseController<K
                             throw new ResourceNotFoundException(String.format("Secret key %s in %s/%s not found", secretSelector.getKey(), namespace, secretSelector.getName()));
                         }
                     } else {
-                        targetRepresentation.getAuth().setSecret(new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8));
+                        secretValue = new String(Base64.getDecoder().decode(value), StandardCharsets.UTF_8);
                     }
                 }
             }
         }
-        return poll;
+        // the hash is published in the status, so it is computed before the secret value is inlined,
+        // and only includes a nonce that tracks changes to the secret value
+        String hash;
+        HasMetadata primary = context.getPrimaryResource();
+        if (secretValue == null) {
+            SecretTracker.delete(context.getClient(), primary,
+                    SecretTracker.oidcClientTrackingSecretName(primary));
+            hash = Utils.hash(List.of(targetRepresentation));
+        } else {
+            String nonce = SecretTracker.track(context.getClient(), primary,
+                    SecretTracker.oidcClientTrackingSecretName(primary), Utils.hash(secretValue));
+            hash = Utils.hash(List.of(targetRepresentation, nonce));
+            targetRepresentation.getAuth().setSecret(secretValue);
+        }
+        return new PreparedClient(poll, hash);
     }
 
 }

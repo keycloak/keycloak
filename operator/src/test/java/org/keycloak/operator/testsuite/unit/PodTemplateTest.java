@@ -35,6 +35,7 @@ import org.keycloak.operator.controllers.KeycloakDeploymentDependentResource;
 import org.keycloak.operator.controllers.KeycloakDistConfigurator;
 import org.keycloak.operator.controllers.KeycloakRealmImportJobDependentResource;
 import org.keycloak.operator.controllers.KeycloakUpdateJobDependentResource;
+import org.keycloak.operator.controllers.SecretTracker;
 import org.keycloak.operator.controllers.WatchedResources;
 import org.keycloak.operator.controllers.WatchedResources.Watched;
 import org.keycloak.operator.crds.v2beta1.CRDUtils;
@@ -54,6 +55,7 @@ import io.fabric8.kubernetes.api.model.AffinityBuilder;
 import io.fabric8.kubernetes.api.model.ConfigMap;
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.EnvVar;
+import io.fabric8.kubernetes.api.model.EnvVarBuilder;
 import io.fabric8.kubernetes.api.model.IntOrString;
 import io.fabric8.kubernetes.api.model.LocalObjectReference;
 import io.fabric8.kubernetes.api.model.PodTemplateSpec;
@@ -80,6 +82,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
 import static org.keycloak.operator.ContextUtils.DIST_CONFIGURATOR_KEY;
@@ -90,6 +93,7 @@ import static org.keycloak.operator.ContextUtils.WATCHED_RESOURCES_KEY;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -963,7 +967,243 @@ public class PodTemplateTest {
         envVar = env.get("SECRET");
         assertEquals("key", envVar.getValueFrom().getSecretKeyRef().getKey());
 
-        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "instance-initial-admin", "my-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "my-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testCustomBootstrapAdminSecretsAreNotWatched() {
+        var bootstrap = new org.keycloak.operator.crds.v2beta1.deployment.spec.BootstrapAdminSpec();
+        var user = new org.keycloak.operator.crds.v2beta1.deployment.spec.BootstrapAdminSpec.User();
+        user.setSecret("custom-admin-user-secret");
+        bootstrap.setUser(user);
+        var service = new org.keycloak.operator.crds.v2beta1.deployment.spec.BootstrapAdminSpec.Service();
+        service.setSecret("custom-admin-service-secret");
+        bootstrap.setService(service);
+
+        getDeployment(null, null, builder -> builder.withBootstrapAdminSpec(bootstrap)
+                .addToEnv(new ValueOrSecret("SECRET", new SecretKeySelector("key", "my-secret", null))));
+
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "my-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testSharedBootstrapAdminSecretIsStillWatchedForOtherSettings() {
+        var bootstrap = new org.keycloak.operator.crds.v2beta1.deployment.spec.BootstrapAdminSpec();
+        var user = new org.keycloak.operator.crds.v2beta1.deployment.spec.BootstrapAdminSpec.User();
+        user.setSecret("shared-secret");
+        bootstrap.setUser(user);
+
+        getDeployment(null, null, builder -> builder.withBootstrapAdminSpec(bootstrap)
+                .editOrNewDatabaseSpec().withPasswordSecret(new SecretKeySelector("password", "shared-secret", null)).endDatabaseSpec());
+
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "shared-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testUserSuppliedBootstrapAdminVariablesAreStillWatched() {
+        // the service account options are only first-class when bootstrapAdmin.service is set,
+        // so a secret referenced by the same variable from elsewhere is not an admin secret
+        getDeployment(null, null, builder -> builder
+                .addToEnv(new ValueOrSecret("KC_BOOTSTRAP_ADMIN_CLIENT_ID", new SecretKeySelector("key", "my-secret", null))));
+
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret", "my-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testImportJobDoesNotCopyWatchedHashAnnotations() {
+        Consumer<StatefulSetBuilder> legacyHash = builder -> builder.editSpec().editTemplate().editMetadata()
+                .addToAnnotations(WatchedResources.KEYCLOAK_WATCHED_HASH_ANNOTATION_PREFIX + "secret-hash", "legacy-digest")
+                .addToAnnotations("other", "kept").endMetadata().endTemplate().endSpec();
+
+        Job importJob = getImportJob(builder -> {
+        }, builder -> {
+        }, legacyHash);
+
+        var annotations = importJob.getSpec().getTemplate().getMetadata().getAnnotations();
+        assertFalse(annotations.containsKey(WatchedResources.KEYCLOAK_WATCHED_HASH_ANNOTATION_PREFIX + "secret-hash"));
+        assertEquals("kept", annotations.get("other"));
+    }
+
+    private StatefulSet getDeploymentWithOperatorEnv(Map<String, String> operatorEnv) {
+        this.deployment = new KeycloakDeploymentDependentResource() {
+            @Override
+            protected String getEnv(String name) {
+                return operatorEnv.get(name);
+            }
+        };
+        return getDeployment(null);
+    }
+
+    private static Map<String, EnvVar> envOf(StatefulSet statefulSet) {
+        return statefulSet.getSpec().getTemplate().getSpec().getContainers().get(0).getEnv().stream()
+                .collect(Collectors.toMap(EnvVar::getName, Function.identity()));
+    }
+
+    @Test
+    public void testProxyUrlWithCredentialsIsReferencedFromTrackingSecret() {
+        var statefulSet = getDeploymentWithOperatorEnv(Map.of("HTTP_PROXY", "http://user:pass@proxy", "HTTPS_PROXY", "http://other:secret@proxy", "NO_PROXY", "localhost"));
+
+        var env = envOf(statefulSet);
+
+        for (String name : List.of("HTTP_PROXY", "HTTPS_PROXY")) {
+            var envVar = env.get(name);
+            assertNull(envVar.getValue());
+            // the update job copies the references of the current StatefulSet, whose key may already be removed
+            assertEquals(Boolean.TRUE, envVar.getValueFrom().getSecretKeyRef().getOptional());
+            assertEquals(SecretTracker.keycloakTrackingSecretName(createKeycloak(null, s -> {
+            })), envVar.getValueFrom().getSecretKeyRef().getName());
+            assertEquals(name, envVar.getValueFrom().getSecretKeyRef().getKey());
+        }
+        // NO_PROXY is only a list of hosts
+        assertEquals("localhost", env.get("NO_PROXY").getValue());
+        var yaml = Serialization.asYaml(statefulSet);
+        assertFalse(yaml.contains("user:pass"));
+        assertFalse(yaml.contains("other:secret"));
+
+        // the tracking secret is not itself watched
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testProxyUrlWithoutCredentialsIsNotTracked() {
+        var statefulSet = getDeploymentWithOperatorEnv(Map.of("HTTP_PROXY", "http://proxy:3128", "NO_PROXY", "localhost"));
+
+        var env = envOf(statefulSet);
+
+        assertEquals("http://proxy:3128", env.get("HTTP_PROXY").getValue());
+        assertEquals("localhost", env.get("NO_PROXY").getValue());
+        assertNull(env.get("HTTPS_PROXY"));
+        Mockito.verify(this.watchedResources).annotateDeployment(Mockito.eq(Watched.of("example-tls-secret")), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testProxyCredentialsOverriddenByPodTemplateAreNotStored() throws Exception {
+        this.deployment = new KeycloakDeploymentDependentResource() {
+            @Override
+            protected String getEnv(String name) {
+                return Map.of("HTTP_PROXY", "http://user:pass@proxy", "HTTPS_PROXY", "http://other:secret@proxy").get(name);
+            }
+        };
+        var podTemplate = new PodTemplateSpecBuilder().withNewSpec().addNewContainer()
+                .addNewEnv().withName("HTTP_PROXY").withValue("http://proxy:3128").endEnv()
+                .endContainer().endSpec().build();
+
+        var statefulSet = getDeployment(podTemplate);
+
+        var env = envOf(statefulSet);
+        assertEquals("http://proxy:3128", env.get("HTTP_PROXY").getValue());
+        assertEquals("HTTPS_PROXY", env.get("HTTPS_PROXY").getValueFrom().getSecretKeyRef().getKey());
+
+        var captor = ArgumentCaptor.forClass(Watched.class);
+        Mockito.verify(this.watchedResources).annotateDeployment(captor.capture(), Mockito.eq(Secret.class), Mockito.any(), Mockito.any());
+        var secretData = Watched.class.getDeclaredField("secretData");
+        secretData.setAccessible(true);
+        // only the value that is still referenced is stored
+        assertEquals(Set.of("HTTPS_PROXY"), ((Map<?, ?>) secretData.get(captor.getValue())).keySet());
+    }
+
+    @Test
+    public void testJobsDoNotCopyProxyCredentialsFromExistingStatefulSet() {
+        // a StatefulSet created by an earlier version of the operator
+        Consumer<StatefulSetBuilder> literals = builder -> builder.editSpec().editTemplate().editSpec().editFirstContainer()
+                .addNewEnv().withName("HTTP_PROXY").withValue("http://user:pass@proxy").endEnv()
+                .addNewEnv().withName("HTTPS_PROXY").withValue("http://proxy:3128").endEnv()
+                .addNewEnv().withName("NO_PROXY").withValue("localhost").endEnv()
+                .endContainer().endSpec().endTemplate().endSpec();
+
+        Job updateJob = getUpdateJob(builder -> {
+        }, builder -> {
+        }, literals);
+        Job importJob = getImportJob(builder -> {
+        }, builder -> {
+        }, literals);
+
+        var initEnv = updateJob.getSpec().getTemplate().getSpec().getInitContainers().get(0).getEnv().stream()
+                .collect(Collectors.toMap(EnvVar::getName, Function.identity()));
+        var importEnv = importJob.getSpec().getTemplate().getSpec().getContainers().get(0).getEnv().stream()
+                .collect(Collectors.toMap(EnvVar::getName, Function.identity()));
+        for (var job : List.of(updateJob, importJob)) {
+            assertFalse(Serialization.asYaml(job).contains("user:pass"));
+        }
+        for (var env : List.of(initEnv, importEnv)) {
+            assertNull(env.get("HTTP_PROXY").getValue());
+            assertEquals(SecretTracker.keycloakTrackingSecretName(createKeycloak(null, s -> {
+            })), env.get("HTTP_PROXY").getValueFrom().getSecretKeyRef().getName());
+            assertEquals("HTTP_PROXY", env.get("HTTP_PROXY").getValueFrom().getSecretKeyRef().getKey());
+            assertEquals(Boolean.TRUE, env.get("HTTP_PROXY").getValueFrom().getSecretKeyRef().getOptional());
+            // no credentials
+            assertEquals("http://proxy:3128", env.get("HTTPS_PROXY").getValue());
+            assertEquals("localhost", env.get("NO_PROXY").getValue());
+        }
+    }
+
+    @Test
+    public void testJobsKeepProxyCredentialsDefinedInTheCR() {
+        // not from the operator, so there is no tracking secret entry to refer to, and the CR is as readable as the StatefulSet
+        Consumer<KeycloakSpecBuilder> userProxy = builder -> builder.addToEnv(new ValueOrSecret("HTTP_PROXY", "http://user:pass@proxy"));
+
+        Job updateJob = getUpdateJob(userProxy, userProxy, builder -> {
+        });
+        Job importJob = getImportJob(userProxy, builder -> {
+        }, builder -> {
+        });
+
+        var initEnv = updateJob.getSpec().getTemplate().getSpec().getInitContainers().get(0).getEnv().stream()
+                .collect(Collectors.toMap(EnvVar::getName, Function.identity()));
+        var importEnv = importJob.getSpec().getTemplate().getSpec().getContainers().get(0).getEnv().stream()
+                .collect(Collectors.toMap(EnvVar::getName, Function.identity()));
+        for (var env : List.of(initEnv, importEnv)) {
+            assertEquals("http://user:pass@proxy", env.get("HTTP_PROXY").getValue());
+        }
+    }
+
+    @Test
+    public void testJobsKeepProxyDefinedInCRWhenValueChanged() {
+        Consumer<KeycloakSpecBuilder> userProxy = builder -> builder.addToEnv(new ValueOrSecret("HTTP_PROXY", "http://user:new@proxy"));
+        // the existing StatefulSet was generated from the CR, so replace the value rather than adding a duplicate entry
+        Consumer<StatefulSetBuilder> oldStatefulSetProxy = builder -> builder.editSpec().editTemplate().editSpec().editFirstContainer()
+                .editMatchingEnv(e -> "HTTP_PROXY".equals(e.getName())).withValue("http://user:old@proxy").endEnv().endContainer().endSpec().endTemplate().endSpec();
+
+        Job updateJob = getUpdateJob(userProxy, userProxy, oldStatefulSetProxy);
+        Job importJob = getImportJob(userProxy, builder -> {
+        }, oldStatefulSetProxy);
+
+        var initEnv = updateJob.getSpec().getTemplate().getSpec().getInitContainers().get(0).getEnv().stream()
+                .collect(Collectors.toMap(EnvVar::getName, Function.identity()));
+        var importEnv = importJob.getSpec().getTemplate().getSpec().getContainers().get(0).getEnv().stream()
+                .collect(Collectors.toMap(EnvVar::getName, Function.identity()));
+        for (var env : List.of(initEnv, importEnv)) {
+            assertEquals("http://user:old@proxy", env.get("HTTP_PROXY").getValue());
+            assertNull(env.get("HTTP_PROXY").getValueFrom());
+        }
+    }
+
+    @Test
+    public void testHideProxyValuesRespectsPrecedence() {
+        Keycloak keycloak = createKeycloak(null, builder -> builder
+                .addToEnv(new ValueOrSecret("HTTP_PROXY", "http://user:env@proxy"))
+                .editOrNewUnsupported().editOrNewPodTemplate().editOrNewSpec().addNewContainer()
+                .addNewEnv().withName("HTTPS_PROXY").withValue("http://user:podtemplate@proxy").endEnv()
+                .endContainer().endSpec().endPodTemplate().endUnsupported());
+
+        List<EnvVar> statefulSetEnv = List.of(
+                new EnvVarBuilder().withName("HTTP_PROXY").withValue("http://user:operator@proxy").build(),
+                new EnvVarBuilder().withName("HTTPS_PROXY").withValue("http://user:podtemplate@proxy").build());
+
+        // When operator has HTTP_PROXY and HTTPS_PROXY configured:
+        // - HTTP_PROXY on StatefulSet was from operator (since operator overrides spec.env), so it should be hidden
+        // - HTTPS_PROXY on StatefulSet was from podTemplate (which overrides operator), so it should remain literal
+        Map<String, String> operatorEnv = Map.of(
+                "HTTP_PROXY", "http://user:operator@proxy",
+                "HTTPS_PROXY", "http://user:operator@proxy");
+
+        List<EnvVar> result = KeycloakDeploymentDependentResource.hideProxyValues(statefulSetEnv, keycloak, operatorEnv::get);
+
+        var resultMap = result.stream().collect(Collectors.toMap(EnvVar::getName, Function.identity()));
+        assertNotNull(resultMap.get("HTTP_PROXY").getValueFrom().getSecretKeyRef());
+        assertNull(resultMap.get("HTTP_PROXY").getValue());
+        assertEquals("http://user:podtemplate@proxy", resultMap.get("HTTPS_PROXY").getValue());
+        assertNull(resultMap.get("HTTPS_PROXY").getValueFrom());
     }
 
 }

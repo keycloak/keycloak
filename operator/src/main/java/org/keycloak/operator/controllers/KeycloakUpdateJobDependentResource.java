@@ -132,7 +132,7 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
     private void addPodSpecTemplate(JobSpecFluent<?> builder, Keycloak keycloak, Context<Keycloak> context) {
         var podTemplate = builder.withNewTemplate();
         podTemplate.withMetadata(createMetadata(podName(keycloak), keycloak));
-        PodSpec podSpec = createPodSpec(context);
+        PodSpec podSpec = createPodSpec(keycloak, context);
         KeycloakRealmImportJobDependentResource.handleJobScheduling(
                 keycloak,
                 Optional.ofNullable(keycloak.getSpec().getUpdateSpec()).map(UpdateSpec::getSchedulingSpec),
@@ -141,7 +141,7 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
         podTemplate.endTemplate();
     }
 
-    private PodSpec createPodSpec(Context<Keycloak> context) {
+    private PodSpec createPodSpec(Keycloak keycloak, Context<Keycloak> context) {
         StatefulSet current = ContextUtils.getCurrentStatefulSet(context).orElseThrow();
         StatefulSet desired = ContextUtils.getDesiredStatefulSet(context);
 
@@ -163,7 +163,7 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
         current.getSpec().getTemplate().getSpec().getVolumes().stream().filter(v -> !desiredVolumes.contains(v.getName())).forEach(builder::addToVolumes);
         // TODO: what else should get merged - there could be additional stuff from the unsupported PodTemplate
 
-        addInitContainer(builder, current);
+        addInitContainer(builder, current, keycloak);
         addContainer(builder, desired);
         builder.addNewVolume()
                 .withName(WORK_DIR_VOLUME_NAME)
@@ -178,9 +178,10 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
         return builder.build();
     }
 
-    private static void addInitContainer(PodSpecBuilder builder, StatefulSet current) {
+    private static void addInitContainer(PodSpecBuilder builder, StatefulSet current, Keycloak keycloak) {
         var existing = CRDUtils.firstContainerOf(current).orElseThrow();
         var containerBuilder = builder.addNewInitContainerLike(existing);
+        containerBuilder.withEnv(KeycloakDeploymentDependentResource.hideProxyValues(containerBuilder.buildEnv(), keycloak));
         configureContainer(containerBuilder, INIT_CONTAINER_NAME, INIT_CONTAINER_ARGS);
         containerBuilder.endInitContainer();
     }

@@ -65,6 +65,14 @@ import static io.smallrye.config.common.utils.StringUtil.replaceNonAlphanumericB
 public class KeycloakDistConfigurator {
 
     public static final String KC_PREFIX = "KC_";
+
+    static final String BOOTSTRAP_ADMIN_USERNAME = "bootstrap-admin-username";
+    static final String BOOTSTRAP_ADMIN_PASSWORD = "bootstrap-admin-password";
+    static final String BOOTSTRAP_ADMIN_CLIENT_ID = "bootstrap-admin-client-id";
+    static final String BOOTSTRAP_ADMIN_CLIENT_SECRET = "bootstrap-admin-client-secret";
+    static final List<String> BOOTSTRAP_ADMIN_OPTIONS = List.of(BOOTSTRAP_ADMIN_USERNAME, BOOTSTRAP_ADMIN_PASSWORD,
+            BOOTSTRAP_ADMIN_CLIENT_ID, BOOTSTRAP_ADMIN_CLIENT_SECRET);
+
     /**
      * Specify first-class citizens fields which should not be added as general server configuration property
      */
@@ -101,21 +109,21 @@ public class KeycloakDistConfigurator {
 
     void configureBootstrapAdmin() {
         optionMapper(Function.identity())
-                .mapOption("bootstrap-admin-username",
+                .mapOption(BOOTSTRAP_ADMIN_USERNAME,
                         keycloakCR -> Optional.ofNullable(keycloakCR.getSpec().getBootstrapAdminSpec())
                                 .map(BootstrapAdminSpec::getUser).map(BootstrapAdminSpec.User::getSecret)
                                 .or(() -> Optional.of(KeycloakAdminSecretDependentResource.getName(keycloakCR)))
                                 .map(s -> new SecretKeySelector("username", s, null)).orElse(null))
-                .mapOption("bootstrap-admin-password",
+                .mapOption(BOOTSTRAP_ADMIN_PASSWORD,
                         keycloakCR -> Optional.ofNullable(keycloakCR.getSpec().getBootstrapAdminSpec())
                                 .map(BootstrapAdminSpec::getUser).map(BootstrapAdminSpec.User::getSecret)
                                 .or(() -> Optional.of(KeycloakAdminSecretDependentResource.getName(keycloakCR)))
                                 .map(s -> new SecretKeySelector("password", s, null)).orElse(null));
 
         optionMapper(keycloakCR -> keycloakCR.getSpec().getBootstrapAdminSpec())
-                .mapOption("bootstrap-admin-client-id",
+                .mapOption(BOOTSTRAP_ADMIN_CLIENT_ID,
                         spec -> Optional.ofNullable(spec.getService()).map(BootstrapAdminSpec.Service::getSecret).map(s -> new SecretKeySelector(Constants.CLIENT_ID_KEY, s, null)).orElse(null))
-                .mapOption("bootstrap-admin-client-secret",
+                .mapOption(BOOTSTRAP_ADMIN_CLIENT_SECRET,
                         spec -> Optional.ofNullable(spec.getService()).map(BootstrapAdminSpec.Service::getSecret).map(s -> new SecretKeySelector(Constants.CLIENT_SECRET_KEY, s, null)).orElse(null));
     }
 
