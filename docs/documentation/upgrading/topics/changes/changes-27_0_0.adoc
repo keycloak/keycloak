@@ -198,6 +198,16 @@ When a redirect URI is rejected, {project_name} displays an error page instead o
 Review affected client configurations and use literal loopback addresses where appropriate, or ensure that legitimate hostnames satisfy the configured scheme and permitted-domain rules.
 Existing registrations are not automatically rewritten or removed.
 
+=== Opaque redirect URIs require exact match
+// https://github.com/keycloak/keycloak/issues/56316
+
+Wildcards in the valid redirect URIs of a client no longer apply when the redirect URI sent by the client is opaque, which means that it has no `/` after the scheme, for example `$$myapp:callback$$` or `$$mailto:john@example.com$$`.
+Previously a pattern such as `$$myapp:*$$` accepted any of those URIs.
+They are now compared using exact string matching.
+
+If a client uses opaque redirect URIs, register each of them explicitly.
+Wildcards for hierarchical URIs with a custom scheme, for example `$$myapp:/callback/*$$`, continue to work.
+
 === Client registration policies restrict full scope (CVE-2026-109081)
 // https://github.com/keycloak/keycloak/issues/54702
 
