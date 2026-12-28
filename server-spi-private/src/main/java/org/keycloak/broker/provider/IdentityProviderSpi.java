@@ -25,7 +25,7 @@ import org.keycloak.provider.Spi;
  */
 public class IdentityProviderSpi implements Spi {
 
-    public static final String IDENTITY_PROVIDER_SPI_NAME = "identity_provider";
+    public static final String IDENTITY_PROVIDER_SPI_NAME = "identity-provider";
 
     @Override
     public boolean isInternal() {

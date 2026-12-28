@@ -20,6 +20,8 @@ URL. Otherwise, it discovers keys from `<ISSUER>/.well-known/openid-configuratio
 
 By default, the token is not sent to external discovery or JWKS endpoints. If an external endpoint requires authentication, the server operator can allow its HTTPS origin with the server option `spi-identity-provider--kubernetes--additional-token-forwarding-allowed-origins`. Configure origins only; paths, query strings, and fragments are not accepted. This is a server-level setting because the token belongs to the Keycloak deployment and must not be exposed by a realm administrator.
 
+The allowed origins apply only to runtime key retrieval and fallback discovery. When the identity provider is saved or updated, the token is sent to the issuer discovery URL only if it is a trusted Kubernetes API server endpoint. Save-time discovery from an external endpoint that requires the token is not supported, even if its origin is allowed.
+
 Each identity provider must have a unique issuer. Each client must also have a unique subject identifier for each
 issuer. As the subject identifier is built from the namespace and service account name, each client must have its own
 service account if multiple clients share a namespace.

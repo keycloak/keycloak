@@ -1050,6 +1050,21 @@ Environment.setHomeDir(tmp);
     }
 
     @Test
+    public void testRenamedIdentityProviderSpiOption() {
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev", "--spi-identity_provider--kubernetes--additional-token-forwarding-allowed-origins=https://example.com");
+        assertEquals(CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
+        assertThat(nonRunningPicocli.getOutString(), containsString("The identity provider SPI was renamed from `identity_provider` to `identity-provider`."));
+        assertThat(nonRunningPicocli.getOutString(), containsString("kc.spi-identity_provider--kubernetes--additional-token-forwarding-allowed-origins"));
+    }
+
+    @Test
+    public void testIdentityProviderSpiOptionNoRenameWarning() {
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev", "--spi-identity-provider--kubernetes--additional-token-forwarding-allowed-origins=https://example.com");
+        assertEquals(CommandLine.ExitCode.OK, nonRunningPicocli.exitCode);
+        assertThat(nonRunningPicocli.getOutString(), not(containsString("The identity provider SPI was renamed")));
+    }
+
+    @Test
     public void testDerivedShowConfig() {
         NonRunningPicocli nonRunningPicocli = build("build", "--metrics-enabled=true", "--features=user-event-metrics", "--event-metrics-user-enabled=true", "--db=dev-file");
 

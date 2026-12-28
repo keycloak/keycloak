@@ -88,6 +88,7 @@ public class Picocli {
 
     static final String PROVIDER_TIMESTAMP_ERROR = "A provider JAR was updated since the last build, please rebuild for this to be fully utilized.";
     static final String PROVIDER_TIMESTAMP_WARNING = "A provider jar has a different timestamp than when the optimized container image was created. If you are changing provider jars after the build, you must run another build to properly account for those modifications.";
+    private static final String LEGACY_IDENTITY_PROVIDER_SPI_PREFIX = PropertyMappers.KC_SPI_PREFIX + "-identity_provider-";
     public static final String KC_PROVIDER_FILE_PREFIX = "kc.provider.file.";
     public static final String ARG_PREFIX = "--";
     public static final String ARG_SHORT_PREFIX = "-";
@@ -249,6 +250,7 @@ public class Picocli {
         final Set<String> deprecatedInUse = new LinkedHashSet<>();
         final Set<String> missingOption = new LinkedHashSet<>();
         final Set<String> ambiguousSpi = new LinkedHashSet<>();
+        final Set<String> renamedSpi = new LinkedHashSet<>();
         final Set<String> unnecessary = new LinkedHashSet<>();
         final LinkedHashMap<String, String> secondClassOptions = new LinkedHashMap<>();
 
@@ -269,6 +271,10 @@ public class Picocli {
                 }
                 if (PropertyMappers.isMaybeSpiBuildTimeProperty(name)) {
                     ambiguousSpi.add(name);
+                }
+                // TODO: remove once the identity_provider SPI rename is no longer a concern
+                if (name.startsWith(LEGACY_IDENTITY_PROVIDER_SPI_PREFIX)) {
+                    renamedSpi.add(name);
                 }
             }
             PropertyMapper<?> mapper = PropertyMappers.getMapper(name);
@@ -329,6 +335,9 @@ public class Picocli {
         }
         if (!ambiguousSpi.isEmpty()) {
             warn("The following SPI options are using the legacy format and are not being treated as build time options. Please use the new format with the appropriate -- separators to resolve this ambiguity: " + String.join("\n", ambiguousSpi));
+        }
+        if (!renamedSpi.isEmpty()) {
+            warn("The identity provider SPI was renamed from `identity_provider` to `identity-provider`. The following options use the old name and are ignored. Please use `spi-identity-provider--` in place of `spi-identity_provider--`: " + String.join(", ", renamedSpi));
         }
         secondClassOptions.forEach((key, firstClass) -> {
             if (Configuration.getConfigValue(firstClass).getConfigSourceName() != null) {

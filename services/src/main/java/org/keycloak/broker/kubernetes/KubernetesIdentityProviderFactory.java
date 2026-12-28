@@ -53,6 +53,10 @@ public class KubernetesIdentityProviderFactory extends AbstractIdentityProviderF
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    Set<String> getAdditionalTokenForwardingAllowedOrigins() {
+        return additionalTokenForwardingAllowedOrigins;
+    }
+
     @Override
     public List<ProviderConfigProperty> getConfigMetadata() {
         return ProviderConfigurationBuilder.create()

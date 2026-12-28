@@ -7,6 +7,9 @@ import java.nio.file.Path;
 import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.representations.JsonWebToken;
 
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.HttpClients;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -126,6 +129,29 @@ class KubernetesUtilsTest {
         assertFalse(KubernetesUtils.isValidHttpsOrigin("https://example.com?query"));
         assertNull(KubernetesUtils.endpointOrigin("http://example.com"));
         assertNull(KubernetesUtils.endpointOrigin("https://user@example.com"));
+    }
+
+    @Test
+    void noRedirectsRequestConfigPreservesClientTimeoutsAndDisablesRedirects() throws IOException {
+        RequestConfig clientConfig = RequestConfig.custom()
+                .setConnectTimeout(1111)
+                .setSocketTimeout(2222)
+                .setConnectionRequestTimeout(3333)
+                .setRedirectsEnabled(true)
+                .build();
+        try (CloseableHttpClient client = HttpClients.custom().setDefaultRequestConfig(clientConfig).build()) {
+            RequestConfig config = KubernetesUtils.noRedirectsRequestConfig(KubernetesTestSessions.sessionWith(client));
+
+            assertFalse(config.isRedirectsEnabled());
+            assertEquals(1111, config.getConnectTimeout());
+            assertEquals(2222, config.getSocketTimeout());
+            assertEquals(3333, config.getConnectionRequestTimeout());
+        }
+    }
+
+    @Test
+    void noRedirectsRequestConfigDisablesRedirectsWithoutSession() {
+        assertFalse(KubernetesUtils.noRedirectsRequestConfig(null).isRedirectsEnabled());
     }
 
     @Test

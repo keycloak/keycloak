@@ -2,7 +2,6 @@ package org.keycloak.broker.kubernetes;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -14,7 +13,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.keycloak.common.crypto.CryptoIntegration;
 import org.keycloak.common.util.KeyUtils;
-import org.keycloak.connections.httpclient.HttpClientProvider;
 import org.keycloak.crypto.PublicKeysWrapper;
 import org.keycloak.jose.jwk.JSONWebKeySet;
 import org.keycloak.jose.jwk.JWK;
@@ -109,30 +107,7 @@ class KubernetesJwksEndpointLoaderTest {
                 })
                 .build();
 
-        HttpClientProvider httpClientProvider = (HttpClientProvider) Proxy.newProxyInstance(
-                HttpClientProvider.class.getClassLoader(),
-                new Class<?>[]{HttpClientProvider.class},
-                (proxy, method, args) -> {
-                    if ("getHttpClient".equals(method.getName())) {
-                        return httpClient;
-                    }
-                    if ("getMaxConsumedResponseSize".equals(method.getName())) {
-                        return HttpClientProvider.DEFAULT_MAX_CONSUMED_RESPONSE_SIZE;
-                    }
-                    return null;
-                }
-        );
-
-        session = (KeycloakSession) Proxy.newProxyInstance(
-                KeycloakSession.class.getClassLoader(),
-                new Class<?>[]{KeycloakSession.class},
-                (proxy, method, args) -> {
-                    if ("getProvider".equals(method.getName()) && args != null && args.length == 1 && args[0] == HttpClientProvider.class) {
-                        return httpClientProvider;
-                    }
-                    return null;
-                }
-        );
+        session = KubernetesTestSessions.sessionWith(httpClient);
     }
 
     @AfterEach
@@ -271,6 +246,8 @@ class KubernetesJwksEndpointLoaderTest {
         exchange.sendResponseHeaders(status, bytes.length);
         try (OutputStream os = exchange.getResponseBody()) {
             os.write(bytes);
+        } finally {
+            exchange.close();
         }
     }
 }
