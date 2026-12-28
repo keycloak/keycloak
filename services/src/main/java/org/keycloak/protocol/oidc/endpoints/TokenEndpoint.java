@@ -144,8 +144,8 @@ public class TokenEndpoint {
 
         if (!grantType.equals(UMA_GRANT_TYPE)) {
             checkClient();
-            checkParameterDuplicated();
         }
+        checkParameterDuplicated();
 
         checkParameters();
 

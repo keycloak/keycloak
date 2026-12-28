@@ -188,9 +188,11 @@ public class AuthorizationAPITest extends AbstractAuthzTest {
         AuthorizationResponse response = authzClient.authorization("marta", "password").authorize(request);
         assertNotNull(response.getToken());
 
-        request.setMetadata(new AuthorizationRequest.Metadata());
-        request.getMetadata().setResponseMode("decision");
-        response = authzClient.authorization("marta", "password").authorize(request);
+        AuthorizationRequest decisionRequest = new AuthorizationRequest();
+        decisionRequest.addPermission(authzClient.protection().resource().findByName("Resource A").getId());
+        decisionRequest.setMetadata(new AuthorizationRequest.Metadata());
+        decisionRequest.getMetadata().setResponseMode("decision");
+        response = authzClient.authorization("marta", "password").authorize(decisionRequest);
         assertNull(response.getToken());
         assertTrue((Boolean) response.getOtherClaims().getOrDefault("result", "false"));
 

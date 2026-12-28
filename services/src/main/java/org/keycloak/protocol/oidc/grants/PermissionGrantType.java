@@ -53,6 +53,9 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
 
         event.detail(Details.AUTH_METHOD, "oauth_credentials");
 
+        String responseMode = formParams.getFirst("response_mode");
+        boolean decisionMode = "decision".equals(responseMode);
+
         String accessTokenString = null;
         String authorizationHeader = headers.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
@@ -141,6 +144,12 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
         String rpt = formParams.getFirst("rpt");
 
         if (rpt != null) {
+            if (decisionMode) {
+                event.error(Errors.INVALID_REQUEST);
+                throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_REQUEST,
+                        "RPTs are not supported in decision mode.", Response.Status.BAD_REQUEST);
+            }
+
             AccessToken accessToken = session.tokens().decode(rpt, AccessToken.class);
             if (accessToken == null) {
                 String errorMessage = "RPT signature is invalid";
@@ -166,12 +175,19 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
         // permissions have a format like RESOURCE#SCOPE1,SCOPE2
         List<String> permissions = formParams.get("permission");
         String responsePermissionsLimit = formParams.getFirst("response_permissions_limit");
-        Integer maxResults = responsePermissionsLimit != null ? Integer.parseInt(responsePermissionsLimit) : null;
+        Integer maxResults = responsePermissionsLimit != null && !decisionMode ? Integer.parseInt(responsePermissionsLimit) : null;
 
         if (permissions != null) {
             event.detail(Details.PERMISSION, String.join("|", permissions));
             String permissionResourceFormat = formParams.getFirst("permission_resource_format");
             boolean permissionResourceMatchingUri = Boolean.parseBoolean(formParams.getFirst("permission_resource_matching_uri"));
+
+            if (decisionMode && "uri".equals(permissionResourceFormat)) {
+                event.error(Errors.INVALID_REQUEST);
+                throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_REQUEST,
+                        "URI resource format is not supported in decision mode.", Response.Status.BAD_REQUEST);
+            }
+
             authorizationRequest.addPermissions(permissions, permissionResourceFormat, permissionResourceMatchingUri, maxResults);
         }
 
@@ -183,11 +199,11 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
             metadata.setIncludeResourceName(Boolean.parseBoolean(responseIncludeResourceName));
         }
 
-        if (responsePermissionsLimit != null) {
+        if (responsePermissionsLimit != null && !decisionMode) {
             metadata.setLimit(maxResults);
         }
 
-        metadata.setResponseMode(formParams.getFirst("response_mode"));
+        metadata.setResponseMode(responseMode);
 
         authorizationRequest.setMetadata(metadata);
 
@@ -201,6 +217,11 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
     @Override
     public EventType getEventType() {
         return EventType.PERMISSION_TOKEN;
+    }
+
+    @Override
+    public Set<String> getSupportedMultivaluedRequestParameters() {
+        return Set.of("permission");
     }
 
     @Override

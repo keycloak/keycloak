@@ -374,53 +374,22 @@ public class UmaGrantTypeTest extends AbstractResourceServerTest {
     public void testObtainDecisionUsingAccessToken() throws Exception {
         AccessTokenResponse accessTokenResponse = getAuthzClient().obtainAccessToken("marta", "password");
 
-        // use "rsid" as "uri"
-        // uri and scopes exist
-        AuthorizationResponse response = authorizeDecision(accessTokenResponse.getToken(), null,
-            new PermissionRequest("/resource", "ScopeA", "ScopeB"));
+        AuthorizationResponse response = authorizeDecision(accessTokenResponse.getToken(),
+            new PermissionRequest(resourceA.getId(), "ScopeA", "ScopeB"));
         assertTrue((Boolean) response.getOtherClaims().getOrDefault("result", "false"));
 
-        // uri and scopes are empty
+        // resource and scopes are empty
         try {
-            response = authorizeDecision(accessTokenResponse.getToken(), null, new PermissionRequest(null));
+            response = authorizeDecision(accessTokenResponse.getToken(), new PermissionRequest(null));
             fail();
         } catch (Exception ignore) {
         }
 
-        // uri is empty but scopes exist
-        response = authorizeDecision(accessTokenResponse.getToken(), null, new PermissionRequest(null, "ScopeA", "ScopeB"));
-        assertTrue((Boolean) response.getOtherClaims().getOrDefault("result", "false"));
-
-        // test wild card
-        ResourcePermissionRepresentation permission = new ResourcePermissionRepresentation();
-        ResourceRepresentation resourceB = addResource("Resource B", null, Collections.singleton("/rs/*"), false, "ScopeD",
-            "ScopeE");
-
-        permission.setName(resourceB.getName() + " Permission");
-        permission.addResource(resourceB.getName());
-        permission.addPolicy(grantPolicy.getName());
-
-        getClient(getRealm()).authorization().permissions().resource().create(permission).close();
-
-        // matchingUri is null, then result error
+        // resource is empty but scopes exist
         try {
-            response = authorizeDecision(accessTokenResponse.getToken(), null,
-                new PermissionRequest("/rs/data", "ScopeD", "ScopeE"));
+            authorizeDecision(accessTokenResponse.getToken(), new PermissionRequest(null, "ScopeA", "ScopeB"));
             fail();
-        } catch (Exception ignore) {
-        }
-
-        // matchingUri is true, then result true
-        response = authorizeDecision(accessTokenResponse.getToken(), true,
-            new PermissionRequest("/rs/data", "ScopeD", "ScopeE"));
-        assertTrue((Boolean) response.getOtherClaims().getOrDefault("result", "false"));
-
-        // matchingUri is false, then result error
-        try {
-            response = authorizeDecision(accessTokenResponse.getToken(), false,
-                new PermissionRequest("/rs/data", "ScopeD", "ScopeE"));
-            fail();
-        } catch (Exception ignore) {
+        } catch (AuthorizationDeniedException ignore) {
         }
     }
 
@@ -459,7 +428,7 @@ public class UmaGrantTypeTest extends AbstractResourceServerTest {
 
         // exact URI must be denied — the Admin Resource's deny policy applies
         try {
-            authorizeDecision(token, true, new PermissionRequest("/api/admin", "ScopeA"));
+            authorizeMatchingUri(token, new PermissionRequest("/api/admin", "ScopeA"));
             fail("Should be denied for /api/admin");
         } catch (AuthorizationDeniedException expected) {
         }
@@ -482,7 +451,7 @@ public class UmaGrantTypeTest extends AbstractResourceServerTest {
         };
         for (String mutatedUri : mutatedUris) {
             try {
-                authorizeDecision(token, true, new PermissionRequest(mutatedUri, "ScopeA"));
+                authorizeMatchingUri(token, new PermissionRequest(mutatedUri, "ScopeA"));
                 fail("Should be denied for mutated URI: " + mutatedUri);
             } catch (AuthorizationDeniedException expected) {
             }
@@ -490,7 +459,7 @@ public class UmaGrantTypeTest extends AbstractResourceServerTest {
 
         // URIs with curly braces (template parameters) must still match the template resource, not fall through to /*
         try {
-            authorizeDecision(token, true, new PermissionRequest("/api/{version}/admin", "ScopeA"));
+            authorizeMatchingUri(token, new PermissionRequest("/api/{version}/admin", "ScopeA"));
             fail("Should be denied for URI with curly braces");
         } catch (AuthorizationDeniedException expected) {
         }
@@ -502,7 +471,7 @@ public class UmaGrantTypeTest extends AbstractResourceServerTest {
         };
         for (String invalidUri : invalidUris) {
             try {
-                authorizeDecision(token, true, new PermissionRequest(invalidUri, "ScopeA"));
+                authorizeMatchingUri(token, new PermissionRequest(invalidUri, "ScopeA"));
                 fail("Should be denied for invalid URI: " + invalidUri);
             } catch (RuntimeException expected) {
                 assertTrue(expected.getCause() instanceof HttpResponseException
@@ -538,7 +507,7 @@ public class UmaGrantTypeTest extends AbstractResourceServerTest {
 
         // sanity check — the exact URI is denied
         try {
-            authorizeDecision(token, true, new PermissionRequest("/api/admin", "ScopeA"));
+            authorizeMatchingUri(token, new PermissionRequest("/api/admin", "ScopeA"));
             fail("Should be denied for /api/admin");
         } catch (AuthorizationDeniedException expected) {
         }
@@ -546,9 +515,9 @@ public class UmaGrantTypeTest extends AbstractResourceServerTest {
         // the form decoder decodes "%252Fadmin" exactly once, to the literal text "%2Fadmin" - it must not
         // resolve to "/api/admin" (bypassing the deny policy) or produce an unresolved "//". It resolves to
         // the wildcard catch-all resource instead and is granted there, like any other non-matching URI.
-        AuthorizationResponse response = authorizeDecision(token, true,
+        AuthorizationResponse response = authorizeMatchingUri(token,
                 new PermissionRequest("/api/%252Fadmin", "ScopeA"));
-        assertTrue((Boolean) response.getOtherClaims().getOrDefault("result", "false"),
+        assertNotNull(response.getToken(),
                 "Double-encoded slash should resolve to the catch-all resource and be granted, not denied or rejected");
     }
 
@@ -579,10 +548,22 @@ public class UmaGrantTypeTest extends AbstractResourceServerTest {
         String token = accessTokenResponse.getToken();
 
         // must resolve to the configured absolute-URI resources, not fail with "resource not found"
-        assertTrue((Boolean) authorizeDecision(token, true,
-                new PermissionRequest("https://my.domain/example/one", "ScopeA")).getOtherClaims().getOrDefault("result", "false"));
-        assertTrue((Boolean) authorizeDecision(token, true,
-                new PermissionRequest("https://my.other.domain/example/one", "ScopeA")).getOtherClaims().getOrDefault("result", "false"));
+        assertNotNull(authorizeMatchingUri(token,
+                new PermissionRequest("https://my.domain/example/one", "ScopeA")).getToken());
+        assertNotNull(authorizeMatchingUri(token,
+                new PermissionRequest("https://my.other.domain/example/one", "ScopeA")).getToken());
+    }
+
+    private AuthorizationResponse authorizeMatchingUri(String accessToken, PermissionRequest permission) {
+        AuthorizationRequest request = new AuthorizationRequest();
+        request.addPermission(permission.getResourceId(), List.copyOf(permission.getScopes()));
+
+        AuthorizationRequest.Metadata metadata = new AuthorizationRequest.Metadata();
+        metadata.setPermissionResourceFormat("uri");
+        metadata.setPermissionResourceMatchingUri(true);
+        request.setMetadata(metadata);
+
+        return getAuthzClient().authorization(accessToken).authorize(request);
     }
 
     @Test
