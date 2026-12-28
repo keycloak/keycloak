@@ -39,6 +39,7 @@ public class JwtPreAuthCodeHandler implements PreAuthCodeHandler {
         JwtPreAuthCode jwtBody = (JwtPreAuthCode) new JwtPreAuthCode()
                 .salt(salt)
                 .context(clonedCtx)
+                .type(JwtPreAuthCode.TOKEN_TYPE)
                 .issuer(getCredentialIssuer())
                 .addAudience(getTokenEndpoint())
                 .issuedNow()
@@ -72,6 +73,14 @@ public class JwtPreAuthCodeHandler implements PreAuthCodeHandler {
     private void verifyPreAuthCodeClaims(JwtPreAuthCode jwtPayload) throws VerificationException {
         if (jwtPayload.getContext() == null) {
             throw new VerificationException("Not a jwt pre-auth code: no pre-auth code context found");
+        }
+
+        // Other realm-signed tokens may carry a context claim, e.g. set by a protocol mapper
+        if (!JwtPreAuthCode.TOKEN_TYPE.equals(jwtPayload.getType())) {
+            String message = String.format(
+                    "Unexpected type of jwt pre-auth code: %s (expected) != %s (actual)",
+                    JwtPreAuthCode.TOKEN_TYPE, jwtPayload.getType());
+            throw new VerificationException(message);
         }
 
         String expectedIssuer = getCredentialIssuer();
