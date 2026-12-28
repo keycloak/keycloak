@@ -203,6 +203,26 @@ class KubernetesJwksEndpointLoaderTest {
     }
 
     @Test
+    void loadKeysAuthenticatedFallbackDiscoveryDoesNotSendTokenToNonAllowlistedJwksOrigin(@TempDir Path tempDir) throws Exception {
+        String trustedIssuer = "https://kubernetes.default.svc";
+        Path tokenFile = tempDir.resolve("token");
+        String token = createToken(trustedIssuer);
+        Files.writeString(tokenFile, token);
+
+        // discovery is served by the trusted endpoint, but advertises a jwks_uri on a different, non-allowlisted origin
+        KubernetesJwksEndpointLoader loader = new KubernetesJwksEndpointLoader(
+                session, trustedIssuer, null, Set.of(), tokenFile.toFile());
+
+        PublicKeysWrapper keys = loader.loadKeys();
+        assertNotNull(keys);
+        assertEquals(2, recordedRequests.size());
+        assertEquals("/.well-known/openid-configuration", recordedRequests.get(0).path());
+        assertEquals("Bearer " + token, recordedRequests.get(0).authorization());
+        assertEquals("/jwks", recordedRequests.get(1).path());
+        assertNull(recordedRequests.get(1).authorization());
+    }
+
+    @Test
     void loadKeysDoesNotFollowRedirectsOnAuthenticatedRequests(@TempDir Path tempDir) throws Exception {
         String trustedIssuer = "https://kubernetes.default.svc";
         Path tokenFile = tempDir.resolve("token");
