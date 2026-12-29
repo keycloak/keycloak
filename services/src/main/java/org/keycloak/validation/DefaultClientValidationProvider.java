@@ -27,7 +27,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.keycloak.authentication.AuthenticationFlow;
 import org.keycloak.authentication.authenticators.util.LoAUtil;
+import org.keycloak.models.AuthenticationFlowModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
@@ -70,6 +72,7 @@ public class DefaultClientValidationProvider implements ClientValidationProvider
         validateDefaultAcrValues(context);
         validateMinimumAcrValue(context);
         validateClientSessionTimeout(context);
+        validateAuthenticationFlowBindingOverrides(context);
 
         return context.toResult();
     }
@@ -323,6 +326,26 @@ public class DefaultClientValidationProvider implements ClientValidationProvider
             && Boolean.parseBoolean(client.getAttribute(OIDCConfigAttributes.USE_JWKS_STRING))) {
             context.addError("jwksUrl", "Illegal to use both jwks_uri and jwks_string", "duplicatedJwksSettings");
         }
+    }
+
+    /**
+     * Client authentication flows authenticate clients, not users. They must not replace a flow that authenticates users.
+     * Sub-flows are only a part of such a flow.
+     */
+    private void validateAuthenticationFlowBindingOverrides(ValidationContext<ClientModel> context) {
+        ClientModel client = context.getObjectToValidate();
+
+        client.getAuthenticationFlowBindingOverrides().forEach((binding, flowId) -> {
+            AuthenticationFlowModel flow = client.getRealm().getAuthenticationFlowById(flowId);
+
+            if (flow != null && AuthenticationFlow.CLIENT_FLOW.equals(flow.getProviderId())) {
+                context.addError("authenticationFlowBindingOverrides", "A client authentication flow cannot be used as " + binding + " flow override",
+                        "clientAuthenticationFlowOverrideInvalid", binding);
+            } else if (flow != null && !flow.isTopLevel()) {
+                context.addError("authenticationFlowBindingOverrides", "A sub-flow cannot be used as " + binding + " flow override",
+                        "subFlowOverrideInvalid", binding);
+            }
+        });
     }
 
     private void validateDefaultAcrValues(ValidationContext<ClientModel> context) {
