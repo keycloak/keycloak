@@ -1559,6 +1559,18 @@ To change the priority of an execution, send the new value in the request.
 The `getPriority()` and `setPriority()` methods of `AuthenticationExecutionInfoRepresentation` now use `Integer` instead of `int`.
 The value is `null` when a representation is created without a priority.
 
+=== Client policies are applied to OpenID Connect RP-Initiated Logout requests
+// https://github.com/keycloak/keycloak/issues/14332
+
+Client policies are now evaluated when the logout endpoint receives an OpenID Connect RP-Initiated Logout request and the client is identified by the `client_id` or `id_token_hint` parameter.
+Until now, client policies were applied only to the logout request with a refresh token and to the front-channel logout requests sent to clients.
+The new client policy event `RP_INITIATED_LOGOUT_REQUEST` is triggered before the user is logged out.
+If an executor rejects the request, the user is not logged out and an error page is displayed.
+
+The `reject-request` executor rejects this event as it does any other event, so a client matched by a policy with this executor can no longer log out users through the logout endpoint.
+The other executors that are provided by default ignore this event.
+Custom client policy executors that do not handle this event should ignore it, which is the default behavior of an executor with a `switch` over the event types.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 

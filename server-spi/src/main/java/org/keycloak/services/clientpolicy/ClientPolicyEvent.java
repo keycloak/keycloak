@@ -75,4 +75,13 @@ public enum ClientPolicyEvent {
      * validation should ignore it and perform their checks during the regular authorization event.
      */
     AUTHORIZATION_REQUEST_REDIRECT_URI,
+
+    /**
+     * An OpenID Connect RP-Initiated Logout request (<code>id_token_hint</code>, <code>client_id</code>
+     * and <code>post_logout_redirect_uri</code> parameters) was received by the logout endpoint and the client
+     * was identified. It is triggered before any logout session is created and before the user is logged out.
+     * It is distinct from {@link #LOGOUT_REQUEST}, which is the event of the proprietary logout request with a
+     * refresh token and of the front-channel logout requests sent to clients.
+     */
+    RP_INITIATED_LOGOUT_REQUEST,
 }
