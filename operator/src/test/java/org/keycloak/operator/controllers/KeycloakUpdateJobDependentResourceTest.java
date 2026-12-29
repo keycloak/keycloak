@@ -17,22 +17,32 @@
 
 package org.keycloak.operator.controllers;
 
+import org.keycloak.operator.Config;
 import org.keycloak.operator.crds.v2beta1.deployment.Keycloak;
 import org.keycloak.operator.crds.v2beta1.deployment.KeycloakBuilder;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 public class KeycloakUpdateJobDependentResourceTest {
 
+    private final Config operatorConfig = Mockito.mock(Config.class, Mockito.RETURNS_DEEP_STUBS);
+
+    @BeforeEach
+    void setup() {
+        Mockito.when(operatorConfig.keycloak().image()).thenReturn("default-image");
+    }
+
     @Test
     void testKeycloakHashConsistency() {
         Keycloak keycloak = new KeycloakBuilder().withNewSpec().withInstances(2).endSpec().build();
 
-        String hash1 = KeycloakUpdateJobDependentResource.keycloakHash(keycloak);
-        String hash2 = KeycloakUpdateJobDependentResource.keycloakHash(new KeycloakBuilder(keycloak).editSpec().withInstances(1).endSpec().build());
+        String hash1 = KeycloakUpdateJobDependentResource.keycloakHash(keycloak, operatorConfig);
+        String hash2 = KeycloakUpdateJobDependentResource.keycloakHash(new KeycloakBuilder(keycloak).editSpec().withInstances(1).endSpec().build(), operatorConfig);
 
         assertEquals(hash1, hash2, "Hashes should be equal for identical specs");
     }
@@ -41,8 +51,8 @@ public class KeycloakUpdateJobDependentResourceTest {
     void testKeycloakHashDifference() {
         Keycloak keycloak = new KeycloakBuilder().withNewSpec().withInstances(2).endSpec().build();
 
-        String hash1 = KeycloakUpdateJobDependentResource.keycloakHash(keycloak);
-        String hash2 = KeycloakUpdateJobDependentResource.keycloakHash(new KeycloakBuilder(keycloak).editSpec().withNewFeatureSpec().withEnabledFeatures("new-feature").endFeatureSpec().withInstances(1).endSpec().build());
+        String hash1 = KeycloakUpdateJobDependentResource.keycloakHash(keycloak, operatorConfig);
+        String hash2 = KeycloakUpdateJobDependentResource.keycloakHash(new KeycloakBuilder(keycloak).editSpec().withNewFeatureSpec().withEnabledFeatures("new-feature").endFeatureSpec().withInstances(1).endSpec().build(), operatorConfig);
 
         assertNotEquals(hash1, hash2, "Hashes should be different");
     }
