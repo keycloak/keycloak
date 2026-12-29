@@ -18,6 +18,7 @@
 package org.keycloak.tests.admin.authz.fgap;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -211,6 +212,24 @@ public abstract class AbstractPermissionTest {
     }
     protected ScopePermissionRepresentation createGroupPermission(Set<GroupRepresentation> groups, Set<String> scopes, AbstractPolicyRepresentation... policies) {
         return createPermission(adminPermissionsClient, groups.stream().map(GroupRepresentation::getId).collect(Collectors.toSet()), AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, scopes, policies);
+    }
+
+    protected ScopePermissionRepresentation createGroupPermission(GroupRepresentation group, Set<String> scopes, boolean extendChildren, AbstractPolicyRepresentation... policies) {
+        return createGroupPermission(Set.of(group), scopes, extendChildren, policies);
+    }
+
+    protected ScopePermissionRepresentation createGroupPermission(Set<GroupRepresentation> groups, Set<String> scopes, boolean extendChildren, AbstractPolicyRepresentation... policies) {
+        ScopePermissionRepresentation permission = new ScopePermissionRepresentation();
+        permission.setName(KeycloakModelUtils.generateId());
+        permission.setResourceType(AdminPermissionsSchema.GROUPS_RESOURCE_TYPE);
+        permission.setScopes(scopes);
+        permission.setResources(groups.stream().map(GroupRepresentation::getId).collect(Collectors.toSet()));
+        permission.setConfig(Map.of(AdminPermissionsSchema.EXTEND_CHILDREN, String.valueOf(extendChildren)));
+        for (AbstractPolicyRepresentation policy : policies) {
+            permission.addPolicy(policy.getName());
+        }
+        createPermission(adminPermissionsClient, permission);
+        return permission;
     }
 
     protected UserRepresentation createUser(String username) {

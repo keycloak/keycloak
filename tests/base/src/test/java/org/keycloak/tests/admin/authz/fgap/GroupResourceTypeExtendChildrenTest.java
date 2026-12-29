@@ -384,15 +384,16 @@ public class GroupResourceTypeExtendChildrenTest extends AbstractPermissionTest 
     }
 
     @Test
-    public void testMemberScopeDeniedByAnyExtendedAncestor() {
+    public void testClosestExtendedAncestorDecidesMemberScope() {
         createAllPermission(adminPermissionsClient, GROUPS_RESOURCE_TYPE, allowMyAdmin, Set.of(VIEW));
         createGroupPermission(department, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
         createGroupPermission(team, Set.of(VIEW_MEMBERS), true, allowMyAdmin);
 
         // the team permission is its own, so it decides
         myGroup(team).members();
-        // for member scopes, a deny from any extended ancestor wins over a closer grant
-        assertThrows(ForbiddenException.class, () -> myGroup(subteam).members());
+        // the closest extended ancestor decides for member scopes too, so the team grant overrides the department deny
+        // on the subteam, consistently with the per-user member resolution
+        myGroup(subteam).members();
     }
 
     @Test
@@ -490,55 +491,6 @@ public class GroupResourceTypeExtendChildrenTest extends AbstractPermissionTest 
     }
 
     @Test
-    public void testUserDeniedByAnyExtendedAncestorMemberScope() {
-        createAllPermission(adminPermissionsClient, USERS_RESOURCE_TYPE, allowMyAdmin, Set.of(VIEW));
-        createGroupPermission(department, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
-        // a closer extended grant does not override a deny from a farther ancestor for member scopes
-        createGroupPermission(team, Set.of(VIEW_MEMBERS), true, allowMyAdmin);
-        UserRepresentation member = createMember("subteam-member", subteam);
-        UserRepresentation outsider = createMember("outsider");
-
-        assertCannotView(member);
-        assertThat(searchUserIds(member), empty());
-        assertThrows(ForbiddenException.class, () -> myGroup(subteam).members());
-
-        // users outside the hierarchy are only decided by the permission for all users
-        assertCanView(outsider);
-        assertThat(searchUserIds(outsider), contains(outsider.getId()));
-    }
-
-    @Test
-    public void testUserDeniedByNonExtendedMemberScopeOfIntermediateGroup() {
-        createAllPermission(adminPermissionsClient, USERS_RESOURCE_TYPE, allowMyAdmin, Set.of(VIEW));
-        createGroupPermission(department, Set.of(VIEW_MEMBERS), true, allowMyAdmin);
-        // member scopes of a group already protect the members of its subgroups, with or without extend children
-        createGroupPermission(team, Set.of(VIEW_MEMBERS), false, denyMyAdmin);
-        UserRepresentation member = createMember("subteam-member", subteam);
-
-        assertCannotView(member);
-        assertThat(searchUserIds(member), empty());
-        assertThrows(ForbiddenException.class, () -> myGroup(subteam).members());
-    }
-
-    @Test
-    public void testUserDeniedByNonExtendedMemberScopeOfAncestorOfExtendedGroup() {
-        createAllPermission(adminPermissionsClient, USERS_RESOURCE_TYPE, allowMyAdmin, Set.of(VIEW));
-        // the deny is on an ancestor of the extended group rather than on one of its descendants
-        createGroupPermission(department, Set.of(VIEW_MEMBERS), false, denyMyAdmin);
-        createGroupPermission(team, Set.of(VIEW_MEMBERS), true, allowMyAdmin);
-        UserRepresentation teamMember = createMember("team-member", team);
-        UserRepresentation member = createMember("subteam-member", subteam);
-
-        assertCannotView(member);
-        assertThat(searchUserIds(member), empty());
-        assertThrows(ForbiddenException.class, () -> myGroup(subteam).members());
-
-        // the own permission of the team takes precedence over the deny of its ancestor for its direct members
-        assertCanView(teamMember);
-        assertThat(searchUserIds(teamMember), contains(teamMember.getId()));
-    }
-
-    @Test
     public void testUserInSeveralGroupsDeniedByInheritedMemberScope() {
         createAllPermission(adminPermissionsClient, USERS_RESOURCE_TYPE, allowMyAdmin, Set.of(VIEW));
         GroupRepresentation other = createGroup("other");
@@ -549,6 +501,32 @@ public class GroupResourceTypeExtendChildrenTest extends AbstractPermissionTest 
         // a grant from another group of the user does not override the inherited deny
         assertCannotView(member);
         assertThat(searchUserIds(member), empty());
+    }
+
+    @Test
+    public void testExtendedGrantForMemberSharedWithAnotherDelegation() {
+        createGroupPermission(department, Set.of(VIEW_MEMBERS), true, allowMyAdmin);
+        GroupRepresentation other = createGroup("other");
+        GroupRepresentation otherTeam = createSubGroup(other, "other-team");
+        var allowOther = createUserPolicy(realm, adminPermissionsClient, "Delegate other", createMember("other-admin").getId());
+        createGroupPermission(other, Set.of(VIEW_MEMBERS), true, allowOther);
+        UserRepresentation shared = createMember("shared-member", subteam, otherTeam);
+        UserRepresentation onlyOther = createMember("other-member", otherTeam);
+
+        assertCanView(shared);
+        assertThat(searchUserIds(shared), contains(shared.getId()));
+        assertThat(myRealm().users().count(shared.getUsername()), is(1));
+        assertThat(myGroup(subteam).members().stream().map(UserRepresentation::getId).toList(), contains(shared.getId()));
+        assertCannotView(onlyOther);
+        assertThat(searchUserIds(onlyOther), empty());
+
+        // an extended deny on the other delegation reaches the shared member and, as a member-scope deny from one of the
+        // user's groups, blocks the grant inherited through the subteam
+        createGroupPermission(other, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
+        assertCannotView(shared);
+        assertThat(searchUserIds(shared), empty());
+        assertThat(myRealm().users().count(shared.getUsername()), is(0));
+        assertThat(myGroup(subteam).members(), empty());
     }
 
     @Test
@@ -613,19 +591,6 @@ public class GroupResourceTypeExtendChildrenTest extends AbstractPermissionTest 
 
         assertCanView(member);
         assertThat(searchUserIds(member), contains(member.getId()));
-    }
-
-    @Test
-    public void testUserDeniedByNonExtendedMemberScopeWithGroupPolicyForAnotherGroupOnIntermediateGroup() {
-        GroupRepresentation others = createGroup("others");
-        GroupPolicyRepresentation onlyOthers = createGroupPolicy(realm, adminPermissionsClient, "Only Others", Logic.POSITIVE, others.getId());
-        createGroupPermission(department, Set.of(VIEW_MEMBERS), true, allowMyAdmin);
-        // the admin is not in the other group, so the permission on the intermediate group denies
-        createGroupPermission(team, Set.of(VIEW_MEMBERS), false, onlyOthers);
-        UserRepresentation member = createMember("subteam-member", subteam);
-
-        assertCannotView(member);
-        assertThat(searchUserIds(member), empty());
     }
 
     @Test
@@ -1010,13 +975,17 @@ public class GroupResourceTypeExtendChildrenTest extends AbstractPermissionTest 
 
         assertViewConsistent(department, true);
         assertViewConsistent(subteam, false);
+        // disabling extension withdraws the inherited member scope consistently across lookup, search and count
+        assertCannotView(member);
         assertThat(searchUserIds(member), empty());
+        assertThat(myRealm().users().count(member.getUsername()), is(0));
 
         rep.setConfig(Map.of(EXTEND_CHILDREN, "true"));
         getScopePermissionsResource(adminPermissionsClient).findById(rep.getId()).update(rep);
 
         assertViewConsistent(subteam, true);
         assertThat(searchUserIds(member), contains(member.getId()));
+        assertThat(myRealm().users().count(member.getUsername()), is(1));
     }
 
     @Test
@@ -1099,7 +1068,8 @@ public class GroupResourceTypeExtendChildrenTest extends AbstractPermissionTest 
         GroupRepresentation level5 = createSubGroup(level4, "level5");
         GroupRepresentation sibling = createSubGroup(department, "sibling");
         createGroupPermission(department, Set.of(VIEW_MEMBERS), true, allowMyAdmin);
-        createGroupPermission(level4, Set.of(VIEW_MEMBERS), false, denyMyAdmin);
+        // an extended deny on a deep intermediate group is the closest decisive vote for its own descendants
+        createGroupPermission(level4, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
         UserRepresentation deepMember = createMember("level5-member", level5);
         UserRepresentation subteamMember = createMember("subteam-member", subteam);
         UserRepresentation siblingMember = createMember("sibling-member", sibling);

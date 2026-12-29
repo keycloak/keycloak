@@ -21,11 +21,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.Decision;
+import org.keycloak.authorization.fgap.evaluation.GroupMemberDecision;
 import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider;
+import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluator;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.permission.ResourcePermission;
@@ -57,18 +60,24 @@ public class AggregatePolicyProvider implements PolicyProvider, PartialEvaluatio
         DecisionResultCollector decision = new DecisionResultCollector() {
             @Override
             protected void onComplete(Result result) {
-                if (isGranted(result.getResults().iterator().next())) {
+                Result.PolicyResult aggregate = result.getResults().iterator().next();
+                if (isGranted(aggregate)) {
                     evaluation.grant();
                 } else {
+                    if (aggregate.getPolicy().getLogic() == Logic.POSITIVE && aggregate.getAssociatedPolicies().stream()
+                            .anyMatch(child -> result.getPermission().isExplicitDenial(child.getPolicy(), child.getEffect()))) {
+                        result.getPermission().setExplicitAggregateDenial(aggregate.getPolicy(), true);
+                    }
                     evaluation.deny();
                 }
             }
         };
         AuthorizationProvider authorization = evaluation.getAuthorizationProvider();
         Policy policy = evaluation.getPolicy();
-        DefaultEvaluation defaultEvaluation = DefaultEvaluation.class.cast(evaluation);
+        DefaultEvaluation defaultEvaluation = (DefaultEvaluation) evaluation;
         Map<Policy, Map<Object, Decision.Effect>> decisionCache = defaultEvaluation.getDecisionCache();
         ResourcePermission permission = evaluation.getPermission();
+        permission.setExplicitAggregateDenial(policy, false);
 
         for (Policy associatedPolicy : policy.getAssociatedPolicies()) {
             Map<Object, Decision.Effect> decisions = decisionCache.computeIfAbsent(associatedPolicy, p -> new HashMap<>());
@@ -123,69 +132,125 @@ public class AggregatePolicyProvider implements PolicyProvider, PartialEvaluatio
 
     @Override
     public Outcome evaluateOutcome(KeycloakSession session, Policy policy, UserModel subject) {
+        Outcome outcome = PartialEvaluator.evaluateAggregate(session.getProvider(AuthorizationProvider.class), policy, subject);
+        // An unresolved aggregate must never become a grant through negative logic.
+        return outcome == Outcome.SKIP ? Outcome.FORCE_DENY : outcome;
+    }
+
+    @Override
+    public Outcome evaluateMemberOutcome(KeycloakSession session, Policy policy, UserModel subject) {
         AuthorizationProvider authorization = session.getProvider(AuthorizationProvider.class);
-        DecisionStrategy decisionStrategy = policy.getDecisionStrategy();
-        Set<Policy> associatedPolicies = policy.getAssociatedPolicies();
+        if (!containsOnlySelectors(authorization, policy)) {
+            return policy.getLogic() == Logic.NEGATIVE ? Outcome.FORCE_DENY : Outcome.SKIP;
+        }
+        return evaluateMemberChildren(authorization, policy, (child, provider) -> {
+            if (!provider.isValid(child, authorization)) {
+                return MemberResult.INVALID;
+            }
+            if (provider instanceof PartialEvaluationPolicyProvider selector) {
+                Outcome outcome = selector.evaluateMemberOutcome(session, child, subject);
+                return new MemberResult(outcome, true, selector.identifies(session, child, subject));
+            }
+            return MemberResult.INVALID;
+        }).outcome();
+    }
+
+    private boolean containsOnlySelectors(AuthorizationProvider authorization, Policy aggregate) {
+        for (Policy child : aggregate.getAssociatedPolicies()) {
+            PolicyProvider provider = authorization.getProvider(child.getType());
+            if (provider instanceof AggregatePolicyProvider) {
+                if (!containsOnlySelectors(authorization, child)) {
+                    return false;
+                }
+            } else if (!(provider instanceof PartialEvaluationPolicyProvider)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public GroupMemberDecision getMemberDecision(Evaluation evaluation) {
+        Policy aggregate = evaluation.getPolicy();
+        DefaultEvaluation direct = (DefaultEvaluation) evaluation;
+        // The runtime has already evaluated the children against this permission, identity and request context.
+        // Reuse their effects, including those of scripts, when resolving the aggregate's member-scope targeting.
+        var cache = direct.getDecisionCache();
+        Outcome outcome = evaluateMemberChildren(direct.getAuthorizationProvider(), aggregate, (child, provider) -> {
+            Decision.Effect effect = cache.getOrDefault(child, Map.of()).get(direct.getPermission());
+            return memberResult(child, effect, provider instanceof PartialEvaluationPolicyProvider);
+        }).outcome();
+        return GroupMemberDecision.ofMemberOutcome(outcome, aggregate.getLogic() == Logic.NEGATIVE, true);
+    }
+
+    @Override
+    public boolean identifies(KeycloakSession session, Policy policy, UserModel subject) {
+        AuthorizationProvider authorization = session.getProvider(AuthorizationProvider.class);
+        for (Policy child : policy.getAssociatedPolicies()) {
+            if (authorization.getProvider(child.getType()) instanceof PartialEvaluationPolicyProvider partial
+                    && partial.identifies(session, child, subject)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The outcome is before applying this policy's own logic. The selector flags also describe nested aggregates.
+    private record MemberResult(Outcome outcome, boolean hasSelector, boolean identifiesSubject) {
+        private static final MemberResult INVALID = new MemberResult(Outcome.INVALID, false, false);
+    }
+
+    private static MemberResult memberResult(Policy policy, Decision.Effect effect, boolean selector) {
+        if (effect == null || effect == Decision.Effect.INVALID) {
+            return MemberResult.INVALID;
+        }
+        // An effect includes the policy logic. Recover its underlying condition for subject matching.
+        boolean matches = (effect == Decision.Effect.PERMIT) != (policy.getLogic() == Logic.NEGATIVE);
+        return new MemberResult(matches ? Outcome.GRANT : Outcome.DENY, selector, selector && matches);
+    }
+
+    /**
+     * An aggregate targets the admin when at least one of its subject selectors identifies them, or when it has no
+     * selectors. Only a targeted aggregate applies its decision strategy and can contribute an explicit denial.
+     */
+    private MemberResult evaluateMemberChildren(AuthorizationProvider authorization, Policy aggregate, BiFunction<Policy, PolicyProvider, MemberResult> evaluateLeaf) {
+        Set<Policy> children = aggregate.getAssociatedPolicies();
+        if (children.isEmpty()) {
+            return MemberResult.INVALID;
+        }
+
+        boolean hasSelector = false;
+        boolean identifiesSubject = false;
         int grants = 0;
-        int evaluated = 0;
-        int forceDeny = 0;
-
-        for (Policy associatedPolicy : associatedPolicies) {
-            PolicyProvider policyProvider = authorization.getProvider(associatedPolicy.getType());
-
-            if (policyProvider != null && !policyProvider.isValid(associatedPolicy, authorization)) {
-                return Outcome.INVALID;
+        for (Policy child : children) {
+            PolicyProvider provider = authorization.getProvider(child.getType());
+            if (provider == null) {
+                return MemberResult.INVALID;
             }
-
-            if (policyProvider instanceof PartialEvaluationPolicyProvider partialPolicyProvider) {
-                Outcome childOutcome = partialPolicyProvider.evaluateOutcome(session, associatedPolicy, subject);
-
-                if (Outcome.INVALID.equals(childOutcome)) {
-                    return Outcome.INVALID;
-                }
-
-                if (Outcome.FORCE_DENY.equals(childOutcome)) {
-                    forceDeny++;
-                    continue;
-                }
-
-                if (Outcome.SKIP.equals(childOutcome)) {
-                    continue;
-                }
-
-                evaluated++;
-
-                boolean childGranted = Outcome.GRANT.equals(childOutcome);
-
-                if (Logic.NEGATIVE.equals(associatedPolicy.getLogic())) {
-                    childGranted = !childGranted;
-                }
-
-                if (childGranted) {
-                    grants++;
-                }
-            } else {
-                forceDeny++;
+            MemberResult result = provider instanceof AggregatePolicyProvider
+                    ? evaluateMemberChildren(authorization, child, evaluateLeaf) : evaluateLeaf.apply(child, provider);
+            if (result.outcome() == Outcome.INVALID || result.outcome() == Outcome.FORCE_DENY) {
+                return MemberResult.INVALID;
+            }
+            hasSelector |= result.hasSelector();
+            identifiesSubject |= result.identifiesSubject();
+            // An untargeted child does not vote even when its policy logic is negative.
+            if (result.outcome() != Outcome.SKIP && (result.outcome() == Outcome.GRANT) != (child.getLogic() == Logic.NEGATIVE)) {
+                grants++;
             }
         }
-
-        if (evaluated == 0) {
-            return forceDeny == 0 ? Outcome.SKIP: Outcome.FORCE_DENY;
+        Outcome outcome = Outcome.SKIP;
+        if (identifiesSubject || !hasSelector) {
+            outcome = isGranted(aggregate.getDecisionStrategy(), grants, children.size()) ? Outcome.GRANT : Outcome.EXPLICIT_DENY;
         }
+        return new MemberResult(outcome, hasSelector, identifiesSubject);
+    }
 
-        if (grants == 0) {
-            return Outcome.DENY;
-        }
-
-        // uses total policy count, not just evaluated, so skipped and unsupported children count against unanimity/consensus;
-        // this is intentionally conservative — partial evaluation cannot resolve unsupported policies, so it denies rather
-        // than risk granting access that runtime evaluation would deny
-        boolean granted = switch (decisionStrategy) {
-            case AFFIRMATIVE -> true;
-            case UNANIMOUS -> grants == associatedPolicies.size();
-            case CONSENSUS -> grants > associatedPolicies.size() - grants;
+    private boolean isGranted(DecisionStrategy strategy, int grants, int total) {
+        return switch (strategy) {
+            case AFFIRMATIVE -> grants > 0;
+            case UNANIMOUS -> grants == total;
+            case CONSENSUS -> grants > total - grants;
         };
-
-        return granted ? Outcome.GRANT : Outcome.DENY;
     }
 }

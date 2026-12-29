@@ -17,12 +17,9 @@
 
 package org.keycloak.authorization.fgap.evaluation.partial;
 
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
@@ -41,20 +38,15 @@ import static org.keycloak.authorization.fgap.AdminPermissionsSchema.GROUPS_RESO
  * Evaluates the permissions of the ancestors of a group that are marked with {@link AdminPermissionsSchema#EXTEND_CHILDREN},
  * so that a permission granted or denied on a group also applies to its descendants.
  *
- * <p>For each scope, permissions associated with the group itself take precedence over those inherited from its
- * ancestors. For the group scopes (e.g. {@code view}), the closest ancestor with an extended permission decides. For
- * the member scopes (e.g. {@code view-members}), every extended ancestor is evaluated, so that a deny from any of them
- * wins, consistently with {@link UserResourceTypePolicyEvaluator}. Once a member scope is inherited from an extended
- * ancestor, the non-extended permissions of the ancestors for that scope are also evaluated, as they already are when
- * evaluating the members of the group.
+ * <p>For each scope, the group scopes (e.g. {@code view}) and the member scopes (e.g. {@code view-members}) are treated
+ * alike: permissions associated with the group itself take precedence over those inherited from its ancestors, and the
+ * closest ancestor with an extended permission decides. A non-extended permission of an ancestor is never inherited by a
+ * descendant group. This is consistent with the per-user member resolution, where a closer extended grant also overrides
+ * a farther deny (see {@link UserResourceTypePolicyEvaluator} and {@code GroupMemberPermissions}).
  *
  * <p>An inherited permission is only evaluated for the scopes it is allowed to decide, see {@link ScopeRestrictedPolicy}.
  */
 public final class GroupResourceTypePolicyEvaluator implements ResourceTypePolicyEvaluator {
-
-    private static final Set<String> MEMBER_SCOPES = AdminPermissionsSchema.USERS.getScopeAliases().values().stream()
-            .flatMap(Set::stream)
-            .collect(Collectors.toUnmodifiableSet());
 
     @Override
     public void evaluate(ResourcePermission permission, AuthorizationProvider authorization, Consumer<Policy> policyConsumer) {
@@ -76,12 +68,6 @@ public final class GroupResourceTypePolicyEvaluator implements ResourceTypePolic
         AdminPermissionsSchema.SCHEMA.getGroupPermissions(authorization.getKeycloakSession(), resourceServer, group.getId())
                 .forEach(policy -> claimedScopes.addAll(policy.getScopes()));
 
-        // scopes decided by the permissions of the group itself
-        Set<Scope> ownScopes = new HashSet<>(claimedScopes);
-        // member scopes inherited from at least one extended ancestor
-        Set<Scope> inheritedMemberScopes = new HashSet<>();
-        // non-extended permissions of the ancestors
-        List<Policy> nonExtendedPolicies = new ArrayList<>();
         Set<String> visited = new HashSet<>();
         visited.add(group.getId());
         GroupModel ancestor = group.getParent();
@@ -90,8 +76,9 @@ public final class GroupResourceTypePolicyEvaluator implements ResourceTypePolic
             Set<Scope> claimedByAncestor = new HashSet<>();
 
             AdminPermissionsSchema.SCHEMA.getGroupPermissions(authorization.getKeycloakSession(), resourceServer, ancestor.getId()).forEach(policy -> {
+                // a non-extended permission of an ancestor is never inherited by a descendant group, for group scopes
+                // and member scopes alike
                 if (!AdminPermissionsSchema.SCHEMA.isExtendChildren(policy)) {
-                    nonExtendedPolicies.add(policy);
                     return;
                 }
 
@@ -103,43 +90,15 @@ public final class GroupResourceTypePolicyEvaluator implements ResourceTypePolic
                 }
 
                 policyConsumer.accept(unclaimed.size() == policy.getScopes().size() ? policy : new ScopeRestrictedPolicy(policy, unclaimed));
-
-                for (Scope scope : unclaimed) {
-                    if (isMemberScope(scope)) {
-                        inheritedMemberScopes.add(scope);
-                    } else {
-                        claimedByAncestor.add(scope);
-                    }
-                }
+                // a scope decided by this ancestor is not inherited again from a farther one, so the closest extended
+                // ancestor wins
+                claimedByAncestor.addAll(unclaimed);
             });
 
             // claimed after the whole level is evaluated, so that all the permissions of the same group are evaluated together
             claimedScopes.addAll(claimedByAncestor);
             ancestor = ancestor.getParent();
         }
-
-        inheritedMemberScopes.removeAll(ownScopes);
-
-        if (inheritedMemberScopes.isEmpty()) {
-            return;
-        }
-
-        // the member scopes of any ancestor permission, extended or not, already protect the members of the group when
-        // evaluating the users (see UserResourceTypePolicyEvaluator). They are also evaluated here for the member scopes
-        // inherited from an extended ancestor, so that a deny from any ancestor wins in both cases. They are not evaluated
-        // otherwise, so that a permission is only inherited by a group if it is explicitly extended.
-        for (Policy policy : nonExtendedPolicies) {
-            Set<Scope> scopes = new HashSet<>(policy.getScopes());
-            scopes.retainAll(inheritedMemberScopes);
-
-            if (!scopes.isEmpty()) {
-                policyConsumer.accept(new ScopeRestrictedPolicy(policy, scopes));
-            }
-        }
-    }
-
-    private boolean isMemberScope(Scope scope) {
-        return MEMBER_SCOPES.contains(scope.getName());
     }
 
     private GroupModel resolveGroup(ResourcePermission permission, AuthorizationProvider authorization) {

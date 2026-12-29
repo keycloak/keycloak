@@ -25,10 +25,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.authorization.fgap.evaluation.GroupMemberDecision;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.model.Scope;
@@ -40,17 +42,7 @@ import org.keycloak.models.RealmModel;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.GROUPS_RESOURCE_TYPE;
 
 /**
- * Resolves, for partial evaluation, the descendants of groups that are allowed or denied by permissions marked with
- * {@link AdminPermissionsSchema#EXTEND_CHILDREN}, following the same rules as {@link GroupResourceTypePolicyEvaluator}
- * and {@link UserResourceTypePolicyEvaluator}:
- *
- * <ul>
- *     <li>a group with any permission of its own for the scope is decided by those permissions only;</li>
- *     <li>for the group scopes (e.g. {@code view}), the closest ancestor with an extended permission decides;</li>
- *     <li>for the member scopes (e.g. {@code view-members}), a deny from any extended ancestor wins over an allow, and
- *     a grant is not inherited by the descendants of a group whose own permission denies, extended or not, nor
- *     propagated at all if the extended group or any of its ancestors has a permission that denies.</li>
- * </ul>
+ * Resolves inherited group permissions for group queries and effective member permissions for user queries.
  */
 final class ExtendChildrenPartialEvaluator {
 
@@ -58,18 +50,8 @@ final class ExtendChildrenPartialEvaluator {
         static final Result EMPTY = new Result(Set.of(), Set.of());
     }
 
-    /**
-     * @param session the session
-     * @param scope the scope being evaluated
-     * @param memberScope {@code true} if the scope protects the members of a group rather than the group itself
-     * @param outcome the outcome of a permission for the current admin: {@code true} if it grants access, {@code false}
-     *                if it denies access, or {@code null} if it can not be decided during partial evaluation (e.g.: its
-     *                policies can not be partially evaluated, or an aggregated policy skips all of its policies), in
-     *                which case an extended permission neither grants nor denies access to the descendants. For member
-     *                scopes, such a permission might deny access during direct evaluation, so it also stops grants
-     *                inherited from ancestors, as a deny would
-     */
-    Result evaluate(KeycloakSession session, String scope, boolean memberScope, Function<Policy, Boolean> outcome) {
+    /** A group's own view permissions claim it. Otherwise the closest extended ancestor decides. */
+    Result evaluateGroupView(KeycloakSession session, Function<Policy, Boolean> outcome) {
         RealmModel realm = session.getContext().getRealm();
 
         if (realm == null) {
@@ -91,21 +73,17 @@ final class ExtendChildrenPartialEvaluator {
 
         // groups with a permission of their own for the scope, regardless of the admin the permission targets
         Set<String> claimedGroups = new HashSet<>();
-        // groups with a permission of their own for the scope that denies access to the admin
-        Set<String> deniedGroups = new HashSet<>();
-        // groups with a permission of their own for the scope whose outcome can not be decided for the admin
-        Set<String> undecidedGroups = new HashSet<>();
         // outcome of the extended permissions for the scope, by group
         Map<String, List<Boolean>> extendedByGroup = new HashMap<>();
         Set<String> visitedPermissions = new HashSet<>();
 
         authorization.getStoreFactory().getPolicyStore().findByResourceType(resourceServer, GROUPS_RESOURCE_TYPE, permission -> {
-            if (!visitedPermissions.add(permission.getId()) || !hasScope(permission, scope)) {
+            if (!visitedPermissions.add(permission.getId()) || !hasScope(permission, AdminPermissionsSchema.VIEW)) {
                 return;
             }
 
             boolean extended = AdminPermissionsSchema.SCHEMA.isExtendChildren(permission);
-            Boolean grants = outcome.apply(permission);
+            Boolean grants = extended ? outcome.apply(permission) : null;
 
             for (String groupId : permission.getResourceNames()) {
                 if (GROUPS_RESOURCE_TYPE.equals(groupId)) {
@@ -113,12 +91,6 @@ final class ExtendChildrenPartialEvaluator {
                 }
 
                 claimedGroups.add(groupId);
-
-                if (Boolean.FALSE.equals(grants)) {
-                    deniedGroups.add(groupId);
-                } else if (grants == null) {
-                    undecidedGroups.add(groupId);
-                }
 
                 if (extended) {
                     extendedByGroup.computeIfAbsent(groupId, k -> new ArrayList<>()).add(grants);
@@ -129,11 +101,6 @@ final class ExtendChildrenPartialEvaluator {
         if (extendedByGroup.isEmpty()) {
             return Result.EMPTY;
         }
-
-        // for member scopes, the groups whose own permissions deny or might deny access, which protects the members of
-        // their descendants from grants inherited from their ancestors
-        Set<String> protectingGroups = new HashSet<>(deniedGroups);
-        protectingGroups.addAll(undecidedGroups);
 
         Set<String> allowed = new HashSet<>();
         Set<String> denied = new HashSet<>();
@@ -158,17 +125,7 @@ final class ExtendChildrenPartialEvaluator {
             // all extended permissions on the group must grant, as with any other set of permissions for a resource
             boolean granted = !outcomes.contains(Boolean.FALSE);
 
-            if (memberScope && granted && isDeniedOrHasDeniedAncestor(group, protectingGroups)) {
-                // for member scopes, a deny from the group itself or from any of its ancestors, extended or not, also
-                // protects the members of the descendants, so the grant is not propagated
-                continue;
-            }
-
-            // for member scopes, a deny from any ancestor, extended or not, protects the members of the descendants, so
-            // the walk stops at groups that deny or might deny to not grant access to their descendants
-            Set<String> stopAt = memberScope ? (granted ? protectingGroups : Set.of()) : extendedByGroup.keySet();
-
-            for (String descendant : getInheritingDescendants(group, claimedGroups, stopAt, subGroups)) {
+            for (String descendant : getInheritingDescendants(group, claimedGroups, extendedByGroup.keySet(), subGroups)) {
                 if (granted) {
                     allowed.add(descendant);
                 } else {
@@ -177,22 +134,122 @@ final class ExtendChildrenPartialEvaluator {
             }
         }
 
-        // a deny from any ancestor wins over an allow from another one (only possible for member scopes)
-        allowed.removeAll(denied);
-
         return new Result(allowed, denied);
     }
 
-    private boolean isDeniedOrHasDeniedAncestor(GroupModel group, Set<String> deniedGroups) {
-        Set<String> visited = new HashSet<>();
+    /**
+     * Resolves, for every group that could be a direct membership, whether its members are visible. Each such group is
+     * decided by the closest decisive vote: the group's own permissions, then the extending permissions of each
+     * ancestor from nearest to farthest, then a permission for all groups. A grant or an effective denial is decisive;
+     * an implicit miss is transparent and lets the walk continue. The resulting sets are intersected by the storage
+     * layer (a member is visible when it belongs to an allowed group and to no denied group), so cross-membership
+     * precedence of denials falls out of that intersection.
+     */
+    void resolveMemberPermissions(KeycloakSession session, PartialEvaluationContext context, Map<String, GroupMemberDecision> direct, Map<String, GroupMemberDecision> extend) {
+        GroupMemberDecision typeVote = direct.get(GROUPS_RESOURCE_TYPE);
 
-        for (GroupModel current = group; current != null && visited.add(current.getId()); current = current.getParent()) {
-            if (deniedGroups.contains(current.getId())) {
-                return true;
+        // Extending ancestors whose vote is decisive carry their decision down their subtree.
+        Set<String> extendRoots = new HashSet<>();
+        extend.forEach((group, vote) -> {
+            if (!GROUPS_RESOURCE_TYPE.equals(group) && isDecisive(vote)) {
+                extendRoots.add(group);
+            }
+        });
+        Map<String, List<String>> children = loadChildren(session, context.getStorage(), extendRoots);
+        Map<String, String> parentOf = invertToParents(children);
+
+        // Every group that could be a direct membership and is reached by some vote.
+        Set<String> candidates = new HashSet<>();
+        direct.keySet().forEach(group -> {
+            if (!GROUPS_RESOURCE_TYPE.equals(group)) {
+                candidates.add(group);
+            }
+        });
+        candidates.addAll(parentOf.keySet());
+        candidates.addAll(extendRoots);
+
+        Set<String> allowed = new HashSet<>();
+        Set<String> denied = new HashSet<>();
+        for (String group : candidates) {
+            GroupMemberDecision resolution = resolveGroup(group, direct, extend, parentOf);
+            if (resolution == GroupMemberDecision.GRANT) {
+                allowed.add(group);
+            } else if (isBlocking(resolution)) {
+                denied.add(group);
             }
         }
 
-        return false;
+        // A permission for all groups applies to every membership that no specific vote decided.
+        if (typeVote == GroupMemberDecision.GRANT) {
+            allowed.add(GROUPS_RESOURCE_TYPE);
+        } else if (isBlocking(typeVote)) {
+            denied.add(GROUPS_RESOURCE_TYPE);
+        }
+
+        context.setAllowedGroups(allowed);
+        context.setDeniedGroups(denied);
+        context.setUngrantedGroups(Set.of());
+    }
+
+    private GroupMemberDecision resolveGroup(String group, Map<String, GroupMemberDecision> direct, Map<String, GroupMemberDecision> extend, Map<String, String> parentOf) {
+        GroupMemberDecision own = direct.get(group);
+        if (isDecisive(own)) {
+            return own;
+        }
+        for (String ancestor = parentOf.get(group); ancestor != null; ancestor = parentOf.get(ancestor)) {
+            GroupMemberDecision vote = extend.get(ancestor);
+            if (isDecisive(vote)) {
+                return vote;
+            }
+        }
+        // Only a specific denial belongs in the set of blocked group IDs. Storage applies the fallback separately.
+        return GroupMemberDecision.NO_GRANT;
+    }
+
+    private static boolean isDecisive(GroupMemberDecision vote) {
+        return vote == GroupMemberDecision.GRANT || isBlocking(vote);
+    }
+
+    private static boolean isBlocking(GroupMemberDecision vote) {
+        return vote == GroupMemberDecision.EXPLICIT_DENY || vote == GroupMemberDecision.INDETERMINATE;
+    }
+
+    private Map<String, String> invertToParents(Map<String, List<String>> children) {
+        Map<String, String> parentOf = new HashMap<>();
+        children.forEach((parent, kids) -> kids.forEach(child -> parentOf.put(child, parent)));
+        return parentOf;
+    }
+
+    private Map<String, List<String>> loadChildren(KeycloakSession session, PartialEvaluationStorageProvider storage, Set<String> roots) {
+        Map<String, List<String>> children = new HashMap<>();
+        Set<String> visited = new HashSet<>(roots);
+        Set<String> parents = roots;
+        while (!parents.isEmpty()) {
+            Set<String> next = new HashSet<>();
+            BiConsumer<String, String> collect = (parent, child) -> {
+                children.computeIfAbsent(parent, key -> new ArrayList<>()).add(child);
+                if (visited.add(child)) {
+                    next.add(child);
+                }
+            };
+            if (storage == null) {
+                forEachChildGroup(session, parents, collect);
+            } else {
+                storage.forEachChildGroup(session, parents, collect);
+            }
+            parents = next;
+        }
+        return children;
+    }
+
+    static void forEachChildGroup(KeycloakSession session, Set<String> parentIds, BiConsumer<String, String> consumer) {
+        try (var parents = session.groups().getGroupsStream(session.getContext().getRealm(), parentIds.stream())) {
+            parents.forEach(parent -> {
+                try (var children = parent.getSubGroupsStream()) {
+                    children.forEach(child -> consumer.accept(parent.getId(), child.getId()));
+                }
+            });
+        }
     }
 
     /**

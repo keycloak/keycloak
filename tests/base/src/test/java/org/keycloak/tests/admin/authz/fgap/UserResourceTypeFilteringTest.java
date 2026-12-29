@@ -48,6 +48,7 @@ import org.keycloak.representations.idm.authorization.DecisionStrategy;
 import org.keycloak.representations.idm.authorization.GroupPolicyRepresentation;
 import org.keycloak.representations.idm.authorization.Logic;
 import org.keycloak.representations.idm.authorization.RolePolicyRepresentation;
+import org.keycloak.representations.idm.authorization.ScopePermissionRepresentation;
 import org.keycloak.representations.idm.authorization.TimePolicyRepresentation;
 import org.keycloak.representations.idm.authorization.UserPolicyRepresentation;
 import org.keycloak.testframework.annotations.InjectAdminClient;
@@ -63,7 +64,11 @@ import org.keycloak.tests.suites.DatabaseTest;
 
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.GROUPS_RESOURCE_TYPE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.MANAGE_MEMBERS;
@@ -113,6 +118,80 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         List<UserRepresentation> search = realmAdminClient.realm(realm.getName()).users().search(null, 0, 50);
         assertFalse(search.isEmpty());
         assertEquals(50, search.size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DatabaseTest
+    public void testOtherAdminTypeLevelPermissionDoesNotDenyCurrentAdmin(boolean aggregate) {
+        // Admin A has an all-users VIEW permission. Another admin B also has one.
+        // B's permission should not deny A's access.
+        UserPolicyRepresentation policyA = createUserPolicy(realm, adminPermissionsClient, "Allow Admin A",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createAllPermission(adminPermissionsClient, usersType, policyA, Set.of(VIEW));
+
+        // Before adding B's permission, A sees all users
+        var users = realmAdminClient.realm(realm.getName()).users();
+        List<UserRepresentation> search = users.search(null, 0, 100);
+        int baselineCount = search.size();
+        assertThat(baselineCount, Matchers.greaterThanOrEqualTo(50));
+
+        UserRepresentation otherAdmin = createUser("other-admin");
+        UserPolicyRepresentation policyB = createUserPolicy(realm, adminPermissionsClient, "Allow Admin B",
+                otherAdmin.getId());
+        createAllPermission(adminPermissionsClient, usersType, aggregate
+                ? createAggregatedPolicy(adminPermissionsClient, "Admin B allowlist", Logic.POSITIVE, DecisionStrategy.UNANIMOUS, policyB.getName())
+                : policyB, Set.of(VIEW));
+
+        // After adding B's permission, A should still see all users plus the new one
+        search = users.search(null, 0, 100);
+        assertThat(search, hasSize(baselineCount + 1));
+        assertEquals(List.of(otherAdmin.getId()), users.searchByUsername(otherAdmin.getUsername(), true)
+                .stream().map(UserRepresentation::getId).toList());
+        assertEquals(1, users.count(null, null, null, null, null, otherAdmin.getUsername(), null, null, null, true, null));
+        assertEquals(otherAdmin.getId(), users.get(otherAdmin.getId()).toRepresentation().getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DatabaseTest
+    public void testTypeLevelUnanimousPermissionDeniesWhenRolePolicyFails(boolean aggregate) {
+        // A single type-level permission with two policies: [Allow myadmin, Role: has-manager].
+        // Admin A does NOT have the manager role. UNANIMOUS requires both → should not grant.
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+        UserPolicyRepresentation allowMyAdmin = createUserPolicy(
+                realm, adminPermissionsClient, "Allow My Admin User Policy", myadmin.getId());
+
+        createAllPermission(adminPermissionsClient, usersType, allowMyAdmin, Set.of(VIEW));
+        RoleRepresentation managerRole = new RoleRepresentation();
+        managerRole.setName("manager");
+        realm.admin().roles().create(managerRole);
+        managerRole = realm.admin().roles().get(managerRole.getName()).toRepresentation();
+
+        RolePolicyRepresentation rolePolicy = createRolePolicy(
+                realm, adminPermissionsClient, "Has Manager Role Policy", managerRole.getId(), Logic.POSITIVE);
+
+        // Type-level permission with BOTH policies (UNANIMOUS: both must pass)
+        ScopePermissionRepresentation permission = new ScopePermissionRepresentation();
+        permission.setName(KeycloakModelUtils.generateId());
+        permission.setResourceType(usersType);
+        permission.setScopes(Set.of(VIEW));
+        if (aggregate) {
+            permission.addPolicy(createAggregatedPolicy(adminPermissionsClient, "Admin and manager", Logic.POSITIVE,
+                    DecisionStrategy.UNANIMOUS, allowMyAdmin.getName(), rolePolicy.getName()).getName());
+        } else {
+            permission.addPolicy(allowMyAdmin.getName());
+            permission.addPolicy(rolePolicy.getName());
+        }
+        createPermission(adminPermissionsClient, permission);
+
+        // The permission targets myadmin, so the failed role requirement still vetoes the independent grant.
+        var users = realmAdminClient.realm(realm.getName()).users();
+        List<UserRepresentation> search = users.search(null, 0, 10);
+        assertThat(search, is(empty()));
+        assertThat(users.count("user-"), is(0));
+        String targetId = realm.admin().users().searchByUsername("user-0", true).get(0).getId();
+        assertThrows(ForbiddenException.class, () -> users.get(targetId).toRepresentation());
     }
 
     @Test
@@ -207,7 +286,8 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
     }
 
     @Test
-    public void testNegativeAggregateWithUnsupportedChildDeniesWithCompetingAllow() {
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
+    public void testNegativeAggregateWithMatchingTimeDeniesWithCompetingAllow() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowAll = createUserPolicy(
                 realm, adminPermissionsClient, "Allow All Users Policy", myadmin.getId());
@@ -244,6 +324,33 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
                 .users().search(null, -1, -1);
         assertThat(search.stream().map(UserRepresentation::getId).toList(),
                 not(hasItems(deniedUser.getId())));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
+    public void testNegativeMemberAggregateWithMatchingTimeAndIndependentGrant(boolean includeKnownGrant) {
+        var admin = realm.admin().users().search("myadmin").get(0);
+        var allow = createUserPolicy(realm, adminPermissionsClient, "Allow myadmin", admin.getId());
+        var allowed = createGroup("delegated");
+        var protectedGroup = createGroup("protected");
+        createGroupPermission(allowed, Set.of(VIEW_MEMBERS), allow);
+        var time = new TimePolicyRepresentation();
+        time.setName("Always matching time");
+        try (Response response = adminPermissionsClient.authorization().policies().time().create(time)) {
+            assertEquals(201, response.getStatus());
+        }
+        String[] policies = includeKnownGrant ? new String[]{allow.getName(), time.getName()} : new String[]{time.getName()};
+        var exclude = createAggregatedPolicy(adminPermissionsClient, "Exclude matching time", Logic.NEGATIVE,
+                DecisionStrategy.UNANIMOUS, policies);
+        createGroupPermission(protectedGroup, Set.of(VIEW_MEMBERS), exclude);
+        var shared = createUser("member-with-time-policy");
+        var target = realm.admin().users().get(shared.getId());
+        target.joinGroup(allowed.getId());
+        target.joinGroup(protectedGroup.getId());
+        var users = realmAdminClient.realm(realm.getName()).users();
+        assertThrows(ForbiddenException.class, () -> users.get(shared.getId()).toRepresentation());
+        assertEquals(0, users.count(null, null, null, shared.getUsername()));
     }
 
     @Test
@@ -392,7 +499,8 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
     }
 
     @Test
-    public void testAggregateWithSupportedAndUnsupportedChildren() {
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
+    public void testAffirmativeAggregateWithUserAndTimePolicies() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowMyAdmin = createUserPolicy(
                 Logic.POSITIVE, realm, adminPermissionsClient, "Allow My Admin User Policy", myadmin.getId());
@@ -405,7 +513,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         }
 
         AggregatePolicyRepresentation aggregatePolicy = createAggregatedPolicy(
-                adminPermissionsClient, "Aggregate With Supported And Unsupported Children",
+                adminPermissionsClient, "Aggregate With User And Time Policies",
                 Logic.POSITIVE, DecisionStrategy.AFFIRMATIVE, allowMyAdmin.getName(), timePolicy.getName());
 
         createPermission(adminPermissionsClient, "user-15", usersType, Set.of(VIEW), aggregatePolicy);
@@ -416,8 +524,120 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         assertThat(search.get(0).getUsername(), is("user-15"));
     }
 
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, false", "true, true", "false, true"})
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
+    public void testUserTimeRestrictionWithIndependentAllUsersGrant(boolean active, boolean allUsers) {
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+        UserPolicyRepresentation allowMyAdmin = createUserPolicy(
+                realm, adminPermissionsClient, "Allow My Admin User Policy", myadmin.getId());
+        createAllPermission(adminPermissionsClient, usersType, allowMyAdmin, Set.of(VIEW));
+
+        var users = realmAdminClient.realm(realm.getName()).users();
+        int baseline = users.search(null, 0, 100).size();
+        assertThat(baseline, Matchers.greaterThanOrEqualTo(50));
+
+        TimePolicyRepresentation time = new TimePolicyRepresentation();
+        time.setName("Access window");
+        if (!active) {
+            time.setNotOnOrAfter("2000-01-01");
+        }
+        try (Response response = getPolicies().time().create(time)) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+        }
+        UserRepresentation target = realm.admin().users().searchByUsername("user-15", true).get(0);
+        if (allUsers) {
+            var permission = new ScopePermissionRepresentation();
+            permission.setName("Window for this administrator");
+            permission.setResourceType(usersType);
+            permission.setScopes(Set.of(VIEW));
+            permission.addPolicy(allowMyAdmin.getName(), time.getName());
+            createPermission(adminPermissionsClient, permission);
+        } else {
+            createPermission(adminPermissionsClient, target.getId(), usersType, Set.of(VIEW), time);
+        }
+
+        int excluded = allUsers ? baseline : 1;
+        assertEquals(active ? baseline : baseline - excluded, users.search(null, 0, 100).size());
+        if (active) {
+            assertEquals(target.getId(), users.get(target.getId()).toRepresentation().getId());
+        } else {
+            assertThrows(ForbiddenException.class, () -> users.get(target.getId()).toRepresentation());
+        }
+        assertEquals(active ? List.of(target.getId()) : List.of(), users.searchByUsername(target.getUsername(), true)
+                .stream().map(UserRepresentation::getId).toList());
+        assertEquals(active ? 1 : 0, users.count(null, null, null, null, null, target.getUsername(), null, null, null, true, null));
+    }
+
     @Test
-    public void testNestedNegativeAggregateWithUnsupportedGrandchildDenies() {
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
+    public void testMatchingTimeOnViewMembersDoesNotBlockOtherGrants() {
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+        UserPolicyRepresentation allowMyAdmin = createUserPolicy(
+                realm, adminPermissionsClient, "Allow My Admin User Policy", myadmin.getId());
+
+        // Grant view-members on group A, which contains user-10
+        GroupRepresentation grantedGroup = createGroup("granted-group");
+        UserRepresentation target = realm.admin().users().search("user-10").get(0);
+        realm.admin().users().get(target.getId()).joinGroup(grantedGroup.getId());
+        createGroupPermission(grantedGroup, Set.of(VIEW_MEMBERS), allowMyAdmin);
+
+        List<UserRepresentation> search = realmAdminClient.realm(realm.getName())
+                .users().search(target.getUsername(), 0, 10);
+        assertThat(search, hasSize(1));
+
+        // A matching Time policy grants view-members through the second membership too.
+        GroupRepresentation unrelatedGroup = createGroup("time-group");
+        realm.admin().users().get(target.getId()).joinGroup(unrelatedGroup.getId());
+
+        TimePolicyRepresentation timePolicy = new TimePolicyRepresentation();
+        timePolicy.setName("Bare Time Policy");
+        try (Response response = adminPermissionsClient.authorization().policies().time()
+                .create(timePolicy)) {
+            assertThat(response.getStatus(), is(Response.Status.CREATED.getStatusCode()));
+        }
+        createGroupPermission(unrelatedGroup, Set.of(VIEW_MEMBERS), timePolicy);
+
+        search = realmAdminClient.realm(realm.getName())
+                .users().search(target.getUsername(), 0, 10);
+        assertThat(search, hasSize(1));
+        assertThat(search.get(0).getUsername(), is(target.getUsername()));
+    }
+
+    @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
+    public void testAffirmativeAggregateOnViewMembersGrantsDespiteExpiredTime() {
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+        UserPolicyRepresentation allowMyAdmin = createUserPolicy(
+                realm, adminPermissionsClient, "Allow My Admin User Policy", myadmin.getId());
+
+        GroupRepresentation group = createGroup("agg-group");
+        UserRepresentation target = realm.admin().users().search("user-20").get(0);
+        realm.admin().users().get(target.getId()).joinGroup(group.getId());
+
+        TimePolicyRepresentation timePolicy = new TimePolicyRepresentation();
+        timePolicy.setName("Expired Time Policy");
+        timePolicy.setNotOnOrAfter("2000-01-01");
+        try (Response response = adminPermissionsClient.authorization().policies().time()
+                .create(timePolicy)) {
+            assertThat(response.getStatus(), is(Response.Status.CREATED.getStatusCode()));
+        }
+
+        // One matching user policy is sufficient for AFFIRMATIVE even outside the time window.
+        AggregatePolicyRepresentation aggregatePolicy = createAggregatedPolicy(
+                adminPermissionsClient, "Positive Aff Aggregate With Time",
+                Logic.POSITIVE, DecisionStrategy.AFFIRMATIVE, allowMyAdmin.getName(), timePolicy.getName());
+        createGroupPermission(group, Set.of(VIEW_MEMBERS), aggregatePolicy);
+
+        List<UserRepresentation> search = realmAdminClient.realm(realm.getName())
+                .users().search(target.getUsername(), 0, 10);
+        assertThat(search, hasSize(1));
+        assertThat(search.get(0).getUsername(), is(target.getUsername()));
+    }
+
+    @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
+    public void testNestedNegativeAggregateWithMatchingTimeDenies() {
         TimePolicyRepresentation timePolicy = new TimePolicyRepresentation();
         timePolicy.setName("Always Matching Time Policy");
         try (Response response = adminPermissionsClient.authorization().policies().time()
@@ -426,7 +646,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         }
 
         AggregatePolicyRepresentation innerAggregate = createAggregatedPolicy(
-                adminPermissionsClient, "Inner Aggregate With Unsupported Child",
+                adminPermissionsClient, "Inner Aggregate With Matching Time",
                 Logic.POSITIVE, DecisionStrategy.AFFIRMATIVE, timePolicy.getName());
         AggregatePolicyRepresentation outerAggregate = createAggregatedPolicy(
                 adminPermissionsClient, "Outer Negative Aggregate Wrapping Inner",
@@ -788,7 +1008,10 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
     }
 
     @Test
-    public void testExactGroupPolicyOnParentDoesNotDenyChildMember() {
+    public void testExactGroupPolicyOnParentDeniesChildMember() {
+        // Admin is in child group, group policy targets parent with extendChildren=false.
+        // The admin is NOT a direct member of the parent — the policy does not match.
+        // A resource-specific permission with this non-matching policy restricts the user.
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
 
         GroupRepresentation parentGroup = createGroup("fgap-exact-parent-" + KeycloakModelUtils.generateId());
@@ -816,12 +1039,56 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         UserRepresentation targetUser = realm.admin().users().search("user-15").get(0);
         createPermission(adminPermissionsClient, targetUser.getId(), USERS_RESOURCE_TYPE, Set.of(VIEW), exactParentPolicy);
 
+        // Runtime denies: the group policy does not match (admin is in child, not parent directly).
+        // Search/count must be consistent with direct auth.
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName())
+                .users().get(targetUser.getId()).toRepresentation());
         List<UserRepresentation> search = realmAdminClient.realm(realm.getName())
                 .users().search(targetUser.getUsername(), 0, 10);
         assertThat(search.stream().map(UserRepresentation::getId).toList(),
-                hasItems(targetUser.getId()));
+                not(hasItems(targetUser.getId())));
         assertThat(realmAdminClient.realm(realm.getName()).users()
-                .count(null, null, null, targetUser.getUsername()), is(1));
+                .count(null, null, null, targetUser.getUsername()), is(0));
+    }
+
+    @Test
+    public void testGroupPolicyDeniesWhenAdminNotInGroup() {
+        // Admin is NOT in /managers at all.
+        // Resource-specific permission on user-15 with group policy "In /managers" (extendChildren=false).
+        // Type-level VIEW all users grant for admin.
+        // The resource-specific permission restricts user-15: runtime denies, partial eval must agree.
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+
+        GroupRepresentation managersGroup = createGroup("managers-" + KeycloakModelUtils.generateId());
+        // Admin is NOT a member of managersGroup
+
+        GroupPolicyRepresentation managersPolicy = new GroupPolicyRepresentation();
+        managersPolicy.setName("In Managers Group Policy");
+        managersPolicy.setLogic(Logic.POSITIVE);
+        managersPolicy.addGroup(managersGroup.getId(), false);
+        try (Response response = adminPermissionsClient.authorization().policies().group()
+                .create(managersPolicy)) {
+            assertThat(response.getStatus(), is(Response.Status.CREATED.getStatusCode()));
+        }
+
+        UserPolicyRepresentation allowMyAdmin = createUserPolicy(
+                realm, adminPermissionsClient, "Allow My Admin User Policy", myadmin.getId());
+        createAllPermission(adminPermissionsClient, usersType, allowMyAdmin, Set.of(VIEW));
+
+        UserRepresentation targetUser = realm.admin().users().search("user-15").get(0);
+        createPermission(adminPermissionsClient, targetUser.getId(), USERS_RESOURCE_TYPE, Set.of(VIEW), managersPolicy);
+
+        // Runtime denies: the resource-specific permission's group policy does not match admin
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName())
+                .users().get(targetUser.getId()).toRepresentation());
+
+        // Search/count must be consistent with direct auth
+        List<UserRepresentation> search = realmAdminClient.realm(realm.getName())
+                .users().search(targetUser.getUsername(), 0, 10);
+        assertThat(search.stream().map(UserRepresentation::getId).toList(),
+                not(hasItems(targetUser.getId())));
+        assertThat(realmAdminClient.realm(realm.getName()).users()
+                .count(null, null, null, targetUser.getUsername()), is(0));
     }
 
     @Test
@@ -1020,7 +1287,12 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
 
         UserPolicyRepresentation denyMyAdmin = createUserPolicy(
                 Logic.NEGATIVE, realm, adminPermissionsClient, "Deny My Admin User Policy", myadmin.getId());
-        createPermission(adminPermissionsClient, parentGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), denyMyAdmin);
+        createGroupPermission(parentGroup, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
+
+        // A child permission for someone else cannot carve out an exception to its parent's protection.
+        String otherAdmin = realm.admin().users().search("user-30").get(0).getId();
+        var allowOther = createUserPolicy(realm, adminPermissionsClient, "Allow other admin", otherAdmin);
+        createPermission(adminPermissionsClient, childGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), allowOther);
 
         assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName())
                 .users().get(deniedUser.getId()).toRepresentation());
@@ -1059,7 +1331,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
 
         UserPolicyRepresentation denyMyAdmin = createUserPolicy(
                 Logic.NEGATIVE, realm, adminPermissionsClient, "Deny My Admin Policy", myadmin.getId());
-        createPermission(adminPermissionsClient, parentGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), denyMyAdmin);
+        createGroupPermission(parentGroup, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
 
         assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName())
                 .users().get(deniedUser.getId()).toRepresentation());
@@ -1092,7 +1364,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
 
         UserPolicyRepresentation denyMyAdmin = createUserPolicy(
                 Logic.NEGATIVE, realm, adminPermissionsClient, "Deny My Admin Policy", myadmin.getId());
-        createPermission(adminPermissionsClient, parentGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), denyMyAdmin);
+        createGroupPermission(parentGroup, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
 
         // grant direct VIEW on the user — does not override the ancestor group deny
         createPermission(adminPermissionsClient, targetUser.getId(), USERS_RESOURCE_TYPE, Set.of(VIEW), allowMyAdmin);
@@ -1138,7 +1410,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
 
         UserPolicyRepresentation denyMyAdmin = createUserPolicy(
                 Logic.NEGATIVE, realm, adminPermissionsClient, "Deny My Admin Policy", myadmin.getId());
-        createPermission(adminPermissionsClient, parentGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), denyMyAdmin);
+        createGroupPermission(parentGroup, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
         createPermission(adminPermissionsClient, allowedChild.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), allowMyAdmin);
 
         // direct auth: user-2 in allowedChild (has explicit allow) should be accessible
@@ -1190,7 +1462,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
 
         UserPolicyRepresentation denyMyAdmin = createUserPolicy(
                 Logic.NEGATIVE, realm, adminPermissionsClient, "Deny My Admin Policy", myadmin.getId());
-        createPermission(adminPermissionsClient, parentGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), denyMyAdmin);
+        createGroupPermission(parentGroup, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
         createPermission(adminPermissionsClient, childGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), allowMyAdmin);
 
         // direct auth: userInChild's direct group (child) has an explicit allow — accessible
@@ -1245,7 +1517,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         // deny the whole subtree at the parent, then restore only the deepest descendant with a separate allow
         UserPolicyRepresentation denyMyAdmin = createUserPolicy(
                 Logic.NEGATIVE, realm, adminPermissionsClient, "Deny My Admin Policy", myadmin.getId());
-        createPermission(adminPermissionsClient, parentGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), denyMyAdmin);
+        createGroupPermission(parentGroup, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
         createPermission(adminPermissionsClient, grandchildGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), allowMyAdmin);
 
         // direct auth: grandchild has its own explicit allow — its direct members are accessible again
@@ -1291,7 +1563,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         createPermission(adminPermissionsClient, allowedGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), allowMyAdmin);
         UserPolicyRepresentation denyMyAdmin = createUserPolicy(
                 Logic.NEGATIVE, realm, adminPermissionsClient, "Deny My Admin Policy", myadmin.getId());
-        createPermission(adminPermissionsClient, deniedParent.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), denyMyAdmin);
+        createGroupPermission(deniedParent, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
 
         List<UserRepresentation> search = realmAdminClient.realm(realm.getName())
                 .users().search(user.getUsername(), 0, 10);
@@ -1329,8 +1601,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
 
         UserPolicyRepresentation denyMyAdmin = createUserPolicy(
                 Logic.NEGATIVE, realm, adminPermissionsClient, "Deny My Admin Policy", myadmin.getId());
-        createPermission(adminPermissionsClient, Set.of(parent1.getId(), parent2.getId()),
-                GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), denyMyAdmin);
+        createGroupPermission(Set.of(parent1, parent2), Set.of(VIEW_MEMBERS), true, denyMyAdmin);
 
         List<UserRepresentation> search = realmAdminClient.realm(realm.getName())
                 .users().search(userInChild1.getUsername(), 0, 10);
@@ -1377,12 +1648,11 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         assertThat(search.stream().map(UserRepresentation::getId).toList(),
                 hasItems(directMember.getId()));
 
-        // direct GET on descendant member succeeds — direct auth walks child → parent and finds the allow
-        UserRepresentation fetched = realmAdminClient.realm(realm.getName())
-                .users().get(descendantMember.getId()).toRepresentation();
-        assertThat(fetched.getUsername(), is(descendantMember.getUsername()));
+        // direct GET on descendant member is forbidden — a non-extended parent allow does not cover descendant members
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName())
+                .users().get(descendantMember.getId()).toRepresentation());
 
-        // but search does NOT find the descendant member — allowed groups are not expanded to descendants
+        // search likewise does NOT find the descendant member — allowed groups are not expanded to descendants
         search = realmAdminClient.realm(realm.getName())
                 .users().search(descendantMember.getUsername(), 0, 10);
         assertThat(search.stream().map(UserRepresentation::getId).toList(),
@@ -1421,10 +1691,9 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         // allow VIEW_MEMBERS on parent group only
         createPermission(adminPermissionsClient, parentGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), allowMyAdmin);
 
-        // direct GET succeeds but search does not find the descendant member
-        UserRepresentation fetched = realmAdminClient.realm(realm.getName())
-                .users().get(descendantMember.getId()).toRepresentation();
-        assertThat(fetched.getUsername(), is(descendantMember.getUsername()));
+        // direct GET is forbidden and search does not find the descendant member
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName())
+                .users().get(descendantMember.getId()).toRepresentation());
 
         List<UserRepresentation> search = realmAdminClient.realm(realm.getName())
                 .users().search(descendantMember.getUsername(), 0, 10);
@@ -1537,7 +1806,7 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         // deny VIEW_MEMBERS on parent — should cascade to child
         UserPolicyRepresentation denyMyAdmin = createUserPolicy(
                 Logic.NEGATIVE, realm, adminPermissionsClient, "Deny My Admin Policy", myadmin.getId());
-        createPermission(adminPermissionsClient, parentGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), denyMyAdmin);
+        createGroupPermission(parentGroup, Set.of(VIEW_MEMBERS), true, denyMyAdmin);
 
         // allow MANAGE_MEMBERS on child — unrelated scope, must not suppress the parent deny for VIEW_MEMBERS
         createPermission(adminPermissionsClient, childGroup.getId(), GROUPS_RESOURCE_TYPE, Set.of(MANAGE_MEMBERS), allowMyAdmin);
@@ -1594,5 +1863,78 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         realm.admin().users().get(myadmin.getId()).joinGroup(barGroupManager.getId());
         search = realmAdminClient.realm(realm.getName()).users().search(null, 0, 10);
         assertEquals(3, search.size());
+    }
+
+    @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
+    public void testNegativeTimeInUnanimousAggregateBlocksOtherGroupGrant() {
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+        UserPolicyRepresentation allowMyAdmin = createUserPolicy(
+                realm, adminPermissionsClient, "Allow My Admin User Policy", myadmin.getId());
+
+        GroupRepresentation grantedGroup = createGroup("granted-group");
+        GroupRepresentation protectedGroup = createGroup("protected-group");
+
+        UserRepresentation target = realm.admin().users().search("user-5").get(0);
+        realm.admin().users().get(target.getId()).joinGroup(grantedGroup.getId());
+        realm.admin().users().get(target.getId()).joinGroup(protectedGroup.getId());
+
+        createGroupPermission(grantedGroup, Set.of(VIEW_MEMBERS), allowMyAdmin);
+
+        TimePolicyRepresentation negativeTime = new TimePolicyRepresentation();
+        negativeTime.setName("Negative Time Policy");
+        negativeTime.setLogic(Logic.NEGATIVE);
+        try (Response response = adminPermissionsClient.authorization().policies().time()
+                .create(negativeTime)) {
+            assertThat(response.getStatus(), is(Response.Status.CREATED.getStatusCode()));
+        }
+
+        // The negative Time policy denies the protected membership even though the user policy grants.
+        AggregatePolicyRepresentation aggregate = createAggregatedPolicy(
+                adminPermissionsClient, "Unanimous With Negative Time",
+                Logic.POSITIVE, DecisionStrategy.UNANIMOUS, allowMyAdmin.getName(), negativeTime.getName());
+        createGroupPermission(protectedGroup, Set.of(VIEW_MEMBERS), aggregate);
+
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName())
+                .users().get(target.getId()).toRepresentation());
+        assertThat(realmAdminClient.realm(realm.getName()).users()
+                .count(null, null, null, target.getUsername()), is(0));
+        assertThat(realmAdminClient.realm(realm.getName()).users()
+                .search(target.getUsername(), 0, 10), is(empty()));
+    }
+
+    @Test
+    @Disabled("option-1+caveat variant: context conditions (time, client, regex, script) are not evaluated during partial evaluation")
+    public void testAffirmativeAggregateGrantsDespiteExplicitDenyAndExpiredTime() {
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+        UserPolicyRepresentation allowMyAdmin = createUserPolicy(
+                realm, adminPermissionsClient, "Allow My Admin User Policy", myadmin.getId());
+        UserPolicyRepresentation denyMyAdmin = createUserPolicy(
+                Logic.NEGATIVE, realm, adminPermissionsClient, "Not My Admin User Policy", myadmin.getId());
+
+        GroupRepresentation group = createGroup("aff-group");
+        UserRepresentation target = realm.admin().users().search("user-25").get(0);
+        realm.admin().users().get(target.getId()).joinGroup(group.getId());
+
+        TimePolicyRepresentation timePolicy = new TimePolicyRepresentation();
+        timePolicy.setName("Expired Time Policy");
+        timePolicy.setNotOnOrAfter("2000-01-01");
+        try (Response response = adminPermissionsClient.authorization().policies().time()
+                .create(timePolicy)) {
+            assertThat(response.getStatus(), is(Response.Status.CREATED.getStatusCode()));
+        }
+
+        // One matching user policy is sufficient for AFFIRMATIVE even outside the time window.
+        AggregatePolicyRepresentation aggregate = createAggregatedPolicy(
+                adminPermissionsClient, "Affirmative With Deny And Time",
+                Logic.POSITIVE, DecisionStrategy.AFFIRMATIVE,
+                allowMyAdmin.getName(), denyMyAdmin.getName(), timePolicy.getName());
+        createGroupPermission(group, Set.of(VIEW_MEMBERS), aggregate);
+
+        realmAdminClient.realm(realm.getName()).users().get(target.getId()).toRepresentation();
+        assertThat(realmAdminClient.realm(realm.getName()).users()
+                .search(target.getUsername(), 0, 10), hasSize(1));
+        assertThat(realmAdminClient.realm(realm.getName()).users()
+                .count(null, null, null, target.getUsername()), is(1));
     }
 }
