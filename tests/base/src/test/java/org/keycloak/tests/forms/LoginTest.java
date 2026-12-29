@@ -85,6 +85,9 @@ import org.apache.http.client.entity.UrlEncodedFormEntity;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpPost;
+import org.apache.http.HttpEntity;
+import org.apache.http.entity.ContentType;
+import org.apache.http.entity.mime.MultipartEntityBuilder;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.message.BasicNameValuePair;
 import org.apache.http.util.EntityUtils;
@@ -93,6 +96,9 @@ import org.junit.jupiter.api.Test;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Cookie;
 import org.openqa.selenium.JavascriptExecutor;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import static org.keycloak.models.utils.SessionTimeoutHelper.IDLE_TIMEOUT_WINDOW_SECONDS;
 
@@ -227,6 +233,28 @@ public class LoginTest {
         assertThat(body, containsString("Sign in"));
         response.close();
     }
+
+    @Test
+    public void testMultipartAuthenticationRequestwithFileParameter() throws IOException {
+        HttpPost post =  new HttpPost(oauth.getEndpoints().getAuthorization());
+        HttpEntity entity = MultipartEntityBuilder.create()
+            .addTextBody(OAuth2Constants.CLIENT_ID, oauth.getClientId())
+            .addTextBody(OAuth2Constants.RESPONSE_TYPE, "code")
+            .addTextBody(OAuth2Constants.REDIRECT_URI, oauth.getRedirectUri())
+            .addTextBody(OAuth2Constants.STATE, "123456")
+            .addBinaryBody("file", "test".getBytes(StandardCharsets.UTF_8), ContentType.APPLICATION_OCTET_STREAM, "test.txt")
+            .build();
+        
+        post.setEntity(entity);
+
+        try (CloseableHttpResponse response = client.execute(post)) {
+            assertThat(response.getStatusLine().getStatusCode(), is(equalTo(400)));
+            String responseBody = EntityUtils.toString(response.getEntity());
+
+            JsonNode json = new ObjectMapper().readTree(responseBody);
+            assertThat(json.get("error").asText(), is(equalTo("invalid_request")));
+        }
+    } 
 
     @Test
     @DatabaseTest
