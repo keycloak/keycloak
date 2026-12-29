@@ -60,12 +60,14 @@ public class InfinispanCacheStoreFactoryProviderFactory implements CachedStorePr
 
                     Cache<String, Revisioned> cache = ispnProvider.getCache(AUTHORIZATION_CACHE_NAME);
                     Cache<String, Long> revisions = ispnProvider.getCache(AUTHORIZATION_REVISIONS_CACHE_NAME);
-                    storeCache = new StoreFactoryCacheManager(cache, revisions);
+                    var manager = new StoreFactoryCacheManager(cache, revisions);
 
-                    cluster.registerListener(AUTHORIZATION_INVALIDATION_EVENTS, storeCache::onInvalidateEvent);
-                    cluster.registerListener(AUTHORIZATION_CLEAR_CACHE_EVENTS, storeCache::onClearEvent);
-                    cluster.registerListener(REALM_CLEAR_CACHE_EVENTS, storeCache::onClearEvent);
+                    cluster.registerListener(AUTHORIZATION_INVALIDATION_EVENTS, manager::onInvalidateEvent);
+                    cluster.registerListener(AUTHORIZATION_CLEAR_CACHE_EVENTS, manager::onClearEvent);
+                    cluster.registerListener(REALM_CLEAR_CACHE_EVENTS, manager::onClearEvent);
                     log.debug("Registered cluster listeners");
+                    // publish only after the listeners are registered so that no clear or invalidation event is missed
+                    storeCache = manager;
                 }
             }
         }

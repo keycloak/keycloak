@@ -41,6 +41,20 @@ To change the time zone, set the `TZ` environment variable, for example `TZ=Euro
 
 If your custom image uses a UBI 9 build stage, change it to UBI 10 as shown in link:{server_guide_base_link}/containers[Running {project_name} in a container].
 
+=== Server container image uses OpenJDK 25
+// https://github.com/keycloak/keycloak/issues/45830
+
+The {project_name} server container image now uses OpenJDK 25 instead of OpenJDK 21.
+Make sure that your custom extensions and their dependencies support OpenJDK 25.
+
+For FIPS 140-2 compliance, OpenJDK 21 is still recommended, because the BouncyCastle FIPS library is not officially validated with OpenJDK 25.
+If your FIPS image is based on the {project_name} container image, switch it to OpenJDK 21 as shown in link:{server_guide_base_link}/fips#fips-container[{project_name} server in FIPS mode in containers].
+
+OpenJDK 25 rejects some JVM options that OpenJDK 21 accepts, such as `-XX:MaxRAMFraction`.
+The server does not start if one of them is set.
+Check the `JAVA_OPTS`, `JAVA_OPTS_APPEND`, and `JAVA_OPTS_KC_HEAP` environment variables.
+For other changes, such as the default client certificate chain limit lowered from 10 to 8 certificates, see the https://www.oracle.com/java/technologies/javase/jdk-relnotes-index.html[release notes] of JDK 22 to JDK 25.
+
 === FIPS mode no longer supported on RHEL 8
 // https://github.com/keycloak/keycloak/issues/55509
 
@@ -89,6 +103,18 @@ This statement also discards the remember-me setting of any unmigrated sessions.
 Role policies with a missing required role and negative role, group, user, client, or client scope policies with unresolved references now evaluate as invalid.
 Deleting the last client scope referenced by a client scope policy leaves the policy attached to its dependent permissions.
 Update the affected policies to restore their intended authorization rules.
+
+=== UMA Permission API requires the `uma_protection` role
+// https://github.com/keycloak/keycloak/issues/55286
+
+The UMA Permission API endpoint that creates permission tickets (`POST /realms/\{realm}/authz/protection/permission`) now applies the same access check as the other Protection API endpoints.
+The caller must be the resource server itself or hold the `uma_protection` role of the resource server client.
+Other callers are rejected with HTTP 403 and the `invalid_scope` error.
+Previously, any user with an access token issued for the resource server client could create permission tickets, including claims of their own choosing that were later evaluated by claim-based policies.
+
+Resource servers must create permission tickets with their own service account or with a protection API token (PAT).
+Update applications that create permission tickets using the access token of an ordinary user.
+The Policy API (`/authz/protection/uma-policy`) is not affected, and still accepts the access token of the resource owner.
 
 === Allow UTF-8 email setting requires SMTPUTF8 server support
 // https://github.com/keycloak/keycloak/issues/55267
@@ -161,6 +187,16 @@ Enable it before upgrading by executing:
 ----
 ALTER DATABASE [your-database-name] SET READ_COMMITTED_SNAPSHOT ON;
 ----
+
+=== Empty database and an explicit migration strategy
+// https://github.com/keycloak/keycloak/issues/51932
+
+An explicitly configured `migration-strategy` now wins over the implicit initialization of an empty database.
+Previously the default `initialize-empty=true` initialized the schema in place even when `manual` or `validate` was configured, so no export script was written and `validate` created the schema instead of failing.
+Now, on an empty database, the `manual` strategy writes the export script and exits, and the `validate` strategy fails startup.
+To restore the previous behavior, explicitly set the `initialize-empty` property of the `connections-jpa` provider to `true`.
+The `initialize-empty` property only affects the `manual` and `validate` strategies.
+With the `update` strategy an empty database is always initialized, regardless of this property.
 
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
@@ -308,6 +344,31 @@ Previously `manage-clients` was sufficient, even though these lists determine wh
 Administrators who hold only `manage-clients` can still create, update, and delete individual client scopes, and can still read the realm-level lists; they can no longer change which of them are realm defaults.
 If you have automation that manages realm default client scopes with a `manage-clients` account, grant it `manage-realm` or run it with an account that already has it.
 
+=== Renaming, moving, or deleting groups mapped to admin roles requires permission to grant those roles
+// https://github.com/keycloak/keycloak/issues/56102
+
+Renaming, moving, or deleting a group through the Admin REST API now requires the caller to be allowed to grant every admin role mapped to the group, whether directly, through a composite role, or inherited from a parent group.
+The same check applies to all descendants of the group, because renaming, moving, or deleting a group changes the path of, or removes, the groups nested under it.
+For realm groups, callers still need the `manage-users` role or the `manage` permission on the group.
+For organization groups, callers still need permission to view and manage the organization.
+The `manage-organizations` and `manage-realm` roles each satisfy both checks; a caller who relies on the fine-grained `manage` permission also needs the `view` permission on the organization or the `view-organizations` role.
+Moving a realm group continues to require the `manage` permission on both the moved group and its destination.
+Moving a realm group to the top level requires the `manage` permission on the moved group and on the realm's groups as a whole.
+Previously, a delegated administrator with that permission could rename, move, or delete such groups without being allowed to grant the admin roles mapped to them, which could change the effective membership of groups carrying admin roles.
+
+After upgrading, delegated administrators and automation that rename, move, or delete a group receive an HTTP 403 response if the group, one of its ancestors, or one of its descendants is mapped to an admin role the caller is not allowed to grant, even if the group itself has no such mapping.
+Updates that do not change the group name, such as updating only the description or attributes, are not affected.
+
+When a group is moved under a new parent, the caller must also be allowed to grant every admin role mapped to the new parent and its ancestors.
+Moving a group can therefore return an HTTP 403 response even if the moved group and its descendants pass the check.
+Moving a group to the top level adds no destination role check, but still checks the moved group, its current ancestors, and its descendants.
+
+The check uses the same rules as mapping that role to a user or group directly, so the accounts that pass it depend on how the realm is configured.
+For example, without Fine-Grained Admin Permissions (FGAP) v2 an account with `manage-users` can grant an admin role that it holds, and in some cases an equivalent privilege, such as granting `query-groups` without holding it.
+FGAP v1 can also authorize role mapping through the role's `map-role` permission.
+With FGAP v2 enabled for the realm, holding the mapped admin roles is not enough: only realm administrators and server administrators can grant them.
+Before switching automation to a different account, verify that the account is allowed to map the roles involved, otherwise it still receives an HTTP 403 response.
+
 === Client scope management restored for per-client delegated administrators
 // https://github.com/keycloak/keycloak/issues/54002
 
@@ -366,7 +427,7 @@ The following conditions are now enforced:
 * The assertion's `Subject` must contain a `SubjectConfirmation` with `Method` set to Bearer, and it must carry a `SubjectConfirmationData` element. A missing `SubjectConfirmation`, or one without `SubjectConfirmationData`, is now rejected; previously it was silently ignored. If the assertion carries multiple Bearer confirmations, they are treated as alternatives and only one of them needs to validate.
 * `SubjectConfirmationData` must carry a `NotOnOrAfter` attribute.
 * Other subject confirmation methods, including holder-of-key, are not supported; an assertion without a valid bearer confirmation is rejected.
-* `SubjectConfirmationData` must carry a `Recipient` attribute matching the response's `Destination`, whenever the response specifies one.
+* `SubjectConfirmationData` must carry a `Recipient` attribute matching the expected broker or adapter endpoint.
 * For broker logins only, `SubjectConfirmationData` must carry an `InResponseTo` attribute matching the expected request ID, for SP-initiated logins.
 
 After upgrading, logins through a SAML identity provider, or through an application using the SAML adapter, fail when the assertion omits `SubjectConfirmationData` on every Bearer confirmation, or omits one of the attributes above when the corresponding check applies.
@@ -381,6 +442,14 @@ When processing a SAML assertion received from an identity provider through iden
 Previously, when the identity provider's response omitted the (optional, and not necessarily signed) `Destination` attribute, the `Recipient` attribute was not validated at all for broker logins. This allowed an assertion that an identity provider legitimately issued for one IdP-initiated client to be replayed, unmodified, against a different IdP-initiated client configured on the same broker, bypassing client-specific login policy.
 
 After upgrading, a Bearer `SubjectConfirmationData` whose `Recipient` is missing or does not match the expected broker endpoint is rejected, even when the response's `Destination` is absent or matches. If you operate an identity provider that issues assertions without a `Recipient`, or with a `Recipient` that does not point at the expected {project_name} broker endpoint, update it to send a spec-compliant Bearer `SubjectConfirmationData`.
+
+=== SAML adapter logins enforce a recipient bound to the local endpoint
+// https://github.com/keycloak/keycloak/issues/55068
+
+The SAML adapter now validates the Bearer `SubjectConfirmationData` `Recipient` against the request URL at the adapter, whether or not the outer response contains a `Destination`.
+Previously, the adapter skipped the recipient check when the response had no `Destination`.
+After upgrading, assertions with a missing or mismatched `Recipient` are rejected and the adapter restarts login.
+Ensure the identity provider sends the correct recipient and that the adapter sees the externally accessible endpoint when deployed behind a proxy.
 
 === SAML logins with an empty principal are rejected
 // https://github.com/keycloak/keycloak/issues/53816
@@ -932,6 +1001,16 @@ The deprecated dynamic scope Java APIs have been removed.
 Update custom providers to use the corresponding parameterized scope methods and constants.
 In authorization details payloads, replace `https://keycloak.org/auth-type/dynamic-oauth2-scope` with `https://keycloak.org/auth-type/parameterized-oauth2-scope`.
 
+=== Cluster-aware scheduled tasks use the task name as the lock key
+// https://github.com/keycloak/keycloak/issues/56201
+
+`ClusterAwareScheduledTaskRunner` now uses `ScheduledTask.getTaskName()` as its cluster lock key instead of the task's simple class name.
+Tasks that use the default implementation keep their existing key.
+
+If your extension overrides `getTaskName()`, check that instances of the same class with different names can safely run concurrently on different nodes.
+Conversely, tasks of different classes that return the same name now share a lock, so one can be skipped while the other is running.
+Use the same stable task name on every node for work that must not overlap, and distinct names for tasks that must run independently.
+
 === `EventType` is now an interface
 // https://github.com/keycloak/keycloak/issues/55852
 
@@ -1469,6 +1548,16 @@ A request that sends a whole exported realm to the `partialImport` endpoint is a
 With `ifResourceExists=FAIL`, such a request now fails.
 With `ifResourceExists=OVERWRITE`, it fails as well, because the partial import does not overwrite organizations.
 To import the other resources of the file with these policies, remove the organizations from the file.
+
+=== Updating an authentication execution without a priority keeps its priority
+// https://github.com/keycloak/keycloak/issues/55932
+
+The Admin REST API endpoint `PUT /admin/realms/\{realm}/authentication/flows/\{flowAlias}/executions` no longer changes the priority of an execution when the request does not contain `priority`.
+Since version 25.0.0, such a request reset the priority to `0`, which moved the execution to the front of its flow.
+To change the priority of an execution, send the new value in the request.
+
+The `getPriority()` and `setPriority()` methods of `AuthenticationExecutionInfoRepresentation` now use `Integer` instead of `int`.
+The value is `null` when a representation is created without a priority.
 
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features

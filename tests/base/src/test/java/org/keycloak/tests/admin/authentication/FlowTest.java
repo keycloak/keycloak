@@ -731,6 +731,21 @@ public class FlowTest extends AbstractAuthenticationTest {
     }
 
     @Test
+    public void testAddExecutionFlowWithoutType() {
+        createFlow(newFlow("type-parent", "Parent flow", "basic-flow", true, false));
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("alias", "type-child");
+        BadRequestException e = Assertions.assertThrows(BadRequestException.class, () -> authMgmtResource.addExecutionFlow("type-parent", data));
+        OAuth2ErrorRepresentation error = e.getResponse().readEntity(OAuth2ErrorRepresentation.class);
+        Assertions.assertEquals("type not set on new sub-flow", error.getError());
+
+        Assertions.assertNull(findFlowByAlias("type-child", authMgmtResource.getFlows()));
+        Assertions.assertTrue(authMgmtResource.getExecutions("type-parent").isEmpty());
+        Assertions.assertNull(adminEvents.poll());
+    }
+
+    @Test
     public void testUpdateFlowCannotChangeBuiltInOrTopLevelFlags() {
         List<AuthenticationFlowRepresentation> flows = authMgmtResource.getFlows();
 

@@ -538,6 +538,9 @@ public class AuthenticationManagementResource {
         }
         String alias = (String) data.get("alias");
         String type = (String) data.get("type");
+        if (type == null) {
+            throw new BadRequestException("type not set on new sub-flow");
+        }
         String provider = (String) data.get("provider");
         int priority = data.containsKey("priority") ? (Integer) data.get("priority") : getNextPriority(parentFlow);
 
@@ -813,12 +816,12 @@ public class AuthenticationManagementResource {
 
         }
         boolean updateExecution = false;
-        if (model.getPriority() != rep.getPriority()) {
+        if (rep.getPriority() != null && model.getPriority() != rep.getPriority()) {
             model.setPriority(rep.getPriority());
             updateExecution = true;
         }
-        if (!model.getRequirement().name().equals(rep.getRequirement())) {
-            model.setRequirement(AuthenticationExecutionModel.Requirement.valueOf(rep.getRequirement()));
+        if (rep.getRequirement() != null && !model.getRequirement().name().equals(rep.getRequirement())) {
+            model.setRequirement(getRequirement(rep.getRequirement()));
             updateExecution = true;
         }
         if (updateExecution) {
@@ -904,6 +907,10 @@ public class AuthenticationManagementResource {
     public Response addExecution(@Parameter(description = "JSON model describing authentication execution") AuthenticationExecutionRepresentation execution) {
         auth.realm().requireManageRealm();
 
+        if (execution.getRequirement() == null) {
+            throw new BadRequestException("requirement not set on new execution");
+        }
+        getRequirement(execution.getRequirement());
         AuthenticationExecutionModel model = RepresentationToModel.toModel(session, realm, execution);
         AuthenticationFlowModel parentFlow = getParentFlow(model);
         if (parentFlow.isBuiltIn()) {
@@ -932,6 +939,14 @@ public class AuthenticationManagementResource {
 
         }
         return parentFlow;
+    }
+
+    private static AuthenticationExecutionModel.Requirement getRequirement(String requirement) {
+        try {
+            return AuthenticationExecutionModel.Requirement.valueOf(requirement);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Invalid execution requirement: " + requirement);
+        }
     }
 
 

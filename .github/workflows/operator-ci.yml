@@ -225,6 +225,27 @@ jobs:
           deployments=$(grep -cE '^kind: Deployment$' <<<"$out" || true)
           if [ "$deployments" -ne 1 ]; then echo "expected 1 Deployment, got $deployments"; exit 1; fi
 
+      - name: helm template — crds.keep
+        run: |
+          set -euo pipefail
+          policy='select(.kind == "CustomResourceDefinition") | .metadata.annotations["helm.sh/resource-policy"]'
+          # By default no CRD is kept on uninstall, as with the kubectl install.
+          out=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm)
+          kept=$(yq -N "$policy" <<<"$out" | grep -c '^keep$' || true)
+          if [ "$kept" -ne 0 ]; then echo "expected no kept CRDs by default, got $kept"; exit 1; fi
+          out=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm --set crds.keep=true)
+          kept=$(yq -N "$policy" <<<"$out" | grep -c '^keep$' || true)
+          if [ "$kept" -ne 4 ]; then echo "expected 4 kept CRDs with crds.keep=true, got $kept"; exit 1; fi
+
+      - name: helm template — operator.imagePullPolicy
+        run: |
+          set -euo pipefail
+          policy='select(.kind == "Deployment") | .spec.template.spec.containers[0].imagePullPolicy'
+          out=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm)
+          test "$(yq -N "$policy" <<<"$out")" = "Always"
+          out=$(helm template kc-op operator/target/helm/kubernetes/keycloak-operator-helm --set operator.imagePullPolicy=IfNotPresent)
+          test "$(yq -N "$policy" <<<"$out")" = "IfNotPresent"
+
       - name: helm template — resource overrides
         run: |
           set -euo pipefail

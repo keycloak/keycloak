@@ -21,6 +21,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.StringReader;
@@ -28,6 +29,7 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
+import java.security.KeyStore;
 import java.security.PublicKey;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
@@ -112,6 +114,7 @@ import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.rotation.HardcodedKeyLocator;
+import org.keycloak.saml.BaseSAML2BindingBuilder;
 import org.keycloak.saml.SignatureAlgorithm;
 import org.keycloak.saml.common.constants.GeneralConstants;
 import org.keycloak.saml.common.constants.JBossSAMLConstants;
@@ -915,6 +918,16 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
     @Test
     public void salesPostEncSignedAssertionsOnlyTest() {
         testSuccessfulAndUnauthorizedLogin(salesPostEncSignAssertionsOnlyServletPage);
+    }
+
+    @Test
+    public void encryptedSignedAssertionWithMismatchedRecipientIsRejected() throws Exception {
+        assertEncryptedSignedAssertionRecipient(false);
+    }
+
+    @Test
+    public void encryptedSignedAssertionWithMatchingRecipientIsAccepted() throws Exception {
+        assertEncryptedSignedAssertionRecipient(true);
     }
 
     @Test
@@ -2109,6 +2122,48 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
 
         transformer.transform(doc,
                 new StreamResult(new OutputStreamWriter(out, StandardCharsets.UTF_8)));
+    }
+
+
+    private void assertEncryptedSignedAssertionRecipient(boolean matchingRecipient) throws Exception {
+        KeyStore keyStore = KeyStore.getInstance("JKS");
+        try (InputStream input = getClass().getResourceAsStream("/adapter-test/keycloak-saml/sales-post-enc-sign-assertions-only/WEB-INF/keystore.jks")) {
+            keyStore.load(input, "store123".toCharArray());
+        }
+        PublicKey encryptionKey = keyStore.getCertificate("http://localhost:8080/sales-post-enc/").getPublicKey();
+        try (Closeable client = ClientAttributeUpdater.forClient(adminClient, testRealmPage.getAuthRealm(), SalesPostEncSignAssertionsOnlyServlet.CLIENT_NAME)
+                .setAttribute(SamlConfigAttributes.SAML_ENCRYPT, "false")
+                .setAttribute(SamlConfigAttributes.SAML_ASSERTION_SIGNATURE, "false")
+                .update()) {
+            SamlClientBuilder builder = beginAuthenticationAndLogin(salesPostEncSignAssertionsOnlyServletPage, Binding.POST)
+                    .processSamlResponse(Binding.POST)
+                    .transformObject(ob -> {
+                        ResponseType response = (ResponseType) ob;
+                        String endpoint = response.getDestination();
+                        assertThat(endpoint, notNullValue());
+                        response.setDestination(null);
+                        response.getAssertions().get(0).getAssertion().getSubject().getConfirmation().get(0)
+                                .getSubjectConfirmationData().setRecipient(matchingRecipient ? endpoint : "https://other.example/acs");
+                        return response;
+                    })
+                    .transformDocument(document -> {
+                        BaseSAML2BindingBuilder<?> binding = new BaseSAML2BindingBuilder<>()
+                                .signatureAlgorithm(SignatureAlgorithm.RSA_SHA256)
+                                .signWith("test-idp", PemUtils.decodePrivateKey(AbstractSamlTest.REALM_PRIVATE_KEY),
+                                        PemUtils.decodePublicKey(AbstractSamlTest.REALM_PUBLIC_KEY))
+                                .encrypt(encryptionKey);
+                        binding.signAssertion(document);
+                        binding.encryptDocument(document);
+                        return document;
+                    })
+                    .build();
+            if (matchingRecipient) {
+                builder.navigateTo(salesPostEncSignAssertionsOnlyServletPage.buildUri())
+                        .execute(response -> assertThat(response, bodyHC(containsString("principal=bburke"))));
+            } else {
+                builder.execute(response -> assertThat(response, bodyHC(containsString("SAMLRequest"))));
+            }
+        }
     }
 
     private URI getAuthServerSamlEndpoint(String realm) throws IllegalArgumentException, UriBuilderException {

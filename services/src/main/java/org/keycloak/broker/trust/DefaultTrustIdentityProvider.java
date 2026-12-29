@@ -62,10 +62,24 @@ public class DefaultTrustIdentityProvider implements TrustMaterialIdentityProvid
         PublicKeyLoader loader = getPublicKeyLoader(request);
         PublicKeyStorageProvider keyStorage = session.getProvider(PublicKeyStorageProvider.class);
         String modelKey = PublicKeyStorageUtils.getIdpModelCacheKey(session.getContext().getRealm().getId(), config.getInternalId());
+        if (loader instanceof HardcodedPublicKeyLoader hardcodedLoader) {
+            if (!hardcodedLoader.isSupportedAlgorithm()) {
+                return Stream.empty();
+            }
+            return TrustKeyUtil.filterKeys(keyStorage.getKeys(modelKey, hardcodedLoader).stream()
+                    .map(KeyWrapper::cloneKey)
+                    .map(key -> {
+                        if (!Strings.isEmpty(request.getKid())) {
+                            key.setKid(request.getKid());
+                        }
+                        key.setAlgorithm(request.getAlgorithm());
+                        return key;
+                    }).map(JWKSServerUtils::toJwk), request);
+        }
         Stream<KeyWrapper> keys = Strings.isEmpty(request.getKid())
                 ? keyStorage.getKeys(modelKey, loader).stream()
                 : Stream.of(keyStorage.getPublicKey(modelKey, request.getKid(), request.getAlgorithm(), loader))
-                  .filter(Objects::nonNull);
+                .filter(Objects::nonNull);
 
         return TrustKeyUtil.filterKeys(keys.map(JWKSServerUtils::toJwk), request);
     }
@@ -101,7 +115,7 @@ public class DefaultTrustIdentityProvider implements TrustMaterialIdentityProvid
     private PublicKeyLoader getPublicKeyLoader(TrustMaterialRequest request) {
         if (!config.isUseJwksUrl() && StringUtil.isNotBlank(config.getTrustedJwks())
                 && !config.getTrustedJwks().trim().startsWith("{")) {
-            String kid = StringUtil.isNotBlank(request.getKid()) ? request.getKid() : config.getTrustedJwksKeyId();
+            String kid = config.getTrustedJwksKeyId();
             return new HardcodedPublicKeyLoader(
                     StringUtil.isNotBlank(kid) ? kid.trim() : null,
                     config.getTrustedJwks(),
