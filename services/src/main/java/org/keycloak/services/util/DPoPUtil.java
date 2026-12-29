@@ -18,6 +18,7 @@
 package org.keycloak.services.util;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.net.URISyntaxException;
 import java.util.AbstractMap;
 import java.util.Collections;
@@ -391,6 +392,27 @@ public class DPoPUtil {
 
     }
 
+    /**
+     * Records a DPoP proof in the single-use cache, returning {@code false} if the proof
+     * has already been used. The cache key is the SHA-256 hash of the proof ID and the
+     * HTTP URI, explicitly encoded as UTF-8 so that all cluster nodes hash the same bytes
+     * for the same proof. Entries written before the upgrade, keyed by the legacy SHA-1
+     * hash of the same input, are still honoured: a proof whose legacy key is present is
+     * rejected for the rest of that entry's lifetime. (The legacy code hashed the input
+     * with the platform default charset; the input is a proof ID and a URI, both ASCII,
+     * for which the UTF-8 bytes are the same.)
+     */
+    static boolean recordProofUse(SingleUseObjectProvider singleUseCache, String proofId, String httpUri, long lifespanSeconds) {
+        String hashKey = proofId + "\n" + httpUri;
+        byte[] hashKeyBytes = hashKey.getBytes(StandardCharsets.UTF_8);
+        String legacyHashString = Hex.encodeHexString(HashUtils.hash("SHA1", hashKeyBytes));
+        if (singleUseCache.contains(legacyHashString)) {
+            return false;
+        }
+        String hashString = Hex.encodeHexString(HashUtils.hash("SHA-256", hashKeyBytes));
+        return singleUseCache.putIfAbsent(hashString, lifespanSeconds);
+    }
+
     private static class DPoPReplayCheck implements TokenVerifier.Predicate<DPoP> {
 
         private final KeycloakSession session;
@@ -404,9 +426,7 @@ public class DPoPUtil {
         @Override
         public boolean test(DPoP t) throws DPoPVerificationException {
             SingleUseObjectProvider singleUseCache = session.singleUseObjects();
-            String hashKey = t.getId() + "\n" + t.getHttpUri();
-            String hashString = Hex.encodeHexString(HashUtils.hash("SHA1", hashKey.getBytes()));
-            if (!singleUseCache.putIfAbsent(hashString, (int)(t.getIat() + lifetime - Time.currentTime()))) {
+            if (!recordProofUse(singleUseCache, t.getId(), t.getHttpUri(), (int)(t.getIat() + lifetime - Time.currentTime()))) {
                 throw new DPoPVerificationException(t, "DPoP proof has already been used");
             }
             return true;
