@@ -20,6 +20,7 @@ package org.keycloak.quarkus.deployment;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Modifier;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -103,6 +104,7 @@ import org.keycloak.quarkus.runtime.services.health.KeycloakClusterReadyHealthCh
 import org.keycloak.quarkus.runtime.services.health.KeycloakReadyHealthCheck;
 import org.keycloak.quarkus.runtime.storage.database.jpa.NamedJpaConnectionProviderFactory;
 import org.keycloak.quarkus.runtime.themes.FlatClasspathThemeResourceProviderFactory;
+import org.keycloak.quarkus.runtime.tracing.TraceStateDecoder;
 import org.keycloak.representations.provider.ScriptProviderDescriptor;
 import org.keycloak.representations.provider.ScriptProviderMetadata;
 import org.keycloak.services.DefaultKeycloakSessionFactory;
@@ -121,6 +123,8 @@ import org.keycloak.utils.StringUtil;
 import org.keycloak.vault.FilesKeystoreVaultProviderFactory;
 import org.keycloak.vault.FilesPlainTextVaultProviderFactory;
 
+import io.opentelemetry.api.trace.TraceState;
+import io.opentelemetry.api.trace.propagation.internal.W3CTraceContextEncoding;
 import io.quarkus.agroal.runtime.DataSourcesJdbcBuildTimeConfig;
 import io.quarkus.agroal.runtime.TransactionIntegration;
 import io.quarkus.agroal.runtime.health.DataSourceHealthCheck;
@@ -138,6 +142,7 @@ import io.quarkus.deployment.annotations.Consume;
 import io.quarkus.deployment.annotations.ExecutionTime;
 import io.quarkus.deployment.annotations.Produce;
 import io.quarkus.deployment.annotations.Record;
+import io.quarkus.deployment.builditem.BytecodeTransformerBuildItem;
 import io.quarkus.deployment.builditem.CombinedIndexBuildItem;
 import io.quarkus.deployment.builditem.FeatureBuildItem;
 import io.quarkus.deployment.builditem.GeneratedResourceBuildItem;
@@ -145,6 +150,9 @@ import io.quarkus.deployment.builditem.HotDeploymentWatchedFileBuildItem;
 import io.quarkus.deployment.builditem.IndexDependencyBuildItem;
 import io.quarkus.deployment.builditem.LogHandlerBuildItem;
 import io.quarkus.deployment.builditem.StaticInitConfigBuilderBuildItem;
+import io.quarkus.gizmo.ClassTransformer;
+import io.quarkus.gizmo.MethodCreator;
+import io.quarkus.gizmo.MethodDescriptor;
 import io.quarkus.hibernate.orm.deployment.JpaModelPersistenceUnitContributionBuildItem;
 import io.quarkus.hibernate.orm.deployment.integration.HibernateOrmIntegrationRuntimeConfiguredBuildItem;
 import io.quarkus.hibernate.orm.deployment.integration.HibernateOrmIntegrationStaticConfiguredBuildItem;
@@ -1033,6 +1041,28 @@ class KeycloakProcessor {
                 return chainCustomizers;
             }
         }));
+    }
+
+    /**
+     * Makes OpenTelemetry parse {@code tracestate} with {@link TraceStateDecoder}, because Quarkus 3.40 will not upgrade to
+     * OpenTelemetry 1.67.0. Quarkus 4.0 already has it.
+     * <p>
+     * The step does not conflict with a patched OpenTelemetry 1.62.0 that already has the fix. The method has the same
+     * signature there, so it is replaced with identical code, and the rest of the class is not touched. The replacement
+     * always wins, so later changes to this method must be copied to {@link TraceStateDecoder}.
+     */
+    @BuildStep
+    BytecodeTransformerBuildItem replaceTraceStateDecoder() {
+        return new BytecodeTransformerBuildItem(W3CTraceContextEncoding.class.getName(), (className, visitor) -> {
+            MethodDescriptor decodeTraceState = MethodDescriptor.ofMethod(className, "decodeTraceState", TraceState.class, String.class);
+            ClassTransformer transformer = new ClassTransformer(className);
+            transformer.removeMethod(decodeTraceState);
+            MethodCreator method = transformer.addMethod(decodeTraceState).setModifiers(Modifier.PUBLIC | Modifier.STATIC);
+            method.returnValue(method.invokeStaticMethod(
+                    MethodDescriptor.ofMethod(TraceStateDecoder.class, "decodeTraceState", TraceState.class, String.class),
+                    method.getMethodParam(0)));
+            return transformer.applyTo(visitor);
+        });
     }
 
     @Consume(ProfileBuildItem.class)
