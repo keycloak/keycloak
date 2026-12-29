@@ -116,6 +116,18 @@ public class StripSecretsUtils {
         };
     }
 
+    /**
+     * Masks all config values of the given component. To be used when the provider of the component is not available,
+     * and it is therefore not known which config properties are secret.
+     */
+    public static ComponentRepresentation stripAllConfigValues(ComponentRepresentation rep) {
+        if (rep.getConfig() != null) {
+            rep.getConfig().replaceAll((key, values) -> values == null ? null
+                    : values.stream().map(StripSecretsUtils::maskNonVaultValue).collect(Collectors.toList()));
+        }
+        return rep;
+    }
+
     private static ComponentRepresentation stripComponent(KeycloakSession session, ComponentRepresentation rep) {
         Map<String, ProviderConfigProperty> configProperties = ComponentUtil.getComponentConfigProperties(session, rep);
         return stripComponent(configProperties, rep);

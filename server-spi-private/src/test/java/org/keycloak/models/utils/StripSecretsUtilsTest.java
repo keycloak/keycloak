@@ -182,6 +182,25 @@ public class StripSecretsUtilsTest {
     }
 
     @Test
+    public void stripAllConfigValues() {
+        ComponentRepresentation rep = new ComponentRepresentation();
+        rep.setId("componentId");
+        rep.setConfig(new MultivaluedHashMap<>());
+        rep.getConfig().put("secretKey", Arrays.asList("secretValue1", "secretValue2"));
+        rep.getConfig().put("vaultKey", Arrays.asList("${vault.secret}"));
+        rep.getConfig().put("emptyKey", Collections.emptyList());
+        rep.getConfig().put("nullKey", null);
+
+        StripSecretsUtils.stripAllConfigValues(rep);
+
+        assertEquals("componentId", rep.getId());
+        assertEquals(Arrays.asList(ComponentRepresentation.SECRET_VALUE, ComponentRepresentation.SECRET_VALUE), rep.getConfig().get("secretKey"));
+        assertEquals(Arrays.asList("${vault.secret}"), rep.getConfig().get("vaultKey"));
+        assertEquals(Collections.emptyList(), rep.getConfig().get("emptyKey"));
+        assertNull(rep.getConfig().get("nullKey"));
+    }
+
+    @Test
     public void stripRealm() {
         RealmRepresentation rep = new RealmRepresentation();
         rep.setRealm("Master");
