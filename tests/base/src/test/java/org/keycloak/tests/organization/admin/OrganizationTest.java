@@ -81,6 +81,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -158,6 +159,22 @@ public class OrganizationTest extends AbstractOrganizationTest {
         assertEquals(expected.getId(), existing.getId());
         assertEquals(expected.getName(), existing.getName());
         assertThat(expected.isEnabled(), is(true));
+    }
+
+    @Test
+    public void testGetOrganizationOfAnotherRealm() {
+        OrganizationRepresentation org = createOrganization(secondRealm, "foreign", "foreign.org");
+
+        try {
+            OrganizationResource foreign = realm.admin().organizations().get(org.getId());
+            assertThrows(NotFoundException.class, foreign::toRepresentation);
+            assertThrows(NotFoundException.class, () -> foreign.members().list(-1, -1));
+            assertThrows(NotFoundException.class, () -> foreign.members().count());
+
+            assertEquals(org.getId(), secondRealm.admin().organizations().get(org.getId()).toRepresentation().getId());
+        } finally {
+            secondRealm.admin().organizations().get(org.getId()).delete().close();
+        }
     }
 
     @Test

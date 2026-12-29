@@ -73,7 +73,7 @@ public class ProtectionService {
 
     @Path("/permission")
     public Object permission() {
-        KeycloakIdentity identity = createIdentity(false);
+        KeycloakIdentity identity = createIdentity(true);
 
         return new PermissionService(identity, getResourceServer(identity), this.authorization);
     }

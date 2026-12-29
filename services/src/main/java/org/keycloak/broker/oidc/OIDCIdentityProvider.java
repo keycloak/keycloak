@@ -45,6 +45,7 @@ import org.keycloak.broker.provider.IdentityBrokerException;
 import org.keycloak.broker.provider.JWTAuthorizationGrantProvider;
 import org.keycloak.broker.provider.TrustMaterialIdentityProvider;
 import org.keycloak.broker.provider.TrustMaterialRequest;
+import org.keycloak.broker.social.SocialIdentityProvider;
 import org.keycloak.broker.trust.TrustKeyUtil;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Base64Url;
@@ -280,6 +281,11 @@ public class OIDCIdentityProvider extends AbstractOAuth2IdentityProvider<OIDCIde
         String encodedIdToken = tokenResponse.getIdToken();
 
         JsonWebToken idToken = validateToken(encodedIdToken);
+
+        // social providers, such as GitLab, are bound to a single well-known IdP and cannot be configured by the administrator
+        if (Strings.isEmpty(getConfig().getIssuer()) && !(this instanceof SocialIdentityProvider)) {
+            logger.warnf("The issuer is not configured for identity provider '%s'. The issuer claim of the token was not validated, only the audience, the expiration and, if signature validation is enabled, the signature are checked. Configure the issuer on the identity provider.", getConfig().getAlias());
+        }
 
         if (Booleans.isTrue(getConfig().isPassMaxAge())) {
             AuthenticationSessionModel authSession = session.getContext().getAuthenticationSession();
