@@ -634,17 +634,23 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     public void testTamperedOrganizationSelectionUsesAuthenticatedBrokerIdentity(boolean memberOfSelectedOrganization) {
-        assertTamperedOrganizationSelectionUsesAuthenticatedBrokerIdentity(memberOfSelectedOrganization, false);
+        assertOrganizationSelectionUsesAuthenticatedBrokerIdentity(memberOfSelectedOrganization, false, true);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     public void testTamperedOrganizationSelectionRequiredActionUsesAuthenticatedBrokerIdentity(boolean memberOfSelectedOrganization) {
-        assertTamperedOrganizationSelectionUsesAuthenticatedBrokerIdentity(memberOfSelectedOrganization, true);
+        assertOrganizationSelectionUsesAuthenticatedBrokerIdentity(memberOfSelectedOrganization, true, true);
     }
 
-    private void assertTamperedOrganizationSelectionUsesAuthenticatedBrokerIdentity(boolean memberOfSelectedOrganization,
-            boolean updatePassword) {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void testOrganizationSelectionUsesAuthenticatedBrokerIdentity(boolean memberOfSelectedOrganization) {
+        assertOrganizationSelectionUsesAuthenticatedBrokerIdentity(memberOfSelectedOrganization, false, false);
+    }
+
+    private void assertOrganizationSelectionUsesAuthenticatedBrokerIdentity(boolean memberOfSelectedOrganization,
+            boolean updatePassword, boolean tamperUsername) {
         OrganizationResource organization = createLoginHintOrganization(true);
         clearDomainRouting(organization);
 
@@ -700,15 +706,17 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
         selectOrganizationPage.assertCurrent();
 
         String tamperedUsername = "different@org-b.org";
-        ((JavascriptExecutor) driver.driver()).executeScript(
-                "var input = document.createElement('input');"
-                        + "input.type = 'hidden';"
-                        + "input.name = 'username';"
-                        + "input.value = arguments[0];"
-                        + "document.getElementById('kc-user-organizations').closest('form').appendChild(input);",
-                tamperedUsername);
+        if (tamperUsername) {
+            ((JavascriptExecutor) driver.driver()).executeScript(
+                    "var input = document.createElement('input');"
+                            + "input.type = 'hidden';"
+                            + "input.name = 'username';"
+                            + "input.value = arguments[0];"
+                            + "document.getElementById('kc-user-organizations').closest('form').appendChild(input);",
+                    tamperedUsername);
+        }
         selectOrganizationPage.selectOrganization(organizationName);
-        assertBrokerLoginHint(tamperedUsername);
+        assertBrokerLoginHint(tamperUsername ? tamperedUsername : initialUser.getUsername());
 
         loginPage.fillLogin(providerUser.getUsername(), memberPassword);
         loginPage.submit();

@@ -73,6 +73,8 @@ import static org.keycloak.utils.StringUtil.isBlank;
 
 public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
 
+    private static final String ORGANIZATION_SELECTION_USER_ID = "ORGANIZATION_SELECTION_USER_ID";
+
     private final KeycloakSession session;
     private final WebAuthnConditionalUIAuthenticator webauthnAuth;
 
@@ -135,8 +137,8 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
             username = username.trim();
         }
 
-        if (user == null && isBlank(username)) {
-            AuthenticationSessionModel authSession = context.getAuthenticationSession();
+        AuthenticationSessionModel authSession = context.getAuthenticationSession();
+        if (user == null && isBlank(username) && authSession.getAuthNote(ORGANIZATION_SELECTION_USER_ID) == null) {
             boolean isHiddenUsername = Boolean.parseBoolean(authSession.getAuthNote(AbstractUsernameFormAuthenticator.USERNAME_HIDDEN));
 
             if (isHiddenUsername) {
@@ -180,6 +182,9 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
 
     private void action(AuthenticationFlowContext context, String username) {
         UserModel user = resolveUser(context, username);
+        if (FlowStatus.FAILED.equals(context.getStatus())) {
+            return;
+        }
         RealmModel realm = context.getRealm();
         String domain = getEmailDomain(username);
         OrganizationModel organization = resolveOrganization(context, user, domain);
@@ -203,6 +208,9 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
             }
 
             clearAuthenticationSession(context);
+            if (user != null && context.getUser() == null) {
+                context.setUser(user);
+            }
             // request does not map to any organization, go to the next step/sub-flow
             attempted(context, username);
             return;
@@ -218,6 +226,7 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
             return;
         }
 
+        // Let the broker establish the identity before binding any discovered account.
         if (tryRedirectBroker(context, organization, user, username, domain)) {
             return;
         }
@@ -225,6 +234,10 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         if (user == null) {
             unknownUserChallenge(context, organization, realm, username);
             return;
+        }
+
+        if (context.getUser() == null) {
+            context.setUser(user);
         }
 
         // user exists, check if enabled
@@ -327,6 +340,10 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
                 }
             });
             clearAuthenticationSession(context);
+            if (context.getUser() == null) {
+                // Keep discovery separate from the identity established by the broker.
+                authSession.setAuthNote(ORGANIZATION_SELECTION_USER_ID, user.getId());
+            }
             context.challenge(form.createForm("select-organization.ftl"));
             return true;
         }
@@ -382,8 +399,21 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
     }
 
     private UserModel resolveUser(AuthenticationFlowContext context, String username) {
+        AuthenticationSessionModel authSession = context.getAuthenticationSession();
+        // Consume the discovery result once, even if another authenticator already selected a user.
+        String userId = authSession.getAuthNote(ORGANIZATION_SELECTION_USER_ID);
+        authSession.removeAuthNote(ORGANIZATION_SELECTION_USER_ID);
         if (context.getUser() != null) {
             return context.getUser();
+        }
+
+        if (userId != null) {
+            // The selection form only needs to supply the organization alias.
+            UserModel user = session.users().getUserById(context.getRealm(), userId);
+            if (user == null) {
+                context.failure(AuthenticationFlowError.INVALID_USER);
+            }
+            return user;
         }
 
         if (username == null) {
@@ -395,7 +425,6 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
 
         // make sure the organization will be resolved based on the username provided
         clearAuthenticationSession(context);
-        context.setUser(user);
 
         return user;
     }
