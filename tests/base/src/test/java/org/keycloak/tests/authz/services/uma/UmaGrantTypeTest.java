@@ -17,9 +17,11 @@ import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.AccessToken.Authorization;
 import org.keycloak.representations.idm.authorization.AuthorizationRequest;
 import org.keycloak.representations.idm.authorization.PermissionRequest;
+import org.keycloak.representations.idm.authorization.PermissionTicketRepresentation;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourcePermissionRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
+import org.keycloak.representations.idm.authorization.ScopePermissionRepresentation;
 import org.keycloak.testframework.annotations.InjectClient;
 import org.keycloak.testframework.annotations.InjectHttpClient;
 import org.keycloak.testframework.annotations.InjectKeycloakUrls;
@@ -367,6 +369,144 @@ public class UmaGrantTypeTest {
             assertEquals("invalid_scope", response.getError());
             assertEquals("One of the given scopes [unknown-scope] is invalid", response.getErrorDescription());
         }
+    }
+
+    @Test
+    public void testScopeRequestDoesNotExtendScopesGrantedByOwner() {
+        ResourceRepresentation document = createOwnerDocument("owner-document");
+        grantByOwner(document, "view");
+
+        assertEquals(Set.of("view"), grantedScopes(document, null, "owner-document#view", "#delete"));
+        assertEquals(Set.of("view"), grantedScopes(document, null, "owner-document#view", "#edit", "#delete"));
+    }
+
+    @Test
+    public void testScopeRequestsDoNotExtendScopesGrantedByOwnerInAnyOrder() {
+        ResourceRepresentation document = createOwnerDocument("owner-document");
+        grantByOwner(document, "view");
+        grantByOwner(document, "edit");
+
+        // the granted scopes are kept regardless of the order
+        assertEquals(Set.of("view"), grantedScopes(document, null, "#view", "#delete"));
+        assertEquals(Set.of("view"), grantedScopes(document, null, "#delete", "#view"));
+        assertEquals(Set.of("view", "edit"), grantedScopes(document, null, "#delete", "#view", "#edit"));
+        assertEquals(Set.of("edit"), grantedScopes(document, null, "#delete,edit", "owner-document#view"));
+
+        // scopes requested for a resource are ignored if a previous scope request already included the resource, so that
+        // only the scope that is not granted is evaluated
+        assertNull(requestRpt(null, "#delete", "owner-document#view"));
+    }
+
+    @Test
+    public void testScopeRequestIncludesOtherScopesGrantedByOwner() {
+        ResourceRepresentation document = createOwnerDocument("owner-document");
+        grantByOwner(document, "view");
+        grantByOwner(document, "edit");
+
+        assertEquals(Set.of("view", "edit"), grantedScopes(document, null, "owner-document#view", "#edit"));
+        assertEquals(Set.of("view", "edit"), grantedScopes(document, null, "owner-document#view", "#edit", "#delete"));
+    }
+
+    @Test
+    public void testScopeRequestIncludesScopesGrantedByPolicy() {
+        ResourceRepresentation document = createOwnerDocument("owner-document");
+        grantByOwner(document, "view");
+
+        ScopePermissionRepresentation editPermission = new ScopePermissionRepresentation();
+        editPermission.setName("edit-permission");
+        editPermission.addResource(document.getId());
+        editPermission.addScope("edit");
+        editPermission.addPolicy(Authz.createAlwaysGrantPolicy(rs1).getId());
+        try (Response response = rs1.admin().authorization().permissions().scope().create(editPermission)) {
+            assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
+
+        assertEquals(Set.of("view", "edit"), grantedScopes(document, null, "owner-document#view", "#edit", "#delete"));
+    }
+
+    @Test
+    public void testPreviousRptDoesNotExtendScopesGrantedByOwner() {
+        // when a previous RPT is sent, the requested permission itself needs to be granted. For that, create a resource
+        // with the same name that is owned by the resource server
+        ResourceRepresentation serverDocument = new ResourceRepresentation("document", "view");
+        try (Response response = rs1.admin().authorization().resources().create(serverDocument)) {
+            assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+        }
+        Authz.create(rs1, ResourcePermissionRepresentation.create()
+                .name("document-permission")
+                .resources(Set.of("document"))
+                .policies(Set.of(Authz.createAlwaysGrantPolicy(rs1).getId()))
+                .build());
+        ResourceRepresentation document = createOwnerDocument("document");
+        grantByOwner(document, "view");
+        PermissionTicketRepresentation deleteTicket = grantByOwner(document, "delete");
+
+        String rpt = requestRpt(null, "document");
+        assertEquals(Set.of("view", "delete"), scopesOf(document, rpt));
+
+        authzClient(rs1).protection(resourceOwner.getUsername(), resourceOwner.getPassword()).permission().delete(deleteTicket.getId());
+
+        assertEquals(Set.of("view"), grantedScopes(document, rpt, "document#view"));
+    }
+
+    private ResourceRepresentation createOwnerDocument(String name) {
+        ResourceRepresentation document = new ResourceRepresentation(name, "view", "edit", "delete");
+        document.setOwner(resourceOwner.getId());
+        document.setOwnerManagedAccess(true);
+
+        try (Response response = rs1.admin().authorization().resources().create(document)) {
+            assertEquals(Status.CREATED.getStatusCode(), response.getStatus());
+            document.setId(response.readEntity(ResourceRepresentation.class).getId());
+        }
+
+        resourceOwner.admin().roles().clientLevel(rs1.getId())
+                .add(List.of(rs1.admin().roles().get("uma_protection").toRepresentation()));
+
+        return document;
+    }
+
+    private PermissionTicketRepresentation grantByOwner(ResourceRepresentation resource, String scope) {
+        PermissionTicketRepresentation ticket = new PermissionTicketRepresentation();
+        ticket.setResource(resource.getId());
+        ticket.setScopeName(scope);
+        ticket.setRequesterName(user.getUsername());
+        ticket.setGranted(true);
+        return authzClient(rs1).protection(resourceOwner.getUsername(), resourceOwner.getPassword()).permission().create(ticket);
+    }
+
+    /**
+     * Returns the scopes the user obtains for the given resource, or an empty set if the request is denied.
+     */
+    private Set<String> grantedScopes(ResourceRepresentation resource, String previousRpt, String... permissions) {
+        String rpt = requestRpt(previousRpt, permissions);
+        return rpt == null ? Set.of() : scopesOf(resource, rpt);
+    }
+
+    private String requestRpt(String previousRpt, String... permissions) {
+        String accessToken = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .doPasswordGrantRequest(user.getUsername(), user.getPassword())
+                .getAccessToken();
+        PermissionGrantRequest request = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest()
+                .bearerToken(accessToken);
+        for (String permission : permissions) {
+            request.param("permission", permission);
+        }
+        if (previousRpt != null) {
+            request.param("rpt", previousRpt);
+        }
+        AccessTokenResponse response = request.send();
+        if (response.getAccessToken() == null) {
+            assertEquals("access_denied", response.getError(), response.getErrorDescription());
+        }
+        return response.getAccessToken();
+    }
+
+    private Set<String> scopesOf(ResourceRepresentation resource, String rpt) {
+        return oauth.parseToken(rpt, AccessToken.class).getAuthorization().getPermissions().stream()
+                .filter(permission -> resource.getId().equals(permission.getResourceId()))
+                .flatMap(permission -> permission.getScopes().stream())
+                .collect(Collectors.toSet());
     }
 
     private String getIdToken() {
