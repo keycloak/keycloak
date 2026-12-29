@@ -157,9 +157,8 @@ public class GroupResource {
             // renaming changes the path of every descendant
             GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
 
-            boolean exists = siblings().filter(s -> !Objects.equals(s.getId(), group.getId()))
-                    .anyMatch(s -> Objects.equals(s.getName(), groupName));
-            if (exists) {
+            GroupModel sibling = session.groups().getGroupByName(realm, group.getParent(), groupName);
+            if (sibling != null && !Objects.equals(sibling.getId(), group.getId())) {
                 throw ErrorResponse.exists("Sibling group named '" + groupName + "' already exists.");
             }
         }
@@ -168,14 +167,6 @@ public class GroupResource {
         adminEvent.operation(OperationType.UPDATE).resourcePath(session.getContext().getUri()).representation(rep).success();
 
         return Response.noContent().build();
-    }
-
-    private Stream<GroupModel> siblings() {
-        if (group.getParentId() == null) {
-            return session.groups().getTopLevelGroupsStream(realm);
-        } else {
-            return group.getParent().getSubGroupsStream();
-        }
     }
 
     @DELETE
@@ -189,7 +180,7 @@ public class GroupResource {
         groupRepresentation.setId(group.getId());
         groupRepresentation.setName(group.getName());
 
-        AdminPermissionsSchema.runWithoutAuthorization(session, () -> realm.removeGroup(group));
+        realm.removeGroup(group);
         adminEvent.operation(OperationType.DELETE).representation(groupRepresentation).resourcePath(session.getContext().getUri()).success();
     }
 

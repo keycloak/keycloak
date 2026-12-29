@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
@@ -36,6 +37,7 @@ import org.keycloak.models.GroupProvider;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RealmProvider;
 import org.keycloak.models.UserModel;
+import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
@@ -50,6 +52,7 @@ import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ManagedUser;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.remote.providers.runonserver.FetchOnServer;
+import org.keycloak.testframework.remote.providers.runonserver.RunOnServer;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.util.ApiUtil;
@@ -58,6 +61,8 @@ import org.keycloak.utils.GroupUtils;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.GROUPS_RESOURCE_TYPE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.IMPERSONATE;
@@ -206,6 +211,25 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
     }
 
     @Test
+    public void testRenameGroupConflictsWithHiddenSibling() {
+        GroupRepresentation source = createGroup("source");
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
+                realm.admin().users().search("myadmin").get(0).getId());
+        createGroupPermission(source, Set.of(VIEW, MANAGE), policy);
+
+        GroupsResource groups = realmAdminClient.realm(realm.getName()).groups();
+        assertThrows(ForbiddenException.class, () -> groups.group(topGroup.getId()).toRepresentation());
+
+        source.setName(topGroup.getName());
+        ClientErrorException error = assertThrows(ClientErrorException.class, () -> groups.group(source.getId()).update(source));
+        try (Response response = error.getResponse()) {
+            assertEquals(Response.Status.CONFLICT.getStatusCode(), response.getStatus());
+            assertEquals("Sibling group named '" + topGroup.getName() + "' already exists.",
+                    response.readEntity(ErrorRepresentation.class).getErrorMessage());
+        }
+    }
+
+    @Test
     public void testRenameGroupHoldingDescendantAdminRoleIsNotEnoughToGrantIt() {
         GroupRepresentation parent = createGroup("parent");
         GroupRepresentation child = new GroupRepresentation();
@@ -301,9 +325,10 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
         assertThat(result, equalTo("visibleChildren=0,check=forbidden"));
     }
 
-    @Test
+    @ParameterizedTest(name = "Uncached parent: {0}")
+    @ValueSource(booleans = {false, true})
     @DatabaseTest
-    public void testAllowedDeleteRemovesEntireSubtreeIncludingHiddenChildren() {
+    public void testAllowedDeleteRemovesEntireSubtreeIncludingHiddenChildren(boolean uncachedParent) {
         GroupRepresentation parent = createGroup("parent-to-delete");
         GroupRepresentation child = new GroupRepresentation();
         child.setName("hidden-child");
@@ -313,12 +338,15 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
         }
 
         // Parent is manageable by myadmin, but child is hidden from myadmin (not in any policy/permission)
-        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy",
-                realm.admin().users().search("myadmin").get(0).getId());
+        String adminId = realm.admin().users().search("myadmin").get(0).getId();
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy", adminId);
         createGroupPermission(parent, Set.of(VIEW, MANAGE), policy);
 
-        // Delete parent group via realmAdminClient
-        realmAdminClient.realm(realm.getName()).groups().group(parent.getId()).remove();
+        if (uncachedParent) {
+            runOnServer.run(SubtreeCheck.removeUncachedParent(realm.getName(), adminId, parent.getId()));
+        } else {
+            realmAdminClient.realm(realm.getName()).groups().group(parent.getId()).remove();
+        }
 
         // Verify parent is removed
         assertThrows(NotFoundException.class, () -> realm.admin().groups().group(parent.getId()).toRepresentation());
@@ -816,6 +844,23 @@ public class GroupResourceTypeEvaluationTest extends AbstractPermissionTest {
     }
 
     static final class SubtreeCheck {
+
+        static RunOnServer removeUncachedParent(String realmName, String adminId, String groupId) {
+            return session -> {
+                RealmModel realmModel = session.realms().getRealmByName(realmName);
+                session.getContext().setRealm(realmModel);
+                UserModel admin = session.users().getUserById(realmModel, adminId);
+                AdminPermissionsSchema.setAdminUser(session, admin);
+                AdminPermissionEvaluator auth = AdminPermissions.evaluator(session, realmModel, realmModel, admin);
+
+                GroupModel group = ((GroupProvider) session.getProvider(RealmProvider.class)).getGroupById(realmModel, groupId);
+                auth.groups().requireManage(group);
+                GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
+
+                assertEquals(0, group.getSubGroupsStream().count());
+                assertTrue(session.groups().removeGroup(realmModel, group));
+            };
+        }
 
         static FetchOnServer uncached(String realmName, String adminId, String groupId) {
             return session -> {

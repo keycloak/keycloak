@@ -74,6 +74,7 @@ import org.keycloak.storage.UserStoragePrivateUtil;
 import org.keycloak.storage.jpa.entity.FederatedUserGroupMembershipEntity;
 import org.keycloak.utils.StringUtil;
 
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.runWithoutAuthorization;
 import static org.keycloak.models.UserModel.EMAIL;
 import static org.keycloak.models.UserModel.FIRST_NAME;
 import static org.keycloak.models.UserModel.LAST_NAME;
@@ -168,7 +169,8 @@ public class JpaOrganizationProvider implements OrganizationProvider {
                 if (group != null) {
                     OrganizationProvider provider = session.getProvider(OrganizationProvider.class);
                     //TODO: won't scale, requires a better mechanism for bulk deleting users
-                    userProvider.getGroupMembersStream(realm, group).forEach(userModel -> provider.removeMember(organization, userModel));
+                    runWithoutAuthorization(session, () -> userProvider.getGroupMembersStream(realm, group)
+                            .forEach(member -> provider.removeMember(organization, member)));
                     groupProvider.removeGroup(realm, group);
                 }
 

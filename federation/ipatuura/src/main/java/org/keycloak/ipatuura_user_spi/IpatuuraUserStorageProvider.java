@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.credential.CredentialAuthentication;
 import org.keycloak.credential.CredentialInput;
@@ -120,8 +121,8 @@ public class IpatuuraUserStorageProvider implements UserStorageProvider, UserLoo
         user.setEnabled(ipatuura.getActive(scimuser));
 
         for (String name : ipatuura.getGroupsList(scimuser)) {
-            Stream<GroupModel> groupsStream = session.groups().searchForGroupByNameStream(realm, name, false, null, null);
-            GroupModel group = groupsStream.findFirst().orElse(null);
+            GroupModel group = AdminPermissionsSchema.runWithoutAuthorization(session,
+                    () -> session.groups().searchForGroupByNameStream(realm, name, false, null, null).findFirst().orElse(null));
 
             if (group == null) {
                 logger.debugv("No group found, creating group: {0}", name);

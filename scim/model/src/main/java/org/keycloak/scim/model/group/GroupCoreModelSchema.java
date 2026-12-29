@@ -256,15 +256,17 @@ public final class GroupCoreModelSchema extends AbstractModelSchema<GroupModel, 
     }
 
     private void checkGroupHasNoServiceAccounts(RealmModel realm, GroupModel group) {
-        // Check direct members
-        boolean hasServiceAccounts = session.users().getGroupMembersStream(realm, group)
-                .anyMatch(UserModel::isServiceAccount);
-        if (hasServiceAccounts) {
+        if (AdminPermissionsSchema.runWithoutAuthorization(session, () -> hasServiceAccountMembers(realm, group))) {
             throw new ModelValidationException("Invalid group");
         }
-        // Check all descendant groups recursively
-        group.getSubGroupsStream()
-                .forEach(subGroup -> checkGroupHasNoServiceAccounts(realm, subGroup));
+    }
+
+    private boolean hasServiceAccountMembers(RealmModel realm, GroupModel group) {
+        if (session.users().getGroupMembersStream(realm, group).anyMatch(UserModel::isServiceAccount)) {
+            return true;
+        }
+
+        return group.getSubGroupsStream().anyMatch(child -> hasServiceAccountMembers(realm, child));
     }
 
     private boolean canViewUser(UserModel u) {

@@ -118,8 +118,12 @@ public class ScopeMappedResource {
             all.setRealmMappings(realmRep);
         }
 
-        Stream<ClientModel> clients = realm.getClientsStream();
-        Map<String, ClientMappingsRepresentation> clientMappings = clients
+        Map<String, ClientMappingsRepresentation> clientMappings = scopeContainer.getScopeMappingsStream()
+                .filter(RoleModel::isClientRole)
+                .map(RoleModel::getContainerId)
+                .distinct()
+                .map(realm::getClientById)
+                .filter(Objects::nonNull)
                 .map(c -> ScopeMappedUtil.toClientMappingsRepresentation(c, scopeContainer, auth.roles()::canViewScopeMapping))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toMap(ClientMappingsRepresentation::getClient, Function.identity()));
@@ -127,6 +131,7 @@ public class ScopeMappedResource {
         if (!clientMappings.isEmpty()) {
             all.setClientMappings(clientMappings);
         }
+
         return all;
     }
 
