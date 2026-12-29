@@ -31,6 +31,7 @@ import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuth2Constants;
+import org.keycloak.OAuthErrorException;
 import org.keycloak.TokenCategory;
 import org.keycloak.TokenVerifier;
 import org.keycloak.common.ClientConnection;
@@ -71,6 +72,7 @@ import org.keycloak.protocol.oidc.utils.ContentTypeValidationUtil;
 import org.keycloak.protocol.oidc.verifier.TokenVerifierProvider;
 import org.keycloak.protocol.oidc.verifier.TokenVerifierProviderManager;
 import org.keycloak.representations.AccessToken;
+import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.Urls;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.UserInfoRequestContext;
@@ -316,7 +318,18 @@ public class UserInfoEndpoint {
 
         AccessToken userInfo = new AccessToken();
 
-        userInfo = tokenManager.transformUserInfoAccessToken(session, token, userInfo, userSession, clientSessionCtx);
+        try {
+            userInfo = tokenManager.transformUserInfoAccessToken(session, token, userInfo, userSession, clientSessionCtx);
+        } catch (ErrorResponseException e) {
+            if (!OAuthErrorException.INVALID_GRANT.equals(e.getError())) {
+                throw e;
+            }
+
+            event.detail(Details.REASON, e.getErrorDescription());
+            event.error(Errors.INVALID_TOKEN);
+            throw error.invalidToken(e.getErrorDescription());
+        }
+
         Map<String, Object> claims = tokenManager.generateUserInfoClaims(userInfo, userModel);
 
         Response.ResponseBuilder responseBuilder;

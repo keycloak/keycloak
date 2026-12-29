@@ -91,6 +91,7 @@ import org.keycloak.models.utils.SessionExpirationUtils;
 import org.keycloak.organization.OrganizationProvider;
 import org.keycloak.organization.protocol.mappers.oidc.OrganizationMembershipMapper;
 import org.keycloak.organization.protocol.mappers.oidc.OrganizationScope;
+import org.keycloak.organization.protocol.mappers.oidc.OrganizationTokenPostProcessor;
 import org.keycloak.organization.utils.Organizations;
 import org.keycloak.protocol.LoginProtocol;
 import org.keycloak.protocol.LoginProtocolFactory;
@@ -646,6 +647,11 @@ public class TokenManager {
                 client.getClientScopes(true).values().stream(),
                 Stream.of(client)).distinct();
 
+        if (!Organizations.isEnabled(session)) {
+            clientScopes = clientScopes.filter(scope -> scope.equals(client)
+                    || scope.getProtocolMapperByType(OrganizationMembershipMapper.PROVIDER_ID).isEmpty());
+        }
+
         if (scopeParam == null) {
             return clientScopes;
         }
@@ -715,6 +721,11 @@ public class TokenManager {
         }
 
         Collection<String> rawScopes = TokenManager.parseScopeParameter(scopes).collect(Collectors.toSet());
+
+        if (!Organizations.isEnabled(session)
+                && rawScopes.stream().anyMatch(scope -> OrganizationScope.valueOfScope(session, scope) != null)) {
+            return false;
+        }
 
         // validate organization scopes - allow multiple specific organization scopes, but reject mixed types
         if (Organizations.isEnabled(session)) {
@@ -804,12 +815,7 @@ public class TokenManager {
                 clientScope = client.getParameterizedClientScope(requestedScope);
             }
             if (clientScope == null) {
-                // when organizations are disabled at realm level, silently ignore organization scopes
-                // so that existing clients requesting them are not broken
-                if (Organizations.isEnabled(session) || OrganizationScope.valueOfScope(session, requestedScope) == null) {
-                    return false;
-                }
-                continue;
+                return false;
             }
 
             if (!client.isConsentRequired() && clientScope.isAlwaysConsent()) {
@@ -953,7 +959,7 @@ public class TokenManager {
 
     public AccessToken transformUserInfoAccessToken(KeycloakSession session, AccessToken bearerToken, AccessToken userInfo,
                                                     UserSessionModel userSession, ClientSessionContext clientSessionCtx) {
-        validateSelectedOrganization(session, bearerToken, userSession == null ? null : userSession.getUser());
+        validateSelectedOrganization(session, bearerToken, userSession == null ? null : userSession.getUser(), clientSessionCtx);
         return ProtocolMapperUtils.getSortedProtocolMappers(session, clientSessionCtx, mapper -> mapper.getValue() instanceof UserInfoTokenMapper)
                 .collect(new TokenCollector<AccessToken>(userInfo) {
                     @Override
@@ -965,7 +971,9 @@ public class TokenManager {
 
     public AccessToken transformIntrospectionAccessToken(KeycloakSession session, AccessToken bearer, AccessToken token,
                                                          UserSessionModel userSession, ClientSessionContext clientSessionCtx) {
-        validateSelectedOrganization(session, bearer, userSession == null ? null : userSession.getUser());
+        if (!(bearer instanceof RefreshToken)) {
+            validateSelectedOrganization(session, bearer, userSession == null ? null : userSession.getUser(), clientSessionCtx);
+        }
         return ProtocolMapperUtils.getSortedProtocolMappers(session, clientSessionCtx, mapper -> mapper.getValue() instanceof TokenIntrospectionTokenMapper)
                 .collect(new TokenCollector<AccessToken>(token) {
                     @Override
@@ -1745,6 +1753,35 @@ public class TokenManager {
         return Optional.ofNullable(refreshToken.getOtherClaims().get(Constants.REUSE_ID)).map(String::valueOf).orElse("");
     }
 
+    public void validateSelectedOrganization(KeycloakSession session, RefreshToken token, UserModel user, String requestedScopes) {
+        Object organizations = token.getOtherClaims().get(ORGANIZATION);
+        boolean hasOrganizationScope = OrganizationScope.valueOfScope(session, token.getScope()) != null || organizations != null;
+
+        if (hasOrganizationScope && !Organizations.isEnabled(session)) {
+            throw new ErrorResponseException(OAuthErrorException.INVALID_GRANT, "Organizations are disabled", Status.BAD_REQUEST);
+        }
+
+        OrganizationTokenPostProcessor.restoreGrantedOrganizations(session, token, user, requestedScopes);
+    }
+
+    private void validateSelectedOrganization(KeycloakSession session, JsonWebToken token, UserModel user, ClientSessionContext clientSessionCtx) {
+        if (token == null || !Organizations.isEnabled(session)) {
+            return;
+        }
+
+        if (token instanceof AccessToken
+                && OrganizationTokenPostProcessor.isAllOrganizationsScope(session, clientSessionCtx.getScopeString(true))) {
+            return;
+        }
+
+        if (token instanceof AccessToken accessToken
+                && OrganizationTokenPostProcessor.restoreAccessTokenOrganizations(session, accessToken, user, clientSessionCtx)) {
+            return;
+        }
+
+        validateSelectedOrganization(session, token, user);
+    }
+
     public void validateSelectedOrganization(KeycloakSession session, JsonWebToken token, UserModel user) {
         if (token == null || !Organizations.isEnabled(session)) {
             return;
@@ -1764,10 +1801,7 @@ public class TokenManager {
         if (orgAlias.size() == 1) {
             OrganizationProvider provider = Organizations.getProvider(session);
             OrganizationModel organization = provider.getByAlias(orgAlias.get(0));
-
-            if (organization == null || !organization.isEnabled() || !organization.isMember(user)) {
-                throw new ErrorResponseException(OAuthErrorException.INVALID_GRANT, "Invalid organization", Status.BAD_REQUEST);
-            }
+            OrganizationTokenPostProcessor.validateOrganizationMembership(organization, user);
 
             session.getContext().setOrganization(organization);
         }

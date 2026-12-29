@@ -104,6 +104,18 @@ Role policies with a missing required role and negative role, group, user, clien
 Deleting the last client scope referenced by a client scope policy leaves the policy attached to its dependent permissions.
 Update the affected policies to restore their intended authorization rules.
 
+=== UMA Permission API requires the `uma_protection` role
+// https://github.com/keycloak/keycloak/issues/55286
+
+The UMA Permission API endpoint that creates permission tickets (`POST /realms/\{realm}/authz/protection/permission`) now applies the same access check as the other Protection API endpoints.
+The caller must be the resource server itself or hold the `uma_protection` role of the resource server client.
+Other callers are rejected with HTTP 403 and the `invalid_scope` error.
+Previously, any user with an access token issued for the resource server client could create permission tickets, including claims of their own choosing that were later evaluated by claim-based policies.
+
+Resource servers must create permission tickets with their own service account or with a protection API token (PAT).
+Update applications that create permission tickets using the access token of an ordinary user.
+The Policy API (`/authz/protection/uma-policy`) is not affected, and still accepts the access token of the resource owner.
+
 === Allow UTF-8 email setting requires SMTPUTF8 server support
 // https://github.com/keycloak/keycloak/issues/55267
 
@@ -1235,6 +1247,24 @@ Update these workflows to fix their expressions.
 Creating or updating a workflow now fails when `schedule.after` is not a duration of at least 1 second, or when `schedule.batch-size` is not greater than 0.
 Previously, such values caused an internal server error, or they were stored and the scheduled runs failed or did not process any resources.
 Existing workflows with such values must be fixed before they can be updated, including when enabling or disabling them in the Admin Console.
+
+=== Organization grants are preserved during token refresh
+// https://github.com/keycloak/keycloak/issues/56021
+
+The `+organization:*+` scope is evaluated against the user's current memberships when tokens are issued or refreshed.
+New memberships are included, and removed or disabled memberships are omitted without failing the refresh.
+The refresh token is scoped to any organizations the user is a member whenever making authorization requests or refreshing tokens.
+
+Explicit `organization:<alias>` grants will scope the refresh token to the organization granted when making an authorization request and fail with `invalid_grant` if an organization is deleted or disabled, or the user is no longer a member.
+Clients can narrow an explicit grant to one of its originally granted organizations without changing the refresh token's grant.
+
+Refresh tokens containing an organization scope or grant, including the `+organization:*+` scope, fail with `invalid_grant` while Organizations are disabled for the realm.
+Re-enable Organizations before refreshing these tokens.
+Authorization and token requests that explicitly request an organization scope fail with `invalid_scope` while Organizations are disabled.
+
+Refresh tokens issued before this change for explicit organization grants with an organization alias in the `organization` claim are rejected during refresh with `invalid_grant`.
+This also applies to offline refresh tokens with explicit organization grants.
+Clients using these tokens must obtain a new authorization grant.
 
 === Organization Redirect URL now validated against the account client
 

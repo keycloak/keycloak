@@ -1,5 +1,6 @@
 package org.keycloak.tests.authz.services.uma;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -9,6 +10,7 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
 import org.keycloak.authorization.AuthorizationProvider;
+import org.keycloak.authorization.client.AuthorizationDeniedException;
 import org.keycloak.authorization.client.AuthzClient;
 import org.keycloak.authorization.client.Configuration;
 import org.keycloak.authorization.client.resource.ProtectionResource;
@@ -22,7 +24,10 @@ import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
+import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
+import org.keycloak.representations.idm.authorization.AuthorizationRequest;
+import org.keycloak.representations.idm.authorization.PermissionRequest;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceServerRepresentation;
@@ -46,12 +51,14 @@ import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakUrls;
+import org.keycloak.util.JsonSerialization;
 
 import org.apache.http.client.HttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -113,6 +120,32 @@ public class ProtectionApiTest {
     }
 
     @Test
+    public void cachedInstancesCannotGrantAccessToAnotherOwnersResource() {
+        ResourceRepresentation document = ownerManagedResource("alice-document", "read");
+        document.setType("instance.document");
+        String aliceDocumentId = authzClient.protection("alice", "password").resource().create(document).getId();
+
+        ProtectionResource marta = authzClient.protection("marta", "password");
+        ResourceRepresentation instance = ownerManagedResource("marta-document", "read");
+        instance.setType("document");
+        String martaDocumentId = marta.resource().create(instance).getId();
+
+        UmaPermissionRepresentation permission = new UmaPermissionRepresentation();
+        permission.setName("read-marta-document");
+        permission.addUser("marta");
+        permission.addScope("read");
+        marta.policy(martaDocumentId).create(permission);
+
+        AuthorizationRequest instances = new AuthorizationRequest();
+        instances.addPermission("resource-type-instance:document", "read");
+        authzClient.authorization("marta", "password").authorize(instances);
+
+        AuthorizationRequest target = new AuthorizationRequest();
+        target.addPermission(aliceDocumentId, "read");
+        assertThrows(AuthorizationDeniedException.class, () -> authzClient.authorization("marta", "password").authorize(target));
+    }
+
+    @Test
     public void testRejectsClientSuppliedIdWithoutChangingExistingResource() {
         ProtectionResource alice = authzClient.protection("alice", "password");
         ResourceRepresentation existing = alice.resource().create(new ResourceRepresentation("alice-resource", Set.of()));
@@ -128,6 +161,52 @@ public class ProtectionApiTest {
         ResourceRepresentation created = authzClient.protection("marta", "password").resource()
                 .create(new ResourceRepresentation("marta-resource", Set.of()));
         assertNotNull(created.getId());
+    }
+
+    // the Permission API issues signed permission tickets that carry caller-supplied claims evaluated by claim-based
+    // policies, so, like the rest of the Protection API, it must only be available to the resource server itself and
+    // to holders of the uma_protection role
+    @Test
+    public void testPermissionApiRejectsUserWithoutProtectionRole() throws IOException {
+        ResourceRepresentation resource = createAdminManagedResource("permission-api-resource");
+
+        assertPermissionApiRejected("bob", new PermissionRequest(resource.getId()));
+
+        PermissionRequest withClaims = new PermissionRequest(resource.getId());
+        withClaims.setClaim("dept", "engineering");
+        assertPermissionApiRejected("bob", withClaims);
+    }
+
+    @Test
+    public void testPermissionApiAllowsResourceServerAndProtectionRoleHolder() {
+        ResourceRepresentation resource = createAdminManagedResource("permission-api-resource");
+
+        PermissionRequest withClaims = new PermissionRequest(resource.getId());
+        withClaims.setClaim("dept", "engineering");
+
+        assertNotNull(authzClient.protection().permission().create(withClaims).getTicket());
+        assertNotNull(authzClient.protection("alice", "password").permission().create(withClaims).getTicket());
+    }
+
+    // unlike the Permission API, the Policy API is intended for regular users: the token represents the consent given
+    // to the resource server to manage the permissions of the resources the user owns
+    @Test
+    public void testPolicyApiDoesNotRequireProtectionRole() {
+        ResourceRepresentation resource = ownerManagedResource("bob-resource");
+        resource.setOwner(realm.admin().users().search("bob", true).get(0).getId());
+        try (Response response = resourceServer.admin().authorization().resources().create(resource)) {
+            resource = response.readEntity(ResourceRepresentation.class);
+        }
+
+        UmaPermissionRepresentation permission = new UmaPermissionRepresentation();
+        permission.setName("share-bob-resource");
+        permission.addUser("alice");
+
+        ProtectionResource bob = authzClient.protection("bob", "password");
+        UmaPermissionRepresentation created = bob.policy(resource.getId()).create(permission);
+
+        assertNotNull(created.getId());
+        assertEquals(created.getId(), bob.policy(resource.getId()).findById(created.getId()).getId());
     }
 
     // findById(), delete() and update() resolved the target policy by resource ownership alone, with no
@@ -289,10 +368,27 @@ public class ProtectionApiTest {
         }
     }
 
+    private ResourceRepresentation ownerManagedResource(String name, String... scopes) {
+        ResourceRepresentation resource = new ResourceRepresentation(name, scopes);
+        resource.setOwnerManagedAccess(true);
+        return resource;
+    }
+
     private ResourceRepresentation ownerManagedResource(String name) {
         ResourceRepresentation resource = new ResourceRepresentation(name, Set.of());
         resource.setOwnerManagedAccess(true);
         return resource;
+    }
+
+    private void assertPermissionApiRejected(String username, PermissionRequest request) throws IOException {
+        RuntimeException exception = assertThrows(RuntimeException.class,
+                () -> authzClient.protection(username, "password").permission().create(request));
+        HttpResponseException response = assertInstanceOf(HttpResponseException.class, exception.getCause());
+        assertEquals(Status.FORBIDDEN.getStatusCode(), response.getStatusCode());
+
+        OAuth2ErrorRepresentation error = JsonSerialization.readValue(response.getBytes(), OAuth2ErrorRepresentation.class);
+        assertEquals("invalid_scope", error.getError());
+        assertEquals("Requires uma_protection scope.", error.getErrorDescription());
     }
 
     /**
@@ -391,7 +487,8 @@ public class ProtectionApiTest {
         public RealmBuilder configure(RealmBuilder realm) {
             return realm
                     .users(UserBuilder.create("alice").name("Alice", "Test").email("alice@example.org").emailVerified(true).password("password"))
-                    .users(UserBuilder.create("marta").name("Marta", "Test").email("marta@example.org").emailVerified(true).password("password"));
+                    .users(UserBuilder.create("marta").name("Marta", "Test").email("marta@example.org").emailVerified(true).password("password"))
+                    .users(UserBuilder.create("bob").name("Bob", "Test").email("bob@example.org").emailVerified(true).password("password"));
         }
     }
 

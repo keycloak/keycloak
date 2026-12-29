@@ -142,15 +142,40 @@ public class OrganizationOIDCProtocolMapperWithParameterizedScopesTest extends A
     }
 
     @Test
-    public void testAllOrganizationsScopeIgnoredWhenOrganizationsDisabled() {
+    public void testOrganizationScopesRejectedWhenOrganizationsDisabled() {
+        String orgaAlias = orga.admin().toRepresentation().getAlias();
         realm.updateWithCleanup(r -> r.organizationsEnabled(false));
 
-        oauth.scope("openid organization:*");
+        for (String scope : List.of("openid organization", "openid organization:*", "openid organization:" + orgaAlias,
+                "openid organization email", "openid organization:* email",
+                "openid organization:* unknown-scope", "openid organization:* email unknown-scope")) {
+            oauth.scope(scope);
+            AccessTokenResponse response = oauth.doPasswordGrantRequest(memberEmail, memberPassword);
+            assertThat(Status.fromStatusCode(response.getStatusCode()), is(Status.BAD_REQUEST));
+            assertThat(response.getError(), is("invalid_scope"));
+        }
+    }
+
+    @Test
+    public void testDefaultOrganizationScopeIgnoredWhenOrganizationsDisabledAndRefreshSucceeds() {
+        setOrganizationAsDefaultClientScope();
+        realm.updateWithCleanup(r -> r.organizationsEnabled(false));
+
+        oauth.scope("openid");
         AccessTokenResponse response = oauth.doPasswordGrantRequest(memberEmail, memberPassword);
         assertThat(Status.fromStatusCode(response.getStatusCode()), is(Status.OK));
         assertThat(response.getScope(), not(containsString(OIDCLoginProtocolFactory.ORGANIZATION)));
-        AccessToken accessToken = oauth.verifyToken(response.getAccessToken());
-        assertThat(accessToken.getOtherClaims().keySet(), not(hasItem(OAuth2Constants.ORGANIZATION)));
+
+        response = oauth.doRefreshTokenRequest(response.getRefreshToken());
+        assertThat(Status.fromStatusCode(response.getStatusCode()), is(Status.OK));
+        assertThat(response.getScope(), not(containsString(OIDCLoginProtocolFactory.ORGANIZATION)));
+
+        for (String scope : List.of("openid organization", "openid organization:*")) {
+            oauth.scope(scope);
+            response = oauth.doPasswordGrantRequest(memberEmail, memberPassword);
+            assertThat(Status.fromStatusCode(response.getStatusCode()), is(Status.BAD_REQUEST));
+            assertThat(response.getError(), is("invalid_scope"));
+        }
     }
 
     @SuppressWarnings("unchecked")

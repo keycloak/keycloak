@@ -23,6 +23,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuth2Constants;
+import org.keycloak.OAuthErrorException;
 import org.keycloak.TokenVerifier;
 import org.keycloak.common.VerificationException;
 import org.keycloak.crypto.CryptoUtils;
@@ -42,6 +43,7 @@ import org.keycloak.protocol.oidc.verifier.TokenVerifierProvider;
 import org.keycloak.protocol.oidc.verifier.TokenVerifierProviderManager;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.oidc.TokenMetadataRepresentation;
+import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.Urls;
 import org.keycloak.services.util.DefaultClientSessionContext;
 import org.keycloak.services.util.UserSessionUtil;
@@ -229,12 +231,31 @@ public class AccessTokenIntrospectionProvider<T extends AccessToken> implements 
             return false;
         }
 
-        transformedToken = transformAccessToken(this.token, userSession);
+        if (!verifyTokenGrant()) {
+            return false;
+        }
+
+        try {
+            transformedToken = transformAccessToken(this.token, userSession);
+        } catch (ErrorResponseException e) {
+            if (!OAuthErrorException.INVALID_GRANT.equals(e.getError())) {
+                throw e;
+            }
+
+            logger.debugf("Introspection access token for %s client: %s", token.getIssuedFor(), e.getErrorDescription());
+            eventBuilder.detail(Details.REASON, e.getErrorDescription());
+            eventBuilder.error(Errors.INVALID_TOKEN);
+            return false;
+        }
 
         if (!verifyAudience()) {
             return false;
         }
 
+        return true;
+    }
+
+    protected boolean verifyTokenGrant() {
         return true;
     }
 
