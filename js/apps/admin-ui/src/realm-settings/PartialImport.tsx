@@ -52,6 +52,7 @@ type NonRoleResource =
   | "clients"
   | "groups"
   | "identityProviders"
+  | "identityProviderMappers"
   | "organizations";
 type RoleResource = "realmRoles" | "clientRoles";
 type Resource = NonRoleResource | RoleResource;
@@ -65,6 +66,7 @@ const INITIAL_RESOURCES: Readonly<ResourceChecked> = {
   clients: false,
   groups: false,
   identityProviders: false,
+  identityProviderMappers: false,
   organizations: false,
   realmRoles: false,
   clientRoles: false,
@@ -179,6 +181,7 @@ export const PartialImportDialog = (props: PartialImportProps) => {
       targetHasResource("groups") ||
       targetHasResource("clients") ||
       targetHasResource("identityProviders") ||
+      targetHasResource("identityProviderMappers") ||
       targetHasOrganizations() ||
       targetHasRealmRoles() ||
       targetHasClientRoles()
@@ -264,6 +267,9 @@ export const PartialImportDialog = (props: PartialImportProps) => {
     if (resourcesToImport["groups"]) jsonToImport.groups = targetRealm.groups;
     if (resourcesToImport["identityProviders"])
       jsonToImport.identityProviders = targetRealm.identityProviders;
+    if (resourcesToImport["identityProviderMappers"])
+      jsonToImport.identityProviderMappers =
+        targetRealm.identityProviderMappers;
     if (resourcesToImport["organizations"])
       jsonToImport.organizations = targetRealm.organizations;
     if (resourcesToImport["clients"])
@@ -357,6 +363,11 @@ export const PartialImportDialog = (props: PartialImportProps) => {
                       resourceDataListItem(
                         "identityProviders",
                         t("identityProviders"),
+                      )}
+                    {targetHasResource("identityProviderMappers") &&
+                      resourceDataListItem(
+                        "identityProviderMappers",
+                        t("identityProviderMappers"),
                       )}
                     {targetHasOrganizations() &&
                       resourceDataListItem("organizations", t("organizations"))}
@@ -467,6 +478,7 @@ export const PartialImportDialog = (props: PartialImportProps) => {
       ["USER", t("users")],
       ["CLIENT_ROLE", t("clientRoles")],
       ["IDP", t("identityProviders")],
+      ["IDP_MAPPER", t("identityProviderMappers")],
       ["ORGANIZATION", t("organizations")],
       ["GROUP", t("groups")],
     ]);

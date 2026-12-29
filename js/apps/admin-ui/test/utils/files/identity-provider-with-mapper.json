@@ -1,0 +1,20 @@
+{
+  "identityProviders": [
+    {
+      "alias": "customer-idp",
+      "providerId": "oidc"
+    }
+  ],
+  "identityProviderMappers": [
+    {
+      "name": "customer-idp-mapper",
+      "identityProviderAlias": "customer-idp",
+      "identityProviderMapper": "hardcoded-attribute-idp-mapper",
+      "config": {
+        "syncMode": "INHERIT",
+        "attribute": "customer",
+        "attribute.value": "true"
+      }
+    }
+  ]
+}

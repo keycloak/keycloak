@@ -20,6 +20,8 @@ import {
   clickClearConfirmButton,
   closeModal,
   fillTextarea,
+  selectIdentityProviderMappers,
+  selectIdentityProviders,
   selectOrganizations,
   toggleClients,
   toggleGroups,
@@ -135,6 +137,21 @@ test.describe.serial("Partial import test", () => {
     await assertTextContent(page, "One record added");
     await assertResultTable(page, "Organizations");
     await assertResultTable(page, "customer-org");
+  });
+
+  test("Imports an identity provider with its mapper", async ({ page }) => {
+    await chooseFile(page, "../utils/files/identity-provider-with-mapper.json");
+
+    await assertTextContent(page, "1 Identity providers");
+    await assertTextContent(page, "1 Identity provider mappers");
+
+    await selectIdentityProviders(page);
+    await selectIdentityProviderMappers(page);
+    await confirmModal(page);
+
+    await assertTextContent(page, "2 records added");
+    await assertResultTable(page, "Identity provider mappers");
+    await assertResultTable(page, "customer-idp-mapper");
   });
 
   test("Should clear the input with the button", async ({ page }) => {
