@@ -23,11 +23,13 @@ import java.util.Map;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.authorization.model.PermissionTicket;
+import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.store.PermissionTicketStore;
 import org.keycloak.authorization.store.PolicyStore;
 import org.keycloak.authorization.store.ResourceStore;
 import org.keycloak.authorization.store.StoreFactory;
 import org.keycloak.models.KeycloakSessionFactory;
+import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserModel.UserRemovedEvent;
 import org.keycloak.provider.ProviderFactory;
@@ -55,6 +57,9 @@ public class UserSynchronizer implements Synchronizer<UserRemovedEvent> {
         UserModel userModel = event.getUser();
 
         resourceStore.findByOwner(null, userModel.getId(), resource -> {
+            if (!isResourceServerOfRealm(event.getRealm(), resource.getResourceServer())) {
+                return;
+            }
             String resourceId = resource.getId();
             policyStore.findByResource(resource.getResourceServer(), resource).forEach(policy -> {
                 if (policy.getResources().size() == 1) {
@@ -75,16 +80,28 @@ public class UserSynchronizer implements Synchronizer<UserRemovedEvent> {
 
         attributes.put(PermissionTicket.FilterOption.OWNER, userModel.getId());
 
-        for (PermissionTicket ticket : ticketStore.find(null, attributes, null, null)) {
-            ticketStore.delete(ticket.getId());
-        }
+        removePermissionTickets(event.getRealm(), ticketStore, attributes);
 
         attributes.clear();
 
         attributes.put(PermissionTicket.FilterOption.REQUESTER, userModel.getId());
 
+        removePermissionTickets(event.getRealm(), ticketStore, attributes);
+    }
+
+    private void removePermissionTickets(RealmModel realm, PermissionTicketStore ticketStore, Map<PermissionTicket.FilterOption, String> attributes) {
         for (PermissionTicket ticket : ticketStore.find(null, attributes, null, null)) {
-            ticketStore.delete(ticket.getId());
+            if (isResourceServerOfRealm(realm, ticket.getResourceServer())) {
+                ticketStore.delete(ticket.getId());
+            }
         }
+    }
+
+    /**
+     * The id of a user is not necessarily unique, for example the partial import accepts any id. So the owner of a resource
+     * in another realm can have the same id.
+     */
+    private boolean isResourceServerOfRealm(RealmModel realm, ResourceServer resourceServer) {
+        return realm.getClientById(resourceServer.getId()) != null;
     }
 }
