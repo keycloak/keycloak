@@ -156,7 +156,7 @@ public class PairwiseSubMapperUtils {
     // URI schemes are case-insensitive (RFC 3986), while the scheme-specific part stays case-sensitive.
     private static boolean startsWithSchemeInsensitive(String redirect, String prefix) {
         int schemeLength = schemeLength(prefix);
-        if (schemeLength <= 0) {
+        if (schemeLength <= 0 || schemeLength(redirect) != schemeLength) {
             return redirect.startsWith(prefix);
         }
         return redirect.length() >= prefix.length()
@@ -170,16 +170,22 @@ public class PairwiseSubMapperUtils {
 
     private static int schemeLength(String uri) {
         int colon = uri.indexOf(':');
-        if (colon <= 0 || !Character.isLetter(uri.charAt(0))) {
+        // RFC 3986 schemes are ASCII only; Unicode letters (e.g. long s) must not
+        // fold onto ASCII scheme letters under case-insensitive comparison.
+        if (colon <= 0 || !isAsciiLetter(uri.charAt(0))) {
             return -1;
         }
         for (int i = 1; i < colon; i++) {
             char c = uri.charAt(i);
-            if (!Character.isLetterOrDigit(c) && c != '+' && c != '-' && c != '.') {
+            if (!isAsciiLetter(c) && !(c >= '0' && c <= '9') && c != '+' && c != '-' && c != '.') {
                 return -1;
             }
         }
         return colon + 1;
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
 
     private static String relativeToAbsoluteURI(String rootUrl, String relative) {
