@@ -90,6 +90,7 @@ public final class QuarkusHttpRequest implements HttpRequest {
     }
 
     @Override
+    @SuppressWarnings("required.method.not.called")
     public MultivaluedMap<String, FormPartValue> getMultiPartFormParameters() {
         FormData formData = context.getFormData();
 

@@ -98,6 +98,32 @@ class CBORGenerator {
     @NotOwning tools.jackson.core.JsonGenerator writeTag(int tag);
 }
 
+package picocli;
+
+class CommandLine {
+    @NotOwning java.io.PrintWriter getOut();
+    @NotOwning java.io.PrintWriter getErr();
+}
+
+package org.jboss.resteasy.reactive.server.core;
+
+// ResteasyReactiveRequestContext lifecycle is managed by the Quarkus framework, not by Keycloak code.
+@MustCall({})
+class ResteasyReactiveRequestContext {
+    @NotOwning ResteasyReactiveRequestContext setResponseContentType(jakarta.ws.rs.core.MediaType mediaType);
+}
+
+// The request context returned by CurrentRequestManager is a borrowed reference managed by the framework.
+class CurrentRequestManager {
+    @NotOwning static ResteasyReactiveRequestContext get();
+}
+
+package java.sql;
+
+interface Wrapper {
+    @NotOwning <T> T unwrap(Class<T> iface) throws SQLException;
+}
+
 package org.jboss.logging;
 
 interface BasicLogger {

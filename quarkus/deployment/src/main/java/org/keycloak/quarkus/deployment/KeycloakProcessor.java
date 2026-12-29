@@ -851,7 +851,9 @@ class KeycloakProcessor {
             Enumeration<URL> resources = Thread.currentThread().getContextClassLoader().getResources(KEYCLOAK_THEMES_JSON);
 
             while (resources.hasMoreElements()) {
-                themes.add(JsonSerialization.readValue(resources.nextElement().openStream(), ClasspathThemeProviderFactory.ThemesRepresentation.class));
+                try (InputStream is = resources.nextElement().openStream()) {
+                    themes.add(JsonSerialization.readValue(is, ClasspathThemeProviderFactory.ThemesRepresentation.class));
+                }
             }
 
             return themes;
@@ -1182,6 +1184,7 @@ class KeycloakProcessor {
         return providers;
     }
 
+    @SuppressWarnings("required.method.not.called")
     private List<ScriptProviderDescriptor> getScriptProviderDescriptorsFromClassPath(URL url) throws IOException {
         String file = url.getFile();
 
@@ -1208,6 +1211,7 @@ class KeycloakProcessor {
         return descriptors;
     }
 
+    @SuppressWarnings("required.method.not.called")
     private List<ScriptProviderDescriptor> getScriptProviderDescriptorsFromJarFile(URL url) throws IOException, URISyntaxException {
         String file = url.toURI().getSchemeSpecificPart();
 
@@ -1243,6 +1247,7 @@ class KeycloakProcessor {
         return descriptors;
     }
 
+    @SuppressWarnings("type.argument")
     private static void configureScriptDescriptor(ScriptProviderDescriptor descriptor, Function<String, InputStream> jsFileLoader) throws IOException {
         for (List<ScriptProviderMetadata> metadatas : descriptor.getProviders().values()) {
             for (ScriptProviderMetadata metadata : metadatas) {

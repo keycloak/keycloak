@@ -691,10 +691,12 @@ public class Picocli {
                 });
     }
 
+    @org.checkerframework.checker.mustcall.qual.NotOwning
     public PrintWriter getErrWriter() {
         return new PrintWriter(System.err, true);
     }
 
+    @org.checkerframework.checker.mustcall.qual.NotOwning
     public PrintWriter getOutWriter() {
         return new PrintWriter(System.out, true);
     }

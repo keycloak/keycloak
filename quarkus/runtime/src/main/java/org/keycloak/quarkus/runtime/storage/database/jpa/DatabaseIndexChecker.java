@@ -77,6 +77,7 @@ import org.jboss.logging.Logger;
  * <p>The check is non-blocking and never prevents startup. If the metadata query itself fails (e.g. insufficient
  * permissions), the error is logged and silently ignored.
  */
+@SuppressWarnings("type.argument")
 public class DatabaseIndexChecker implements Runnable {
 
     private static final Logger logger = Logger.getLogger(MethodHandles.lookup().lookupClass());
@@ -213,6 +214,7 @@ public class DatabaseIndexChecker implements Runnable {
         return false;
     }
 
+    @SuppressWarnings({"type.arguments.not.inferred", "required.method.not.called"})
     private void createIndexes(Connection connection, List<IndexInfo> indexes) throws SQLException {
         String productName = connection.getMetaData().getDatabaseProductName().toLowerCase();
         boolean isPostgres = productName.contains("postgres");
