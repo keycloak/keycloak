@@ -29,6 +29,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
+import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
 import org.keycloak.models.KeycloakSession;
@@ -119,10 +120,13 @@ public class OrganizationResource {
     })
     public Response update(OrganizationRepresentation organizationRep) {
         auth.orgs().requireManage(organization);
-        // attempt to change organization name to an existing organization name
-        if (!Objects.equals(organization.getName(), organizationRep.getName()) &&
-                provider.getAllStream(organizationRep.getName(), true, -1, -1).findAny().isPresent()) {
-            throw ErrorResponse.error("A organization with the same name already exists.", Status.CONFLICT);
+
+        if (!Objects.equals(organization.getName(), organizationRep.getName())) {
+            boolean nameExists = AdminPermissionsSchema.runWithoutAuthorization(session,
+                    () -> provider.getAllStream(organizationRep.getName(), true, -1, -1).findAny().isPresent());
+            if (nameExists) {
+                throw ErrorResponse.error("A organization with the same name already exists.", Status.CONFLICT);
+            }
         }
 
         try {

@@ -64,6 +64,8 @@ import org.apache.http.message.BasicNameValuePair;
 import org.apache.http.util.EntityUtils;
 import org.jboss.logging.Logger;
 
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.runWithoutAuthorization;
+
 /**
  * @author <a href="mailto:bill@burkecentral.com">Bill Burke</a>
  * @version $Revision: 1 $
@@ -280,7 +282,7 @@ public class ResourceAdminManager {
 
         GlobalRequestResult finalResult = new GlobalRequestResult();
         AtomicInteger counter = new AtomicInteger(0);
-        realm.getClientsStream().forEach(c -> {
+        runWithoutAuthorization(session, () -> realm.getClientsStream().forEach(c -> {
             try {
                 counter.getAndIncrement();
                 GlobalRequestResult currentResult = logoutClient(realm, c, realm.getNotBefore());
@@ -289,7 +291,7 @@ public class ResourceAdminManager {
                 // currently, GlobalRequestResult doesn't allow for information about clients that we were unable to retrieve.
                 logger.warn("unable to retrieve client information for logout, skipping resource", ex);
             }
-        });
+        }));
         logger.debugv("logging out {0} resources ", counter);
 
         return finalResult;
@@ -345,10 +347,8 @@ public class ResourceAdminManager {
 
     public GlobalRequestResult pushRealmRevocationPolicy(RealmModel realm) {
         GlobalRequestResult finalResult = new GlobalRequestResult();
-        realm.getClientsStream().forEach(c -> {
-            GlobalRequestResult currentResult = pushRevocationPolicy(realm, c, realm.getNotBefore());
-            finalResult.addAll(currentResult);
-        });
+        runWithoutAuthorization(session, () -> realm.getClientsStream()
+                .forEach(c -> finalResult.addAll(pushRevocationPolicy(realm, c, realm.getNotBefore()))));
         return finalResult;
     }
 

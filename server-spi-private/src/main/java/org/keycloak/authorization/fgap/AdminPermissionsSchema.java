@@ -49,6 +49,7 @@ import org.keycloak.authorization.store.ResourceStore;
 import org.keycloak.authorization.store.ScopeStore;
 import org.keycloak.authorization.store.StoreFactory;
 import org.keycloak.common.Profile;
+import org.keycloak.models.AdminRoles;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientModel.ClientRemovedEvent;
 import org.keycloak.models.ClientProvider;
@@ -175,6 +176,15 @@ public class AdminPermissionsSchema extends AuthorizationSchema {
             USERS_RESOURCE_TYPE, USERS,
             ORGANIZATIONS_RESOURCE_TYPE, ORGANIZATIONS
         ));
+    }
+
+    public static String[] getResourceViewRoles(ResourceType resourceType) {
+        return switch (resourceType.getType()) {
+            case USERS_RESOURCE_TYPE, GROUPS_RESOURCE_TYPE -> new String[] { AdminRoles.VIEW_USERS, AdminRoles.MANAGE_USERS };
+            case CLIENTS_RESOURCE_TYPE -> new String[] { AdminRoles.VIEW_CLIENTS, AdminRoles.MANAGE_CLIENTS };
+            case ORGANIZATIONS_RESOURCE_TYPE -> new String[] { AdminRoles.VIEW_ORGANIZATIONS, AdminRoles.MANAGE_ORGANIZATIONS, AdminRoles.MANAGE_REALM };
+            default -> new String[0];
+        };
     }
 
     public Resource getOrCreateResource(KeycloakSession session, ResourceServer resourceServer, String resourceType, String id) {

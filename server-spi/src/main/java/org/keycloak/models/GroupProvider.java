@@ -222,7 +222,8 @@ public interface GroupProvider extends Provider, GroupLookupProvider {
     GroupModel createGroup(RealmModel realm, String id, Type type, String name, GroupModel toParent);
 
     /**
-     * Removes the given group for the given realm.
+     * Removes the given group and all its descendants, regardless of query visibility.
+     * Callers must authorize the removal before invoking this method.
      *
      * @param realm Realm.
      * @param group Group.

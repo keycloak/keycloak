@@ -96,4 +96,18 @@
         </dependency>
     </dependencies>
 
+    <profiles>
+        <profile>
+            <id>checkerframework</id>
+            <dependencies>
+                <!-- Required by the type annotations the Checker Framework writes into upstream bytecode, see https://github.com/typetools/checker-framework/issues/8346 -->
+                <dependency>
+                    <groupId>jakarta.persistence</groupId>
+                    <artifactId>jakarta.persistence-api</artifactId>
+                    <scope>provided</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+
 </project>

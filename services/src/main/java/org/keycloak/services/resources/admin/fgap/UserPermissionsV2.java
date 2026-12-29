@@ -32,6 +32,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.UserModel;
 import org.keycloak.services.resources.admin.fgap.ModelRecord.UserModelRecord;
 
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.getResourceViewRoles;
 import static org.keycloak.authorization.policy.evaluation.EvaluationContext.CLIENT_ID_ATTRIBUTE;
 
 class UserPermissionsV2 extends UserPermissions {
@@ -57,7 +58,7 @@ class UserPermissionsV2 extends UserPermissions {
 
     @Override
     public boolean canView(UserModel user) {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_USERS, AdminRoles.VIEW_USERS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.USERS))) {
             return true;
         }
 
@@ -66,7 +67,7 @@ class UserPermissionsV2 extends UserPermissions {
 
     @Override
     public boolean canView() {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_USERS, AdminRoles.VIEW_USERS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.USERS))) {
             return true;
         }
 

@@ -265,3 +265,5 @@ curl -X DELETE http://localhost:8080/realms/myrealm/scim/v2/Groups/{id} \
 ----
 
 A successful deletion returns a `204 No Content` response.
+Deletion includes all descendants, even those the caller cannot view.
+If any descendant has administrative roles, the SCIM API rejects the deletion.

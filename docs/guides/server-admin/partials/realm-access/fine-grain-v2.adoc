@@ -258,6 +258,9 @@ set of management operations:
 The *map-roles* operation does not grant the ability to manage users or assign roles arbitrarily. The administrator must also
 have user role mapping permissions on the user.
 
+When an administrator has a type-wide client role mapping permission, the Admin Console lists roles only from clients they can view.
+When an administrator can view a client scope, the Admin REST API includes existing mappings for roles they have permission to map, even if they cannot view the roles' owning client.
+
 WARNING: By default, the *manage* scope on the Clients resource type does not grant permission to create, update, or delete protocol
 mappers on clients or client scopes. Protocol mapper management requires permission to manage the realm itself.
 However, when updating a client or client scope, a delegated administrator is still allowed to proceed even if the request body contains
@@ -531,6 +534,7 @@ if a respective admin role is assigned to a realm administrator, permission eval
 | *manage-clients*         | A realm administrator can *view* and *manage* all clients and client scopes in the realm.
 | *view-organizations*     | A realm administrator can *view* all organizations in the realm.
 | *manage-organizations*   | A realm administrator can *view* and *manage* all organizations in the realm.
+| *manage-realm*           | A realm administrator can also *view* and *manage* all organizations in the realm.
 |===
 
 When this feature is enabled in a realm, only server and realm administrators with the corresponding admin roles can grant these roles

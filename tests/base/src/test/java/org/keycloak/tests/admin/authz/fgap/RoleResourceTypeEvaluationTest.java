@@ -26,6 +26,7 @@ import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.Entity;
 import jakarta.ws.rs.client.WebTarget;
+import jakarta.ws.rs.core.GenericType;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
@@ -35,6 +36,7 @@ import org.keycloak.admin.client.resource.ClientScopeResource;
 import org.keycloak.admin.ui.rest.model.RoleDeleteRequest;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.models.AdminRoles;
+import org.keycloak.models.Constants;
 import org.keycloak.representations.idm.ClientMappingsRepresentation;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ClientScopeRepresentation;
@@ -42,14 +44,18 @@ import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.MappingsRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.representations.idm.authorization.Logic;
 import org.keycloak.representations.idm.authorization.UserPolicyRepresentation;
 import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.InjectKeycloakUrls;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.server.KeycloakUrls;
 import org.keycloak.testframework.util.ApiUtil;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.MANAGE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.MANAGE_MEMBERSHIP;
@@ -66,6 +72,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 @KeycloakIntegrationTest
@@ -207,6 +214,10 @@ public class RoleResourceTypeEvaluationTest extends AbstractPermissionTest {
         realm.admin().clients().get(myclient.getId()).roles().create(clientRole);
         clientRole = realm.admin().clients().get(myclient.getId()).roles().get("testClientRole").toRepresentation();
 
+        UserPolicyRepresentation denyView = createUserPolicy(Logic.NEGATIVE, realm, adminPermissionsClient, "Deny client view", myadmin.getId());
+        createPermission(adminPermissionsClient, myclient.getId(), AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE, Set.of(VIEW), denyView);
+        assertThrows(ForbiddenException.class, () -> realmAdminClient.realm(realm.getName()).clients().get(myclient.getId()).toRepresentation());
+
         // create a client-scope
         ClientScopeRepresentation clientScope = new ClientScopeRepresentation();
         clientScope.setName("test-client-scope-for-client-roles");
@@ -232,6 +243,11 @@ public class RoleResourceTypeEvaluationTest extends AbstractPermissionTest {
 
         // adding the client-level scope mapping should now succeed
         clientScopeResource.getScopeMappings().clientLevel(myclient.getId()).add(List.of(clientRole));
+
+        List<RoleRepresentation> clientMappings = clientScopeResource.getScopeMappings().clientLevel(myclient.getId()).listAll();
+        ClientMappingsRepresentation aggregateMappings = clientScopeResource.getScopeMappings().getAll().getClientMappings().get(myclient.getClientId());
+        assertThat(aggregateMappings.getMappings().stream().map(RoleRepresentation::getId).toList(),
+                equalTo(clientMappings.stream().map(RoleRepresentation::getId).toList()));
 
         // removing the client-level scope mapping should also succeed
         clientScopeResource.getScopeMappings().clientLevel(myclient.getId()).remove(List.of(clientRole));
@@ -560,6 +576,44 @@ public class RoleResourceTypeEvaluationTest extends AbstractPermissionTest {
             response = target.request(MediaType.APPLICATION_JSON)
                     .post(Entity.json(List.of(new RoleDeleteRequest(allowedRole.getId(), allowedRole.getName(), null))));
             assertThat(response.getStatus(), equalTo(Response.Status.NO_CONTENT.getStatusCode()));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void testUiExtAvailableRolesRespectClientVisibility(boolean hasQueryRoles) {
+        String visibleClient = ApiUtil.getCreatedId(realm.admin().clients().create(ClientBuilder.create().clientId("visible-mapping-client").build()));
+        String hiddenClient = ApiUtil.getCreatedId(realm.admin().clients().create(ClientBuilder.create().clientId("hidden-mapping-client").build()));
+        realm.admin().clients().get(visibleClient).roles().create(new RoleRepresentation("picker-visible", null, false));
+        realm.admin().clients().get(hiddenClient).roles().create(new RoleRepresentation("picker-hidden", null, false));
+
+        String adminId = realm.admin().users().search("myadmin").get(0).getId();
+        if (!hasQueryRoles) {
+            String managementId = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+            var management = realm.admin().clients().get(managementId);
+            List<RoleRepresentation> queryRoles = List.of(AdminRoles.QUERY_CLIENTS, AdminRoles.QUERY_GROUPS, AdminRoles.QUERY_USERS).stream()
+                    .map(role -> management.roles().get(role).toRepresentation()).toList();
+            realm.admin().users().get(adminId).roles().clientLevel(managementId).remove(queryRoles);
+        }
+
+        UserPolicyRepresentation allow = createUserPolicy(realm, adminPermissionsClient, "Allow mapping", adminId);
+        String targetUserId = createUser("role-mapping-target").getId();
+        createPermission(adminPermissionsClient, targetUserId, AdminPermissionsSchema.USERS_RESOURCE_TYPE, Set.of(VIEW, MAP_ROLES), allow);
+        createAllPermission(adminPermissionsClient, AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE, allow, Set.of(MAP_ROLES));
+        createPermission(adminPermissionsClient, visibleClient, AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE, Set.of(VIEW), allow);
+
+        assertThrows(ForbiddenException.class,
+                () -> realmAdminClient.realm(realm.getName()).clients().get(hiddenClient).toRepresentation());
+
+        try (Client httpClient = Keycloak.getClientProvider().newRestEasyClient(null, null, true);
+                Response response = httpClient.target(keycloakUrls.getBaseUrl().toString())
+                        .path("admin").path("realms").path(realm.getName()).path("ui-ext").path("available-roles").path("users").path(targetUserId)
+                        .queryParam("search", "picker-")
+                        .register(new BearerAuthFilter(realmAdminClient.tokenManager()))
+                        .request(MediaType.APPLICATION_JSON).get()) {
+            assertThat(response.getStatus(), equalTo(Response.Status.OK.getStatusCode()));
+            List<Map<String, String>> roles = response.readEntity(new GenericType<>() {});
+            assertThat(roles.stream().map(role -> role.get("role")).toList(), equalTo(List.of("picker-visible")));
         }
     }
 

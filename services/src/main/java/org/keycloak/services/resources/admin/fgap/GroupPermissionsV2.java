@@ -28,6 +28,8 @@ import org.keycloak.models.GroupModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.services.resources.admin.fgap.ModelRecord.GroupModelRecord;
 
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.getResourceViewRoles;
+
 class GroupPermissionsV2 extends GroupPermissions {
 
     private final FineGrainedAdminPermissionEvaluator eval;
@@ -39,7 +41,7 @@ class GroupPermissionsV2 extends GroupPermissions {
 
     @Override
     public boolean canView() {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_USERS, AdminRoles.VIEW_USERS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.GROUPS))) {
             return true;
         }
 
@@ -48,7 +50,7 @@ class GroupPermissionsV2 extends GroupPermissions {
 
     @Override
     public boolean canView(GroupModel group) {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_USERS, AdminRoles.VIEW_USERS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.GROUPS))) {
             return true;
         }
 
@@ -75,7 +77,7 @@ class GroupPermissionsV2 extends GroupPermissions {
 
     @Override
     public boolean canViewMembers(GroupModel group) {
-        if (root.hasOneAdminRole(AdminRoles.VIEW_USERS, AdminRoles.MANAGE_USERS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.GROUPS))) {
             return true;
         }
 

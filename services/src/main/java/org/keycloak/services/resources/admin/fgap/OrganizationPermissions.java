@@ -27,6 +27,8 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.OrganizationModel;
 import org.keycloak.services.resources.admin.fgap.ModelRecord.OrganizationModelRecord;
 
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.getResourceViewRoles;
+
 class OrganizationPermissions implements OrganizationPermissionEvaluator {
 
     private final FineGrainedAdminPermissionEvaluator eval;
@@ -73,7 +75,7 @@ class OrganizationPermissions implements OrganizationPermissionEvaluator {
 
     @Override
     public boolean canView() {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_ORGANIZATIONS, AdminRoles.VIEW_ORGANIZATIONS, AdminRoles.MANAGE_REALM)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.ORGANIZATIONS))) {
             return true;
         }
 
@@ -82,7 +84,7 @@ class OrganizationPermissions implements OrganizationPermissionEvaluator {
 
     @Override
     public boolean canView(OrganizationModel organization) {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_ORGANIZATIONS, AdminRoles.VIEW_ORGANIZATIONS, AdminRoles.MANAGE_REALM)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.ORGANIZATIONS))) {
             return true;
         }
 

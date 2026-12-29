@@ -31,6 +31,7 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.services.resources.admin.fgap.ModelRecord.ClientModelRecord;
 
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.getResourceViewRoles;
 
 class ClientPermissionsV2 extends ClientPermissions {
 
@@ -81,7 +82,7 @@ class ClientPermissionsV2 extends ClientPermissions {
 
     @Override
     public boolean canView(ClientModel client) {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_CLIENTS, AdminRoles.VIEW_CLIENTS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.CLIENTS))) {
             return true;
         }
 
@@ -90,7 +91,7 @@ class ClientPermissionsV2 extends ClientPermissions {
 
     @Override
     public boolean canView() {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_CLIENTS, AdminRoles.VIEW_CLIENTS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.CLIENTS))) {
             return true;
         }
 
@@ -128,7 +129,7 @@ class ClientPermissionsV2 extends ClientPermissions {
 
     @Override
     public boolean canView(ClientScopeModel clientScope) {
-        if (root.hasOneAdminRole(AdminRoles.VIEW_CLIENTS, AdminRoles.MANAGE_CLIENTS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.CLIENTS))) {
             return true;
         }
 
