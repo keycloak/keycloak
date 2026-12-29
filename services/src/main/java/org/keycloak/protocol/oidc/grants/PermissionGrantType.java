@@ -153,6 +153,7 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
         }
 
         authorizationRequest.setScope(formParams.getFirst("scope"));
+        authorizationRequest.setResource(formParams.getFirst(OAuth2Constants.RESOURCE));
         String audienceParam = formParams.getFirst("audience");
         authorizationRequest.setAudience(audienceParam);
         authorizationRequest.setSubjectToken(accessTokenString);
