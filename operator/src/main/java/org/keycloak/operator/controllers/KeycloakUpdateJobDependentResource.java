@@ -28,6 +28,7 @@ import java.util.stream.Stream;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import org.keycloak.operator.Config;
 import org.keycloak.operator.Constants;
 import org.keycloak.operator.ContextUtils;
 import org.keycloak.operator.Utils;
@@ -91,7 +92,7 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
     @Override
     public Job desired(Keycloak primary, Context<Keycloak> context) {
         var builder = new JobBuilder();
-        builder.withMetadata(createMetadata(jobName(primary), primary));
+        builder.withMetadata(createMetadata(jobName(primary), primary, context));
         var specBuilder = builder.withNewSpec();
         addPodSpecTemplate(specBuilder, primary, context);
         // we don't need retries; we use exit code != 1 to signal the update decision.
@@ -102,10 +103,10 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
         return builder.build();
     }
 
-    public static boolean isJobFromCurrentKeycloakCr(Job job, Keycloak keycloak) {
+    public static boolean isJobFromCurrentKeycloakCr(Job job, Keycloak keycloak, Context<Keycloak> context) {
         var annotations = job.getMetadata().getAnnotations();
         var hash = annotations.get(KEYCLOAK_CR_HASH_ANNOTATION);
-        return job.hasOwnerReferenceFor(keycloak) && Objects.equals(hash, keycloakHash(keycloak));
+        return job.hasOwnerReferenceFor(keycloak) && Objects.equals(hash, keycloakHash(keycloak, ContextUtils.getOperatorConfig(context)));
     }
 
     public static String jobName(Keycloak keycloak) {
@@ -116,7 +117,7 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
         return keycloak.getMetadata().getName() + "-update-pod";
     }
 
-    private static ObjectMeta createMetadata(String name, Keycloak keycloak) {
+    private static ObjectMeta createMetadata(String name, Keycloak keycloak, Context<Keycloak> context) {
         var labels = new HashMap<String ,String>();
         var optionalSpec = Optional.ofNullable(keycloak.getSpec().getUpdateSpec());
         optionalSpec.map(UpdateSpec::getLabels).ifPresent(labels::putAll);
@@ -125,13 +126,13 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
                 .withNamespace(keycloak.getMetadata().getNamespace())
                 .addToLabels(labels)
                 .addToLabels(getLabels(keycloak))
-                .withAnnotations(Map.of(KEYCLOAK_CR_HASH_ANNOTATION, keycloakHash(keycloak)));
+                .withAnnotations(Map.of(KEYCLOAK_CR_HASH_ANNOTATION, keycloakHash(keycloak, ContextUtils.getOperatorConfig(context))));
         return builder.build();
     }
 
     private void addPodSpecTemplate(JobSpecFluent<?> builder, Keycloak keycloak, Context<Keycloak> context) {
         var podTemplate = builder.withNewTemplate();
-        podTemplate.withMetadata(createMetadata(podName(keycloak), keycloak));
+        podTemplate.withMetadata(createMetadata(podName(keycloak), keycloak, context));
         PodSpec podSpec = createPodSpec(context);
         KeycloakRealmImportJobDependentResource.handleJobScheduling(
                 keycloak,
@@ -224,12 +225,13 @@ public class KeycloakUpdateJobDependentResource extends CRUDKubernetesDependentR
         return Stream.concat(updateArgs.stream(), currentArgs.stream().filter(arg -> !arg.equals("start"))).toList();
     }
 
-    public static String keycloakHash(Keycloak keycloak) {
-        return Utils.hash(
-                List.of(new KeycloakSpecBuilder(keycloak.getSpec()).withInstances(null).withLivenessProbeSpec(null)
+    public static String keycloakHash(Keycloak keycloak, Config operatorConfig) {
+        var spec = new KeycloakSpecBuilder(keycloak.getSpec()).withInstances(null).withLivenessProbeSpec(null)
                         .withStartupProbeSpec(null).withReadinessProbeSpec(null).withResourceRequirements(null)
                         .withSchedulingSpec(null).withNetworkPolicySpec(null).withIngressSpec(null)
-                        .withImagePullSecrets().withImportSpec(null).withServiceMonitorSpec(null).build()));
+                        .withImagePullSecrets().withImportSpec(null).withServiceMonitorSpec(null).build();
+        // the default image can change without the CR changing, e.g. when the operator is upgraded
+        return Utils.hash(spec.getImage() == null ? List.of(spec, operatorConfig.keycloak().image()) : List.of(spec));
     }
 
     private static Map<String, String> getLabels(HasMetadata keycloak) {
