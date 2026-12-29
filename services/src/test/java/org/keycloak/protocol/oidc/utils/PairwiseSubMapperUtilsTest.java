@@ -38,6 +38,18 @@ public class PairwiseSubMapperUtilsTest {
     }
 
     @Test
+    public void testMatchesRedirectsUnicodeSchemeRejected() {
+        // Long s (U+017F) is not an RFC 3986 scheme character and must not
+        // case-fold onto the ASCII 's' in https, in either direction.
+        Assert.assertFalse(PairwiseSubMapperUtils.matchesRedirects(null,
+                Set.of("https:/callback"), Set.of("http\u017f:/callback")));
+        Assert.assertFalse(PairwiseSubMapperUtils.matchesRedirects(null,
+                Set.of("http\u017f:/callback"), Set.of("https:/callback")));
+        Assert.assertFalse(PairwiseSubMapperUtils.matchesRedirects(null,
+                Set.of("https:/callback/x"), Set.of("http\u017f:/callback*")));
+    }
+
+    @Test
     public void testMatchesRedirectsPathCaseSensitive() {
         Assert.assertFalse(PairwiseSubMapperUtils.matchesRedirects(null,
                 Set.of("myapp:/CALLBACK/x"), Set.of("myapp:/callback*")));
