@@ -5,4 +5,8 @@ vulnerabilities:
   - cveId: CVE-2025-1647
     packageName: bootstrap
     statement: Not affected, Bootstrap JavaScript component not distributed
+  - cveId: CVE-2026-118259
+    packageName: io.opentelemetry:opentelemetry-api
+    statement: Workaround applied (won't be upgraded in Quarkus 3.40.x)
+    gitHubIssue: https://github.com/keycloak/keycloak/issues/54856
 
