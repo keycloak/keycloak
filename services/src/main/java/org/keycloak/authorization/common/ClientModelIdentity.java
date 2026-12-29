@@ -54,6 +54,11 @@ public class ClientModelIdentity implements Identity {
     }
 
     @Override
+    public boolean isClient() {
+        return true;
+    }
+
+    @Override
     public Attributes getAttributes() {
         MultivaluedHashMap map = new MultivaluedHashMap<String, String>();
         if (serviceAccount != null) map.addAll(serviceAccount.getAttributes());

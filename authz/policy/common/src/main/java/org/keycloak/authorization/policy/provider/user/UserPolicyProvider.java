@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.Decision.Effect;
 import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolicyProvider;
+import org.keycloak.authorization.identity.Identity;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.policy.evaluation.Evaluation;
@@ -63,12 +64,15 @@ public class UserPolicyProvider implements PolicyProvider, PartialEvaluationPoli
             return;
         }
 
-        if (policy.getConfig().getOrDefault("users", "").contains(evaluation.getContext().getIdentity().getId())) {
+        Identity identity = evaluation.getContext().getIdentity();
+
+        // the ID of a client does not identify a user, even if it is the same as the ID of a user
+        if (!identity.isClient() && UserPolicyProviderFactory.getUsers(policy).contains(identity.getId())) {
             evaluation.grant();
         }
 
         if (logger.isDebugEnabled()) {
-            logger.debugf("User policy %s evaluated to status %s on identity %s with accepted users: %s", evaluation.getPolicy().getName(), evaluation.getEffect(), evaluation.getContext().getIdentity().getId(), policy.getConfig().getOrDefault("users", ""));
+            logger.debugf("User policy %s evaluated to status %s on identity %s with accepted users: %s", evaluation.getPolicy().getName(), evaluation.getEffect(), identity.getId(), policy.getConfig().getOrDefault("users", ""));
         }
     }
 
@@ -81,12 +85,15 @@ public class UserPolicyProvider implements PolicyProvider, PartialEvaluationPoli
         ResourceServer resourceServer = storeFactory.getResourceServerStore().findByClient(adminPermissionsClient);
         PolicyStore policyStore = storeFactory.getPolicyStore();
 
-        return policyStore.findDependentPolicies(resourceServer, resourceType.getType(), groupResourceType == null ? null : groupResourceType.getType(), UserPolicyProviderFactory.ID, "users", subject.getId());
+        // the store matches any policy where the ID of the user is part of the configuration
+        return policyStore.findDependentPolicies(resourceServer, resourceType.getType(), groupResourceType == null ? null : groupResourceType.getType(), UserPolicyProviderFactory.ID, "users", subject.getId())
+                .filter(permission -> permission.getAssociatedPolicies().stream()
+                        .anyMatch(policy -> supports(policy) && evaluate(session, policy, subject)));
     }
 
     @Override
     public boolean evaluate(KeycloakSession session, Policy policy, UserModel adminUser) {
-        return policy.getConfig().getOrDefault("users", "").contains(adminUser.getId());
+        return UserPolicyProviderFactory.getUsers(policy).contains(adminUser.getId());
     }
 
     @Override

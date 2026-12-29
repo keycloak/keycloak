@@ -41,6 +41,7 @@ import org.keycloak.models.AdminRoles;
 import org.keycloak.models.Constants;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.GroupRepresentation;
+import org.keycloak.representations.idm.PartialImportRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.idm.authorization.AggregatePolicyRepresentation;
@@ -113,6 +114,60 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         List<UserRepresentation> search = realmAdminClient.realm(realm.getName()).users().search(null, 0, 50);
         assertFalse(search.isEmpty());
         assertEquals(50, search.size());
+    }
+
+    @Test
+    public void testUserPolicyOnlyAppliesToSelectedUserWhenIdsOverlap() {
+        // the id of the first admin is part of the id of the second admin
+        importAdmin("fgap-admin-1");
+        importAdmin("fgap-admin-10");
+        UserPolicyRepresentation policy = createUserPolicy(realm, adminPermissionsClient, "Only Second Admin User Policy", "fgap-admin-10");
+        createAllPermission(adminPermissionsClient, usersType, policy, Set.of(VIEW));
+
+        assertEquals(50, searchUsersAs("fgap-admin-10").size());
+        assertThat(searchUsersAs("fgap-admin-1"), empty());
+    }
+
+    @Test
+    public void testAdminsWithOverlappingIdsHaveSeparatePermissions() {
+        importAdmin("fgap-admin-1");
+        importAdmin("fgap-admin-10");
+        for (String id : List.of("fgap-admin-1", "fgap-admin-10")) {
+            createAllPermission(adminPermissionsClient, usersType, createUserPolicy(realm, adminPermissionsClient, id + " Policy", id), Set.of(VIEW));
+        }
+
+        // the permission of the other admin neither grants nor denies access
+        assertEquals(50, searchUsersAs("fgap-admin-1").size());
+        assertEquals(50, searchUsersAs("fgap-admin-10").size());
+    }
+
+    private void importAdmin(String id) {
+        PartialImportRepresentation partialImport = new PartialImportRepresentation();
+        partialImport.setIfResourceExists(PartialImportRepresentation.Policy.FAIL.toString());
+        partialImport.setUsers(List.of(UserBuilder.create(id)
+                .id(id)
+                .name("Test", "Admin")
+                .email(id + "@localhost")
+                .password("password")
+                .clientRoles(Constants.REALM_MANAGEMENT_CLIENT_ID, AdminRoles.QUERY_USERS)
+                .build()));
+        try (Response response = realm.admin().partialImport(partialImport)) {
+            assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+        }
+        assertEquals(id, realm.admin().users().search(id, true).get(0).getId());
+    }
+
+    private List<UserRepresentation> searchUsersAs(String username) {
+        try (Keycloak client = KeycloakBuilder.builder()
+                .serverUrl(keycloakUrls.getBase())
+                .realm(realm.getName())
+                .clientId("myclient")
+                .clientSecret("mysecret")
+                .username(username)
+                .password("password")
+                .build()) {
+            return client.realm(realm.getName()).users().search("user-", 0, 50);
+        }
     }
 
     @Test

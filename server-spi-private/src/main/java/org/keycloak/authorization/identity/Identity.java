@@ -38,6 +38,15 @@ public interface Identity {
     String getId();
 
     /**
+     * Indicates if this identity represents a client instead of a user. If so, {@link #getId()} returns the id of the client.
+     *
+     * @return true if this identity represents a client. Otherwise, it returns false.
+     */
+    default boolean isClient() {
+        return false;
+    }
+
+    /**
      * Returns the attributes or claims associated with this identity.
      *
      * @return the attributes or claims associated with this identity

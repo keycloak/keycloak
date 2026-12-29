@@ -26,6 +26,7 @@ import jakarta.ws.rs.core.Response;
 import org.keycloak.admin.client.resource.AuthorizationResource;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpResponse;
+import org.keycloak.representations.idm.PartialImportRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.idm.authorization.ClientPolicyRepresentation;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
@@ -35,6 +36,7 @@ import org.keycloak.representations.idm.authorization.ResourceRepresentation;
 import org.keycloak.representations.idm.authorization.RolePolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ScopePermissionRepresentation;
 import org.keycloak.representations.idm.authorization.ScopeRepresentation;
+import org.keycloak.representations.idm.authorization.UserPolicyRepresentation;
 import org.keycloak.testframework.annotations.InjectClient;
 import org.keycloak.testframework.annotations.InjectKeycloakUrls;
 import org.keycloak.testframework.annotations.InjectRealm;
@@ -444,6 +446,52 @@ public class AuthZenEvaluationTest {
 
         assertEquals(200, result.statusCode());
         assertTrue(result.decision());
+    }
+
+    // The id of a client does not identify a user, even if it is the same as the id of a user selected in a user policy
+    @Test
+    public void testClientSubjectIsNotMatchedByUserPolicy() throws IOException {
+        String id = subjectClient.getId();
+        PartialImportRepresentation partialImport = new PartialImportRepresentation();
+        partialImport.setIfResourceExists(PartialImportRepresentation.Policy.FAIL.toString());
+        partialImport.setUsers(List.of(UserBuilder.create("same-id-user").id(id).build()));
+        try (Response response = realm.admin().partialImport(partialImport)) {
+            assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+        }
+        assertEquals(id, lookupUserId("same-id-user"));
+
+        AuthorizationResource authz = subjectClient.admin().authorization();
+        UserPolicyRepresentation policy = new UserPolicyRepresentation();
+        policy.setName("Same Id User Policy");
+        policy.addUser(id);
+        try (Response response = authz.policies().user().create(policy)) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+        }
+        createResource(authz, "/user-only", "endpoint", "read");
+        createResourcePermission(authz, "User Only Permission", "/user-only", authz.policies().user().findByName("Same Id User Policy").getId());
+
+        String accessToken = oauth.client(subjectClient.getClientId(), subjectClient.getSecret())
+              .doClientCredentialsGrantAccessTokenRequest()
+              .getAccessToken();
+        EvaluationResult result = authZenClient.withAccessToken(accessToken)
+              .evaluate(AuthZenClient.evaluationRequest()
+                    .subject(CLIENT, subjectClient.getClientId())
+                    .action("read")
+                    .resource("endpoint", "/user-only")
+                    .build());
+        assertEquals(200, result.statusCode());
+        assertFalse(result.decision());
+
+        // the subject is wrapped if it includes properties
+        result = authZenClient.withAccessToken(accessToken)
+              .evaluate(AuthZenClient.evaluationRequest()
+                    .subject(CLIENT, subjectClient.getClientId())
+                    .subjectProperty("department", "engineering")
+                    .action("read")
+                    .resource("endpoint", "/user-only")
+                    .build());
+        assertEquals(200, result.statusCode());
+        assertFalse(result.decision());
     }
 
     // A CLIENT subject whose id does not match the token's client returns decision:false
