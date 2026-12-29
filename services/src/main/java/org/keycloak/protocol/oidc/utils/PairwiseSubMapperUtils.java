@@ -143,14 +143,43 @@ public class PairwiseSubMapperUtils {
                 // strip off *
                 int length = validRedirect.length() - 1;
                 validRedirect = validRedirect.substring(0, length);
-                if (r.startsWith(validRedirect)) return true;
+                if (startsWithSchemeInsensitive(r, validRedirect)) return true;
                 // strip off trailing '/'
                 if (length - 1 > 0 && validRedirect.charAt(length - 1) == '/') length--;
                 validRedirect = validRedirect.substring(0, length);
-                if (validRedirect.equals(r)) return true;
-            } else if (validRedirect.equals(redirect)) return true;
+                if (equalsSchemeInsensitive(validRedirect, r)) return true;
+            } else if (equalsSchemeInsensitive(validRedirect, redirect)) return true;
         }
         return false;
+    }
+
+    // URI schemes are case-insensitive (RFC 3986), while the scheme-specific part stays case-sensitive.
+    private static boolean startsWithSchemeInsensitive(String redirect, String prefix) {
+        int schemeLength = schemeLength(prefix);
+        if (schemeLength <= 0) {
+            return redirect.startsWith(prefix);
+        }
+        return redirect.length() >= prefix.length()
+                && redirect.regionMatches(true, 0, prefix, 0, schemeLength)
+                && redirect.substring(schemeLength).startsWith(prefix.substring(schemeLength));
+    }
+
+    private static boolean equalsSchemeInsensitive(String validRedirect, String redirect) {
+        return validRedirect.length() == redirect.length() && startsWithSchemeInsensitive(redirect, validRedirect);
+    }
+
+    private static int schemeLength(String uri) {
+        int colon = uri.indexOf(':');
+        if (colon <= 0 || !Character.isLetter(uri.charAt(0))) {
+            return -1;
+        }
+        for (int i = 1; i < colon; i++) {
+            char c = uri.charAt(i);
+            if (!Character.isLetterOrDigit(c) && c != '+' && c != '-' && c != '.') {
+                return -1;
+            }
+        }
+        return colon + 1;
     }
 
     private static String relativeToAbsoluteURI(String rootUrl, String relative) {
