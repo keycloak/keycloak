@@ -69,7 +69,6 @@ import org.keycloak.testsuite.util.oauth.LogoutResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.keycloak.OAuth2Constants.ACCESS_TOKEN_TYPE;
@@ -557,8 +556,6 @@ public class ClientDelegationChainTest {
     }
 
     @Test
-    // un-ignore once the downscope executor stops filtering the client itself out of its own scope containers
-    @Disabled("Blocked by the restricted scopes bug in DefaultClientSessionContext, see https://github.com/keycloak/keycloak/issues/53280")
     public void downscopeEnforcerStopsScopeEscalationMidChain() {
         realm.updateWithCleanup(r -> r
                 .clientProfile(ClientProfileBuilder.create().name("chain")
