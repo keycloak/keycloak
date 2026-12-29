@@ -29,6 +29,7 @@ import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.LDAPConstants;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.ComponentRepresentation;
 import org.keycloak.storage.UserStoragePrivateUtil;
 import org.keycloak.storage.UserStorageProvider;
@@ -145,7 +146,12 @@ public class LDAPSyncErrorTest {
                     // The scheduled run must only log the failure and not propagate it to the timer
                     assertDoesNotThrow(() -> UserStoragePrivateUtil.runScheduledSync(sessionFactory, provider, mode));
                     // A failed sync must not be recorded as a successful one
-                    assertEquals(0, new UserStorageProviderModel(realm.getComponent(provider.getId())).getLastSync(mode));
+                    // lastSync is committed in a separate transaction, so read it in a fresh session instead of the cached realm
+                    int lastSync = KeycloakModelUtils.runJobInTransactionWithResult(sessionFactory, freshSession -> {
+                        RealmModel freshRealm = freshSession.realms().getRealm(realm.getId());
+                        return new UserStorageProviderModel(freshRealm.getComponent(provider.getId())).getLastSync(mode);
+                    });
+                    assertEquals(0, lastSync);
                 }
             };
         }

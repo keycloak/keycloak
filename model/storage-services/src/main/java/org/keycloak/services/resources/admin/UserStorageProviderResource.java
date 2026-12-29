@@ -158,6 +158,7 @@ public class UserStorageProviderResource {
             try {
                 syncResult = UserStoragePrivateUtil.runFullSync(sessionFactory, providerModel);
             } catch(Exception e) {
+                logger.errorf(e, "Error occurred during manual full sync of users in realm %s and user provider %s", realm.getName(), id);
                 String errorMsg = getErrorCode(e);
                 throw ErrorResponse.error(errorMsg, Response.Status.BAD_REQUEST);
             }
@@ -165,6 +166,7 @@ public class UserStorageProviderResource {
             try {
                 syncResult = UserStoragePrivateUtil.runPeriodicSync(sessionFactory, providerModel);
             } catch(Exception e) {
+                logger.errorf(e, "Error occurred during manual changed users sync in realm %s and user provider %s", realm.getName(), id);
                 String errorMsg = getErrorCode(e);
                 throw ErrorResponse.error(errorMsg, Response.Status.BAD_REQUEST);
             }
