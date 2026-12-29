@@ -27,14 +27,18 @@ import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.admin.client.resource.OrganizationMembersResource;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.models.Constants;
 import org.keycloak.models.utils.KeycloakModelUtils;
+import org.keycloak.representations.idm.ComponentRepresentation;
 import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.MemberRepresentation;
 import org.keycloak.representations.idm.OrganizationDomainRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.idm.authorization.UserPolicyRepresentation;
+import org.keycloak.storage.StorageId;
+import org.keycloak.storage.UserStorageProvider;
 import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.InjectUser;
@@ -42,8 +46,13 @@ import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.ManagedUser;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.admin.authz.fgap.PermissionTestUtils;
+import org.keycloak.tests.common.CustomProvidersServerConfig;
+import org.keycloak.tests.providers.federation.CountingUserStorageProvider;
+import org.keycloak.tests.providers.federation.CountingUserStorageProviderFactory;
 import org.keycloak.tests.utils.admin.AdminApiUtil;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -63,7 +72,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Tests that FGAP V2 user permissions are correctly applied when searching/counting organization members.
  * An admin with manage-organizations + query-users should only see org members they have FGAP permission to view.
  */
-@KeycloakIntegrationTest
+@KeycloakIntegrationTest(config = CustomProvidersServerConfig.class)
 public class OrganizationMemberFgapTest {
 
     @InjectRealm(config = OrganizationAdminPermissionsConfig.class, lifecycle = LifeCycle.METHOD)
@@ -71,6 +80,9 @@ public class OrganizationMemberFgapTest {
 
     @InjectAdminClient(mode = InjectAdminClient.Mode.MANAGED_REALM, client = "myclient", user = "myadmin")
     Keycloak realmAdminClient;
+
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
 
     @InjectUser(ref = "alice")
     ManagedUser userAlice;
@@ -206,6 +218,29 @@ public class OrganizationMemberFgapTest {
 
         // should count only alice
         assertThat(count, equalTo(1L));
+    }
+
+    @Test
+    public void testFederatedMembersAreNotReturnedToDelegatedAdmin() {
+        ComponentRepresentation storage = new ComponentRepresentation();
+        storage.setName("external");
+        storage.setProviderId(CountingUserStorageProviderFactory.PROVIDER_ID);
+        storage.setProviderType(UserStorageProvider.class.getName());
+        storage.setConfig(new MultivaluedHashMap<>());
+        String storageId = ApiUtil.getCreatedId(realm.admin().components().add(storage));
+
+        runOnServer.run(session -> CountingUserStorageProvider.addUser("fed-user", "fed-user@external.org"));
+        addMember(new StorageId(storageId, "fed-user").getId());
+
+        // grant myadmin permission to view all users, which can only be evaluated for local users
+        UserPolicyRepresentation policy = createAdminPolicy();
+        PermissionTestUtils.createAllPermission(clientResource, AdminPermissionsSchema.USERS.getType(), policy, Set.of(VIEW));
+
+        assertThat(getOrgMembers().list(-1, -1), hasSize(3));
+        assertThat(getOrgMembers().count(), equalTo(3L));
+
+        // still returned to an admin that is not restricted by fine-grained permissions
+        assertThat(realm.admin().organizations().get(orgId).members().list(-1, -1), hasSize(4));
     }
 
     // -- helpers --

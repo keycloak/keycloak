@@ -1809,6 +1809,11 @@ public class DefaultExportImportManager implements ExportImportManager {
 
                 for (MemberRepresentation member : Optional.ofNullable(orgRep.getMembers()).orElse(Collections.emptyList())) {
                     UserModel m = session.users().getUserByUsername(newRealm, member.getUsername());
+                    if (m == null) {
+                        // users are not necessarily part of the export, and federated users may not be available in the external storage
+                        logger.warnf("User '%s' not found, not adding it as a member of organization '%s'", member.getUsername(), orgModel.getAlias());
+                        continue;
+                    }
                     if (MembershipType.MANAGED.equals(member.getMembershipType())) {
                         provider.addManagedMember(orgModel, m);
                     } else {
