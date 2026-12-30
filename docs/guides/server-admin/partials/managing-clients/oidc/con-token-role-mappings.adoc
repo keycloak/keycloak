@@ -78,3 +78,72 @@ possible to remove the default client scope *roles* from your client and instead
 The <<audience_resolve,Audience documentation>> contains a more detailed example, which covers some details about the role mappings and about the audience (Claim `aud`) added to the token. Also, it can be
 useful to try the <<client_scopes_evaluate,Client scopes evaluation>> to see what are the effective scopes, protocol mappers and role scope mappings used when issuing the token for the particular client
 and how the JWT tokens would look like for the particular combination of user, client, and applied client scopes.
+
+[[_oidc_token_role_attributes]]
+==== Role attributes in the token
+
+Attributes of roles are not added to tokens by default.
+To add them, configure a protocol mapper of type *Role Attribute*, for example in the <<_client_scopes_dedicated,dedicated client scope>> of your client.
+The mapper uses the same roles as the `realm_access` and `resource_access` claims, which are the roles of the user limited by the role scope mappings of the client.
+Roles of disabled clients are not used.
+In a token exchange with the `audience` parameter, roles of clients outside of the requested audience are not used.
+The *Hardcoded Role* and *Role Name Mapper* protocol mappers do not affect this mapper.
+
+The mapper has these options in addition to the usual claim options:
+
+* *Role* - If set, only this role is used, and only if it is one of the roles described above.
+To reference a client role, use the syntax `clientname.clientrole`.
+A name containing a dot is read as a client role when the part before a dot is an existing client ID, so avoid realm role names of that form.
+The role is referenced by name: if it is deleted or renamed, the claim is no longer added, and a role later created with the same name is used.
+
+* *Role attribute* - If set, only this attribute is added.
+
+* *Client ID* - The client whose roles are used when *Role attribute* is set and *Role* is empty.
+This option has no effect otherwise.
+
+When *Role attribute* is set and *Role* is empty, the values of the user's roles of one client are merged with the values of the user's realm roles.
+This client is the one set in *Client ID*, or the client that requests the token (the `azp` claim) if *Client ID* is empty.
+For example, set *Client ID* to an API client when its roles hold the attribute and a different frontend client requests the token.
+Roles of other clients are not used, so that administrators of other clients cannot change the values of this claim.
+When *Client ID* is empty, administrators of the client that requests the token can change the values of this claim through the roles of that client.
+If an API uses this claim for authorization decisions, set *Client ID* to that API client, or set *Role* to a specific role.
+If the client set in *Client ID*, or the client that requests the token, is not in the requested audience of a token exchange, its roles are not used either.
+To add an attribute of a role of another client, set *Role* to that role.
+The values are sorted as strings, and duplicates are removed.
+If *Multivalued* is disabled, only the first value in that order is added.
+If the roles have different values, a warning is also logged for each token, so it is best to enable *Multivalued* when *Role* is empty.
+For example, the user has the realm role `manager` with the attribute `department` set to `sales`, and its composite child role `employee` with `department` set to `company`.
+A mapper with *Role attribute* `department` and *Multivalued* enabled adds this claim:
+
+[source,json]
+----
+"department": [ "company", "sales" ]
+----
+
+When *Role attribute* is empty, all attributes are added as a JSON object, and the *Claim JSON Type* and *Multivalued* options are ignored.
+Each attribute name becomes a key in this object, so do not configure other protocol mappers to add claims inside this claim.
+The values of each attribute are sorted as strings, and duplicates are removed.
+If *Role* is set, the object contains the attributes of that role.
+Otherwise, the attributes of all roles, including the roles of other clients, are grouped by realm and client, like in the following example:
+
+[source,json]
+----
+"role_attributes": {
+  "clients": {
+    "billing-app": {
+      "approver": { "approval_limit": [ "10000" ] }
+    }
+  },
+  "realm": {
+    "employee": { "department": [ "company" ] },
+    "manager": { "department": [ "sales" ], "level": [ "3" ] }
+  }
+}
+----
+
+If no role or attribute value matches, the claim is not added.
+
+Avoid claim names that have a defined meaning in access tokens according to https://datatracker.ietf.org/doc/html/rfc9068#section-2.2.3.1[RFC 9068], such as `roles`, `groups`, or `entitlements`, and prefer a name like `role_attributes`.
+Do not use `realm_access`, `resource_access`, or a nested path under them as the claim name, as the token would then contain duplicate JSON keys, and use a unique custom claim name instead.
+With this mapper, role attributes become visible to the client, so do not store data in them that the client should not see.
+Adding all attributes of all roles can make tokens large, so it is best to add that claim only to the access token.
