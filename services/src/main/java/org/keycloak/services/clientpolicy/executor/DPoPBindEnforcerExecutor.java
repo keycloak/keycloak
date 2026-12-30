@@ -42,6 +42,7 @@ import org.keycloak.services.clientpolicy.context.TokenRefreshContext;
 import org.keycloak.services.clientpolicy.context.TokenRequestContext;
 import org.keycloak.services.clientpolicy.context.TokenRevokeContext;
 import org.keycloak.services.util.DPoPUtil;
+import org.keycloak.util.TokenUtil;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.jboss.logging.Logger;
@@ -206,12 +207,16 @@ public class DPoPBindEnforcerExecutor implements ClientPolicyExecutorProvider<DP
     }
 
     private void checkTokenRevoke(TokenRevokeContext context, HttpRequest request) throws ClientPolicyException {
-        DPoP dPoP = retrieveAndVerifyDPoP(request);
-
         MultivaluedMap<String, String> revokeParameters = context.getParams();
         String encodedRevokeToken = revokeParameters.getFirst("token");
 
         AccessToken token = session.tokens().decode(encodedRevokeToken, AccessToken.class);
+        if (token != null && isRefreshOrOfflineToken(token)
+                && context.getClient() != null && !context.getClient().isPublicClient()) {
+            // Per RFC 9449 section 5, refresh tokens issued to confidential clients are not bound to a DPoP key.
+            return;
+        }
+        DPoP dPoP = retrieveAndVerifyDPoP(request);
         if (token == null) {
             // this executor does not treat this error case.
             return;
@@ -219,7 +224,11 @@ public class DPoPBindEnforcerExecutor implements ClientPolicyExecutorProvider<DP
 
         validateBinding(token, dPoP);
     }
-
+    private boolean isRefreshOrOfflineToken(AccessToken token) {
+        return TokenUtil.TOKEN_TYPE_REFRESH.equals(token.getType())
+               || TokenUtil.TOKEN_TYPE_OFFLINE.equals(token.getType());
+    }
+    
     private void validateAndBindOnlyRefreshToken(ClientModel client) throws ClientPolicyException {
         boolean isUseDPoP = OIDCAdvancedConfigWrapper.fromClientModel(client).isUseDPoP();
         if (isUseDPoP || !client.isPublicClient() || configuration.getAllowOnlyRefreshTokenBinding() != Boolean.TRUE) {
