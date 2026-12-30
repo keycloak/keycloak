@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.client.Client;
@@ -2207,6 +2208,12 @@ public class RealmAdminAccessTest extends AbstractAdminRBACTest {
         });
         assertEquals("container", testRealm.groups().group(parentGroup.getId()).toRepresentation().getName());
 
+        // A name that is too long is rejected before the roles of the subtree are checked
+        GroupRepresentation tooLongName = GroupBuilder.create("g".repeat(256)).build();
+        runAs(realmName, attacker.getUsername(), client -> {
+            assertThrows(BadRequestException.class, () -> client.realm(realmName).groups().group(parentGroup.getId()).update(tooLongName));
+        });
+
         // Attacker cannot delete the parent, as that deletes the admin child
         runAs(realmName, attacker.getUsername(), client -> {
             assertThrows(ForbiddenException.class, () -> client.realm(realmName).groups().group(parentGroup.getId()).remove());
@@ -2296,6 +2303,15 @@ public class RealmAdminAccessTest extends AbstractAdminRBACTest {
             try (Response response = client.realm(realmName).organizations().get(organizationId).groups()
                     .group(parentGroup.getId()).update(parentGroup)) {
                 assertEquals(Status.FORBIDDEN.getStatusCode(), response.getStatus());
+            }
+        });
+
+        // A name that is too long is rejected before the roles of the subtree are checked
+        GroupRepresentation tooLongName = GroupBuilder.create("g".repeat(256)).build();
+        runAs(realmName, attacker.getUsername(), client -> {
+            try (Response response = client.realm(realmName).organizations().get(organizationId).groups()
+                    .group(parentGroup.getId()).update(tooLongName)) {
+                assertEquals(Status.BAD_REQUEST.getStatusCode(), response.getStatus());
             }
         });
 

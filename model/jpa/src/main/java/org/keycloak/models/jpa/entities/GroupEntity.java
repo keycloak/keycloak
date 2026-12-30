@@ -35,6 +35,8 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
+import org.keycloak.models.GroupModel;
+
 import org.hibernate.annotations.Nationalized;
 
 /**
@@ -52,8 +54,6 @@ import org.hibernate.annotations.Nationalized;
 )
 public class GroupEntity {
 
-    public static final int NAME_MAX_LENGTH = 255;
-
     /**
      * ID set in the PARENT column to mark the group as top level.
      */
@@ -65,7 +65,7 @@ public class GroupEntity {
     protected String id;
 
     @Nationalized
-    @Column(name = "NAME", length = NAME_MAX_LENGTH)
+    @Column(name = "NAME", length = GroupModel.NAME_MAX_LENGTH)
     protected String name;
 
     @Nationalized
