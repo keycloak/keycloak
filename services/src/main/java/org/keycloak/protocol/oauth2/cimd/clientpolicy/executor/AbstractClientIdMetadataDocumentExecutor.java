@@ -33,6 +33,7 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.protocol.oauth2.cimd.provider.ClientIdMetadataDocumentProvider;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
+import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.mappers.AudienceProtocolMapper;
 import org.keycloak.protocol.oidc.resourceindicators.ResourceIndicatorConstants;
@@ -405,7 +406,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
         if (fetchOp == FetchOperation.NO_UPDATE) {
             // no update, but the persisted client metadata and the resource parameter still need to be verified on every authorization request.
             ClientModel clientModel = session.getContext().getRealm().getClientByClientId(clientId);
-            verifyPersistedClientMetadata(redirectUriURI, clientModel);
+            verifyPersistedClientMetadata(clientId, redirectUriURI, clientModel);
             enforceResourceIndicator(preAuthorizationRequestContext, clientModel);
             return;
         }
@@ -415,7 +416,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
         if (clientOIDCWithCacheControl == null) {
             // fetched but no update
             ClientModel clientModel = session.getContext().getRealm().getClientByClientId(clientId);
-            verifyPersistedClientMetadata(redirectUriURI, clientModel);
+            verifyPersistedClientMetadata(clientId, redirectUriURI, clientModel);
             enforceResourceIndicator(preAuthorizationRequestContext, clientModel);
             return;
         }
@@ -436,7 +437,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
         }
 
         // an update does not remove every property that the fetched client metadata no longer includes
-        verifyPersistedClientMetadata(redirectUriURI, clientModel);
+        verifyPersistedClientMetadata(clientId, redirectUriURI, clientModel);
         enforceResourceIndicator(preAuthorizationRequestContext, clientModel);
     }
 
@@ -454,6 +455,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
 
     // Client ID Validation Errors
     public static final String ERR_NOTALLOWED_DOMAIN = "Invalid Client ID: domain not allowed.";
+    public static final String ERR_CLIENT_NOTFOUND = "Invalid Client ID: client not found.";
 
     // Client Metadata Verification Errors
     public static final String ERR_METADATA_NOCONTENT = "Invalid Client Metadata: no content.";
@@ -791,11 +793,18 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
      * It is done on every authorization request, because the persisted client metadata is used whether it was fetched
      * for the request or not, and it can have been persisted before the configuration of the executor changed.
      *
+     * @param clientId a value of {client_id} parameter of an authorization request
      * @param redirectUriURI a value of {redirect_uri} parameter of an authorization request in {@link URI}
-     * @param clientModel a persisted client metadata
-     * @throws ClientPolicyException when verifying or validating a persisted client metadata fails.
+     * @param clientModel a persisted client metadata, {@code null} if the client does not exist any more
+     * @throws ClientPolicyException when verifying or validating a persisted client metadata fails, or the client does not exist any more.
      */
-    protected void verifyPersistedClientMetadata(final URI redirectUriURI, final ClientModel clientModel) throws ClientPolicyException {
+    protected void verifyPersistedClientMetadata(final String clientId, final URI redirectUriURI, final ClientModel clientModel) throws ClientPolicyException {
+        if (clientModel == null) {
+            // the client was removed after its fetch operation had been determined, for example by an administrator.
+            getLogger().warnv("client not found: clientId = {0}", clientId);
+            throw invalidClientIdMetadata(ERR_CLIENT_NOTFOUND);
+        }
+
         List<String> trustedDomains = convertContentFilledList(getConfiguration().getTrustedDomains());
         String backchannelLogoutUrl = OIDCAdvancedConfigWrapper.fromClientModel(clientModel).getBackchannelLogoutUrl();
         String backchannelClientNotificationEndpoint = clientModel.getAttribute(CibaConfig.CIBA_BACKCHANNEL_CLIENT_NOTIFICATION_ENDPOINT);
@@ -990,6 +999,10 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
      * resolves the {@code aud} claim by matching the requested resource directly against the token's audience, which
      * this mapper populates.
      *
+     * <p>Resource indicators are enabled for the client when an allow-listed resource is requested and the client
+     * does not have the setting yet. A setting that is already there, in particular an explicit {@code false}, is
+     * preserved: such a client gets no audience mapper, and the authorization endpoint rejects the request.
+     *
      * <p>This is a no-op (permissive mode) if the Resource Indicators feature is disabled or the authorization
      * request does not include the {@code resource} parameter.
      *
@@ -1024,6 +1037,16 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
             });
             getLogger().warnv("resource parameter not allowed: resource = {0}", resource);
             throw invalidResourceIndicator();
+        }
+
+        OIDCAdvancedConfigWrapper clientConfig = OIDCAdvancedConfigWrapper.fromClientModel(clientModel);
+        if (clientModel.getAttribute(OIDCConfigAttributes.RESOURCE_INDICATORS_ENABLED) == null) {
+            // not configured yet: enable resource indicators for this client
+            clientConfig.setResourceIndicatorsEnabled(true);
+        } else if (!clientConfig.isResourceIndicatorsEnabled()) {
+            // explicitly disabled for this client: keep the setting and the client untouched,
+            // the authorization endpoint rejects the resource parameter afterwards.
+            return;
         }
 
         // allow-listed: attach an audience mapper for the resource so ResourceIndicatorsPostProcessor can resolve it.
