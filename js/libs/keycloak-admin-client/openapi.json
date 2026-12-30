@@ -151,7 +151,7 @@
               "maxLength" : 255
             },
             "maxItems" : 300,
-            "description" : "Roles assigned to the service account. Validation: size must be between 0 and 300; each element must not be blank, size must be between 0 and 255; serviceAccountRoles can only be set when SERVICE_ACCOUNT flow is enabled"
+            "description" : "Roles assigned to the service account. Only the roles the caller is allowed to view are returned. A PUT, or a PATCH that specifies this field, retains only the roles in the request among the roles the caller can view. Assigned roles that are not visible to the caller are kept. Adding or removing a role requires permission to view the service account user, to map its roles and to map that role. Validation: size must be between 0 and 300; each element must not be blank, size must be between 0 and 255; serviceAccountRoles can only be set when SERVICE_ACCOUNT flow is enabled"
           },
           "protocol" : {
             "type" : "string"
