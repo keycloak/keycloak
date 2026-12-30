@@ -171,10 +171,10 @@ jobs:
         run: |
           # Select production dependencies via the distribution. model/infinispan,
           # admin-cli, db-compatibility-verifier, src/test sources and skipDefs classes are not checked.
-          # Uses process-classes (not package) because checker type annotations written to
+          # Skips the Quarkus build goal because checker type annotations written to
           # bytecode break Quarkus CDI augmentation that runs during the package phase.
           # Always do a clean build to ensure all resources are checked for leaks, as the Checker Framework plugin only checks resources that are compiled in the current build.
-          ./mvnw clean process-classes -e --fail-at-end -am -DskipTests -Pcheckerframework -pl quarkus/dist
+          ./mvnw clean package -e --fail-at-end -am -DskipTests -Pcheckerframework -Dquarkus.build.skip -pl quarkus/dist
 
   base-integration-tests:
     name: Base IT
