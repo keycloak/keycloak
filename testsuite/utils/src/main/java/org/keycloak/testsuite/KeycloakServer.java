@@ -341,6 +341,11 @@ public class KeycloakServer {
             } catch (IOException e) {
                 e.printStackTrace();
             }
+            try {
+                Files.createDirectories(tempDirectory);
+            } catch (IOException e) {
+                throw new RuntimeException("Could not create temporary directory: " + tempDirectory, e);
+            }
             return tempDirectory;
         }
     }
