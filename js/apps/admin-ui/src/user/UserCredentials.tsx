@@ -5,9 +5,12 @@ import {
   AlertVariant,
   Button,
   ButtonVariant,
-  Divider,
   PageSection,
+  Toolbar,
+  ToolbarContent,
+  ToolbarItem,
 } from "@patternfly/react-core";
+import { SyncAltIcon } from "@patternfly/react-icons";
 import styles from "@patternfly/react-styles/css/components/Table/table";
 import { Table, Tbody, Td, Th, Thead, Tr } from "@patternfly/react-table";
 import {
@@ -401,36 +404,45 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
         />
       )}
       <DeleteConfirm />
-      {user.email && !emptyState && (
-        <Button
-          className="kc-resetCredentialBtn-header"
-          variant="primary"
-          data-testid="credentialResetBtn"
-          onClick={() => setOpenCredentialReset(true)}
-        >
-          {t("credentialResetBtn")}
-        </Button>
-      )}
-      {userCredentials.length !== 0 &&
-        !userCredentials.find((credential) => credential.type === "password") &&
-        !credentialTypes.find(
-          (credential) => credential.type === "password",
-        ) && (
-          <>
+      <Toolbar className="pf-v6-u-pt-md pf-v6-u-px-lg">
+        <ToolbarContent>
+          {userCredentials.length !== 0 &&
+            !userCredentials.some((c) => c.type === "password") &&
+            !credentialTypes.some((c) => c.type === "password") && (
+              <ToolbarItem>
+                <Button
+                  data-testid="setPasswordBtn-table"
+                  variant="primary"
+                  onClick={() => setIsOpen(true)}
+                >
+                  {t("setPassword")}
+                </Button>
+              </ToolbarItem>
+            )}
+          <ToolbarItem>
             <Button
-              className="kc-setPasswordBtn-tbl"
-              data-testid="setPasswordBtn-table"
-              variant="primary"
-              type="button"
-              onClick={() => {
-                setIsOpen(true);
-              }}
+              icon={<SyncAltIcon />}
+              variant="link"
+              onClick={refresh}
+              isDisabled={isUserLabelEdit?.status}
+              data-testid="refresh"
             >
-              {t("setPassword")}
+              {t("refresh")}
             </Button>
-            <Divider />
-          </>
-        )}
+          </ToolbarItem>
+          {user.email && !emptyState && (
+            <ToolbarItem align={{ default: "alignEnd" }}>
+              <Button
+                variant="primary"
+                data-testid="credentialResetBtn"
+                onClick={toggleCredentialsResetModal}
+              >
+                {t("credentialResetBtn")}
+              </Button>
+            </ToolbarItem>
+          )}
+        </ToolbarContent>
+      </Toolbar>
       {groupedUserCredentials.length !== 0 && (
         <PageSection hasBodyWrapper={false}>
           <Table variant={"compact"}>
