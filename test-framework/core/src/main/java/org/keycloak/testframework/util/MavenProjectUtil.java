@@ -89,10 +89,10 @@ public final class MavenProjectUtil {
         try (Stream<Path> sourcePathStream = Files.walk(classesPath)) {
             sourcePathStream.filter(Files::isRegularFile)
                     .forEach(p -> {
-                        String relativeFilePath = classesPath.relativize(p).toString();
+                        String relativeFilePath = classesPath.relativize(p).toString().replace(File.separatorChar, '/');
 
                         if (relativeFilePath.endsWith(".class")) {
-                            String fullyQualifiedClassName = relativeFilePath.replace(File.separatorChar, '.').substring(0, relativeFilePath.lastIndexOf('.'));
+                            String fullyQualifiedClassName = relativeFilePath.replace('/', '.').substring(0, relativeFilePath.lastIndexOf('.'));
                             providerJar.addClass(fullyQualifiedClassName);
                         } else {
                             File resourceFile = p.toFile();
