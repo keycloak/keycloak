@@ -3,10 +3,13 @@ package org.keycloak.tests.oauth;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.keycloak.OAuth2Constants;
 import org.keycloak.common.Profile;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
+import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper.TokenExchangeRefreshTokenEnabled;
+import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.mappers.AudienceProtocolMapper;
 import org.keycloak.protocol.oidc.mappers.OIDCAttributeMapperHelper;
@@ -41,6 +44,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.keycloak.OAuthErrorException.INVALID_TARGET;
 import static org.keycloak.protocol.oidc.resourceindicators.ResourceIndicatorConstants.ERROR_INVALID_RESOURCE;
+import static org.keycloak.protocol.oidc.resourceindicators.ResourceIndicatorConstants.ERROR_MULTIPLE_RESOURCES;
 import static org.keycloak.protocol.oidc.resourceindicators.ResourceIndicatorConstants.ERROR_NOT_MATCHING;
 
 @KeycloakIntegrationTest(config = ResourceIndicatorsTest.ResourceIndicatorServerConfig.class)
@@ -256,6 +260,99 @@ public class ResourceIndicatorsTest {
         MatcherAssert.assertThat(tokenMetadata.getAudience(), Matchers.hasItemInArray("https://custom-api"));
     }
 
+    @Test
+    public void testTokenExchangeWithResourceByClientUrn() {
+        AccessTokenResponse subjectResponse = oauth.passwordGrantRequest("user", "pass").send();
+        Assertions.assertTrue(subjectResponse.isSuccess());
+
+        AccessTokenResponse tokenResponse = oauth.tokenExchangeRequest(subjectResponse.getAccessToken())
+                .audience("theservice").resource("urn:client:theservice").send();
+        assertValidResponse(tokenResponse, "theservice");
+    }
+
+    @Test
+    public void testTokenExchangeWithResourceByUrl() {
+        AccessTokenResponse subjectResponse = oauth.passwordGrantRequest("user", "pass").send();
+        Assertions.assertTrue(subjectResponse.isSuccess());
+
+        AccessTokenResponse tokenResponse = oauth.tokenExchangeRequest(subjectResponse.getAccessToken())
+                .audience("theservice").resource("https://theservice").send();
+        assertValidResponse(tokenResponse, "https://theservice");
+    }
+
+    @Test
+    public void testTokenExchangeWithInvalidResource() {
+        AccessTokenResponse subjectResponse = oauth.passwordGrantRequest("user", "pass").send();
+        Assertions.assertTrue(subjectResponse.isSuccess());
+
+        AccessTokenResponse tokenResponse = oauth.tokenExchangeRequest(subjectResponse.getAccessToken())
+                .audience("theservice").resource("urn:client:otherservice").send();
+        assertErrorResponse(tokenResponse, INVALID_TARGET, ERROR_INVALID_RESOURCE);
+    }
+
+    @Test
+    public void testTokenExchangeWithCustomAudienceResourceOnly() {
+        AccessTokenResponse subjectResponse = oauth.passwordGrantRequest("user", "pass").send();
+        Assertions.assertTrue(subjectResponse.isSuccess());
+
+        // no client with this ID exists in the realm, the URL is only known from an audience mapper
+        AccessTokenResponse tokenResponse = oauth.tokenExchangeRequest(subjectResponse.getAccessToken())
+                .resource("https://custom-api-2").send();
+        assertValidResponse(tokenResponse, "https://custom-api-2");
+    }
+
+    @Test
+    public void testTokenExchangeWithUnknownResourceOnly() {
+        AccessTokenResponse subjectResponse = oauth.passwordGrantRequest("user", "pass").send();
+        Assertions.assertTrue(subjectResponse.isSuccess());
+
+        AccessTokenResponse tokenResponse = oauth.tokenExchangeRequest(subjectResponse.getAccessToken())
+                .resource("https://unknown-custom-api").send();
+        assertErrorResponse(tokenResponse, INVALID_TARGET, ERROR_INVALID_RESOURCE);
+    }
+
+    @Test
+    public void testTokenExchangeWithCustomAudienceResourceFilteredByAudience() {
+        AccessTokenResponse subjectResponse = oauth.passwordGrantRequest("user", "pass").send();
+        Assertions.assertTrue(subjectResponse.isSuccess());
+
+        AccessTokenResponse tokenResponse = oauth.tokenExchangeRequest(subjectResponse.getAccessToken())
+                .audience("theservice").resource("https://custom-api-2").send();
+        assertErrorResponse(tokenResponse, INVALID_TARGET, ERROR_INVALID_RESOURCE);
+    }
+
+    @Test
+    public void testTokenExchangeRefreshTokenKeepsResource() {
+        AccessTokenResponse subjectResponse = oauth.passwordGrantRequest("user", "pass").send();
+        Assertions.assertTrue(subjectResponse.isSuccess());
+
+        AccessTokenResponse tokenResponse = oauth.tokenExchangeRequest(subjectResponse.getAccessToken())
+                .requestedTokenType(OAuth2Constants.REFRESH_TOKEN_TYPE).resource("https://custom-api-2").send();
+        assertValidResponse(tokenResponse, "https://custom-api-2");
+
+        AccessTokenResponse refreshResponse = oauth.refreshRequest(tokenResponse.getRefreshToken()).send();
+        assertValidResponse(refreshResponse, "https://custom-api-2");
+
+        refreshResponse = oauth.refreshRequest(refreshResponse.getRefreshToken()).resource("https://custom-api-3").send();
+        assertErrorResponse(refreshResponse, INVALID_TARGET, ERROR_NOT_MATCHING);
+    }
+
+    @Test
+    public void testTokenExchangeWithMultipleResources() {
+        AccessTokenResponse subjectResponse = oauth.passwordGrantRequest("user", "pass").send();
+        Assertions.assertTrue(subjectResponse.isSuccess());
+        events.clear();
+
+        AccessTokenResponse tokenResponse = oauth.tokenExchangeRequest(subjectResponse.getAccessToken())
+                .resource("https://custom-api-2", "https://unknown-custom-api").send();
+        assertErrorResponse(tokenResponse, INVALID_TARGET, ERROR_MULTIPLE_RESOURCES);
+
+        EventAssertion.assertError(events.poll())
+                .type(EventType.TOKEN_EXCHANGE_ERROR)
+                .error(Errors.INVALID_REQUEST)
+                .details(Details.REASON, ERROR_MULTIPLE_RESOURCES);
+    }
+
     private static final class ResourceIndicatorsRealm implements RealmConfig {
 
         @Override
@@ -296,6 +393,8 @@ public class ResourceIndicatorsTest {
         @Override
         public ClientBuilder configure(ClientBuilder client) {
             return super.configure(client).fullScopeEnabled(true)
+                    .attribute(OIDCConfigAttributes.STANDARD_TOKEN_EXCHANGE_ENABLED, "true")
+                    .attribute(OIDCConfigAttributes.STANDARD_TOKEN_EXCHANGE_REFRESH_ENABLED, TokenExchangeRefreshTokenEnabled.SAME_SESSION.name())
                     .protocolMappers(
                             createCustomAudienceMapper("custom-audience-mapper-1", "https://custom-api"),
                             createCustomAudienceMapper("custom-audience-mapper-2", "https://custom-api-2"),
@@ -320,7 +419,7 @@ public class ResourceIndicatorsTest {
     protected static final class ResourceIndicatorServerConfig implements KeycloakServerConfig {
         @Override
         public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
-            return config.features(Profile.Feature.RESOURCE_INDICATORS);
+            return config.features(Profile.Feature.RESOURCE_INDICATORS, Profile.Feature.TOKEN_EXCHANGE_STANDARD_V2);
         }
     }
 
