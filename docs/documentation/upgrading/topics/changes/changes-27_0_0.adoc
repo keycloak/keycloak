@@ -1264,6 +1264,32 @@ Previously, the event was recorded as `organizations/\{orgId}/groups` without th
 Events recorded before the upgrade keep their original resource path.
 If you filter admin events by this path, update your filter accordingly.
 
+=== The organization groups API rejects the internal group of an organization
+// https://github.com/keycloak/keycloak/issues/56615
+
+Requests to the organization groups API that address the internal group of an organization are now rejected with a `400 Bad Request`.
+{project_name} uses this group to track the members of the organization, and its ID is the `parentId` of every top-level organization group.
+Previously, the API accepted this ID, so a request could read, change or delete the internal group.
+Organizations whose internal group was deleted or renamed before the upgrade are not repaired by it.
+
+Before upgrading, review any role mappings on the internal group and remove or migrate them as needed.
+After the upgrade, you can no longer change these mappings through the organization groups API.
+
+If your client follows the `parentId` of a top-level organization group, update it.
+To list the top-level groups of an organization, use `GET /admin/realms/\{realm}/organizations/\{orgId}/groups`.
+To create a top-level group, send its `name` to `POST /admin/realms/\{realm}/organizations/\{orgId}/groups`.
+To move an existing group to the top level, send its `id` and its `name` to the same endpoint.
+
+To list the members of the organization, use `GET /admin/realms/\{realm}/organizations/\{orgId}/members` with the `first` and `max` parameters, because this endpoint returns 10 members by default.
+Add `briefRepresentation=false` if your client needs the full representation of the members, such as their attributes or required actions.
+
+With the built-in JPA organization provider, this endpoint currently omits members whose group membership is stored only in federated user storage (see https://github.com/keycloak/keycloak/issues/38473[issue #38473]).
+If you know the member's ID and have permission to view both the organization and the user, you can still retrieve the member with `GET /admin/realms/\{realm}/organizations/\{orgId}/members/\{memberId}`.
+
+To remove a member from the organization, use `DELETE /admin/realms/\{realm}/organizations/\{orgId}/members/\{memberId}`.
+You need permission to view and manage the organization and to manage the user.
+If the organization manages the member, removing them also deletes their user account from the realm.
+
 === The `admin-permissions` client is treated as an internal client
 // https://github.com/keycloak/keycloak/issues/51630
 

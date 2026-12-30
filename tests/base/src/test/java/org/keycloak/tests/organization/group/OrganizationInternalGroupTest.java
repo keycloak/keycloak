@@ -21,8 +21,11 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.Response;
 
+import org.keycloak.admin.client.resource.OrganizationGroupResource;
+import org.keycloak.admin.client.resource.OrganizationResource;
 import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.models.GroupModel;
 import org.keycloak.models.ModelValidationException;
@@ -33,6 +36,7 @@ import org.keycloak.models.utils.ModelToRepresentation;
 import org.keycloak.organization.OrganizationProvider;
 import org.keycloak.organization.jpa.JpaOrganizationProviderFactory;
 import org.keycloak.organization.jpa.OrganizationAdapter;
+import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
@@ -51,10 +55,12 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -246,6 +252,40 @@ public class OrganizationInternalGroupTest extends AbstractOrganizationTest {
         try (Response response = realm.admin().groups().add(groupRep)) {
             assertThat(response.getStatus(), equalTo(Response.Status.BAD_REQUEST.getStatusCode()));
         }
+    }
+
+    @Test
+    public void testCannotManageInternalGroupViaOrganizationGroupAPI() {
+        OrganizationResource organization = realm.admin().organizations().get(createOrganization().getId());
+        String memberId = addMember(organization).getId();
+        GroupRepresentation groupRep = new GroupRepresentation();
+        groupRep.setName("top-level");
+        GroupRepresentation topLevelGroup;
+        try (Response response = organization.groups().addTopLevelGroup(groupRep)) {
+            assertThat(response.getStatus(), equalTo(Response.Status.CREATED.getStatusCode()));
+            topLevelGroup = response.readEntity(GroupRepresentation.class);
+        }
+        String internalGroupId = topLevelGroup.getParentId();
+
+        OrganizationGroupResource internalGroup = organization.groups().group(internalGroupId);
+        assertThrows(BadRequestException.class, () -> internalGroup.toRepresentation(false));
+        assertThrows(BadRequestException.class, () -> internalGroup.removeMember(memberId));
+        assertThrows(BadRequestException.class, internalGroup::delete);
+        try (Response response = internalGroup.update(groupRep)) {
+            assertThat(response.getStatus(), equalTo(Response.Status.BAD_REQUEST.getStatusCode()));
+        }
+
+        groupRep.setId(internalGroupId);
+        try (Response response = organization.groups().addTopLevelGroup(groupRep)) {
+            assertThat(response.getStatus(), equalTo(Response.Status.BAD_REQUEST.getStatusCode()));
+        }
+        try (Response response = organization.groups().group(topLevelGroup.getId()).addSubGroup(groupRep)) {
+            assertThat(response.getStatus(), equalTo(Response.Status.BAD_REQUEST.getStatusCode()));
+            ErrorRepresentation error = response.readEntity(ErrorRepresentation.class);
+            assertEquals("Cannot move the internal group of the organization", error.getErrorMessage());
+        }
+
+        assertThat(organization.members().list(-1, -1), hasSize(1));
     }
 
     @Override

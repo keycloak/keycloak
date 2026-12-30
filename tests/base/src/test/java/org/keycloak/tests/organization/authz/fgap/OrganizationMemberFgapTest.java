@@ -19,13 +19,17 @@ package org.keycloak.tests.organization.authz.fgap;
 
 import java.util.Set;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.ClientResource;
+import org.keycloak.admin.client.resource.OrganizationGroupResource;
+import org.keycloak.admin.client.resource.OrganizationResource;
 import org.keycloak.models.Constants;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.CredentialRepresentation;
+import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.OrganizationDomainRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
@@ -44,15 +48,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.MANAGE;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.MANAGE_GROUP_MEMBERSHIP;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.ORGANIZATIONS_RESOURCE_TYPE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.USERS_RESOURCE_TYPE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.VIEW;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Regression tests for GitHub issue #50136: StackOverflowError when FGAP v2 and Organizations are both enabled
  * and a non-superadmin user performs operations on organization members via the admin API.
+ * Also tests which permission removing an organization member requires (GitHub issue #56615).
  */
 @KeycloakIntegrationTest
 public class OrganizationMemberFgapTest {
@@ -123,5 +131,34 @@ public class OrganizationMemberFgapTest {
 
         UserRepresentation user = realmAdminClient.realm(realm.getName()).users().get(memberUserId).toRepresentation();
         assertNotNull(user);
+    }
+
+    @Test
+    public void testRemoveOrganizationMemberRequiresManageOnUser() {
+        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+        UserPolicyRepresentation policy = PermissionTestUtils.createUserPolicy(
+                realm, clientResource, "Allow Admin " + KeycloakModelUtils.generateId(), myadmin.getId());
+        PermissionTestUtils.createAllPermission(clientResource, ORGANIZATIONS_RESOURCE_TYPE, policy, Set.of(VIEW, MANAGE));
+        PermissionTestUtils.createAllPermission(clientResource, USERS_RESOURCE_TYPE, policy, Set.of(VIEW, MANAGE_GROUP_MEMBERSHIP));
+
+        OrganizationResource organization = realmAdminClient.realm(realm.getName()).organizations().get(orgId);
+        GroupRepresentation groupRep = new GroupRepresentation();
+        groupRep.setName("top-level");
+        GroupRepresentation topLevel;
+        try (Response response = organization.groups().addTopLevelGroup(groupRep)) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+            topLevel = response.readEntity(GroupRepresentation.class);
+        }
+        OrganizationGroupResource topLevelGroup = organization.groups().group(topLevel.getId());
+        OrganizationGroupResource internalGroup = organization.groups().group(topLevel.getParentId());
+
+        topLevelGroup.addMember(memberUserId);
+        topLevelGroup.removeMember(memberUserId);
+        assertEquals(0, realm.admin().organizations().get(orgId).groups().group(topLevel.getId()).getMembers(null, null, true).size());
+        try (Response response = organization.members().member(memberUserId).delete()) {
+            assertEquals(Response.Status.FORBIDDEN.getStatusCode(), response.getStatus());
+        }
+        assertThrows(BadRequestException.class, () -> internalGroup.removeMember(memberUserId));
+        assertEquals(1, realm.admin().organizations().get(orgId).members().list(-1, -1).size());
     }
 }
