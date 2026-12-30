@@ -153,6 +153,12 @@ public class PermissionGrantType extends OAuth2GrantTypeBase {
         }
 
         authorizationRequest.setScope(formParams.getFirst("scope"));
+        List<String> resources = formParams.get(OAuth2Constants.RESOURCE);
+        if (resources != null && resources.size() > 1) {
+            event.detail(Details.REASON, "duplicated parameter");
+            event.error(Errors.INVALID_REQUEST);
+            throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_REQUEST, "duplicated parameter", Response.Status.BAD_REQUEST);
+        }
         authorizationRequest.setResource(formParams.getFirst(OAuth2Constants.RESOURCE));
         String audienceParam = formParams.getFirst("audience");
         authorizationRequest.setAudience(audienceParam);
