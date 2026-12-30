@@ -134,7 +134,7 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
     },
     (credentials) => {
       const ownCredentials = credentials.filter(
-        (c: CredentialRepresentation) => c.federationLink === undefined,
+        (c: CredentialRepresentation) => !c.federationLink,
       );
       setUserCredentials(ownCredentials);
 
@@ -156,8 +156,8 @@ export const UserCredentials = ({ user, setUser }: UserCredentialsProps) => {
       );
 
       setCredentialTypes(
-        credentials.filter(
-          (c: CredentialRepresentation) => c.federationLink !== undefined,
+        credentials.filter((c: CredentialRepresentation) =>
+          Boolean(c.federationLink),
         ),
       );
     },
