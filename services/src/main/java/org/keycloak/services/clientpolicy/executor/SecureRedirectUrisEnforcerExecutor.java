@@ -549,11 +549,11 @@ public class SecureRedirectUrisEnforcerExecutor implements ClientPolicyExecutorP
         }
 
         boolean isHttp() {
-            return "http".equals(uri.getScheme());
+            return "http".equalsIgnoreCase(uri.getScheme());
         }
 
         boolean isHttps() {
-            return "https".equals(uri.getScheme());
+            return "https".equalsIgnoreCase(uri.getScheme());
         }
 
         boolean isWildcardContextPath() {

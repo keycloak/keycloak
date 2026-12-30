@@ -164,6 +164,21 @@ public class SecureRedirectUrisEnforcerExecutorTest {
     }
 
     @Test
+    public void schemeComparisonIsCaseInsensitive() {
+        // Uppercase/mixed-case HTTP(S) must not fall through to private-use handling
+        // and bypass the permitted-domain allowlist or HTTP scheme restriction.
+        enable(ALLOW_PRIVATE_USE_URI_SCHEME);
+        permittedDomains("allowed\\.example");
+        checkFail("HTTPS://evil.example/cb", false, SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI);
+        checkFail("HttpS://evil.example/cb", false, SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI);
+        checkSuccess("HTTPS://allowed.example/cb", false);
+        checkFail("HTTP://allowed.example/cb", false, SecureRedirectUrisEnforcerExecutor.ERR_NORMALURI);
+
+        enable(ALLOW_HTTP_SCHEME);
+        checkSuccess("HtTp://allowed.example/cb", false);
+    }
+
+    @Test
     public void failValidateIPv4LoopbackAddress() {
         // default config
         checkFail("https://127.0.0.1/auth/admin", false, SecureRedirectUrisEnforcerExecutor.ERR_LOOPBACK);
