@@ -272,16 +272,16 @@ public class HttpClientBuilder {
                 theContext.init(null, new TrustManager[]{new PassthroughTrustManager()},
                         new SecureRandom());
                 verifier = new NoopHostnameVerifier();
-                sslsf = new SSLConnectionSocketFactory(theContext, verifier);
+                sslsf = createSSLSocketFactory(theContext, verifier);
             } else if (theContext != null) {
-                sslsf = new SSLConnectionSocketFactory(theContext, verifier);
+                sslsf = createSSLSocketFactory(theContext, verifier);
             } else if (clientKeyStore != null || truststore != null) {
                 theContext = createSslContext("TLS", clientKeyStore, clientPrivateKeyPassword, truststore, null);
-                sslsf = new SSLConnectionSocketFactory(theContext, verifier);
+                sslsf = createSSLSocketFactory(theContext, verifier);
             } else {
                 final SSLContext tlsContext = SSLContext.getInstance("TLS");
                 tlsContext.init(null, null, null);
-                sslsf = new SSLConnectionSocketFactory(tlsContext, verifier);
+                sslsf = createSSLSocketFactory(tlsContext, verifier);
             }
 
             RequestConfig requestConfig = RequestConfig.custom()
@@ -316,6 +316,10 @@ public class HttpClientBuilder {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    protected SSLConnectionSocketFactory createSSLSocketFactory(SSLContext sslContext, HostnameVerifier verifier) {
+        return new SSLConnectionSocketFactory(sslContext, verifier);
     }
 
     protected org.apache.http.impl.client.HttpClientBuilder getApacheHttpClientBuilder() {
