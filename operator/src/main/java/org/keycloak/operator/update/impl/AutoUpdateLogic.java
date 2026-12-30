@@ -148,13 +148,20 @@ public class AutoUpdateLogic extends BaseUpdateLogic {
     }
 
     public static Optional<Pod> findPodForJob(KubernetesClient client, Job job) {
+        var jobUid = Objects.requireNonNull(job.getMetadata().getUid());
         return client.pods()
                 .inNamespace(job.getMetadata().getNamespace())
                 .withLabelSelector(Objects.requireNonNull(job.getSpec().getSelector()))
                 .list()
                 .getItems()
                 .stream()
+                .filter(pod -> isControlledBy(pod, jobUid))
                 .findFirst();
+    }
+
+    private static boolean isControlledBy(Pod pod, String ownerUid) {
+        return pod.getMetadata().getOwnerReferences().stream()
+                .anyMatch(ref -> Boolean.TRUE.equals(ref.getController()) && ownerUid.equals(ref.getUid()));
     }
 
     private static Optional<ContainerStatus> initContainer(Pod pod) {
