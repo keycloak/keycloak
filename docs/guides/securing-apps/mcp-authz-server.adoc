@@ -425,13 +425,20 @@ With this configuration, {project_name} issues an access token whose `aud` claim
 
 === Claude Desktop integration
 
-https://claude.ai/download[Claude Desktop] is an MCP client that supports OAuth Client ID Metadata Document. When Claude Desktop connects to an MCP server that requires authorization, it sends an authorization request with a `client_id` parameter that is an `https` URL hosted on `claude.ai` (e.g., `+https://claude.ai/oauth/mcp-oauth-client-metadata+`). {project_name} fetches the Client ID Metadata Document from this URL and uses the metadata to process the request.
+https://claude.ai/download[Claude Desktop] is an MCP client that supports OAuth Client ID Metadata Document. When Claude Desktop connects to an MCP server that requires authorization, it sends an authorization request with a `client_id` parameter that is an `https` URL hosted on `claude.ai`. {project_name} fetches the Client ID Metadata Document from this URL and uses the metadata to process the request.
 
-Unlike Claude Code, Claude Desktop does not use localhost callbacks. It uses a redirect URI on the `claude.ai` domain such as `+https://claude.ai/api/mcp/auth_callback+`. Therefore, the *Restrict same domain* option in the client profile executor can be set to `ON`.
+Claude Desktop has two Client ID Metadata Documents and uses the URL of one of them as its `client_id`:
 
-NOTE: Claude Desktop is a public client that uses PKCE (Proof Key for Code Exchange) for OAuth. It does not use a client secret.
+* `+https://claude.ai/oauth/mcp-oauth-client-metadata+`: Represents a public client. Its `token_endpoint_auth_method` property is `none`. Claude Desktop uses PKCE (Proof Key for Code Exchange) and does not authenticate itself at the token endpoint.
+* `+https://claude.ai/oauth/mcp-oauth-client-metadata/confidential_client+`: Represents a confidential client. Its `token_endpoint_auth_method` property is `private_key_jwt`. Claude Desktop uses PKCE and also authenticates itself at the token endpoint with a signed client assertion. {project_name} verifies the client assertion with the keys published at the URL of the `jwks_uri` property.
 
-WARNING: Claude Desktop's Client ID Metadata Document includes the `urn:ietf:params:oauth:grant-type:jwt-bearer` grant type in the `grant_types` property although Claude Desktop is a public client. Because {project_name} does not allow a public client to use the JWT Authorization Grant, the *Accept Public Client with Confidential-only Grant Types* option in the client profile executor must be set to `ON`. With the option `ON`, {project_name} excludes the grant type from the client metadata. As a result, Claude Desktop cannot use the JWT Authorization Grant with {project_name}.
+Which document Claude Desktop uses depends on the `token_endpoint_auth_methods_supported` property of the authorization server metadata. According to https://claude.com/docs/connectors/building/authentication#dcr-and-cimd-details[Claude's documentation], Claude Desktop normally uses the public client document when the property includes `none`, and it can use the confidential client document instead when the property includes `private_key_jwt`, although for ordinary sign-ins it does so only for some servers. When the `cimd` feature is enabled, {project_name} advertises both `none` and `private_key_jwt`, so Claude Desktop may use either document. Therefore, configure {project_name} to accept both of them as described below.
+
+Unlike Claude Code, Claude Desktop does not use localhost callbacks. Both documents use a redirect URI on the `claude.ai` domain such as `+https://claude.ai/api/mcp/auth_callback+`, and the `jwks_uri` property of the confidential client document is also a URL on the `claude.ai` domain. Therefore, the *Restrict same domain* option in the client profile executor can be set to `ON`.
+
+NOTE: Which Client ID Metadata Document Claude Desktop uses and the content of these documents are determined by Claude and can change. See https://claude.com/docs/connectors/building/authentication#dcr-and-cimd-details[Claude's documentation] for the latest information.
+
+WARNING: Both Client ID Metadata Documents include the `urn:ietf:params:oauth:grant-type:jwt-bearer` grant type in the `grant_types` property. Because {project_name} does not allow a public client to use the JWT Authorization Grant, the *Accept Public Client with Confidential-only Grant Types* option in the client profile executor must be set to `ON` to accept the public client document. With the option `ON`, {project_name} excludes the grant type from the client metadata of the public client document. As a result, Claude Desktop cannot use the JWT Authorization Grant with {project_name} when it uses the public client document. The option does not affect the confidential client document: {project_name} keeps the grant type and enables the JWT Authorization Grant for the client registered from that document.
 
 To configure {project_name} for Claude Desktop's MCP client, follow the steps below.
 
@@ -454,10 +461,14 @@ bin/kc.[sh|bat] start --features=cimd
 * *Allow http scheme*: `OFF`
 * *Trusted domains*: `claude.ai`
 * *Restrict same domain*: `ON`
-* *Only Allow Confidential Client*: `OFF` (Claude Desktop is a public client)
-* *Accept Public Client with Confidential-only Grant Types*: `ON` (Claude Desktop's client metadata includes the `urn:ietf:params:oauth:grant-type:jwt-bearer` grant type)
+* *Only Allow Confidential Client*: `OFF` (accepts both the public client document and the confidential client document)
+* *Accept Public Client with Confidential-only Grant Types*: `ON` (the public client document includes the `urn:ietf:params:oauth:grant-type:jwt-bearer` grant type)
 +
 . Click *Save*.
+
+If you want {project_name} to accept only the confidential client document, set *Only Allow Confidential Client* to `ON`. In this case, {project_name} rejects the public client document when it fetches the document, so Claude Desktop cannot connect when it uses the public client document. The option does not change which document Claude Desktop uses, because {project_name} still advertises `none`. Therefore, set the option to `ON` only after you have confirmed that Claude Desktop uses the confidential client document with your {project_name}, that is, *Clients* lists a client whose *Client ID* is `+https://claude.ai/oauth/mcp-oauth-client-metadata/confidential_client+` after Claude Desktop connects.
+
+NOTE: Setting *Only Allow Confidential Client* to `ON` does not disable a client that {project_name} has already registered from the public client document. That client can continue to be used, because {project_name} does not check the option while the client metadata is cached or when a token is refreshed. If you change the option from `OFF` to `ON`, first save the change, then navigate to *Clients* and delete the client whose *Client ID* is `+https://claude.ai/oauth/mcp-oauth-client-metadata+` if it exists. Users who connected through the deleted client need to connect Claude Desktop again, which succeeds only if Claude Desktop uses the confidential client document.
 
 ==== Setting up the client policy for Claude Desktop
 
@@ -474,9 +485,9 @@ bin/kc.[sh|bat] start --features=cimd
 . Under *Associated client profiles*, add the `claude-desktop-cimd-profile` profile created in the previous step.
 . Click *Save*.
 
-With this configuration, when Claude Desktop sends an authorization request, {project_name} recognizes the `client_id` as a URL on `claude.ai`, fetches the Client ID Metadata Document, and completes the OAuth flow with the redirect URI on `claude.ai`.
+With this configuration, when Claude Desktop sends an authorization request, {project_name} recognizes the `client_id` as a URL on `claude.ai`, fetches the Client ID Metadata Document, and completes the OAuth flow with the redirect URI on `claude.ai`. {project_name} registers a client for each Client ID Metadata Document, so the realm can have two clients for Claude Desktop, one for each `client_id` URL.
 
-NOTE: Both Claude Code and Claude Desktop use a `client_id` URL on `claude.ai`, so both client policies shown in this guide match the authorization requests from both of them, and both client profiles are applied. As a result, the Claude Code profile rejects Claude Desktop, and the Claude Desktop profile rejects Claude Code. If you want to use both of them, use a single client policy and a single client profile whose executor options satisfy both of them: *Trusted domains*: `claude.ai`, `localhost`, `127.0.0.1`, *Restrict same domain*: `OFF` and *Accept Public Client with Confidential-only Grant Types*: `ON`.
+NOTE: Both Claude Code and Claude Desktop use a `client_id` URL on `claude.ai`, so both client policies shown in this guide match the authorization requests from both of them, and both client profiles are applied in the order of the client policies. The profile applied first decides whether the client is registered. As a result, if the Claude Code policy comes first, Claude Desktop is rejected when it uses the public client document, and if the Claude Desktop policy comes first, Claude Code is rejected. If you want to use both of them, use a single client policy and a single client profile whose executor options satisfy both of them: *Trusted domains*: `claude.ai`, `localhost`, `127.0.0.1`, *Restrict same domain*: `OFF`, *Only Allow Confidential Client*: `OFF` (Claude Code is a public client) and *Accept Public Client with Confidential-only Grant Types*: `ON`.
 
 ==== Using Resource Indicators for OAuth 2.0 with Claude Desktop
 
