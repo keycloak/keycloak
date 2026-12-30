@@ -51,7 +51,13 @@ final class UserStorageSyncTask implements ScheduledTask {
         UserStorageProviderModel provider = getStorageModel(session);
 
         if (isSyncPeriod(provider)) {
-            runWithResult(session);
+            try {
+                runWithResult(session);
+            } catch (Throwable t) {
+                // Log the failure with the sync context and do not propagate it. ScheduledTaskRunner would catch and log it as well,
+                // but only after the surrounding transaction was rolled back.
+                logger.errorf(t, "Error occurred during %s users-sync in realm %s and user provider %s", syncMode, realmId, providerId);
+            }
             return;
         }
 
@@ -64,17 +70,16 @@ final class UserStorageSyncTask implements ScheduledTask {
         return UserStorageSyncTask.class.getSimpleName() + "-" + providerId + "-" + syncMode;
     }
 
+    /**
+     * Runs the sync and returns its result. Failures such as an unreachable LDAP server or invalid bind credentials
+     * are propagated to the caller instead of being reported as an empty result, so that e.g. the admin REST API
+     * can report them.
+     */
     SynchronizationResult runWithResult(KeycloakSession session) {
-        try {
-            return switch (syncMode) {
-                case FULL -> runFullSync(session);
-                case CHANGED -> runIncrementalSync(session);
-            };
-        } catch (Throwable t) {
-            logger.errorf(t, "Error occurred during %s users-sync in realm %s and user provider %s",  syncMode, realmId, providerId);
-        }
-
-        return SynchronizationResult.empty();
+        return switch (syncMode) {
+            case FULL -> runFullSync(session);
+            case CHANGED -> runIncrementalSync(session);
+        };
     }
 
     boolean schedule(KeycloakSession session) {
