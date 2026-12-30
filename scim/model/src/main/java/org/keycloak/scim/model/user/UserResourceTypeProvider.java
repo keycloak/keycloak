@@ -37,6 +37,7 @@ import org.keycloak.scim.model.filter.ScimAttributeJpaExpressionResolver;
 import org.keycloak.scim.model.filter.ScimJPAPredicateEvaluator;
 import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.scim.protocol.request.PatchRequest.PatchOperation;
+import org.keycloak.scim.resource.ScimOrganizationContext;
 import org.keycloak.scim.resource.schema.attribute.Attribute;
 import org.keycloak.scim.resource.spi.AbstractScimResourceTypeProvider;
 import org.keycloak.scim.resource.spi.MembershipChange;
@@ -193,7 +194,7 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
 
     @Override
     protected User createResourceTypeInstance(UserModel model, List<String> attributes, List<String> excludedAttributes) {
-        if (session.getContext().getPermissions().isAdminUser(model)) {
+        if (ScimOrganizationContext.getPermissions(session).isAdminUser(model)) {
             User user = new User();
 
             user.addSchema(getSchema());
@@ -225,7 +226,7 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
                     .map(entity -> session.users().getUserById(realm, entity.getId()))
                     .filter(Objects::nonNull));
         } else {
-            return UserStoragePrivateUtil.userLocalStorage(session).searchForUserStream(realm, Map.of(UserModel.INCLUDE_SERVICE_ACCOUNT, "false"), searchRequest.getStartIndex() - 1, searchRequest.getCount());
+            return getUnfilteredUsers(realm, searchRequest.getStartIndex() - 1, searchRequest.getCount());
         }
     }
 
@@ -252,7 +253,7 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
             query.select(cb.countDistinct(root)).where(predicates);
             return em.createQuery(query).getSingleResult();
         } else {
-            return (long) UserStoragePrivateUtil.userLocalStorage(session).getUsersCount(realm, false);
+            return countUnfilteredUsers(realm);
         }
     }
 
@@ -287,11 +288,28 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
         return exception;
     }
 
+    protected Stream<UserModel> getUnfilteredUsers(RealmModel realm, int firstResult, int maxResults) {
+        return UserStoragePrivateUtil.userLocalStorage(session).searchForUserStream(realm, Map.of(UserModel.INCLUDE_SERVICE_ACCOUNT, "false"), firstResult, maxResults);
+    }
+
+    protected long countUnfilteredUsers(RealmModel realm) {
+        return UserStoragePrivateUtil.userLocalStorage(session).getUsersCount(realm, false);
+    }
+
+    /**
+     * Restricts a filtered query to the users the caller may access.
+     */
+    protected List<Predicate> getAccessPredicates(CriteriaBuilder cb, CriteriaQuery<?> query, Root<UserEntity> root) {
+        RealmModel realm = session.getContext().getRealm();
+        UserProvider userProvider = session.getProvider(UserProvider.class, "jpa");
+        return AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(session, AdminPermissionsSchema.USERS, (PartialEvaluationStorageProvider) userProvider, realm, cb, query, root);
+    }
+
     private List<Predicate> getUserPredicates(FilterContext filterContext, CriteriaBuilder cb, CriteriaQuery<?> query, Root<UserEntity> root) {
         List<Predicate> predicates = new ArrayList<>();
 
         RealmModel realm = session.getContext().getRealm();
-        Permissions permissions = session.getContext().getPermissions();
+        Permissions permissions = ScimOrganizationContext.getPermissions(session);
 
         // Organization groups are always excluded from groups.value/groups filter paths, consistent with
         // the serialization boundary in AbstractUserModelSchema. Only the eq operator can be safely
@@ -322,8 +340,7 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
         // apply realm restriction
         predicates.add(cb.equal(root.get("realmId"), realm.getId()));
 
-        UserProvider userProvider = session.getProvider(UserProvider.class, "jpa");
-        predicates.addAll(AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(session, AdminPermissionsSchema.USERS, (PartialEvaluationStorageProvider) userProvider, realm, cb, query, root));
+        predicates.addAll(getAccessPredicates(cb, query, root));
 
         return predicates;
     }
@@ -354,6 +371,6 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
         if (model == null) {
             return false;
         }
-        return !session.getContext().getPermissions().isAdminUser(model);
+        return !ScimOrganizationContext.getPermissions(session).isAdminUser(model);
     }
 }

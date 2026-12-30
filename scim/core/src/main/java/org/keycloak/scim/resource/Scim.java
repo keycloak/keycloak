@@ -34,7 +34,7 @@ public final class Scim {
     }
 
     public static boolean hasDiscoveryEndpointPermission(KeycloakSession session) {
-        Permissions permissions = session.getContext().getPermissions();
+        Permissions permissions = ScimOrganizationContext.getPermissions(session);
 
         return permissions.hasPermission(AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.QUERY)
                 || permissions.hasPermission(AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, AdminPermissionsSchema.QUERY);

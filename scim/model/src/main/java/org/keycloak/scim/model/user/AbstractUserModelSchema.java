@@ -10,6 +10,7 @@ import org.keycloak.models.GroupModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.Permissions;
 import org.keycloak.models.UserModel;
+import org.keycloak.scim.resource.ScimOrganizationContext;
 import org.keycloak.scim.resource.schema.AbstractModelSchema;
 import org.keycloak.scim.resource.schema.attribute.Attribute;
 import org.keycloak.scim.resource.user.User;
@@ -68,7 +69,7 @@ public abstract class AbstractUserModelSchema extends AbstractModelSchema<UserMo
             return String.valueOf(model.isEnabled());
         }
         if ("groups".equals(name)) {
-            Permissions permissions = session.getContext().getPermissions();
+            Permissions permissions = ScimOrganizationContext.getPermissions(session);
 
             if (permissions.hasPermission(model, AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.VIEW)) {
                 return model.getGroupsStream()
@@ -145,7 +146,7 @@ public abstract class AbstractUserModelSchema extends AbstractModelSchema<UserMo
     }
 
     protected boolean canViewGroup(GroupModel group) {
-        return session.getContext().getPermissions().hasPermission(group, AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, AdminPermissionsSchema.VIEW);
+        return ScimOrganizationContext.getPermissions(session).hasPermission(group, AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, AdminPermissionsSchema.VIEW);
     }
 
     /**
