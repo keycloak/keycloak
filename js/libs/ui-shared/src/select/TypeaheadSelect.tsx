@@ -46,7 +46,7 @@ export const TypeaheadSelect = ({
   const [filterValue, setFilterValue] = useState("");
   const [isFiltering, setIsFiltering] = useState(false);
   const [focusedItemIndex, setFocusedItemIndex] = useState<number>(0);
-  const textInputRef = useRef<HTMLInputElement>();
+  const textInputRef = useRef<HTMLInputElement>(null);
   const listboxId = `${useId()}-listbox`;
 
   const childArray = Children.toArray(

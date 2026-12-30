@@ -192,6 +192,11 @@ public class DefaultClientSessionContext implements ClientSessionContext {
     }
 
     @Override
+    public String getRequestedScopeString() {
+        return requestedScopeString;
+    }
+
+    @Override
     public String getScopeString(boolean ignoreIncludeInTokenScope) {
         if (Profile.isFeatureEnabled(Profile.Feature.PARAMETERIZED_SCOPES)) {
             String scopeParam = buildScopesStringFromAuthorizationRequest(ignoreIncludeInTokenScope);
@@ -265,7 +270,7 @@ public class DefaultClientSessionContext implements ClientSessionContext {
     // Loading data
 
     private boolean isAllowed(ClientScopeModel clientScope) {
-        if (restrictedScopes != null && !restrictedScopes.contains(clientScope.getName())) {
+        if (restrictedScopes != null && !isInRestrictedScopes(clientScope)) {
             logger.tracef("Client scope '%s' is not among the restricted scopes list and will not be processed", clientScope.getName());
             return false;
         }
@@ -279,6 +284,12 @@ public class DefaultClientSessionContext implements ClientSessionContext {
         }
 
         return true;
+    }
+
+    // A parameterized scope is restricted by its value form (e.g. "tenant:alpha"), not by its bare name
+    private boolean isInRestrictedScopes(ClientScopeModel clientScope) {
+        return restrictedScopes.contains(clientScope.getName())
+                || restrictedScopes.stream().anyMatch(scope -> clientScope.getParameterFromScope(scope).isPresent());
     }
 
     // Return true if clientScope can be used by the user.

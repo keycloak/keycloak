@@ -95,6 +95,10 @@ public class AuthenticationFlowSelectorExecutor implements ClientPolicyExecutorP
             if (configuration.getAuthFlowLoa() != null) {
                 authSession.setClientNote(Constants.AUTHENTICATION_FLOW_LEVEL_OF_AUTHENTICATION, String.valueOf(configuration.getAuthFlowLoa()));
                 authSession.setAuthNote(Constants.AUTHENTICATION_FLOW_LEVEL_OF_AUTHENTICATION, String.valueOf(configuration.getAuthFlowLoa()));
+            } else {
+                // drop the level set by an earlier policy, it belongs to the flow that was just replaced
+                authSession.removeClientNote(Constants.AUTHENTICATION_FLOW_LEVEL_OF_AUTHENTICATION);
+                authSession.removeAuthNote(Constants.AUTHENTICATION_FLOW_LEVEL_OF_AUTHENTICATION);
             }
         }
     }

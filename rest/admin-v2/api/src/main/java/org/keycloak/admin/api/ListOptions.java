@@ -28,13 +28,17 @@ public class ListOptions {
     @QueryParam("q")
     protected String query;
 
-    @Parameter(description = "Maximum number of results to return. Defaults to 100.")
+    // limit and offset are bound as strings, because a Jakarta REST implementation answers 404 when a query parameter
+    // cannot be converted, and the conversion is done by the getters instead
+    @Parameter(description = "Maximum number of results to return. Defaults to 100.",
+            schema = @Schema(type = SchemaType.INTEGER, format = "int32"))
     @QueryParam("limit")
-    protected Integer limit;
+    protected String limit;
 
-    @Parameter(description = "Index of the first result to return, counted from 0. Defaults to 0.")
+    @Parameter(description = "Index of the first result to return, counted from 0. Defaults to 0.",
+            schema = @Schema(type = SchemaType.INTEGER, format = "int32"))
     @QueryParam("offset")
-    protected Integer offset;
+    protected String offset;
     
     public ListOptions fields(Set<String> fields) {
         this.setFields(fields);
@@ -78,20 +82,26 @@ public class ListOptions {
         this.query = query;
     }
 
+    /**
+     * @throws NumberFormatException if the value of the parameter is not an integer
+     */
     public Integer getLimit() {
-        return limit;
+        return limit == null ? null : Integer.valueOf(limit);
     }
 
     public void setLimit(Integer limit) {
-        this.limit = limit;
+        this.limit = limit == null ? null : limit.toString();
     }
 
+    /**
+     * @throws NumberFormatException if the value of the parameter is not an integer
+     */
     public Integer getOffset() {
-        return offset;
+        return offset == null ? null : Integer.valueOf(offset);
     }
 
     public void setOffset(Integer offset) {
-        this.offset = offset;
+        this.offset = offset == null ? null : offset.toString();
     }
     
     public String getSort() {

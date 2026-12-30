@@ -80,8 +80,7 @@ public class GoogleIdentityProviderFactory extends AbstractIdentityProviderFacto
                 .property().name("offlineAccess")
                 .label("Request refresh token")
                 .helpText("Set 'access_type' query parameter to 'offline' when redirecting to google authorization " +
-                        "endpoint, to get a refresh token back. Useful if planning to use Token Exchange to retrieve " +
-                        "Google token to access Google APIs when the user is not at the browser.")
+                        "endpoint, to get a refresh token back.")
                 .type(ProviderConfigProperty.BOOLEAN_TYPE)
                 .add().build();
 

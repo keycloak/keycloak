@@ -27,7 +27,6 @@ import org.keycloak.models.ClientModel;
 public interface AdminPermissionManagement {
     public static final String MANAGE_SCOPE = "manage";
     public static final String VIEW_SCOPE = "view";
-    public static final String TOKEN_EXCHANGE ="token-exchange";
 
     ClientModel getRealmPermissionsClient();
 
@@ -37,7 +36,6 @@ public interface AdminPermissionManagement {
     UserPermissionManagement users();
     GroupPermissionManagement groups();
     ClientPermissionManagement clients();
-    IdentityProviderPermissionManagement idps();
 
     ResourceServer realmResourceServer();
 }

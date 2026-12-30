@@ -126,7 +126,8 @@ public class OrganizationGroupResource {
     @DELETE
     @Tag(name = KeycloakOpenAPI.Admin.Tags.ORGANIZATIONS)
     @Operation(summary = "Delete the organization group",
-        description = "Deletes the organization group and all its subgroups")
+        description = "Deletes the organization group and all its subgroups. " +
+                "Requires permission to grant every admin role mapped to the group, its parents, and its subgroups.")
     @APIResponses(value = {
         @APIResponse(responseCode = "204", description = "No Content"),
         @APIResponse(responseCode = "403", description = "Forbidden"),
@@ -134,6 +135,7 @@ public class OrganizationGroupResource {
     })
     public void deleteGroup() {
         auth.orgs().requireManage(organization);
+        GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
         session.groups().removeGroup(session.getContext().getRealm(), group);
         adminEvent.operation(OperationType.DELETE).resourcePath(session.getContext().getUri()).success();
     }
@@ -142,7 +144,9 @@ public class OrganizationGroupResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Tag(name = KeycloakOpenAPI.Admin.Tags.ORGANIZATIONS)
     @Operation(summary = "Update organization group",
-        description = "Updates the organization group's name, description, and attributes. Subgroups are not affected.")
+        description = "Updates the organization group's name, description, and attributes. Subgroups in the representation are ignored. " +
+                "Renaming the group changes the path of all its subgroups, so it requires permission to grant every admin role mapped to the group, " +
+                "its parents, and its subgroups. Updates that leave the name unchanged are not subject to this check.")
     @APIResponses(value = {
             @APIResponse(responseCode = "204", description = "No Content"),
             @APIResponse(responseCode = "400", description = "Bad Request"),
@@ -164,6 +168,8 @@ public class OrganizationGroupResource {
 
             // name changed: fire path change event
             if (!Objects.equals(groupName, group.getName())) {
+                // renaming changes the path of every descendant
+                GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
                 String previousPath = KeycloakModelUtils.buildGroupPath(group);
                 group.setName(groupName);
                 String newPath = KeycloakModelUtils.buildGroupPath(group);
@@ -236,7 +242,9 @@ public class OrganizationGroupResource {
     @Operation(summary = "Create or move a subgroup",
         description = "Creates a new subgroup under this organization group. " +
                 "If the group representation includes an ID, moves the existing group to be a child of this group. " +
-                "If no ID is provided, creates a new subgroup.")
+                "If no ID is provided, creates a new subgroup. " +
+                "Moving an existing group also requires permission to grant every admin role mapped to the moved group, its parents, and its subgroups, " +
+                "as well as to this group and its parents.")
     @APIResponses(value = {
             @APIResponse(responseCode = "201", description = "Created"),
             @APIResponse(responseCode = "204", description = "No Content"),
@@ -282,7 +290,9 @@ public class OrganizationGroupResource {
 
                 // Move the group if it's not already a child of this group
                 if (!Objects.equals(child.getParentId(), group.getId())) {
+                    // check the destination first: it is cheap and rejects the move before the source subtree is loaded
                     GroupUtils.checkAdminGroupRoles(group, auth);
+                    GroupUtils.checkAdminGroupRolesInSubtree(session, child, auth);
                     session.groups().moveGroup(realm, child, group);
                 }
                 adminEvent.operation(OperationType.UPDATE);

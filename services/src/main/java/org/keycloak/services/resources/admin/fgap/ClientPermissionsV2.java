@@ -28,10 +28,10 @@ import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientScopeModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
-import org.keycloak.representations.AccessToken;
 import org.keycloak.services.resources.admin.fgap.ModelRecord.ClientModelRecord;
 
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.getResourceViewRoles;
 
 class ClientPermissionsV2 extends ClientPermissions {
 
@@ -82,7 +82,7 @@ class ClientPermissionsV2 extends ClientPermissions {
 
     @Override
     public boolean canView(ClientModel client) {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_CLIENTS, AdminRoles.VIEW_CLIENTS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.CLIENTS))) {
             return true;
         }
 
@@ -91,7 +91,7 @@ class ClientPermissionsV2 extends ClientPermissions {
 
     @Override
     public boolean canView() {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_CLIENTS, AdminRoles.VIEW_CLIENTS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.CLIENTS))) {
             return true;
         }
 
@@ -129,7 +129,7 @@ class ClientPermissionsV2 extends ClientPermissions {
 
     @Override
     public boolean canView(ClientScopeModel clientScope) {
-        if (root.hasOneAdminRole(AdminRoles.VIEW_CLIENTS, AdminRoles.MANAGE_CLIENTS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.CLIENTS))) {
             return true;
         }
 
@@ -139,18 +139,6 @@ class ClientPermissionsV2 extends ClientPermissions {
     @Override
     public Set<String> getClientIdsByScope(String scope) {
         return eval.getIdsByScope(CLIENTS_RESOURCE_TYPE, scope);
-    }
-
-    @Override
-    public boolean canExchangeTo(ClientModel authorizedClient, ClientModel to, AccessToken token) {
-        // V2 does not support configuring token-exchange permissions.
-        // Deny gracefully instead of failing with an uncaught exception.
-        return false;
-    }
-
-    @Override
-    public Policy exchangeToPermission(ClientModel client) {
-        throw new UnsupportedOperationException("Not supported in V2");
     }
 
     @Override

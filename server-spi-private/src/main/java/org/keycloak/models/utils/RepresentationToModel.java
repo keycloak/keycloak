@@ -562,7 +562,6 @@ public class RepresentationToModel {
             add(updatePropertyAction(client::setEnabled, rep::isEnabled, client::isEnabled));
             add(updatePropertyAction(client::setAlwaysDisplayInConsole, rep::isAlwaysDisplayInConsole, client::isAlwaysDisplayInConsole));
             add(updatePropertyAction(client::setManagementUrl, rep::getAdminUrl, client::getManagementUrl));
-            add(updatePropertyAction(client::setSurrogateAuthRequired, rep::isSurrogateAuthRequired, client::isSurrogateAuthRequired));
             add(updatePropertyAction(client::setRootUrl, rep::getRootUrl, client::getRootUrl));
             add(updatePropertyAction(client::setBaseUrl, rep::getBaseUrl, client::getBaseUrl));
             add(updatePropertyAction(client::setBearerOnly, rep::isBearerOnly, client::isBearerOnly));
@@ -857,7 +856,7 @@ public class RepresentationToModel {
             for (String path : userRep.getGroups()) {
                 GroupModel group = KeycloakModelUtils.findGroupByPath(session, newRealm, path);
                 if (group == null) {
-                    throw new RuntimeException("Unable to find group specified by path: " + path);
+                    throw new ModelException("Unable to find group specified by path: " + path);
 
                 }
                 membershipHandler.accept(group);

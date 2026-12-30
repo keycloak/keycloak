@@ -53,11 +53,7 @@ import org.keycloak.models.UserModel;
 import org.keycloak.models.credential.PasswordCredentialModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.organization.utils.Organizations;
-import org.keycloak.protocol.LoginProtocol;
-import org.keycloak.protocol.oidc.OIDCLoginProtocol;
-import org.keycloak.protocol.oidc.OIDCProviderConfig;
 import org.keycloak.provider.ProviderFactory;
-import org.keycloak.representations.account.AccountLinkUriRepresentation;
 import org.keycloak.representations.account.LinkedAccountRepresentation;
 import org.keycloak.services.ErrorResponse;
 import org.keycloak.services.cors.Cors;
@@ -65,15 +61,12 @@ import org.keycloak.services.managers.Auth;
 import org.keycloak.services.messages.Messages;
 import org.keycloak.services.validation.Validation;
 import org.keycloak.theme.Theme;
-import org.keycloak.utils.BrokerUtil;
 import org.keycloak.utils.StreamsUtil;
 
 import org.jboss.logging.Logger;
 
-import static org.keycloak.models.Constants.ACCOUNT_CONSOLE_CLIENT_ID;
-
 /**
- * API for linking/unlinking social login accounts
+ * API for listing and unlinking social login accounts
  *
  * @author Stan Silvert
  */
@@ -260,55 +253,6 @@ public class LinkedAccountsResource {
     private FederatedIdentityModel getIdentity(Stream<FederatedIdentityModel> identities, String providerAlias) {
         return identities.filter(model -> Objects.equals(model.getIdentityProvider(), providerAlias))
                 .findFirst().orElse(null);
-    }
-
-    /**
-     * Creating URL, which can be used to redirect to link identity provider with currently authenticated user
-     *
-     * @deprecated It is recommended to trigger linking identity provider account with the use of "idp_link" kc_action.
-     * @return response
-     */
-    @GET
-    @Path("/{providerAlias}")
-    @Produces(MediaType.APPLICATION_JSON)
-    @Deprecated
-    public Response buildLinkedAccountURI(@PathParam("providerAlias") String providerAlias,
-                                     @QueryParam("redirectUri") String redirectUri) {
-        auth.require(AccountRoles.MANAGE_ACCOUNT);
-
-        OIDCLoginProtocol loginProtocol = (OIDCLoginProtocol) session.getProvider(LoginProtocol.class, OIDCLoginProtocol.LOGIN_PROTOCOL);
-        OIDCProviderConfig oidcConfig = loginProtocol.getConfig();
-        if (!oidcConfig.isAllowClientInitiatedAccountLinking()) {
-            throw ErrorResponse.error("Legacy client-initiated account linking is disabled. Use AIA with kc_action=idp_link instead.", Response.Status.NOT_FOUND);
-        }
-
-        logger.warnf("Using deprecated endpoint of Account REST service for linking user '%s' in the realm '%s' to identity provider '%s'. It is recommended to use application initiated actions (AIA) for linking identity provider with the user.",
-                user.getUsername(),
-                realm.getName(),
-                providerAlias);
-        if (redirectUri == null) {
-            ErrorResponse.error(Messages.INVALID_REDIRECT_URI, Response.Status.BAD_REQUEST);
-        }
-
-        String errorMessage = checkCommonPreconditions(providerAlias);
-        if (errorMessage != null) {
-            throw ErrorResponse.error(errorMessage, Response.Status.BAD_REQUEST);
-        }
-        if (!Organizations.resolveHomeBroker(session, user).isEmpty()) {
-            throw ErrorResponse.error(translateErrorMessage(Messages.FEDERATED_IDENTITY_BOUND_ORGANIZATION), Response.Status.BAD_REQUEST);
-        }
-        if (auth.getSession() == null) {
-            throw ErrorResponse.error(Messages.SESSION_NOT_ACTIVE, Response.Status.BAD_REQUEST);
-        }
-
-        try {
-            AccountLinkUriRepresentation rep = BrokerUtil.createClientInitiatedLinkURI(ACCOUNT_CONSOLE_CLIENT_ID, redirectUri, providerAlias, realm.getName(), auth.getSession().getId(), this.session.getContext().getUri().getBaseUri());
-
-            return Cors.builder().auth().checkAllowedOrigins(auth.getToken()).add(Response.ok(rep));
-        } catch (Exception spe) {
-            spe.printStackTrace();
-            throw ErrorResponse.error(Messages.FAILED_TO_PROCESS_RESPONSE, Response.Status.INTERNAL_SERVER_ERROR);
-        }
     }
 
     @DELETE

@@ -89,7 +89,6 @@ import org.jboss.logging.Logger;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
-import org.w3c.dom.NodeList;
 
 import static org.keycloak.adapters.saml.SamlPrincipal.DEFAULT_ROLE_ATTRIBUTE_NAME;
 
@@ -269,7 +268,7 @@ public abstract class AbstractSamlAuthenticationHandler implements SamlAuthentic
                         return failed(CHALLENGE_INVALID_SIGNATURE);
                     }
                 }
-                return handleLoginResponse(holder, postBinding, onCreateSession);
+                return handleLoginResponse(holder, postBinding, requestUri, onCreateSession);
             } finally {
                 sessionStore.setCurrentAction(SamlSessionStore.CurrentAction.NONE);
             }
@@ -315,14 +314,12 @@ public abstract class AbstractSamlAuthenticationHandler implements SamlAuthentic
     }
 
     private boolean containsUnencryptedSignature(SAMLDocumentHolder documentHolder, boolean postBinding) {
+        Document document = documentHolder.getSamlDocument();
         if (postBinding) {
-            Document signedDoc = documentHolder.getSamlDocument();
-            NodeList nl = signedDoc.getElementsByTagNameNS(XMLSignature.XMLNS, "Signature");
-            return nl != null && nl.getLength() > 0;
-        } else {
-            String algorithm = facade.getRequest().getQueryParamValue(GeneralConstants.SAML_SIG_ALG_REQUEST_KEY);
-            return algorithm != null;
+            return document.getElementsByTagNameNS(XMLSignature.XMLNS, "Signature").getLength() > 0;
         }
+        return facade.getRequest().getQueryParamValue(GeneralConstants.SAML_SIG_ALG_REQUEST_KEY) != null
+                || DocumentUtil.getDirectChildElement(document.getDocumentElement(), XMLSignature.XMLNS, "Signature") != null;
     }
 
     private void validateSamlSignature(SAMLDocumentHolder holder, boolean postBinding, String paramKey) throws VerificationException {
@@ -372,7 +369,7 @@ public abstract class AbstractSamlAuthenticationHandler implements SamlAuthentic
         return false;
     }
 
-    protected AuthOutcome handleLoginResponse(SAMLDocumentHolder responseHolder, boolean postBinding, OnSessionCreated onCreateSession) {
+    protected AuthOutcome handleLoginResponse(SAMLDocumentHolder responseHolder, boolean postBinding, String requestUri, OnSessionCreated onCreateSession) {
         if (!sessionStore.isLoggingIn()) {
             log.warn("Adapter obtained LoginResponse, however containers session is not aware of sending any request. " +
                     "This may be because the session cookies created by container are not properly configured " +
@@ -408,7 +405,8 @@ public abstract class AbstractSamlAuthenticationHandler implements SamlAuthentic
             } catch (IllegalArgumentException ex) {
                 // warning has been already emitted in DeploymentBuilder
             }
-            if (!cvb.build().isValid() || !isSubjectConfirmationDataValid(assertion, responseType)) {
+            if (!cvb.build().isValid() || !isSubjectConfirmationDataValid(assertion, requestUri)) {
+                log.warnf("Assertion conditions or subject confirmation data are invalid for endpoint '%s'", requestUri);
                 // initiate the login but do not save the request cos it's /saml
                 return initiateLogin(false);
             }
@@ -581,7 +579,7 @@ public abstract class AbstractSamlAuthenticationHandler implements SamlAuthentic
      * Multiple Bearer confirmations are alternatives per the SAML 2.0 spec, so the assertion is valid
      * if any one of them passes validation.
      */
-    private boolean isSubjectConfirmationDataValid(AssertionType assertion, ResponseType responseType) {
+    private boolean isSubjectConfirmationDataValid(AssertionType assertion, String requestUri) {
         List<SubjectConfirmationDataType> subjectConfirmationDataElements = getSubjectConfirmationDataElements(assertion);
         if (subjectConfirmationDataElements.isEmpty()) {
             subjectConfirmationDataElements = Collections.singletonList(null);
@@ -590,9 +588,7 @@ public abstract class AbstractSamlAuthenticationHandler implements SamlAuthentic
         return subjectConfirmationDataElements.stream().anyMatch(subjectConfirmationDataElement -> {
             SubjectConfirmationDataValidator.Builder scdvb = new SubjectConfirmationDataValidator.Builder(assertion.getID(), subjectConfirmationDataElement, destinationValidator)
                     .clockSkewInMillis(deployment.getIDP().getAllowedClockSkew());
-            if (responseType.getDestination() != null) {
-                scdvb.allowedRecipient(responseType.getDestination());
-            }
+            scdvb.allowedRecipient(requestUri);
             return scdvb.build().isValid();
         });
     }

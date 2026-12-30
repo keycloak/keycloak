@@ -18,7 +18,6 @@ package org.keycloak.services.resources.admin.fgap;
 
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -31,7 +30,6 @@ import java.util.function.Predicate;
 import jakarta.ws.rs.ForbiddenException;
 
 import org.keycloak.authorization.AuthorizationProvider;
-import org.keycloak.authorization.common.ClientModelIdentity;
 import org.keycloak.authorization.common.DefaultEvaluationContext;
 import org.keycloak.authorization.identity.Identity;
 import org.keycloak.authorization.identity.UserModelIdentity;
@@ -52,8 +50,6 @@ import org.keycloak.models.UserModel;
 import org.keycloak.models.utils.RoleUtils;
 import org.keycloak.representations.idm.authorization.Permission;
 import org.keycloak.services.managers.RealmManager;
-
-import static org.keycloak.authorization.policy.evaluation.EvaluationContext.CLIENT_ID_ATTRIBUTE;
 
 /**
  * Manages default policies for all users.
@@ -342,30 +338,14 @@ class UserPermissions implements UserPermissionEvaluator, UserPermissionManageme
     }
 
     @Override
-    public boolean canClientImpersonate(ClientModel client, UserModel user) {
-        ClientModelIdentity identity = new ClientModelIdentity(session, client);
-        EvaluationContext context = new DefaultEvaluationContext(identity, session) {
-            @Override
-            public Map<String, Collection<String>> getBaseAttributes() {
-                Map<String, Collection<String>> attributes = super.getBaseAttributes();
-                attributes.put(CLIENT_ID_ATTRIBUTE, Arrays.asList(client.getClientId()));
-                return attributes;
-            }
-
-        };
-        return canImpersonate(context) && isImpersonatable(user);
-
-    }
-
-    @Override
-    public boolean canImpersonate(UserModel user, ClientModel requester) {
+    public boolean canImpersonate(UserModel user) {
         if (!canImpersonate()) {
             return false;
         }
         if (hasHigherPrivilegesThanAdmin(user)) {
             return false;
         }
-        return isImpersonatable(user, requester);
+        return isImpersonatable(user);
     }
 
     boolean hasHigherPrivilegesThanAdmin(UserModel target) {
@@ -418,12 +398,8 @@ class UserPermissions implements UserPermissionEvaluator, UserPermissionManageme
                 });
     }
 
-    private boolean canImpersonate(UserModel user) {
-        return canImpersonate(user, null);
-    }
-
     @Override
-    public boolean isImpersonatable(UserModel user, ClientModel requester) {
+    public boolean isImpersonatable(UserModel user) {
         ResourceServer server = root.realmResourceServer();
 
         if (server == null) {
@@ -448,20 +424,7 @@ class UserPermissions implements UserPermissionEvaluator, UserPermissionManageme
             return true;
         }
 
-        Map<String, List<String>> additionalClaims = Collections.emptyMap();
-
-        if (requester != null) {
-            // make sure the requesting client id is available from the context as we are using a user identity that does not rely on token claims
-            additionalClaims = new HashMap<>();
-            additionalClaims.put(CLIENT_ID_ATTRIBUTE, Arrays.asList(requester.getClientId()));
-        }
-
-        return hasPermission(new DefaultEvaluationContext(new UserModelIdentity(root.realm, user), additionalClaims, session), USER_IMPERSONATED_SCOPE);
-    }
-
-    @Override
-    public boolean isImpersonatable(UserModel user) {
-        return isImpersonatable(user, null);
+        return hasPermission(new DefaultEvaluationContext(new UserModelIdentity(root.realm, user), session), USER_IMPERSONATED_SCOPE);
     }
 
     @Override
@@ -474,7 +437,7 @@ class UserPermissions implements UserPermissionEvaluator, UserPermissionManageme
             return false;
         }
 
-        return canImpersonate(new DefaultEvaluationContext(identity, session));
+        return hasPermission(new DefaultEvaluationContext(identity, session), IMPERSONATE_SCOPE);
     }
 
     @Override
@@ -626,10 +589,6 @@ class UserPermissions implements UserPermissionEvaluator, UserPermissionManageme
         if (usersResource != null) {
             resourceStore.delete(usersResource.getId());
         }
-    }
-
-    private boolean canImpersonate(EvaluationContext context) {
-        return hasPermission(context, IMPERSONATE_SCOPE);
     }
 
     private boolean evaluateHierarchy(UserModel user, Predicate<GroupModel> eval) {

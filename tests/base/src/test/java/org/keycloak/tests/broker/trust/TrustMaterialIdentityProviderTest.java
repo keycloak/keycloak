@@ -201,6 +201,14 @@ public class TrustMaterialIdentityProviderTest {
 
             assertEquals(REQUEST_KEY_ID, jwk.getKeyId());
             assertEquals(ALGORITHM, jwk.getAlgorithm());
+
+            JWK secondJwk = provider.resolveKeys(TrustMaterialRequest.builder()
+                    .kid(CONFIGURED_KEY_ID)
+                    .algorithm(ALGORITHM)
+                    .build()).findFirst().orElseThrow();
+
+            assertEquals(CONFIGURED_KEY_ID, secondJwk.getKeyId());
+            assertEquals(ALGORITHM, secondJwk.getAlgorithm());
         });
     }
 

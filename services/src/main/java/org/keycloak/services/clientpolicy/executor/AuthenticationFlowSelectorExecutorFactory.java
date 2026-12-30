@@ -37,7 +37,7 @@ public class AuthenticationFlowSelectorExecutorFactory implements ClientPolicyEx
 
     private static final ProviderConfigProperty AUTH_FLOW_ALIAS_PROPERTY = new ProviderConfigProperty(
             AUTH_FLOW_ALIAS, "Auth Flow Alias", "Insert the alias of the authentication flow",
-            ProviderConfigProperty.STRING_TYPE, null);
+            ProviderConfigProperty.STRING_TYPE, null, false, true);
 
     private static final ProviderConfigProperty AUTH_FLOW_LOA_PROPERTY = new ProviderConfigProperty(
             AUTH_FLOW_LOA, "Auth Flow Loa", "Insert the loa to enforce when the selected authentication flow is executed",
@@ -67,7 +67,7 @@ public class AuthenticationFlowSelectorExecutorFactory implements ClientPolicyEx
 
     @Override
     public String getHelpText() {
-        return "";
+        return "Selects the authentication flow used for the login and, optionally, the level of authentication reached when that flow completes. It applies only to the authorization request, not to the device flow or other endpoints.";
     }
 
     @Override

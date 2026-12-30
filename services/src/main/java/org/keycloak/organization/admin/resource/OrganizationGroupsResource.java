@@ -91,7 +91,8 @@ public class OrganizationGroupsResource {
     @Operation(summary = "Creates a new top-level group or moves an existing group to top-level",
         description = "Creates a new top-level group in the organization. " +
                 "If the group representation includes an ID, moves the existing organization group to be a top-level group. " +
-                "If no ID is provided, creates a new top-level group.")
+                "If no ID is provided, creates a new top-level group. " +
+                "Moving an existing group also requires permission to grant every admin role mapped to the moved group, its parents, and its subgroups.")
     @APIResponses(value = {
         @APIResponse(responseCode = "201", description = "Created"),
         @APIResponse(responseCode = "204", description = "No Content - Group moved to top-level"),
@@ -135,6 +136,7 @@ public class OrganizationGroupsResource {
 
                 // Move the group if it's not already a top-level group
                 if (!Objects.equals(group.getParentId(), internalGroup.getId())) {
+                    GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
                     session.groups().moveGroup(realm, group, internalGroup);
                 }
 

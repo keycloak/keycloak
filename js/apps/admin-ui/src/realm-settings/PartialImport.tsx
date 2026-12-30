@@ -29,7 +29,7 @@ import {
   Stack,
   StackItem,
 } from "@patternfly/react-core";
-import { FormEvent, useEffect, useState } from "react";
+import { SyntheticEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAdminClient } from "../admin-client";
 import { useAlerts } from "@keycloak/keycloak-ui-shared";
@@ -133,7 +133,7 @@ export const PartialImportDialog = (props: PartialImportProps) => {
 
   const handleResourceCheckBox = (
     checked: boolean,
-    event: FormEvent<HTMLInputElement>,
+    event: SyntheticEvent<HTMLInputElement>,
   ) => {
     const resource = event.currentTarget.name as Resource;
 

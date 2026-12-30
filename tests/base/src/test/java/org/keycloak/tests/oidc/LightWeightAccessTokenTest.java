@@ -39,6 +39,7 @@ import org.keycloak.models.AdminRoles;
 import org.keycloak.models.Constants;
 import org.keycloak.models.ProtocolMapperModel;
 import org.keycloak.models.utils.ModelToRepresentation;
+import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.OIDCLoginProtocolFactory;
 import org.keycloak.protocol.oidc.encode.AccessTokenContext;
@@ -273,6 +274,7 @@ public class LightWeightAccessTokenTest {
 
     @Test
     public void exchangeTest() throws Exception {
+        setClientAttribute(OIDCConfigAttributes.STANDARD_TOKEN_EXCHANGE_ENABLED, "true");
         ProtocolMappersResource protocolMappers = setProtocolMappers(false, true, true);
         try {
             oauth.scope("address");
@@ -1022,7 +1024,7 @@ public class LightWeightAccessTokenTest {
 
         @Override
         public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
-            return config.features(Profile.Feature.TOKEN_EXCHANGE, Profile.Feature.PARAMETERIZED_SCOPES);
+            return config.features(Profile.Feature.PARAMETERIZED_SCOPES);
         }
     }
 

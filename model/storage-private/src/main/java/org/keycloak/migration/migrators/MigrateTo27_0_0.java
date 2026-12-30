@@ -98,7 +98,7 @@ public class MigrateTo27_0_0 extends RealmMigration {
                 | migrateUpdateCredentialErrorEvents(enabledEventTypes)
                 | migrateRemoveCredentialEvents(enabledEventTypes)
                 | migrateRemoveCredentialErrorEvents(enabledEventTypes)
-                | migrateValidateAccessEvents(enabledEventTypes)) {
+                | removeRetiredEventTypes(enabledEventTypes)) {
             if (enabledEventTypes.isEmpty()) {
                 realm.setEventsEnabled(false);
             }
@@ -138,8 +138,9 @@ public class MigrateTo27_0_0 extends RealmMigration {
         return false;
     }
 
-    private static boolean migrateValidateAccessEvents(Set<String> enabledEventTypes) {
-        return enabledEventTypes.removeAll(Set.of("VALIDATE_ACCESS_TOKEN", "VALIDATE_ACCESS_TOKEN_ERROR"));
+    private static boolean removeRetiredEventTypes(Set<String> enabledEventTypes) {
+        return enabledEventTypes.removeAll(Set.of("VALIDATE_ACCESS_TOKEN", "VALIDATE_ACCESS_TOKEN_ERROR",
+                "CLIENT_INITIATED_ACCOUNT_LINKING", "CLIENT_INITIATED_ACCOUNT_LINKING_ERROR"));
     }
 
     private static boolean isLegacyLoginTheme(String theme) {

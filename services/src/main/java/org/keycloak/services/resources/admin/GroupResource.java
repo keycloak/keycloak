@@ -122,10 +122,14 @@ public class GroupResource {
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
     @Tag(name = KeycloakOpenAPI.Admin.Tags.GROUPS)
-    @Operation( summary = "Update group, ignores subgroups.")
+    @Operation( summary = "Update group, ignores subgroups.",
+        description = "Updates the name, description, and attributes of the group; subgroups in the representation are ignored. " +
+                "Renaming the group changes the path of all its subgroups, so it requires permission to grant every admin role mapped to the group, " +
+                "its parents, and its subgroups. Updates that leave the name unchanged are not subject to this check.")
     @APIResponses(value = {
         @APIResponse(responseCode = "204", description = "No Content"),
         @APIResponse(responseCode = "400", description = "Bad Request"),
+        @APIResponse(responseCode = "403", description = "Forbidden"),
         @APIResponse(responseCode = "409", description = "Conflict")
     })
     public Response updateGroup(GroupRepresentation rep) {
@@ -150,9 +154,11 @@ public class GroupResource {
                 throw ErrorResponse.error("Group name contains control characters", Response.Status.BAD_REQUEST);
             }
 
-            boolean exists = siblings().filter(s -> !Objects.equals(s.getId(), group.getId()))
-                    .anyMatch(s -> Objects.equals(s.getName(), groupName));
-            if (exists) {
+            // renaming changes the path of every descendant
+            GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
+
+            GroupModel sibling = session.groups().getGroupByName(realm, group.getParent(), groupName);
+            if (sibling != null && !Objects.equals(sibling.getId(), group.getId())) {
                 throw ErrorResponse.exists("Sibling group named '" + groupName + "' already exists.");
             }
         }
@@ -163,19 +169,13 @@ public class GroupResource {
         return Response.noContent().build();
     }
 
-    private Stream<GroupModel> siblings() {
-        if (group.getParentId() == null) {
-            return session.groups().getTopLevelGroupsStream(realm);
-        } else {
-            return group.getParent().getSubGroupsStream();
-        }
-    }
-
     @DELETE
     @Tag(name = KeycloakOpenAPI.Admin.Tags.GROUPS)
-    @Operation()
+    @Operation(description = "Deletes the group and all its subgroups. " +
+            "Requires permission to grant every admin role mapped to the group, its parents, and its subgroups.")
     public void deleteGroup() {
         this.auth.groups().requireManage(group);
+        GroupUtils.checkAdminGroupRolesInSubtree(session, group, auth);
         GroupRepresentation groupRepresentation = new GroupRepresentation();
         groupRepresentation.setId(group.getId());
         groupRepresentation.setName(group.getName());
@@ -233,11 +233,14 @@ public class GroupResource {
     @Produces(MediaType.APPLICATION_JSON)
     @Consumes(MediaType.APPLICATION_JSON)
     @Tag(name = KeycloakOpenAPI.Admin.Tags.GROUPS)
-    @Operation( summary = "Set or create child.", description = "This will just set the parent if it exists. Create it and set the parent if the group doesn’t exist.")
+    @Operation( summary = "Set or create child.", description = "This will just set the parent if it exists. Create it and set the parent if the group doesn’t exist. " +
+            "Moving an existing group also requires permission to grant every admin role mapped to the moved group, its parents, and its subgroups, " +
+            "as well as to the new parent and its parents.")
     @APIResponses(value = {
         @APIResponse(responseCode = "201", description = "Created"),
         @APIResponse(responseCode = "204", description = "No Content"),
         @APIResponse(responseCode = "400", description = "Bad Request"),
+        @APIResponse(responseCode = "403", description = "Forbidden"),
         @APIResponse(responseCode = "409", description = "Conflict")
     })
     public Response addChild(GroupRepresentation rep) {
@@ -275,7 +278,9 @@ public class GroupResource {
                     throw ErrorResponse.error("Cannot move group '" + child.getName() + "' under itself or its descendants", Response.Status.BAD_REQUEST);
                 }
                 if (!Objects.equals(child.getParentId(), group.getId())) {
+                    // check the destination first: it is cheap and rejects the move before the source subtree is loaded
                     GroupUtils.checkAdminGroupRoles(group, auth);
+                    GroupUtils.checkAdminGroupRolesInSubtree(session, child, auth);
                     realm.moveGroup(child, group);
                 }
                 adminEvent.operation(OperationType.UPDATE);

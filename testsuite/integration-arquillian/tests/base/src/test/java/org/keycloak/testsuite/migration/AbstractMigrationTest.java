@@ -523,7 +523,8 @@ public abstract class AbstractMigrationTest extends AbstractKeycloakTest {
                 "Unset account theme should be preserved");
 
         Set<String> removedEvents = Set.of("VALIDATE_ACCESS_TOKEN", "VALIDATE_ACCESS_TOKEN_ERROR", "UPDATE_PASSWORD",
-                "UPDATE_PASSWORD_ERROR", "UPDATE_TOTP", "UPDATE_TOTP_ERROR", "REMOVE_TOTP", "REMOVE_TOTP_ERROR");
+                "UPDATE_PASSWORD_ERROR", "UPDATE_TOTP", "UPDATE_TOTP_ERROR", "REMOVE_TOTP", "REMOVE_TOTP_ERROR",
+                "CLIENT_INITIATED_ACCOUNT_LINKING", "CLIENT_INITIATED_ACCOUNT_LINKING_ERROR");
         Assertions.assertTrue(migrationRealm.toRepresentation().getEnabledEventTypes().stream().noneMatch(removedEvents::contains),
                 "Removed events present in the realm");
     }

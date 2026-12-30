@@ -64,7 +64,7 @@ export const TypeaheadSelectControl = <
   const [selectedOptionsState, setSelectedOptions] = useState<
     SelectControlOption[]
   >([]);
-  const textInputRef = useRef<HTMLInputElement>();
+  const textInputRef = useRef<HTMLInputElement>(null);
   const listboxId = `${useId()}-listbox`;
   const required = getRuleValue(controller.rules?.required) === true;
   const isTypeaheadMulti = variant === SelectVariant.typeaheadMulti;

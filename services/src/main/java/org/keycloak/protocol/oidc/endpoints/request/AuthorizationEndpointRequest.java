@@ -17,7 +17,7 @@
 
 package org.keycloak.protocol.oidc.endpoints.request;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.keycloak.protocol.ClientData;
@@ -46,7 +46,7 @@ public class AuthorizationEndpointRequest {
     String action;
     String claims;
     String uiLocales;
-    Map<String, String> additionalReqParams = new HashMap<>();
+    Map<String, String> additionalReqParams = new LinkedHashMap<>();
 
     // https://tools.ietf.org/html/rfc7636#section-6.1
     String codeChallenge;

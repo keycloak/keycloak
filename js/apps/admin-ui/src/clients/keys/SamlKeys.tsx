@@ -204,7 +204,9 @@ export const SamlKeys = ({
   const [refresh, setRefresh] = useState(0);
 
   const { getValues, setValue } = useFormContext();
-  const fallbackFormValues = useRef<Record<string, unknown>>();
+  const fallbackFormValues = useRef<Record<string, unknown> | undefined>(
+    undefined,
+  );
 
   const restoreFallbackFormValues = () => {
     Object.entries(fallbackFormValues.current ?? {}).forEach(

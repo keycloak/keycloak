@@ -143,7 +143,7 @@ public class TokenExchangeDelegationProvider extends StandardTokenExchangeProvid
                 KeycloakModelUtils.generateId(), realm, subjectUser, subjectUser.getUsername(), clientConnection.getRemoteHost(),
                 ServiceAccountConstants.CLIENT_AUTH, false, null, null, UserSessionModel.SessionPersistenceState.TRANSIENT);
 
-        return exchangeClientToClient(subjectUser, tokenSession, subjectAccessToken, true);
+        return exchangeClientToClient(subjectUser, tokenSession, subjectAccessToken);
     }
 
     @Override

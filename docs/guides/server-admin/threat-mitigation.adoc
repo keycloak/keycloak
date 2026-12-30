@@ -54,4 +54,6 @@ Security vulnerabilities exist in any authentication server. See the Internet En
 
 <#include "partials/threat-mitigation/sql.adoc">
 
+<#include "partials/threat-mitigation/request-data-storage.adoc">
+
 </@tmpl.guide>

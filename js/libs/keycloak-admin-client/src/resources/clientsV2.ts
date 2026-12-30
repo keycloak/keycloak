@@ -1,15 +1,23 @@
 import {
   type AuthenticationProvider,
   type RequestInformation,
+  type RequestOption,
 } from "@microsoft/kiota-abstractions";
 import {
   FetchRequestAdapter,
   HttpClient,
+  MiddlewareFactory,
+  type Middleware,
 } from "@microsoft/kiota-http-fetchlibrary";
 
 import type { KeycloakAdminClient } from "../client.js";
 import { createAdminClient } from "../generated/adminClient.js";
 import type { V2RequestBuilder } from "../generated/admin/api/item/clients/v2/index.js";
+import {
+  NetworkError,
+  getErrorMessage,
+  parseResponse,
+} from "../utils/fetchWithError.js";
 
 // Re-export types for convenience
 export type {
@@ -40,6 +48,31 @@ class KeycloakAuthProvider implements AuthenticationProvider {
 }
 
 /**
+ * Reports failed responses as a {@link NetworkError}, as the other resources do, instead of
+ * the deserialized problem details object that Kiota would otherwise throw.
+ * It runs before the retry and redirect handlers, so it only sees the final response.
+ */
+class NetworkErrorHandler implements Middleware {
+  next: Middleware | undefined;
+
+  async execute(
+    url: string,
+    requestInit: RequestInit,
+    requestOptions?: Record<string, RequestOption>,
+  ): Promise<Response> {
+    const response = await this.next!.execute(url, requestInit, requestOptions);
+    if (response.status < 400) {
+      return response;
+    }
+    const responseData = await parseResponse(response);
+    throw new NetworkError(getErrorMessage(responseData), {
+      response,
+      responseData,
+    });
+  }
+}
+
+/**
  * Creates a clients v2 endpoint configured with the KeycloakAdminClient's
  * base URL, access token, and realm.
  */
@@ -48,10 +81,15 @@ function createClientsV2Endpoint(
 ): V2RequestBuilder {
   const authProvider = new KeycloakAuthProvider(() => client.getAccessToken());
   const fetchImpl = client.getFetch();
-  const httpClient =
-    fetchImpl === fetch
-      ? undefined
-      : new HttpClient((request, init) => fetchImpl(request, init));
+  const httpClient = new HttpClient(
+    undefined,
+    new NetworkErrorHandler(),
+    ...MiddlewareFactory.getDefaultMiddlewares(
+      fetchImpl === fetch
+        ? undefined
+        : (request, init) => fetchImpl(request, init),
+    ),
+  );
   const adapter = new FetchRequestAdapter(
     authProvider,
     undefined,

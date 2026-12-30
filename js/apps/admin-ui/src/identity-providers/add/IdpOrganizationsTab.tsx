@@ -41,7 +41,7 @@ export const IdpOrganizationsTab = ({
   const refresh = () => setKey(key + 1);
   const [selectedOrg, setSelectedOrg] = useState<OrgWithLink>();
   const [editOpen, toggleEditOpen] = useToggle();
-  const idpRef = useRef<IdentityProviderRepresentation>();
+  const idpRef = useRef<IdentityProviderRepresentation | undefined>(undefined);
 
   const loader = async (): Promise<OrgWithLink[]> => {
     const idp = await adminClient.identityProviders.findOne({ alias });

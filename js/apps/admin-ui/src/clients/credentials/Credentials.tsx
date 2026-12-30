@@ -28,6 +28,7 @@ import { useAdminClient } from "../../admin-client";
 import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog";
 import { DynamicComponents } from "../../components/dynamic/DynamicComponents";
 import { FormAccess } from "../../components/form/FormAccess";
+import { useAccess } from "../../context/access/Access";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
 import { FormFields } from "../ClientDetails";
 import { ClientSecret } from "./ClientSecret";
@@ -50,7 +51,9 @@ export const Credentials = ({ client, save, refresh }: CredentialsProps) => {
 
   const { t } = useTranslation();
   const { addAlert, addError } = useAlerts();
+  const { hasAccess } = useAccess();
   const clientId = client.id!;
+  const canManage = hasAccess("manage-clients") || !!client.access?.manage;
 
   const [providers, setProviders] = useState<
     AuthenticationProviderRepresentation[]
@@ -89,13 +92,15 @@ export const Credentials = ({ client, save, refresh }: CredentialsProps) => {
     () =>
       Promise.all([
         adminClient.authenticationManagement.getClientAuthenticatorProviders(),
-        adminClient.clients.getClientSecret({
-          id: clientId,
-        }),
+        canManage
+          ? adminClient.clients.getClientSecret({
+              id: clientId,
+            })
+          : undefined,
       ]),
     ([providers, secret]) => {
       setProviders(providers);
-      setSecret(secret.value!);
+      setSecret(secret?.value ?? "");
     },
     [],
   );
@@ -212,7 +217,7 @@ export const Credentials = ({ client, save, refresh }: CredentialsProps) => {
                 />
               </Form>
             )}
-            {selectedProvider?.supportsSecret && (
+            {selectedProvider?.supportsSecret && canManage && (
               <ClientSecret
                 client={client}
                 secret={secret}

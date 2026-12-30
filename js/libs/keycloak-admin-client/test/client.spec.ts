@@ -1,8 +1,10 @@
+import { RetryHandlerOptions } from "@microsoft/kiota-http-fetchlibrary";
 import { expect } from "chai";
 import { once } from "node:events";
 import { Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { KeycloakAdminClient } from "../src/client.js";
+import { NetworkError } from "../src/utils/fetchWithError.js";
 
 const credentials = {
   grantType: "client_credentials",
@@ -151,6 +153,73 @@ describe("Client", () => {
 
       expect(calls).to.have.length(1);
       expect(String(calls[0].input)).to.include("/admin/api/test/clients/v2");
+    });
+
+    it("applies per-request middleware options to v2 requests", async () => {
+      let attempts = 0;
+      const fetchImpl: typeof fetch = async () => {
+        attempts++;
+        return new Response("{}", {
+          status: 503,
+          headers: { "content-type": "application/problem+json" },
+        });
+      };
+      const client = withToken(
+        new KeycloakAdminClient({
+          baseUrl: "http://example.test",
+          realmName: "test",
+          enableExperimentalApis: true,
+          fetch: fetchImpl,
+        }),
+      );
+
+      try {
+        await client.clients
+          .v2()
+          .byId("any")
+          .get({
+            options: [new RetryHandlerOptions({ delay: 0, maxRetries: 1 })],
+          });
+        expect.fail("expected the request to fail");
+      } catch (error) {
+        expect(error).to.be.instanceOf(NetworkError);
+      }
+      expect(attempts).to.equal(2);
+    });
+
+    it("reports a failed v2 request as a NetworkError with the problem details", async () => {
+      const problem = {
+        type: "urn:keycloak:admin-api:v2:problem:not-found",
+        title: "Not found",
+        status: 404,
+        detail: "Cannot find the specified client",
+      };
+      const fetchImpl: typeof fetch = async () =>
+        new Response(JSON.stringify(problem), {
+          status: 404,
+          headers: { "content-type": "application/problem+json" },
+        });
+      const client = withToken(
+        new KeycloakAdminClient({
+          baseUrl: "http://example.test",
+          realmName: "test",
+          enableExperimentalApis: true,
+          fetch: fetchImpl,
+        }),
+      );
+
+      try {
+        await client.clients.v2().byId("missing").get();
+        expect.fail("expected the request to fail");
+      } catch (error) {
+        expect(error).to.be.instanceOf(NetworkError);
+        const networkError = error as NetworkError;
+        expect(networkError.message).to.equal(
+          "Cannot find the specified client",
+        );
+        expect(networkError.response.status).to.equal(404);
+        expect(networkError.responseData).to.deep.equal(problem);
+      }
     });
 
     it("falls back to the global fetch when none is configured", async () => {

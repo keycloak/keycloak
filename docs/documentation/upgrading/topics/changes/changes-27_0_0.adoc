@@ -4,9 +4,64 @@
 Breaking changes are identified as those that might require changes for existing users to their configurations or applications.
 In minor or patch releases, {project_name} will only introduce breaking changes to fix bugs.
 
+=== Legacy Token Exchange V1 removed
+// https://github.com/keycloak/keycloak/issues/44123
+
+Remove `token-exchange` and `token-exchange:v1` from the enabled and disabled feature lists in your server configuration.
+If you configured the feature individually, remove the `--feature-token-exchange` option, the `KC_FEATURE_TOKEN_EXCHANGE` environment variable, or the `feature-token-exchange` entry in `keycloak.conf`.
+Standard Token Exchange V2 is enabled by default on the server and requires explicit activation on each confidential requester client.
+Existing V1 permissions do not enable V2.
+
+Before upgrading, follow the link:{securing_apps_token_exchange_migration_link}[Token Exchange migration guide] for your use case.
+Use Standard Token Exchange V2 within a realm, Identity Brokering API V2 to retrieve an external token, or JWT Authorization Grant for suitable external assertions.
+V2 cannot issue SAML assertions or switch users with `requested_subject`.
+
+Remove calls to `GET` and `PUT` on `/admin/realms/\{realm}/identity-provider/instances/\{alias}/management/permissions` from your provisioning scripts.
+When listing identity providers, the Admin REST API no longer accepts the `type=EXCHANGE_EXTERNAL_TOKEN` filter or returns `EXCHANGE_EXTERNAL_TOKEN` in the `types` field.
+The identity provider *Permissions* tab and the `token-exchange` permission for clients have been removed.
+The OIDC identity provider setting `disableTypeClaimCheck` no longer has any effect.
+
+If you maintain a custom identity provider or token exchange provider, remove references to the `ExchangeExternalToken` and `ExchangeTokenToIdentityProviderToken` interfaces.
+Update any affected overrides of token exchange or token retrieval methods and rebuild the provider against {project_name} 27.
+
 === OpenJDK 17 support removed
 
 Keycloak server no longer supports running on OpenJDK 17, and the minimum supported version is now OpenJDK 21.
+
+=== Container images are based on UBI 10
+// https://github.com/keycloak/keycloak/issues/55509
+
+The {project_name} server and operator container images are now based on Red Hat Universal Base Image (UBI) 10 instead of UBI 9.
+For the changes that come with RHEL 10, such as the stricter default cryptographic policy, see https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/plan-validate_environment_readiness_for_rhel_10[Validate environment readiness for RHEL 10].
+
+On AMD and Intel processors, the images require a CPU that supports at least the https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/plan-architectures[x86-64-v3 microarchitecture level].
+
+The images no longer contain the `tzdata` package.
+To change the time zone, set the `TZ` environment variable, for example `TZ=Europe/Prague`.
+
+If your custom image uses a UBI 9 build stage, change it to UBI 10 as shown in link:{server_guide_base_link}/containers[Running {project_name} in a container].
+
+=== Server container image uses OpenJDK 25
+// https://github.com/keycloak/keycloak/issues/45830
+
+The {project_name} server container image now uses OpenJDK 25 instead of OpenJDK 21.
+Make sure that your custom extensions and their dependencies support OpenJDK 25.
+
+For FIPS 140-2 compliance, OpenJDK 21 is still recommended, because the BouncyCastle FIPS library is not officially validated with OpenJDK 25.
+If your FIPS image is based on the {project_name} container image, switch it to OpenJDK 21 as shown in link:{server_guide_base_link}/fips#fips-container[{project_name} server in FIPS mode in containers].
+
+OpenJDK 25 rejects some JVM options that OpenJDK 21 accepts, such as `-XX:MaxRAMFraction`.
+The server does not start if one of them is set.
+Check the `JAVA_OPTS`, `JAVA_OPTS_APPEND`, and `JAVA_OPTS_KC_HEAP` environment variables.
+For other changes, such as the default client certificate chain limit lowered from 10 to 8 certificates, see the https://www.oracle.com/java/technologies/javase/jdk-relnotes-index.html[release notes] of JDK 22 to JDK 25.
+
+=== FIPS mode no longer supported on RHEL 8
+// https://github.com/keycloak/keycloak/issues/55509
+
+{project_name} no longer supports FIPS mode on RHEL 8.
+To run {project_name} in FIPS mode, use a FIPS enabled RHEL 10 or RHEL 9 system.
+FIPS mode is tested on RHEL 10.
+For details, see link:{server_guide_base_link}/fips[FIPS 140-2 support].
 
 === Policy-selected authentication flows enforce assurance for SSO
 
@@ -49,6 +104,18 @@ Role policies with a missing required role and negative role, group, user, clien
 Deleting the last client scope referenced by a client scope policy leaves the policy attached to its dependent permissions.
 Update the affected policies to restore their intended authorization rules.
 
+=== UMA Permission API requires the `uma_protection` role
+// https://github.com/keycloak/keycloak/issues/55286
+
+The UMA Permission API endpoint that creates permission tickets (`POST /realms/\{realm}/authz/protection/permission`) now applies the same access check as the other Protection API endpoints.
+The caller must be the resource server itself or hold the `uma_protection` role of the resource server client.
+Other callers are rejected with HTTP 403 and the `invalid_scope` error.
+Previously, any user with an access token issued for the resource server client could create permission tickets, including claims of their own choosing that were later evaluated by claim-based policies.
+
+Resource servers must create permission tickets with their own service account or with a protection API token (PAT).
+Update applications that create permission tickets using the access token of an ordinary user.
+The Policy API (`/authz/protection/uma-policy`) is not affected, and still accepts the access token of the resource owner.
+
 === Allow UTF-8 email setting requires SMTPUTF8 server support
 // https://github.com/keycloak/keycloak/issues/55267
 
@@ -70,6 +137,23 @@ Empty label values are not allowed by the https://prometheus.io/docs/specs/prw/r
 
 Update dashboards, alerts, and queries that match empty values: replace `error=""` with `error="none"`, and use `idp=~"none|unknown"` to retain both cases previously matched by `idp=""`.
 Successful events now have `error="none"`, so rely on the `event` tag and the specific error values to tell successful and failed events apart.
+
+=== Consistent RFC 9457 error responses in Admin API v2
+// https://github.com/keycloak/keycloak/issues/50671
+
+All error responses from Admin API v2 endpoints under `/admin/api/**` now consistently use the RFC 9457 Problem Details (`application/problem+json`) format.
+Previously, error responses returned varying structures including OAuth2 error shapes (`error`, `error_description`), plain strings, or HTML error pages.
+
+Every error response now returns a JSON object containing `type`, `title`, and `status`.
+Invalid input returns `type: "urn:keycloak:admin-api:v2:problem:validation-failed"` with a `violations` array of structured objects containing `field` and `message` properties instead of colon-separated strings.
+This covers bean validation, unknown fields, an unsupported protocol, a mismatched identifier, and invalid `offset`, `limit`, `sort`, `fields` and `q` query parameters.
+Creating a client with an existing UUID now returns HTTP `409 Conflict` with `type: "urn:keycloak:admin-api:v2:problem:conflict"` rather than HTTP `400 Bad Request`.
+
+The error format no longer depends on the `Accept` header of the request; error responses consistently return Problem Details in JSON format.
+
+Clients that parse the previous error shapes, in particular `error` and `error_description`, must be updated to read `type`, `title`, `status`, `detail` and `violations` instead.
+The `kcadm` command-line tool now prints the `detail` of the problem for Admin API v2 errors, followed by one line per violation in the form `<field>: <message>`.
+Scripts that parse the previous `kcadm` error output for these endpoints must be updated.
 
 === Client scope policy checks legacy client templates
 // https://github.com/keycloak/keycloak/issues/54456
@@ -103,6 +187,16 @@ Enable it before upgrading by executing:
 ----
 ALTER DATABASE [your-database-name] SET READ_COMMITTED_SNAPSHOT ON;
 ----
+
+=== Empty database and an explicit migration strategy
+// https://github.com/keycloak/keycloak/issues/51932
+
+An explicitly configured `migration-strategy` now wins over the implicit initialization of an empty database.
+Previously the default `initialize-empty=true` initialized the schema in place even when `manual` or `validate` was configured, so no export script was written and `validate` created the schema instead of failing.
+Now, on an empty database, the `manual` strategy writes the export script and exits, and the `validate` strategy fails startup.
+To restore the previous behavior, explicitly set the `initialize-empty` property of the `connections-jpa` provider to `true`.
+The `initialize-empty` property only affects the `manual` and `validate` strategies.
+With the `update` strategy an empty database is always initialized, regardless of this property.
 
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
@@ -200,7 +294,6 @@ After migration, validate your customizations manually for light and dark mode, 
 
 Identity providers based on the OpenID Connect provider configuration no longer accept comma-separated lists in the `Issuer` setting.
 This includes the generic OpenID Connect and Keycloak OpenID Connect providers, social providers using that configuration, and custom provider subclasses.
-This affects broker login and legacy external-to-internal token exchange.
 Each identity provider must trust a single issuer, because federated user links identify users by provider alias and subject, without recording the issuer.
 Previously, matching subject identifiers from different trusted issuers could resolve to the same local user.
 
@@ -213,7 +306,7 @@ New configurations and imports exported by 27.0.0 or later reject issuer lists.
 Before enabling a migrated provider, verify the selected issuer and review its existing federated user links.
 The original issuer cannot be recovered from those links, so {project_name} cannot automatically assign them to separate providers.
 Configure a separate provider alias for every additional issuer and establish links to the intended local users after verifying account ownership.
-Update applications that select a provider alias, including callers of legacy external-to-internal token exchange, and grant the appropriate exchange permissions to the new providers.
+Update applications that select a provider alias to use the appropriate new alias.
 
 === JWT authorization grants respect the Account linking only setting (CVE-2026-133222)
 // https://github.com/keycloak/keycloak/issues/56243
@@ -250,6 +343,31 @@ Changing the realm-level default and optional client scopes through the Admin RE
 Previously `manage-clients` was sufficient, even though these lists determine which client scopes every newly created client in the realm receives.
 Administrators who hold only `manage-clients` can still create, update, and delete individual client scopes, and can still read the realm-level lists; they can no longer change which of them are realm defaults.
 If you have automation that manages realm default client scopes with a `manage-clients` account, grant it `manage-realm` or run it with an account that already has it.
+
+=== Renaming, moving, or deleting groups mapped to admin roles requires permission to grant those roles
+// https://github.com/keycloak/keycloak/issues/56102
+
+Renaming, moving, or deleting a group through the Admin REST API now requires the caller to be allowed to grant every admin role mapped to the group, whether directly, through a composite role, or inherited from a parent group.
+The same check applies to all descendants of the group, because renaming, moving, or deleting a group changes the path of, or removes, the groups nested under it.
+For realm groups, callers still need the `manage-users` role or the `manage` permission on the group.
+For organization groups, callers still need permission to view and manage the organization.
+The `manage-organizations` and `manage-realm` roles each satisfy both checks; a caller who relies on the fine-grained `manage` permission also needs the `view` permission on the organization or the `view-organizations` role.
+Moving a realm group continues to require the `manage` permission on both the moved group and its destination.
+Moving a realm group to the top level requires the `manage` permission on the moved group and on the realm's groups as a whole.
+Previously, a delegated administrator with that permission could rename, move, or delete such groups without being allowed to grant the admin roles mapped to them, which could change the effective membership of groups carrying admin roles.
+
+After upgrading, delegated administrators and automation that rename, move, or delete a group receive an HTTP 403 response if the group, one of its ancestors, or one of its descendants is mapped to an admin role the caller is not allowed to grant, even if the group itself has no such mapping.
+Updates that do not change the group name, such as updating only the description or attributes, are not affected.
+
+When a group is moved under a new parent, the caller must also be allowed to grant every admin role mapped to the new parent and its ancestors.
+Moving a group can therefore return an HTTP 403 response even if the moved group and its descendants pass the check.
+Moving a group to the top level adds no destination role check, but still checks the moved group, its current ancestors, and its descendants.
+
+The check uses the same rules as mapping that role to a user or group directly, so the accounts that pass it depend on how the realm is configured.
+For example, without Fine-Grained Admin Permissions (FGAP) v2 an account with `manage-users` can grant an admin role that it holds, and in some cases an equivalent privilege, such as granting `query-groups` without holding it.
+FGAP v1 can also authorize role mapping through the role's `map-role` permission.
+With FGAP v2 enabled for the realm, holding the mapped admin roles is not enough: only realm administrators and server administrators can grant them.
+Before switching automation to a different account, verify that the account is allowed to map the roles involved, otherwise it still receives an HTTP 403 response.
 
 === Client scope management restored for per-client delegated administrators
 // https://github.com/keycloak/keycloak/issues/54002
@@ -309,7 +427,7 @@ The following conditions are now enforced:
 * The assertion's `Subject` must contain a `SubjectConfirmation` with `Method` set to Bearer, and it must carry a `SubjectConfirmationData` element. A missing `SubjectConfirmation`, or one without `SubjectConfirmationData`, is now rejected; previously it was silently ignored. If the assertion carries multiple Bearer confirmations, they are treated as alternatives and only one of them needs to validate.
 * `SubjectConfirmationData` must carry a `NotOnOrAfter` attribute.
 * Other subject confirmation methods, including holder-of-key, are not supported; an assertion without a valid bearer confirmation is rejected.
-* `SubjectConfirmationData` must carry a `Recipient` attribute matching the response's `Destination`, whenever the response specifies one.
+* `SubjectConfirmationData` must carry a `Recipient` attribute matching the expected broker or adapter endpoint.
 * For broker logins only, `SubjectConfirmationData` must carry an `InResponseTo` attribute matching the expected request ID, for SP-initiated logins.
 
 After upgrading, logins through a SAML identity provider, or through an application using the SAML adapter, fail when the assertion omits `SubjectConfirmationData` on every Bearer confirmation, or omits one of the attributes above when the corresponding check applies.
@@ -324,6 +442,14 @@ When processing a SAML assertion received from an identity provider through iden
 Previously, when the identity provider's response omitted the (optional, and not necessarily signed) `Destination` attribute, the `Recipient` attribute was not validated at all for broker logins. This allowed an assertion that an identity provider legitimately issued for one IdP-initiated client to be replayed, unmodified, against a different IdP-initiated client configured on the same broker, bypassing client-specific login policy.
 
 After upgrading, a Bearer `SubjectConfirmationData` whose `Recipient` is missing or does not match the expected broker endpoint is rejected, even when the response's `Destination` is absent or matches. If you operate an identity provider that issues assertions without a `Recipient`, or with a `Recipient` that does not point at the expected {project_name} broker endpoint, update it to send a spec-compliant Bearer `SubjectConfirmationData`.
+
+=== SAML adapter logins enforce a recipient bound to the local endpoint
+// https://github.com/keycloak/keycloak/issues/55068
+
+The SAML adapter now validates the Bearer `SubjectConfirmationData` `Recipient` against the request URL at the adapter, whether or not the outer response contains a `Destination`.
+Previously, the adapter skipped the recipient check when the response had no `Destination`.
+After upgrading, assertions with a missing or mismatched `Recipient` are rejected and the adapter restarts login.
+Ensure the identity provider sends the correct recipient and that the adapter sees the externally accessible endpoint when deployed behind a proxy.
 
 === SAML logins with an empty principal are rejected
 // https://github.com/keycloak/keycloak/issues/53816
@@ -425,7 +551,7 @@ Previously, only requests without a ticket were rejected, and the unsigned claim
 Because public clients cannot be authenticated, these claims cannot be trusted.
 
 Such requests are now rejected with a `403` response and the `invalid_grant` error, the same response returned for public clients that send a `claim_token` without a ticket.
-A public client can still send an ID token as `claim_token` with the `claim_token_format` set to `http://openid.net/specs/openid-connect-core-1_0.html#IDToken` together with a ticket.
+A public client can still send an ID token as `claim_token` with the `claim_token_format` set to `+http://openid.net/specs/openid-connect-core-1_0.html#IDToken+` together with a ticket.
 In this case, the token is validated and used only to identify the requesting party.
 
 If your policies depend on claims pushed by a public client, set those claims in the permission ticket when the resource server creates it, or use a confidential client to request permissions.
@@ -495,6 +621,31 @@ Consult the https://www.patternfly.org/get-started/develop/[PatternFly documenta
 ==== Quick theme downloads
 
 The built-in quick-theme generator now produces admin themes with `parent=keycloak.v3`. Download a new quick theme after upgrading if you previously generated one for `keycloak.v2`.
+
+=== Admin and Account Consoles upgraded to React 19
+// https://github.com/keycloak/keycloak/issues/35692
+
+The Admin and Account Consoles now use React 19.
+Custom admin or account themes that override `index.ftl` must update their import map so the newly externalized `react-dom/client` module resolves.
+Without this entry, the console fails to load after upgrade.
+
+Add the following mapping alongside the existing `react`, `react/jsx-runtime`, and `react-dom` imports:
+
+[source,html]
+----
+<script type="importmap">
+  {
+    "imports": {
+      "react": "${resourceCommonUrl}/vendor/react/react.production.min.js",
+      "react/jsx-runtime": "${resourceCommonUrl}/vendor/react/react-jsx-runtime.production.min.js",
+      "react-dom": "${resourceCommonUrl}/vendor/react-dom/react-dom.production.min.js",
+      "react-dom/client": "${resourceCommonUrl}/vendor/react-dom/react-dom-client.production.min.js"
+    }
+  }
+</script>
+----
+
+Custom themes that build their own React components must also upgrade `react`, `react-dom`, `@types/react`, and `@types/react-dom` to React 19 so they match the UI packages shipped with {project_name}.
 
 === Login v1 theme removed
 // https://github.com/keycloak/keycloak/issues/43241
@@ -850,6 +1001,16 @@ The deprecated dynamic scope Java APIs have been removed.
 Update custom providers to use the corresponding parameterized scope methods and constants.
 In authorization details payloads, replace `https://keycloak.org/auth-type/dynamic-oauth2-scope` with `https://keycloak.org/auth-type/parameterized-oauth2-scope`.
 
+=== Cluster-aware scheduled tasks use the task name as the lock key
+// https://github.com/keycloak/keycloak/issues/56201
+
+`ClusterAwareScheduledTaskRunner` now uses `ScheduledTask.getTaskName()` as its cluster lock key instead of the task's simple class name.
+Tasks that use the default implementation keep their existing key.
+
+If your extension overrides `getTaskName()`, check that instances of the same class with different names can safely run concurrently on different nodes.
+Conversely, tasks of different classes that return the same name now share a lock, so one can be skipped while the other is running.
+Use the same stable task name on every node for work that must not overlap, and distinct names for tasks that must run independently.
+
 === `EventType` is now an interface
 // https://github.com/keycloak/keycloak/issues/55852
 
@@ -1086,6 +1247,24 @@ Update these workflows to fix their expressions.
 Creating or updating a workflow now fails when `schedule.after` is not a duration of at least 1 second, or when `schedule.batch-size` is not greater than 0.
 Previously, such values caused an internal server error, or they were stored and the scheduled runs failed or did not process any resources.
 Existing workflows with such values must be fixed before they can be updated, including when enabling or disabling them in the Admin Console.
+
+=== Organization grants are preserved during token refresh
+// https://github.com/keycloak/keycloak/issues/56021
+
+The `+organization:*+` scope is evaluated against the user's current memberships when tokens are issued or refreshed.
+New memberships are included, and removed or disabled memberships are omitted without failing the refresh.
+The refresh token is scoped to any organizations the user is a member whenever making authorization requests or refreshing tokens.
+
+Explicit `organization:<alias>` grants will scope the refresh token to the organization granted when making an authorization request and fail with `invalid_grant` if an organization is deleted or disabled, or the user is no longer a member.
+Clients can narrow an explicit grant to one of its originally granted organizations without changing the refresh token's grant.
+
+Refresh tokens containing an organization scope or grant, including the `+organization:*+` scope, fail with `invalid_grant` while Organizations are disabled for the realm.
+Re-enable Organizations before refreshing these tokens.
+Authorization and token requests that explicitly request an organization scope fail with `invalid_scope` while Organizations are disabled.
+
+Refresh tokens issued before this change for explicit organization grants with an organization alias in the `organization` claim are rejected during refresh with `invalid_grant`.
+This also applies to offline refresh tokens with explicit organization grants.
+Clients using these tokens must obtain a new authorization grant.
 
 === Organization Redirect URL now validated against the account client
 
@@ -1388,6 +1567,16 @@ With `ifResourceExists=FAIL`, such a request now fails.
 With `ifResourceExists=OVERWRITE`, it fails as well, because the partial import does not overwrite organizations.
 To import the other resources of the file with these policies, remove the organizations from the file.
 
+=== Updating an authentication execution without a priority keeps its priority
+// https://github.com/keycloak/keycloak/issues/55932
+
+The Admin REST API endpoint `PUT /admin/realms/\{realm}/authentication/flows/\{flowAlias}/executions` no longer changes the priority of an execution when the request does not contain `priority`.
+Since version 25.0.0, such a request reset the priority to `0`, which moved the execution to the front of its flow.
+To change the priority of an execution, send the new value in the request.
+
+The `getPriority()` and `setPriority()` methods of `AuthenticationExecutionInfoRepresentation` now use `Integer` instead of `int`.
+The value is `null` when a representation is created without a priority.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 
@@ -1415,6 +1604,21 @@ The embedded `loginFailures` cache is no longer created for single-site deployme
 
 If you had `--features=login-failures:v1` in your configuration, remove it before upgrading.
 Multi-site deployments that use an external Infinispan server are not affected; they continue to use the remote login failure provider.
+
+=== Legacy surrogate authentication setting and token claim removed
+// https://github.com/keycloak/keycloak/issues/56117
+
+The unsupported `surrogateAuthRequired` setting has been removed from `ClientModel`.
+It did not enforce caller verification.
+The field and its accessors remain on `ClientRepresentation` but are deprecated for compatibility with existing clients and realm exports.
+The Admin REST API and realm imports still accept this property, but the server ignores its value.
+Custom `ClientModel` implementations and client storage providers must remove overrides of `isSurrogateAuthRequired()` and `setSurrogateAuthRequired(boolean)`.
+
+The unused `verify_caller` token claim, its accessors on `AccessToken.Access`, and both `AccessToken.isVerifyCaller` methods have also been removed.
+Old token JSON containing this claim still parses, but the claim is ignored.
+The TypeScript admin client retains `surrogateAuthRequired` as a deprecated property and no longer exposes `verify_caller`.
+
+The unused `CLIENT.SURROGATE_AUTH_REQUIRED` database column has been dropped by a database migration.
 
 === Cache stack CLI option removed
 // https://github.com/keycloak/keycloak/issues/53461
@@ -1593,6 +1797,44 @@ Use `TokenVerifier` directly instead.
 The token introspection endpoint no longer supports `Accept: application/jwt` or returning a signed access token in the `jwt` claim.
 The *Support JWT claim in Introspection Response* client setting has been removed.
 Use `Accept: application/json` for introspection and link:{securing_apps_token_exchange_link}[Token Exchange] if you need to exchange a lightweight access token for a regular access token.
+
+=== Legacy client-initiated account linking endpoints removed
+// https://github.com/keycloak/keycloak/issues/39049
+
+The custom account linking protocol was deprecated in {project_name} 26.3 and disabled by default in 26.7.2.
+The broker endpoint `/realms/\{realm}/broker/\{provider}/link` and the Account REST endpoint `GET /realms/\{realm}/account/linked-accounts/\{provider}` have been removed.
+Remove the `allow-client-initiated-account-linking` option from your OpenID Connect provider configuration.
+Existing links remain valid, and users can still list and unlink accounts.
+
+To link an account, add `kc_action=idp_link:<provider-alias>` to the application's OpenID Connect authorization request and redirect the user's browser to the authorization URL.
+Applications that used the `account-link-url` field from internal-to-external token exchange responses must also use this action.
+See link:{securing_apps_identitybrokering_clientlink_link}[{securing_apps_identitybrokering_clientlink_name}] for prerequisites and an example.
+
+The Java class `org.keycloak.representations.account.AccountLinkUriRepresentation` and the TypeScript interface `AccountLinkUriRepresentation` exported by `@keycloak/keycloak-account-ui` have been removed.
+If you maintain a custom Account Console, remove the type import and any code that reads `accountLinkUri`, `nonce`, or `hash` from the legacy endpoint's response.
+With the {project_name} JavaScript adapter, call `keycloak.login({ action: "idp_link:" + providerAlias })` to start linking.
+
+If you maintain a custom provider, remove references to `BrokerUtil.createClientInitiatedLinkURI`, `Urls.identityProviderLinkRequest`, `AbstractIdentityProvider.getLinkingUrl`, and `AbstractIdentityProvider.ACCOUNT_LINK_URL`.
+The `IdpLinkAction.KC_ACTION_LINKING_IDENTITY_PROVIDER` authentication session note has also been removed.
+The `IdpLinkAction.IDP_LINK_STATUS` note now contains `PENDING` while the broker is processing the request.
+Check for this value before parsing the result as a `KcActionStatus`.
+
+==== Account linking events
+
+The upgrade automatically removes `CLIENT_INITIATED_ACCOUNT_LINKING` and `CLIENT_INITIATED_ACCOUNT_LINKING_ERROR` from each realm's enabled event types.
+You can still retrieve and filter stored events by their original names through the Admin REST API.
+The `EventType` type in `@keycloak/keycloak-admin-client` no longer includes these names.
+
+If you explicitly configured these events in server options, update the affected options before upgrading.
+Leaving a removed event name in these settings can prevent the server from starting.
+
+* For user event metrics, remove `client_initiated_account_linking` from `event-metrics-user-events` or replace it with `federated_identity_link` to monitor all account linking flows.
+An empty filter collects metrics for all user events.
+* For email notifications, remove both event names from `spi-events-listener--email--include-events` and `spi-events-listener--email--exclude-events` wherever they appear.
+
+If the removed events were the only types explicitly selected for a realm, the upgrade disables user event storage for that realm.
+To continue recording account linking through `idp_link`, enable user event storage and select `FEDERATED_IDENTITY_LINK` and `FEDERATED_IDENTITY_LINK_ERROR`.
+The upgrade does not select these events automatically because they also cover other account linking flows.
 
 === Reset password email endpoint removed from Admin REST API
 // https://github.com/keycloak/keycloak/issues/49244

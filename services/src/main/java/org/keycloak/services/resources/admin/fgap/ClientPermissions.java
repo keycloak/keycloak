@@ -16,7 +16,6 @@
  */
 package org.keycloak.services.resources.admin.fgap;
 
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -28,15 +27,12 @@ import java.util.Set;
 import jakarta.ws.rs.ForbiddenException;
 
 import org.keycloak.authorization.AuthorizationProvider;
-import org.keycloak.authorization.common.ClientModelIdentity;
-import org.keycloak.authorization.common.DefaultEvaluationContext;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.model.Scope;
 import org.keycloak.authorization.permission.ResourcePermission;
-import org.keycloak.authorization.policy.evaluation.EvaluationContext;
 import org.keycloak.authorization.store.PolicyStore;
 import org.keycloak.authorization.store.ResourceStore;
 import org.keycloak.models.AdminRoles;
@@ -44,14 +40,10 @@ import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientScopeModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
-import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.idm.authorization.Permission;
 import org.keycloak.storage.StorageId;
 
-import org.jboss.logging.Logger;
-
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE;
-import static org.keycloak.services.resources.admin.fgap.AdminPermissionManagement.TOKEN_EXCHANGE;
 
 /**
  * Manages default policies for all users.
@@ -61,7 +53,6 @@ import static org.keycloak.services.resources.admin.fgap.AdminPermissionManageme
  * @version $Revision: 1 $
  */
 class ClientPermissions implements ClientPermissionEvaluator,  ClientPermissionManagement {
-    private static final Logger logger = Logger.getLogger(ClientPermissions.class);
     protected final KeycloakSession session;
     protected final RealmModel realm;
     protected final AuthorizationProvider authz;
@@ -108,10 +99,6 @@ class ClientPermissions implements ClientPermissionEvaluator,  ClientPermissionM
         return MAP_ROLES_COMPOSITE_SCOPE + ".permission.client." + client.getId();
     }
 
-    private String getExchangeToPermissionName(ClientModel client) {
-        return TOKEN_EXCHANGE + ".permission.client." + client.getId();
-    }
-
      private void initialize(ClientModel client) {
         ResourceServer server = root.findOrCreateResourceServer(client);
         if (server==null) return;
@@ -130,7 +117,6 @@ class ClientPermissions implements ClientPermissionEvaluator,  ClientPermissionM
         Scope mapRoleClientScope = root.initializeScope(MAP_ROLES_CLIENT_SCOPE, server);
         Scope mapRoleCompositeScope = root.initializeScope(MAP_ROLES_COMPOSITE_SCOPE, server);
         Scope configureScope = root.initializeScope(CONFIGURE_SCOPE, server);
-        Scope exchangeToScope = root.initializeScope(TOKEN_EXCHANGE, server);
 
         String resourceName = getResourceName(client);
         Resource resource = authz.getStoreFactory().getResourceStore().findByName(server, resourceName);
@@ -144,7 +130,6 @@ class ClientPermissions implements ClientPermissionEvaluator,  ClientPermissionM
             scopeset.add(mapRoleScope);
             scopeset.add(mapRoleClientScope);
             scopeset.add(mapRoleCompositeScope);
-            scopeset.add(exchangeToScope);
             resource.updateScopes(scopeset);
         }
         String managePermissionName = getManagePermissionName(client);
@@ -177,11 +162,6 @@ class ClientPermissions implements ClientPermissionEvaluator,  ClientPermissionM
         if (mapRoleCompositePermission == null) {
             Helper.addEmptyScopePermission(authz, server, mapRoleCompositePermissionName, resource, mapRoleCompositeScope);
         }
-        String exchangeToPermissionName = getExchangeToPermissionName(client);
-        Policy exchangeToPermission = authz.getStoreFactory().getPolicyStore().findByName(server, exchangeToPermissionName);
-        if (exchangeToPermission == null) {
-            Helper.addEmptyScopePermission(authz, server, exchangeToPermissionName, resource, exchangeToScope);
-        }
     }
 
     private void deletePolicy(String name, ResourceServer server) {
@@ -201,7 +181,6 @@ class ClientPermissions implements ClientPermissionEvaluator,  ClientPermissionM
         deletePolicy(getMapRolesClientScopePermissionName(client), server);
         deletePolicy(getMapRolesCompositePermissionName(client), server);
         deletePolicy(getConfigurePermissionName(client), server);
-        deletePolicy(getExchangeToPermissionName(client), server);
         Resource resource = authz.getStoreFactory().getResourceStore().findByName(server, getResourceName(client));;
         if (resource != null) authz.getStoreFactory().getResourceStore().delete(resource.getId());
     }
@@ -227,10 +206,6 @@ class ClientPermissions implements ClientPermissionEvaluator,  ClientPermissionM
 
     private Scope manageScope(ResourceServer server) {
         return authz.getStoreFactory().getScopeStore().findByName(server, AdminPermissionManagement.MANAGE_SCOPE);
-    }
-
-    private Scope exchangeToScope(ResourceServer server) {
-        return authz.getStoreFactory().getScopeStore().findByName(server, TOKEN_EXCHANGE);
     }
 
     private Scope configureScope(ResourceServer server) {
@@ -322,64 +297,8 @@ class ClientPermissions implements ClientPermissionEvaluator,  ClientPermissionM
         scopes.put(MAP_ROLES_SCOPE,  mapRolesPermission(client).getId());
         scopes.put(MAP_ROLES_CLIENT_SCOPE, mapRolesClientScopePermission(client).getId());
         scopes.put(MAP_ROLES_COMPOSITE_SCOPE, mapRolesCompositePermission(client).getId());
-        scopes.put(TOKEN_EXCHANGE, exchangeToPermission(client).getId());
         return scopes;
     }
-
-    @Override
-    public boolean canExchangeTo(ClientModel authorizedClient, ClientModel client) {
-        return canExchangeTo(authorizedClient, client, null);
-    }
-
-    @Override
-    public boolean canExchangeTo(ClientModel authorizedClient, ClientModel to, AccessToken token) {
-
-        ResourceServer server = resourceServer(to);
-        if (server == null) {
-            logger.debug("No resource server set up for target client");
-            return false;
-        }
-
-        Resource resource =  authz.getStoreFactory().getResourceStore().findByName(server, getResourceName(to));
-        if (resource == null) {
-            logger.debug("No resource object set up for target client");
-            return false;
-        }
-
-        Policy policy = authz.getStoreFactory().getPolicyStore().findByName(server, getExchangeToPermissionName(to));
-        if (policy == null) {
-            logger.debug("No permission object set up for target client");
-            return false;
-        }
-
-        Set<Policy> associatedPolicies = policy.getAssociatedPolicies();
-        // if no policies attached to permission then just do default behavior
-        if (associatedPolicies == null || associatedPolicies.isEmpty()) {
-            logger.debug("No policies set up for permission on target client");
-            return false;
-        }
-
-        Scope scope = exchangeToScope(server);
-        if (scope == null) {
-            logger.debug(TOKEN_EXCHANGE + " not initialized");
-            return false;
-        }
-        ClientModelIdentity identity = new ClientModelIdentity(session, authorizedClient, token);
-        EvaluationContext context = new DefaultEvaluationContext(identity, session) {
-            @Override
-            public Map<String, Collection<String>> getBaseAttributes() {
-                Map<String, Collection<String>> attributes = super.getBaseAttributes();
-                attributes.put(CLIENT_ID_ATTRIBUTE, Arrays.asList(authorizedClient.getClientId()));
-                return attributes;
-            }
-
-        };
-        return root.evaluatePermission(resource, server, context, scope);
-    }
-
-
-
-
 
     @Override
     public boolean canManage(ClientModel client) {
@@ -566,13 +485,6 @@ class ClientPermissions implements ClientPermissionEvaluator,  ClientPermissionM
 
         Scope scope = mapRolesScope(server);
         return root.evaluatePermission(resource, server, scope);
-    }
-
-    @Override
-    public Policy exchangeToPermission(ClientModel client) {
-        ResourceServer server = resourceServer(client);
-        if (server == null) return null;
-        return authz.getStoreFactory().getPolicyStore().findByName(server, getExchangeToPermissionName(client));
     }
 
     @Override

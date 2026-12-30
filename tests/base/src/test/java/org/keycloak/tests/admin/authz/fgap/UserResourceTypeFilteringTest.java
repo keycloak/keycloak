@@ -35,6 +35,7 @@ import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.KeycloakBuilder;
 import org.keycloak.admin.client.resource.BearerAuthFilter;
 import org.keycloak.admin.client.resource.RolePoliciesResource;
+import org.keycloak.admin.client.resource.UsersResource;
 import org.keycloak.admin.ui.rest.model.SessionRepresentation;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.models.AdminRoles;
@@ -131,6 +132,84 @@ public class UserResourceTypeFilteringTest extends AbstractPermissionTest {
         search = realmAdminClient.realm(realm.getName()).users().search(null, -1, -1);
         assertFalse(search.isEmpty());
         assertTrue(search.stream().map(UserRepresentation::getUsername).noneMatch(notAllowedUsers::contains));
+    }
+
+    @Test
+    @DatabaseTest
+    public void testUserWithoutAdminRolesOrPermissionsCannotQueryUsers() {
+        UserRepresentation admin = createUser("admin2", "password");
+        UserRepresentation target = realm.admin().users().search("user-0").get(0);
+
+        try (Keycloak client = clientWithoutAdminRoles(admin.getUsername())) {
+            UsersResource users = client.realm(realm.getName()).users();
+
+            assertThrows(ForbiddenException.class, users::list);
+            assertThrows(ForbiddenException.class, () -> users.search(target.getUsername(), 0, 10));
+            assertThrows(ForbiddenException.class, () -> users.searchByUsername(target.getUsername(), null));
+            assertThrows(ForbiddenException.class, () -> users.searchByEmail("user-0@example.com", null));
+            assertThrows(ForbiddenException.class, users::count);
+            assertThrows(ForbiddenException.class, () -> users.count(null, null, null, target.getUsername()));
+            assertThrows(ForbiddenException.class, () -> users.get(target.getId()).toRepresentation());
+
+            UserPolicyRepresentation allowAdmin = createUserPolicy(realm, adminPermissionsClient, "Allow Admin2 Policy", admin.getId());
+            createPermission(adminPermissionsClient, target.getId(), usersType, Set.of(VIEW), allowAdmin);
+
+            assertEquals(target.getId(), users.get(target.getId()).toRepresentation().getId());
+            assertThrows(ForbiddenException.class, users::list);
+            assertThrows(ForbiddenException.class, () -> users.search(target.getUsername(), 0, 10));
+            assertThrows(ForbiddenException.class, users::count);
+        }
+    }
+
+    @Test
+    @DatabaseTest
+    public void testUserWithoutAdminRolesRespectsUserViewPermissions() {
+        UserRepresentation admin = createUser("admin2", "password");
+        UserRepresentation victim = UserBuilder.create("victim2")
+                .name("victim2", "W2")
+                .email("victim2@win2.local")
+                .build();
+        try (Response response = realm.admin().users().create(victim)) {
+            victim.setId(ApiUtil.getCreatedId(response));
+        }
+
+        UserPolicyRepresentation allowAdmin = createUserPolicy(realm, adminPermissionsClient, "Allow Admin2 Policy", admin.getId());
+        createAllPermission(adminPermissionsClient, usersType, allowAdmin, Set.of(VIEW));
+
+        UserPolicyRepresentation denyAdmin = createUserPolicy(Logic.NEGATIVE, realm, adminPermissionsClient, "Deny Admin2 Policy", admin.getId());
+        createPermission(adminPermissionsClient, victim.getId(), usersType, Set.of(VIEW), denyAdmin);
+
+        try (Keycloak client = clientWithoutAdminRoles(admin.getUsername())) {
+            UsersResource users = client.realm(realm.getName()).users();
+
+            assertThrows(ForbiddenException.class, () -> users.get(victim.getId()).toRepresentation());
+
+            List<UserRepresentation> listedUsers = users.list(0, 100);
+            assertTrue(listedUsers.stream().noneMatch(user -> victim.getId().equals(user.getId())));
+            assertTrue(listedUsers.stream().anyMatch(user -> admin.getId().equals(user.getId())));
+            assertEquals(1, users.searchByUsername("user-0", true).size());
+            assertTrue(users.search(victim.getUsername(), 0, 10).isEmpty());
+            assertTrue(users.searchByUsername(victim.getUsername(), null).isEmpty());
+            assertTrue(users.searchByEmail(victim.getEmail(), null).isEmpty());
+
+            assertEquals(realm.admin().users().count() - 1, users.count());
+            assertEquals(listedUsers.size(), users.count());
+            assertEquals(0, users.count(victim.getUsername()));
+            assertEquals(0, users.count(null, null, null, victim.getUsername()));
+            assertEquals(0, users.count(null, null, victim.getEmail(), null));
+        }
+    }
+
+    private Keycloak clientWithoutAdminRoles(String username) {
+        return KeycloakBuilder.builder()
+                .serverUrl(keycloakUrls.getBaseUrl().toString())
+                .realm(realm.getName())
+                .grantType(OAuth2Constants.PASSWORD)
+                .clientId("myclient")
+                .clientSecret("mysecret")
+                .username(username)
+                .password("password")
+                .build();
     }
 
     @Test
