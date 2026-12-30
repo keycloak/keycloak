@@ -478,6 +478,7 @@ public class JpaUserFederatedStorageProvider implements
 
     @Override
     public void joinGroup(RealmModel realm, String userId, GroupModel group) {
+        if (em.find(FederatedUserGroupMembershipEntity.class, new FederatedUserGroupMembershipEntity.Key(userId, group.getId())) != null) return;
         createIndex(realm, userId);
         FederatedUserGroupMembershipEntity entity = new FederatedUserGroupMembershipEntity();
         entity.setUserId(userId);
