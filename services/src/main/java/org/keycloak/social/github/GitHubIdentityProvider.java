@@ -34,7 +34,10 @@ import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpRequest;
 import org.keycloak.http.simple.SimpleHttpResponse;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.UserModel;
+import org.keycloak.representations.IDToken;
 import org.keycloak.util.BasicAuthHelper;
+import org.keycloak.util.Booleans;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -165,7 +168,8 @@ public class GitHubIdentityProvider extends AbstractOAuth2IdentityProvider imple
                     BrokeredIdentityContext user = extractIdentityFromProfile(null, profile);
 
                     if (user.getEmail() == null) {
-                        setResolvedEmail(user, searchEmail(accessToken));
+                        PrimaryEmail primaryEmail = searchEmail(accessToken);
+                        setResolvedEmail(user, primaryEmail.email(), primaryEmail.verified());
                     }
                     return user;
 		} catch (Exception e) {
@@ -177,16 +181,35 @@ public class GitHubIdentityProvider extends AbstractOAuth2IdentityProvider imple
 	 * Sets the e-mail address resolved from the user's e-mail list, for an account whose profile states none, both on
 	 * the brokered identity and in the profile stored for the mappers, so that a mapper reading the profile's
 	 * {@code email} field sees the same address as the brokered identity.
+	 * <p>
+	 * Also records GitHub's {@code verified} flag for that address so Trust Email does not mark an unconfirmed
+	 * address as verified.
 	 */
-	void setResolvedEmail(BrokeredIdentityContext user, String email) {
+	void setResolvedEmail(BrokeredIdentityContext user, String email, boolean verified) {
 		user.setEmail(email);
+		user.getContextData().put(IDToken.EMAIL_VERIFIED, verified);
 		Object profile = user.getContextData().get(AbstractJsonUserAttributeMapper.CONTEXT_JSON_NODE);
 		if (profile instanceof ObjectNode) {
 			((ObjectNode) profile).put("email", email);
 		}
 	}
 
-	private String searchEmail(String accessToken) {
+	/**
+	 * With Trust Email enabled, honor GitHub's verification status for the selected address when it was recorded.
+	 * Falls back to the default Trust Email behavior when the status is unavailable (for example a public profile
+	 * e-mail, which GitHub only exposes after confirmation).
+	 */
+	@Override
+	protected void setEmailVerified(UserModel user, BrokeredIdentityContext context) {
+		Boolean emailVerified = (Boolean) context.getContextData().get(IDToken.EMAIL_VERIFIED);
+		if (Booleans.isFalse(getConfig().isTrustEmail()) || emailVerified == null) {
+			super.setEmailVerified(user, context);
+			return;
+		}
+		user.setEmailVerified(emailVerified);
+	}
+
+	private PrimaryEmail searchEmail(String accessToken) {
 		try (SimpleHttpResponse response = SimpleHttp.create(session).doGet(emailUrl)
                         .header("Authorization", "Bearer " + accessToken)
                         .header("Accept", "application/json")
@@ -199,21 +222,51 @@ public class GitHubIdentityProvider extends AbstractOAuth2IdentityProvider imple
 
                     JsonNode emails = response.asJson();
                     logger.tracef("emails retrieved from github: %s", emails);
-                    if (emails.isArray()) {
-                        Iterator<JsonNode> loop = emails.elements();
-                        while (loop.hasNext()) {
-                            JsonNode mail = loop.next();
-                            JsonNode primary = mail.get("primary");
-                            if (primary != null && primary.asBoolean()) {
-                                return getJsonProperty(mail, "email");
-                            }
-                        }
+                    PrimaryEmail primaryEmail = resolvePrimaryEmail(emails);
+                    if (primaryEmail != null) {
+                        return primaryEmail;
                     }
 
                     throw new IdentityBrokerException("Primary email from github is not found in the user's email list.");
 		} catch (Exception e) {
 			throw new IdentityBrokerException("Primary email could not be retrieved from the github endpoint", e);
 		}
+	}
+
+	/**
+	 * Selects the primary address from GitHub's e-mail list and its verification status.
+	 * Missing or non-true {@code verified} is treated as unverified.
+	 *
+	 * @return the primary address, or {@code null} when none is marked primary
+	 */
+	static PrimaryEmail resolvePrimaryEmail(JsonNode emails) {
+		if (emails == null || !emails.isArray()) {
+			return null;
+		}
+		Iterator<JsonNode> loop = emails.elements();
+		while (loop.hasNext()) {
+			JsonNode mail = loop.next();
+			JsonNode primary = mail.get("primary");
+			if (primary != null && primary.asBoolean()) {
+				JsonNode emailNode = mail.get("email");
+				if (emailNode == null || emailNode.isNull()) {
+					return null;
+				}
+				String email = emailNode.asText();
+				if (email == null || email.isBlank()) {
+					return null;
+				}
+				JsonNode verified = mail.get("verified");
+				return new PrimaryEmail(email, verified != null && verified.asBoolean());
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Primary address selected from GitHub's {@code /user/emails} response.
+	 */
+	record PrimaryEmail(String email, boolean verified) {
 	}
 
     private void verifyToken(String accessToken) throws IOException {
