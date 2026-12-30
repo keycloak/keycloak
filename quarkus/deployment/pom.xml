@@ -15,6 +15,10 @@
 
     <artifactId>keycloak-quarkus-server-deployment</artifactId>
 
+    <properties>
+        <checkerframework.processors>org.checkerframework.checker.resourceleak.ResourceLeakChecker,org.checkerframework.checker.formatter.FormatterChecker,io.quarkus.annotation.processor.ExtensionAnnotationProcessor</checkerframework.processors>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.keycloak</groupId>

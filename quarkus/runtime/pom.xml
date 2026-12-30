@@ -13,6 +13,9 @@
     <name>Keycloak Quarkus Server Extension</name>
     <artifactId>keycloak-quarkus-server</artifactId>
     <description>Keycloak Server</description>
+    <properties>
+        <checkerframework.processors>org.checkerframework.checker.resourceleak.ResourceLeakChecker,org.checkerframework.checker.formatter.FormatterChecker,io.quarkus.annotation.processor.ExtensionAnnotationProcessor</checkerframework.processors>
+    </properties>
     <dependencies>
         <dependency>
             <groupId>org.checkerframework</groupId>

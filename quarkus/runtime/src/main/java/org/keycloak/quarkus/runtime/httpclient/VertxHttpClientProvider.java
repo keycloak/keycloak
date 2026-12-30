@@ -202,7 +202,19 @@ public class VertxHttpClientProvider implements HttpClientProvider {
                 clientReq.end();
             });
 
-            return awaitResult(future);
+            try {
+                return awaitResult(future);
+            } catch (IOException e) {
+                future.thenAccept(result -> {
+                    if (result instanceof AutoCloseable closeable) {
+                        try {
+                            closeable.close();
+                        } catch (Exception ignored) {
+                        }
+                    }
+                });
+                throw e;
+            }
         });
     }
 
