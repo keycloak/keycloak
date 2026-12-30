@@ -405,6 +405,35 @@ test.describe("Admin events tab of resources", () => {
     await assertEvents(page, ["GROUP CREATE", "REALM_ROLE_MAPPING CREATE"]);
   });
 
+  test("Group shows the removal of its role mappings in the Admin Console", async ({
+    page,
+  }) => {
+    const realmName = await createRealm();
+    const roleName = `role-${uuid()}`;
+    const groupName = `group-${uuid()}`;
+    await adminClient.createRealmRole({ name: roleName, realm: realmName });
+    const { id } = await adminClient.createGroup(groupName, realmName);
+    await adminClient.addRealmRoleToGroup(id, roleName, realmName);
+    const role = await adminClient.getRealmRole(roleName, realmName);
+    await adminClient.deleteRoleMappingsInBulk(
+      "groups",
+      id,
+      [role!],
+      realmName,
+    );
+
+    await openRealm(page, realmName);
+    await goToGroups(page);
+    await clickTableRowItem(page, groupName);
+    await page.getByTestId("admin-events-tab").click();
+
+    await assertEvents(page, [
+      "GROUP CREATE",
+      "REALM_ROLE_MAPPING CREATE",
+      "REALM_ROLE_MAPPING DELETE",
+    ]);
+  });
+
   test("Group shows its membership and child group events on separate tabs", async ({
     page,
   }) => {
@@ -523,6 +552,41 @@ test.describe("Admin events tab of resources", () => {
     await page.getByRole("tab", { name: "Admin events" }).click();
 
     await assertEvents(page, ["USER CREATE"]);
+  });
+
+  test("User shows the removal of its role mappings in the Admin Console", async ({
+    page,
+  }) => {
+    const realmName = await createRealm();
+    const username = `user-${uuid()}`;
+    const roleName = `role-${uuid()}`;
+    await adminClient.createRealmRole({ name: roleName, realm: realmName });
+    const { id } = await adminClient.createUser({
+      username,
+      enabled: true,
+      realm: realmName,
+    });
+    await adminClient.addRealmRoleToUser(id!, roleName, realmName);
+    const role = await adminClient.getRealmRole(roleName, realmName);
+    await adminClient.deleteRoleMappingsInBulk(
+      "users",
+      id!,
+      [role!],
+      realmName,
+    );
+
+    await openRealm(page, realmName);
+    await goToUsers(page);
+    await searchItem(page, "Search user", username);
+    await clickTableRowItem(page, username);
+    await page.getByTestId("events-tab").click();
+    await page.getByRole("tab", { name: "Admin events" }).click();
+
+    await assertEvents(page, [
+      "USER CREATE",
+      "REALM_ROLE_MAPPING CREATE",
+      "REALM_ROLE_MAPPING DELETE",
+    ]);
   });
 
   test.describe("Organization", () => {

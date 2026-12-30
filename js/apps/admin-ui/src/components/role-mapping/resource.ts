@@ -108,6 +108,12 @@ export type RoleDeleteRequest = {
   clientId?: string;
 };
 
+// The admin events of deleteRoleMappings are recorded with the request path, not with the path of the role mappings.
+export const roleMappingDeleteEventPath = (
+  type: string,
+  id: string | undefined,
+) => `ui-ext/role-mapping-delete/${type}/${id}`;
+
 export const deleteRoleMappings = async (
   adminClient: KeycloakAdminClient,
   type: string,

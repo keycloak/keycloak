@@ -29,6 +29,7 @@ import {
 } from "../components/client-scope/ClientScopeTypes";
 import { useConfirmDialog } from "../components/confirm-dialog/ConfirmDialog";
 import { RoleMapping, Row } from "../components/role-mapping/RoleMapping";
+import { roleMappingDeleteEventPath } from "../components/role-mapping/resource";
 import {
   RoutableTabs,
   useRoutableTab,
@@ -306,6 +307,7 @@ export default function EditClientScope() {
                   resourcePath={[
                     `client-scopes/${id}`,
                     `client-scopes/${id}/*`,
+                    roleMappingDeleteEventPath("clientScopes", id),
                     // Events of changing the realm default scopes
                     `default-default-client-scopes/${id}`,
                     `default-optional-client-scopes/${id}`,

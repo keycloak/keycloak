@@ -402,6 +402,33 @@ class AdminClient {
     }
   }
 
+  // Removes role mappings through the endpoint the Admin Console uses, which records the events below its own path.
+  async deleteRoleMappingsInBulk(
+    type: string,
+    id: string,
+    roles: RoleRepresentation[],
+    realm: string = this.#client.realmName,
+  ) {
+    await this.#login();
+    const accessToken = await this.#authClient.getAccessToken();
+    const response = await fetch(
+      `${SERVER_URL}/admin/realms/${realm}/ui-ext/role-mapping-delete/${type}/${id}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(
+          roles.map((role) => ({ roleId: role.id, roleName: role.name })),
+        ),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`Deleting the role mappings failed: ${response.status}`);
+    }
+  }
+
   async getRealmRole(name: string, realm: string = this.#client.realmName) {
     await this.#login();
     return await this.#client.roles.findOneByName({ name, realm });

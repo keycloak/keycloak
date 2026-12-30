@@ -38,6 +38,7 @@ import {
 import { PermissionsTab } from "../components/permission-tab/PermissionTab";
 import { RoleForm } from "../components/role-form/RoleForm";
 import { RoleMapping } from "../components/role-mapping/RoleMapping";
+import { roleMappingDeleteEventPath } from "../components/role-mapping/resource";
 import {
   RoutableTabs,
   useRoutableTab,
@@ -345,12 +346,17 @@ export default function RealmRoleTabs() {
                         `clients/${clientId}/roles/${roleName}/composites`,
                         `roles-by-id/${id}`,
                         `roles-by-id/${id}/*`,
+                        roleMappingDeleteEventPath("roles", id),
                       ]}
                     />
                   )
                 ) : (
                   <AdminEvents
-                    resourcePath={[`roles-by-id/${id}`, `roles-by-id/${id}/*`]}
+                    resourcePath={[
+                      `roles-by-id/${id}`,
+                      `roles-by-id/${id}/*`,
+                      roleMappingDeleteEventPath("roles", id),
+                    ]}
                   />
                 )}
               </Tab>

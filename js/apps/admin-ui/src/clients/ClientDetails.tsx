@@ -27,6 +27,7 @@ import { DownloadDialog } from "../components/download-dialog/DownloadDialog";
 import type { KeyValueType } from "../components/key-value-form/key-value-convert";
 import { KeycloakSpinner } from "@keycloak/keycloak-ui-shared";
 import { PermissionsTab } from "../components/permission-tab/PermissionTab";
+import { roleMappingDeleteEventPath } from "../components/role-mapping/resource";
 import { RolesList } from "../components/roles-list/RolesList";
 import {
   RoutableTabs,
@@ -831,6 +832,7 @@ export default function ClientDetails() {
                       resourcePath={[
                         `clients/${client.id}`,
                         `clients/${client.id}/*`,
+                        roleMappingDeleteEventPath("clients", client.id!),
                       ]}
                     />
                   </Tab>

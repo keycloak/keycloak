@@ -33,6 +33,7 @@ import {
   RoutableTabs,
   useRoutableTab,
 } from "../components/routable-tabs/RoutableTabs";
+import { roleMappingDeleteEventPath } from "../components/role-mapping/resource";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useAccess } from "../context/access/Access";
 import { useRealm } from "../context/realm-context/RealmContext";
@@ -482,6 +483,7 @@ export default function EditUser() {
                         resourcePath={[
                           `users/${user.id}`,
                           `users/${user.id}/*`,
+                          roleMappingDeleteEventPath("users", user.id!),
                         ]}
                       />
                     </Tab>
