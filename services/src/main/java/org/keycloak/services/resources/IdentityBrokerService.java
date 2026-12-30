@@ -40,6 +40,7 @@ import jakarta.ws.rs.core.Response.Status;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.authentication.AuthenticationProcessor;
+import org.keycloak.authentication.AuthenticatorUtil;
 import org.keycloak.authentication.RequiredActionContext;
 import org.keycloak.authentication.authenticators.broker.AbstractIdpAuthenticator;
 import org.keycloak.authentication.authenticators.broker.IdpConfirmOverrideLinkAuthenticator;
@@ -657,12 +658,15 @@ public class IdentityBrokerService implements UserAuthenticationIdentityProvider
             return Response.status(302).location(redirect).build();
 
         } else {
-            // The authentication session may already hold a user, for example the SSO cookie user on a forced
-            // re-authentication. Completing as a different user is rejected here, before the federated identity
-            // is updated or the session user is replaced, so the caller gets the different-user error page
-            // instead of failing later when the session user is changed.
+            // On a forced re-authentication the authentication session already holds the SSO cookie user.
+            // Completing as a different user is rejected here, before the federated identity is updated or
+            // the session user is replaced, so the caller gets the different-user error page instead of
+            // failing later when the session user is changed. Outside forced re-authentication the session
+            // user may only be a pre-selected user (for example from organization selection) and the broker
+            // identity is the one that must be used, so no rejection applies there.
             UserModel sessionUser = authenticationSession.getAuthenticatedUser();
-            if (sessionUser != null && !sessionUser.getId().equals(federatedUser.getId())) {
+            if (AuthenticatorUtil.isForcedReauthentication(authenticationSession)
+                    && sessionUser != null && !sessionUser.getId().equals(federatedUser.getId())) {
                 event.detail(Details.EXISTING_USER, sessionUser.getId());
                 event.error(Errors.DIFFERENT_USER_AUTHENTICATED);
                 return ErrorPage.error(session, authenticationSession, Response.Status.BAD_REQUEST,
