@@ -31,6 +31,7 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserProvider;
 import org.keycloak.models.cache.infinispan.entities.CachedUser;
+import org.keycloak.models.utils.ReadOnlyUserModelDelegate;
 import org.keycloak.storage.DatastoreProvider;
 import org.keycloak.storage.StoreManagers;
 
@@ -94,6 +95,56 @@ public class UserCacheSessionSetNotBeforeTest {
     }
 
     @Test
+    public void skipsUpdateWhenPreviouslyLoadedCachedUserIsMissingFromStore() {
+        AtomicBoolean updateCalled = new AtomicBoolean();
+        AtomicBoolean invalidationRegistered = new AtomicBoolean();
+        AtomicInteger lookupCount = new AtomicInteger();
+
+        RealmModel realm = stubRealm();
+        UserModel user = stubUser();
+        UserProvider delegate = stubDelegate(updateCalled, new AtomicInteger(), () -> lookupCount.incrementAndGet() == 1 ? user : null);
+        UserCacheSession session = newSession(delegate, realm, user, invalidationRegistered, false);
+        UserAdapter adapter = (UserAdapter) session.getUserById(realm, USER_ID);
+
+        adapter.getGroupsCountByNameContaining("");
+        session.setNotBeforeForUser(realm, user, 1234);
+
+        assertTrue(invalidationRegistered.get());
+        assertFalse(updateCalled.get());
+    }
+
+    @Test
+    public void skipsUpdateWhenReadOnlyCachedUserIsMissingFromStore() {
+        AtomicBoolean updateCalled = new AtomicBoolean();
+        AtomicBoolean invalidationRegistered = new AtomicBoolean();
+
+        RealmModel realm = stubRealm();
+        UserModel user = stubUser();
+        UserProvider delegate = stubDelegate(updateCalled, new AtomicInteger(), () -> null);
+        UserCacheSession session = newSession(delegate, realm, user, invalidationRegistered, false, false, true);
+
+        session.setNotBeforeForUser(realm, user, 1234);
+
+        assertTrue(invalidationRegistered.get());
+        assertFalse(updateCalled.get());
+    }
+
+    @Test
+    public void skipsUpdateWhenNonCachedUserIsMissingFromStore() {
+        AtomicBoolean updateCalled = new AtomicBoolean();
+        AtomicBoolean invalidationRegistered = new AtomicBoolean();
+
+        RealmModel realm = stubRealm();
+        UserModel user = stubUser();
+        UserProvider delegate = stubDelegate(updateCalled, new AtomicInteger(), () -> null);
+        UserCacheSession session = newSession(delegate, realm, user, invalidationRegistered, false, true, false);
+
+        session.setNotBeforeForUser(realm, user, 1234);
+
+        assertFalse(updateCalled.get());
+    }
+
+    @Test
     public void updatesNotBeforeWhenUserExists() {
         AtomicBoolean updateCalled = new AtomicBoolean();
         AtomicInteger recordedNotBefore = new AtomicInteger(-1);
@@ -130,6 +181,12 @@ public class UserCacheSessionSetNotBeforeTest {
 
     private static UserCacheSession newSession(UserProvider userDelegate, RealmModel realm, UserModel user,
                                                AtomicBoolean invalidationRegistered, boolean lookupReturnsNull) {
+        return newSession(userDelegate, realm, user, invalidationRegistered, lookupReturnsNull, false, false);
+    }
+
+    private static UserCacheSession newSession(UserProvider userDelegate, RealmModel realm, UserModel user,
+                                               AtomicBoolean invalidationRegistered, boolean lookupReturnsNull,
+                                               boolean rawLookup, boolean readOnlyLookup) {
         KeycloakSession kcSession = stub(KeycloakSession.class, (proxy, method, args) -> {
             switch (method.getName()) {
                 case "getProvider":
@@ -160,7 +217,15 @@ public class UserCacheSessionSetNotBeforeTest {
 
             @Override
             public UserModel getUserById(RealmModel r, String id) {
-                return lookupReturnsNull ? null : new UserAdapter(cached, this, kcSession, r);
+                if (lookupReturnsNull) {
+                    return null;
+                }
+
+                UserAdapter adapter = new UserAdapter(cached, this, kcSession, r);
+                if (rawLookup) {
+                    return user;
+                }
+                return readOnlyLookup ? new ReadOnlyUserModelDelegate(adapter) : adapter;
             }
 
             @Override

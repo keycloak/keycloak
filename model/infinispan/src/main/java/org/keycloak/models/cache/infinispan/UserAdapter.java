@@ -116,10 +116,8 @@ public class UserAdapter implements CachedUserModel {
     }
 
     boolean invalidateAndCheckExists() {
-        if (updated == null) {
-            userProviderCache.registerUserInvalidation(cached);
-            updated = modelSupplier.get();
-        }
+        userProviderCache.registerUserInvalidation(cached);
+        updated = getUserModel();
         return updated != null;
     }
 
