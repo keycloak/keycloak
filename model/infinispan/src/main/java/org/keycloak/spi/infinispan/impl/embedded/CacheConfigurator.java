@@ -20,13 +20,14 @@ package org.keycloak.spi.infinispan.impl.embedded;
 import java.lang.invoke.MethodHandles;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.keycloak.Config;
-import org.keycloak.common.Profile;
 import org.keycloak.common.util.DurationConverter;
 import org.keycloak.config.CachingOptions;
 import org.keycloak.config.OptionsUtil;
@@ -53,6 +54,7 @@ import org.infinispan.configuration.cache.HashConfigurationBuilder;
 import org.infinispan.configuration.cache.LockingConfiguration;
 import org.infinispan.configuration.parsing.ConfigurationBuilderHolder;
 import org.infinispan.eviction.EvictionStrategy;
+import org.infinispan.manager.EmbeddedCacheManager;
 import org.infinispan.transaction.LockingMode;
 import org.infinispan.transaction.TransactionMode;
 import org.infinispan.transaction.lookup.EmbeddedTransactionManagerLookup;
@@ -71,7 +73,6 @@ import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.C
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.CRL_CACHE_DEFAULT_MAX;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.CRL_CACHE_NAME;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.KEYS_CACHE_DEFAULT_MAX;
-import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.KEYS_CACHE_MAX_IDLE_SECONDS;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.KEYS_CACHE_NAME;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.LOCAL_CACHE_NAMES;
 import static org.keycloak.connections.infinispan.InfinispanConnectionProvider.LOCAL_MAX_COUNT_CACHES;
@@ -105,6 +106,7 @@ public final class CacheConfigurator {
     private static final int MIN_NUM_OWNERS_REMOTE_CACHE = 2;
     private static final long DEFAULT_LIFESPAN = Duration.ofHours(1).toMillis();
     private static final int DISABLED_LIFESPAN = -1;
+    private static final List<String> LIFESPAN_CACHES = List.of(AUTHORIZATION_CACHE_NAME, REALM_CACHE_NAME, USER_CACHE_NAME, KEYS_CACHE_NAME, CRL_CACHE_NAME);
 
     private CacheConfigurator() {
     }
@@ -422,35 +424,48 @@ public final class CacheConfigurator {
     }
 
     /**
-     * Configures the entry lifespan for the local caches (realm, user, and authorization).
+     * Configures the entry lifespan for the local caches (realm, user, authorization, keys, and CRL).
      * <p>
-     * When the {@link Profile.Feature#STATELESS} feature is enabled, the default lifespan is set to
-     * {@link #DEFAULT_LIFESPAN} milliseconds; otherwise, entries are immortal by default.
+     * The default lifespan is {@link #DEFAULT_LIFESPAN} milliseconds, which bounds how long an entry can stay stale
+     * if an invalidation message is lost. A zero or negative configured value makes the entries immortal.
      *
      * @param holder The {@link ConfigurationBuilderHolder} where the caches are configured.
      * @param config The Keycloak configuration, which may provide per-cache lifespan overrides.
      * @throws IllegalStateException if a cache is not defined in the {@code holder}.
      */
     public static void configureLocalCachesExpiration(ConfigurationBuilderHolder holder, Config.Scope config) {
-        var defaultLifespan = Profile.isFeatureEnabled(Profile.Feature.STATELESS) ? DEFAULT_LIFESPAN : DISABLED_LIFESPAN;
-        Stream.of(AUTHORIZATION_CACHE_NAME, REALM_CACHE_NAME, USER_CACHE_NAME)
-                .forEach(name -> setExpiration(holder, config, name, defaultLifespan));
+        LIFESPAN_CACHES.forEach(name -> setExpiration(holder, config, name, DEFAULT_LIFESPAN));
     }
 
     /**
-     * Adds the lifespan configuration properties for the local caches (realm, user, and authorization) to the given
-     * provider configuration builder.
+     * Adds the lifespan configuration properties for the local caches (realm, user, authorization, keys, and CRL) to
+     * the given provider configuration builder.
      *
      * @param builder The {@link ProviderConfigurationBuilder} to add the properties to.
      */
     public static void addExpirationConfiguration(ProviderConfigurationBuilder builder) {
-        Stream.of(AUTHORIZATION_CACHE_NAME, REALM_CACHE_NAME, USER_CACHE_NAME)
-                .forEach(name -> builder.property()
+        LIFESPAN_CACHES.forEach(name -> builder.property()
                         .name(CacheConfigurator.lifespanConfigKey(name))
                         .helpText("Sets the lifespan of stored objects for cache %s. A zero or negative value makes the entries immortal, meaning they never expire. %s".formatted(name, OptionsUtil.DURATION_DESCRIPTION))
                         .label("lifespan")
                         .type(ProviderConfigProperty.STRING_TYPE)
                         .add());
+    }
+
+    /**
+     * Describes the effective lifespan of the local caches that expire their entries, for example {@code realms=PT1H, users=PT1H}.
+     *
+     * @param cacheManager The cache manager holding the configured caches.
+     * @return The lifespan per cache, where caches that are not defined are skipped and entries that never expire are shown as {@code never}.
+     */
+    public static String describeLocalCachesLifespan(EmbeddedCacheManager cacheManager) {
+        return LIFESPAN_CACHES.stream()
+                .filter(name -> cacheManager.getCacheConfiguration(name) != null)
+                .map(name -> {
+                    var lifespan = cacheManager.getCacheConfiguration(name).expiration().lifespan();
+                    return name + "=" + (lifespan <= 0 ? "never" : Duration.ofMillis(lifespan));
+                })
+                .collect(Collectors.joining(", "));
     }
 
     // private methods below
@@ -615,7 +630,6 @@ public final class CacheConfigurator {
                 return builder;
             case KEYS_CACHE_NAME:
                 builder.simpleCache(true);
-                builder.expiration().maxIdle(KEYS_CACHE_MAX_IDLE_SECONDS, TimeUnit.SECONDS);
                 builder.memory().whenFull(EvictionStrategy.REMOVE).maxCount(KEYS_CACHE_DEFAULT_MAX);
                 return builder;
             case AUTHORIZATION_CACHE_NAME:
@@ -648,6 +662,15 @@ public final class CacheConfigurator {
                 .map(Duration::toMillis)
                 .map(value -> value <= 0 ? DISABLED_LIFESPAN : value)
                 .orElse(defaultLifespan);
-        builder.expiration().lifespan(lifespan, TimeUnit.MILLISECONDS);
+        var expiration = builder.expiration();
+        // Infinispan requires max-idle to be lower than the lifespan, and a max-idle that is not lower never triggers
+        // as the lifespan expires the entry first. Entries with an explicit longer lifespan, for example federated users,
+        // still inherit the max-idle, so keep it just below the lifespan instead of disabling it.
+        if (lifespan > 0 && expiration.maxIdle() >= lifespan) {
+            long maxIdle = lifespan > 1 ? lifespan - 1 : -1;
+            logger.warnf("The max-idle of %d ms of cache '%s' is not lower than its lifespan of %d ms, setting it to %d ms.", expiration.maxIdle(), cacheName, lifespan, maxIdle);
+            expiration.maxIdle(maxIdle, TimeUnit.MILLISECONDS);
+        }
+        expiration.lifespan(lifespan, TimeUnit.MILLISECONDS);
     }
 }

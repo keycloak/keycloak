@@ -37,7 +37,10 @@ import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.common.util.Time;
 import org.keycloak.connections.infinispan.DefaultInfinispanConnectionProviderFactory;
 import org.keycloak.connections.infinispan.NodeInfo;
+import org.keycloak.models.cache.infinispan.ClearCacheEvent;
+import org.keycloak.models.cache.infinispan.events.InvalidationEvent;
 import org.keycloak.models.sessions.infinispan.CacheDecorators;
+import org.keycloak.spi.infinispan.impl.embedded.CacheConfigurator;
 
 import org.infinispan.Cache;
 import org.infinispan.lifecycle.ComponentStatus;
@@ -70,6 +73,7 @@ public class InfinispanClusterProvider implements ClusterProvider {
     private final ExecutorService localExecutor;
 
     private final long clockSkewThresholdMillis;
+    private static final int EVENT_LIFESPAN_SECONDS = 120;
 
     public InfinispanClusterProvider(int clusterStartupTime, NodeInfo nodeInfo, Cache<String, Object> workCache,
                                       ExecutorService localExecutor, long clockSkewThresholdMillis) {
@@ -209,8 +213,41 @@ public class InfinispanClusterProvider implements ClusterProvider {
             logger.tracef("Sending event with key %s: %s", eventKey, events);
         }
 
+        try {
+            sendEvent(eventKey, wrappedEvent);
+        } catch (RuntimeException e) {
+            // Other events, for example session removals or scheduled tasks, are not necessarily safe to deliver twice.
+            if (events.stream().allMatch(InfinispanClusterProvider::isCacheEvent)) {
+                // The event is lost for nodes that did not acknowledge it in time, and they would keep serving stale data.
+                // The failure is still reported to the caller, additionally retry once asynchronously on a best-effort basis.
+                logger.warnf(e, "Failed to send event with key %s, retrying once asynchronously", eventKey);
+                retryEvent(eventKey, wrappedEvent);
+            }
+            // The event is lost for nodes that did not acknowledge it in time, and they would keep serving stale data.
+            // The failure is still reported to the caller, but no retry is attempted.
+            throw e;
+        }
+    }
+
+    private static boolean isCacheEvent(ClusterEvent event) {
+        return event instanceof InvalidationEvent || event instanceof ClearCacheEvent;
+    }
+
+    private void sendEvent(String eventKey, WrapperClusterEvent wrappedEvent) {
         CacheDecorators.ignoreReturnValues(workCache)
-              .put(eventKey, wrappedEvent, 120, TimeUnit.SECONDS);
+              .put(eventKey, wrappedEvent, EVENT_LIFESPAN_SECONDS, TimeUnit.SECONDS);
+    }
+
+    private void retryEvent(String eventKey, WrapperClusterEvent wrappedEvent) {
+        // skipped if the node is stopping, as there is nothing left to deliver
+        runIfRunning(() -> CacheDecorators.ignoreReturnValues(workCache)
+                .putAsync(eventKey, wrappedEvent, EVENT_LIFESPAN_SECONDS, TimeUnit.SECONDS)
+                .whenComplete((ignored, throwable) -> {
+                    if (throwable != null) {
+                        logger.errorf(throwable, "Giving up sending event with key %s after a retry. Other nodes might serve stale cached data until the cache entries expire. Lifespan of local caches: %s", eventKey,
+                                CacheConfigurator.describeLocalCachesLifespan(workCache.getCacheManager()));
+                    }
+                }));
     }
 
     @Listener(observation = Listener.Observation.POST)

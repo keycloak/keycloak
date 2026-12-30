@@ -170,6 +170,7 @@ public class DefaultCacheEmbeddedConfigProviderFactory implements CacheEmbeddedC
         logger.debug("Configuring Infinispan for multi-site deployment");
         CacheConfigurator.removeClusteredCaches(holder);
         CacheConfigurator.checkCachesExist(holder, Arrays.stream(LOCAL_CACHE_NAMES));
+        CacheConfigurator.configureLocalCachesExpiration(holder, keycloakConfig);
         configureMetrics(keycloakConfig, holder);
         // Disable JGroups, not required when the data is stored in the Remote Cache.
         // The existing caches are local and do not require JGroups to work properly.
