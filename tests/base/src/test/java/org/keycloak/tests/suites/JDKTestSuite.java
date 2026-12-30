@@ -11,6 +11,7 @@ import org.keycloak.tests.keys.JavaKeystoreKeyProviderTest;
 import org.keycloak.tests.oauth.AuthorizationCodeTest;
 import org.keycloak.tests.policy.PasswordPolicyTest;
 import org.keycloak.tests.saml.SamlClientTest;
+import org.keycloak.tests.script.DeployedScriptAuthenticatorTest;
 import org.keycloak.tests.transactions.TransactionsTest;
 import org.keycloak.tests.x509.X509BrowserLoginTest;
 
@@ -32,6 +33,7 @@ import org.junit.platform.suite.api.Suite;
         AuthorizationCodeTest.class,
         SamlClientTest.class,
         X509BrowserLoginTest.class,
+        DeployedScriptAuthenticatorTest.class,
 })
 public class JDKTestSuite {
 }

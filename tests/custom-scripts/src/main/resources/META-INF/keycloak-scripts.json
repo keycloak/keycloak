@@ -1,13 +1,35 @@
 {
   "authenticators": [
+    {
+      "name": "My Authenticator",
+      "fileName": "authenticator-a.js"
+    }
   ],
   "mappers": [
+    {
+      "name": "My Mapper",
+      "fileName": "mapper-a.js"
+    }
+  ],
+  "saml-mappers": [
+    {
+      "name": "My SAML Mapper",
+      "fileName": "saml-mapper-a.js"
+    }
   ],
   "policies": [
     {
       "name": "Default Policy",
       "fileName": "scripts/default-policy.js",
       "description": "A policy that grants access only for users within this realm"
+    },
+    {
+      "name": "Grant Policy",
+      "fileName": "policy-grant.js"
+    },
+    {
+      "name": "Deny Policy",
+      "fileName": "policy-deny.js"
     }
   ]
 }

@@ -1,10 +1,10 @@
-package org.keycloak.tests.authz.services.config;
+package org.keycloak.tests.script;
 
 import org.keycloak.common.Profile;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 
-public class DeployedScriptPolicyServerConfig implements KeycloakServerConfig {
+class DeployedScriptsServerConfig implements KeycloakServerConfig {
 
     @Override
     public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {

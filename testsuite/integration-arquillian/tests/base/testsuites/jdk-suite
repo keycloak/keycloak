@@ -1,4 +1,3 @@
-DeployedScriptAuthenticatorTest
 KcOidcBrokerTest
 KerberosLdapTest
 LDAPUserLoginTest

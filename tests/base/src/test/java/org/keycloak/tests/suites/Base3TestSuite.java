@@ -14,6 +14,7 @@ import org.junit.platform.suite.api.Suite;
         "org.keycloak.tests.policy",
         "org.keycloak.tests.providers",
         "org.keycloak.tests.saml",
+        "org.keycloak.tests.script",
         "org.keycloak.tests.securityprofile",
         "org.keycloak.tests.session",
         "org.keycloak.tests.sessionlimits",
