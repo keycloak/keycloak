@@ -5,9 +5,9 @@ import org.keycloak.testframework.injection.SuiteSupport;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.tests.admin.tracing.TracingTest;
-import org.keycloak.tests.broker.IdentityProviderStoreTokenV1Test;
+import org.keycloak.tests.broker.IdentityProviderStoreTokenV2Test;
 import org.keycloak.tests.broker.IdpCreateUserIfUniqueAuthenticatorTest;
-import org.keycloak.tests.broker.SamlIdentityProviderStoreTokenV1Test;
+import org.keycloak.tests.broker.SamlIdentityProviderStoreTokenV2Test;
 import org.keycloak.tests.broker.oidc.KcOidcBrokerClientSecretBasicAuthTest;
 import org.keycloak.tests.broker.oidc.KcOidcBrokerClientSecretJwtTest;
 import org.keycloak.tests.broker.oidc.KcOidcBrokerPkceTest;
@@ -32,8 +32,8 @@ import org.junit.platform.suite.api.Suite;
         // SAML broker — exercises SAML artifact resolution, metadata fetch
         KcSamlBrokerTest.class,
         // Token store — exercises token exchange, userinfo via outgoing HTTP
-        IdentityProviderStoreTokenV1Test.class,
-        SamlIdentityProviderStoreTokenV1Test.class,
+        IdentityProviderStoreTokenV2Test.class,
+        SamlIdentityProviderStoreTokenV2Test.class,
         // IdP creation — exercises OIDC discovery download
         IdpCreateUserIfUniqueAuthenticatorTest.class,
         // Tracing — verifies OTel factory variant
