@@ -56,6 +56,11 @@ public class RegexPolicyProvider implements PolicyProvider {
     }
 
     @Override
+    public boolean supportsResourceIndependentEvaluation() {
+        return true;
+    }
+
+    @Override
     public void evaluate(Evaluation evaluation) {
         AuthorizationProvider authorizationProvider = evaluation.getAuthorizationProvider();
         RegexPolicyRepresentation policy = representationFunction.apply(evaluation.getPolicy(), authorizationProvider);

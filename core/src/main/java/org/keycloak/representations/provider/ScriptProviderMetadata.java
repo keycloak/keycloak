@@ -17,6 +17,7 @@
 package org.keycloak.representations.provider;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 public class ScriptProviderMetadata {
 
@@ -25,6 +26,7 @@ public class ScriptProviderMetadata {
     private String name;
     private String fileName;
     private String description;
+    private boolean supportsResourceIndependentEvaluation;
 
     @JsonIgnore
     private String code;
@@ -69,6 +71,15 @@ public class ScriptProviderMetadata {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+    public boolean getSupportsResourceIndependentEvaluation() {
+        return supportsResourceIndependentEvaluation;
+    }
+
+    public void setSupportsResourceIndependentEvaluation(boolean supportsResourceIndependentEvaluation) {
+        this.supportsResourceIndependentEvaluation = supportsResourceIndependentEvaluation;
     }
 
     public String getCode() {

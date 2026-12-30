@@ -44,6 +44,7 @@ import org.keycloak.authorization.model.Policy.FilterOption;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.model.Scope;
+import org.keycloak.authorization.policy.evaluation.EvaluationContext;
 import org.keycloak.authorization.policy.evaluation.PolicyEvaluator;
 import org.keycloak.authorization.store.ResourceStore;
 import org.keycloak.authorization.store.ScopeStore;
@@ -159,6 +160,7 @@ public class AdminPermissionsSchema extends AuthorizationSchema {
     public static final ResourceType ORGANIZATIONS = new ResourceType(ORGANIZATIONS_RESOURCE_TYPE, Set.of(MANAGE, VIEW));
     private static final String AUTHORIZATION_USER = "kc.authz.fgap.user";
     private static final String AUTHORIZATION_REALM_ID = "kc.authz.fgap.realm.id";
+    private static final String AUTHORIZATION_CONTEXT = "kc.authz.fgap.context";
     private static final String SKIP_EVALUATION = "kc.authz.fgap.skip";
     static final String EXTEND_CHILDREN_CACHE = "kc.authz.fgap.extend.children";
     static final String GROUP_PERMISSIONS_CACHE = "kc.authz.fgap.group.permissions";
@@ -793,6 +795,18 @@ public class AdminPermissionsSchema extends AuthorizationSchema {
 
     private static UserModel getAdminUser(KeycloakSession session) {
         return session == null ? null : session.getAttribute(AUTHORIZATION_USER, UserModel.class);
+    }
+
+    /**
+     * Binds the admin's {@link EvaluationContext} to the session so partial evaluation of search and count queries can
+     * resolve context conditions (time, client, script, regex) that depend on the request, not just on the admin user.
+     */
+    public static void setAdminEvaluationContext(KeycloakSession session, EvaluationContext context) {
+        session.setAttribute(AUTHORIZATION_CONTEXT, context);
+    }
+
+    public static EvaluationContext getAdminEvaluationContext(KeycloakSession session) {
+        return session == null ? null : session.getAttribute(AUTHORIZATION_CONTEXT, EvaluationContext.class);
     }
 
     /**

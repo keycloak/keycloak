@@ -18,12 +18,17 @@
 
 package org.keycloak.authorization.fgap.evaluation.partial;
 
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+import org.keycloak.authorization.fgap.evaluation.GroupMemberDecision;
 import org.keycloak.authorization.model.Policy;
+import org.keycloak.authorization.policy.evaluation.Evaluation;
 import org.keycloak.authorization.policy.provider.PolicyProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.UserModel;
+import org.keycloak.representations.idm.authorization.Logic;
 import org.keycloak.representations.idm.authorization.ResourceType;
 
 /**
@@ -44,6 +49,9 @@ public interface PartialEvaluationPolicyProvider {
          * The evaluation resulted in a DENY
          */
         DENY,
+
+        /** A failed aggregate with an effective negative child, before applying its own logic. */
+        EXPLICIT_DENY,
 
         /**
          * The evaluation should be skipped and the next policy should be evaluated. It is up
@@ -84,6 +92,21 @@ public interface PartialEvaluationPolicyProvider {
      */
     boolean supports(Policy policy);
 
+    /** Whether a failed policy consists entirely of positive subject selectors that missed this administrator. */
+    static boolean isUnmatchedAllowlist(Policy policy, Predicate<Policy> selectorMissed) {
+        if (policy.getLogic() != Logic.POSITIVE) {
+            return false;
+        }
+        return switch (policy.getType()) {
+            case "user", "group", "role" -> selectorMissed.test(policy);
+            case "aggregate" -> {
+                Set<Policy> children = policy.getAssociatedPolicies();
+                yield !children.isEmpty() && children.stream().allMatch(child -> isUnmatchedAllowlist(child, selectorMissed));
+            }
+            default -> false;
+        };
+    }
+
     /**
      * Evaluate if the given {@code policy} grants access to the given {@code subject}.
      *
@@ -93,6 +116,31 @@ public interface PartialEvaluationPolicyProvider {
      * @return {@code true} if access is granted. Otherwise, returns {@code false}
      */
     boolean evaluate(KeycloakSession session, Policy policy, UserModel subject);
+
+    /** Classifies the completed direct evaluation of this policy for a group member scope. */
+    default GroupMemberDecision getMemberDecision(Evaluation evaluation) {
+        return GroupMemberDecision.of(evaluation.getPermission(), evaluation.getPolicy(), evaluation.getEffect());
+    }
+
+    default Outcome evaluateMemberOutcome(KeycloakSession session, Policy policy, UserModel subject) {
+        return evaluateOutcome(session, policy, subject);
+    }
+
+    /**
+     * Whether this {@code policy} identifies the {@code subject}, that is, whether its underlying membership test matches
+     * the subject before applying the policy logic. A subject selector (user, group, role) identifies the subject when it
+     * selects them regardless of being positive or negative; a context condition (time, client, script, regex) never
+     * identifies a subject. Used in member scope to decide whether an aggregated policy targets the admin: it does when at
+     * least one of its subject selectors identifies the admin, or when it has no subject selectors at all.
+     *
+     * @param session the session
+     * @param policy the policy
+     * @param subject the subject
+     * @return {@code true} if the policy identifies the subject
+     */
+    default boolean identifies(KeycloakSession session, Policy policy, UserModel subject) {
+        return Outcome.GRANT.equals(evaluateOutcome(session, policy, subject));
+    }
 
     default Outcome evaluateOutcome(KeycloakSession session, Policy policy, UserModel subject) {
         return evaluate(session, policy, subject) ? Outcome.GRANT : Outcome.DENY;

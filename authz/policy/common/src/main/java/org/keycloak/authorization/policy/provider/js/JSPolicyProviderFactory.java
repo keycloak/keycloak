@@ -23,7 +23,7 @@ import org.keycloak.scripting.ScriptingProvider;
  */
 public class JSPolicyProviderFactory implements PolicyProviderFactory<JSPolicyRepresentation>, EnvironmentDependentProviderFactory {
 
-    private final JSPolicyProvider provider = new JSPolicyProvider(this::getEvaluatableScript);
+    private final JSPolicyProvider provider = new JSPolicyProvider(this);
     private ScriptCache scriptCache;
 
     @Override
@@ -107,7 +107,11 @@ public class JSPolicyProviderFactory implements PolicyProviderFactory<JSPolicyRe
         return true;
     }
 
-    private EvaluatableScriptAdapter getEvaluatableScript(final AuthorizationProvider authz, final Policy policy) {
+    boolean supportsResourceIndependentEvaluation() {
+        return false;
+    }
+
+    EvaluatableScriptAdapter getEvaluatableScript(final AuthorizationProvider authz, final Policy policy) {
         return scriptCache.computeIfAbsent(policy.getId(), id -> {
             final ScriptingProvider scripting = authz.getKeycloakSession().getProvider(ScriptingProvider.class);
             ScriptModel script = getScriptModel(policy, authz.getRealm(), scripting);

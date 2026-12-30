@@ -26,13 +26,18 @@ import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuth2Constants;
+import org.keycloak.TokenVerifier;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.KeycloakBuilder;
 import org.keycloak.admin.client.resource.UsersResource;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.common.VerificationException;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.Constants;
 import org.keycloak.models.credential.OTPCredentialModel;
+import org.keycloak.models.utils.ModelToRepresentation;
+import org.keycloak.protocol.oidc.mappers.GroupMembershipMapper;
+import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
@@ -50,8 +55,11 @@ import org.keycloak.testframework.realm.ManagedUser;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.server.KeycloakUrls;
 import org.keycloak.testframework.util.ApiUtil;
+import org.keycloak.tests.utils.admin.AdminApiUtil;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.IMPERSONATE;
 import static org.keycloak.authorization.fgap.AdminPermissionsSchema.MANAGE;
@@ -74,6 +82,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -916,37 +925,86 @@ public class UserResourceTypeEvaluationTest extends AbstractPermissionTest {
         }
     }
 
-    @Test
-    public void testViewUserMemberOfGroupDeniedByMemberScopeIsForbidden() {
-        UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
-        UserPolicyRepresentation allowMyAdmin = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy", myadmin.getId());
-
-        // grant myadmin 'view' on all users
-        createAllPermission(adminPermissionsClient, usersType, allowMyAdmin, Set.of(VIEW));
-
-        GroupRepresentation permittedGroup = createGroup("view-permitted-group");
-        GroupRepresentation unpermittedGroup = createGroup("view-unpermitted-group");
-
-        // myadmin can view/view-members only for the permitted group
-        createGroupPermission(permittedGroup, Set.of(VIEW, VIEW_MEMBERS), allowMyAdmin);
-
-        // a permission scoped to the unpermitted group grants another user, so it denies myadmin under UNANIMOUS.
-        // it includes 'view-members', which protects the group's members, so myadmin must be denied.
-        UserPolicyRepresentation allowAlice = createUserPolicy(realm, adminPermissionsClient, "Only Alice User Policy", userAlice.getId());
-        createGroupPermission(unpermittedGroup, Set.of(VIEW, VIEW_MEMBERS), allowAlice);
-
-        // create a user member of both groups
-        UserRepresentation targetUser = createUser("member-of-both");
-        realm.admin().users().get(targetUser.getId()).joinGroup(permittedGroup.getId());
-        realm.admin().users().get(targetUser.getId()).joinGroup(unpermittedGroup.getId());
-        realm.cleanup().add(r -> r.users().delete(targetUser.getId()));
-
-        // the unpermitted group protects its members via 'view-members', so myadmin must be denied
-        try {
-            realmAdminClient.realm(realm.getName()).users().get(targetUser.getId()).toRepresentation();
-            fail("Expected the user to be denied because the unpermitted group protects its members");
-        } catch (ForbiddenException expected) {
+    @ParameterizedTest(name = "configured groups claim present = {0}")
+    @ValueSource(booleans = {true, false})
+    public void testViewMemberByGroupsClaimOrMembership(boolean claimPresent) throws VerificationException {
+        GroupRepresentation topLevel = createGroup("reviewers");
+        GroupRepresentation parent = createGroup("department");
+        GroupRepresentation nested = new GroupRepresentation();
+        nested.setName(topLevel.getName());
+        try (Response response = realm.admin().groups().group(parent.getId()).subGroup(nested)) {
+            nested.setId(ApiUtil.getCreatedId(response));
         }
+        var admin = AdminApiUtil.findUserByUsername(realm.admin(), "myadmin");
+        realm.admin().users().get(admin.getId()).joinGroup(nested.getId());
+
+        GroupRepresentation members = createGroup("delegated-members");
+        userAlice.admin().joinGroup(members.getId());
+        String claim = "delegated_groups";
+        if (claimPresent) {
+            var client = AdminApiUtil.findClientByClientId(realm.admin(), "myclient");
+            var mapper = GroupMembershipMapper.create(claim, claim, false, null, true, false, false);
+            mapper.getConfig().put("full.path", "false");
+            try (Response response = client.getProtocolMappers().createMapper(ModelToRepresentation.toRepresentation(mapper))) {
+                assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+            }
+        }
+
+        GroupPolicyRepresentation policy = new GroupPolicyRepresentation();
+        policy.setName("Exclude department reviewers");
+        policy.setGroupsClaim(claim);
+        policy.setLogic(Logic.NEGATIVE);
+        policy.addGroup(nested.getId());
+        try (Response response = getPolicies().group().create(policy)) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+        }
+        createGroupPermission(members, Set.of(VIEW_MEMBERS), policy);
+        String encodedToken = realmAdminClient.tokenManager().grantToken().getToken();
+        var claims = TokenVerifier.create(encodedToken, AccessToken.class).getToken().getOtherClaims();
+        assertEquals(claimPresent ? List.of(topLevel.getName()) : null, claims.get(claim));
+
+        var users = realmAdminClient.realm(realm.getName()).users();
+        // The bare claim resolves to the top-level group. Without the claim the full membership path selects the nested group.
+        if (claimPresent) {
+            assertEquals(userAlice.getId(), users.get(userAlice.getId()).toRepresentation().getId());
+        } else {
+            assertThrows(ForbiddenException.class, () -> users.get(userAlice.getId()).toRepresentation());
+        }
+        List<String> expected = claimPresent ? List.of(userAlice.getId()) : List.of();
+        assertEquals(expected, users.search(userAlice.getUsername(), 0, 10).stream().map(UserRepresentation::getId).toList());
+        assertEquals(expected.size(), users.count(null, null, null, userAlice.getUsername()));
+    }
+
+    @Test
+    public void testViewSharedMemberThroughIndependentDelegation() {
+        UserRepresentation admin = realm.admin().users().search("myadmin").get(0);
+        var allowAdmin = createUserPolicy(realm, adminPermissionsClient, "Allow myadmin", admin.getId());
+        var allowAlice = createUserPolicy(realm, adminPermissionsClient, "Allow Alice", userAlice.getId());
+        GroupRepresentation groupA = createGroup("delegated-A");
+        GroupRepresentation groupB = createGroup("delegated-B");
+        createGroupPermission(groupA, Set.of(VIEW, VIEW_MEMBERS), allowAdmin);
+        createGroupPermission(groupB, Set.of(VIEW, VIEW_MEMBERS), allowAlice);
+
+        UserRepresentation shared = createUser("shared-member");
+        var target = realm.admin().users().get(shared.getId());
+        target.joinGroup(groupB.getId());
+        var users = realmAdminClient.realm(realm.getName()).users();
+        assertThrows(ForbiddenException.class, () -> users.get(shared.getId()).toRepresentation());
+
+        target.joinGroup(groupA.getId());
+        assertEquals(shared.getId(), users.get(shared.getId()).toRepresentation().getId());
+        assertEquals(List.of(groupA.getId()), users.get(shared.getId()).groups().stream().map(GroupRepresentation::getId).toList());
+        assertEquals(1, users.count(null, null, null, shared.getUsername()));
+        assertEquals(List.of(shared.getId()), users.search(shared.getUsername(), 0, 10).stream().map(UserRepresentation::getId).toList());
+
+        var membersA = realmAdminClient.realm(realm.getName()).groups().group(groupA.getId());
+        assertEquals(List.of(shared.getId()), membersA.members().stream().map(UserRepresentation::getId).toList());
+
+        var denyAdmin = createUserPolicy(Logic.NEGATIVE, realm, adminPermissionsClient, "Protect members of B", admin.getId());
+        createPermission(adminPermissionsClient, groupB.getId(), AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, Set.of(VIEW_MEMBERS), denyAdmin);
+        assertThrows(ForbiddenException.class, () -> users.get(shared.getId()).toRepresentation());
+        assertEquals(0, users.count(null, null, null, shared.getUsername()));
+        assertTrue(membersA.members().isEmpty());
     }
 
     @Test
@@ -1059,7 +1117,7 @@ public class UserResourceTypeEvaluationTest extends AbstractPermissionTest {
     }
 
     @Test
-    public void testManageUserMemberOfGroupDeniedByMemberScopeIsForbidden() {
+    public void testUsersManageGrantSurvivesUnmatchedGroupMemberPermission() {
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
         UserPolicyRepresentation allowMyAdmin = createUserPolicy(realm, adminPermissionsClient, "Only My Admin User Policy", myadmin.getId());
 
@@ -1069,11 +1127,6 @@ public class UserResourceTypeEvaluationTest extends AbstractPermissionTest {
         GroupRepresentation permittedGroup = createGroup("manage-permitted-group");
         GroupRepresentation unpermittedGroup = createGroup("manage-unpermitted-group");
 
-        // myadmin can manage/manage-members only for the permitted group
-        createGroupPermission(permittedGroup, Set.of(MANAGE, MANAGE_MEMBERS), allowMyAdmin);
-
-        // a permission scoped to the unpermitted group grants another user, so it denies myadmin under UNANIMOUS.
-        // it includes 'manage-members', which protects the group's members, so myadmin must be denied.
         UserPolicyRepresentation allowAlice = createUserPolicy(realm, adminPermissionsClient, "Only Alice User Policy", userAlice.getId());
         createGroupPermission(unpermittedGroup, Set.of(MANAGE, MANAGE_MEMBERS), allowAlice);
 
@@ -1083,17 +1136,10 @@ public class UserResourceTypeEvaluationTest extends AbstractPermissionTest {
         realm.admin().users().get(targetUser.getId()).joinGroup(unpermittedGroup.getId());
         realm.cleanup().add(r -> r.users().delete(targetUser.getId()));
 
-        // the unpermitted group protects its members via 'manage-members', so myadmin must be denied
         UserRepresentation rep = realm.admin().users().get(targetUser.getId()).toRepresentation();
         rep.setFirstName("updated");
-        try {
-            realmAdminClient.realm(realm.getName()).users().get(targetUser.getId()).update(rep);
-            fail("Expected the user update to be denied because the unpermitted group protects its members");
-        } catch (ForbiddenException expected) {
-        }
-
-        // the denied update must not have been persisted
-        assertThat(realm.admin().users().get(targetUser.getId()).toRepresentation().getFirstName(), nullValue());
+        realmAdminClient.realm(realm.getName()).users().get(targetUser.getId()).update(rep);
+        assertEquals("updated", realm.admin().users().get(targetUser.getId()).toRepresentation().getFirstName());
     }
 
     @Test

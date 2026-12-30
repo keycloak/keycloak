@@ -19,7 +19,10 @@ package org.keycloak.services.resources.admin;
 
 import java.util.Optional;
 
+import org.keycloak.authorization.common.DefaultEvaluationContext;
+import org.keycloak.authorization.common.KeycloakIdentity;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.authorization.identity.Identity;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
@@ -42,6 +45,13 @@ public class AdminAuth {
     public AdminAuth(KeycloakSession session, RealmModel realm, AccessToken token, UserModel user, ClientModel client) {
         this(realm, token, AdminPermissionsSchema.setAdminUser(session, user), client);
         session.setAttribute(ADMIN_AUTH_KEY, this);
+        if (AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(realm)) {
+            // Bind the admin's evaluation context so partial evaluation of search and count queries can resolve
+            // context conditions (time, client, script, regex) that depend on the request rather than the admin user.
+            Identity identity = AdminPermissionsSchema.runWithoutAuthorization(session,
+                    () -> new KeycloakIdentity(token, session, realm, true, getUser()));
+            AdminPermissionsSchema.setAdminEvaluationContext(session, new DefaultEvaluationContext(identity, session));
+        }
     }
 
     public AdminAuth(RealmModel realm, AccessToken token, UserModel user, ClientModel client) {
