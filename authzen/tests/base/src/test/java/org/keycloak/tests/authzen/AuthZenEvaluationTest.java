@@ -139,6 +139,22 @@ public class AuthZenEvaluationTest {
         assertNull(result.header(X_REQUEST_ID));
     }
 
+    // A disabled user cannot sign in, so it must not be granted access through an evaluation either
+    @Test
+    public void testDisabledUserDeniedAdminResource() throws IOException {
+        realm.updateUserWithCleanup(ADMIN_USER, user -> user.enabled(false));
+
+        EvaluationResult result = authzenClient()
+              .evaluate(AuthZenClient.evaluationRequest()
+                    .subject(USER, ADMIN_USER)
+                    .action("read")
+                    .resource("endpoint", "/admin")
+                    .build());
+
+        assertEquals(200, result.statusCode());
+        assertFalse(result.decision());
+    }
+
     @Test
     public void testAdminUserAccessUsersResource() throws IOException {
         EvaluationResult result = authzenClient()

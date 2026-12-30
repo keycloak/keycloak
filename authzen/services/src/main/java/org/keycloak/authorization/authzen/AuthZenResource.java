@@ -221,7 +221,8 @@ public class AuthZenResource {
         Identity identity = switch (subject.type()) {
             case USER -> {
                 UserModel user = resolveUserId(realm, subject.id());
-                yield user != null ? new UserModelIdentity(realm, user) : null;
+                // A disabled user cannot sign in, so it must not be granted access through an evaluation either
+                yield user != null && user.isEnabled() ? new UserModelIdentity(realm, user) : null;
             }
             case CLIENT -> {
                 ClientModel subjectClient = realm.getClientByClientId(subject.id());

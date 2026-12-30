@@ -41,8 +41,23 @@ public class AuthZenSubjectPropertiesTest {
 
     @Test
     public void existingUserKeepsItsIdentityWithProperties() throws Exception {
-        UserModel user = proxy(UserModel.class, (object, method, args) -> "getId".equals(method.getName()) ? "user-id" : null);
+        UserModel user = user(true);
         assertEquals("user-id", resolve(AuthZen.SubjectType.USER, "alice", Map.of("role", "reader"), user).getId());
+    }
+
+    @Test
+    public void disabledUserHasNoIdentity() throws Exception {
+        UserModel user = user(false);
+        assertNull(resolve(AuthZen.SubjectType.USER, "alice", null, user));
+        assertNull(resolve(AuthZen.SubjectType.USER, "alice", Map.of("role", "reader"), user));
+    }
+
+    private static UserModel user(boolean enabled) {
+        return proxy(UserModel.class, (object, method, args) -> switch (method.getName()) {
+            case "getId" -> "user-id";
+            case "isEnabled" -> enabled;
+            default -> null;
+        });
     }
 
     private Identity resolve(AuthZen.SubjectType type, String id, Map<String, Object> properties, UserModel user) throws Exception {
