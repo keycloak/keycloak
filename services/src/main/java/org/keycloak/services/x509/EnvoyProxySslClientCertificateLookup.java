@@ -20,7 +20,8 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.cert.X509Certificate;
-import java.util.StringTokenizer;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.keycloak.common.util.PemUtils;
 import org.keycloak.http.HttpRequest;
@@ -47,6 +48,9 @@ public class EnvoyProxySslClientCertificateLookup implements X509ClientCertifica
      *
      *   x-forwarded-client-cert: key1="url encoded value 1";key2="url encoded value 2";...
      *
+     * A proxy appends its own element after a comma, so the header can hold several elements. Only
+     * the last one was added by the proxy Keycloak is deployed behind.
+     *
      * Following keys are supported by this implementation:
      *
      * 1. Cert - The entire client certificate in URL encoded PEM format.
@@ -65,28 +69,26 @@ public class EnvoyProxySslClientCertificateLookup implements X509ClientCertifica
             return null;
         }
 
-        String xfcc = httpRequest.getHttpHeaders().getRequestHeaders().getFirst(XFCC_HEADER);
-        if (xfcc == null) {
+        List<String> xfccValues = httpRequest.getHttpHeaders().getRequestHeader(XFCC_HEADER);
+        if (xfccValues == null || xfccValues.isEmpty()) {
             return null;
         }
 
         X509Certificate[] certs = null;
 
         try {
-            StringTokenizer st = new StringTokenizer(xfcc, ";");
-            while (st.hasMoreTokens()) {
-                String token = st.nextToken();
+            for (String token : split(lastElement(xfccValues.get(xfccValues.size() - 1)), ';')) {
                 int index = token.indexOf("=");
                 if (index != -1) {
                     String key = token.substring(0, index).trim();
                     String value = token.substring(index + 1).trim();
 
                     if (key.equals(XFCC_HEADER_CHAIN_KEY)) {
-                        // Chain contains the entire chain including the leaf certificate so we can stop processing the header.
+                        // Chain contains the entire chain including the leaf certificate so we can stop processing the element.
                         certs = PemUtils.decodeCertificates(decodeValue(value));
                         break;
                     } else if (key.equals(XFCC_HEADER_CERT_KEY)) {
-                        // Cert contains only the leaf certificate. We need to continue processing the header in case Chain is present.
+                        // Cert contains only the leaf certificate. We need to continue processing the element in case Chain is present.
                         certs = PemUtils.decodeCertificates(decodeValue(value));
                     }
                 }
@@ -98,6 +100,53 @@ public class EnvoyProxySslClientCertificateLookup implements X509ClientCertifica
         }
 
         return certs;
+    }
+
+    /**
+     * Returns the element a proxy appended last, which is the one describing the TLS connection the
+     * header is reporting on. Earlier elements were added further upstream, and include whatever the
+     * client itself sent when the proxy appends to the header rather than resetting it.
+     */
+    private static String lastElement(String headerValue) {
+        List<String> elements = split(headerValue, ',');
+        return elements.isEmpty() ? "" : elements.get(elements.size() - 1);
+    }
+
+    /**
+     * Splits on separators that are not inside a quoted value. Envoy quotes a value holding a comma
+     * or a semicolon, such as a subject distinguished name, so splitting on every occurrence lets a
+     * value supply the key that follows it. A quote left open gives no element or key boundary at
+     * all, so such a header is rejected rather than parsed.
+     */
+    private static List<String> split(String value, char separator) {
+        List<String> parts = new ArrayList<>();
+        boolean quoted = false;
+        int start = 0;
+
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '"') {
+                quoted = !quoted;
+            } else if (c == separator && !quoted) {
+                addPart(parts, value.substring(start, i));
+                start = i + 1;
+            }
+        }
+
+        if (quoted) {
+            throw new IllegalArgumentException("Unbalanced quote in " + XFCC_HEADER + " header");
+        }
+
+        addPart(parts, value.substring(start));
+
+        return parts;
+    }
+
+    private static void addPart(List<String> parts, String part) {
+        part = part.trim();
+        if (!part.isEmpty()) {
+            parts.add(part);
+        }
     }
 
     private String decodeValue(String value) {

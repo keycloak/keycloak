@@ -30,6 +30,12 @@ import org.junit.Test;
 
 public class EnvoyProxySslClientCertificateLookupTest {
 
+    // URL encoded PEM of the client certificate (CN=x509client) presented to the proxy.
+    private static final String CLIENT_CERT = "-----BEGIN%20CERTIFICATE-----%0AMIIBVTCB%2FKADAgECAggX9bbmjJbJVjAKBggqhkjOPQQDAjAYMRYwFAYDVQQDEw1j%0AbGllbnQtc3ViLWNhMB4XDTI0MDkxNjExNDUzM1oXDTI1MDkxNjExNDUzM1owFTET%0AMBEGA1UEAxMKeDUwOWNsaWVudDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJIk%0A8XcabnGpwh2tDYlrKzQ1Z2X8SNrtBo4RypOfv7Vw2dFxMqab%2F%2FnPJZafCWkO6odO%0Ao1AVYK8hv8arz2FrLtGjMzAxMA4GA1UdDwEB%2FwQEAwIFoDAfBgNVHSMEGDAWgBQk%0A4w6%2F09dXWDgQXI%2FeySP%2BJ8IruTAKBggqhkjOPQQDAgNIADBFAiEAmIsEIqyRvFWr%0A5PDbbcOK6aOVKxUkCDUE9O27ITgTURgCICl1Hju0kFnDrTNpXHABg5dmWQ%2BD6y2L%0A7LDd0viM2OVJ%0A-----END%20CERTIFICATE-----%0A";
+
+    // URL encoded PEM of another certificate (CN=client-sub-ca), standing in for one a client sends itself.
+    private static final String OTHER_CERT = "-----BEGIN%20CERTIFICATE-----%0AMIIBhTCCASugAwIBAgIIF%2FW25oyTeEowCgYIKoZIzj0EAwIwFDESMBAGA1UEAxMJ%0AY2xpZW50LWNhMB4XDTI0MDkxNjExNDUzM1oXDTI1MDkxNjExNDUzM1owGDEWMBQG%0AA1UEAxMNY2xpZW50LXN1Yi1jYTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABG5K%0A2RWk6GVSgVlIccGNfRt3Iubpr6rz5j%2FbEpuB02G9LW3sg7x3uKfLQL4hNnpyJooR%0AhMuo%2FtPCaBFGAUCiYzqjYzBhMA4GA1UdDwEB%2FwQEAwIBBjAPBgNVHRMBAf8EBTAD%0AAQH%2FMB0GA1UdDgQWBBQk4w6%2F09dXWDgQXI%2FeySP%2BJ8IruTAfBgNVHSMEGDAWgBQZ%0Aa6PCs%2BstKIy2mwuHcKzkKtzBvjAKBggqhkjOPQQDAgNIADBFAiEA69pKJ%2FZ25TN6%0AINr8rutOQCC0Lczo23KijbTQrF4USmECIFb8RrXYV34rxmTaSWH37fqmvsYEo3mp%0AmJ5bu1L%2BL9Zo%0A-----END%20CERTIFICATE-----%0A";
+
     private static EnvoyProxySslClientCertificateLookup envoyLookup = null;
 
     @ClassRule
@@ -89,6 +95,55 @@ public class EnvoyProxySslClientCertificateLookupTest {
         Assert.assertEquals("CN=client-sub-ca", certs[1].getSubjectX500Principal().getName());
     }
 
+
+    @Test
+    public void testOnlyElementAppendedByProxyIsUsed() throws Exception {
+        // Envoy appends its element after a comma, so everything before the last comma can come
+        // from the client. The appended element names the certificate seen on the TLS connection.
+
+        String xfcc = "Chain=\"" + OTHER_CERT + "\";Hash=0,"
+                + "By=spiffe://cluster.local/ns/default/sa/client;"
+                + "Hash=a3d0d47ddd0db8c93ea787ef2fb025ddb64f24e6a808a55e73349486e0a890be;"
+                + "Cert=\"" + CLIENT_CERT + "\"";
+
+        HttpRequest request = new HttpRequestImpl(
+                MockHttpRequest.create("GET", "http://foo/bar").header("x-forwarded-client-cert", xfcc));
+        X509Certificate[] certs = envoyLookup.getCertificateChain(request);
+
+        Assert.assertNotNull(certs);
+        Assert.assertEquals(1, certs.length);
+        Assert.assertEquals("CN=x509client", certs[0].getSubjectX500Principal().getName());
+    }
+
+    @Test
+    public void testOnlyLastHeaderValueIsUsed() throws Exception {
+        // Same split across two header values rather than one comma separated value.
+
+        HttpRequest request = new HttpRequestImpl(MockHttpRequest.create("GET", "http://foo/bar")
+                .header("x-forwarded-client-cert", "Chain=\"" + OTHER_CERT + "\"")
+                .header("x-forwarded-client-cert", "Cert=\"" + CLIENT_CERT + "\""));
+        X509Certificate[] certs = envoyLookup.getCertificateChain(request);
+
+        Assert.assertNotNull(certs);
+        Assert.assertEquals(1, certs.length);
+        Assert.assertEquals("CN=x509client", certs[0].getSubjectX500Principal().getName());
+    }
+
+    @Test
+    public void testSeparatorInsideQuotedValue() throws Exception {
+        // Envoy quotes a value holding a separator, such as a subject distinguished name.
+
+        String xfcc = "Subject=\"CN=x509client;Cert=not-a-certificate\";"
+                + "Cert=\"" + CLIENT_CERT + "\"";
+
+        HttpRequest request = new HttpRequestImpl(
+                MockHttpRequest.create("GET", "http://foo/bar").header("x-forwarded-client-cert", xfcc));
+        X509Certificate[] certs = envoyLookup.getCertificateChain(request);
+
+        Assert.assertNotNull(certs);
+        Assert.assertEquals(1, certs.length);
+        Assert.assertEquals("CN=x509client", certs[0].getSubjectX500Principal().getName());
+    }
 
     @Test
     public void testNoCertificate() throws Exception {
