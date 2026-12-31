@@ -155,6 +155,26 @@ public class SingleUseObjectModelTest extends KeycloakModelTest {
             Assert.assertEquals(notes2, singleUseStore.remove(key));
         });
 
+        // Replace must keep the original deadline. Replacing late in the lifespan and then moving past
+        // the original put expiry fails if the write restarts the full lifespan or drops it.
+        String replacedKey = key + "-replaced";
+        inComittedTransaction(session -> {
+            session.singleUseObjects().put(replacedKey, 60, notes);
+        });
+        setTimeOffset(40);
+        inComittedTransaction(session -> {
+            Assert.assertTrue(session.singleUseObjects().replace(replacedKey, notes2));
+        });
+        setTimeOffset(50);
+        inComittedTransaction(session -> {
+            Assert.assertEquals(notes2, session.singleUseObjects().get(replacedKey));
+        });
+        setTimeOffset(70);
+        inComittedTransaction(session -> {
+            Assert.assertNull(session.singleUseObjects().get(replacedKey));
+        });
+        setTimeOffset(0);
+
         inComittedTransaction(session -> {
             SingleUseObjectProvider singleUseStore = session.singleUseObjects();
             Assert.assertTrue(singleUseStore.putIfAbsent(key, 60));

@@ -25,8 +25,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.keycloak.common.util.Time;
 import org.keycloak.models.sessions.infinispan.entities.SingleUseObjectValueEntity;
 import org.keycloak.models.sessions.infinispan.remote.transaction.SingleUseObjectTransaction;
 
@@ -81,6 +83,18 @@ public class RemoteInfinispanSingleUseObjectProviderTest {
         assertFalse(provider(cache.proxy()).putIfAbsent("key", 60));
         assertEquals(1, cache.attempts.get());
         assertEquals(cache.competingValue, cache.value.get());
+    }
+
+    @Test
+    public void replacePassesRemainingLifespanInsteadOfCacheDefault() {
+        long created = Time.currentTimeMillis() - 20_000L;
+        LifespanRecordingCache cache = new LifespanRecordingCache(created, 60, -1);
+        assertTrue(provider(cache.proxy()).replace("key", Map.of("denied", "true")));
+        assertTrue("remaining lifespan must be positive and must not be the HotRod default of 0", cache.lifespan.get() > 1L);
+        assertTrue("remaining lifespan must not restart the original 60s", cache.lifespan.get() <= 40_000L);
+        assertEquals(TimeUnit.MILLISECONDS, cache.lifespanUnit);
+        assertEquals(-1L, cache.maxIdle.get());
+        assertEquals(TimeUnit.SECONDS, cache.maxIdleUnit);
     }
 
     @Test
@@ -157,6 +171,45 @@ public class RemoteInfinispanSingleUseObjectProviderTest {
         }
     }
 
+    private static final class LifespanRecordingCache implements InvocationHandler {
+        private final long created;
+        private final int lifespanSeconds;
+        private final int maxIdleSeconds;
+        private final AtomicLong lifespan = new AtomicLong();
+        private final AtomicLong maxIdle = new AtomicLong();
+        private TimeUnit lifespanUnit;
+        private TimeUnit maxIdleUnit;
+        private final RemoteCache<String, SingleUseObjectValueEntity> proxy;
+
+        @SuppressWarnings("unchecked")
+        private LifespanRecordingCache(long created, int lifespanSeconds, int maxIdleSeconds) {
+            this.created = created;
+            this.lifespanSeconds = lifespanSeconds;
+            this.maxIdleSeconds = maxIdleSeconds;
+            proxy = (RemoteCache<String, SingleUseObjectValueEntity>) Proxy.newProxyInstance(
+                    RemoteCache.class.getClassLoader(), new Class<?>[] { RemoteCache.class }, this);
+        }
+
+        private RemoteCache<String, SingleUseObjectValueEntity> proxy() {
+            return proxy;
+        }
+
+        @Override
+        public Object invoke(Object ignored, Method method, Object[] args) {
+            return switch (method.getName()) {
+                case "getWithMetadata" -> RetryCache.metadata(new SingleUseObjectValueEntity(Map.of("code", "value")), 1, created, lifespanSeconds, maxIdleSeconds);
+                case "replaceWithVersion" -> {
+                    lifespan.set((Long) args[3]);
+                    lifespanUnit = (TimeUnit) args[4];
+                    maxIdle.set((Long) args[5]);
+                    maxIdleUnit = (TimeUnit) args[6];
+                    yield true;
+                }
+                default -> throw new UnsupportedOperationException(method.getName());
+            };
+        }
+    }
+
     private static RemoteInfinispanSingleUseObjectProvider provider(RemoteCache<String, SingleUseObjectValueEntity> cache) {
         return new RemoteInfinispanSingleUseObjectProvider(new SingleUseObjectTransaction(cache), (key, lifespan) -> {});
     }
@@ -221,13 +274,22 @@ public class RemoteInfinispanSingleUseObjectProviderTest {
             }
         }
 
-        @SuppressWarnings("unchecked")
         private static MetadataValue<SingleUseObjectValueEntity> metadata(SingleUseObjectValueEntity value, long version) {
+            return metadata(value, version, -1L, -1, -1);
+        }
+
+        @SuppressWarnings("unchecked")
+        private static MetadataValue<SingleUseObjectValueEntity> metadata(SingleUseObjectValueEntity value, long version,
+                long created, int lifespanSeconds, int maxIdleSeconds) {
             return (MetadataValue<SingleUseObjectValueEntity>) Proxy.newProxyInstance(
                     MetadataValue.class.getClassLoader(), new Class<?>[] { MetadataValue.class },
                     (ignored, method, args) -> switch (method.getName()) {
                         case "getValue" -> value;
                         case "getVersion" -> version;
+                        case "getCreated" -> created;
+                        case "getLifespan" -> lifespanSeconds;
+                        case "getMaxIdle" -> maxIdleSeconds;
+                        case "getLastUsed" -> created;
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
         }
