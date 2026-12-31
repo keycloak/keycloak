@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -279,8 +280,9 @@ public abstract class DefaultKeycloakSession implements KeycloakSession {
     @NotOwning
     public <T extends Provider> Set<T> getAllProviders(Class<T> clazz) {
         return listProviderIds(clazz).stream()
+            .sorted()
             .map(id -> getProvider(clazz, id))
-            .collect(Collectors.toSet());
+            .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     @Override
