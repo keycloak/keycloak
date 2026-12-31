@@ -13,6 +13,7 @@ import java.util.stream.Stream;
 
 import jakarta.persistence.EntityManager;
 
+import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientProvider;
@@ -22,6 +23,8 @@ import org.keycloak.models.RealmModel;
 import org.keycloak.models.RealmProvider;
 import org.keycloak.models.RoleModel;
 import org.keycloak.models.RoleProvider;
+import org.keycloak.models.cache.CacheRealmProvider;
+import org.keycloak.models.cache.infinispan.entities.CachedCompositeRoles;
 import org.keycloak.models.jpa.JpaRealmProvider;
 import org.keycloak.models.jpa.JpaRealmProviderFactory;
 import org.keycloak.testsuite.model.KeycloakModelTest;
@@ -35,7 +38,9 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
@@ -347,6 +352,55 @@ public class RoleModelTest extends KeycloakModelTest {
             assertThat(new HashSet<>(childIds), is(expectedChildIds));
             assertThat(childIds.stream().filter(sharedChildId.get()::equals).count(), is(1L));
             return null;
+        });
+    }
+
+    /**
+     * Regression test for #56494: once a parent role changed, the cached composite roles entry was detected as stale
+     * but never replaced, so every later lookup went to the database until the entry was evicted.
+     */
+    @Test
+    @RequireProvider(CacheRealmProvider.class)
+    public void testCompositeRolesCacheRefreshedAfterParentRoleUpdate() {
+        AtomicReference<String> parentId = new AtomicReference<>();
+        AtomicReference<String> addedChildId = new AtomicReference<>();
+
+        withRealm(realmId, (session, realm) -> {
+            RoleModel parent = session.roles().addRealmRole(realm, "cache-parent");
+            parent.addCompositeRole(session.roles().addRealmRole(realm, "cache-child-1"));
+            addedChildId.set(session.roles().addRealmRole(realm, "cache-child-2").getId());
+            parentId.set(parent.getId());
+            return null;
+        });
+
+        // cache the parent role and its composite roles
+        withRealm(realmId, (session, realm) -> {
+            session.roles().getRoleById(realm, parentId.get());
+            assertThat(session.roles().getCompositeRolesStream(realm, Set.of(parentId.get())).count(), is(1L));
+            return null;
+        });
+
+        // updating the parent role bumps its revision, which makes the cached composite roles entry stale
+        withRealm(realmId, (session, realm) -> {
+            session.roles().getRoleById(realm, parentId.get()).addCompositeRole(session.roles().getRoleById(realm, addedChildId.get()));
+            return null;
+        });
+
+        // the stale entry is detected and the composite roles are loaded from the database, then cached again
+        for (int i = 0; i < 2; i++) {
+            withRealm(realmId, (session, realm) -> {
+                session.roles().getRoleById(realm, parentId.get());
+                assertThat(session.roles().getCompositeRolesStream(realm, Set.of(parentId.get())).count(), is(2L));
+                return null;
+            });
+        }
+
+        inComittedTransaction(session -> {
+            Object cached = session.getProvider(InfinispanConnectionProvider.class)
+                    .getCache(InfinispanConnectionProvider.REALM_CACHE_NAME)
+                    .get(realmId + "::" + parentId.get());
+            assertThat(cached, instanceOf(CachedCompositeRoles.class));
+            assertThat(((CachedCompositeRoles) cached).getCompositeIds(), hasItem(addedChildId.get()));
         });
     }
 
