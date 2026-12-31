@@ -17,6 +17,7 @@
 package org.keycloak.services.managers;
 
 import java.util.Collections;
+import java.util.Objects;
 import java.util.Set;
 import javax.naming.ldap.LdapContext;
 
@@ -73,13 +74,16 @@ public class LDAPServerCapabilitiesManager {
             if (component != null) {
                 LDAPConfig ldapConfig = new LDAPConfig(component.getConfig());
                 if (LDAPUtil.checkLdapConnectionUrlsMatch(config.getConnectionUrl(), ldapConfig.getConnectionUrl())
-                        && config.getBindDn() != null && config.getBindDn().equalsIgnoreCase(ldapConfig.getBindDN())) {
+                        && config.getBindDn() != null && config.getBindDn().equalsIgnoreCase(ldapConfig.getBindDN())
+                        && Objects.equals(config.getAuthType(), ldapConfig.getAuthType())
+                        && Boolean.parseBoolean(config.getStartTls()) == ldapConfig.isStartTls()
+                        && Objects.equals(config.getUseTruststoreSpi(), ldapConfig.getUseTruststoreSpi())) {
                     bindCredential = ldapConfig.getBindCredential();
                 }
             }
             if (ComponentRepresentation.SECRET_VALUE.equals(bindCredential)) {
                 throw new CredentialReentryRequiredException(
-                        "Bind credentials must be re-entered when the Connection URL or Bind DN is changed");
+                        "Bind credentials must be re-entered when the Connection URL, Bind DN, authentication type, StartTLS or truststore setting is changed");
             }
         }
         MultivaluedHashMap<String, String> configMap = new MultivaluedHashMap<>();

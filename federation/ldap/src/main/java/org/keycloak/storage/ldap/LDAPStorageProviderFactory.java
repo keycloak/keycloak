@@ -379,6 +379,15 @@ public class LDAPStorageProviderFactory implements UserStorageProviderFactory<LD
             throw new ComponentValidationException("ldapErrorCredentialReentryRequiredOnUrlChange");
         }
 
+        // The stored credential must also not be reused when a transport- or trust-affecting
+        // field changes: a StartTLS downgrade, a truststore change or an auth-type change can
+        // turn the reused bind cleartext or redirect its trust even when URL and bind DN match.
+        if (cfg.isStartTls() != oldCfg.isStartTls()
+                || !Objects.equals(cfg.getUseTruststoreSpi(), oldCfg.getUseTruststoreSpi())
+                || !Objects.equals(cfg.getAuthType(), oldCfg.getAuthType())) {
+            throw new ComponentValidationException("ldapErrorCredentialReentryRequiredOnUrlChange");
+        }
+
         String oldBindDn = oldComponent.getConfig().getFirst(LDAPConstants.BIND_DN);
         String newBindDn = config.getConfig().getFirst(LDAPConstants.BIND_DN);
         if (!Objects.equals(oldBindDn == null ? null : oldBindDn.toLowerCase(Locale.ROOT),
