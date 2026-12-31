@@ -21,6 +21,9 @@ abstract class AbstractDisabledForSupplierCondition implements ExecutionConditio
         String valueTypeAlias = extensions.getValueTypeAlias().getAlias(valueType);
 
         Annotation annotation = getAnnotation(context, annotation());
+        if (annotation == null) {
+            return ConditionEvaluationResult.enabled("No " + annotation().getSimpleName() + " annotation present");
+        }
         String[] excludedSuppliers = SupplierHelpers.getAnnotationField(annotation, "value");
 
         Supplier<?, ?> supplier = extensions.findSupplierByType(valueType);
@@ -39,9 +42,17 @@ abstract class AbstractDisabledForSupplierCondition implements ExecutionConditio
     abstract Class<? extends Annotation> annotation();
 
     private <T extends Annotation> T getAnnotation(ExtensionContext context, Class<T> annotationClass) {
-        T[] annotations = context.getElement().get().getAnnotationsByType(annotationClass);
-        if (annotations.length == 0) {
-            annotations = context.getParent().get().getElement().get().getAnnotationsByType(annotationClass);
+        T[] annotations = context.getElement()
+                .map(element -> element.getAnnotationsByType(annotationClass))
+                .orElse(null);
+        if (annotations == null || annotations.length == 0) {
+            annotations = context.getParent()
+                    .flatMap(ExtensionContext::getElement)
+                    .map(element -> element.getAnnotationsByType(annotationClass))
+                    .orElse(null);
+        }
+        if (annotations == null || annotations.length == 0) {
+            return null;
         }
         return annotations[0];
     }
