@@ -18,6 +18,7 @@
     <modules>
         <module>apps/account-ui</module>
         <module>apps/admin-ui</module>
+        <module>apps/create-keycloak-theme</module>
         <module>libs/keycloak-admin-client</module>
         <module>libs/ui-shared</module>
         <module>themes-vendor</module>
