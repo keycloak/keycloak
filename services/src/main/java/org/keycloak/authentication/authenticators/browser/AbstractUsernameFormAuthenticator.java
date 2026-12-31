@@ -228,19 +228,19 @@ public abstract class AbstractUsernameFormAuthenticator extends AbstractFormAuth
             context.getAuthenticationSession().setAuthNote(AuthenticationManager.PASSWORD_VALIDATED, "true");
             return true;
         } else {
-            return badPasswordHandler(context, user, clearUser,false);
+            return badPasswordHandler(context, user, clearUser, !AuthenticatorUtils.countFailedPasswordForBruteForce(context, user));
         }
     }
 
     // Set up AuthenticationFlowContext error.
-    private boolean badPasswordHandler(AuthenticationFlowContext context, UserModel user, boolean clearUser,boolean isEmptyPassword) {
+    private boolean badPasswordHandler(AuthenticationFlowContext context, UserModel user, boolean clearUser, boolean skipBruteForceCount) {
         context.getEvent().user(user);
         context.getEvent().error(Errors.INVALID_USER_CREDENTIALS);
 
         AuthenticatorUtils.setupReauthenticationInUsernamePasswordFormError(context);
 
         Response challengeResponse = challenge(context, getDefaultChallengeMessage(context), FIELD_PASSWORD);
-        if(isEmptyPassword) {
+        if (skipBruteForceCount) {
             context.forceChallenge(challengeResponse);
         }else{
             context.failureChallenge(AuthenticationFlowError.INVALID_CREDENTIALS, challengeResponse);

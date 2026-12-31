@@ -34,6 +34,7 @@ import org.keycloak.models.PasswordPolicy;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
+import org.keycloak.models.credential.PasswordCredentialModel;
 import org.keycloak.services.managers.BruteForceProtector;
 import org.keycloak.services.validation.Validation;
 import org.keycloak.sessions.AuthenticationSessionModel;
@@ -65,6 +66,19 @@ public final class AuthenticatorUtils {
 
     public static String getDisabledByBruteForceEventError(AuthenticationFlowContext authnFlowContext, UserModel authenticatedUser) {
         return AuthenticatorUtils.getDisabledByBruteForceEventError(authnFlowContext.getProtector(), authnFlowContext.getSession(), authnFlowContext.getRealm(), authenticatedUser);
+    }
+
+    /**
+     * Returns whether a failed password check counts towards brute force detection.
+     * A user without a password is not counted, as otherwise anyone who knows the username could lock the user out.
+     * In that case a dummy hash runs, so the response time does not reveal that the user has no password.
+     */
+    public static boolean countFailedPasswordForBruteForce(AuthenticationFlowContext context, UserModel user) {
+        if (user.credentialManager().isConfiguredFor(PasswordCredentialModel.TYPE)) {
+            return true;
+        }
+        dummyHash(context);
+        return false;
     }
 
     /**

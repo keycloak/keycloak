@@ -6,6 +6,10 @@ A brute force attack attempts to guess a user's password by trying to log in mul
 
 The protection is applied only to authentication mechanisms prone to the brute force attacks. {project_name} applies it only to password, OTP and recovery codes.
 
+On the login form and in the direct grant flow, wrong passwords are not counted for a user who has no password, for example a user who signs in only through an identity provider.
+{project_name} returns the same error message as for a wrong password.
+Users from a user storage provider that validates passwords, such as LDAP, are treated as having a password.
+
 [NOTE]
 ====
 When a user is locked and attempts to log in, {project_name} displays the default `Invalid username or password` error message. This message is the same error message as the message displayed for an invalid username or invalid password to ensure the attacker is unaware the account is disabled.
