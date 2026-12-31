@@ -12,7 +12,7 @@ to not create users in its local database when a user authenticates with an exte
 identity provider. This user is called a _transient user_. Transient users are only
 stored within a specific user session and they cease to exist once that session is removed.
 
-== Configuring the transient users for a identity provider
+== Configuring the transient users for an identity provider
 
 In order to use transient users, you need to enable them in the Keycloak
 server first by enabling `transient-users` feature.
