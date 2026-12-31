@@ -131,6 +131,10 @@ public class OrganizationGroupsResource {
                     throw ErrorResponse.error("Group does not belong to this organization", Response.Status.BAD_REQUEST);
                 }
 
+                if (Organizations.isInternalGroup(group)) {
+                    throw ErrorResponse.error("Cannot move the internal group of the organization", Response.Status.BAD_REQUEST);
+                }
+
                 // Get internal org group (the real top-level parent for org groups)
                 GroupModel internalGroup = organizationProvider.getOrganizationGroup(organization);
 
@@ -274,6 +278,10 @@ public class OrganizationGroupsResource {
         if (!Organizations.isOrganizationGroup(group) ||
                 !Objects.equals(group.getOrganization().getId(), organization.getId())) {
             throw ErrorResponse.error("Group does not belong to the organization", Status.BAD_REQUEST);
+        }
+
+        if (Organizations.isInternalGroup(group)) {
+            throw ErrorResponse.error("Cannot manage the internal group of the organization", Status.BAD_REQUEST);
         }
 
         return new OrganizationGroupResource(session, organizationProvider, organization, group, adminEvent, auth);

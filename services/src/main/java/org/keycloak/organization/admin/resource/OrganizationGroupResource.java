@@ -106,6 +106,7 @@ public class OrganizationGroupResource {
     @Operation(summary = "Get organization group representation")
     @APIResponses(value = {
         @APIResponse(responseCode = "200", description = "OK"),
+        @APIResponse(responseCode = "400", description = "Bad Request"),
         @APIResponse(responseCode = "403", description = "Forbidden")
     })
     public GroupRepresentation getGroup(@Parameter(description = "Whether to return the count of subgroups (default: false)") @QueryParam("subGroupsCount") @DefaultValue("false") boolean subGroupsCount) {
@@ -130,6 +131,7 @@ public class OrganizationGroupResource {
                 "Requires permission to grant every admin role mapped to the group, its parents, and its subgroups.")
     @APIResponses(value = {
         @APIResponse(responseCode = "204", description = "No Content"),
+        @APIResponse(responseCode = "400", description = "Bad Request"),
         @APIResponse(responseCode = "403", description = "Forbidden"),
         @APIResponse(responseCode = "404", description = "Not Found")
     })
@@ -215,6 +217,7 @@ public class OrganizationGroupResource {
         description = "Returns a paginated stream of subgroups that belong to this organization group")
     @APIResponses(value = {
         @APIResponse(responseCode = "200", description = "OK"),
+        @APIResponse(responseCode = "400", description = "Bad Request"),
         @APIResponse(responseCode = "403", description = "Forbidden")
     })
     public Stream<GroupRepresentation> getSubGroups(
@@ -283,6 +286,10 @@ public class OrganizationGroupResource {
                     throw ErrorResponse.error("Group does not belong to this organization", Response.Status.BAD_REQUEST);
                 }
 
+                if (Organizations.isInternalGroup(child)) {
+                    throw ErrorResponse.error("Cannot move the internal group of the organization", Response.Status.BAD_REQUEST);
+                }
+
                 // Reject moves that would create a cycle in the group hierarchy
                 if (KeycloakModelUtils.isDescendantOfOrSelf(group, child)) {
                     throw ErrorResponse.error("Cannot move group '" + child.getName() + "' under itself or its descendants", Response.Status.BAD_REQUEST);
@@ -343,6 +350,7 @@ public class OrganizationGroupResource {
         description = "Returns a paginated list of organization members that belong to this group")
     @APIResponses(value = {
         @APIResponse(responseCode = "200", description = "OK"),
+        @APIResponse(responseCode = "400", description = "Bad Request"),
         @APIResponse(responseCode = "403", description = "Forbidden")
     })
     public Stream<MemberRepresentation> getMembers(@Parameter(description = "Pagination offset") @QueryParam("first") Integer firstResult,
@@ -382,7 +390,7 @@ public class OrganizationGroupResource {
         description = "Adds an organization member to this group. The user must be a member of the organization.")
     @APIResponses(value = {
         @APIResponse(responseCode = "204", description = "No Content"),
-        @APIResponse(responseCode = "400", description = "Bad Request - User is not a member of the organization"),
+        @APIResponse(responseCode = "400", description = "Bad Request - User is not a member of the organization, or the group cannot be managed through this API"),
         @APIResponse(responseCode = "403", description = "Forbidden"),
         @APIResponse(responseCode = "404", description = "Not Found - User does not exist"),
         @APIResponse(responseCode = "409", description = "Conflict - User is already a member of the group")

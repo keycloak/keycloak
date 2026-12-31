@@ -85,6 +85,10 @@ public class Organizations {
         return Type.ORGANIZATION.equals(group.getType()) && group.getOrganization() != null;
     }
 
+    public static boolean isInternalGroup(GroupModel group) {
+        return group.getParentId() == null && isOrganizationGroup(group);
+    }
+
     /**
      * Validates the organization recorded on an identity provider group mapper.
      * <p />
