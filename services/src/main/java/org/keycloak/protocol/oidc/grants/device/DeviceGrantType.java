@@ -36,6 +36,7 @@ import org.keycloak.events.EventType;
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientSessionContext;
+import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakUriInfo;
@@ -104,7 +105,8 @@ public class DeviceGrantType extends OAuth2GrantTypeBase {
         KeycloakContext context = session.getContext();
         RealmModel realm = context.getRealm();
         KeycloakUriInfo uri = context.getUri();
-        UriBuilder uriBuilder = DeviceGrantType.oauth2DeviceVerificationCompletedUrl(uri);
+        UriBuilder uriBuilder = DeviceGrantType.oauth2DeviceVerificationCompletedUrl(uri)
+                .queryParam(Constants.CLIENT_ID, authSession.getClient().getClientId());
         String errorType = OAuthErrorException.SERVER_ERROR;
         if (error == LoginProtocol.Error.CONSENT_DENIED) {
             String verifiedUserCode = authSession.getClientNote(DeviceGrantType.OAUTH2_DEVICE_VERIFIED_USER_CODE);
@@ -125,7 +127,8 @@ public class DeviceGrantType extends OAuth2GrantTypeBase {
         KeycloakContext context = session.getContext();
         RealmModel realm = context.getRealm();
         KeycloakUriInfo uriInfo = context.getUri();
-        UriBuilder uriBuilder = DeviceGrantType.oauth2DeviceVerificationCompletedUrl(uriInfo);
+        UriBuilder uriBuilder = DeviceGrantType.oauth2DeviceVerificationCompletedUrl(uriInfo)
+                .queryParam(Constants.CLIENT_ID, authSession.getClient().getClientId());
 
         String verifiedUserCode = authSession.getClientNote(DeviceGrantType.OAUTH2_DEVICE_VERIFIED_USER_CODE);
         String userSessionId = clientSession.getUserSession().getId();
