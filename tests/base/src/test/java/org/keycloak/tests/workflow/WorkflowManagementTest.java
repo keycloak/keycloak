@@ -46,8 +46,8 @@ import org.keycloak.models.workflow.WorkflowProvider;
 import org.keycloak.models.workflow.WorkflowStateProvider;
 import org.keycloak.models.workflow.WorkflowStateProvider.ScheduledStep;
 import org.keycloak.models.workflow.client.DisableClientStepProviderFactory;
-import org.keycloak.models.workflow.conditions.IdentityProviderWorkflowConditionFactory;
 import org.keycloak.models.workflow.conditions.RoleWorkflowConditionFactory;
+import org.keycloak.models.workflow.conditions.UserAttributeWorkflowConditionFactory;
 import org.keycloak.models.workflow.events.UserAuthenticatedWorkflowEventFactory;
 import org.keycloak.models.workflow.events.UserCreatedWorkflowEventFactory;
 import org.keycloak.representations.idm.AdminEventRepresentation;
@@ -373,14 +373,14 @@ public class WorkflowManagementTest extends AbstractWorkflowTest {
 
         // while the workflow has no scheduled steps - i.e. no resource is currently going through the workflow - we can update any property
         workflow.setName("changed");
-        workflow.setConditions(IdentityProviderWorkflowConditionFactory.ID + "(someidp)");
+        workflow.setConditions(UserAttributeWorkflowConditionFactory.ID + "(plan:gold)");
         workflow.setOn("user-authenticated");
 
         managedRealm.admin().workflows().workflow(workflow.getId()).update(workflow).close();
         workflow = workflows.workflow(workflow.getId()).toRepresentation();
         assertThat(workflow.getName(), is("changed"));
         assertThat(workflow.getOn(), is("user-authenticated"));
-        assertThat(workflow.getConditions(), is(IdentityProviderWorkflowConditionFactory.ID + "(someidp)"));
+        assertThat(workflow.getConditions(), is(UserAttributeWorkflowConditionFactory.ID + "(plan:gold)"));
 
         // even adding or removing steps should be allowed
         WorkflowStepRepresentation newStep = WorkflowStepRepresentation.create().of(DeleteUserStepProviderFactory.ID)
@@ -424,13 +424,13 @@ public class WorkflowManagementTest extends AbstractWorkflowTest {
         // when a scheduled step exists, we cannot change the 'on' event, nor the number or order of steps. Individual step config can still be updated, except for the 'uses'.
         WorkflowRepresentation workflow = managedRealm.admin().workflows().workflow(workflowId).toRepresentation();
         workflow.setName("changed");
-        workflow.setConditions(IdentityProviderWorkflowConditionFactory.ID + "(someidp)");
+        workflow.setConditions(UserAttributeWorkflowConditionFactory.ID + "(plan:gold)");
         workflow.getSteps().get(0).getConfig().putSingle("custom_message", "Your account will be disabled"); // modify one of the steps config
 
         managedRealm.admin().workflows().workflow(workflow.getId()).update(workflow).close();
         workflow = workflows.workflow(workflow.getId()).toRepresentation();
         assertThat(workflow.getName(), is("changed"));
-        assertThat(workflow.getConditions(), is(IdentityProviderWorkflowConditionFactory.ID + "(someidp)"));
+        assertThat(workflow.getConditions(), is(UserAttributeWorkflowConditionFactory.ID + "(plan:gold)"));
         assertThat(workflow.getSteps().get(0).getConfig().getFirst("custom_message"), is("Your account will be disabled"));
 
         // now let's try to update the 'on' event - should fail

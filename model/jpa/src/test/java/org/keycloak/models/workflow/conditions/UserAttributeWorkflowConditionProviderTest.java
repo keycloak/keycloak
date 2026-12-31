@@ -94,6 +94,12 @@ public class UserAttributeWorkflowConditionProviderTest {
     }
 
     @Test
+    public void rejectsMalformedUnicodeEscape() {
+        // Properties.load raises IllegalArgumentException, which must not surface as a server error
+        assertThat(rejectionKeyOf("plan=\\uZZZZ"), is("workflowConditionAttributeInvalid"));
+    }
+
+    @Test
     public void toleratesATrailingNewline() {
         assertParsesTo("plan=gold\n", "plan", "gold");
     }

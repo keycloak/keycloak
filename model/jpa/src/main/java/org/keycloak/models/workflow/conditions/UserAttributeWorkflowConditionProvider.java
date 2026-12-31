@@ -139,6 +139,8 @@ public class UserAttributeWorkflowConditionProvider implements WorkflowCondition
         if (expectedAttribute == null) {
             throw new WorkflowInvalidStateException("workflowConditionAttributeNotSet");
         }
+        // Validate the configuration by parsing it
+        parseKeyValuePair(expectedAttribute);
     }
 
     @Override
@@ -158,7 +160,7 @@ public class UserAttributeWorkflowConditionProvider implements WorkflowCondition
         EntryCountingProperties props = new EntryCountingProperties();
         try {
             props.load(new StringReader(keyValuePair));
-        } catch (java.io.IOException e) {
+        } catch (java.io.IOException | IllegalArgumentException e) {
             throw new WorkflowInvalidStateException("workflowConditionAttributeInvalid", keyValuePair);
         }
 
