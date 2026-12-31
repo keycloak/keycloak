@@ -110,6 +110,36 @@ test.describe.serial("Client SSF tab", () => {
     await expect(page.getByTestId("ssfReceiverSave")).toBeVisible();
   });
 
+  test("does not restore OAuth callback params after login to an event-search deep link", async ({
+    page,
+  }) => {
+    // Force a full OAuth round-trip: the callback briefly puts `code`/`state` on
+    // the URL before keycloak-js clears them with replaceState. Creating the
+    // browser router after authentication ensures EventSearchTab's
+    // setSearchParams (which strips `jti`) cannot re-apply those stale params
+    // from a pre-auth router location.
+    await page.context().clearCookies();
+    const lookupJti = `jti-after-login-${uuid()}`;
+    await login(page, {
+      freshSession: true,
+      to: {
+        ...toSsfClientTab({
+          realm: realmName,
+          clientId: ssfClientUuid,
+          tab: "event-search",
+        }),
+        search: `?jti=${encodeURIComponent(lookupJti)}`,
+      },
+    });
+
+    await expect(page.getByTestId("ssfTab")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("ssfPendingLookupJti")).toHaveValue(
+      lookupJti,
+    );
+    await expect(page).not.toHaveURL(/[?&](code|state)=/);
+    await expect(page).not.toHaveURL(/[?&]jti=/);
+  });
+
   test("hides the SSF tab for a client that has not opted in", async ({
     page,
   }) => {
