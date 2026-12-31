@@ -1,5 +1,6 @@
 package org.keycloak.tests.oid4vc.preauth;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,7 @@ import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.tests.oid4vc.OID4VCIssuerTestBase;
 import org.keycloak.tests.oid4vc.OID4VCTestContext;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
+import org.keycloak.util.TokenUtil;
 
 import org.apache.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -115,6 +117,40 @@ public class JwtPreAuthCodeHandlerTest extends OID4VCIssuerTestBase {
         assertEquals(HttpStatus.SC_BAD_REQUEST, resp.getStatusCode());
         assertEquals("Pre-authorized code failed handler verification (invalid_code)",
                 resp.getErrorDescription());
+    }
+
+    @Test
+    public void mustRejectJwtsOfAnotherTypeWithPreAuthCodeContext() {
+        String preAuthCode = createPreAuthOffer();
+
+        // Realm-signed tokens which only differ from the pre-auth code in their type
+        for (String type : Arrays.asList(TokenUtil.TOKEN_TYPE_ID, null)) {
+            String imposterPreAuthCode = runOnServer.fetch((session) -> {
+                JwtPreAuthCode jwt = session.tokens().decode(preAuthCode, JwtPreAuthCode.class);
+                jwt.type(type);
+                return session.tokens().encode(jwt);
+            }, String.class);
+
+            // Ensure that it cannot be exchanged for an access token
+            AccessTokenResponse resp = wallet.accessTokenRequestPreAuth(ctx, imposterPreAuthCode).send();
+            assertEquals(HttpStatus.SC_BAD_REQUEST, resp.getStatusCode());
+            assertEquals("Pre-authorized code failed handler verification (invalid_code)",
+                    resp.getErrorDescription());
+
+            // Ensure that it fails handler verification because of its type
+            runOnServer.run((session) -> {
+                JwtPreAuthCodeHandler handler = new JwtPreAuthCodeHandler(session);
+                VerificationException exception = assertThrows(VerificationException.class,
+                        () -> handler.verifyPreAuthCode(imposterPreAuthCode));
+
+                assertEquals("Unexpected type of jwt pre-auth code: pre-authorized-code (expected) != " + type + " (actual)",
+                        exception.getMessage());
+            });
+        }
+
+        // Ensure that the genuine code is still accepted
+        AccessTokenResponse resp = wallet.accessTokenRequestPreAuth(ctx, preAuthCode).send();
+        assertEquals(HttpStatus.SC_OK, resp.getStatusCode());
     }
 
     @Test
@@ -288,6 +324,7 @@ public class JwtPreAuthCodeHandlerTest extends OID4VCIssuerTestBase {
 
         assertNotNull(payload.getContext(), "Must embed an associated context");
         assertNotNull(payload.getSalt(), "Must be salted");
+        assertEquals(JwtPreAuthCode.TOKEN_TYPE, payload.getType(), "Must be typed as a pre-auth code");
     }
 
     private void assertPreAuthCodeCtx(PreAuthCodeCtx preAuthCodeCtx) {

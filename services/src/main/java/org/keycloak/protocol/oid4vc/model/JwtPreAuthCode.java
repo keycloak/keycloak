@@ -12,6 +12,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class JwtPreAuthCode extends JsonWebToken {
 
+    public static final String TOKEN_TYPE = "pre-authorized-code";
+
     @JsonProperty("context")
     private PreAuthCodeCtx context;
 
