@@ -33,7 +33,7 @@ import io.smallrye.common.annotation.NonBlocking;
 import org.jboss.logging.Logger;
 
 /**
- * Prepare information for the load balancer (possibly in a multi-site setup) whether this Keycloak cluster should receive traffic.
+ * Prepare information for the load balancer whether this Keycloak cluster should receive traffic.
  * <p>
  * This is non-blocking, so that the load balancer can still retrieve the status even if the Keycloak instance is
  * trying to withstand a high load. See {@link LoadBalancerCheckProvider#isDown()} for a longer explanation.
@@ -51,7 +51,7 @@ public class LoadBalancerResource {
     KeycloakSession session;
 
     /**
-     * Return the status for a load balancer in a multi-site setup if this Keycloak site should receive traffic.
+     * Return the status for a load balancer if this Keycloak site should receive traffic.
      * <p />
      * While a loadbalancer will usually check for the returned status code, the additional text <code>UP</code> or <code>DOWN</down>
      * is returned for humans to see the status in the browser.

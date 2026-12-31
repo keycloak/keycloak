@@ -13,8 +13,7 @@ Such setups are intended for transparent networks; see <@links.ha id="single-clu
 
 A multi-cluster setup adds additional components to provide high availability that may be needed for some environments.
 
-Unlike the standard <@links.ha id="multi-cluster-introduction" />, it removes the requirement for an external {jdgserver_name} cluster.
-This simplifies the deployment architecture and lifts any requirement for a specific environment such as {kubernetes} or AWS.
+It removes the requirement for an external {jdgserver_name} cluster, which simplifies the deployment architecture and lifts any requirement for a specific environment such as {kubernetes} or AWS.
 
 == When to use a multi-cluster setup
 

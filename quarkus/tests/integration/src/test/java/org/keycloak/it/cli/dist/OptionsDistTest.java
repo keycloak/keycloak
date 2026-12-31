@@ -133,7 +133,7 @@ public class OptionsDistTest {
     @Order(10)
     @Launch({"start-dev", "--cache-remote-host=localhost"})
     public void testCacheRemoteHostWithoutMultiSite(CLIResult result) {
-        result.assertError( "cache-remote-host available only when feature 'multi-site' or 'clusterless' is set");
+        result.assertError( "cache-remote-host available only when feature 'clusterless' is set");
     }
 
     @StopServer(Mode.BEFORE_QUARKUS)
@@ -172,14 +172,14 @@ public class OptionsDistTest {
     @Test
     @Order(15)
     @Launch({"start-dev", "--features=multi-site"})
-    public void testMultiSiteWithoutCacheRemoteHost(CLIResult result) {
-        result.assertError("- cache-remote-host: Required when feature 'multi-site' or 'clusterless' is set.");
+    public void testMultiSiteFeatureRemoved(CLIResult result) {
+        result.assertError("Feature 'multi-site' has been removed");
     }
 
     @StopServer(Mode.BEFORE_QUARKUS)
     @Test
     @Order(16)
-    @Launch({"start-dev", "--features=multi-site", "--cache-remote-host=localhost", "--cache-remote-username=user"})
+    @Launch({"start-dev", "--features=clusterless", "--cache-remote-host=localhost", "--cache-remote-username=user"})
     public void testCacheRemoteUsernameWithoutCacheRemotePassword(CLIResult result) {
         result.assertError("The option 'cache-remote-password' is required when 'cache-remote-username' is set.");
     }
@@ -187,7 +187,7 @@ public class OptionsDistTest {
     @StopServer(Mode.BEFORE_QUARKUS)
     @Test
     @Order(17)
-    @Launch({"start-dev", "--features=multi-site", "--cache-remote-host=localhost", "--cache-remote-password=secret"})
+    @Launch({"start-dev", "--features=clusterless", "--cache-remote-host=localhost", "--cache-remote-password=secret"})
     public void testCacheRemotePasswordWithoutCacheRemoteUsername(CLIResult result) {
         result.assertError("The option 'cache-remote-username' is required when 'cache-remote-password' is set.");
     }

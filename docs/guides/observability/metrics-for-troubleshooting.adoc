@@ -54,7 +54,7 @@ Grafana dashboards for the metrics below can be found in <@links.observability i
 * <@links.ha id="single-cluster-introduction" /> metrics
 ** <@links.observability id="metrics-for-troubleshooting-clustering-and-network"/>
 ** <@links.observability id="metrics-for-troubleshooting-embedded-caches"/>
-* <@links.ha id="multi-cluster-introduction" /> metrics
+* <@links.ha id="multi-cluster-v2-introduction" /> metrics
 ** <@links.observability id="metrics-for-troubleshooting-embedded-caches-multi-cluster"/>
 ** <@links.observability id="metrics-for-troubleshooting-external-infinispan-multi-cluster"/>
 

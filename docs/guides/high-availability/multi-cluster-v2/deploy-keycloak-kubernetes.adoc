@@ -31,7 +31,7 @@ The following setup assumes a TLS passthrough setup, though this is not limited 
 
 Perform the following steps in each {kubernetes} cluster:
 
-. Determine the sizing of the deployment using the <@links.ha id="multi-cluster-concepts-memory-and-cpu-sizing" /> {section}.
+. Determine the sizing of the deployment using the <@links.ha id="multi-cluster-v2-concepts-memory-and-cpu-sizing" /> {section}.
 For this setup, you might see approximately twice the CPU usage and write IOPS on your database, though your results might vary based on your use case.
 
 . Install the {project_name} Operator as described in the <@links.operator id="installation" /> {section}.
@@ -53,7 +53,7 @@ include::../examples/generated/keycloak-stateless.yaml[tag=keycloak-stateless]
 <2> The database connection pool initial, max and min size should be identical to allow statement caching for the database.
 The values shown are a starting point for production deployments; adjust to meet the needs of your system.
 With the `stateless` feature, authentication sessions and action tokens are stored in the database, which increases database load compared to setups with an external {jdgserver_name} cluster. Adjust the pool size accordingly.
-See the <@links.ha id="multi-cluster-concepts-database-connections" /> {section} for details.
+See the <@links.ha id="multi-cluster-v2-concepts-database-connections" /> {section} for details.
 <3> Specify the URL to your custom {project_name} image. If your image is optimized, set the `startOptimized` flag to `true`.
 <4> Enable the `stateless` feature to remove the requirement for an external {jdgserver_name} cluster.
 <5> Set a unique cluster name that identifies this cluster. Each cluster must have a distinct name; no two clusters may share the same name.

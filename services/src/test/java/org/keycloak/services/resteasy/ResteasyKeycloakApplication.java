@@ -25,7 +25,6 @@ import jakarta.ws.rs.ext.ContextResolver;
 import org.keycloak.Config;
 import org.keycloak.common.Profile;
 import org.keycloak.common.profile.PropertiesProfileConfigResolver;
-import org.keycloak.common.util.MultiSiteUtils;
 import org.keycloak.exportimport.ExportImportManager;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.utils.KeycloakModelUtils;
@@ -71,9 +70,7 @@ public class ResteasyKeycloakApplication extends KeycloakApplication {
         classes.add(WelcomeResource.class);
         classes.add(ServerMetadataResource.class);
 
-        if (MultiSiteUtils.isMultiSiteEnabled()) {
-            // If we are running in multi-site mode, we need to add a resource which to expose
-            // an endpoint for the load balancer to gather information whether this site should receive requests or not.
+        if (Profile.isFeatureEnabled(Profile.Feature.STATELESS)) {
             classes.add(LoadBalancerResource.class);
         }
         startup();

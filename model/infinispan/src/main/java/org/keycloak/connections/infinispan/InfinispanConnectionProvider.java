@@ -24,7 +24,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
-import org.keycloak.common.util.MultiSiteUtils;
+import org.keycloak.common.Profile;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.provider.Provider;
 
@@ -220,7 +220,7 @@ public interface InfinispanConnectionProvider extends Provider {
     BlockingManager getBlockingManager();
 
     static Stream<String> skipSessionsCacheIfRequired(Stream<String> caches) {
-        if (!MultiSiteUtils.isPersistentSessionsEnabled()) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
             return caches;
         }
         // persistent-user-sessions enabled, we do not need the sessions caches from external Infinispan.

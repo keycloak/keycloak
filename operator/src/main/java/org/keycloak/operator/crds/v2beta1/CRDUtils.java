@@ -54,11 +54,11 @@ public final class CRDUtils {
     }
 
     public static boolean isJGroupEnabled(Keycloak keycloak) {
-        // If multi-site or clusterless are present, JGroups is not enabled.
+        // If clusterless is present, JGroups is not enabled.
         return CRDUtils.keycloakSpecOf(keycloak)
                 .map(KeycloakSpec::getFeatureSpec)
                 .map(FeatureSpec::getEnabledFeatures)
-                .filter(features -> features.contains("multi-site") || features.contains("clusterless"))
+                .filter(features -> features.contains("clusterless"))
                 .isEmpty();
     }
 

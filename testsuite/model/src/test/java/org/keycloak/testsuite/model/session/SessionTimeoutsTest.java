@@ -19,7 +19,7 @@ package org.keycloak.testsuite.model.session;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-import org.keycloak.common.util.MultiSiteUtils;
+import org.keycloak.common.Profile;
 import org.keycloak.common.util.Retry;
 import org.keycloak.common.util.Time;
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
@@ -298,7 +298,7 @@ public class SessionTimeoutsTest extends KeycloakModelTest {
                     return null;
                 });
 
-                if (MultiSiteUtils.isPersistentSessionsEnabled()) {
+                if (Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
                     // The persistent session will write the update data asynchronously, wait for it to arrive.
                     Retry.executeWithBackoff(iteration -> {
                         withRealm(realmId, (session, realm) -> {

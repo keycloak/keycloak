@@ -17,7 +17,7 @@
 
 package org.keycloak.tests.session;
 
-import org.keycloak.common.util.MultiSiteUtils;
+import org.keycloak.common.Profile;
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.infinispan.util.InfinispanUtils;
 import org.keycloak.models.KeycloakSession;
@@ -203,7 +203,7 @@ public class SessionResurrectionTombstoneTest {
      */
     private void assumeOnlineUserSessionGuardSupported() {
         boolean supported = runOnServer.fetch(session -> {
-            if (!MultiSiteUtils.isPersistentSessionsEnabled() || !InfinispanUtils.isEmbeddedInfinispan()) {
+            if (!Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS) || !InfinispanUtils.isEmbeddedInfinispan()) {
                 return false;
             }
             var factory = (InfinispanUserSessionProviderFactory) session.getKeycloakSessionFactory().getProviderFactory(UserSessionProvider.class);

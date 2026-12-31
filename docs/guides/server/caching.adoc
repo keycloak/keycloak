@@ -88,7 +88,7 @@ CPU, memory, and network utilization.
 
 .Password brute force detection
 Login failure data for brute force detection is stored in the database.
-Deployments using the `multi-site` (deprecated) or `clusterless` (experimental) features store login failures in the external Infinispan `loginFailures` cache instead.
+Deployments using the `clusterless` (experimental) feature store login failures in the external Infinispan `loginFailures` cache instead.
 When switching between database and external Infinispan storage, stale login failure entries may remain in the previous store.
 These entries can resurface if the deployment reverts to the previous storage mode.
 Administrators should manually remove stale login failure data from the previous store after switching.

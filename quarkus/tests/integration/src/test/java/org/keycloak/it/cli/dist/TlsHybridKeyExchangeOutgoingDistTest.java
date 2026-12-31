@@ -192,7 +192,7 @@ public class TlsHybridKeyExchangeOutgoingDistTest {
     @Test
     void infinispanHotRod(KeycloakDistribution dist) throws Exception {
         try (FakeTlsServer server = new FakeTlsServer()) {
-            assertHybridPreferredOnStartup(dist, server, "start-dev", FEATURE + ",multi-site",
+            assertHybridPreferredOnStartup(dist, server, "start-dev", FEATURE + ",clusterless",
                     "--cache-remote-host=" + server.getHost(), "--cache-remote-port=" + server.getPort(),
                     "--cache-remote-username=keycloak", "--cache-remote-password=keycloak", "--cache-remote-tls-enabled=true");
         }

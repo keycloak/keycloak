@@ -121,8 +121,7 @@ Cache:
                        cluster backups the Keycloak data. Available only when remote host is set.
 --cache-remote-host <hostname>
                      The hostname of the external Infinispan cluster. Available only when feature
-                       'multi-site' or 'clusterless' is set. Required when feature 'multi-site' or
-                       'clusterless' is set.
+                       'clusterless' is set. Required when feature 'clusterless' is set.
 --cache-remote-password <password>
                      The password for the authentication to the external Infinispan cluster. It is
                        optional if connecting to an unsecure external Infinispan cluster. If the

@@ -21,7 +21,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import org.keycloak.cluster.infinispan.remote.RemoteInfinispanClusterProviderFactory;
-import org.keycloak.connections.infinispan.remote.RemoteLoadBalancerCheckProviderFactory;
 import org.keycloak.models.sessions.infinispan.remote.RemoteInfinispanAuthenticationSessionProviderFactory;
 import org.keycloak.models.sessions.infinispan.remote.RemoteInfinispanSingleUseObjectProviderFactory;
 import org.keycloak.models.sessions.infinispan.remote.RemoteUserLoginFailureProviderFactory;
@@ -59,7 +58,6 @@ public class RemoteInfinispan extends KeycloakModelParameters {
             .add(RemoteInfinispanClusterProviderFactory.class)
             .add(RemoteInfinispanAuthenticationSessionProviderFactory.class)
             .add(RemoteInfinispanSingleUseObjectProviderFactory.class)
-            .add(RemoteLoadBalancerCheckProviderFactory.class)
             .add(RemoteUserLoginFailureProviderFactory.class)
             .add(RemoteUserSessionProviderFactory.class)
             .build();

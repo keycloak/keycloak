@@ -141,8 +141,8 @@ class BuildCommandDistTest {
     @Test
     @RawDistOnly(reason = "Containers are immutable")
     @Launch({"build", "--features=multi-site"})
-    void multiSiteDoesNotRequireRuntimeOptions(CLIResult cliResult) {
-        cliResult.assertBuild();
+    void multiSiteFeatureRemoved(CLIResult cliResult) {
+        cliResult.assertError("Feature 'multi-site' has been removed");
     }
     
     @Test

@@ -55,7 +55,7 @@ Running multiple instances on the same host requires additional port configurati
 
 Perform the following steps on each {project_name} node at each site:
 
-. Determine the sizing of the deployment using the <@links.ha id="multi-cluster-concepts-memory-and-cpu-sizing" /> {section}.
+. Determine the sizing of the deployment using the <@links.ha id="multi-cluster-v2-concepts-memory-and-cpu-sizing" /> {section}.
 For this setup, you might see approximately twice the CPU usage and write IOPS on your database, though your results might vary based on your use case.
 
 . Set the database credentials using environment variables to avoid exposing them in shell history or the process list:
@@ -95,7 +95,7 @@ bin/kc.sh start \
 <2> The database connection pool initial, max and min size should be identical to allow statement caching for the database.
 The values shown are a starting point for production deployments; adjust to meet the needs of your system.
 With the `stateless` feature, authentication sessions and action tokens are stored in the database, which increases database load compared to setups with an external {jdgserver_name} cluster. Adjust the pool size accordingly.
-See the <@links.ha id="multi-cluster-concepts-database-connections" /> {section} for details.
+See the <@links.ha id="multi-cluster-v2-concepts-database-connections" /> {section} for details.
 <3> Enable the `stateless` feature to remove the requirement for an external {jdgserver_name} cluster.
 <4> Set a unique cluster name that identifies this cluster. Each cluster must have a distinct name; no two clusters may share the same name.
 This option is only available if the `stateless` feature is enabled.
@@ -114,7 +114,7 @@ Set this value to at least the load balancer's detection time (health check inte
 See the Graceful HTTP shutdown section in the <@links.server id="reverseproxy"/> {section} for details.
 <9> To be able to analyze the system under load, enable the metrics endpoint.
 <10> Limit the number of queued requests for load shedding. All exceeding requests are served with an HTTP 503.
-See the <@links.ha id="multi-cluster-concepts-threads" anchor="multi-cluster-load-shedding"/> {section} about load shedding for details.
+See the <@links.ha id="multi-cluster-v2-concepts-threads" anchor="multi-cluster-v2-load-shedding"/> {section} about load shedding for details.
 
 [#multi-cluster-v2-bare-metal-verify-deployment]
 == Verify the deployment

@@ -57,7 +57,7 @@ public interface SingleUseObjectProvider extends Provider {
 
     /**
      * Returns data only if the removal was successful. Implementations must guarantee that removal is single-use: if
-     * two threads (even on different cluster nodes or different multi-site nodes) call {@code remove(key)}
+     * two threads (even on different cluster nodes or different cross-datacenter nodes) call {@code remove(key)}
      * concurrently, only one of them is allowed to succeed and return data. It must not happen that both succeed.
      *
      * @param key identifier for the single-use object. Must not be {@code null}.

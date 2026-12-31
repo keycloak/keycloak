@@ -53,7 +53,7 @@ public class RetryAndBackOffTest extends KeycloakModelTest {
 
     @ClassRule
     public static final TestRule SKIPPED_PROFILES = (base, description) -> {
-        // we only want to test retries with the remote cache/multi-site
+        // we only want to test retries with the remote cache/clusterless
         Assume.assumeTrue(InfinispanUtils.isRemoteInfinispan());
         return base;
     };

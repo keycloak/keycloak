@@ -113,7 +113,7 @@ spec:
   features:
     enabled:
       - rolling-updates:v2
-      - multi-site # <4>
+      - clusterless # <4>
   # tag::keycloak-ispn[]
   additionalOptions:
     # end::keycloak-ispn[]

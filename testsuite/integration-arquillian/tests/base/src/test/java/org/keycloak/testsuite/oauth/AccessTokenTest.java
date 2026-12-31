@@ -500,7 +500,6 @@ public class AccessTokenTest extends AbstractKeycloakTest {
     @Test
     public void accessTokenCodeExpired() {
         ProfileAssume.assumeFeatureDisabled(Profile.Feature.CLUSTERLESS);
-        ProfileAssume.assumeFeatureDisabled(Profile.Feature.MULTI_SITE);
 
         getTestingClient().testing().setTestingInfinispanTimeService();
         RealmManager.realm(adminClient.realm("test")).accessCodeLifeSpan(1);
