@@ -139,16 +139,6 @@ public class IdentityBrokerStateTestHelpers {
         }
 
         @Override
-        public boolean isSurrogateAuthRequired() {
-            return false;
-        }
-
-        @Override
-        public void setSurrogateAuthRequired(boolean surrogateAuthRequired) {
-
-        }
-
-        @Override
         public Set<String> getWebOrigins() {
             return null;
         }

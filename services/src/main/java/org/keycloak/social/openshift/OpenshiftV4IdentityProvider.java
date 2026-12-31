@@ -11,7 +11,6 @@ import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.IdentityBrokerException;
 import org.keycloak.broker.social.SocialIdentityProvider;
 import org.keycloak.connections.httpclient.HttpClientProvider;
-import org.keycloak.events.EventBuilder;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.util.JsonSerialization;
@@ -104,23 +103,6 @@ public class OpenshiftV4IdentityProvider extends AbstractOAuth2IdentityProvider<
         return SimpleHttp.create(session).doGet(getConfig().getUserInfoUrl())
                 .header("Authorization", "Bearer " + accessToken)
                 .asJson();
-    }
-
-    @Override
-    protected boolean supportsExternalExchange() {
-        return true;
-    }
-
-    @Override
-    protected String getProfileEndpointForValidation(EventBuilder event) {
-        return getConfig().getUserInfoUrl();
-    }
-
-    @Override
-    protected BrokeredIdentityContext extractIdentityFromProfile(EventBuilder event, JsonNode profile) {
-        final BrokeredIdentityContext user = extractUserContext(profile);
-        AbstractJsonUserAttributeMapper.storeUserProfileForMapper(user, profile, getConfig().getAlias());
-        return user;
     }
 
 }

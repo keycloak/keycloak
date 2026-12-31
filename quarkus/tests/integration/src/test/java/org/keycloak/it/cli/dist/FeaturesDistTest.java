@@ -79,32 +79,32 @@ public class FeaturesDistTest {
     }
 
     @Test
-    @Launch({StartDev.NAME, "--features=token-exchange", "--features-disabled=token-exchange"})
+    @Launch({StartDev.NAME, "--features=spiffe", "--features-disabled=spiffe"})
     public void testEnableDisableConflict(CLIResult cliResult) {
-        cliResult.assertError("token-exchange is in both the enabled and disabled feature lists");
+        cliResult.assertError("spiffe is in both the enabled and disabled feature lists");
     }
 
     @Test
-    @Launch({StartDev.NAME, "--features=token-exchange:v1", "--features-disabled=token-exchange"})
+    @Launch({StartDev.NAME, "--features=spiffe:v1", "--features-disabled=spiffe"})
     public void testEnableDisableConflictUsingVersioned(CLIResult cliResult) {
-        cliResult.assertError("Versioned feature token-exchange:v1 is not expected as token-exchange is already disabled");
+        cliResult.assertError("Versioned feature spiffe:v1 is not expected as spiffe is already disabled");
     }
 
     @Test
     @EnabledOnOs(value = { OS.LINUX, OS.MAC }, disabledReason = "different shell escaping behaviour on Windows.")
-    @Launch({StartDev.NAME, "--features=token-exchange,scripts"})
+    @Launch({StartDev.NAME, "--features=spiffe,scripts"})
     public void testEnableMultipleFeatures(CLIResult cliResult) {
         cliResult.assertStartedDevMode();
-        cliResult.assertMessage("Preview features enabled: scripts:v1, token-exchange:v1");
+        cliResult.assertMessage("Preview features enabled: scripts:v1, spiffe:v1");
         cliResult.assertNoMessage("recovery-codes");
     }
 
     @Test
     @EnabledOnOs(value = { OS.WINDOWS }, disabledReason = "different shell escaping behaviour on Windows.")
-    @Launch({StartDev.NAME, "--features=\"token-exchange,scripts\""})
+    @Launch({StartDev.NAME, "--features=\"spiffe,scripts\""})
     public void testWinEnableMultipleFeatures(CLIResult cliResult) {
         cliResult.assertStartedDevMode();
-        cliResult.assertMessage("Preview features enabled: scripts:v1, token-exchange:v1");
+        cliResult.assertMessage("Preview features enabled: scripts:v1, spiffe:v1");
         cliResult.assertNoMessage("recovery-codes");
     }
 

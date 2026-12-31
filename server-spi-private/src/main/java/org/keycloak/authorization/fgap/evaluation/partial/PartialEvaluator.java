@@ -36,7 +36,6 @@ import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluationPolic
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.policy.provider.PolicyProvider;
 import org.keycloak.common.Profile;
-import org.keycloak.models.AdminRoles;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
@@ -436,17 +435,11 @@ public final class PartialEvaluator {
             return sameRealm ? QueryAccess.UNFILTERED : QueryAccess.DENIED;
         }
 
-        String[] viewRoles = switch (resourceType.getType()) {
-            case AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.GROUPS_RESOURCE_TYPE -> new String[] { AdminRoles.VIEW_USERS, AdminRoles.MANAGE_USERS };
-            case AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE -> new String[] { AdminRoles.VIEW_CLIENTS, AdminRoles.MANAGE_CLIENTS };
-            case AdminPermissionsSchema.ORGANIZATIONS_RESOURCE_TYPE -> sameRealm
-                    ? new String[] { AdminRoles.VIEW_ORGANIZATIONS, AdminRoles.MANAGE_ORGANIZATIONS }
-                    : new String[] { AdminRoles.VIEW_ORGANIZATIONS, AdminRoles.MANAGE_ORGANIZATIONS, AdminRoles.MANAGE_REALM };
-            default -> null;
-        };
-        if (viewRoles != null) {
+        String[] viewRoles = AdminPermissionsSchema.getResourceViewRoles(resourceType);
+
+        if (viewRoles.length > 0) {
             boolean canView = sameRealm ? hasOneRole(user, client, viewRoles) : session.getContext().getPermissions().hasOneAdminRole(realm, viewRoles);
-            if (canView || (sameRealm && !hasOneRole(user, client, AdminRoles.QUERY_CLIENTS, AdminRoles.QUERY_GROUPS, AdminRoles.QUERY_USERS, AdminRoles.QUERY_ORGANIZATIONS))) {
+            if (canView) {
                 return QueryAccess.UNFILTERED;
             }
         }

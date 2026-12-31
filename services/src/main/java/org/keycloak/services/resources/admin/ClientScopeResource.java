@@ -65,6 +65,8 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.NoCache;
 
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.runWithoutAuthorization;
+
 
 /**
  * Base resource class for managing one particular client of a realm.
@@ -315,13 +317,10 @@ public class ClientScopeResource {
         if (rep.getAttributes() != null
                 && rep.getAttributes().getOrDefault(ClientScopeModel.IS_PARAMETERIZED_SCOPE, "false").equalsIgnoreCase("true")
                 && !clientScope.isParameterizedScope()) {
-            Optional<String> scopeModelOpt = realm.getClientsStream()
-                    .flatMap(clientModel -> clientModel.getClientScopes(true).values().stream())
-                    .map(ClientScopeModel::getId)
-                    .filter(scopeId -> scopeId.equalsIgnoreCase(this.clientScope.getId()))
-                    .findAny();
-            // if it's present, it means that a client has this scope assigned as a default scope, so this scope can't be made parameterized
-            if (scopeModelOpt.isPresent()) {
+            boolean isClientDefault = runWithoutAuthorization(session, () -> realm.getClientsStream()
+                    .flatMap(client -> client.getClientScopes(true).values().stream())
+                    .anyMatch(scope -> scope.getId().equalsIgnoreCase(clientScope.getId())));
+            if (isClientDefault) {
                 throw ErrorResponse.error("This Client Scope can't be made parameterized as it's assigned to a Client as a Default Scope",
                         Response.Status.BAD_REQUEST);
             }

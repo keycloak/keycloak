@@ -1,22 +1,43 @@
 package org.keycloak.tests.admin.client;
 
 import java.util.HashMap;
+import java.util.Set;
 
 import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.core.Response;
 
+import org.keycloak.admin.client.Keycloak;
+import org.keycloak.admin.client.resource.ClientResource;
+import org.keycloak.admin.client.resource.ClientScopeResource;
+import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.common.Profile;
 import org.keycloak.models.ClientScopeModel;
+import org.keycloak.models.Constants;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ClientScopeRepresentation;
+import org.keycloak.representations.idm.ErrorRepresentation;
+import org.keycloak.representations.idm.RealmRepresentation;
+import org.keycloak.representations.idm.authorization.Logic;
+import org.keycloak.representations.idm.authorization.UserPolicyRepresentation;
+import org.keycloak.testframework.admin.AdminClientFactory;
+import org.keycloak.testframework.annotations.InjectAdminClientFactory;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.realm.ClientBuilder;
+import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
+import org.keycloak.testframework.util.ApiUtil;
+import org.keycloak.tests.admin.authz.fgap.PermissionTestUtils;
 import org.keycloak.tests.oauth.ParameterizedScopeBuilder;
+import org.keycloak.tests.utils.admin.AdminApiUtil;
 import org.keycloak.tests.utils.matchers.Matchers;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.MANAGE;
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.VIEW;
 
 import static org.hamcrest.CoreMatchers.anyOf;
 import static org.hamcrest.CoreMatchers.equalTo;
@@ -25,6 +46,9 @@ import static org.hamcrest.MatcherAssert.assertThat;
 
 @KeycloakIntegrationTest(config = ParameterizedClientScopeTest.ParameterizedClientScopeServerConfig.class)
 public class ParameterizedClientScopeTest extends AbstractClientScopeTest {
+
+    @InjectAdminClientFactory
+    AdminClientFactory adminClientFactory;
 
     @Test
     public void testCreateValidParameterizedScope() {
@@ -83,6 +107,50 @@ public class ParameterizedClientScopeTest extends AbstractClientScopeTest {
         ClientErrorException ex = Assertions.assertThrows(ClientErrorException.class, () -> clientScopes().get(scopeDefId).update(scopeRep),
                 "This update should fail");
         assertThat(ex.getResponse(), Matchers.statusCodeIs(Response.Status.BAD_REQUEST));
+    }
+
+    @Test
+    public void defaultClientScopeCannotBeMadeParameterizedWhenAssignedToHiddenClient() {
+        managedRealm.dirty();
+        String clientId = createClientWithCleanup(ClientBuilder.create("hidden-client").protocol("openid-connect").build());
+        ClientScopeRepresentation scope = new ClientScopeRepresentation();
+        scope.setName("default-scope-on-hidden-client");
+        scope.setProtocol("openid-connect");
+        String scopeId = createClientScopeWithCleanup(scope);
+        ClientResource hiddenClient = managedRealm.admin().clients().get(clientId);
+        hiddenClient.addDefaultClientScope(scopeId);
+
+        RealmRepresentation update = new RealmRepresentation();
+        update.setAdminPermissionsEnabled(true);
+        managedRealm.admin().update(update);
+
+        String username = "scope-admin";
+        String adminId = ApiUtil.getCreatedId(managedRealm.admin().users().create(UserBuilder.create(username)
+                .name("Scope", "Admin").email("scope-admin@example.org").password("password").build()));
+        ClientResource permissionsClient = AdminApiUtil.findClientByClientId(managedRealm.admin(), Constants.ADMIN_PERMISSIONS_CLIENT_ID);
+        UserPolicyRepresentation allow = PermissionTestUtils.createUserPolicy(managedRealm, permissionsClient, "Scope admin", adminId);
+        PermissionTestUtils.createAllPermission(permissionsClient, CLIENTS_RESOURCE_TYPE, allow, Set.of(VIEW, MANAGE));
+        UserPolicyRepresentation deny = PermissionTestUtils.createUserPolicy(Logic.NEGATIVE, managedRealm, permissionsClient,
+                "Hide client from scope admin", adminId);
+        PermissionTestUtils.createPermission(permissionsClient, clientId, CLIENTS_RESOURCE_TYPE, Set.of(VIEW), deny);
+
+        try (Keycloak admin = adminClientFactory.create().realm(managedRealm.getName()).clientId(Constants.ADMIN_CLI_CLIENT_ID)
+                .username(username).password("password").build()) {
+            RealmResource realm = admin.realm(managedRealm.getName());
+            Assertions.assertTrue(realm.clients().findAll().stream().noneMatch(client -> clientId.equals(client.getId())));
+
+            ClientScopeResource scopeResource = realm.clientScopes().get(scopeId);
+            ClientScopeRepresentation parameterized = parameterizedScopeRep(scope.getName(), "string");
+            ClientErrorException error = Assertions.assertThrows(ClientErrorException.class, () -> scopeResource.update(parameterized));
+            try (Response response = error.getResponse()) {
+                assertThat(response, Matchers.statusCodeIs(Response.Status.BAD_REQUEST));
+                Assertions.assertEquals("This Client Scope can't be made parameterized as it's assigned to a Client as a Default Scope",
+                        response.readEntity(ErrorRepresentation.class).getErrorMessage());
+            }
+
+            hiddenClient.removeDefaultClientScope(scopeId);
+            scopeResource.update(parameterized);
+        }
     }
 
     @Test

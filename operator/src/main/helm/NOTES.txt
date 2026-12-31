@@ -1,0 +1,16 @@
+The Keycloak Operator {{ .Chart.AppVersion }} has been installed in the namespace "{{ .Release.Namespace }}".
+
+Check that the Operator is running:
+
+  kubectl rollout status deployment/keycloak-operator --namespace {{ .Release.Namespace }}
+
+The Operator does not start a Keycloak server on its own. To deploy one, create a Keycloak custom resource:
+
+  https://www.keycloak.org/operator/basic-deployment
+{{- if not .Values.crds.enabled }}
+
+This release does not include the CRDs (crds.enabled=false). The Operator needs them, so make sure that they are installed in the cluster.
+{{- else if not .Values.crds.keep }}
+
+WARNING: "helm uninstall" deletes the CRDs, and with them every custom resource of the Operator in the cluster, including the running Keycloak servers. To keep them, upgrade this release with --reset-then-reuse-values --set crds.keep=true.
+{{- end }}

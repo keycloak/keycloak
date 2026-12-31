@@ -316,6 +316,51 @@ spec:
   ...
 ----
 
+==== Server Pods on an unavailable node
+
+The Operator runs the {project_name} server Pods in a StatefulSet.
+When a node stops responding but its Node object stays in the cluster, Kubernetes marks the server Pods on that node for deletion about five minutes after it marks the node as unreachable, which is the default toleration period.
+These Pods then stay in the `Terminating` state, and the StatefulSet does not create replacement Pods on other nodes.
+This behavior comes from Kubernetes, not from the Operator.
+A Deployment replaces such Pods on other nodes, but a StatefulSet does not.
+A StatefulSet runs at most one Pod with a given name, so it waits until the old Pod is removed, as described in https://kubernetes.io/docs/tasks/run-application/force-delete-stateful-set-pod/[Force Delete StatefulSet Pods].
+
+Setting a shorter `tolerationSeconds` for the `node.kubernetes.io/unreachable` and `node.kubernetes.io/not-ready` taints in `spec.scheduling.tolerations` does not change this.
+The Pods are marked for deletion sooner, but they still stay in the `Terminating` state.
+
+While a server Pod is stuck in this state:
+
+* If you run more than one instance, the server Pods on the other nodes keep serving requests.
+* The stuck Pod stays listed in the endpoints of the {project_name} Service, marked as not ready.
+* A rolling update of the StatefulSet does not progress until the stuck Pod is removed.
+* An image change with the default `RecreateOnImageChange` update strategy does not progress either.
+The Operator scales the StatefulSet down to zero, and the StatefulSet removes the server Pods from the highest ordinal, the number at the end of the Pod name, down until it reaches the stuck Pod.
+Server Pods with a lower ordinal than the stuck Pod keep running, and the ones with a higher ordinal are stopped.
+If the stuck Pod has ordinal 0, no server Pod is running until the stuck Pod is removed.
+After the stuck Pod is removed, the update continues as a normal recreate update.
+* The Keycloak CR status reports that it is waiting for more replicas, but it does not name the stuck Pod.
+
+For more on update strategies, see <@links.operator id="rolling-updates"/>.
+
+To recover, use one of the following options:
+
+* Bring the node back.
+When the node reports to the cluster again, the stuck Pod is removed and the StatefulSet creates a new one.
+* If the node will not come back, delete its Node object, for example `kubectl delete node <node-name>`.
+The stuck Pod is then removed and the StatefulSet creates a new one on another node.
+* If the node is shut down, add the `node.kubernetes.io/out-of-service` taint with the `NoExecute` effect to the node, for example `kubectl taint nodes <node-name> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`.
+Kubernetes then removes the Pods on that node, and the StatefulSet creates new ones on other nodes.
+Remove the taint after the node is back, for example `kubectl taint nodes <node-name> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute-`.
+This feature is stable since Kubernetes 1.28.
+For details, see https://kubernetes.io/docs/concepts/cluster-administration/node-shutdown/#non-graceful-node-shutdown[Non-graceful node shutdown handling].
+* Force delete the stuck Pod, for example `kubectl delete pod <pod-name> --grace-period=0 --force`.
+The StatefulSet then creates a new Pod on another node.
+The Kubernetes documentation recommends bringing the node back or deleting the Node object over a force delete.
+
+WARNING: Delete the Node object, add the `out-of-service` taint, or force delete the Pod only when the node is really shut down or permanently gone, not restarting.
+If the node is only cut off from the network, the old {project_name} Pod may still be running, and two server Pods with the same name can run at the same time.
+In that case, fix the network problem or wait until the node reports to the cluster again, as the Kubernetes documentation recommends.
+
 === Management Interface
 
 To change the port of the management interface, use the first-class citizen field `httpManagement.port` in the Keycloak CR.

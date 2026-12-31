@@ -7,7 +7,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.keycloak.broker.provider.ClientAssertionIdentityProvider;
-import org.keycloak.broker.provider.ExchangeExternalToken;
 import org.keycloak.broker.provider.IdentityProvider;
 import org.keycloak.broker.provider.JWTAuthorizationGrantProvider;
 import org.keycloak.broker.provider.TrustMaterialIdentityProvider;
@@ -82,7 +81,6 @@ public class IdentityProviderTypeUtil {
             case USER_AUTHENTICATION -> UserAuthenticationIdentityProvider.class;
             case CLIENT_ASSERTION -> ClientAssertionIdentityProvider.class;
             case TRUST_MATERIAL -> TrustMaterialIdentityProvider.class;
-            case EXCHANGE_EXTERNAL_TOKEN -> ExchangeExternalToken.class;
             case JWT_AUTHORIZATION_GRANT -> JWTAuthorizationGrantProvider.class;
             case ANY -> IdentityProvider.class;
         };

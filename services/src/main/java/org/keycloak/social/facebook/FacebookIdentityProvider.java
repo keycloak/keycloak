@@ -89,16 +89,6 @@ public class FacebookIdentityProvider extends AbstractOAuth2IdentityProvider<Fac
     }
 
 	@Override
-	protected boolean supportsExternalExchange() {
-		return true;
-	}
-
-	@Override
-	protected String getProfileEndpointForValidation(EventBuilder event) {
-		return PROFILE_URL;
-	}
-
-	@Override
 	protected BrokeredIdentityContext extractIdentityFromProfile(EventBuilder event, JsonNode profile) {
 		String id = getJsonProperty(profile, "id");
 

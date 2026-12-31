@@ -128,8 +128,6 @@ public enum BuiltinEventType implements EventType, EnumWithStableIndex {
     CLIENT_DELETE(42, true),
     CLIENT_DELETE_ERROR(0x10000 + CLIENT_DELETE.getStableIndex(), true),
 
-    CLIENT_INITIATED_ACCOUNT_LINKING(43, true),
-    CLIENT_INITIATED_ACCOUNT_LINKING_ERROR(0x10000 + CLIENT_INITIATED_ACCOUNT_LINKING.getStableIndex(), true),
     TOKEN_EXCHANGE(44, true),
     TOKEN_EXCHANGE_ERROR(0x10000 + TOKEN_EXCHANGE.getStableIndex(), true),
 

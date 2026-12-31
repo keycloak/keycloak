@@ -60,6 +60,7 @@ public class OidcRealmConfig implements RealmConfig {
     // The base of the suite aliases; every run of a module uses its own alias, and the test registers its callback as a
     // redirect URI of the clients for the run (AbstractOidcConformanceTest)
     public static final String ALIAS = "keycloak";
+    public static final String ID_TOKEN_ADJUSTMENT_MAPPER = "conformance test adjustment of the id token";
 
     public static final String CONFIG_PLAN = "oidcc-config-certification-test-plan";
     public static final String BASIC_PLAN = "oidcc-basic-certification-test-plan";
@@ -129,7 +130,7 @@ public class OidcRealmConfig implements RealmConfig {
                 .defaultClientScopes("basic", "acr", "roles", "web-origins")
                 .optionalClientScopes("profile", "email", "address", "phone", "offline_access")
                 .protocolMappers(
-                        ConformanceRealmUtil.idTokenScriptMapper("conformance test adjustment of the id token",
+                        ConformanceRealmUtil.idTokenScriptMapper(ID_TOKEN_ADJUSTMENT_MAPPER,
                                 "conformance-adjustment-oidc-id-token.js"),
                         ConformanceRealmUtil.claimsParameterMapper())
                 .webOrigins(OpenIdConformanceServer.INTERNAL_BASE_URI.toString());

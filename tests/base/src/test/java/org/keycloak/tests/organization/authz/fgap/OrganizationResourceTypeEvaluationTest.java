@@ -28,6 +28,7 @@ import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.admin.client.resource.OrganizationResource;
 import org.keycloak.models.Constants;
 import org.keycloak.models.utils.KeycloakModelUtils;
+import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.OrganizationDomainRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
@@ -57,6 +58,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 @KeycloakIntegrationTest
@@ -123,6 +125,24 @@ public class OrganizationResourceTypeEvaluationTest {
         orgBRep.setName("orgB-updated");
         try (Response response = realmAdminClient.realm(realm.getName()).organizations().get(orgBId).update(orgBRep)) {
             assertEquals(Response.Status.FORBIDDEN.getStatusCode(), response.getStatus());
+        }
+    }
+
+    @Test
+    public void testRenameOrganizationConflictsWithHiddenOrganization() {
+        UserPolicyRepresentation policy = createAdminPolicy();
+        PermissionTestUtils.createPermission(clientResource, orgAId, ORGANIZATIONS_RESOURCE_TYPE, Set.of(VIEW, MANAGE), policy);
+
+        var organizations = realmAdminClient.realm(realm.getName()).organizations();
+        assertThrows(ForbiddenException.class, () -> organizations.get(orgBId).toRepresentation());
+
+        OrganizationResource orgA = organizations.get(orgAId);
+        OrganizationRepresentation update = orgA.toRepresentation();
+        update.setName("orgB");
+        try (Response response = orgA.update(update)) {
+            assertEquals(Response.Status.CONFLICT.getStatusCode(), response.getStatus());
+            assertEquals("A organization with the same name already exists.",
+                    response.readEntity(ErrorRepresentation.class).getErrorMessage());
         }
     }
 

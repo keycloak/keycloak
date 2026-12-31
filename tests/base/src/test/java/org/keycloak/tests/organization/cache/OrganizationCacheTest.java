@@ -51,7 +51,9 @@ import org.keycloak.representations.idm.MembershipType;
 import org.keycloak.representations.idm.OrganizationDomainRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.tests.organization.admin.AbstractOrganizationTest;
@@ -69,10 +71,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @KeycloakIntegrationTest
 public class OrganizationCacheTest extends AbstractOrganizationTest {
+
+    @InjectRealm(ref = "foreignRealm", config = OrganizationRealmConfig.class)
+    ManagedRealm foreignRealm;
 
     @InjectRunOnServer
     RunOnServerClient runOnServer;
@@ -92,6 +98,10 @@ public class OrganizationCacheTest extends AbstractOrganizationTest {
             realm.admin().users().get(member.getId()).remove();
         }
 
+        foreignRealm.admin().organizations().list(-1, -1).forEach(org ->
+                foreignRealm.admin().organizations().get(org.getId()).delete().close()
+        );
+
         // clean up all organizations (cascades member/idp associations)
         realm.admin().organizations().list(-1, -1).forEach(org ->
                 realm.admin().organizations().get(org.getId()).delete().close()
@@ -101,6 +111,70 @@ public class OrganizationCacheTest extends AbstractOrganizationTest {
         realm.admin().identityProviders().findAll().forEach(idp ->
                 realm.admin().identityProviders().get(idp.getAlias()).remove()
         );
+    }
+
+    @Test
+    public void testGetByIdOfAnotherRealmDoesNotChangeCache() {
+        OrganizationRepresentation own = realm.admin().organizations().list(-1, -1).get(0);
+        OrganizationRepresentation foreign = createOrganization(foreignRealm, "orgx", "orgx.org");
+
+        // foreign realm first on a cold cache, then the realm of the organization
+        assertLookupOrder(realm, own.getId(), foreignRealm, true);
+        assertLookupOrder(foreignRealm, foreign.getId(), realm, true);
+
+        // realm of the organization first on a cold cache, then the foreign realm, then the realm of the organization again
+        assertLookupOrder(realm, own.getId(), foreignRealm, false);
+        assertLookupOrder(foreignRealm, foreign.getId(), realm, false);
+    }
+
+    private void assertLookupOrder(ManagedRealm owner, String orgId, ManagedRealm other, boolean otherFirst) {
+        String ownerRealmId = owner.getId();
+        clearCache();
+
+        if (otherFirst) {
+            assertNotFound(other, orgId);
+            assertCached(orgId, null);
+        } else {
+            assertFound(owner, orgId);
+            assertCached(orgId, ownerRealmId);
+            assertNotFound(other, orgId);
+            assertCached(orgId, ownerRealmId);
+        }
+
+        assertFound(owner, orgId);
+        assertCached(orgId, ownerRealmId);
+        assertNotFound(other, orgId);
+        assertCached(orgId, ownerRealmId);
+    }
+
+    private void assertFound(ManagedRealm managedRealm, String orgId) {
+        assertEquals(orgId, managedRealm.admin().organizations().get(orgId).toRepresentation().getId());
+        assertNotNull(managedRealm.admin().organizations().get(orgId).members().count());
+    }
+
+    private void assertNotFound(ManagedRealm managedRealm, String orgId) {
+        assertThrows(NotFoundException.class, () -> managedRealm.admin().organizations().get(orgId).toRepresentation());
+        assertThrows(NotFoundException.class, () -> managedRealm.admin().organizations().get(orgId).members().count());
+    }
+
+    private void clearCache() {
+        runOnServer.run(session -> {
+            RealmCacheSession realmCache = (RealmCacheSession) session.getProvider(CacheRealmProvider.class);
+            realmCache.getCache().clear();
+        });
+    }
+
+    private void assertCached(String orgId, String expectedRealmId) {
+        runOnServer.run(session -> {
+            RealmCacheSession realmCache = (RealmCacheSession) session.getProvider(CacheRealmProvider.class);
+            CachedOrganization cached = realmCache.getCache().get(orgId, CachedOrganization.class);
+            if (expectedRealmId == null) {
+                assertNull(cached);
+            } else {
+                assertNotNull(cached);
+                assertEquals(expectedRealmId, cached.getRealm());
+            }
+        });
     }
 
     @Test
@@ -178,6 +252,42 @@ public class OrganizationCacheTest extends AbstractOrganizationTest {
             UserModel member = session.users().getUserByUsername(realm, "member");
             Stream<OrganizationModel> memberOf = orgProvider.getByMember(member);
             assertEquals(0, memberOf.count());
+        });
+    }
+
+    @Test
+    public void testGetByMemberInContextOfAnotherRealm() {
+        String foreignRealmName = foreignRealm.getName();
+
+        runOnServer.run(session -> {
+            OrganizationProvider orgProvider = session.getProvider(OrganizationProvider.class);
+            RealmModel realm = session.getContext().getRealm();
+            UserModel member = session.users().addUser(realm, "member");
+            member.setEnabled(true);
+            orgProvider.addMember(orgProvider.getByDomainName("orga.org"), member);
+        });
+
+        assertMemberships(foreignRealmName, 0);
+
+        // with admin permissions enabled the memberships are not cached
+        foreignRealm.updateWithCleanup(r -> r.adminPermissionsEnabled(true));
+        assertMemberships(foreignRealmName, 0);
+
+        assertMemberships(realm.getName(), 1);
+    }
+
+    private void assertMemberships(String contextRealmName, int expected) {
+        runOnServer.run(session -> {
+            OrganizationProvider orgProvider = session.getProvider(OrganizationProvider.class);
+            RealmModel realm = session.getContext().getRealm();
+            UserModel member = session.users().getUserByUsername(realm, "member");
+
+            session.getContext().setRealm(session.realms().getRealmByName(contextRealmName));
+            // count() would not call the mapping of the stream
+            List<OrganizationModel> memberOf = orgProvider.getByMember(member).toList();
+            session.getContext().setRealm(realm);
+
+            assertEquals(expected, memberOf.size());
         });
     }
 

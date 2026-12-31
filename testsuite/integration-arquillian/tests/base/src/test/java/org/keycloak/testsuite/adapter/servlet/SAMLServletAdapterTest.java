@@ -21,6 +21,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.StringReader;
@@ -28,10 +29,12 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
+import java.security.KeyStore;
 import java.security.PublicKey;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
@@ -111,6 +114,7 @@ import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.rotation.HardcodedKeyLocator;
+import org.keycloak.saml.BaseSAML2BindingBuilder;
 import org.keycloak.saml.SignatureAlgorithm;
 import org.keycloak.saml.common.constants.GeneralConstants;
 import org.keycloak.saml.common.constants.JBossSAMLConstants;
@@ -204,7 +208,10 @@ import org.junit.Test;
 import org.junit.jupiter.api.Assertions;
 import org.openqa.selenium.By;
 import org.openqa.selenium.Cookie;
+import org.openqa.selenium.JavascriptException;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.htmlunit.HtmlUnitDriver;
+import org.openqa.selenium.support.ui.WebDriverWait;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
@@ -526,11 +533,8 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
 
     private void assertForbidden(AbstractPage page, String expectedNotContains) {
         page.navigateTo();
+        assertOnForbiddenPage();
         waitUntilElement(By.xpath("//body")).text().not().contains(expectedNotContains);
-        //Different 403 status page on EAP and Wildfly
-        Assertions.assertTrue(driver.getPageSource().contains("Forbidden")
-                || driver.getPageSource().contains(FORBIDDEN_TEXT)
-                || driver.getPageSource().contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
     }
 
     private void assertSuccessfullyLoggedIn(AbstractPage page, String expectedText) {
@@ -540,13 +544,11 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
 
     private void assertForbiddenLogin(AbstractPage page, String username, String password, String expectedNotContains) {
         page.navigateTo();
+        waitForPageToLoad();
         loginPage.assertCurrent();
         loginPage.login(username, password);
+        assertOnForbiddenPage();
         waitUntilElement(By.xpath("//body")).text().not().contains(expectedNotContains);
-        //Different 403 status page on EAP and Wildfly
-        Assertions.assertTrue(driver.getPageSource().contains("Forbidden")
-                || driver.getPageSource().contains(FORBIDDEN_TEXT)
-                || driver.getPageSource().contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
     }
 
     private void assertFailedLogin(AbstractPage page, UserRepresentation user) {
@@ -640,12 +642,10 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
         badRealmSalesPostSigServletPage.navigateTo();
         loginPage.login(bburkeUser.getUsername(), PASSWORD);
 
+        assertOnForbiddenPage();
         waitUntilElement(By.xpath("//body")).text().not().contains("principal=");
-        //Different 403 status page on EAP and Wildfly
-        Assertions.assertTrue(driver.getPageSource().contains("Forbidden")
-                || driver.getPageSource().contains(FORBIDDEN_TEXT)
-                || driver.getPageSource().contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
     }
+
 
     @Test
     public void employee2Test() {
@@ -921,6 +921,16 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
     }
 
     @Test
+    public void encryptedSignedAssertionWithMismatchedRecipientIsRejected() throws Exception {
+        assertEncryptedSignedAssertionRecipient(false);
+    }
+
+    @Test
+    public void encryptedSignedAssertionWithMatchingRecipientIsAccepted() throws Exception {
+        assertEncryptedSignedAssertionRecipient(true);
+    }
+
+    @Test
     public void salesPostEncSignedAssertionsAndDocumentTest() throws Exception {
         try (Closeable client = ClientAttributeUpdater.forClient(adminClient, testRealmPage.getAuthRealm(), SalesPostEncServlet.CLIENT_NAME)
           .setAttribute(SamlConfigAttributes.SAML_ASSERTION_SIGNATURE, "true")
@@ -1161,16 +1171,14 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
         samlidpInitiatedLoginPage.navigateTo();
         loginPage.login("unauthorized", "password");
 
+        assertOnForbiddenPage();
         waitUntilElement(By.xpath("//body")).text().not().contains("bburke");
-        //Different 403 status page on EAP and Wildfly
-        Assertions.assertTrue(driver.getPageSource().contains("Forbidden")
-                || driver.getPageSource().contains(FORBIDDEN_TEXT)
-                || driver.getPageSource().contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
 
         assertForbidden(employee2ServletPage, "principal=");
         employee2ServletPage.logout();
         checkLoggedOut(employee2ServletPage);
     }
+
 
     @Test
     public void testSavedPostRequest() {
@@ -2116,6 +2124,48 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
                 new StreamResult(new OutputStreamWriter(out, StandardCharsets.UTF_8)));
     }
 
+
+    private void assertEncryptedSignedAssertionRecipient(boolean matchingRecipient) throws Exception {
+        KeyStore keyStore = KeyStore.getInstance("JKS");
+        try (InputStream input = getClass().getResourceAsStream("/adapter-test/keycloak-saml/sales-post-enc-sign-assertions-only/WEB-INF/keystore.jks")) {
+            keyStore.load(input, "store123".toCharArray());
+        }
+        PublicKey encryptionKey = keyStore.getCertificate("http://localhost:8080/sales-post-enc/").getPublicKey();
+        try (Closeable client = ClientAttributeUpdater.forClient(adminClient, testRealmPage.getAuthRealm(), SalesPostEncSignAssertionsOnlyServlet.CLIENT_NAME)
+                .setAttribute(SamlConfigAttributes.SAML_ENCRYPT, "false")
+                .setAttribute(SamlConfigAttributes.SAML_ASSERTION_SIGNATURE, "false")
+                .update()) {
+            SamlClientBuilder builder = beginAuthenticationAndLogin(salesPostEncSignAssertionsOnlyServletPage, Binding.POST)
+                    .processSamlResponse(Binding.POST)
+                    .transformObject(ob -> {
+                        ResponseType response = (ResponseType) ob;
+                        String endpoint = response.getDestination();
+                        assertThat(endpoint, notNullValue());
+                        response.setDestination(null);
+                        response.getAssertions().get(0).getAssertion().getSubject().getConfirmation().get(0)
+                                .getSubjectConfirmationData().setRecipient(matchingRecipient ? endpoint : "https://other.example/acs");
+                        return response;
+                    })
+                    .transformDocument(document -> {
+                        BaseSAML2BindingBuilder<?> binding = new BaseSAML2BindingBuilder<>()
+                                .signatureAlgorithm(SignatureAlgorithm.RSA_SHA256)
+                                .signWith("test-idp", PemUtils.decodePrivateKey(AbstractSamlTest.REALM_PRIVATE_KEY),
+                                        PemUtils.decodePublicKey(AbstractSamlTest.REALM_PUBLIC_KEY))
+                                .encrypt(encryptionKey);
+                        binding.signAssertion(document);
+                        binding.encryptDocument(document);
+                        return document;
+                    })
+                    .build();
+            if (matchingRecipient) {
+                builder.navigateTo(salesPostEncSignAssertionsOnlyServletPage.buildUri())
+                        .execute(response -> assertThat(response, bodyHC(containsString("principal=bburke"))));
+            } else {
+                builder.execute(response -> assertThat(response, bodyHC(containsString("SAMLRequest"))));
+            }
+        }
+    }
+
     private URI getAuthServerSamlEndpoint(String realm) throws IllegalArgumentException, UriBuilderException {
         return RealmsResource
                 .protocolUrl(UriBuilder.fromUri(getAuthServerRoot()))
@@ -2145,11 +2195,14 @@ public class SAMLServletAdapterTest extends AbstractSAMLServletAdapterTest {
     }
 
     private void assertOnForbiddenPage() {
-        waitUntilElement(By.xpath("//body")).is().present();
-
-        //Different 403 status page on EAP and Wildfly
-        Assertions.assertTrue(driver.getPageSource().contains("Forbidden")
-                || driver.getPageSource().contains(FORBIDDEN_TEXT)
-                || driver.getPageSource().contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
+        new WebDriverWait(driver, Duration.ofSeconds(10))
+                .ignoring(JavascriptException.class, StaleElementReferenceException.class)
+                .withMessage("Expected 403 Forbidden page was not displayed")
+                .until(d -> {
+                    String pageSource = d.getPageSource();
+                    return pageSource != null && (pageSource.contains("Forbidden")
+                            || pageSource.contains(FORBIDDEN_TEXT)
+                            || pageSource.contains(WEBSPHERE_FORBIDDEN_TEXT)); // WebSphere
+                });
     }
 }

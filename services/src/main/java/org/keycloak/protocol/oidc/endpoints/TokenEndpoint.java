@@ -17,13 +17,11 @@
 
 package org.keycloak.protocol.oidc.endpoints;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import javax.xml.namespace.QName;
 
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.OPTIONS;
@@ -43,7 +41,6 @@ import org.keycloak.events.Errors;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.http.HttpRequest;
 import org.keycloak.http.HttpResponse;
-import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
@@ -56,14 +53,6 @@ import org.keycloak.protocol.oidc.grants.OAuth2GrantType;
 import org.keycloak.protocol.oidc.refresh.RefreshTokenException;
 import org.keycloak.protocol.oidc.token.TokenInterceptorException;
 import org.keycloak.protocol.oidc.utils.AuthorizeClientUtil;
-import org.keycloak.protocol.saml.JaxrsSAML2BindingBuilder;
-import org.keycloak.protocol.saml.SamlClient;
-import org.keycloak.protocol.saml.SamlProtocol;
-import org.keycloak.saml.common.constants.JBossSAMLConstants;
-import org.keycloak.saml.common.constants.JBossSAMLURIConstants;
-import org.keycloak.saml.common.exceptions.ConfigurationException;
-import org.keycloak.saml.common.exceptions.ProcessingException;
-import org.keycloak.saml.common.util.DocumentUtil;
 import org.keycloak.services.CorsErrorResponseException;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.cors.Cors;
@@ -71,8 +60,6 @@ import org.keycloak.services.util.DPoPUtil;
 import org.keycloak.utils.StringUtil;
 
 import org.jboss.logging.Logger;
-import org.w3c.dom.Document;
-import org.w3c.dom.Element;
 
 import static org.keycloak.OAuth2Constants.UMA_GRANT_TYPE;
 import static org.keycloak.events.Details.REASON;
@@ -296,39 +283,6 @@ public class TokenEndpoint {
                     formParams.remove(paramName);
                 }
             }
-        }
-    }
-
-    public static class TokenExchangeSamlProtocol extends SamlProtocol {
-
-        final SamlClient samlClient;
-
-        public TokenExchangeSamlProtocol(SamlClient samlClient) {
-            this.samlClient = samlClient;
-        }
-
-        @Override
-        protected Response buildAuthenticatedResponse(AuthenticatedClientSessionModel clientSession, String redirectUri,
-                                                      Document samlDocument, JaxrsSAML2BindingBuilder bindingBuilder)
-                throws ConfigurationException, ProcessingException, IOException {
-            JaxrsSAML2BindingBuilder.PostBindingBuilder builder = bindingBuilder.postBinding(samlDocument);
-
-            Element assertionElement;
-            if (samlClient.requiresEncryption()) {
-                assertionElement = DocumentUtil.getElement(builder.getDocument(), new QName(JBossSAMLURIConstants.ASSERTION_NSURI.get(), JBossSAMLConstants.ENCRYPTED_ASSERTION.get()));
-            } else {
-                assertionElement = DocumentUtil.getElement(builder.getDocument(), new QName(JBossSAMLURIConstants.ASSERTION_NSURI.get(), JBossSAMLConstants.ASSERTION.get()));
-            }
-            if (assertionElement == null) {
-                return Response.status(Status.BAD_REQUEST).build();
-            }
-            String assertion = DocumentUtil.getNodeAsString(assertionElement);
-            return Response.ok(assertion, MediaType.APPLICATION_XML_TYPE).build();
-        }
-
-        @Override
-        protected Response buildErrorResponse(boolean isPostBinding, String destination, JaxrsSAML2BindingBuilder binding, Document document) throws ConfigurationException, ProcessingException, IOException {
-            return Response.status(Status.BAD_REQUEST).build();
         }
     }
 }

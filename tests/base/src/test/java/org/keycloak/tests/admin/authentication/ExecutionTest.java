@@ -35,6 +35,7 @@ import org.keycloak.representations.idm.AuthenticationExecutionInfoRepresentatio
 import org.keycloak.representations.idm.AuthenticationExecutionRepresentation;
 import org.keycloak.representations.idm.AuthenticationFlowRepresentation;
 import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
+import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.AdminEventAssertion;
 import org.keycloak.testframework.util.ApiUtil;
@@ -266,6 +267,26 @@ public class ExecutionTest extends AbstractAuthenticationTest {
     }
 
     @Test
+    public void testUpdateExecutionWithoutPriority() {
+        AuthenticationExecutionInfoRepresentation exec = findExecutionByProvider("identity-provider-redirector", authMgmtResource.getExecutions("browser"));
+        Assertions.assertEquals(ALTERNATIVE, exec.getRequirement(), "identity-provider-redirector set to ALTERNATIVE");
+        managedRealm.cleanup().add(r -> r.flows().updateExecutions("browser", exec));
+
+        // update only the requirement, the request does not carry a priority
+        AuthenticationExecutionInfoRepresentation update = new AuthenticationExecutionInfoRepresentation();
+        update.setId(exec.getId());
+        update.setRequirement(DISABLED);
+        authMgmtResource.updateExecutions("browser", update);
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.UPDATE, AdminEventPaths.authUpdateExecutionPath("browser"), update, ResourceType.AUTH_EXECUTION);
+
+        // the execution keeps its priority and its place in the flow
+        AuthenticationExecutionInfoRepresentation updated = findExecutionByProvider("identity-provider-redirector", authMgmtResource.getExecutions("browser"));
+        Assertions.assertEquals(DISABLED, updated.getRequirement(), "identity-provider-redirector set to DISABLED");
+        Assertions.assertEquals(exec.getPriority(), updated.getPriority(), "priority is unchanged");
+        Assertions.assertEquals(exec.getIndex(), updated.getIndex(), "index is unchanged");
+    }
+
+    @Test
     public void testClientFlowExecutions() {
         // Create client flow
         AuthenticationFlowRepresentation clientFlow = newFlow("new-client-flow", "desc", AuthenticationFlow.CLIENT_FLOW, true, false);
@@ -348,6 +369,72 @@ public class ExecutionTest extends AbstractAuthenticationTest {
         Assertions.assertNotNull(rep);
         authMgmtResource.deleteFlow(rep.getId());
         AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.authFlowPath(rep.getId()), ResourceType.AUTH_FLOW);
+    }
+
+    @Test
+    public void testUpdateExecutionWithoutRequirement() {
+        AuthenticationExecutionInfoRepresentation exec = findExecutionByProvider("auth-cookie", authMgmtResource.getExecutions("browser"));
+        String requirement = exec.getRequirement();
+
+        // the execution keeps its requirement when the request does not carry one
+        AuthenticationExecutionInfoRepresentation update = new AuthenticationExecutionInfoRepresentation();
+        update.setId(exec.getId());
+        update.setPriority(exec.getPriority());
+        authMgmtResource.updateExecutions("browser", update);
+
+        Assertions.assertEquals(requirement, findExecutionByProvider("auth-cookie", authMgmtResource.getExecutions("browser")).getRequirement());
+        Assertions.assertNull(adminEvents.poll());
+    }
+
+    @Test
+    public void testUpdateExecutionWithUnknownRequirement() {
+        AuthenticationExecutionInfoRepresentation exec = findExecutionByProvider("auth-cookie", authMgmtResource.getExecutions("browser"));
+        String requirement = exec.getRequirement();
+
+        AuthenticationExecutionInfoRepresentation update = new AuthenticationExecutionInfoRepresentation();
+        update.setId(exec.getId());
+        update.setPriority(exec.getPriority());
+        update.setRequirement("NOPE");
+        BadRequestException e = Assertions.assertThrows(BadRequestException.class, () -> authMgmtResource.updateExecutions("browser", update));
+        OAuth2ErrorRepresentation error = e.getResponse().readEntity(OAuth2ErrorRepresentation.class);
+        Assertions.assertEquals("Invalid execution requirement: NOPE", error.getError());
+
+        Assertions.assertEquals(requirement, findExecutionByProvider("auth-cookie", authMgmtResource.getExecutions("browser")).getRequirement());
+        Assertions.assertNull(adminEvents.poll());
+    }
+
+    @Test
+    public void testAddExecutionWithoutRequirement() {
+        assertAddExecutionRejected(null, "requirement not set on new execution");
+    }
+
+    @Test
+    public void testAddExecutionWithUnknownRequirement() {
+        assertAddExecutionRejected("NOPE", "Invalid execution requirement: NOPE");
+    }
+
+    private void assertAddExecutionRejected(String requirement, String expectedError) {
+        HashMap<String, Object> params = new HashMap<>();
+        params.put("newName", "requirement-flow");
+        try (Response response = authMgmtResource.copy("browser", params)) {
+            Assertions.assertEquals(201, response.getStatus(), "Copy flow");
+        }
+        String flowId = findFlowByAlias("requirement-flow", authMgmtResource.getFlows()).getId();
+        managedRealm.cleanup().add(r -> r.flows().deleteFlow(flowId));
+        adminEvents.clear();
+        int executionCount = authMgmtResource.getExecutions("requirement-flow").size();
+
+        AuthenticationExecutionRepresentation rep = new AuthenticationExecutionRepresentation();
+        rep.setAuthenticator("auth-cookie");
+        rep.setParentFlow(flowId);
+        rep.setRequirement(requirement);
+        try (Response response = authMgmtResource.addExecution(rep)) {
+            Assertions.assertEquals(400, response.getStatus());
+            Assertions.assertEquals(expectedError, response.readEntity(OAuth2ErrorRepresentation.class).getError());
+        }
+
+        Assertions.assertEquals(executionCount, authMgmtResource.getExecutions("requirement-flow").size());
+        Assertions.assertNull(adminEvents.poll());
     }
 
     private void addExecutionCheckReq(String flow, String providerID, HashMap<String, Object> params, String expectedRequirement) {

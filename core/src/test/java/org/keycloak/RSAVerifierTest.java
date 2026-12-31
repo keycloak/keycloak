@@ -22,6 +22,7 @@ import java.security.KeyPairGenerator;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -41,6 +42,7 @@ import org.keycloak.rule.CryptoInitRule;
 import org.keycloak.util.JsonSerialization;
 import org.keycloak.util.TokenUtil;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -234,11 +236,11 @@ public abstract class RSAVerifierTest {
     }
 
     @Test
-    public void testTokenAuth() {
+    public void testTokenWithWrongIssuer() {
         token = new AccessToken();
         token.subject("CN=Client")
              .issuer("http://localhost:8080/auth/realms/demo")
-             .addAccess("service").addRole("admin").verifyCaller(true);
+             .addAccess("service").addRole("admin");
         token.setEmail("bill@jboss.org");
 
         String encoded = new JWSBuilder()
@@ -288,6 +290,25 @@ public abstract class RSAVerifierTest {
                      .realmUrl("http://localhost:8080/auth/realm")
                      .audience(expectedAudience)
                      .verify();
+    }
+
+    @Test
+    public void ignoresLegacyVerifyCallerAndPreservesRoles() throws Exception {
+        for (boolean verifyCaller : new boolean[] { true, false }) {
+            String json = "{\"realm_access\":{\"roles\":[\"realm-role\"],\"verify_caller\":" + verifyCaller
+                    + "},\"resource_access\":{\"service\":{\"roles\":[\"client-role\"],\"verify_caller\":" + verifyCaller + "}}}";
+
+            AccessToken token = JsonSerialization.readValue(json, AccessToken.class);
+
+            Assert.assertEquals(Collections.singleton("realm-role"), token.getRealmAccess().getRoles());
+            Assert.assertEquals(Collections.singleton("client-role"), token.getResourceAccess("service").getRoles());
+            JsonNode serialized = JsonSerialization.mapper.readTree(JsonSerialization.writeValueAsString(token));
+            Assert.assertFalse(serialized.get("realm_access").has("verify_caller"));
+            Assert.assertFalse(serialized.get("resource_access").get("service").has("verify_caller"));
+            AccessToken roundTrip = JsonSerialization.readValue(serialized.toString(), AccessToken.class);
+            Assert.assertEquals(token.getRealmAccess().getRoles(), roundTrip.getRealmAccess().getRoles());
+            Assert.assertEquals(token.getResourceAccess("service").getRoles(), roundTrip.getResourceAccess("service").getRoles());
+        }
     }
 
 }

@@ -116,10 +116,6 @@ public class OIDCProviderConfig {
      */
     private final boolean allowMultipleAudiencesForJwtClientAuthentication;
 
-    public static final boolean DEFAULT_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING = false;
-
-    private final boolean allowClientInitiatedAccountLinking;
-
     // Default - false, change to true for backward compatibility, to be removed in KC 27
     public static final boolean DEFAULT_ALLOW_OIDC_PARAMS_IN_REDIRECT_URIS = false;
 
@@ -163,7 +159,6 @@ public class OIDCProviderConfig {
         this.additionalReqTokenParamsFailFast = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_OIDC_ADD_REQ_TOKEN_PARAMS_FAIL_FAST, DEFAULT_ADDITIONAL_REQ_TOKEN_PARAMS_FAIL_FAST);
 
         this.allowMultipleAudiencesForJwtClientAuthentication = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_OIDC_ALLOW_MULTIPLE_AUDIENCES_FOR_JWT_CLIENT_AUTHENTICATION, DEFAULT_ALLOW_MULTIPLE_AUDIENCES_FOR_JWT_CLIENT_AUTHENTICATION);
-        this.allowClientInitiatedAccountLinking = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING, DEFAULT_ALLOW_CLIENT_INITIATED_ACCOUNT_LINKING);
         this.allowOidcParamsInRedirectUris = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_OIDC_PARAMS_IN_REDIRECT_URIS, DEFAULT_ALLOW_OIDC_PARAMS_IN_REDIRECT_URIS);
         this.allowInitiatingIdpLogoutParam = config.getBoolean(OIDCLoginProtocolFactory.CONFIG_ALLOW_INITIATING_IDP_LOGOUT_PARAM, DEFAULT_ALLOW_INITIATING_IDP_LOGOUT_PARAM);
     }
@@ -190,10 +185,6 @@ public class OIDCProviderConfig {
 
     public boolean isAllowOidcParamsInRedirectUris() {
         return allowOidcParamsInRedirectUris;
-    }
-
-    public boolean isAllowClientInitiatedAccountLinking() {
-        return allowClientInitiatedAccountLinking;
     }
 
     public boolean isAllowInitiatingIdpLogoutParam() {

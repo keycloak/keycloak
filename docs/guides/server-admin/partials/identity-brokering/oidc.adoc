@@ -51,6 +51,11 @@ image::oidc-add-identity-provider.png[Add Identity Provider]
 |Issuer
 |{project_name} validates issuer claims, in responses from the IDP, against this value.
 Only a single issuer is supported. Configure a separate identity provider for each additional issuer.
+If you leave this field empty, {project_name} does not validate the issuer claim and only validates the audience and the expiration of the tokens, plus their signature if *Validate Signatures* is enabled.
+Always set the issuer, especially for multi-tenant identity providers, such as Microsoft Entra ID (Azure AD) through the `common` endpoint, where all tenants share the same signing keys.
+Without an issuer, a token issued by any tenant of the identity provider is accepted, including the `email` and `email_verified` claims asserted by that tenant.
+Claims such as `email_verified` received from an identity provider can be trusted only as far as the issuer validation behind them.
+For this reason, do not use an identity provider without an issuer together with the *Automatically set existing user* authenticator in the first login flow.
 
 |Default Scopes
 |A list of OIDC scopes {project_name} sends with the authentication request. The default value is `openid`. A space separates each scope.

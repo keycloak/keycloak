@@ -60,6 +60,10 @@ public interface ClientSessionContext {
 
     String getScopeString(boolean ignoreIncludeInTokenScope);
 
+    default String getRequestedScopeString() {
+        return getScopeString(true);
+    }
+
     void setAttribute(String name, Object value);
 
     <T> T getAttribute(String attribute, Class<T> clazz);

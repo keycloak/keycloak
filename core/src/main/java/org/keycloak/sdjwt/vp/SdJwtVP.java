@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -162,13 +163,25 @@ public class SdJwtVP {
             }
         }
         Set<String> allDigests = claims.keySet();
+        Set<String> issuerDigests = new HashSet<>();
+        collectDigestValues(issuerPayload, allDigests, issuerDigests);
+
+        Map<String, String> nestedDigestParents = new HashMap<>();
+        claims.forEach((parentDigest, claim) -> collectNestedDigests(claim, allDigests, parentDigest, nestedDigestParents));
 
         Map<String, String> recursiveDigests = new HashMap<>();
         List<String> ghostDigests = new ArrayList<>();
-        allDigests.forEach(disclosureDigest -> {
-            JsonNode node = findNode(issuerPayload, disclosureDigest);
-            processDisclosureDigest(node, disclosureDigest, claims, recursiveDigests, ghostDigests);
-        });
+        for (String disclosureDigest : allDigests) {
+            if (issuerDigests.contains(disclosureDigest)) {
+                continue;
+            }
+            String parentDigest = nestedDigestParents.get(disclosureDigest);
+            if (parentDigest != null) {
+                recursiveDigests.put(disclosureDigest, parentDigest);
+            } else {
+                ghostDigests.add(disclosureDigest);
+            }
+        }
 
         Optional<KeyBindingJWT> keyBindingJWT = Optional.empty();
         if (sdJwtString.length() > disclosureEnd + 1) {
@@ -182,29 +195,6 @@ public class SdJwtVP {
         return new SdJwtVP(sdJWtVPString, hashAlgorithm, issuerSignedJWT, claims, disclosures, recursiveDigests,
                 ghostDigests, keyBindingJWT);
 
-    }
-
-    private static JsonNode processDisclosureDigest(JsonNode node, String disclosureDigest,
-            Map<String, ArrayNode> claims,
-            Map<String, String> recursiveDigests,
-            List<String> ghostDigests) {
-        if (node == null) { // digest is nested in another disclosure
-            Set<Entry<String, ArrayNode>> entrySet = claims.entrySet();
-            for (Entry<String, ArrayNode> entry : entrySet) {
-                if (entry.getKey().equals(disclosureDigest)) {
-                    continue;
-                }
-                node = findNode(entry.getValue(), disclosureDigest);
-                if (node != null) {
-                    recursiveDigests.put(disclosureDigest, entry.getKey());
-                    break;
-                }
-            }
-        }
-        if (node == null) { // No digest found for disclosure.
-            ghostDigests.add(disclosureDigest);
-        }
-        return node;
     }
 
     public JsonNode getCnfClaim() {
@@ -356,28 +346,41 @@ public class SdJwtVP {
         return sdJwtVerificationContext;
     }
 
-    // Recursively searches the node with the given value.
-    // Returns the node if found, null otherwise.
-    private static JsonNode findNode(JsonNode node, String value) {
+    private static void collectDigestValues(JsonNode node, Set<String> digests, Set<String> matches) {
         if (node == null) {
-            return null;
+            return;
         }
         if (node.isValueNode()) {
-            if (node.asText().equals(value)) {
-                return node;
-            } else {
-                return null;
+            String value = node.asText();
+            if (digests.contains(value)) {
+                matches.add(value);
             }
+            return;
         }
         if (node.isArray() || node.isObject()) {
             for (JsonNode child : node) {
-                JsonNode found = findNode(child, value);
-                if (found != null) {
-                    return found;
-                }
+                collectDigestValues(child, digests, matches);
             }
         }
-        return null;
+    }
+
+    private static void collectNestedDigests(JsonNode node, Set<String> digests, String parentDigest,
+            Map<String, String> nestedDigestParents) {
+        if (node == null) {
+            return;
+        }
+        if (node.isValueNode()) {
+            String value = node.asText();
+            if (!parentDigest.equals(value) && digests.contains(value)) {
+                nestedDigestParents.putIfAbsent(value, parentDigest);
+            }
+            return;
+        }
+        if (node.isArray() || node.isObject()) {
+            for (JsonNode child : node) {
+                collectNestedDigests(child, digests, parentDigest, nestedDigestParents);
+            }
+        }
     }
 
     @Override

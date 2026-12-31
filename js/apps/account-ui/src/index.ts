@@ -7,7 +7,6 @@ export { DeviceActivity } from "./account-security/DeviceActivity";
 export { LinkedAccounts } from "./account-security/LinkedAccounts";
 export { SigningIn } from "./account-security/SigningIn";
 export type {
-  AccountLinkUriRepresentation,
   Client,
   ClientRepresentation,
   ConsentRepresentation,

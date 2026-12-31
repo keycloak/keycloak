@@ -30,7 +30,6 @@ import org.keycloak.broker.provider.IdentityBrokerException;
 import org.keycloak.broker.social.SocialIdentityProvider;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.http.simple.SimpleHttp;
-import org.keycloak.http.simple.SimpleHttpRequest;
 import org.keycloak.models.KeycloakSession;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -55,22 +54,6 @@ public class StackoverflowIdentityProvider extends AbstractOAuth2IdentityProvide
 		config.setAuthorizationUrl(AUTH_URL);
 		config.setTokenUrl(TOKEN_URL);
 		config.setUserInfoUrl(PROFILE_URL);
-	}
-
-	@Override
-	protected boolean supportsExternalExchange() {
-		return true;
-	}
-
-	@Override
-	protected String getProfileEndpointForValidation(EventBuilder event) {
-		return PROFILE_URL;
-	}
-
-	@Override
-	protected SimpleHttpRequest buildUserInfoRequest(String subjectToken, String userInfoUrl) {
-		String URL = PROFILE_URL + "&access_token=" + subjectToken + "&key=" + getConfig().getKey();
-		return SimpleHttp.create(session).doGet(URL);
 	}
 
 	@Override

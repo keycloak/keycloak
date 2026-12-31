@@ -38,12 +38,14 @@ import org.keycloak.models.Constants;
 import org.keycloak.models.LDAPConstants;
 import org.keycloak.models.ProtocolMapperModel;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserModel;
 import org.keycloak.models.utils.ModelToRepresentation;
 import org.keycloak.protocol.oidc.mappers.GroupMembershipMapper;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.idm.ComponentRepresentation;
 import org.keycloak.representations.idm.SynchronizationResultRepresentation;
 import org.keycloak.representations.idm.authorization.GroupPolicyRepresentation;
+import org.keycloak.storage.UserStoragePrivateUtil;
 import org.keycloak.storage.UserStorageProvider;
 import org.keycloak.storage.UserStorageProviderModel;
 import org.keycloak.storage.ldap.LDAPStorageProvider;
@@ -146,6 +148,14 @@ public class LDAPGroupMapperFgapTest {
         ldapId = ApiUtil.getCreatedId(managedRealm.admin().components().add(provider));
         runOnServer.run(ServerCode.seedLdapUser());
         oauth.scope("openid");
+    }
+
+    @Test
+    public void testInheritedGroupResolutionIsIndependentOfAdminVisibility() {
+        configureGroups(true, LDAPGroupMapperMode.LDAP_ONLY, "");
+        managedRealm.admin().clearRealmCache();
+
+        runOnServer.run(ServerCode.assertInheritedGroupResolutionUnderFgap());
     }
 
     @Test
@@ -340,6 +350,18 @@ public class LDAPGroupMapperFgapTest {
 
     // Keep server-side lambdas separate from the client-side LDAP server and admin client dependencies.
     public static class ServerCode {
+
+        public static RunOnServer assertInheritedGroupResolutionUnderFgap() {
+            return session -> {
+                RealmModel realm = session.getContext().getRealm();
+                UserModel admin = UserStoragePrivateUtil.userLocalStorage(session).addUser(realm, "group-lookup-admin");
+                AdminPermissionsSchema.setAdminUser(session, admin);
+
+                UserModel user = session.users().getUserByUsername(realm, "johnkeycloak");
+                assertTrue(user.getGroupsStream().anyMatch(group -> "group11".equals(group.getName())));
+                assertEquals(0, realm.getGroupsStream().count());
+            };
+        }
 
         public static RunOnServer seedLdapUser() {
             return session -> {

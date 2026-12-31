@@ -295,6 +295,9 @@ If your provider needs additional dependencies not already provided by Keycloak 
 
 After registering new providers or dependencies Keycloak needs to be re-built with a non-optimized start or the `kc.[sh|bat] build` command.
 
+The {project_name} container image uses OpenJDK {jdk_version_container}.
+If you add providers to the container image, make sure that they and their dependencies support this version.
+
 [NOTE]
 ====
 Provider JARs are not loaded in isolated classloaders, so do not include resources or classes in your provider JARs that conflict with built-in resources or classes.

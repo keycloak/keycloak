@@ -11,30 +11,46 @@ This guide describes how to migrate applications that used V1 in earlier version
 The V1 examples and configuration descriptions are historical references for applications upgrading from earlier versions.
 V2 is the officially supported token exchange implementation aligned with link:https://datatracker.ietf.org/doc/html/rfc8693[RFC 8693].
 
+Before upgrading, remove `token-exchange` and `token-exchange:v1` from your server feature configuration, including any list of disabled features.
+Also remove any individual setting for this feature, such as `--feature-token-exchange=enabled`.
+
 [[_migration-paths]]
 The migration path depends on the legacy token exchange scenario:
 
 * **Internal-internal exchange**: Follow <<_migration-internal-internal,Migrating internal-internal Token Exchange V1 to V2>> below.
 * **Internal-external exchange**: Follow <<_migration-internal-external,Migrating internal-external Token Exchange V1>> below.
 * **External-internal exchange**: Follow <<_migration-external-internal,Migrating external-internal Token Exchange V1>> below.
-* **Subject impersonation**: V2 does not support the `requested_subject` parameter. For a separate flow based on user consent, see the preview delegation feature in <@links.securingapps id="token-exchange" anchor="_token-exchange-delegation" />.
+* **Subject impersonation** with `requested_subject`, including direct naked impersonation, is unavailable in V2.
+For a separate flow based on user consent, see the preview delegation feature in <@links.securingapps id="token-exchange" anchor="_token-exchange-delegation" />.
 
 Delegation is not a direct replacement for `requested_subject`. It requires the `token-exchange-delegation` and `parameterized-scopes` features, FGAP V2 delegation permissions, user consent, and an `actor_token` in the exchange request. Follow the complete delegation flow in the linked documentation.
+
+[[_migration-overview]]
+== Comparing Token Exchange V1 and V2
+
+[cols="2,3,3", options="header"]
+|===
+|Capability |Legacy Token Exchange V1 |Standard Token Exchange V2
+|Exchange within a realm |Removed in {project_name} 27 |Supported as defined in RFC 8693
+|Requester client |Public clients could only downscope their own tokens |Confidential clients only
+|`subject_token_type` |Optional for a realm access token |Required, access token only
+|`requested_token_type` |Refresh token (default), access token, or SAML 2.0 assertion |Access token (default), ID token, or refresh token if enabled for the requester
+|`scope` |Based on the target client's scopes |Requests optional scopes of the requester client
+|`audience` |Selected a single target client |Filters the available audiences and accepts multiple values
+|Authorization |Fine-grained admin permissions V1 |The requester must be an audience of the subject token unless it exchanges its own token. Client policies can impose additional restrictions.
+|Consent |Target clients requiring consent were unsupported |The user must have already granted any required consent
+|Revocation chain |Unavailable |Supported for refresh tokens only
+|Sender-constrained tokens |Token binding was lost during exchange |The original client must provide a DPoP proof or the matching mTLS certificate
+|Delegation |Unsupported |Available as a preview
+|`requested_subject` |Could switch users |Unsupported
+|Internal-external exchange |Could retrieve an external token |Use <<_migration-internal-external,Identity Brokering API V2>> instead
+|External-internal exchange |Could exchange an external token for a realm token |See <<_migration-external-internal,JWT Authorization Grant and other migration options>>
+|===
 
 [[_migration-internal-internal]]
 == Migrating internal-internal Token Exchange V1 to V2
 
 This chapter covers exchanges where the subject token and the exchanged token are issued by the same realm.
-
-[[_migration-overview]]
-=== Migration Overview
-
-Token Exchange V2 is a more secure and standards-compliant implementation than V1. The migration involves several key changes:
-
-* **Requester clients must be confidential** - V2 does not support public clients sending token exchange requests
-* **Scope and audience behavior differs** - How these parameters are interpreted has changed significantly
-* **Authorization model changed** - V2 checks the subject token audience and supports optional client policies instead of fine-grained admin permissions
-* **Request parameters changed** - V2 requires an explicit `subject_token_type` and defaults to returning an access token without a refresh token
 
 [[_before-you-start]]
 === Before You Start
@@ -118,7 +134,7 @@ For strict downscoping only in V2, enable the `downscope-assertion-grant-enforce
 
 ==== Audience Parameter Behavior
 
-V2 supports the `audience` parameter with different semantics from V1. For the comparison of standard and legacy token exchange, see <@links.securingapps id="token-exchange" anchor="_standard-token-exchange-comparison" />.
+V2 supports the `audience` parameter with different semantics from V1.
 
 [cols="1,1,1", options="header"]
 |===
@@ -129,27 +145,13 @@ V2 supports the `audience` parameter with different semantics from V1. For the c
 |Filtering |Limited |Comprehensive (audiences and scopes)
 |===
 
-**V1 behavior** (from official comparison):
-
-According to the official documentation:
-
-* "Support for **single audience value**"†
-* "**Token effectively issued to the client requested by the audience parameter** and using the scopes of that client"
-
-In practice:
+**V1 behavior**
 
 * `audience` parameter specified the single target client
 * Access token used the target client's scope configuration and included that client as an audience, but `azp` remained the requester client
 * Only a single value was supported
 
-**V2 behavior** (from official comparison):
-
-According to the official documentation:
-
-* "Support for **more values as per the specification**"
-* "It can be **used to narrow down the available audiences** and keep only the requested audiences"
-
-In practice:
+**V2 behavior**
 
 * `audience` parameter filters which audiences should be included in the token
 * Token is issued to the requesting client (not the target client)
@@ -194,6 +196,9 @@ NOTE: Fine-grained admin permissions version 2 (FGAP:v2) does not support token 
 . Test thoroughly
 
 ==== Request Parameters
+
+V2 cannot issue SAML 2.0 assertions.
+If the application requested `urn:ietf:params:oauth:token-type:saml2`, plan a separate SAML login flow before upgrading.
 
 V1 permitted omitting `subject_token_type` for a realm access token. V2 requires `subject_token_type=urn:ietf:params:oauth:token-type:access_token`. Include this parameter explicitly so that the request can be handled by V2.
 
@@ -410,7 +415,7 @@ These issues are based on the documented differences between V1 and V2 token exc
 
 **Problem**: Token exchange fails with error indicating client is public
 
-**Cause**: According to official documentation: "It is not supported for public clients to send the token exchange requests."
+**Cause**: V2 requires a confidential requester client.
 
 **Solution**:
 
