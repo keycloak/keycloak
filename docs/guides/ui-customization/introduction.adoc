@@ -6,9 +6,15 @@ title="Introduction"
 priority=10
 summary="Learn how to customize the user interfaces.">
 
-{project_name} includes user interfaces (UIs) for the login page, Admin Console, and Account Console.  It also has a "welcome" screen used for the first administrator of the Admin Console.
+{project_name} includes user interfaces (UIs) for the login page, Admin Console, and Account Console.
+It also has a "welcome" screen used for the first administrator of the Admin Console.
 
-You can customize, extend, and modify these UIs to accommodate many use cases on your production systems.  At a minimum, you will need to change the logos and colors to match your corporate identity.  Also, you may modify the UIs to implement new functionality.
+You can customize, extend, and modify these UIs for many production use cases.
+Start with the lightest approach that fits the change:
 
-This guide provides all the information needed to customize the {project_name} UIs for your needs.
+* Logos, colors, and message text → themes and <@links.uicustomization id="quick-theme"/>
+* Admin Console sections or tabs without custom React → Declarative UI (see <@links.uicustomization id="creating-your-own-console"/>)
+* New pages or a custom React console → npm UI packages and `create-keycloak-theme`
+
+This guide covers those options and how they fit together.
 </@tmpl.guide>
