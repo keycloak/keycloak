@@ -29,10 +29,12 @@ import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.Constants;
 import org.keycloak.models.OrganizationModel;
+import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.OrganizationIdentityProviderLinkRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
+import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.admin.AdminClientFactory;
 import org.keycloak.testframework.annotations.InjectAdminClientFactory;
@@ -394,6 +396,64 @@ public class OrganizationAdminRolesPermissionsTest extends AbstractOrganizationT
             try (Response response = viewOrgsAndUsersResource.organizations().get(orgId).members().member(userId).delete()) {
                 assertThat(response.getStatus(), equalTo(Status.FORBIDDEN.getStatusCode()));
             }
+        }
+    }
+
+    @Test
+    public void testMemberGroupsFilterRolesTheCallerCannotView() {
+        // set up with the test framework's admin client: the realm-admin user of this realm cannot manage clients
+        RealmResource admin = realm.admin();
+        String orgId;
+        try (Response response = admin.organizations().create(createRepresentation("memberGroupsRolesOrg", "memberGroupsRolesOrg.org"))) {
+            assertThat(response.getStatus(), equalTo(Status.CREATED.getStatusCode()));
+            orgId = ApiUtil.getCreatedId(response);
+            realm.cleanup().add(r -> r.organizations().get(orgId).delete().close());
+        }
+
+        String userId;
+        try (Response response = admin.users().create(UserBuilder.create()
+                .username("user@memberGroupsRolesOrg.org").email("user@memberGroupsRolesOrg.org").build())) {
+            userId = ApiUtil.getCreatedId(response);
+            realm.cleanup().add(r -> r.users().delete(userId).close());
+        }
+        try (Response response = admin.organizations().get(orgId).members().addMember(userId)) {
+            assertThat(response.getStatus(), equalTo(Status.CREATED.getStatusCode()));
+        }
+
+        ClientRepresentation client = new ClientRepresentation();
+        client.setClientId("member-groups-roles-client");
+        String clientUuid;
+        try (Response response = admin.clients().create(client)) {
+            clientUuid = ApiUtil.getCreatedId(response);
+            realm.cleanup().add(r -> r.clients().get(clientUuid).remove());
+        }
+        admin.clients().get(clientUuid).roles().create(new RoleRepresentation("member-groups-client-role", null, false));
+        RoleRepresentation clientRole = admin.clients().get(clientUuid).roles().get("member-groups-client-role").toRepresentation();
+
+        GroupRepresentation group = new GroupRepresentation();
+        group.setName("member-groups-roles-group");
+        String groupId;
+        try (Response response = admin.organizations().get(orgId).groups().addTopLevelGroup(group)) {
+            assertThat(response.getStatus(), equalTo(Status.CREATED.getStatusCode()));
+            groupId = ApiUtil.getCreatedId(response);
+        }
+        admin.organizations().get(orgId).groups().group(groupId).roles().clientLevel(clientUuid).add(List.of(clientRole));
+        admin.organizations().get(orgId).groups().group(groupId).addMember(userId);
+
+        // an admin allowed to view the client gets the role mapping
+        List<GroupRepresentation> adminGroups = admin.organizations().get(orgId).members().member(userId).groups(null, null, false);
+        assertThat(adminGroups.size(), equalTo(1));
+        assertThat(adminGroups.get(0).getClientRoles().get("member-groups-roles-client"), equalTo(List.of("member-groups-client-role")));
+
+        // view-orgs-and-users-admin can view the organization and its members but not the client
+        try (
+                Keycloak viewOrgsAndUsersClient = adminClientFactory.create()
+                        .realm(realm.getName()).username("view-orgs-and-users-admin").password("password").clientId(Constants.ADMIN_CLI_CLIENT_ID).build()
+        ) {
+            List<GroupRepresentation> groups = viewOrgsAndUsersClient.realm(realm.getName()).organizations().get(orgId)
+                    .members().member(userId).groups(null, null, false);
+            assertThat(groups.size(), equalTo(1));
+            assertTrue(groups.get(0).getClientRoles() == null || !groups.get(0).getClientRoles().containsKey("member-groups-roles-client"));
         }
     }
 
