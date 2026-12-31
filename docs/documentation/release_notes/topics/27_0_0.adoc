@@ -100,6 +100,13 @@ See link:{securing_apps_identitybrokering_clientlink_link}[{securing_apps_identi
 
 Resource type names containing cache key delimiters can no longer cause permissions to leak across resource owners.
 
+== LDAP referrals are followed only to a configured server
+// https://github.com/keycloak/keycloak/issues/55764
+
+{project_name} follows a referral with the connection properties of the LDAP provider that received it, which include the bind credentials of the federation service account.
+When *Referral* is set to `follow`, a referral is now followed only to a server of the provider's connection URL, so that a referral cannot make {project_name} send those credentials to a host that is not configured.
+See the upgrading guide for details.
+
 = Themes
 
 == Login and welcome UI upgraded to PatternFly 6

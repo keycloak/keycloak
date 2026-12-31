@@ -63,6 +63,13 @@ public class LDAPConstants {
     public static final String CONNECTION_TRACE_BER = "com.sun.jndi.ldap.trace.ber";
 
     /**
+     * JNDI environment property carrying the connection URL configured for the provider, so that referral handling can
+     * tell a configured server from any other host. Unlike {@code Context.PROVIDER_URL} it keeps the whole failover
+     * list and is not rewritten when a referral context is created.
+     */
+    public static final String PROVIDER_CONNECTION_URL = "kc.ldap.provider.connection.url";
+
+    /**
      * @deprecated Use {@link #USE_TRUSTSTORE_ALWAYS} instead.
      */
     @Deprecated
