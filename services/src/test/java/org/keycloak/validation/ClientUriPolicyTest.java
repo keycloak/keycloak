@@ -23,11 +23,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 
 import org.keycloak.component.ComponentModel;
 import org.keycloak.models.CibaConfig;
 import org.keycloak.models.ClientModel;
+import org.keycloak.models.ProtocolMapperModel;
+import org.keycloak.models.utils.RepresentationToModel;
 import org.keycloak.protocol.oidc.OIDCConfigAttributes;
+import org.keycloak.protocol.oidc.mappers.SHA256PairwiseSubMapper;
 import org.keycloak.protocol.saml.SamlConfigAttributes;
 import org.keycloak.protocol.saml.SamlProtocol;
 import org.keycloak.representations.idm.ClientRepresentation;
@@ -81,6 +85,8 @@ public class ClientUriPolicyTest {
         fields.add(attribute("policyUri", OIDCConfigAttributes.POLICY_URI));
         fields.add(attribute("tosUri", OIDCConfigAttributes.TOS_URI));
         fields.add(attribute("sectorIdentifierUri", OIDCConfigAttributes.SECTOR_IDENTIFIER_URI));
+        // the same field as the attribute above, stored in the configuration of a pairwise subject mapper
+        fields.add(field("sectorIdentifierUri", (c, u) -> c.setProtocolMappers(List.of(SHA256PairwiseSubMapper.createPairwiseMapper(u, null)))));
         fields.add(new Object[]{"adminUrl", SamlProtocol.LOGIN_PROTOCOL, (BiConsumer<ClientRepresentation, String>) ClientRepresentation::setAdminUrl});
         for (String attribute : List.of(
                 SamlProtocol.SAML_ASSERTION_CONSUMER_URL_POST_ATTRIBUTE,
@@ -153,6 +159,8 @@ public class ClientUriPolicyTest {
                     case "getRedirectUris" -> representation.getRedirectUris() == null ? null : Set.copyOf(representation.getRedirectUris());
                     case "getWebOrigins" -> representation.getWebOrigins() == null ? null : Set.copyOf(representation.getWebOrigins());
                     case "getAttribute" -> representation.getAttributes() == null ? null : representation.getAttributes().get(args[0]);
+                    case "getProtocolMappersStream" -> representation.getProtocolMappers() == null ? Stream.<ProtocolMapperModel>of()
+                            : representation.getProtocolMappers().stream().map(RepresentationToModel::toModel);
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }
