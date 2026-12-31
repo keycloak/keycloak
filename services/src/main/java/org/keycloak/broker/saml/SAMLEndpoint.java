@@ -1153,16 +1153,19 @@ public class SAMLEndpoint {
     }
 
     protected final String getFirstMatchingAttribute(AssertionType assertion, Predicate<AttributeType> predicate) {
-        return assertion.getAttributeStatements().stream()
+        return getFirstMatchingAttributeValue(assertion, predicate);
+    }
+
+    static String getFirstMatchingAttributeValue(AssertionType assertion, Predicate<AttributeType> predicate) {
+        Iterator<Object> values = assertion.getAttributeStatements().stream()
                 .map(AttributeStatementType::getAttributes)
                 .flatMap(Collection::stream)
                 .map(AttributeStatementType.ASTChoiceType::getAttribute)
                 .filter(predicate)
                 .map(AttributeType::getAttributeValue)
                 .flatMap(Collection::stream)
-                .findFirst()
-                .map(Object::toString)
-                .orElse(null);
+                .iterator();
+        return values.hasNext() ? Objects.toString(values.next(), null) : null;
     }
 
     protected final String expectedPrincipalType() {
