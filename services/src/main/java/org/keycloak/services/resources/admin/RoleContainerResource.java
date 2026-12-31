@@ -450,8 +450,8 @@ public class RoleContainerResource extends RoleResource {
         auth.roles().requireView(roleContainer);
         auth.users().requireQuery();
 
-        firstResult = firstResult != null ? firstResult : 0;
-        maxResults = maxResults != null ? maxResults : Constants.DEFAULT_MAX_RESULTS;
+        Integer first = firstResult != null ? firstResult : 0;
+        Integer max = maxResults != null ? maxResults : Constants.DEFAULT_MAX_RESULTS;
 
         RoleModel role = roleContainer.getRole(roleName);
         if (role == null) {
@@ -461,16 +461,18 @@ public class RoleContainerResource extends RoleResource {
         boolean briefRep = Boolean.TRUE.equals(briefRepresentation);
         UserPermissionEvaluator usersEvaluator = auth.users();
 
-        Stream<UserModel> members = session.users().getRoleMembersStream(realm, role, firstResult, maxResults);
+        return session.runAsReadOnly(() -> {
+            Stream<UserModel> members = session.users().getRoleMembersStream(realm, role, first, max);
 
-        if (!AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(realm)) {
-            members = members.filter(usersEvaluator::canView);
-        }
+            if (!AdminPermissionsSchema.SCHEMA.isAdminPermissionsEnabled(realm)) {
+                members = members.filter(usersEvaluator::canView);
+            }
 
-        return members.map(user -> {
-            UserRepresentation userRep = ModelToRepresentation.toRepresentation(session, user, briefRep);
-            userRep.setAccess(usersEvaluator.getAccessForListing(user));
-            return userRep;
+            return members.map(user -> {
+                UserRepresentation userRep = ModelToRepresentation.toRepresentation(session, user, briefRep);
+                userRep.setAccess(usersEvaluator.getAccessForListing(user));
+                return userRep;
+            });
         });
     }
 
