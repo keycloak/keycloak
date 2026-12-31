@@ -43,6 +43,7 @@ import org.keycloak.storage.StorageId;
  */
 public abstract class AbstractInMemoryUserAdapter extends UserModelDefaultMethods {
     private Long createdTimestamp = Time.currentTimeMillis();
+    private Long lastSuccessfulAuthentication;
     private boolean emailVerified;
     private boolean enabled;
 
@@ -107,6 +108,20 @@ public abstract class AbstractInMemoryUserAdapter extends UserModelDefaultMethod
     public void setCreatedTimestamp(Long timestamp) {
         checkReadonly();
         this.createdTimestamp = timestamp;
+    }
+
+    // Plain in-memory fallback, not durable across requests. Subclasses backed by an actual store (e.g.
+    // model/storage-private's InMemoryUserAdapter, used for non-imported LDAP) should override this pair
+    // to persist durably instead - this base has no store to write to.
+    @Override
+    public Long getLastSuccessfulAuthentication() {
+        return lastSuccessfulAuthentication;
+    }
+
+    @Override
+    public void setLastSuccessfulAuthentication(Long timestamp) {
+        checkReadonly();
+        this.lastSuccessfulAuthentication = timestamp;
     }
 
     @Override

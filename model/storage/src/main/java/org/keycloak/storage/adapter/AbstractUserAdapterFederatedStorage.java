@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.keycloak.common.Profile;
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.models.ClientModel;
@@ -55,6 +56,7 @@ public abstract class AbstractUserAdapterFederatedStorage extends UserModelDefau
     public static String EMAIL_VERIFIED_ATTRIBUTE = "EMAIL_VERIFIED";
     public static String CREATED_TIMESTAMP_ATTRIBUTE = "CREATED_TIMESTAMP";
     public static String ENABLED_ATTRIBUTE = "ENABLED";
+    public static String LAST_SUCCESSFUL_AUTHENTICATION_ATTRIBUTE = "LAST_SUCCESSFUL_AUTHENTICATION";
 
 
     protected KeycloakSession session;
@@ -309,6 +311,29 @@ public abstract class AbstractUserAdapterFederatedStorage extends UserModelDefau
             setSingleAttribute(CREATED_TIMESTAMP_ATTRIBUTE, Long.toString(timestamp));
         }
 
+    }
+
+    @Override
+    public Long getLastSuccessfulAuthentication() {
+        if (!Profile.isFeatureEnabled(Profile.Feature.USER_LAST_SUCCESSFUL_AUTHENTICATION)) {
+            // Nothing is recorded while the feature is off; skip the federated-storage lookup this getter
+            // would otherwise cost every user conversion (cache entry, representation).
+            return null;
+        }
+        String val = getFirstAttribute(LAST_SUCCESSFUL_AUTHENTICATION_ATTRIBUTE);
+        if (val == null) return null;
+        else return Long.valueOf(val);
+    }
+
+    @Override
+    public void setLastSuccessfulAuthentication(Long timestamp) {
+        if (timestamp == null) {
+            setSingleAttribute(LAST_SUCCESSFUL_AUTHENTICATION_ATTRIBUTE, null);
+        } else {
+            // Unlike setSingleAttribute(), won't let a slower, older login overwrite a newer one that
+            // already committed - see UserAttributeFederatedStorage#setSingleAttributeIfGreater.
+            getFederatedStorage().setSingleAttributeIfGreater(realm, getId(), LAST_SUCCESSFUL_AUTHENTICATION_ATTRIBUTE, timestamp);
+        }
     }
 
     @Override

@@ -22,6 +22,7 @@ import java.util.List;
 
 import org.keycloak.models.LDAPConstants;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.utils.ReadOnlyUserModelDelegate;
 import org.keycloak.models.utils.UserModelDelegate;
 import org.keycloak.storage.ldap.mappers.LDAPTransaction;
 
@@ -132,6 +133,14 @@ public class LDAPWritesOnlyUserModelDelegate extends UserModelDelegate {
         if (!isAttributeUpdatedInLDAP("emailVerified")) {
             super.setEmailVerified(verified);
         }
+    }
+
+    @Override
+    public void setLastSuccessfulAuthentication(Long timestamp) {
+        // System-managed and kept in Keycloak's own storage, never in LDAP, so the read-only delegate this one wraps
+        // for unmapped attributes doesn't apply; the READ_ONLY edit mode doesn't use this delegate and still rejects it.
+        UserModel target = getDelegate() instanceof ReadOnlyUserModelDelegate readOnly ? readOnly.getDelegate() : getDelegate();
+        target.setLastSuccessfulAuthentication(timestamp);
     }
 
     // Checks if attribute was updated in LDAP in this transaction
