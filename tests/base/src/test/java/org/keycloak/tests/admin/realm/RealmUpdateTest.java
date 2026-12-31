@@ -159,6 +159,10 @@ public class RealmUpdateTest extends AbstractRealmTest {
         RealmRepresentation rep = managedRealm.admin().toRepresentation();
         rep.setRealm("fo#o");
         assertThrows(BadRequestException.class, () -> managedRealm.admin().update(rep));
+        rep.setRealm("test%realm");
+        assertThrows(BadRequestException.class, () -> managedRealm.admin().update(rep));
+        rep.setRealm("test^realm");
+        assertThrows(BadRequestException.class, () -> managedRealm.admin().update(rep));
         rep.setRealm("");
         assertThrows(BadRequestException.class, () -> managedRealm.admin().update(rep));
     }

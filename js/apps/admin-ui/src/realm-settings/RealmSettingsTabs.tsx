@@ -275,7 +275,10 @@ export const RealmSettingsTabs = () => {
         savedRealm.smtpServer = { ...savedRealm.smtpServer, port: null };
       }
       const response = await fetchWithError(
-        joinPath(adminClient.baseUrl, `admin/realms/${realmName}/ui-ext`),
+        joinPath(
+          adminClient.baseUrl,
+          `admin/realms/${encodeURIComponent(realmName)}/ui-ext`,
+        ),
         {
           method: "PUT",
           body: JSON.stringify(savedRealm),

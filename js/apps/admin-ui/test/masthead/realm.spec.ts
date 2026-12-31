@@ -9,7 +9,7 @@ import {
   selectActionToggleItem,
 } from "../utils/masthead.ts";
 import { confirmModal } from "../utils/modal.ts";
-import { goToClients, goToRealmSettings } from "../utils/sidebar.ts";
+import { goToRealmSettings } from "../utils/sidebar.ts";
 import { assertRowExists, searchItem } from "../utils/table.ts";
 import {
   assertCurrentRealm,
@@ -27,7 +27,6 @@ const testRealmName = `Test-realm-${uuid()}`;
 const newRealmName = `New-Test-realm-${uuid()}`;
 const editedRealmName = `Edited-Test-realm-${uuid()}`;
 const testDisabledName = `Test-Disabled-${uuid()}`;
-const specialCharsName = `%22-${uuid()}`;
 
 test.describe.serial("Realm tests", () => {
   test.beforeEach(async ({ page }) => {
@@ -36,12 +35,7 @@ test.describe.serial("Realm tests", () => {
   });
 
   test.afterAll(async () => {
-    for (const realm of [
-      testRealmName,
-      newRealmName,
-      editedRealmName,
-      specialCharsName,
-    ]) {
+    for (const realm of [testRealmName, newRealmName, editedRealmName]) {
       await adminClient.deleteRealm(realm);
     }
   });
@@ -113,12 +107,24 @@ test.describe.serial("Realm tests", () => {
     await assertRowExists(page, editedRealmName);
   });
 
-  test("should create realm with special characters", async ({ page }) => {
-    await fillRealmName(page, specialCharsName);
+  test("should reject realm names with reserved characters", async ({
+    page,
+  }) => {
+    await fillRealmName(page, `%22-${uuid()}`);
     await clickCreateRealmForm(page);
 
-    await goToClients(page);
-    await assertRowExists(page, "account-console");
+    await assertNotificationMessage(
+      page,
+      "Could not create realm Character '%' not allowed.",
+    );
+
+    await fillRealmName(page, `test^${uuid()}`);
+    await clickCreateRealmForm(page);
+
+    await assertNotificationMessage(
+      page,
+      "Could not create realm Character '^' not allowed.",
+    );
   });
 
   test("should disable preview if json very long", async ({ page }) => {

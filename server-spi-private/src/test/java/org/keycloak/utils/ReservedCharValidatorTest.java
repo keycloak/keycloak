@@ -54,6 +54,20 @@ public class ReservedCharValidatorTest {
     }
 
     @Test
+    public void testReservedCharPercent() {
+        ReservedCharException ex = assertThrows(ReservedCharException.class,
+                () -> ReservedCharValidator.validate("test%realm"));
+        assertThat(ex.getMessage(), containsString("'%'"));
+    }
+
+    @Test
+    public void testReservedCharCaret() {
+        ReservedCharException ex = assertThrows(ReservedCharException.class,
+                () -> ReservedCharValidator.validate("test^realm"));
+        assertThat(ex.getMessage(), containsString("'^'"));
+    }
+
+    @Test
     public void testControlCharNull() {
         ReservedCharException ex = assertThrows(ReservedCharException.class,
                 () -> ReservedCharValidator.validate("realm\u0000"));
