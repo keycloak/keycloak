@@ -246,8 +246,9 @@ public class AuthenticatorUtil {
 
     private static void logoutOtherSessions(KeycloakSession session, RealmModel realm, UserModel user,
             AuthenticationSessionModel authSession, ClientConnection conn, HttpRequest req, EventBuilder event) {
+        Set<String> currentSessionIds = currentSessionIds(session, realm, user, authSession);
         session.sessions().getUserSessionsStream(realm, user)
-                .filter(s -> !Objects.equals(s.getId(), authSession.getParentSession().getId()))
+                .filter(s -> !currentSessionIds.contains(s.getId()))
                 .collect(Collectors.toList()) // collect to avoid concurrent modification as backchannelLogout removes the user sessions.
                 .forEach(s -> {
                     backchannelLogout(session, realm, conn, req, event, s);
@@ -255,7 +256,7 @@ public class AuthenticatorUtil {
 
         if (!Profile.isFeatureEnabled(Profile.Feature.LOGOUT_ALL_SESSIONS_V1)) {
             session.sessions().getOfflineUserSessionsStream(realm, user)
-                    .filter(s -> !Objects.equals(s.getId(), authSession.getParentSession().getId()))
+                    .filter(s -> !currentSessionIds.contains(s.getId()))
                     .collect(Collectors.toList()) // collect to avoid concurrent modification as backchannelLogout removes the user sessions.
                     .forEach(s -> {
                         backchannelLogout(session, realm, conn, req, event, s);
@@ -264,6 +265,33 @@ public class AuthenticatorUtil {
 
         session.authenticationSessions().removeRootAuthenticationSessionsByAuthenticatedUser(realm, user,
                 authSession.getParentSession().getId());
+    }
+
+    private static Set<String> currentSessionIds(KeycloakSession session, RealmModel realm, UserModel user,
+            AuthenticationSessionModel authSession) {
+        // The root authentication session id usually matches the current user session id, but it can
+        // differ, e.g. after confirming an UPDATE_EMAIL action in the same browser. In that case the
+        // current user session is only identifiable through the identity cookie, which is also how
+        // AuthenticationProcessor.attachSession() recovers it. Preserve both so that signing out
+        // other sessions does not log out the current session itself.
+        String identityCookieSessionId = null;
+        AuthenticationManager.AuthResult result = AuthenticationManager.authenticateIdentityCookie(session, realm, true);
+        if (result != null && result.session() != null && result.user() != null
+                && Objects.equals(result.user().getId(), user.getId())) {
+            identityCookieSessionId = result.session().getId();
+        }
+        return currentSessionIds(authSession.getParentSession().getId(), identityCookieSessionId);
+    }
+
+    static Set<String> currentSessionIds(String rootAuthenticationSessionId, String identityCookieSessionId) {
+        Set<String> ids = new HashSet<>();
+        if (rootAuthenticationSessionId != null) {
+            ids.add(rootAuthenticationSessionId);
+        }
+        if (identityCookieSessionId != null) {
+            ids.add(identityCookieSessionId);
+        }
+        return ids;
     }
 
     private static void backchannelLogout(KeycloakSession session, RealmModel realm, ClientConnection conn, HttpRequest req, EventBuilder event, UserSessionModel s) {
