@@ -982,6 +982,50 @@ public class DPoPTest {
     }
 
     @Test
+    public void testDPoPBindEnforcerExecutorConfidentialClientRevokeRefreshToken() throws Exception {
+        realm.updateClientWithCleanup(TEST_CONFIDENTIAL_CLIENT_ID, c -> c.attribute(OIDCConfigAttributes.DPOP_BOUND_ACCESS_TOKENS, Boolean.TRUE.toString()));
+
+        realm.updateClientProfile(List.of(
+                (new ClientProfileBuilder()).createProfile("MyProfile", "Profile")
+                        .addExecutor(DPoPBindEnforcerExecutorFactory.PROVIDER_ID, createDPoPBindEnforcerExecutorConfig(Boolean.FALSE, Boolean.FALSE, Boolean.FALSE))
+                        .toRepresentation()));
+
+        realm.updateClientPolicy(List.of(
+                (new ClientPolicyBuilder()).createPolicy("MyPolicy", "Policy", Boolean.TRUE)
+                        .addCondition(AnyClientConditionFactory.PROVIDER_ID, createAnyClientConditionConfig())
+                        .addProfile("MyProfile")
+                        .toRepresentation()));
+
+        try {
+            oauth.client(TEST_CONFIDENTIAL_CLIENT_ID, TEST_CONFIDENTIAL_CLIENT_SECRET);
+            oauth.doLogin(TEST_USER_NAME, TEST_USER_PASSWORD);
+
+            String code = oauth.parseLoginResponse().getCode();
+            String dpopProof = generateSignedDPoPProof(UUID.randomUUID().toString(), HttpMethod.POST, oauth.getEndpoints().getToken(), Time.currentTimeSeconds(), Algorithm.PS256, jwsRsaHeader, rsaKeyPair.getPrivate(), null);
+            AccessTokenResponse response = oauth.accessTokenRequest(code).dpopProof(dpopProof).send();
+            assertEquals(Status.OK.getStatusCode(), response.getStatusCode());
+
+            // Access token revocation without a DPoP proof must still fail
+            assertEquals(400, oauth.tokenRevocationRequest(response.getAccessToken()).accessToken().send().getStatusCode());
+
+            // Refresh token revocation by a confidential client without a DPoP proof must succeed per RFC 9449 section 5
+            assertTrue(oauth.tokenRevocationRequest(response.getRefreshToken()).send().isSuccess());
+
+            // Subsequent refresh using the revoked refresh token must fail
+            String refreshDpopProof = generateSignedDPoPProof(UUID.randomUUID().toString(), HttpMethod.POST, oauth.getEndpoints().getToken(), Time.currentTimeSeconds(), Algorithm.PS256, jwsRsaHeader, rsaKeyPair.getPrivate(), null);
+            assertEquals(400, oauth.refreshRequest(response.getRefreshToken()).dpopProof(refreshDpopProof).send().getStatusCode());
+        } finally {
+            ClientPoliciesRepresentation emptyPolicies = new ClientPoliciesRepresentation();
+            emptyPolicies.setPolicies(List.of());
+            realm.admin().clientPoliciesPoliciesResource().updatePolicies(emptyPolicies);
+
+            ClientProfilesRepresentation emptyProfiles = new ClientProfilesRepresentation();
+            emptyProfiles.setProfiles(List.of());
+            realm.admin().clientPoliciesProfilesResource().updateProfiles(emptyProfiles);
+        }
+    }
+
+    @Test
     public void testDPoPProofWithClientCredentialsGrant() throws Exception {
         realm.updateClientWithCleanup(TEST_CONFIDENTIAL_CLIENT_ID, c -> c
                 .serviceAccountsEnabled(true)
