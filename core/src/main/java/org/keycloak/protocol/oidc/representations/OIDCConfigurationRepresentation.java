@@ -214,6 +214,10 @@ public class OIDCConfigurationRepresentation {
     @JsonProperty("client_id_metadata_document_supported")
     private Boolean clientIdMetadataDocumentSupported;
 
+    // https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant#section-7.2
+    @JsonProperty("authorization_grant_profiles_supported")
+    private List<String> authorizationGrantProfilesSupported;
+
     protected Map<String, Object> otherClaims = new HashMap<String, Object>();
 
     public String getIssuer() {
@@ -708,5 +712,13 @@ public class OIDCConfigurationRepresentation {
 
     public void setClientIdMetadataDocumentSupported(Boolean clientIdMetadataDocumentSupported) {
         this.clientIdMetadataDocumentSupported = clientIdMetadataDocumentSupported;
+    }
+
+    public List<String> getAuthorizationGrantProfilesSupported() {
+        return authorizationGrantProfilesSupported;
+    }
+
+    public void setAuthorizationGrantProfilesSupported(List<String> authorizationGrantProfilesSupported) {
+        this.authorizationGrantProfilesSupported = authorizationGrantProfilesSupported;
     }
 }

@@ -155,6 +155,13 @@ Link an existing local user account in Keycloak to the external identity provide
   -s userName=test-user
 ----
 
+=== Discovery
+
+When the `identity-assertion-jwt` feature is enabled, the realm's OpenID Provider Metadata (`/.well-known/openid-configuration`) and OAuth 2.0 Authorization Server Metadata (`/.well-known/oauth-authorization-server`) include `urn:ietf:params:oauth:grant-profile:id-jag` in the `authorization_grant_profiles_supported` parameter.
+Clients, such as MCP Clients using Enterprise-Managed Authorization, can use it to discover that the realm accepts ID-JAG assertions.
+The value is advertised only when the JWT Authorization Grant (`urn:ietf:params:oauth:grant-type:jwt-bearer`) is also listed in `grant_types_supported`.
+It indicates support for the ID-JAG processing rules only, not that assertions from any particular issuer are trusted.
+
 == Obtaining an Access Token via ID-JAG
 
 Once configured, the requesting application (Client App A / MCP Client) can use the ID-JAG-issued Identity Assertion JWT to obtain a local, scoped Access Token from Keycloak.
