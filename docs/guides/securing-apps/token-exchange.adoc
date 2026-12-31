@@ -584,7 +584,7 @@ The delegation flow uses the following parameters:
 |`requested_token_type` |Optional |`urn:ietf:params:oauth:token-type:access_token`, which is both the default and the only supported value
 |===
 
-NOTE: Without the `actor_token` parameter, the request is handled as a standard token exchange, which rejects any subject token carrying a `may_act` or `act` claim.
+NOTE: Without the `actor_token` parameter, the request is handled as a standard token exchange, which rejects any subject token carrying a `may_act` or `act` claim. The only exception is the `act` claim that {project_name} adds to the tokens of an impersonated session. The exchanged token then carries the same `act` claim.
 
 {project_name} then validates both tokens following the https://datatracker.ietf.org/doc/html/rfc8693#section-4.1[delegation semantics of RFC 8693]. Unless stated otherwise, a failed check returns `400 Bad Request` with the `invalid_request` error and a description of what failed.
 

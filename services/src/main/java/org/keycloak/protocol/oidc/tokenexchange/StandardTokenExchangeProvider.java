@@ -21,6 +21,7 @@ package org.keycloak.protocol.oidc.tokenexchange;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import jakarta.ws.rs.core.MediaType;
@@ -156,19 +157,27 @@ public class StandardTokenExchangeProvider extends AbstractTokenExchangeProvider
         }
         event.detail(Details.SUBJECT_TOKEN_CLIENT_ID, token.getIssuedFor());
 
-        validateSubjectToken(token);
+        validateSubjectToken(token, tokenSession);
 
         return authResult;
     }
 
 
-    protected void validateSubjectToken(AccessToken subjectToken) {
-        if (subjectToken.getOtherClaims().containsKey(IDToken.MAY_ACT) || subjectToken.getOtherClaims().containsKey(IDToken.ACT)) {
+    protected void validateSubjectToken(AccessToken subjectToken, UserSessionModel subjectSession) {
+        Map<String, Object> claims = subjectToken.getOtherClaims();
+        if (claims.containsKey(IDToken.MAY_ACT) || (claims.containsKey(IDToken.ACT) && !isActFromImpersonator(claims.get(IDToken.ACT), subjectSession))) {
             event.detail(Details.REASON, "subject_token with a 'may_act' or 'act' claim is not allowed for standard token exchange");
             event.error(Errors.INVALID_REQUEST);
             throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_REQUEST,
                     "Subject token with a delegation claim is not allowed for standard token exchange", Response.Status.BAD_REQUEST);
         }
+    }
+
+    // The "act" claim of an impersonated session is not a delegation. It is not lost in the exchange either, because the
+    // exchanged token is issued from the notes of the same session and gets the same claim again.
+    private static boolean isActFromImpersonator(Object act, UserSessionModel subjectSession) {
+        Map<String, Object> impersonatorAct = TokenManager.getActClaimFromImpersonator(subjectSession);
+        return impersonatorAct != null && impersonatorAct.equals(act);
     }
 
     protected void validateSenderConstrainedToken(AccessToken token) {

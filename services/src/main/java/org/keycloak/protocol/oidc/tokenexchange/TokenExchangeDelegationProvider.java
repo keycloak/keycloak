@@ -79,7 +79,7 @@ public class TokenExchangeDelegationProvider extends StandardTokenExchangeProvid
     }
 
     @Override
-    protected void validateSubjectToken(AccessToken subjectToken) {
+    protected void validateSubjectToken(AccessToken subjectToken, UserSessionModel subjectSession) {
         // Delegation legitimately exchanges tokens carrying "may_act", and chained delegation ones carrying "act". The allowed actor is validated separately in validateDelegation() using the actor_token. So permit these tokens here, overriding the standard rejection of delegation subject tokens.
         Map<String, Object> claims = subjectToken.getOtherClaims();
         if (claims.containsKey(IDToken.MAY_ACT) && claims.containsKey(IDToken.ACT)) {
