@@ -423,7 +423,7 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
 
         UserAdapter userAdapter = new UserAdapter(cached, this, session, realm);
 
-        if (isReadOnlyOrganizationMember(session, userAdapter)) {
+        if (isReadOnlyOrganizationMember(session, realm, userAdapter)) {
             return new ReadOnlyUserModelDelegate(userAdapter, false);
         }
 
@@ -433,7 +433,7 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
     protected UserModel cacheUser(RealmModel realm, UserModel delegate, long revision) {
         int notBefore = getDelegate().getNotBeforeOfUser(realm, delegate);
 
-        if (isReadOnlyOrganizationMember(session, delegate)) {
+        if (isReadOnlyOrganizationMember(session, realm, delegate)) {
             return new ReadOnlyUserModelDelegate(delegate, false);
         }
 

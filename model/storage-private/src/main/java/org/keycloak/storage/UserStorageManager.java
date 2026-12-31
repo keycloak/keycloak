@@ -124,7 +124,7 @@ public class UserStorageManager extends AbstractStorageManager<UserStorageProvid
             user = validateFederatedUser(realm, user);
         }
 
-        if (isReadOnlyOrganizationMember(user)) {
+        if (isReadOnlyOrganizationMember(realm, user)) {
             if (user instanceof CachedUserModel cachedUserModel) {
                 cachedUserModel.invalidate();
             }
@@ -1268,12 +1268,17 @@ public class UserStorageManager extends AbstractStorageManager<UserStorageProvid
         return new org.keycloak.credential.UserCredentialManager(session, session.getContext().getRealm(), user);
     }
 
-    private boolean isReadOnlyOrganizationMember(UserModel delegate) {
+    private boolean isReadOnlyOrganizationMember(RealmModel userRealm, UserModel delegate) {
         if (delegate == null) {
             return false;
         }
 
         if (!Profile.isFeatureEnabled(Profile.Feature.ORGANIZATION)) {
+            return false;
+        }
+
+        RealmModel contextRealm = session.getContext().getRealm();
+        if (contextRealm != null && !contextRealm.getId().equals(userRealm.getId())) {
             return false;
         }
 
