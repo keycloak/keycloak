@@ -4,7 +4,7 @@ package org.keycloak.models.workflow;
 import java.util.concurrent.TimeoutException;
 
 import org.keycloak.cluster.ClusterProvider;
-import org.keycloak.cluster.ExecutionResult;
+import org.keycloak.common.Profile;
 import org.keycloak.common.util.DurationConverter;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.utils.KeycloakModelUtils;
@@ -32,8 +32,7 @@ class RunWorkflowTask extends WorkflowTransactionalTask {
         DefaultWorkflowExecutionContext context = new DefaultWorkflowExecutionContext(session, this.context);
         String executionId = context.getExecutionId();
 
-        ClusterProvider clusterProvider = session.getProvider(ClusterProvider.class);
-        ExecutionResult<Void> result = clusterProvider.executeIfNotExecuted("wf-exec::" + executionId, EXECUTION_LOCK_TIMEOUT_SECS, () -> {
+        boolean executed = runWithExecutionLock(session, "wf-exec::" + executionId, () -> {
             if (context.getStep() != null) {
                 WorkflowStateProvider stateProvider = session.getProvider(WorkflowStateProvider.class);
                 WorkflowStateProvider.ScheduledStep scheduledStep = stateProvider.getScheduledStep(
@@ -41,7 +40,7 @@ class RunWorkflowTask extends WorkflowTransactionalTask {
                 if (scheduledStep == null || !scheduledStep.stepId().equals(context.getStep().getId())) {
                     log.debugf("Execution %s for resource %s: DB state has changed (expected step %s), skipping",
                             executionId, context.getResourceId(), context.getStep().getProviderId());
-                    return null;
+                    return;
                 }
             }
 
@@ -55,18 +54,44 @@ class RunWorkflowTask extends WorkflowTransactionalTask {
                 boolean isNextStepScheduled = DurationConverter.isPositiveDuration(nextStep.getAfter());
                 if (isNextStepScheduled) {
                     fireWorkflowStepScheduled(session, context, nextStep);
-                    return null;
+                    return;
                 }
                 nextStep = runWorkflowStep(context, nextStep);
             }
 
             completeWorkflowExecution(session, context);
-            return null;
         });
 
-        if (!result.isExecuted()) {
-            log.debugf("Execution %s for resource %s already in progress on another node, skipping",
+        if (!executed) {
+            log.debugf("Execution %s for resource %s already in progress, skipping",
                     executionId, context.getResourceId());
+        }
+    }
+
+    private boolean runWithExecutionLock(KeycloakSession session, String lockKey, Runnable task) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.STATELESS)) {
+            return session.getProvider(ClusterProvider.class).executeIfNotExecuted(lockKey, EXECUTION_LOCK_TIMEOUT_SECS, () -> {
+                task.run();
+                return null;
+            }).isExecuted();
+        }
+
+        var factory = session.getKeycloakSessionFactory();
+        boolean acquired = KeycloakModelUtils.runJobInTransactionWithResult(factory,
+                s -> s.singleUseObjects().putIfAbsent(lockKey, EXECUTION_LOCK_TIMEOUT_SECS));
+        if (!acquired) {
+            return false;
+        }
+
+        try {
+            task.run();
+            return true;
+        } finally {
+            try {
+                KeycloakModelUtils.runJobInTransaction(factory, s -> s.singleUseObjects().remove(lockKey));
+            } catch (RuntimeException e) {
+                log.warnf(e, "Unable to release workflow lock %s. It will expire automatically.", lockKey);
+            }
         }
     }
 
