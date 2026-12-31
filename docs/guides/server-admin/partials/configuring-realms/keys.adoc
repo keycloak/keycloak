@@ -20,6 +20,42 @@ A key pair can have the status `Active`, but still not be selected as the curren
 The selected active pair which is used for signatures is selected based on the first key provider sorted by priority
 that is able to provide an active key pair.
 
+=== Fallback keys
+
+If a realm needs a key for an algorithm and no key provider offers an active key for it, {project_name} generates a key for that algorithm.
+For example, this happens when a client uses a signature algorithm for which no key provider is configured.
+The generated key is stored as a key provider named `fallback-<algorithm>` with priority -100.
+
+If all keys must come from specific key providers, for example from a hardware security module, you can disable fallback keys for the whole server:
+
+[source,bash]
+----
+bin/kc.[sh|bat] start --spi-keys--generate-fallback-keys=false
+----
+
+{project_name} then fails the request with an error instead of generating a key.
+
+This option only prevents new keys from being generated.
+Existing key providers are still used, including `fallback-<algorithm>` providers that were generated earlier and the generated key providers that are created with every new realm.
+Disable or remove the key providers that must not be used, and make sure that the remaining key providers offer an active key for every algorithm the realm needs.
+
+=== Key providers that fail to load
+
+If a key provider fails to load, for example because a hardware security module is not reachable, {project_name} logs an error and skips this key provider.
+The active key of the key provider with the next lower priority is then used.
+
+To fail the request instead, enable the following option for the whole server:
+
+[source,bash]
+----
+bin/kc.[sh|bat] start --spi-keys--fail-on-provider-error=true
+----
+
+Looking up an active key then fails as soon as it reaches a key provider that failed to load.
+Key providers with a higher priority than the failed one are still used.
+A key provider that is disabled or passive does not provide an active key, so it is skipped as before if it fails to load.
+As the keys of the failed key provider are not known, this applies to all algorithms, not only to the ones the failed key provider would offer.
+
 [[rotating-keys]]
 === Rotating keys
 
