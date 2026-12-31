@@ -41,6 +41,10 @@ export const HeadersForm = ({ realm, save }: HeadersFormProps) => {
         url="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy-Report-Only"
       />
       <HelpLinkTextInput
+        fieldName="browserSecurityHeaders.reportingEndpoints"
+        url="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Reporting-Endpoints"
+      />
+      <HelpLinkTextInput
         fieldName="browserSecurityHeaders.xContentTypeOptions"
         url="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options"
       />

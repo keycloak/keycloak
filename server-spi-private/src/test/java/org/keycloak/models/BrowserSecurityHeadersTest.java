@@ -7,6 +7,7 @@ import org.junit.Test;
 
 import static org.keycloak.models.BrowserSecurityHeaders.CONTENT_SECURITY_POLICY;
 import static org.keycloak.models.BrowserSecurityHeaders.CONTENT_SECURITY_POLICY_REPORT_ONLY;
+import static org.keycloak.models.BrowserSecurityHeaders.REPORTING_ENDPOINTS;
 import static org.keycloak.models.BrowserSecurityHeaders.REFERRER_POLICY;
 import static org.keycloak.models.BrowserSecurityHeaders.STRICT_TRANSPORT_SECURITY;
 import static org.keycloak.models.BrowserSecurityHeaders.X_CONTENT_TYPE_OPTIONS;
@@ -50,6 +51,7 @@ public class BrowserSecurityHeadersTest {
                 X_FRAME_OPTIONS,
                 CONTENT_SECURITY_POLICY,
                 CONTENT_SECURITY_POLICY_REPORT_ONLY,
+                REPORTING_ENDPOINTS,
                 X_CONTENT_TYPE_OPTIONS,
                 X_ROBOTS_TAG,
                 STRICT_TRANSPORT_SECURITY,
