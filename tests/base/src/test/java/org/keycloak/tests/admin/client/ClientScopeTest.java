@@ -781,6 +781,105 @@ public class ClientScopeTest extends AbstractClientScopeTest {
     }
 
     @Test
+    public void assignClientScopeAlreadyAssignedToTheOtherList() {
+        ClientRepresentation clientRep = new ClientRepresentation();
+        clientRep.setClientId("other-list-client");
+        clientRep.setProtocol("openid-connect");
+        final String clientUuid = createClientWithCleanup(clientRep);
+
+        ClientScopeRepresentation scopeRep = new ClientScopeRepresentation();
+        scopeRep.setName("other-list-scope");
+        scopeRep.setProtocol("openid-connect");
+        String scopeId = createClientScopeWithCleanup(scopeRep);
+
+        ClientResource client = managedRealm.admin().clients().get(clientUuid);
+
+        // default scope cannot be assigned as optional scope
+        client.addDefaultClientScope(scopeId);
+        AdminEventAssertion.assertSuccess(adminEvents.poll()).operationType(OperationType.CREATE).resourceType(ResourceType.CLIENT_SCOPE_CLIENT_MAPPING);
+
+        ClientErrorException error = Assertions.assertThrows(ClientErrorException.class, () -> client.addOptionalClientScope(scopeId));
+        Assertions.assertEquals(409, error.getResponse().getStatus());
+        Assertions.assertNull(adminEvents.poll());
+        Assertions.assertTrue(getClientScopeNames(client.getDefaultClientScopes()).contains("other-list-scope"));
+        Assertions.assertFalse(getClientScopeNames(client.getOptionalClientScopes()).contains("other-list-scope"));
+
+        // assigning it again to the list it is already in is accepted
+        client.addDefaultClientScope(scopeId);
+        AdminEventAssertion.assertSuccess(adminEvents.poll()).operationType(OperationType.CREATE).resourceType(ResourceType.CLIENT_SCOPE_CLIENT_MAPPING);
+
+        // optional scope cannot be assigned as default scope
+        client.removeDefaultClientScope(scopeId);
+        AdminEventAssertion.assertSuccess(adminEvents.poll()).operationType(OperationType.DELETE).resourceType(ResourceType.CLIENT_SCOPE_CLIENT_MAPPING);
+        client.addOptionalClientScope(scopeId);
+        AdminEventAssertion.assertSuccess(adminEvents.poll()).operationType(OperationType.CREATE).resourceType(ResourceType.CLIENT_SCOPE_CLIENT_MAPPING);
+
+        error = Assertions.assertThrows(ClientErrorException.class, () -> client.addDefaultClientScope(scopeId));
+        Assertions.assertEquals(409, error.getResponse().getStatus());
+        Assertions.assertNull(adminEvents.poll());
+        Assertions.assertFalse(getClientScopeNames(client.getDefaultClientScopes()).contains("other-list-scope"));
+        Assertions.assertTrue(getClientScopeNames(client.getOptionalClientScopes()).contains("other-list-scope"));
+
+        client.addOptionalClientScope(scopeId);
+        AdminEventAssertion.assertSuccess(adminEvents.poll()).operationType(OperationType.CREATE).resourceType(ResourceType.CLIENT_SCOPE_CLIENT_MAPPING);
+    }
+
+    @Test
+    public void assignClientScopeWithProtocolNotAcceptedByClient() {
+        ClientRepresentation oidcClientRep = new ClientRepresentation();
+        oidcClientRep.setClientId("oidc-protocol-client");
+        oidcClientRep.setProtocol("openid-connect");
+        ClientResource oidcClient = managedRealm.admin().clients().get(createClientWithCleanup(oidcClientRep));
+
+        ClientRepresentation samlClientRep = new ClientRepresentation();
+        samlClientRep.setClientId("saml-protocol-client");
+        samlClientRep.setProtocol("saml");
+        ClientResource samlClient = managedRealm.admin().clients().get(createClientWithCleanup(samlClientRep));
+
+        ClientScopeRepresentation samlScopeRep = new ClientScopeRepresentation();
+        samlScopeRep.setName("protocol-saml-scope");
+        samlScopeRep.setProtocol("saml");
+        String samlScopeId = createClientScopeWithCleanup(samlScopeRep);
+
+        ClientScopeRepresentation oidcScopeRep = new ClientScopeRepresentation();
+        oidcScopeRep.setName("protocol-oidc-scope");
+        oidcScopeRep.setProtocol("openid-connect");
+        String oidcScopeId = createClientScopeWithCleanup(oidcScopeRep);
+
+        for (boolean defaultScope : new boolean[] {true, false}) {
+            ClientErrorException error = Assertions.assertThrows(ClientErrorException.class, () -> {
+                if (defaultScope) {
+                    oidcClient.addDefaultClientScope(samlScopeId);
+                } else {
+                    oidcClient.addOptionalClientScope(samlScopeId);
+                }
+            });
+            Assertions.assertEquals(400, error.getResponse().getStatus());
+
+            error = Assertions.assertThrows(ClientErrorException.class, () -> {
+                if (defaultScope) {
+                    samlClient.addDefaultClientScope(oidcScopeId);
+                } else {
+                    samlClient.addOptionalClientScope(oidcScopeId);
+                }
+            });
+            Assertions.assertEquals(400, error.getResponse().getStatus());
+        }
+
+        Assertions.assertNull(adminEvents.poll());
+        Assertions.assertFalse(getClientScopeNames(oidcClient.getDefaultClientScopes()).contains("protocol-saml-scope"));
+        Assertions.assertFalse(getClientScopeNames(oidcClient.getOptionalClientScopes()).contains("protocol-saml-scope"));
+        Assertions.assertFalse(getClientScopeNames(samlClient.getDefaultClientScopes()).contains("protocol-oidc-scope"));
+        Assertions.assertFalse(getClientScopeNames(samlClient.getOptionalClientScopes()).contains("protocol-oidc-scope"));
+
+        // the same scopes are accepted by a client with the matching protocol
+        samlClient.addDefaultClientScope(samlScopeId);
+        AdminEventAssertion.assertSuccess(adminEvents.poll()).operationType(OperationType.CREATE).resourceType(ResourceType.CLIENT_SCOPE_CLIENT_MAPPING);
+        oidcClient.addOptionalClientScope(oidcScopeId);
+        AdminEventAssertion.assertSuccess(adminEvents.poll()).operationType(OperationType.CREATE).resourceType(ResourceType.CLIENT_SCOPE_CLIENT_MAPPING);
+    }
+
+    @Test
     public void testCreateParameterizedScopeWithFeatureDisabledAndIsParameterizedScopeTrue() {
         ClientScopeRepresentation scopeRep = ParameterizedScopeBuilder.create("dynamic-scope-def")
                 .parameterizedScopeType("string")
