@@ -102,10 +102,10 @@ public class InfinispanIdentityProviderStorageProvider implements IdentityProvid
     @Override
     public void update(IdentityProviderModel model) {
         // for cases the alias is being updated, it is needed to lookup the idp by id to obtain the original alias
-        IdentityProviderModel idpById = getById(model.getInternalId());
+        IdentityProviderModel idpById = idpDelegate.getById(model.getInternalId());
         registerIDPInvalidation(idpById);
-        registerIDPLoginInvalidationOnUpdate(idpById, model);
         idpDelegate.update(model);
+        registerIDPLoginInvalidationOnUpdate(idpById, idpDelegate.getById(model.getInternalId()));
     }
 
     @Override
@@ -470,16 +470,14 @@ public class InfinispanIdentityProviderStorageProvider implements IdentityProvid
         if (!Profile.isFeatureEnabled(Profile.Feature.ORGANIZATION)) return idp;
         return new IdentityProviderModel(idp) {
             @Override
-            public boolean isEnabled() {
-                if (hasOrganization()) {
-                    OrganizationProvider provider = session.getProvider(OrganizationProvider.class);
-                    if (provider == null || !provider.isEnabled()) return false;
-                    return getOrganizationIds().stream()
-                            .map(provider::getById)
-                            .filter(java.util.Objects::nonNull)
-                            .anyMatch(OrganizationModel::isEnabled) && super.isEnabled();
-                }
-                return super.isEnabled();
+            protected boolean isDisabledByOrganization() {
+                if (!hasOrganization()) return false;
+                OrganizationProvider provider = session.getProvider(OrganizationProvider.class);
+                if (provider == null || !provider.isEnabled()) return true;
+                return getOrganizationIds().stream()
+                        .map(provider::getById)
+                        .filter(java.util.Objects::nonNull)
+                        .noneMatch(OrganizationModel::isEnabled);
             }
         };
     }

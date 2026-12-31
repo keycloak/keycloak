@@ -371,7 +371,7 @@ public class OrganizationGroupOidcIdpMapperTest extends AbstractOrganizationTest
 
         // Verify the org-linked IdP now appears disabled (org-aware wrapper)
         IdentityProviderRepresentation updatedIdp = realm.admin().identityProviders().get(idpAlias).toRepresentation();
-        assertThat("IdP should appear disabled when org is disabled", updatedIdp.isEnabled(), is(false));
+        assertThat("IdP should appear disabled when org is disabled", updatedIdp.isEffectivelyEnabled(), is(false));
 
         // Group membership assigned while the org was enabled is unaffected by the org being disabled
         groupMembers = orgResource.groups().group(groupId).getMembers(null, null, false);

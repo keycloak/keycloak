@@ -81,6 +81,8 @@ public class IdentityProviderModel implements Serializable {
 
     private boolean enabled;
 
+    private boolean disabledByOrganization;
+
     private Boolean trustEmail;
 
     private Boolean storeToken;
@@ -122,7 +124,8 @@ public class IdentityProviderModel implements Serializable {
             this.alias = model.getAlias();
             this.displayName = model.getDisplayName();
             this.config = new HashMap<>(model.getConfig());
-            this.enabled = model.isEnabled();
+            this.enabled = model.isConfiguredEnabled();
+            this.disabledByOrganization = model.isDisabledByOrganization();
             this.trustEmail = model.isTrustEmail();
             this.storeToken = model.isStoreToken();
             this.linkOnly = model.isLinkOnly();
@@ -160,8 +163,22 @@ public class IdentityProviderModel implements Serializable {
         this.providerId = providerId;
     }
 
+    /**
+     * Whether this identity provider can be used. When it is linked to organizations, at least one of them must be enabled and organizations must be enabled for the realm.
+     */
     public boolean isEnabled() {
+        return this.enabled && !isDisabledByOrganization();
+    }
+
+    /**
+     * Whether this identity provider is enabled in its own configuration, regardless of the organizations it is linked to.
+     */
+    public boolean isConfiguredEnabled() {
         return this.enabled;
+    }
+
+    protected boolean isDisabledByOrganization() {
+        return this.disabledByOrganization;
     }
 
     public void setEnabled(boolean enabled) {

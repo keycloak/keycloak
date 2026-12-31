@@ -25,11 +25,14 @@ import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
+import org.keycloak.admin.client.resource.IdentityProviderResource;
 import org.keycloak.admin.client.resource.OrganizationIdentityProviderResource;
 import org.keycloak.admin.client.resource.OrganizationResource;
 import org.keycloak.admin.client.resource.OrganizationsResource;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
+import org.keycloak.models.IdentityProviderModel;
+import org.keycloak.models.IdentityProviderStorageProvider.FetchMode;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.OrganizationIdentityProviderLinkRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
@@ -37,10 +40,14 @@ import org.keycloak.testframework.annotations.InjectAdminEvents;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.AdminEventAssertion;
 import org.keycloak.testframework.events.AdminEvents;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
+import org.keycloak.util.JsonSerialization;
 
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -52,12 +59,26 @@ public class OrganizationIdentityProviderLinkTest extends AbstractOrganizationTe
     @InjectAdminEvents
     AdminEvents adminEvents;
 
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
+
     private OrganizationIdentityProviderLinkRepresentation getOrgLink(IdentityProviderRepresentation idpRep, String orgId) {
         assertNotNull(idpRep.getOrganizationLinks());
         return idpRep.getOrganizationLinks().stream()
                 .filter(l -> orgId.equals(l.getOrganizationId()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("No organization link found for org " + orgId));
+    }
+
+    private void setOrganizationEnabled(OrganizationRepresentation org, boolean enabled) {
+        org.setEnabled(enabled);
+        try (Response response = realm.admin().organizations().get(org.getId()).update(org)) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+    }
+
+    private void assertLoginIdentityProviderCount(String orgId, long expected) {
+        runOnServer.run(session -> assertEquals(expected, session.identityProviders().getForLogin(FetchMode.ORG_ONLY, orgId).count()));
     }
 
     @Test
@@ -258,6 +279,152 @@ public class OrganizationIdentityProviderLinkTest extends AbstractOrganizationTe
         OrganizationIdentityProviderLinkRepresentation foundLink = getOrgLink(found, org.getId());
         assertTrue(foundLink.getAutoMembership());
         assertEquals("MANAGED", foundLink.getMembershipType());
+    }
+
+    @Test
+    public void testUpdateIdentityProviderOfDisabledOrganization() {
+        OrganizationRepresentation org = createOrganization("test-disabled-org");
+        IdentityProviderResource idp = realm.admin().identityProviders().get("test-disabled-org-identity-provider");
+
+        setOrganizationEnabled(org, false);
+        IdentityProviderRepresentation idpRep = idp.toRepresentation();
+        assertTrue(idpRep.isEnabled());
+        assertFalse(idpRep.isEffectivelyEnabled());
+        idpRep.setDisplayName("Renamed");
+        idp.update(idpRep);
+        assertFalse(idp.toRepresentation().isEffectivelyEnabled());
+
+        setOrganizationEnabled(org, true);
+        assertEquals("Renamed", idp.toRepresentation().getDisplayName());
+        assertTrue(idp.toRepresentation().isEffectivelyEnabled());
+    }
+
+    @Test
+    public void testListIdentityProviderOfDisabledOrganization() {
+        OrganizationRepresentation org = createOrganization("test-list-idp");
+        setOrganizationEnabled(org, false);
+
+        for (boolean brief : List.of(true, false)) {
+            IdentityProviderRepresentation idpRep = realm.admin().identityProviders().find("test-list-idp-identity-provider", brief, null, null).get(0);
+            assertTrue(idpRep.isEnabled());
+            assertFalse(idpRep.isEffectivelyEnabled());
+        }
+    }
+
+    @Test
+    public void testExportIdentityProviderOfDisabledOrganization() {
+        OrganizationRepresentation org = createOrganization("test-export-idp");
+        setOrganizationEnabled(org, false);
+
+        IdentityProviderRepresentation idpRep = realm.admin().partialExport(false, false).getIdentityProviders().stream()
+                .filter(idp -> "test-export-idp-identity-provider".equals(idp.getAlias()))
+                .findFirst().orElseThrow();
+        assertFalse(idpRep.isEnabled());
+        assertNull(idpRep.isEffectivelyEnabled());
+    }
+
+    @Test
+    public void testDisableIdentityProviderOfDisabledOrganization() {
+        OrganizationRepresentation org = createOrganization("test-disable-idp");
+        IdentityProviderResource idp = realm.admin().identityProviders().get("test-disable-idp-identity-provider");
+
+        setOrganizationEnabled(org, false);
+        IdentityProviderRepresentation idpRep = idp.toRepresentation();
+        idpRep.setEnabled(false);
+        adminEvents.skipAll();
+        idp.update(idpRep);
+        IdentityProviderRepresentation eventRep = JsonSerialization.valueFromString(adminEvents.poll().getRepresentation(), IdentityProviderRepresentation.class);
+        assertFalse(eventRep.isEnabled());
+        assertNull(eventRep.isEffectivelyEnabled());
+
+        setOrganizationEnabled(org, true);
+        assertFalse(idp.toRepresentation().isEnabled());
+        assertFalse(idp.toRepresentation().isEffectivelyEnabled());
+    }
+
+    @Test
+    public void testUpdateIdentityProviderReadBeforeOrganizationIsEnabledAgain() {
+        OrganizationRepresentation org = createOrganization("test-stale-idp");
+        IdentityProviderResource idp = realm.admin().identityProviders().get("test-stale-idp-identity-provider");
+
+        setOrganizationEnabled(org, false);
+        IdentityProviderRepresentation idpRep = idp.toRepresentation();
+        setOrganizationEnabled(org, true);
+        idp.update(idpRep);
+        assertTrue(idp.toRepresentation().isEffectivelyEnabled());
+    }
+
+    @Test
+    public void testUpdateIdentityProviderSharedByDisabledOrganizations() {
+        OrganizationRepresentation org = createOrganization("test-shared-idp");
+        OrganizationRepresentation otherOrg = createOrganization("test-shared-idp-other");
+        String alias = "test-shared-idp-identity-provider";
+        try (Response response = realm.admin().organizations().get(otherOrg.getId()).identityProviders().addIdentityProvider(alias)) {
+            assertEquals(Status.NO_CONTENT.getStatusCode(), response.getStatus());
+        }
+        IdentityProviderResource idp = realm.admin().identityProviders().get(alias);
+
+        setOrganizationEnabled(org, false);
+        assertTrue(idp.toRepresentation().isEffectivelyEnabled());
+        setOrganizationEnabled(otherOrg, false);
+        assertFalse(idp.toRepresentation().isEffectivelyEnabled());
+        idp.update(idp.toRepresentation());
+
+        setOrganizationEnabled(otherOrg, true);
+        assertTrue(idp.toRepresentation().isEffectivelyEnabled());
+    }
+
+    @Test
+    public void testUpdateIdentityProviderWhileOrganizationsAreDisabledForRealm() {
+        createOrganization("test-realm-idp");
+        IdentityProviderResource idp = realm.admin().identityProviders().get("test-realm-idp-identity-provider");
+
+        realm.updateWithCleanup(r -> r.organizationsEnabled(false));
+        assertFalse(idp.toRepresentation().isEffectivelyEnabled());
+        idp.update(idp.toRepresentation());
+
+        realm.updateWithCleanup(r -> r.organizationsEnabled(true));
+        assertTrue(idp.toRepresentation().isEffectivelyEnabled());
+    }
+
+    @Test
+    public void testEnableIdentityProviderModelCopiedFromDisabledOrganization() {
+        OrganizationRepresentation org = createOrganization("test-copy-idp");
+        setOrganizationEnabled(org, false);
+
+        runOnServer.run(session -> {
+            IdentityProviderModel copy = new IdentityProviderModel(session.identityProviders().getByAlias("test-copy-idp-identity-provider"));
+            copy.setEnabled(true);
+            assertFalse(copy.isEnabled());
+        });
+    }
+
+    @Test
+    public void testUpdateIdentityProviderModelOfDisabledOrganization() {
+        OrganizationRepresentation org = createOrganization("test-disabled-org", true);
+        String orgId = org.getId();
+        String alias = "test-disabled-org-identity-provider";
+        assertLoginIdentityProviderCount(orgId, 1);
+
+        setOrganizationEnabled(org, false);
+        runOnServer.run(session -> {
+            IdentityProviderModel idp = new IdentityProviderModel(session.identityProviders().getByAlias(alias));
+            assertFalse(idp.isEnabled());
+            idp.setHideOnLogin(true);
+            session.identityProviders().update(idp);
+        });
+        setOrganizationEnabled(org, true);
+        assertTrue(realm.admin().identityProviders().get(alias).toRepresentation().isEffectivelyEnabled());
+        assertLoginIdentityProviderCount(orgId, 0);
+
+        setOrganizationEnabled(org, false);
+        runOnServer.run(session -> {
+            IdentityProviderModel idp = session.identityProviders().getByAlias(alias);
+            idp.setHideOnLogin(false);
+            session.identityProviders().update(idp);
+        });
+        setOrganizationEnabled(org, true);
+        assertLoginIdentityProviderCount(orgId, 1);
     }
 
     @Test
