@@ -110,7 +110,6 @@ public class JpaIdentityProviderStorageProvider implements IdentityProviderStora
         entity.setProviderId(identityProvider.getProviderId());
         entity.setEnabled(identityProvider.isEnabled());
         entity.setStoreToken(identityProvider.isStoreToken());
-        entity.setAddReadTokenRoleOnCreate(identityProvider.isAddReadTokenRoleOnCreate());
         entity.setTrustEmail(identityProvider.isTrustEmail());
         entity.setAuthenticateByDefault(identityProvider.isAuthenticateByDefault());
         entity.setFirstBrokerLoginFlowId(identityProvider.getFirstBrokerLoginFlowId());
@@ -137,7 +136,6 @@ public class JpaIdentityProviderStorageProvider implements IdentityProviderStora
         entity.setAuthenticateByDefault(identityProvider.isAuthenticateByDefault());
         entity.setFirstBrokerLoginFlowId(identityProvider.getFirstBrokerLoginFlowId());
         entity.setPostBrokerLoginFlowId(identityProvider.getPostBrokerLoginFlowId());
-        entity.setAddReadTokenRoleOnCreate(identityProvider.isAddReadTokenRoleOnCreate());
         entity.setStoreToken(identityProvider.isStoreToken());
         entity.setConfig(identityProvider.getConfig());
         entity.setLinkOnly(identityProvider.isLinkOnly());
@@ -643,7 +641,6 @@ public class JpaIdentityProviderStorageProvider implements IdentityProviderStora
         identityProviderModel.setPostBrokerLoginFlowId(entity.getPostBrokerLoginFlowId());
         identityProviderModel.setOrganizationIds(getOrganizationIdsForIdp(entity.getInternalId()));
         identityProviderModel.setStoreToken(entity.isStoreToken());
-        identityProviderModel.setAddReadTokenRoleOnCreate(entity.isAddReadTokenRoleOnCreate());
 
         return identityProviderModel;
     }

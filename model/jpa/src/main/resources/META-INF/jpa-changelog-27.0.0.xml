@@ -97,4 +97,12 @@
         <dropColumn tableName="CLIENT" columnName="SURROGATE_AUTH_REQUIRED"/>
     </changeSet>
 
+    <!-- The ADD_TOKEN_ROLE column (Stored tokens readable) is no longer read or written. 26.5.0 already dropped its default and NOT NULL constraint. -->
+    <changeSet author="keycloak" id="27.0.0-56471-drop-identity-provider-add-token-role">
+        <preConditions onFail="MARK_RAN" onSqlOutput="IGNORE">
+            <columnExists tableName="IDENTITY_PROVIDER" columnName="ADD_TOKEN_ROLE"/>
+        </preConditions>
+        <dropColumn tableName="IDENTITY_PROVIDER" columnName="ADD_TOKEN_ROLE"/>
+    </changeSet>
+
 </databaseChangeLog>

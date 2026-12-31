@@ -69,9 +69,6 @@ public class IdentityProviderEntity {
     @Column(name="HIDE_ON_LOGIN")
     private Boolean hideOnLogin;
 
-    @Column(name="ADD_TOKEN_ROLE")
-    protected Boolean addReadTokenRoleOnCreate;
-
     @Column(name="AUTHENTICATE_BY_DEFAULT")
     private Boolean authenticateByDefault;
 
@@ -181,14 +178,6 @@ public class IdentityProviderEntity {
 
     public void setConfig(Map<String, String> config) {
         this.config = config;
-    }
-
-    public Boolean isAddReadTokenRoleOnCreate() {
-        return addReadTokenRoleOnCreate;
-    }
-
-    public void setAddReadTokenRoleOnCreate(Boolean addReadTokenRoleOnCreate) {
-        this.addReadTokenRoleOnCreate = addReadTokenRoleOnCreate;
     }
 
     public Boolean isTrustEmail() {

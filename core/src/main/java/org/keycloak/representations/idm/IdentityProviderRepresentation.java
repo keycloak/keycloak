@@ -22,11 +22,13 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonSetter;
 
 /**
  * @author Pedro Igor
  */
+@JsonIgnoreProperties("addReadTokenRoleOnCreate")
 public class IdentityProviderRepresentation {
 
     protected String alias;
@@ -56,7 +58,6 @@ public class IdentityProviderRepresentation {
 
     protected Boolean trustEmail;
     protected Boolean storeToken;
-    protected Boolean addReadTokenRoleOnCreate;
     protected Boolean authenticateByDefault;
     protected Boolean linkOnly;
     protected Boolean hideOnLogin;
@@ -184,14 +185,6 @@ public class IdentityProviderRepresentation {
 
     public void setStoreToken(Boolean storeToken) {
         this.storeToken = storeToken;
-    }
-
-    public Boolean isAddReadTokenRoleOnCreate() {
-        return addReadTokenRoleOnCreate;
-    }
-
-    public void setAddReadTokenRoleOnCreate(Boolean addReadTokenRoleOnCreate) {
-        this.addReadTokenRoleOnCreate = addReadTokenRoleOnCreate;
     }
 
     public Boolean isTrustEmail() {

@@ -1,0 +1,20 @@
+{
+  "id": "legacy-idp-add-read-token-role",
+  "realm": "legacy-idp-add-read-token-role",
+  "enabled": true,
+  "identityProviders": [
+    {
+      "alias": "legacy-oidc",
+      "providerId": "oidc",
+      "enabled": true,
+      "storeToken": true,
+      "addReadTokenRoleOnCreate": true,
+      "config": {
+        "authorizationUrl": "http://localhost:8080/realms/external/protocol/openid-connect/auth",
+        "tokenUrl": "http://localhost:8080/realms/external/protocol/openid-connect/token",
+        "clientId": "legacy-client",
+        "clientSecret": "legacy-secret"
+      }
+    }
+  ]
+}

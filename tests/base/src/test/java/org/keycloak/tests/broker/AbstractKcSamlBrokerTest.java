@@ -293,8 +293,7 @@ public abstract class AbstractKcSamlBrokerTest extends AbstractBrokerLoginTest {
                     .attribute(BACKCHANNEL_SUPPORTED, "false")
                     .attribute(ARTIFACT_BINDING_RESPONSE, "false")
                     .trustEmail(true)
-                    .storeToken(true)
-                    .addReadTokenRoleOnCreate(true);
+                    .storeToken(true);
 
             return realm.name(CONSUMER_REALM)
                     .eventsListeners("jboss-logging")

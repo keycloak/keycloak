@@ -74,6 +74,7 @@ import org.keycloak.testsuite.util.userprofile.UserProfileUtil;
 import org.keycloak.userprofile.DeclarativeUserProfileProvider;
 import org.keycloak.util.JsonSerialization;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.apache.commons.io.FileUtils;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
@@ -417,6 +418,34 @@ public class ExportImportTest {
         } finally {
             removeRealm(realmName);
             FileUtils.deleteQuietly(dest);
+        }
+    }
+
+    @Test
+    public void testImportIdentityProviderWithRemovedAddReadTokenRoleOnCreate() throws IOException {
+        String realmName = "legacy-idp-add-read-token-role";
+        String idpAlias = "legacy-oidc";
+        try {
+            // raw JSON, so that the removed property reaches the importer
+            importRealmFromFile("legacy-idp-add-read-token-role.json");
+
+            IdentityProviderRepresentation idp = adminClient.realm(realmName).identityProviders().get(idpAlias).toRepresentation();
+            assertNotNull(idp);
+            assertTrue(idp.isStoreToken(), "Token storage must be preserved");
+
+            runOnServerMaster.run(ExportImportHelper.setProvider(SingleFileExportProviderFactory.PROVIDER_ID));
+            runOnServerMaster.run(ExportImportHelper.setAction(ExportImportConfig.ACTION_EXPORT));
+            runOnServerMaster.run(ExportImportHelper.setRealmName(realmName));
+            String targetFilePath = runOnServerMaster.fetchString(ExportImportHelper.getExportImportTestDirectory()).replace("\"", "") + File.separator + "singleFile-legacyIdp.json";
+            runOnServerMaster.run(ExportImportHelper.setFile(targetFilePath));
+            runOnServerMaster.run(ExportImportHelper.runExport());
+
+            JsonNode exportedIdp = JsonSerialization.mapper.readTree(new File(targetFilePath)).path("identityProviders").path(0);
+            assertEquals(idpAlias, exportedIdp.path("alias").asText());
+            assertTrue(exportedIdp.path("storeToken").asBoolean());
+            assertTrue(exportedIdp.path("addReadTokenRoleOnCreate").isMissingNode(), "Removed property must not be exported");
+        } finally {
+            removeRealm(realmName);
         }
     }
 

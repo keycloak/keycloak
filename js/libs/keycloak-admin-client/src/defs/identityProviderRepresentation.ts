@@ -13,7 +13,6 @@ export enum IdentityProviderType {
 }
 
 export default interface IdentityProviderRepresentation {
-  addReadTokenRoleOnCreate?: boolean;
   alias?: string;
   config?: Record<string, any>;
   displayName?: string;

@@ -49,9 +49,6 @@ Although each type of identity provider has its configuration options, all share
 |Store Tokens
 |When *ON*, {project_name} stores tokens from the identity provider.
 
-|Stored Tokens Readable
-|When *ON*, users can retrieve the stored identity provider token. This action also applies to the _broker_ client-level role _read token_.
-
 |Trust Email
 |When *ON*, {project_name} trusts email addresses from the identity provider. If the realm requires email validation, users that log in from this identity provider do not need to perform the email verification process.
 If the target identity provider supports email verification and advertises this information when returning the user profile information, the email of the federated user will be (un)marked as verified.

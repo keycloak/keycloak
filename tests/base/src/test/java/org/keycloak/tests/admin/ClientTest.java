@@ -159,7 +159,7 @@ public class ClientTest {
 
     @Test
     public void getClients() {
-        Assert.assertNames(managedRealm.admin().clients().findAll(), "account", "account-console", "realm-management", "security-admin-console", "broker", "test-app", Constants.ADMIN_CLI_CLIENT_ID);
+        Assert.assertNames(managedRealm.admin().clients().findAll(), "account", "account-console", "realm-management", "security-admin-console", "test-app", Constants.ADMIN_CLI_CLIENT_ID);
     }
 
     @Test
@@ -246,7 +246,7 @@ public class ClientTest {
         ClientResource client = managedRealm.admin().clients().get(id);
         assertNotNull(client);
         assertNotNull(client.toRepresentation().getSecret());
-        Assert.assertNames(managedRealm.admin().clients().findAll(), "account", "account-console", "realm-management", "security-admin-console", "broker", TEST_CLIENT_ID, "test-app", Constants.ADMIN_CLI_CLIENT_ID);
+        Assert.assertNames(managedRealm.admin().clients().findAll(), "account", "account-console", "realm-management", "security-admin-console", TEST_CLIENT_ID, "test-app", Constants.ADMIN_CLI_CLIENT_ID);
     }
 
     // Issue 48868
@@ -258,39 +258,33 @@ public class ClientTest {
         ClientResource client = managedRealm.admin().clients().get(id);
         assertNotNull(client);
         assertNotNull(client.toRepresentation().getSecret());
-        Assert.assertNames(managedRealm.admin().clients().findAll(), "account", "account-console", "realm-management", "security-admin-console", "broker", TEST_CLIENT_ID, "test-app", Constants.ADMIN_CLI_CLIENT_ID);
+        Assert.assertNames(managedRealm.admin().clients().findAll(), "account", "account-console", "realm-management", "security-admin-console", TEST_CLIENT_ID, "test-app", Constants.ADMIN_CLI_CLIENT_ID);
     }
 
     @Test
     public void updateBuiltInBrokerPreservesMissingSecret() {
-        ClientResource client = AdminApiUtil.findClientByClientId(managedRealm.admin(), Constants.BROKER_SERVICE_CLIENT_ID);
+        // the built-in broker client is no longer created (identity-brokering-api v1 was removed), so exercise
+        // the same scenario (updating a bearer-only client without a secret) with a regular client instead.
+        String id = createClientNonPublic(rep -> rep.setBearerOnly(true)).getId();
+        clearClientSecret();
+
+        ClientResource client = managedRealm.admin().clients().get(id);
         ClientRepresentation original = client.toRepresentation();
         assertTrue(original.isBearerOnly());
         assertNull(original.getSecret());
-        String originalName = original.getName();
-        String originalDescription = original.getDescription();
 
-        try {
-            ClientRepresentation update = new ClientRepresentation();
-            update.setName("Updated broker");
-            update.setDescription("Updated broker description");
-            client.update(update);
+        ClientRepresentation update = new ClientRepresentation();
+        update.setName("Updated broker");
+        update.setDescription("Updated broker description");
+        client.update(update);
 
-            ClientRepresentation stored = client.toRepresentation();
-            assertEquals(update.getName(), stored.getName());
-            assertEquals(update.getDescription(), stored.getDescription());
-            assertEquals(original.isBearerOnly(), stored.isBearerOnly());
-            assertEquals(original.isStandardFlowEnabled(), stored.isStandardFlowEnabled());
-            assertNull(stored.getSecret());
-            assertNull(client.getSecret().getValue());
-        } finally {
-            runOnServer.run(session -> {
-                ClientModel broker = session.getContext().getRealm().getClientByClientId(Constants.BROKER_SERVICE_CLIENT_ID);
-                broker.setName(originalName);
-                broker.setDescription(originalDescription);
-                broker.setSecret(null);
-            });
-        }
+        ClientRepresentation stored = client.toRepresentation();
+        assertEquals(update.getName(), stored.getName());
+        assertEquals(update.getDescription(), stored.getDescription());
+        assertEquals(original.isBearerOnly(), stored.isBearerOnly());
+        assertEquals(original.isStandardFlowEnabled(), stored.isStandardFlowEnabled());
+        assertNull(stored.getSecret());
+        assertNull(client.getSecret().getValue());
     }
 
     @Test
@@ -386,7 +380,7 @@ public class ClientTest {
         ClientResource client = managedRealm.admin().clients().get(id);
         assertNotNull(client);
         assertNull(client.toRepresentation().getSecret());
-        Assert.assertNames(managedRealm.admin().clients().findAll(), "account", "account-console", "realm-management", "security-admin-console", "broker", TEST_CLIENT_ID, "test-app", Constants.ADMIN_CLI_CLIENT_ID);
+        Assert.assertNames(managedRealm.admin().clients().findAll(), "account", "account-console", "realm-management", "security-admin-console", TEST_CLIENT_ID, "test-app", Constants.ADMIN_CLI_CLIENT_ID);
     }
 
     @Test
@@ -867,7 +861,7 @@ public class ClientTest {
 
     @Test
     public void removeInternalClientExpectingBadRequestException() {
-        Set<String> excluded = Set.of(REALM_MANAGEMENT_CLIENT_ID, Constants.ADMIN_PERMISSIONS_CLIENT_ID, SystemClientUtil.SYSTEM_CLIENT_ID);
+        Set<String> excluded = Set.of(REALM_MANAGEMENT_CLIENT_ID, Constants.ADMIN_PERMISSIONS_CLIENT_ID, SystemClientUtil.SYSTEM_CLIENT_ID, Constants.BROKER_SERVICE_CLIENT_ID);
         defaultClients.stream().filter(Predicate.not(excluded::contains)).forEach(defaultClient -> {
             final String defaultClientId = AdminApiUtil.findClientByClientId(managedRealm.admin(), defaultClient)
                     .toRepresentation().getId();

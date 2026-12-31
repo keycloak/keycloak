@@ -2,6 +2,7 @@ package org.keycloak.tests.broker;
 
 import java.util.Optional;
 
+import org.keycloak.OAuthErrorException;
 import org.keycloak.admin.client.resource.ClientResource;
 import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.representations.idm.ClientRepresentation;
@@ -37,8 +38,6 @@ public interface InterfaceIdentityProviderStoreTokenTest {
     RunOnServerClient getRunOnServer();
     AbstractHttpResponse doFetchExternalIdpToken(String token);
     void checkSuccessfulTokenResponse(AbstractHttpResponse response);
-    void assertPublicClientTokenResponse(AbstractHttpResponse response);
-    boolean isIdentityBrokeringAPIV1();
     boolean isRefreshTokenAllowed();
 
     default void loginWithIdP() {
@@ -66,6 +65,7 @@ public interface InterfaceIdentityProviderStoreTokenTest {
 
     @Test
     default void testPublicClient() {
+        // Public clients are always rejected by the identity brokering API.
         ManagedRealm realm = getRealm();
         OAuthClient oauth = getOAuthClient();
         ClientResource clientResource = oauth.clientResource();
@@ -87,7 +87,8 @@ public interface InterfaceIdentityProviderStoreTokenTest {
         Assertions.assertTrue(internalTokens.isSuccess());
 
         AbstractHttpResponse externalTokens = doFetchExternalIdpToken(internalTokens.getAccessToken());
-        assertPublicClientTokenResponse(externalTokens);
+        Assertions.assertEquals(403, externalTokens.getStatusCode());
+        Assertions.assertEquals(OAuthErrorException.INVALID_CLIENT, ((AccessTokenResponse) externalTokens).getError());
     }
 
     @Test

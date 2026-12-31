@@ -85,7 +85,6 @@ public class IdentityProviderModel implements Serializable {
 
     private Boolean storeToken;
 
-    protected Boolean addReadTokenRoleOnCreate;
 
     protected Boolean linkOnly;
 
@@ -127,7 +126,6 @@ public class IdentityProviderModel implements Serializable {
             this.storeToken = model.isStoreToken();
             this.linkOnly = model.isLinkOnly();
             this.authenticateByDefault = model.isAuthenticateByDefault();
-            this.addReadTokenRoleOnCreate = model.addReadTokenRoleOnCreate;
             this.firstBrokerLoginFlowId = model.getFirstBrokerLoginFlowId();
             this.postBrokerLoginFlowId = model.getPostBrokerLoginFlowId();
             this.organizationIds = new LinkedHashSet<>(model.getOrganizationIds());
@@ -227,14 +225,6 @@ public class IdentityProviderModel implements Serializable {
 
     public void setConfig(Map<String, String> config) {
         this.config = config;
-    }
-
-    public Boolean isAddReadTokenRoleOnCreate() {
-        return addReadTokenRoleOnCreate;
-    }
-
-    public void setAddReadTokenRoleOnCreate(Boolean addReadTokenRoleOnCreate) {
-        this.addReadTokenRoleOnCreate = addReadTokenRoleOnCreate;
     }
 
     public Boolean isTrustEmail() {
