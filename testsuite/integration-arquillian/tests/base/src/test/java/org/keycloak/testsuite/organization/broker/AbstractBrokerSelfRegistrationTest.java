@@ -202,6 +202,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
 
         IdentityProviderRepresentation idp = bc.setUpIdentityProvider();
         idp.setAlias("second-idp");
+        idp.setDisplayName("second-idp");
         idp.setInternalId(null);
         idp.setHideOnLogin(false);
         // create a second broker without a domain set
@@ -254,6 +255,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
 
         IdentityProviderRepresentation idp = bc.setUpIdentityProvider();
         idp.setAlias("realm-level-idp");
+        idp.setDisplayName("realm-level-idp");
         idp.setHideOnLogin(false);
         managedRealm.admin().identityProviders().create(idp).close();
 
@@ -557,6 +559,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
         managedRealm.admin().identityProviders().get(brokerRep.getAlias()).update(brokerRep);
         IdentityProviderRepresentation secondIdp = bc.setUpIdentityProvider();
         secondIdp.setAlias("second-idp");
+        secondIdp.setDisplayName("second-idp");
         secondIdp.setInternalId(null);
         secondIdp.setHideOnLogin(false);
         secondIdp.getConfig().put(OrganizationModel.SHOW_IDP_ON_LOGIN_WHEN_LINKED_ELSEWHERE, Boolean.toString(showWhenLinkedElsewhere));
@@ -615,6 +618,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
         String hideUnknownAlias = "hide-unknown-idp-" + KeycloakModelUtils.generateId();
         IdentityProviderRepresentation hideUnknownIdp = bc.setUpIdentityProvider();
         hideUnknownIdp.setAlias(hideUnknownAlias);
+        hideUnknownIdp.setDisplayName(hideUnknownAlias);
         hideUnknownIdp.setInternalId(null);
         hideUnknownIdp.setHideOnLogin(false);
         hideUnknownIdp.getConfig().put(OrganizationModel.SHOW_IDP_ON_LOGIN_WHEN_LINKED_ELSEWHERE, Boolean.TRUE.toString());
@@ -655,6 +659,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
         String disabledAlias = "disabled-idp-" + KeycloakModelUtils.generateId();
         IdentityProviderRepresentation disabledIdp = bc.setUpIdentityProvider();
         disabledIdp.setAlias(disabledAlias);
+        disabledIdp.setDisplayName(disabledAlias);
         disabledIdp.setInternalId(null);
         disabledIdp.setEnabled(false);
         disabledIdp.setHideOnLogin(false);
@@ -665,6 +670,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
         String linkOnlyAlias = "link-only-idp-" + KeycloakModelUtils.generateId();
         IdentityProviderRepresentation linkOnlyIdp = bc.setUpIdentityProvider();
         linkOnlyIdp.setAlias(linkOnlyAlias);
+        linkOnlyIdp.setDisplayName(linkOnlyAlias);
         linkOnlyIdp.setInternalId(null);
         linkOnlyIdp.setLinkOnly(true);
         linkOnlyIdp.setHideOnLogin(false);
@@ -784,6 +790,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
         OrganizationResource organization = managedRealm.admin().organizations().get(createOrganization().getId());
         IdentityProviderRepresentation idp = organization.identityProviders().get(bc.getIDPAlias()).toRepresentation();
         idp.setAlias("second-idp");
+        idp.setDisplayName("second-idp");
         idp.setInternalId(null);
         managedRealm.admin().identityProviders().create(idp).close();
         getCleanup().addCleanup(managedRealm.admin().identityProviders().get("second-idp")::remove);
@@ -805,6 +812,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
         OrganizationResource organization = managedRealm.admin().organizations().get(createOrganization().getId());
         IdentityProviderRepresentation idp = organization.identityProviders().get(bc.getIDPAlias()).toRepresentation();
         idp.setAlias("second-idp");
+        idp.setDisplayName("second-idp");
         idp.setInternalId(null);
         managedRealm.admin().identityProviders().create(idp).close();
         getCleanup().addCleanup(managedRealm.admin().identityProviders().get("second-idp")::remove);
@@ -827,6 +835,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
 
         IdentityProviderRepresentation idp = bc.setUpIdentityProvider();
         idp.setAlias("second-idp");
+        idp.setDisplayName("second-idp");
         idp.setInternalId(null);
         managedRealm.admin().identityProviders().create(idp).close();
         getCleanup().addCleanup(managedRealm.admin().identityProviders().get("second-idp")::remove);
@@ -850,6 +859,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
 
         IdentityProviderRepresentation idp = bc.setUpIdentityProvider();
         idp.setAlias("second-idp");
+        idp.setDisplayName("second-idp");
         idp.setInternalId(null);
         managedRealm.admin().identityProviders().create(idp).close();
         getCleanup().addCleanup(managedRealm.admin().identityProviders().get("second-idp")::remove);
@@ -1124,6 +1134,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
 
         IdentityProviderRepresentation idp = bc.setUpIdentityProvider();
         idp.setAlias("second-idp");
+        idp.setDisplayName("second-idp");
         idp.setInternalId(null);
         idp.setHideOnLogin(false);
         // create a second broker without a domain set
@@ -1156,6 +1167,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
 
         IdentityProviderRepresentation idp = bc.setUpIdentityProvider();
         idp.setAlias("second-idp");
+        idp.setDisplayName("second-idp");
         idp.setInternalId(null);
         idp.setHideOnLogin(false);
         managedRealm.admin().identityProviders().create(idp).close();
@@ -1187,6 +1199,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
 
         IdentityProviderRepresentation idp = bc.setUpIdentityProvider();
         idp.setAlias("second-idp");
+        idp.setDisplayName("second-idp");
         idp.setInternalId(null);
         idp.setHideOnLogin(false);
         // create a second broker without a domain set
@@ -1207,6 +1220,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
         OrganizationResource organization = managedRealm.admin().organizations().get(createOrganization().getId());
         IdentityProviderRepresentation idp = bc.setUpIdentityProvider();
         idp.setAlias("realm-idp");
+        idp.setDisplayName("realm-idp");
         idp.setInternalId(null);
         idp.setHideOnLogin(false);
         // create a second broker without a domain set
@@ -1339,6 +1353,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
 
         IdentityProviderRepresentation realmIdp = bc.setUpIdentityProvider();
         realmIdp.setAlias("second-idp");
+        realmIdp.setDisplayName("second-idp");
         realmIdp.setInternalId(null);
         realmIdp.setHideOnLogin(false);
         managedRealm.admin().identityProviders().create(realmIdp).close();

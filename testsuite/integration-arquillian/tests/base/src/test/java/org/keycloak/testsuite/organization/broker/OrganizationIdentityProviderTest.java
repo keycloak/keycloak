@@ -109,6 +109,7 @@ public class OrganizationIdentityProviderTest extends AbstractOrganizationTest {
 
         for (int i = 0; i < 5; i++) {
             idpTemplate.setAlias("idp-" + i);
+            idpTemplate.setDisplayName("idp-" + i);
             idpTemplate.setInternalId(null);
             try (Response response = managedRealm.admin().identityProviders().create(idpTemplate)) {
                 assertThat("Failed to create idp-" + i, response.getStatus(), equalTo(Status.CREATED.getStatusCode()));
@@ -153,6 +154,7 @@ public class OrganizationIdentityProviderTest extends AbstractOrganizationTest {
 
         String alias = idpRepresentation.getAlias();
         idpRepresentation.setAlias("another-idp");
+        idpRepresentation.setDisplayName("another-idp");
         managedRealm.admin().identityProviders().create(idpRepresentation).close();
 
         try (Response response = organization.identityProviders().addIdentityProvider(alias)) {

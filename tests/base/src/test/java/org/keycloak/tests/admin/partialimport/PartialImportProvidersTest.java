@@ -5,12 +5,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.ws.rs.core.Response;
+
 import org.keycloak.admin.client.resource.IdentityProviderResource;
 import org.keycloak.broker.saml.SAMLIdentityProviderConfig;
 import org.keycloak.broker.saml.SAMLIdentityProviderFactory;
 import org.keycloak.partialimport.PartialImportResult;
 import org.keycloak.partialimport.PartialImportResults;
 import org.keycloak.partialimport.ResourceType;
+import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.IdentityProviderMapperRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -125,5 +128,85 @@ public class PartialImportProvidersTest extends AbstractPartialImportTest {
     public void testAddProviderMappersOverwrite() {
         addProviderMappers();
         testOverwrite(NUM_ENTITIES*2);
+    }
+
+    // https://github.com/keycloak/keycloak/issues/39100
+    @Test
+    public void testAddProviderWithExistingDisplayNameIsRejected() {
+        createProvider("corp-a", "Corporate SSO");
+
+        setFail();
+        piRep.setIdentityProviders(List.of(provider("partner", "Partner SSO"), provider("corp-b", " corporate sso ")));
+
+        assertConflict("Display name 'corporate sso' already exists.");
+        // the whole import is rolled back, also the provider that came before the conflict
+        assertEquals(List.of("corp-a"), aliases());
+    }
+
+    @Test
+    public void testAddProvidersWithTheSameDisplayNameIsRejected() {
+        setFail();
+        piRep.setIdentityProviders(List.of(provider("corp-a", "Corporate SSO"), provider("corp-b", "CORPORATE SSO")));
+
+        assertConflict("Display name 'CORPORATE SSO' already exists.");
+        assertEquals(List.of(), aliases());
+    }
+
+    @Test
+    public void testOverwriteProviderKeepingItsDisplayName() {
+        createProvider("corp-a", "Corporate SSO");
+
+        setOverwrite();
+        piRep.setIdentityProviders(List.of(provider("corp-a", " Corporate SSO ")));
+
+        PartialImportResults results = doImport();
+        assertEquals(1, results.getOverwritten(), results.getErrorMessage());
+        assertEquals(" Corporate SSO ", managedRealm.admin().identityProviders().get("corp-a").toRepresentation().getDisplayName());
+    }
+
+    @Test
+    public void testOverwriteProviderWithAnotherProvidersDisplayNameIsRejected() {
+        createProvider("corp-a", "Corporate SSO");
+        createProvider("corp-b", "Partner SSO");
+
+        setOverwrite();
+        piRep.setIdentityProviders(List.of(provider("corp-b", "corporate sso")));
+
+        assertConflict("Display name 'corporate sso' already exists.");
+        // overwriting removes and recreates the provider, and the rollback restores it as it was
+        assertEquals("Partner SSO", managedRealm.admin().identityProviders().get("corp-b").toRepresentation().getDisplayName());
+        assertEquals(List.of("corp-a", "corp-b"), aliases());
+    }
+
+    private void createProvider(String alias, String displayName) {
+        try (Response response = managedRealm.admin().identityProviders().create(provider(alias, displayName))) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+        }
+    }
+
+    private void assertConflict(String message) {
+        try (Response response = managedRealm.admin().partialImport(piRep)) {
+            assertEquals(Response.Status.CONFLICT.getStatusCode(), response.getStatus());
+            assertEquals(message, response.readEntity(ErrorRepresentation.class).getErrorMessage());
+        }
+    }
+
+    private List<String> aliases() {
+        return managedRealm.admin().identityProviders().findAll().stream().map(IdentityProviderRepresentation::getAlias).sorted().toList();
+    }
+
+    private static IdentityProviderRepresentation provider(String alias, String displayName) {
+        IdentityProviderRepresentation rep = new IdentityProviderRepresentation();
+        rep.setAlias(alias);
+        rep.setDisplayName(displayName);
+        rep.setProviderId("oidc");
+        rep.setEnabled(true);
+        Map<String, String> config = new HashMap<>();
+        config.put("clientId", alias);
+        config.put("clientSecret", "secret");
+        config.put("authorizationUrl", "https://" + alias + ".example.org/auth");
+        config.put("tokenUrl", "https://" + alias + ".example.org/token");
+        rep.setConfig(config);
+        return rep;
     }
 }

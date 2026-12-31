@@ -335,14 +335,15 @@ test.describe
     // Two providers of the same type, one plain realm provider and one that
     // gets linked to an organization, so the assertion below distinguishes
     // "the list is populated" from "the list is not filtered by realmOnly".
-    // An issuer is required and must be unique per provider type, so it is
-    // derived from the alias.
+    // An issuer is required and must be unique per provider type, and display
+    // names must be unique per realm, so both are derived from the alias.
     for (const alias of [realmIdpAlias, orgIdpAlias]) {
       await adminClient.createIdentityProvider(
         "JWT Authorization Grant",
         alias,
         realmName,
         { issuer: `https://${alias}.example.com` },
+        alias,
       );
     }
 

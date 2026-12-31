@@ -355,6 +355,9 @@ public class IdentityProvidersResource {
 
             throw ErrorResponse.error(message, BAD_REQUEST);
         } catch (ModelDuplicateException e) {
+            if (IdentityProviderModel.DISPLAY_NAME.equals(e.getDuplicateFieldName())) {
+                throw ErrorResponse.exists(e.getMessage());
+            }
             throw ErrorResponse.exists("Identity Provider " + representation.getAlias() + " already exists");
         }
     }

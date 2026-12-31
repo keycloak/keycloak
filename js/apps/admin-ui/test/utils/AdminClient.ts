@@ -491,6 +491,7 @@ class AdminClient {
     alias: string,
     realm: string = this.#client.realmName,
     config: Record<string, string> = {},
+    displayName: string = idpDisplayName,
   ) {
     await this.#login();
     const identityProviders =
@@ -499,7 +500,7 @@ class AdminClient {
     await this.#client.identityProviders.create({
       realm,
       providerId: idp?.id!,
-      displayName: idpDisplayName,
+      displayName,
       alias: alias,
       config,
     });

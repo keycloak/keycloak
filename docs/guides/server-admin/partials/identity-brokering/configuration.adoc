@@ -37,6 +37,9 @@ Although each type of identity provider has its configuration options, all share
 |Alias
 |The alias is a unique identifier for an identity provider and references an internal identity provider. {project_name} uses the alias to build redirect URIs for OpenID Connect protocols that require a redirect URI or callback URL to communicate with an identity provider. All identity providers must have an alias. Alias examples include `facebook`, `google`, and `idp.acme.com`.
 
+|Display name
+|The name of the provider shown on the login page and in the Admin Console. When empty, {project_name} shows the name of the social provider, such as `Google`, or the alias for other providers. Display names must be unique within a realm. {project_name} compares them ignoring case and leading and trailing whitespace.
+
 |Enabled
 |Toggles the provider ON or OFF.
 

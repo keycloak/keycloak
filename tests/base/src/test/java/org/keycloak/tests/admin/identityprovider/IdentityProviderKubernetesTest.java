@@ -142,6 +142,7 @@ public class IdentityProviderKubernetesTest extends AbstractIdentityProviderTest
         managedRealm.cleanup().add(r -> r.identityProviders().get("kubernetes1").remove());
 
         identityProvider.setAlias("kubernetes2");
+        identityProvider.setDisplayName("kubernetes2");
         try (Response response = managedRealm.admin().identityProviders().create(identityProvider)) {
             Assertions.assertEquals(400, response.getStatus());
             ErrorRepresentation error = response.readEntity(ErrorRepresentation.class);
@@ -193,6 +194,7 @@ public class IdentityProviderKubernetesTest extends AbstractIdentityProviderTest
         managedRealm.cleanup().add(r -> r.identityProviders().get("kubernetes1").remove());
 
         identityProvider.setAlias("kubernetes2");
+        identityProvider.setDisplayName("kubernetes2");
         try (Response response = managedRealm.admin().identityProviders().create(identityProvider)) {
             Assertions.assertEquals(400, response.getStatus());
             ErrorRepresentation error = response.readEntity(ErrorRepresentation.class);
@@ -212,6 +214,7 @@ public class IdentityProviderKubernetesTest extends AbstractIdentityProviderTest
         managedRealm.cleanup().add(r -> r.identityProviders().get("kubernetes1").remove());
 
         identityProvider.setAlias("kubernetes2");
+        identityProvider.setDisplayName("kubernetes2");
         try (Response response = managedRealm.admin().identityProviders().create(identityProvider)) {
             Assertions.assertEquals(400, response.getStatus());
             ErrorRepresentation error = response.readEntity(ErrorRepresentation.class);
@@ -231,6 +234,7 @@ public class IdentityProviderKubernetesTest extends AbstractIdentityProviderTest
         managedRealm.cleanup().add(r -> r.identityProviders().get("kubernetes1").remove());
 
         identityProvider.setAlias("kubernetes2");
+        identityProvider.setDisplayName("kubernetes2");
         identityProvider.getConfig().put("issuer", "https://localhost2");
 
         try (Response response = managedRealm.admin().identityProviders().create(identityProvider)) {
