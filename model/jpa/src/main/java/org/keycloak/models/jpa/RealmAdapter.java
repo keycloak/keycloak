@@ -90,6 +90,7 @@ import org.keycloak.models.utils.ComponentUtil;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.provider.ProviderConfigProperty;
 import org.keycloak.representations.idm.RealmRepresentation;
+import org.keycloak.storage.UserStorageProvider;
 
 import org.jboss.logging.Logger;
 
@@ -2127,6 +2128,8 @@ public class RealmAdapter implements StorageProviderRealmModel, JpaModel<RealmEn
 
     @Override
     public ComponentModel addComponentModel(ComponentModel model) {
+        // Checked here and not in importComponentModel, so realm imports and migrations of existing duplicates still work.
+        checkUniqueUserStorageProviderName(model.getProviderType(), model.getName(), null);
         model = importComponentModel(model);
         ComponentUtil.notifyCreated(session, this, model);
 
@@ -2203,6 +2206,12 @@ public class RealmAdapter implements StorageProviderRealmModel, JpaModel<RealmEn
 
         ComponentEntity c = getComponentEntity(component.getId());
         if (c == null) return;
+        // Only check when the name changes, or when the component becomes a user storage provider, so realms that
+        // already have duplicates stay editable.
+        if (!comparableComponentName(component.getName()).equalsIgnoreCase(comparableComponentName(c.getName()))
+                || !Objects.equals(component.getProviderType(), c.getProviderType())) {
+            checkUniqueUserStorageProviderName(component.getProviderType(), component.getName(), c.getId());
+        }
         ComponentModel old = entityToModel(c);
         c.setName(component.getName());
         c.setProviderId(component.getProviderId());
@@ -2213,6 +2222,51 @@ public class RealmAdapter implements StorageProviderRealmModel, JpaModel<RealmEn
         ComponentUtil.notifyUpdated(session, this, old, component);
 
 
+    }
+
+    /**
+     * Returns the component name in the form used for comparison: without leading and trailing whitespace, which
+     * includes control characters, as {@link String#trim()} removes them, and Unicode spaces such as the no-break space
+     * that is often pasted from web pages. Case is ignored by the comparison itself. The name is always stored as given.
+     */
+    private static String comparableComponentName(String name) {
+        if (name == null) {
+            return "";
+        }
+        int start = 0;
+        int end = name.length();
+        while (start < end && isTrimmed(name.charAt(start))) {
+            start++;
+        }
+        while (end > start && isTrimmed(name.charAt(end - 1))) {
+            end--;
+        }
+        return name.substring(start, end);
+    }
+
+    private static boolean isTrimmed(char c) {
+        return c <= ' ' || Character.isWhitespace(c) || Character.isSpaceChar(c);
+    }
+
+    /**
+     * User storage providers (user federation) must have unique names within a realm, as the name is what
+     * administrators see in the admin console and in the logs. Blank names are not checked. This is a check before the
+     * write, not a database constraint, so two concurrent requests with the same new name can both succeed.
+     */
+    private void checkUniqueUserStorageProviderName(String providerType, String name, String excludedId) {
+        String trimmed = comparableComponentName(name);
+        if (!UserStorageProvider.class.getName().equals(providerType) || trimmed.isEmpty()) {
+            return;
+        }
+
+        boolean exists = realm.getComponents().stream()
+                .filter(c -> UserStorageProvider.class.getName().equals(c.getProviderType()))
+                .filter(c -> !Objects.equals(excludedId, c.getId()))
+                .anyMatch(c -> trimmed.equalsIgnoreCase(comparableComponentName(c.getName())));
+
+        if (exists) {
+            throw new ModelDuplicateException("User federation provider with name '" + trimmed + "' already exists.", "name");
+        }
     }
 
     @Override
