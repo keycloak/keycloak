@@ -25,6 +25,7 @@ import jakarta.ws.rs.core.Response;
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.authentication.authenticators.client.ClientAssertionState;
+import org.keycloak.authentication.authenticators.util.AuthenticatorUtils;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.JWTAuthorizationGrantProvider;
 import org.keycloak.cache.AlternativeLookupProvider;
@@ -51,6 +52,7 @@ import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.JWTAuthorizationGrantContext;
 import org.keycloak.services.clientpolicy.context.JWTAuthorizationGrantResponseContext;
 import org.keycloak.services.managers.AuthenticationSessionManager;
+import org.keycloak.services.managers.BruteForceProtector;
 import org.keycloak.services.managers.UserSessionManager;
 import org.keycloak.services.resources.IdentityBrokerService;
 import org.keycloak.sessions.AuthenticationSessionModel;
@@ -160,6 +162,15 @@ public class JWTAuthorizationGrantType extends OAuth2GrantTypeBase {
             UserModel user = lookupUserByFederatedIdentity(federatedIdentityModel, clientAssertionState);
             if (user == null) {
                 throw new RuntimeException("User not found");
+            }
+            // checked before the enabled flag, as a permanent lockout disables the user
+            String bruteForceError = AuthenticatorUtils.getDisabledByBruteForceEventError(session.getProvider(BruteForceProtector.class), session, realm, user);
+            if (bruteForceError != null) {
+                event.user(user);
+                event.detail(Details.USERNAME, user.getUsername());
+                event.detail(Details.REASON, "User is not enabled");
+                event.error(bruteForceError);
+                throw new CorsErrorResponseException(cors, OAuthErrorException.INVALID_GRANT, "User is not enabled", Response.Status.BAD_REQUEST);
             }
             if (!user.isEnabled()) {
                 throw new RuntimeException("User is not enabled");

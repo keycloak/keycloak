@@ -3,6 +3,7 @@ package org.keycloak.tests.oauth;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
@@ -35,6 +36,7 @@ import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 import org.keycloak.util.JsonSerialization;
 
+import org.awaitility.Awaitility;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Assertions;
@@ -375,6 +377,81 @@ public abstract class AbstractJWTAuthorizationGrantTest extends BaseAbstractJWTA
 
         userRep.setEnabled(true);
         user.admin().update(userRep);
+    }
+
+    @Test
+    public void testUserTemporarilyLockedByBruteForce() {
+        realm.updateWithCleanup(r -> r.bruteForceProtected(true)
+                .failureFactor(2)
+                .permanentLockout(false)
+                .maxDeltaTimeSeconds(900));
+        try {
+            oAuthClient.doPasswordGrantRequest(user.getUsername(), "wrong-password");
+            oAuthClient.doPasswordGrantRequest(user.getUsername(), "wrong-password");
+            Awaitility.await()
+                    .atMost(10, TimeUnit.SECONDS)
+                    .pollInterval(200, TimeUnit.MILLISECONDS)
+                    .untilAsserted(() -> Assertions.assertEquals(Boolean.TRUE,
+                            realm.admin().attackDetection().bruteForceUserStatus(user.getId()).get("disabled")));
+            events.clear();
+
+            // the user is locked by brute force but still enabled
+            String jwt = getIdentityProvider().encodeToken(createDefaultAuthorizationGrantToken());
+            AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+            Assertions.assertFalse(response.isSuccess());
+            Assertions.assertNull(response.getAccessToken());
+            Assertions.assertEquals(OAuthErrorException.INVALID_GRANT, response.getError());
+            Assertions.assertEquals("User is not enabled", response.getErrorDescription());
+            EventAssertion.assertError(events.poll())
+                    .type(EventType.JWT_AUTHORIZATION_GRANT_ERROR)
+                    .userId(user.getId())
+                    .error(Errors.USER_TEMPORARILY_DISABLED)
+                    .details(Details.GRANT_TYPE, OAuth2Constants.JWT_AUTHORIZATION_GRANT);
+
+            // once the lockout is cleared, the same grant is accepted
+            realm.admin().attackDetection().clearBruteForceForUser(user.getId());
+            events.clear();
+            jwt = getIdentityProvider().encodeToken(createDefaultAuthorizationGrantToken());
+            response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+            assertSuccess("test-app", response);
+        } finally {
+            realm.admin().attackDetection().clearBruteForceForUser(user.getId());
+        }
+    }
+
+    @Test
+    public void testUserPermanentlyLockedByBruteForce() {
+        realm.updateWithCleanup(r -> r.bruteForceProtected(true)
+                .failureFactor(2)
+                .permanentLockout(true)
+                .maxTemporaryLockouts(0)
+                .maxDeltaTimeSeconds(900));
+        try {
+            oAuthClient.doPasswordGrantRequest(user.getUsername(), "wrong-password");
+            oAuthClient.doPasswordGrantRequest(user.getUsername(), "wrong-password");
+            Awaitility.await()
+                    .atMost(10, TimeUnit.SECONDS)
+                    .pollInterval(200, TimeUnit.MILLISECONDS)
+                    .untilAsserted(() -> Assertions.assertFalse(user.admin().toRepresentation().isEnabled()));
+            events.clear();
+
+            String jwt = getIdentityProvider().encodeToken(createDefaultAuthorizationGrantToken());
+            AccessTokenResponse response = oAuthClient.jwtAuthorizationGrantRequest(jwt).send();
+            Assertions.assertFalse(response.isSuccess());
+            Assertions.assertNull(response.getAccessToken());
+            Assertions.assertEquals(OAuthErrorException.INVALID_GRANT, response.getError());
+            Assertions.assertEquals("User is not enabled", response.getErrorDescription());
+            EventAssertion.assertError(events.poll())
+                    .type(EventType.JWT_AUTHORIZATION_GRANT_ERROR)
+                    .userId(user.getId())
+                    .error(Errors.USER_DISABLED)
+                    .details(Details.GRANT_TYPE, OAuth2Constants.JWT_AUTHORIZATION_GRANT);
+        } finally {
+            UserRepresentation userRep = user.admin().toRepresentation();
+            userRep.setEnabled(true);
+            user.admin().update(userRep);
+            realm.admin().attackDetection().clearBruteForceForUser(user.getId());
+        }
     }
 
     @Test
