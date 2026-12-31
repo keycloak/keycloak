@@ -55,6 +55,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -117,6 +118,10 @@ public class CRSerializationTest {
         assertEquals(1,keycloak.getSpec().getLivenessProbeSpec().getProbeFailureThreshold());
         assertEquals(40,keycloak.getSpec().getStartupProbeSpec().getProbePeriodSeconds());
         assertEquals(2,keycloak.getSpec().getStartupProbeSpec().getProbeFailureThreshold());
+        assertEquals(30, keycloak.getSpec().getStartupProbeSpec().getProbeInitialDelaySeconds());
+        assertEquals(5, keycloak.getSpec().getStartupProbeSpec().getProbeTimeoutSeconds());
+        assertNull(keycloak.getSpec().getReadinessProbeSpec().getProbeInitialDelaySeconds());
+        assertNull(keycloak.getSpec().getReadinessProbeSpec().getProbeTimeoutSeconds());
         assertEquals("MY_ENV_VAR", keycloak.getSpec().getEnv().get(0).getName());
         assertEquals("--- {}\n", Serialization.asYaml(keycloak.getSpec().getUpdateSpec().getSchedulingSpec()));
         assertEquals("x", keycloak.getSpec().getSchedulingSpec().getPriorityClassName());

@@ -180,7 +180,10 @@ spec:
 
 ===== Probe Configuration
 
-The Keycloak CR exposes options to set periodSeconds and failureThreshold on each of the three probes (readiness, liveness and startup)
+The Keycloak CR exposes options to set `periodSeconds`, `failureThreshold`, `initialDelaySeconds` and `timeoutSeconds` on each of the three probes (readiness, liveness and startup).
+All of them are optional.
+If you do not set `periodSeconds` or `failureThreshold`, the Operator uses its own default for that probe.
+If you do not set `initialDelaySeconds` or `timeoutSeconds`, the Kubernetes defaults apply.
 
 [source,yaml]
 ----
@@ -198,6 +201,8 @@ spec:
   startupProbe:
     periodSeconds: 20
     failureThreshold: 5
+    initialDelaySeconds: 30
+    timeoutSeconds: 5
 ----
 
 === Disabling required options
