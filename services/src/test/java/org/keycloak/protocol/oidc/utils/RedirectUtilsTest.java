@@ -178,13 +178,31 @@ public class RedirectUtilsTest {
 
     @Test
     public void testVerifyRedirectUriAuthorityLessWildcardSchemeCaseInsensitive() {
-        Set<String> set = Stream.of("myapp:callback*", "custom1:/parent/*").collect(Collectors.toSet());
+        Set<String> set = Stream.of("custom1:/parent/*").collect(Collectors.toSet());
 
-        Assert.assertEquals("MYAPP:callback/next",
-                RedirectUtils.verifyRedirectUri(session, null, "MYAPP:callback/next", set, false));
         Assert.assertEquals("CUSTOM1:/parent/child",
                 RedirectUtils.verifyRedirectUri(session, null, "CUSTOM1:/parent/child", set, false));
-        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "MYAPP:other/next", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "CUSTOM1:/other/child", set, false));
+    }
+
+    @Test
+    public void testVerifyRedirectUriOpaqueRequiresExactMatch() {
+        Set<String> set = Stream.of("mailto:john@*", "myapp:callback*", "myapp:exact", "custom2:*").collect(Collectors.toSet());
+
+        // wildcards are not effective for opaque URIs
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "mailto:john@evil.com", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "myapp:callback", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "myapp:callback/next", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "MYAPP:callback/next", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "custom2:custom", set, false));
+
+        // exact match is still valid
+        Assert.assertEquals("myapp:exact", RedirectUtils.verifyRedirectUri(session, null, "myapp:exact", set, false));
+        Assert.assertEquals("MYAPP:exact", RedirectUtils.verifyRedirectUri(session, null, "MYAPP:exact", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "myapp:exact/next", set, false));
+
+        // the redirect is hierarchical, so the wildcard applies
+        Assert.assertEquals("custom2:/custom", RedirectUtils.verifyRedirectUri(session, null, "custom2:/custom", set, false));
     }
 
     @Test
@@ -470,7 +488,8 @@ public class RedirectUtilsTest {
         Assert.assertEquals("https://test/something", RedirectUtils.verifyRedirectUri(session, null, "https://test/something", set, false));
         Assert.assertEquals("https://test.com", RedirectUtils.verifyRedirectUri(session, null, "https://test.com", set, false));
         Assert.assertEquals("https://test.com:4443/", RedirectUtils.verifyRedirectUri(session, null, "https://test.com:4443/", set, false));
-        Assert.assertEquals("custom2:custom", RedirectUtils.verifyRedirectUri(session, null, "custom2:custom", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "custom2:custom", set, false));
+        Assert.assertEquals("custom2:/custom", RedirectUtils.verifyRedirectUri(session, null, "custom2:/custom", set, false));
         Assert.assertEquals("custom3://custom", RedirectUtils.verifyRedirectUri(session, null, "custom3://custom", set, false));
         Assert.assertEquals("https://test.com/lala", RedirectUtils.verifyRedirectUri(session, null, "https://test.com/lala", set, false));
     }
