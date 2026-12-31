@@ -18,6 +18,7 @@
 package org.keycloak.operator.testsuite.integration;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
@@ -64,6 +65,14 @@ public class KeycloakKubernetesJwtTest extends BaseOperatorTest {
         // Arrange
         var kc = getTestKeycloakDeployment(false);
 
+        // The pod service account token is only forwarded to the in-cluster API server endpoints by default.
+        // The cluster's JWKS endpoint may be advertised on a different (external) host, so allow its origin explicitly.
+        String oidcConfig = k8sclient.raw("/.well-known/openid-configuration");
+        Map<?, ?> oidcConfigMap = Serialization.unmarshal(oidcConfig, Map.class);
+        String issuer = (String) oidcConfigMap.get("issuer");
+        URI jwksUri = URI.create((String) oidcConfigMap.get("jwks_uri"));
+        String jwksOrigin = jwksUri.getScheme() + "://" + jwksUri.getAuthority();
+
         if (kc.getSpec().getFeatureSpec() ==null) {
             kc.getSpec().setFeatureSpec(new FeatureSpec());
         }
@@ -79,7 +88,8 @@ public class KeycloakKubernetesJwtTest extends BaseOperatorTest {
         container.setEnv(List.of(
                 new EnvVar("JAVA_OPTS_APPEND", "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:8787", null),
                 new EnvVar("KC_BOOTSTRAP_ADMIN_USERNAME", "admin", null),
-                new EnvVar("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin", null)
+                new EnvVar("KC_BOOTSTRAP_ADMIN_PASSWORD", "admin", null),
+                new EnvVar("KC_SPI_IDENTITY_PROVIDER__KUBERNETES__ADDITIONAL_TOKEN_FORWARDING_ALLOWED_ORIGINS", jwksOrigin, null)
         ));
 
         deployKeycloak(k8sclient, kc, false);
@@ -121,8 +131,6 @@ public class KeycloakKubernetesJwtTest extends BaseOperatorTest {
             IdentityProviderRepresentation idp = new IdentityProviderRepresentation();
             idp.setAlias("kubernetes");
             idp.setProviderId("kubernetes");
-            String oidcConfig = k8sclient.raw("/.well-known/openid-configuration");
-            String issuer = (String) Serialization.unmarshal(oidcConfig, Map.class).get("issuer");
             idp.getConfig().put("issuer", issuer);
             keycloak.realm("test").identityProviders().create(idp).close();
 
