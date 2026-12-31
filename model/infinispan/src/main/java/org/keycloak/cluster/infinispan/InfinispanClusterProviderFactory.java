@@ -205,6 +205,43 @@ public class InfinispanClusterProviderFactory implements ClusterProviderFactory,
 
     @Override
     public void postInit(KeycloakSessionFactory factory) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.STATELESS)) {
+            factory.register(event -> {
+                if (event instanceof ClusterHealthRestored) {
+                    clearLocalCachesAfterRecovery();
+                }
+            });
+        }
+    }
+
+    /**
+     * Clears potentially stale values after missed invalidations. Quarantine recovery calls this synchronously
+     * so the node cannot serve stale cached data when traffic and readiness are restored.
+     */
+    protected void clearLocalCachesAfterRecovery() {
+        Cache<String, Object> cache = workCache;
+        if (cache == null) {
+            return;
+        }
+        DefaultInfinispanConnectionProviderFactory.runWithReadLockOnCacheManager(() -> {
+            if (cache.getStatus() != ComponentStatus.RUNNING) {
+                logger.warn("work cache is not running, ignoring cache clear after recovery");
+                return;
+            }
+            var manager = cache.getCacheManager();
+            Arrays.stream(LOCAL_CACHE_NAMES)
+                    .filter(manager::cacheExists)
+                    .map(manager::getCache)
+                    .filter(localCache -> localCache.getCacheConfiguration().clustering().cacheMode() == CacheMode.LOCAL)
+                    .forEach(Cache::clear);
+            if (Profile.isFeatureEnabled(Profile.Feature.PERSISTENT_USER_SESSIONS)) {
+                // These caches are database-backed; discard local copies without clearing healthy peers' session caches.
+                Arrays.stream(InfinispanConnectionProvider.USER_AND_CLIENT_SESSION_CACHES)
+                        .filter(manager::cacheExists)
+                        .map(name -> manager.getCache(name).getAdvancedCache().withFlags(Flag.CACHE_MODE_LOCAL))
+                        .forEach(Cache::clear);
+            }
+        });
     }
 
     @Override
