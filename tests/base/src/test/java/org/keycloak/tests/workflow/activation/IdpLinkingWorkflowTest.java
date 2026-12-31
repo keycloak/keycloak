@@ -15,6 +15,7 @@ import org.keycloak.representations.workflows.WorkflowRepresentation;
 import org.keycloak.representations.workflows.WorkflowStepRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.FederatedIdentityBuilder;
+import org.keycloak.testframework.realm.IdentityProviderBuilder;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.workflow.AbstractWorkflowTest;
@@ -63,6 +64,7 @@ public class IdpLinkingWorkflowTest extends AbstractWorkflowTest {
             userId = ApiUtil.getCreatedId(response);
         }
         UserResource userResource = managedRealm.admin().users().get(userId);
+        createIdentityProvider();
 
         // add federated identity to trigger the workflow
         userResource.addFederatedIdentity(IDP_ALIAS, FederatedIdentityBuilder.create().identityProvider(IDP_ALIAS)
@@ -102,6 +104,7 @@ public class IdpLinkingWorkflowTest extends AbstractWorkflowTest {
             userId = ApiUtil.getCreatedId(response);
         }
         UserResource userResource = managedRealm.admin().users().get(userId);
+        createIdentityProvider();
         userResource.addFederatedIdentity(IDP_ALIAS, FederatedIdentityBuilder.create().identityProvider(IDP_ALIAS)
                 .userId(UUID.randomUUID().toString()).userName("federated-username").build()).close();
 
@@ -115,5 +118,10 @@ public class IdpLinkingWorkflowTest extends AbstractWorkflowTest {
         userRepresentation = userResource.toRepresentation();
         assertThat(userRepresentation.getAttributes().get("attribute"), notNullValue());
         assertThat(userRepresentation.getAttributes().get("attribute").get(0), is("attr1"));
+    }
+
+    private void createIdentityProvider() {
+        managedRealm.admin().identityProviders().create(IdentityProviderBuilder.create().alias(IDP_ALIAS).providerId("oidc").build()).close();
+        managedRealm.cleanup().add(r -> r.identityProviders().get(IDP_ALIAS).remove());
     }
 }

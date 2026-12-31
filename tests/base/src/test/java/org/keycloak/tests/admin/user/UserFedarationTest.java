@@ -5,6 +5,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.ws.rs.core.Response;
+
 import org.keycloak.admin.client.resource.IdentityProviderResource;
 import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.common.util.MultivaluedHashMap;
@@ -69,6 +71,48 @@ public class UserFedarationTest extends AbstractUserTest {
         user.removeFederatedIdentity("social-provider-id");
         AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.userFederatedIdentityLink(id, "social-provider-id"), ResourceType.USER);
         assertEquals(0, user.getFederatedIdentity().size());
+
+        removeSampleIdentityProvider();
+    }
+
+    @Test
+    public void addFederatedIdentityValidation() {
+        String id = createUser();
+        UserResource user = managedRealm.admin().users().get(id);
+
+        FederatedIdentityRepresentation link = new FederatedIdentityRepresentation();
+        link.setUserId("social-user-id");
+        link.setUserName("social-username");
+
+        // no identity provider with this alias exists
+        try (Response response = user.addFederatedIdentity("social-provider-id", link)) {
+            assertEquals(404, response.getStatus());
+        }
+
+        addSampleIdentityProvider();
+
+        // nothing was stored for the unknown provider: the link would show up now that the provider exists
+        assertEquals(0, user.getFederatedIdentity().size());
+        Assertions.assertNull(adminEvents.poll());
+
+        // missing body, missing user id and blank user id
+        try (Response response = user.addFederatedIdentity("social-provider-id", null)) {
+            assertEquals(400, response.getStatus());
+        }
+        try (Response response = user.addFederatedIdentity("social-provider-id", new FederatedIdentityRepresentation())) {
+            assertEquals(400, response.getStatus());
+        }
+        link.setUserId(" ");
+        try (Response response = user.addFederatedIdentity("social-provider-id", link)) {
+            assertEquals(400, response.getStatus());
+        }
+
+        assertEquals(0, user.getFederatedIdentity().size());
+        Assertions.assertNull(adminEvents.poll());
+
+        link.setUserId("social-user-id");
+        addFederatedIdentity(id, "social-provider-id", link);
+        assertEquals(1, user.getFederatedIdentity().size());
 
         removeSampleIdentityProvider();
     }
