@@ -1,5 +1,6 @@
 package org.keycloak.cache;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.junit.Test;
@@ -11,9 +12,32 @@ public class ComputedKeyTest {
     public void testComputedKeyWithStrings() {
         String k1 = ComputedKey.computeKey("realm", "type", "key1");
         Assertions.assertEquals(k1, ComputedKey.computeKey("realm", "type", "key1"));
-        Assertions.assertNotEquals(k1, ComputedKey.computeKey("realm2", "type", "key"));
-        Assertions.assertNotEquals(k1, ComputedKey.computeKey("realm", "type2", "key"));
+        Assertions.assertNotEquals(k1, ComputedKey.computeKey("realm2", "type", "key1"));
+        Assertions.assertNotEquals(k1, ComputedKey.computeKey("realm", "type2", "key1"));
         Assertions.assertNotEquals(k1, ComputedKey.computeKey("realm", "type", "key2"));
+    }
+
+    @Test
+    public void testFieldBoundaries() {
+        Assertions.assertNotEquals(ComputedKey.computeKey("ab", "c", "key"), ComputedKey.computeKey("a", "bc", "key"));
+        Assertions.assertNotEquals(ComputedKey.computeKey("realm", "ab", "c"), ComputedKey.computeKey("realm", "a", "bc"));
+        Assertions.assertNotEquals(ComputedKey.computeKey("realm", "type", Map.of("ab", "c")),
+                ComputedKey.computeKey("realm", "type", Map.of("a", "bc")));
+        Assertions.assertNotEquals(ComputedKey.computeKey("realm", "type", "abc"),
+                ComputedKey.computeKey("realm", "type", Map.of("a", "bc")));
+    }
+
+    @Test
+    public void testUnicodeAttributesInDifferentOrders() {
+        var attributes = new LinkedHashMap<String, String>();
+        attributes.put("名前", "東京");
+        attributes.put("city", "Zürich");
+        String key = ComputedKey.computeKey("réalm", "client", attributes);
+
+        Assertions.assertTrue(key.matches("[A-Za-z0-9_-]{43}"));
+        Assertions.assertEquals(key, ComputedKey.computeKey("réalm", "client", attributes.reversed()));
+        attributes.put("名前", "京都");
+        Assertions.assertNotEquals(key, ComputedKey.computeKey("réalm", "client", attributes));
     }
 
     @Test
