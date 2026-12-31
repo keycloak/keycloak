@@ -132,20 +132,17 @@ If you use generative AI to assist with your contribution, all of the following 
 
 ### Spotless
 
-Spotless is used to check and apply code formatting. To check your code locally before sending a PR run:
+Spotless is used to check and apply code formatting.
+Formatting is verified automatically during compilation, so `./mvnw compile` (or any phase after it) will fail if there are formatting violations.
+
+To fix formatting issues you can either use your IDE or let Spotless fix them for you by running:
 
 ```
-./mvnw -Pspotless spotless:check
+./mvnw spotless:apply
 ```
 
-You can either use your IDE to fix these issues; or Spotless can fix them for you by running:
-
-```
-./mvnw -Pspotless spotless:apply
-```
-
-The `spotless` profile includes modules that are not part of the default build (`docs`, `distribution` and `operator`),
-which is what CI checks.
+Not all modules are active in a default build (for example `distribution` and `operator`). Make sure you include profiles
+that with failures when running `spotless:apply` (for example `./mvnw spotless:apply -Poperator`).
 
 A good practice is to create a commit with your changes prior to running `spotless:apply` then you can see and
 review what changes Spotless has applied, for example by using a diff tool. Finally, if you are happy with the changes
@@ -155,10 +152,6 @@ Spotless has applied you can amend the changes to your commit by running:
 git add -a
 git commit --amend
 ```
-
-Note: If you get the error `Could not find goal 'verify' in plugin com.diffplug.spotless:spotless-maven-plugin` you are
-probably running `mvn -Pspotless spotless:check` instead of `./mvnw -Pspotless spotless:check`. This is most likely a bug in Maven or the
-Spotless plugin.
  
 ### Commit messages and issue linking
 
