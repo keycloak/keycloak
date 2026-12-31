@@ -101,6 +101,11 @@ class FineGrainedAdminPermissionEvaluator {
         }
 
         Resource resourceTypeResource = AdminPermissionsSchema.SCHEMA.getResourceTypeResource(session, server, resourceType);
+
+        if (resourceTypeResource == null) {
+            return false;
+        }
+
         Resource resource = modelId == null ? resourceTypeResource : resourceStore.findByName(server, modelId);
 
         Scope scope = resourceTypeResource.getScopes()
