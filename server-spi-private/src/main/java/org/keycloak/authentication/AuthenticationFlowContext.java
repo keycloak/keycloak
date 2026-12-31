@@ -55,8 +55,12 @@ public interface AuthenticationFlowContext extends AbstractAuthenticationFlowCon
     void setAuthenticationSelections(List<AuthenticationSelectionOption>  credentialAuthExecMap);
 
     /**
-     * Clear the user from the flow.
+     * Resets the user and the complete authentication flow.
+     * Discards the selected identity and authentication progress, then restarts the flow.
+     * Return from the current execution after calling this method.
+     * @deprecated Use {@link #resetFlow()} and return from the current execution.
      */
+    @Deprecated
     void clearUser();
 
     void attachUserSession(UserSessionModel userSession);
@@ -120,14 +124,14 @@ public interface AuthenticationFlowContext extends AbstractAuthenticationFlowCon
     void cancelLogin();
 
     /**
-     * Reset the current flow to the beginning and restarts it.
-     *
+     * Clears the selected user and authentication progress, then restarts the current flow from the beginning.
+     * Return from the current execution after calling this method.
      */
     void resetFlow();
 
     /**
-     * Reset the current flow to the beginning and restarts it. Allows to add additional listener, which is triggered after flow restarted
-     *
+     * Restarts the current flow as in {@link #resetFlow()}, invoking the listener after clearing authentication state.
+     * Return from the current execution after calling this method.
      */
     void resetFlow(Runnable afterResetListener);
 
