@@ -24,6 +24,7 @@ import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.userprofile.DefaultAttributes;
+import org.keycloak.userprofile.validator.UsernameIDNHomographValidator;
 import org.keycloak.userprofile.validator.UsernameProhibitedCharactersValidator;
 
 import org.apache.commons.lang3.RandomStringUtils;
@@ -221,6 +222,67 @@ public class UserSearchTest extends AbstractUserTest {
         //case-insensitive search
         assertThat(managedRealm.admin().users().searchByAttributes(mapToSearchQuery(Map.of("test1", longValue, "test2", longValue2.toLowerCase(Locale.ENGLISH)))).stream().map(UserRepresentation::getUsername).collect(Collectors.toList()),
                 contains("user2"));
+    }
+
+    @Test
+    public void searchFoldsCaseInTheDatabaseForNamesAndAttributes() {
+        // U+0130 is lowercased differently by Java and by many database collations
+        UserRepresentation inci = UserBuilder.create()
+                .username("inci").name("\u0130nci", "\u0130lhan").email("inci@localhost")
+                .attribute("attr", "\u0130nci").build();
+        UserRepresentation ayse = UserBuilder.create()
+                .username("ayse").name("Ayse", "Kaya").email("ayse@localhost")
+                .attribute("attr", "Ayse").build();
+        UserRepresentation special = UserBuilder.create()
+                .username("special").name("O'Brien", "Back_slash").email("special@localhost").build();
+        createUser(inci);
+        createUser(ayse);
+        createUser(special);
+
+        List<List<UserRepresentation>> found = List.of(
+                managedRealm.admin().users().search("\u0130nci", null, null),
+                managedRealm.admin().users().search("\"\u0130nci\"", null, null),
+                managedRealm.admin().users().search("\u0130lhan", null, null),
+                managedRealm.admin().users().search("\"\u0130lhan\"", null, null),
+                managedRealm.admin().users().search(null, "\u0130nci", null, null, null, null),
+                managedRealm.admin().users().search(null, "\u0130n", null, null, null, null),
+                managedRealm.admin().users().search(null, null, "\u0130lhan", null, null, null),
+                managedRealm.admin().users().searchByFirstName("\u0130nci", true),
+                managedRealm.admin().users().searchByLastName("\u0130lhan", true),
+                managedRealm.admin().users().searchByAttributes(mapToSearchQuery(Map.of("attr", "\u0130nci"))),
+                managedRealm.admin().users().searchByAttributes(mapToSearchQuery(Map.of("attr", "\u0130n")), false));
+
+        for (int i = 0; i < found.size(); i++) {
+            assertThat("request " + i, found.get(i).stream().map(UserRepresentation::getUsername).collect(Collectors.toList()), contains("inci"));
+        }
+
+        assertThat(managedRealm.admin().users().count("\u0130nci"), is(1));
+        assertThat(managedRealm.admin().users().count("\"\u0130lhan\""), is(1));
+        assertThat(managedRealm.admin().users().count("\u0130lhan", "\u0130nci", null, null), is(1));
+
+        // plain ASCII terms are still matched regardless of case
+        for (String term : List.of("AYSE", "ayse", "Ayse", "KAYA", "\"AYSE\"", "\"kaya\"")) {
+            assertThat(term, managedRealm.admin().users().search(term, null, null).stream().map(UserRepresentation::getUsername).collect(Collectors.toList()), contains("ayse"));
+        }
+        assertThat(managedRealm.admin().users().search(null, "AYS", null, null, null, null), hasSize(1));
+        assertThat(managedRealm.admin().users().searchByFirstName("AYSE", true), hasSize(1));
+        assertThat(managedRealm.admin().users().searchByLastName("kaya", true), hasSize(1));
+        assertThat(managedRealm.admin().users().searchByAttributes(mapToSearchQuery(Map.of("attr", "AYSE"))), hasSize(1));
+        assertThat(managedRealm.admin().users().searchByAttributes(mapToSearchQuery(Map.of("attr", "YS")), false), hasSize(1));
+        assertThat(managedRealm.admin().users().count("AYSE"), is(1));
+
+        // quotes, underscores and the escaping of the search term still work
+        for (List<UserRepresentation> users : List.of(
+                managedRealm.admin().users().search("O'Br", null, null),
+                managedRealm.admin().users().search("\"o'brien\"", null, null),
+                managedRealm.admin().users().search("Back_slash", null, null),
+                managedRealm.admin().users().search("\"back_slash\"", null, null),
+                managedRealm.admin().users().search(null, "O'Br", null, null, null, null),
+                managedRealm.admin().users().searchByLastName("BACK_SLASH", true))) {
+            assertThat(users.stream().map(UserRepresentation::getUsername).collect(Collectors.toList()), contains("special"));
+        }
+        assertThat(managedRealm.admin().users().search("Backxslash", null, null), hasSize(0));
+        assertThat(managedRealm.admin().users().search("Back%", null, null), hasSize(0));
     }
 
     @Test
@@ -720,6 +782,21 @@ public class UserSearchTest extends AbstractUserTest {
             upConfig.getAttribute(UserModel.USERNAME).addValidation(UsernameProhibitedCharactersValidator.ID, prohibitedCharsOrigCfg);
             upResource.update(upConfig);
         }
+    }
+
+    @Test
+    public void usernameIsLowercasedBeforeEscaping() {
+        UserProfileResource upResource = managedRealm.admin().users().userProfile();
+        UPConfig upConfig = upResource.getConfiguration();
+        upConfig.getAttribute(UserModel.USERNAME).getValidations().remove(UsernameIDNHomographValidator.ID);
+        upResource.update(upConfig);
+        adminEvents.clear();
+
+        // Java lowercases a sigma at the end of a word to U+03C2, and with an escaped underscore before it to U+03C3
+        createUser("A_\u03A3", "sigma@localhost");
+
+        assertThat(managedRealm.admin().users().search("A_\u03A3", null, null), hasSize(1));
+        assertThat(managedRealm.admin().users().search("\"A_\u03A3\"", null, null), hasSize(1));
     }
 
     @Test
