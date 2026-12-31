@@ -53,6 +53,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.ModelToRepresentation;
 import org.keycloak.models.utils.RepresentationToModel;
+import org.keycloak.models.utils.StripSecretsUtils;
 import org.keycloak.provider.Provider;
 import org.keycloak.provider.ProviderConfigProperty;
 import org.keycloak.provider.ProviderFactory;
@@ -138,7 +139,7 @@ public class ComponentResource {
                         return ModelToRepresentation.toRepresentation(session, component, false);
                     } catch (Exception e) {
                         logger.error("Failed to get component list for component model " + component.getName() + " of realm " + realm.getName());
-                        return ModelToRepresentation.toRepresentationWithoutConfig(component);
+                        return StripSecretsUtils.stripAllConfigValues(ModelToRepresentation.toRepresentationWithoutConfig(component));
                     }
                 });
     }
