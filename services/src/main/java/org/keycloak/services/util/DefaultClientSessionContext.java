@@ -286,9 +286,11 @@ public class DefaultClientSessionContext implements ClientSessionContext {
         return true;
     }
 
+    // The client itself is not a requested scope, so its own role scope mappings and protocol mappers are never restricted.
     // A parameterized scope is restricted by its value form (e.g. "tenant:alpha"), not by its bare name
     private boolean isInRestrictedScopes(ClientScopeModel clientScope) {
-        return restrictedScopes.contains(clientScope.getName())
+        return clientScope instanceof ClientModel
+                || restrictedScopes.contains(clientScope.getName())
                 || restrictedScopes.stream().anyMatch(scope -> clientScope.getParameterFromScope(scope).isPresent());
     }
 

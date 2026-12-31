@@ -28,6 +28,7 @@ import org.keycloak.OAuthErrorException;
 import org.keycloak.models.utils.ModelToRepresentation;
 import org.keycloak.protocol.oidc.mappers.HardcodedClaim;
 import org.keycloak.representations.AccessToken;
+import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.services.clientpolicy.condition.ClientScopesCondition;
 import org.keycloak.services.clientpolicy.condition.ClientScopesConditionFactory;
 import org.keycloak.services.clientpolicy.condition.GrantTypeCondition;
@@ -40,6 +41,7 @@ import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ClientPolicyBuilder;
 import org.keycloak.testframework.realm.ClientProfileBuilder;
 import org.keycloak.testframework.util.ApiUtil;
+import org.keycloak.tests.utils.admin.AdminApiUtil;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
 import org.junit.jupiter.api.Assertions;
@@ -133,12 +135,12 @@ public class StandardBaseTokenExchangeClientPoliciesV2Test extends AbstractBaseT
         // only those should be there, even default-scope1 is supressed
         oauth.scope("email profile optional-scope2");
         AccessTokenResponse response = tokenExchange(accessToken, "requester-client", "secret", null, null);
-        assertAudiencesAndScopes(response, john, List.of("target-client2"), List.of("email", "profile", "optional-scope2"));
+        assertAudiencesAndScopes(response, john, List.of("requester-client", "target-client2"), List.of("email", "profile", "optional-scope2"));
 
         // exchange with downscope to only optional-scope2
         oauth.scope("optional-scope2");
         response = tokenExchange(accessToken, "requester-client", "secret", null, null);
-        assertAudiencesAndScopes(response, john, List.of("target-client2"), List.of("optional-scope2"));
+        assertAudiencesAndScopes(response, john, List.of("requester-client", "target-client2"), List.of("optional-scope2"));
 
         // exchange for a invisible scope returns error although it is added by default
         oauth.scope("basic optional-scope2");
@@ -163,6 +165,38 @@ public class StandardBaseTokenExchangeClientPoliciesV2Test extends AbstractBaseT
         assertEquals(OAuthErrorException.INVALID_SCOPE, response.getError());
         assertEquals("Scopes [default-scope1] not present in the initial access token [optional-scope2, profile, email]",
                 response.getErrorDescription());
+    }
+
+    @Test
+    public void testDownscopeKeepsClientOwnRolesAndMappers() {
+        // target-client1 is reachable only through the role scope mapping of the client, as default-scope1 is not in the subject token
+        String targetClientId = AdminApiUtil.findClientByClientId(realm.admin(), "target-client1").toRepresentation().getId();
+        List<RoleRepresentation> targetRole = List.of(realm.admin().clients().get(targetClientId).roles().get("target-client1-role").toRepresentation());
+        realm.admin().clients().get(requesterClient.getId()).getScopeMappings().clientLevel(targetClientId).add(targetRole);
+        realm.cleanup().add(r -> r.clients().get(requesterClient.getId()).getScopeMappings().clientLevel(targetClientId).remove(targetRole));
+
+        realm.updateWithCleanup(r -> r
+                .clientProfile(ClientProfileBuilder.create()
+                        .name(PROFILE_NAME)
+                        .executor(DownscopeAssertionGrantEnforcerExecutorFactory.PROVIDER_ID, null)
+                        .build())
+                .clientPolicy(ClientPolicyBuilder.create()
+                        .name(POLICY_NAME)
+                        .condition(GrantTypeConditionFactory.PROVIDER_ID, ClientPolicyBuilder.grantTypeConditionConfiguration(
+                                false, OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE))
+                        .profile(PROFILE_NAME)
+                        .build()));
+
+        String accessToken = resourceOwnerLogin("john", "password", "subject-client", "secret").getAccessToken();
+        oauth.scope("email profile");
+
+        // the audience comes from the role scope mapping
+        AccessTokenResponse response = tokenExchange(accessToken, "requester-client", "secret", List.of("target-client1"), null);
+        assertAudiencesAndScopes(response, john, List.of("target-client1"), List.of("email", "profile"));
+
+        // requester-client comes from the dedicated audience mapper
+        response = tokenExchange(accessToken, "requester-client", "secret", null, null);
+        assertAudiencesAndScopes(response, john, List.of("requester-client", "target-client1"), List.of("email", "profile"));
     }
 
     @Test
