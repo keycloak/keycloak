@@ -195,7 +195,8 @@ public class UserResource {
     @PUT
     @Consumes(MediaType.APPLICATION_JSON)
     @Tag(name = KeycloakOpenAPI.Admin.Tags.USERS)
-    @Operation(summary = "Update the user")
+    @Operation(summary = "Update the user",
+        description = "Groups in the representation are ignored. Use the groups endpoints of the user to change its group memberships.")
     @APIResponses(value = {
         @APIResponse(responseCode = "204", description = "No Content"),
         @APIResponse(responseCode = "400", description = "Bad Request", content = @Content(schema = @Schema(implementation = ErrorRepresentation.class))),
@@ -1307,7 +1308,7 @@ public class UserResource {
     @Path("groups/{groupId}")
     @NoCache
     @Tag(name = KeycloakOpenAPI.Admin.Tags.USERS)
-    @Operation()
+    @Operation(summary = "Remove the user from the group")
     @APIResponses(value = {
         @APIResponse(responseCode = "204", description = "No Content"),
         @APIResponse(responseCode = "400", description = "Bad Request"),
@@ -1351,7 +1352,8 @@ public class UserResource {
     @Path("groups/{groupId}")
     @NoCache
     @Tag(name = KeycloakOpenAPI.Admin.Tags.USERS)
-    @Operation()
+    @Operation(summary = "Add the user to the group",
+        description = "Members inherit the roles of the group and its parents, so this requires permission to grant every admin role mapped to them.")
     @APIResponses(value = {
         @APIResponse(responseCode = "204", description = "No Content"),
         @APIResponse(responseCode = "403", description = "Forbidden"),
