@@ -27,6 +27,7 @@ import { DownloadDialog } from "../components/download-dialog/DownloadDialog";
 import type { KeyValueType } from "../components/key-value-form/key-value-convert";
 import { KeycloakSpinner } from "@keycloak/keycloak-ui-shared";
 import { PermissionsTab } from "../components/permission-tab/PermissionTab";
+import { roleMappingDeleteEventPath } from "../components/role-mapping/resource";
 import { RolesList } from "../components/roles-list/RolesList";
 import {
   RoutableTabs,
@@ -1123,7 +1124,13 @@ function ClientDetailsForm() {
                     eventKey="adminEvents"
                     title={<TabTitleText>{t("adminEvents")}</TabTitleText>}
                   >
-                    <AdminEvents resourcePath={`clients/${client.id}`} />
+                    <AdminEvents
+                      resourcePath={[
+                        `clients/${client.id}`,
+                        `clients/${client.id}/*`,
+                        roleMappingDeleteEventPath("clients", client.id!),
+                      ]}
+                    />
                   </Tab>
                 </AdminTabs>
               </Tab>

@@ -38,6 +38,7 @@ import {
 import { PermissionsTab } from "../components/permission-tab/PermissionTab";
 import { RoleForm } from "../components/role-form/RoleForm";
 import { RoleMapping } from "../components/role-mapping/RoleMapping";
+import { roleMappingDeleteEventPath } from "../components/role-mapping/resource";
 import {
   RoutableTabs,
   useRoutableTab,
@@ -341,7 +342,29 @@ export default function RealmRoleTabs() {
                 title={<TabTitleText>{t("adminEvents")}</TabTitleText>}
                 {...eventsTab}
               >
-                <AdminEvents resourcePath={`roles-by-id/${id}`} />
+                {clientId ? (
+                  // The name is only known once the role is loaded.
+                  roleName && (
+                    <AdminEvents
+                      resourcePath={[
+                        `clients/${clientId}/roles/${roleName}`,
+                        // Only the sub-resources that record events (composites), as role names can contain "/" and "/*" would match other roles.
+                        `clients/${clientId}/roles/${roleName}/composites`,
+                        `roles-by-id/${id}`,
+                        `roles-by-id/${id}/*`,
+                        roleMappingDeleteEventPath("roles", id),
+                      ]}
+                    />
+                  )
+                ) : (
+                  <AdminEvents
+                    resourcePath={[
+                      `roles-by-id/${id}`,
+                      `roles-by-id/${id}/*`,
+                      roleMappingDeleteEventPath("roles", id),
+                    ]}
+                  />
+                )}
               </Tab>
             )}
           </RoutableTabs>

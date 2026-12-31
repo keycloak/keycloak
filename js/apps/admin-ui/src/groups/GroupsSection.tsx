@@ -22,6 +22,7 @@ import { AdminTabs } from "../components/routable-tabs/AdminTabs";
 import { useAdminClient } from "../admin-client";
 import { GroupBreadCrumbs } from "../components/bread-crumb/GroupBreadCrumbs";
 import { PermissionsTab } from "../components/permission-tab/PermissionTab";
+import { roleMappingDeleteEventPath } from "../components/role-mapping/resource";
 import { ViewHeader } from "../components/view-header/ViewHeader";
 import { useAccess } from "../context/access/Access";
 import { useRealm } from "../context/realm-context/RealmContext";
@@ -309,8 +310,16 @@ export default function GroupsSection({ orgId }: { orgId?: string } = {}) {
                           <AdminEvents
                             resourcePath={
                               isOrganization
-                                ? `organizations/${orgId}/groups/${id}`
-                                : `groups/${id}`
+                                ? [
+                                    `organizations/${orgId}/groups/${id}`,
+                                    `organizations/${orgId}/groups/${id}/role-mappings/*`,
+                                    roleMappingDeleteEventPath("groups", id),
+                                  ]
+                                : [
+                                    `groups/${id}`,
+                                    `groups/${id}/role-mappings/*`,
+                                    roleMappingDeleteEventPath("groups", id),
+                                  ]
                             }
                           />
                         </Tab>
