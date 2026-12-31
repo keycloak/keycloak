@@ -172,14 +172,14 @@ public class UsernameTemplateMapper extends AbstractIdentityProviderMapper {
             UnaryOperator<String> transformer = Optional.ofNullable(m.group(2)).map(TRANSFORMERS::get).orElse(UnaryOperator.identity());
 
             if (variable.equals("ALIAS")) {
-                m.appendReplacement(sb, transformer.apply(context.getIdpConfig().getAlias()));
+                m.appendReplacement(sb, Matcher.quoteReplacement(transformer.apply(context.getIdpConfig().getAlias())));
             } else if (variable.equals("UUID")) {
-                m.appendReplacement(sb, transformer.apply(KeycloakModelUtils.generateId()));
+                m.appendReplacement(sb, Matcher.quoteReplacement(transformer.apply(KeycloakModelUtils.generateId())));
             } else if (variable.equals("NAMEID")) {
                 SubjectType subject = assertion.getSubject();
                 SubjectType.STSubType subType = subject.getSubType();
                 NameIDType subjectNameID = (NameIDType) subType.getBaseID();
-                m.appendReplacement(sb, transformer.apply(subjectNameID.getValue()));
+                m.appendReplacement(sb, Matcher.quoteReplacement(transformer.apply(subjectNameID.getValue())));
             } else if (variable.startsWith("ATTRIBUTE.")) {
                 String name = variable.substring("ATTRIBUTE.".length());
                 String value = null;
@@ -197,12 +197,12 @@ public class UsernameTemplateMapper extends AbstractIdentityProviderMapper {
                 }
                 if (value == null) {
                     hasUnresolvedVariable = true;
-                    m.appendReplacement(sb, "");
+                    m.appendReplacement(sb, Matcher.quoteReplacement(""));
                 } else {
-                    m.appendReplacement(sb, transformer.apply(value));
+                    m.appendReplacement(sb, Matcher.quoteReplacement(transformer.apply(value)));
                 }
             } else {
-                m.appendReplacement(sb, m.group(1));
+                m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1)));
             }
 
         }

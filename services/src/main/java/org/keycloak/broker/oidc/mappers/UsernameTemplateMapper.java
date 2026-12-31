@@ -170,24 +170,24 @@ public class UsernameTemplateMapper extends AbstractClaimMapper {
             UnaryOperator<String> transformer = Optional.ofNullable(m.group(2)).map(TRANSFORMERS::get).orElse(UnaryOperator.identity());
 
             if (variable.equals("ALIAS")) {
-                m.appendReplacement(sb, transformer.apply(context.getIdpConfig().getAlias()));
+                m.appendReplacement(sb, Matcher.quoteReplacement(transformer.apply(context.getIdpConfig().getAlias())));
             } else if (variable.equals("UUID")) {
-                m.appendReplacement(sb, transformer.apply(KeycloakModelUtils.generateId()));
+                m.appendReplacement(sb, Matcher.quoteReplacement(transformer.apply(KeycloakModelUtils.generateId())));
             } else if (variable.startsWith("CLAIM.")) {
                 String name = variable.substring("CLAIM.".length());
                 Object value = AbstractClaimMapper.getClaimValue(context, name);
                 if (value == null) {
                     hasUnresolvedVariable = true;
-                    m.appendReplacement(sb, "");
+                    m.appendReplacement(sb, Matcher.quoteReplacement(""));
                 } else {
                     if (value instanceof Collection && ((Collection<?>) value).size() == 1) {
                         // In case the value is list with single value, it might be preferred to avoid converting whole collection toString, but rather use value like "foo" instead of "[foo]"
                         value = ((Collection<?>) value).iterator().next();
                     }
-                    m.appendReplacement(sb, transformer.apply(value.toString()));
+                    m.appendReplacement(sb, Matcher.quoteReplacement(transformer.apply(value.toString())));
                 }
             } else {
-                m.appendReplacement(sb, m.group(1));
+                m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1)));
             }
 
         }
