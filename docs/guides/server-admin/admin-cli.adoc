@@ -537,6 +537,9 @@ $ kcadm delete events
 * `clear-realm-cache`
 * `clear-user-cache`
 * `clear-keys-cache`
+* `clear-crl-cache`
++
+Each endpoint clears the entries of all realms, not only the entries of the target realm.
 
 . Set `realm` to the same value as the target realm.
 +
@@ -547,6 +550,7 @@ For example:
 $ kcadm.sh create clear-realm-cache -r demorealm -s realm=demorealm
 $ kcadm.sh create clear-user-cache -r demorealm -s realm=demorealm
 $ kcadm.sh create clear-keys-cache -r demorealm -s realm=demorealm
+$ kcadm.sh create clear-crl-cache -r demorealm -s realm=demorealm
 ----
 
 [discrete]

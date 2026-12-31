@@ -1,0 +1,43 @@
+[[_clear-cache]]
+== Clearing server caches
+
+{project_name} caches data in memory to avoid repeated requests to the database and to external systems.
+When you change data by using the Admin Console or the REST APIs, {project_name} updates the affected caches automatically, so you do not need to clear them during normal operation.
+
+Clear a cache only when the original data changed in a way that {project_name} cannot detect, for example:
+
+* Someone modified the {project_name} database directly.
+* An external client or identity provider replaced its keys, and you do not want to wait until the cached keys expire.
+* A certificate authority published a new Certificate Revocation List (CRL) before the cached one expired.
+
+After you clear a cache, {project_name} loads the data again when it is next needed.
+Until the cache is filled again, expect more load on the database or the external systems, and slower responses.
+Clearing these caches does not remove user sessions.
+
+.Prerequisites
+
+* You are logged in to the Admin Console as an administrator with the `manage-realm` role for the `master` realm.
+
+.Procedure
+
+. Switch to the `master` realm. The menu item in the next step is not available in other realms.
+. Click your username in the top right corner and select *Clear Caches*.
+. Click *Clear* next to the cache that you want to clear.
++
+Realm Cache::
+  Realms and related data like clients, roles, and groups. This option also clears the cached authorization data, such as resources, permissions, and policies.
+
+User Cache::
+  Users and related data like granted roles and group memberships.
+
+Keys Cache::
+  Public keys of external clients and identity providers.
+
+CRL Cache::
+  CRLs that the X.509 authenticator loaded to check if a certificate is revoked.
+
+Each option clears the entries of all realms, on all nodes of the cluster.
+
+.Additional resources
+* For details on clearing caches from the command line, see <@links.serveradmin id="admin-cli" title="Admin CLI"/>.
+* For details on the caches and their configuration, see <@links.server id="caching" title="Configuring distributed caches"/>.

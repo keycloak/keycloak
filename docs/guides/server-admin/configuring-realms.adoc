@@ -35,4 +35,6 @@ Once you have an administrative account for the Admin Console, you can configure
 
 <#include "partials/configuring-realms/keys.adoc">
 
+<#include "partials/configuring-realms/clearing-caches.adoc">
+
 </@tmpl.guide>
