@@ -2,6 +2,7 @@ package org.keycloak.services.client.scim;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -209,6 +210,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
         try {
             if (create) {
                 session.clientPolicy().triggerOnEvent(new AdminClientRegisterContext(proposedRepresentation, permissions.adminAuth()));
+                rejectUnsupportedPolicyChanges(proposedRepresentation);
                 // Add basic attributes
                 model = realm.addClient(client.getClientId());
                 model.setProtocol(client.getProtocol());
@@ -218,8 +220,11 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             String currentSecret = generateClientSecretIfNeeded(client, model, context == PatchClient.class);
             if (!create) {
                 session.clientPolicy().triggerOnEvent(new AdminClientUpdateContext(proposedRepresentation, model, permissions.adminAuth()));
+                rejectUnsupportedPolicyChanges(proposedRepresentation);
             }
-            schema.populate(model, client);
+            // the values that the executors wrote win over the payload, and are applied below
+            Set<String> policyAttributes = changedAttributes(proposedRepresentation).keySet();
+            schema.populate(new PolicyAwareClientModel(model, proposedRepresentation::hasWrittenValue, policyAttributes::contains), client);
             if (create) {
                 setupClientDefaults(client, model, proposedRepresentation);
             }
@@ -228,7 +233,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             } catch (ClientTypeException e) {
                 // a policy write conflicting with a client type constraint is rejected, like the
                 // classic Admin REST API maps ClientTypeException to a bad request
-                throw new ServiceException(e.getMessage(), Response.Status.BAD_REQUEST);
+                throw new ProblemException(ProblemType.VALIDATION_FAILED, e.getMessage());
             }
 
             // Validate the fully populated model
@@ -488,15 +493,50 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
      * attribute puts. A written field with a non-null final value wins over the v2 payload, and a
      * changed or added attribute is set, while the computed realm_client attribute is excluded,
      * like the classic client update excludes it (RepresentationToModel.updateClientProperties).
-     * Writes beyond that scope are not guaranteed: none of the shipped executors sets a field to
-     * null, removes an attribute or mutates a collection in place, and supporting such writes
-     * belongs to #47576. The model update and the events are left to the existing code in
-     * onCreateOrUpdate, so they fire once. Every write is recorded, including writes of a value
+     * The simple fields that are easy to apply are recorded as well. A change to any other field is
+     * rejected by rejectUnsupportedPolicyChanges, as it cannot be applied to the stored client: none of
+     * the shipped executors makes one, and supporting them belongs to #47576. A null value is ignored, as in the classic client
+     * update. The model update and the events are left to the existing code in onCreateOrUpdate,
+     * so they fire once. Every write is recorded, including writes of a value
      * the representation already has: the temporary representation is built from the v2 payload
      * alone, so a value that is unchanged for the representation may still differ from what the
      * stored client has.
      */
     private void applyPolicyChanges(RecordingClientRepresentation rep, ClientModel model) {
+        // every field that RecordingClientRepresentation records must be applied below: a recorded field is
+        // treated as supported by rejectUnsupportedPolicyChanges, so a missing branch would drop the change
+        if (rep.isTouched(RecordingClientRepresentation.NAME) && rep.getName() != null) {
+            model.setName(rep.getName());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.DESCRIPTION) && rep.getDescription() != null) {
+            model.setDescription(rep.getDescription());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.ROOT_URL) && rep.getRootUrl() != null) {
+            model.setRootUrl(rep.getRootUrl());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.ADMIN_URL) && rep.getAdminUrl() != null) {
+            model.setManagementUrl(rep.getAdminUrl());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.BASE_URL) && rep.getBaseUrl() != null) {
+            model.setBaseUrl(rep.getBaseUrl());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.ENABLED) && rep.isEnabled() != null) {
+            model.setEnabled(rep.isEnabled());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.ALWAYS_DISPLAY_IN_CONSOLE) && rep.isAlwaysDisplayInConsole() != null) {
+            model.setAlwaysDisplayInConsole(rep.isAlwaysDisplayInConsole());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.NOT_BEFORE) && rep.getNotBefore() != null) {
+            model.setNotBefore(rep.getNotBefore());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.NODE_RE_REGISTRATION_TIMEOUT) && rep.getNodeReRegistrationTimeout() != null) {
+            model.setNodeReRegistrationTimeout(rep.getNodeReRegistrationTimeout());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.WEB_ORIGINS) && rep.getWebOrigins() != null) {
+            model.setWebOrigins(rep.getWebOrigins().stream()
+                    .filter(origin -> origin != null && !origin.isBlank())
+                    .collect(Collectors.toSet()));
+        }
         if (rep.isTouched(RecordingClientRepresentation.FULL_SCOPE_ALLOWED) && rep.isFullScopeAllowed() != null) {
             model.setFullScopeAllowed(rep.isFullScopeAllowed());
         }
@@ -526,12 +566,43 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
                     .collect(Collectors.toSet()));
         }
         applyChangedAttributes(rep, model);
+        if ((rep.isTouched(RecordingClientRepresentation.REDIRECT_URIS)
+                || rep.isTouched(RecordingClientRepresentation.STANDARD_FLOW_ENABLED)
+                || rep.isTouched(RecordingClientRepresentation.IMPLICIT_FLOW_ENABLED))
+                && (model.isStandardFlowEnabled() || model.isImplicitFlowEnabled())
+                && OIDCClientRepresentation.PROTOCOL.equals(model.getProtocol())
+                && (model.getRedirectUris() == null || model.getRedirectUris().isEmpty())) {
+            // as the payload validation requires, which does not see the executor changes. Only checked when the
+            // executors changed one of the values it depends on, so a stored client is not rejected for its state
+            throw ProblemException.invalid("redirectUris", "an enabled redirect flow requires at least one redirect URI");
+        }
+    }
+
+    /**
+     * Rejects the request when the executors changed a field that cannot be applied to the stored
+     * client, rather than silently storing the client without the change. Checked right after the
+     * policy events, so that nothing is written for a rejected request.
+     */
+    private void rejectUnsupportedPolicyChanges(RecordingClientRepresentation rep) {
+        List<String> unsupported = rep.unsupportedChanges();
+        if (!unsupported.isEmpty()) {
+            throw new ProblemException(ProblemType.POLICY_VIOLATION,
+                    "Client policy executors changed fields that Admin API v2 does not support: " + unsupported);
+        }
     }
 
     private void applyChangedAttributes(RecordingClientRepresentation rep, ClientModel model) {
+        changedAttributes(rep).forEach(model::setAttribute);
+    }
+
+    /**
+     * The attributes that the executors added or changed, and that are applied to the stored client.
+     */
+    private static Map<String, String> changedAttributes(RecordingClientRepresentation rep) {
+        Map<String, String> changed = new LinkedHashMap<>();
         Map<String, String> attributes = rep.getAttributes();
         if (attributes == null) {
-            return;
+            return changed;
         }
         Map<String, String> attributesBeforeEvent = rep.attributesBeforeEvent();
         for (Map.Entry<String, String> entry : attributes.entrySet()) {
@@ -542,12 +613,18 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             if (Constants.REALM_CLIENT.equals(key)) {
                 continue;
             }
+            // client private keys must not be persisted, as in the classic client update
+            // (RepresentationToModel.updateClientProperties)
+            if (key.endsWith("." + Constants.PRIVATE_KEY_ATTR_SUFFIX)) {
+                continue;
+            }
             String value = entry.getValue();
             String valueBeforeEvent = attributesBeforeEvent == null ? null : attributesBeforeEvent.get(key);
             if (value != null && !Objects.equals(valueBeforeEvent, value)) {
-                model.setAttribute(key, value);
+                changed.put(key, value);
             }
         }
+        return changed;
     }
 
     private String generateClientSecretIfNeeded(BaseClientRepresentation client, ClientModel model, boolean rotateSecret) {

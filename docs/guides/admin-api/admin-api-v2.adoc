@@ -150,6 +150,14 @@ Error responses follow a structured JSON schema:
 
 Any HTTP status without an explicit catalogue entry falls back to `urn:keycloak:admin-api:v2:problem:http-<status>`.
 
+== Client Policies
+
+Client policies apply when creating or updating clients through the Admin API v2.
+The changes that client policy executors make to the proposed `ClientRepresentation` are persisted for the basic client settings: the name, description and URLs, the enabled state, the login flows, the redirect URIs and web origins, the client authenticator type, the consent and full scope settings, and the attributes.
+Only non-null field values and non-null attribute additions or changes are persisted.
+Setting a field or attribute to `null` does not reset or clear an existing value; `null` indicates that the executor is omitting an override.
+A request is rejected with a `policy-violation` problem when an executor changes any other field, such as the client scopes, the protocol mappers, the authentication flow binding overrides or the registered nodes, as the change cannot be persisted.
+
 == Available Resources
 
 For details on filtering and projection, see <@links.adminapi id="querying" />.

@@ -30,6 +30,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuth2Constants;
@@ -50,6 +51,7 @@ import org.keycloak.protocol.oidc.grants.ciba.clientpolicy.executor.SecureCibaAu
 import org.keycloak.provider.ProviderEvent;
 import org.keycloak.provider.ProviderEventListener;
 import org.keycloak.representations.admin.v2.OIDCClientRepresentation;
+import org.keycloak.representations.admin.v2.SAMLClientRepresentation;
 import org.keycloak.representations.idm.ClientPoliciesRepresentation;
 import org.keycloak.representations.idm.ClientPolicyConditionConfigurationRepresentation;
 import org.keycloak.representations.idm.ClientPolicyConditionRepresentation;
@@ -57,6 +59,8 @@ import org.keycloak.representations.idm.ClientPolicyExecutorRepresentation;
 import org.keycloak.representations.idm.ClientPolicyRepresentation;
 import org.keycloak.representations.idm.ClientProfileRepresentation;
 import org.keycloak.representations.idm.ClientProfilesRepresentation;
+import org.keycloak.representations.idm.ClientTypeRepresentation;
+import org.keycloak.representations.idm.ClientTypesRepresentation;
 import org.keycloak.services.clientpolicy.condition.AnyClientConditionFactory;
 import org.keycloak.services.clientpolicy.executor.ConsentRequiredExecutor;
 import org.keycloak.services.clientpolicy.executor.ConsentRequiredExecutorFactory;
@@ -78,6 +82,7 @@ import org.keycloak.services.clientpolicy.executor.SecureResponseTypeExecutor;
 import org.keycloak.services.clientpolicy.executor.SecureResponseTypeExecutorFactory;
 import org.keycloak.services.clientpolicy.executor.SecureSigningAlgorithmExecutor;
 import org.keycloak.services.clientpolicy.executor.SecureSigningAlgorithmExecutorFactory;
+import org.keycloak.services.clienttype.impl.DefaultClientTypeProviderFactory;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ManagedRealm;
@@ -85,6 +90,7 @@ import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
+import org.keycloak.tests.providers.client.policies.CustomClientRepresentationMutatingExecutor;
 import org.keycloak.util.JsonSerialization;
 
 import org.junit.jupiter.api.AfterEach;
@@ -100,6 +106,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -113,6 +120,7 @@ public class ClientPolicyAutoConfigureV2Test extends AbstractClientApiV2Test {
     private static final String PROFILE_NAME = "AutoConfigureProfile";
     private static final String POLICY_NAME = "AutoConfigurePolicy";
     private static final String CLIENT_ID = "test-auto-config-client";
+    private static final String TYPED_CLIENT_TYPE = "policy-test-type";
 
     @InjectRealm(ref = "testRealm")
     ManagedRealm testRealm;
@@ -132,6 +140,7 @@ public class ClientPolicyAutoConfigureV2Test extends AbstractClientApiV2Test {
 
     private void resetRealmState() {
         cleanupClient(CLIENT_ID);
+        revertRealmClientTypes();
 
         revertToBuiltinProfiles();
         revertToBuiltinPolicies();
@@ -388,6 +397,116 @@ public class ClientPolicyAutoConfigureV2Test extends AbstractClientApiV2Test {
     }
 
     /**
+     * A policy write that satisfies a client type constraint wins over a conflicting payload value: the payload
+     * requests the implicit flow that the client type fixes to disabled, and the auto-configuring executor disables
+     * it. The payload value must not be written to the typed client first, as that would be rejected.
+     */
+    @Test
+    public void policyWriteSatisfyingClientTypeWinsOverConflictingPayload() throws Exception {
+        createClientType("oidc", "implicitFlowEnabled", false);
+        seedTypedClient(seed -> seed.setPublicClient(true));
+        setupPolicy(rejectImplicitGrantExecutor());
+
+        OIDCClientRepresentation rep = createClientRep(OIDCClientRepresentation.Flow.IMPLICIT);
+        rep.setDescription("Updated via PUT");
+        try (var response = getClientsApi().client(CLIENT_ID).createOrUpdateClient(rep)) {
+            assertStatus(response, 200);
+        }
+
+        org.keycloak.representations.idm.ClientRepresentation client = getClientViaClassicApi();
+        assertEquals("Updated via PUT", client.getDescription());
+        assertEquals(TYPED_CLIENT_TYPE, client.getType());
+        assertFalse(client.isImplicitFlowEnabled());
+    }
+
+    /**
+     * The same as for the implicit flow applies to the other login flows, which are populated by the same setter.
+     */
+    @Test
+    public void policyWriteSatisfyingClientTypeWinsOverConflictingDirectGrantPayload() throws Exception {
+        createClientType("oidc", "directAccessGrantsEnabled", false);
+        seedTypedClient(seed -> seed.setPublicClient(true));
+        setupPolicy(rejectRopcGrantExecutor());
+
+        OIDCClientRepresentation rep = createClientRep(OIDCClientRepresentation.Flow.DIRECT_GRANT);
+        rep.setDescription("Updated via PUT");
+        try (var response = getClientsApi().client(CLIENT_ID).createOrUpdateClient(rep)) {
+            assertStatus(response, 200);
+        }
+
+        org.keycloak.representations.idm.ClientRepresentation client = getClientViaClassicApi();
+        assertEquals("Updated via PUT", client.getDescription());
+        assertFalse(client.isDirectAccessGrantsEnabled());
+    }
+
+    /**
+     * The same as for the fields applies to the attributes the client type fixes: the SAML force post binding
+     * attribute requested by the payload, and disabled by the executor.
+     */
+    @Test
+    public void policyWrittenAttributeSatisfyingClientTypeWinsOverConflictingPayload() throws Exception {
+        createClientType("saml", "saml.force.post.binding", "false");
+        seedTypedClient(seed -> {});
+        setupPolicy(customMutatingExecutor(CustomClientRepresentationMutatingExecutor.MODE_DISABLE_FORCE_POST_BINDING));
+
+        SAMLClientRepresentation rep = new SAMLClientRepresentation();
+        rep.setClientId(CLIENT_ID);
+        rep.setEnabled(true);
+        rep.setForcePostBinding(true);
+        rep.setDescription("Updated via PUT");
+        try (var response = getClientsApi().client(CLIENT_ID).createOrUpdateClient(rep)) {
+            assertStatus(response, 200);
+        }
+
+        org.keycloak.representations.idm.ClientRepresentation client = getClientViaClassicApi();
+        assertEquals("Updated via PUT", client.getDescription());
+        assertEquals(Boolean.FALSE.toString(),
+                client.getAttributes().get(CustomClientRepresentationMutatingExecutor.FORCE_POST_BINDING_ATTRIBUTE));
+    }
+
+    private void seedTypedClient(Consumer<org.keycloak.representations.idm.ClientRepresentation> customizer) {
+        org.keycloak.representations.idm.ClientRepresentation seed = new org.keycloak.representations.idm.ClientRepresentation();
+        seed.setClientId(CLIENT_ID);
+        seed.setType(TYPED_CLIENT_TYPE);
+        seed.setRedirectUris(List.of("http://localhost/callback"));
+        customizer.accept(seed);
+        try (Response response = adminClient.realm(getRealmName()).clients().create(seed)) {
+            assertEquals(201, response.getStatus());
+        }
+    }
+
+    /**
+     * Creates a realm client type that fixes the value of a property.
+     */
+    private void createClientType(String parent, String property, Object value) {
+        ClientTypeRepresentation.PropertyConfig config = new ClientTypeRepresentation.PropertyConfig();
+        config.setApplicable(true);
+        config.setValue(value);
+
+        ClientTypeRepresentation clientType = new ClientTypeRepresentation();
+        clientType.setName(TYPED_CLIENT_TYPE);
+        clientType.setProvider(DefaultClientTypeProviderFactory.PROVIDER_ID);
+        clientType.setParent(parent);
+        clientType.setConfig(Map.of(property, config));
+
+        ClientTypesRepresentation clientTypes = adminClient.realm(getRealmName()).clientTypes().getClientTypes();
+        clientTypes.setRealmClientTypes(new ArrayList<>(List.of(clientType)));
+        adminClient.realm(getRealmName()).clientTypes().updateClientTypes(clientTypes);
+    }
+
+    private void revertRealmClientTypes() {
+        try {
+            ClientTypesRepresentation clientTypes = adminClient.realm(getRealmName()).clientTypes().getClientTypes();
+            if (!clientTypes.getRealmClientTypes().isEmpty()) {
+                clientTypes.setRealmClientTypes(new ArrayList<>());
+                adminClient.realm(getRealmName()).clientTypes().updateClientTypes(clientTypes);
+            }
+        } catch (Exception e) {
+            // Ignore cleanup errors
+        }
+    }
+
+    /**
      * A policy-changing update fires exactly one client updated event: applying the executor
      * changes must not fire another one.
      */
@@ -479,6 +598,98 @@ public class ClientPolicyAutoConfigureV2Test extends AbstractClientApiV2Test {
         getClientsApi().client(CLIENT_ID).patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(patch)));
 
         assertSecureResponseTypeChangesStored("Updated via PATCH");
+    }
+
+    /**
+     * A change to a field that cannot be applied to the stored client is rejected, rather than
+     * silently stored without it.
+     */
+    @Test
+    public void policyChangingUnsupportedFieldIsRejected() throws Exception {
+        setupPolicy(customMutatingExecutor(CustomClientRepresentationMutatingExecutor.MODE_SET_DEFAULT_SCOPES));
+
+        try (var response = getClientsApi().createClient(createClientRep())) {
+            assertStatus(response, 400);
+        }
+        assertTrue(adminClient.realm(getRealmName()).clients().findByClientId(CLIENT_ID).isEmpty());
+    }
+
+    /**
+     * A field written by a policy that is not one of the auto-configured flags is stored too.
+     */
+    @Test
+    public void policyWrittenNameIsStored() throws Exception {
+        setupPolicy(customMutatingExecutor(CustomClientRepresentationMutatingExecutor.MODE_SET_NAME));
+
+        try (var response = getClientsApi().createClient(createClientRep())) {
+            assertStatus(response, 201);
+        }
+        assertEquals("Policy Name", getClientViaClassicApi().getName());
+    }
+
+    /**
+     * The rejection also applies to an update, whether it is a PUT or a PATCH, and keeps the stored client.
+     */
+    @Test
+    public void policyChangingUnsupportedFieldIsRejectedOnUpdate() throws Exception {
+        seedClientViaClassicApi(null, seed -> {});
+        setupPolicy(customMutatingExecutor(CustomClientRepresentationMutatingExecutor.MODE_SET_DEFAULT_SCOPES));
+
+        OIDCClientRepresentation rep = createClientRep();
+        rep.setDescription("Updated via PUT");
+        try (var response = getClientsApi().client(CLIENT_ID).createOrUpdateClient(rep)) {
+            assertStatus(response, 400);
+        }
+
+        OIDCClientRepresentation patch = new OIDCClientRepresentation();
+        patch.setDescription("Updated via PATCH");
+        assertThrows(BadRequestException.class,
+                () -> getClientsApi().client(CLIENT_ID).patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(patch))));
+
+        assertNull(getClientViaClassicApi().getDescription());
+    }
+
+    /**
+     * The web origins written by a policy are stored without the blank entries, as in the classic client update.
+     */
+    @Test
+    public void policyWrittenWebOriginsAreStoredWithoutBlankEntries() throws Exception {
+        setupPolicy(customMutatingExecutor(CustomClientRepresentationMutatingExecutor.MODE_SET_WEB_ORIGINS));
+
+        try (var response = getClientsApi().createClient(createClientRep())) {
+            assertStatus(response, 201);
+        }
+        assertEquals(Set.of("https://origin.example.org"), Set.copyOf(getClientViaClassicApi().getWebOrigins()));
+    }
+
+    /**
+     * A policy clearing the redirect URIs of a client whose redirect flow stays enabled is rejected,
+     * as the payload validation rejects the combination when requested directly.
+     */
+    @Test
+    public void policyClearingRedirectUrisOfRedirectFlowClientIsRejected() throws Exception {
+        setupPolicy(customMutatingExecutor(CustomClientRepresentationMutatingExecutor.MODE_CLEAR_REDIRECT_URIS));
+
+        try (var response = getClientsApi().createClient(createClientRep(OIDCClientRepresentation.Flow.STANDARD))) {
+            assertStatus(response, 400);
+        }
+        assertTrue(adminClient.realm(getRealmName()).clients().findByClientId(CLIENT_ID).isEmpty());
+    }
+
+    /**
+     * A private key attribute written by a policy is not stored, as in the classic client update,
+     * while the other attributes it writes are.
+     */
+    @Test
+    public void policyWrittenPrivateKeyAttributeIsNotStored() throws Exception {
+        setupPolicy(customMutatingExecutor(CustomClientRepresentationMutatingExecutor.MODE_SET_PRIVATE_KEY_ATTRIBUTE));
+
+        try (var response = getClientsApi().createClient(createClientRep())) {
+            assertStatus(response, 201);
+        }
+        assertEquals("policy-value",
+                getClientViaClassicApi().getAttributes().get(CustomClientRepresentationMutatingExecutor.POLICY_ATTRIBUTE));
+        assertStoredAttributeNull(CustomClientRepresentationMutatingExecutor.PRIVATE_KEY_ATTRIBUTE);
     }
 
     private void assertSecureResponseTypeChangesStored(String expectedDescription) {
@@ -608,6 +819,12 @@ public class ClientPolicyAutoConfigureV2Test extends AbstractClientApiV2Test {
         return executor(SecureCibaAuthenticationRequestSigningAlgorithmExecutorFactory.PROVIDER_ID, new SecureCibaAuthenticationRequestSigningAlgorithmExecutor.Configuration());
     }
 
+    private static ClientPolicyExecutorRepresentation customMutatingExecutor(String mode) {
+        CustomClientRepresentationMutatingExecutor.Configuration config = new CustomClientRepresentationMutatingExecutor.Configuration();
+        config.setMode(mode);
+        return executor(CustomClientRepresentationMutatingExecutor.PROVIDER_ID, config);
+    }
+
     private static ClientPolicyExecutorRepresentation executor(String executorProviderId, Object configuration) {
         ClientPolicyExecutorRepresentation executor = new ClientPolicyExecutorRepresentation();
         executor.setExecutorProviderId(executorProviderId);
@@ -715,7 +932,8 @@ public class ClientPolicyAutoConfigureV2Test extends AbstractClientApiV2Test {
     public static class AdminV2Config implements KeycloakServerConfig {
         @Override
         public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
-            return config.features(Profile.Feature.CLIENT_ADMIN_API_V2, Profile.Feature.CLIENT_TYPES);
+            return config.features(Profile.Feature.CLIENT_ADMIN_API_V2, Profile.Feature.CLIENT_TYPES)
+                    .dependency("org.keycloak.tests", "keycloak-tests-custom-providers");
         }
     }
 }
