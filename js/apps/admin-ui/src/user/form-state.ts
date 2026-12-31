@@ -96,12 +96,13 @@ export function toUserRepresentation(
 }
 
 export function filterManagedAttributes(
-  attributes: Record<string, string[]> = {},
-  unmanagedAttributes: Record<string, string[]> = {},
+  attributes?: Record<string, string[]> | null,
+  unmanagedAttributes?: Record<string, string[]> | null,
 ) {
+  const safeUnmanaged = unmanagedAttributes ?? {};
   return Object.fromEntries(
-    Object.entries(attributes).filter(
-      ([key]) => !Object.hasOwn(unmanagedAttributes, key),
+    Object.entries(attributes ?? {}).filter(
+      ([key]) => !Object.hasOwn(safeUnmanaged, key),
     ),
   );
 }
