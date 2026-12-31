@@ -223,13 +223,13 @@ public final class VciConformanceRealmUtil {
     /**
      * Adds the signing and ECDH encryption key providers used by every variant to the realm representation.
      */
-    public static void applyKeyProviders(RealmRepresentation rep) {
+    public static void applyKeyProviders(RealmRepresentation rep, boolean mdoc) {
         MultivaluedHashMap<String, ComponentExportRepresentation> components = rep.getComponents();
         if (components == null) {
             components = new MultivaluedHashMap<>();
             rep.setComponents(components);
         }
-        components.add(KeyProvider.class.getName(), conformanceSigningKeyProvider());
+        components.add(KeyProvider.class.getName(), conformanceSigningKeyProvider(mdoc));
         components.add(KeyProvider.class.getName(), conformanceEcdhEncryptionKeyProvider());
     }
 
@@ -279,7 +279,7 @@ public final class VciConformanceRealmUtil {
         return scope;
     }
 
-    private static ComponentExportRepresentation conformanceSigningKeyProvider() {
+    private static ComponentExportRepresentation conformanceSigningKeyProvider(boolean mdoc) {
         ComponentExportRepresentation keyProvider = new ComponentExportRepresentation();
         keyProvider.setName("oid4vci-conformance-signing-key");
         keyProvider.setId(UUID.randomUUID().toString());
@@ -290,7 +290,7 @@ public final class VciConformanceRealmUtil {
                 Attributes.ACTIVE_KEY, List.of("true"),
                 Attributes.ALGORITHM_KEY, List.of(Algorithm.ES256),
                 Attributes.KEY_USE, List.of(KeyUse.SIG.name()),
-                JavaKeystoreKeyProviderFactory.KEYSTORE_KEY, List.of(VciTestSigningKey.keyStorePath()),
+                JavaKeystoreKeyProviderFactory.KEYSTORE_KEY, List.of(VciTestSigningKey.keyStorePath(mdoc)),
                 JavaKeystoreKeyProviderFactory.KEYSTORE_PASSWORD_KEY, List.of(VciTestSigningKey.PASSWORD),
                 JavaKeystoreKeyProviderFactory.KEYSTORE_TYPE_KEY, List.of("PKCS12"),
                 JavaKeystoreKeyProviderFactory.KEY_ALIAS_KEY, List.of(VciTestSigningKey.KEY_ALIAS),

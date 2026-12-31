@@ -42,7 +42,7 @@ public class PreAuthVciRealmConfig implements RealmConfig {
                 .clients(haipConformanceClient(CLIENT, false, false), haipConformanceClient(CLIENT2, true, false),
                         VciConformanceRealmUtil.appClient())
                 .update(rep -> {
-                    VciConformanceRealmUtil.applyKeyProviders(rep);
+                    VciConformanceRealmUtil.applyKeyProviders(rep, false);
                     rep.setIdentityProviders(List.of(attesterTrustIdentityProvider(), attesterX509TrustIdentityProvider()));
                 });
         return realm;

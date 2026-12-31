@@ -71,7 +71,7 @@ public class HaipVciRealmConfig implements RealmConfig {
                 .clientProfile(haipClientProfile())
                 .clientPolicy(haipClientPolicy())
                 .update(rep -> {
-                    VciConformanceRealmUtil.applyKeyProviders(rep);
+                    VciConformanceRealmUtil.applyKeyProviders(rep, false);
                     rep.setIdentityProviders(List.of(attesterTrustIdentityProvider(), attesterX509TrustIdentityProvider()));
                 });
         return realm;

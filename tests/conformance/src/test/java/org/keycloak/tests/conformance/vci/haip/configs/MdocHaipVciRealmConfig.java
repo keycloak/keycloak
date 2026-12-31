@@ -42,7 +42,7 @@ public class MdocHaipVciRealmConfig implements RealmConfig {
                 .clientProfile(haipClientProfile())
                 .clientPolicy(haipClientPolicy())
                 .update(rep -> {
-                    VciConformanceRealmUtil.applyKeyProviders(rep);
+                    VciConformanceRealmUtil.applyKeyProviders(rep, true);
                     rep.setIdentityProviders(List.of(attesterTrustIdentityProvider(), attesterX509TrustIdentityProvider()));
                 });
     }

@@ -67,15 +67,16 @@ public abstract class AbstractVciConformanceTest extends AbstractConformanceTest
 
     @Override
     protected JsonNode suiteConfig(ConformanceModuleVariant module) {
+        String credentialFormat = module.planVariant().get("credential_format");
         return VciSuiteConfig.create(
                 OpenIdConformanceServer.KEYCLOAK_BASE_URI,
-                VciConformanceRealmUtil.credentialConfigurationId(module.planVariant().get("credential_format")),
+                VciConformanceRealmUtil.credentialConfigurationId(credentialFormat),
                 clientAttesterJwks(),
                 keyAttestationJwks(),
                 clientJwks(),
                 client2Jwks(),
                 staticTxCode(),
-                VciTestSigningKey.caCertificatePem(),
+                VciTestSigningKey.caCertificatePem(VciConformanceRealmUtil.MDOC_CREDENTIAL_FORMAT_VARIANT.equals(credentialFormat)),
                 module.browserInteraction()).toJson();
     }
 

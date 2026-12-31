@@ -38,7 +38,7 @@ public class MdocNonHaipVciRealmConfig implements RealmConfig {
                         nonHaipConformanceClient(CLIENT2, true, VciClientKey.publicJwks2(), true),
                         VciConformanceRealmUtil.appClient())
                 .update(rep -> {
-                    VciConformanceRealmUtil.applyKeyProviders(rep);
+                    VciConformanceRealmUtil.applyKeyProviders(rep, true);
                     rep.setIdentityProviders(List.of(attesterX509TrustIdentityProvider()));
                 });
         return realm;
