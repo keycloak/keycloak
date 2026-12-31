@@ -30,6 +30,8 @@ import org.keycloak.admin.client.resource.OrganizationResource;
 import org.keycloak.broker.oidc.mappers.AdvancedClaimToGroupMapper;
 import org.keycloak.broker.provider.ConfigConstants;
 import org.keycloak.broker.provider.HardcodedGroupMapper;
+import org.keycloak.models.AdminRoles;
+import org.keycloak.models.Constants;
 import org.keycloak.models.GroupModel;
 import org.keycloak.models.IdentityProviderMapperModel;
 import org.keycloak.models.IdentityProviderMapperSyncMode;
@@ -47,6 +49,7 @@ import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
+import org.keycloak.testframework.realm.IdentityProviderMapperBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.ManagedUser;
 import org.keycloak.testframework.ui.annotations.InjectPage;
@@ -535,6 +538,46 @@ public class OrganizationGroupOidcIdpMapperTest extends AbstractOrganizationTest
         assertThrows(NotFoundException.class, () -> organization.members().member(user.getId()).toRepresentation());
 
         assertThat(organization.groups().group(groupId).getMembers(null, null, false), hasSize(0));
+    }
+
+    @Test
+    public void testAdminOrganizationGroupKeptWhileAnotherMapperApplies() {
+        OrganizationResource organization = createOrganizationWithBroker(providerRealm, true, MembershipType.UNMANAGED);
+        String idpAlias = organizationName + "-identity-provider";
+        String groupId = addHardcodedOrganizationGroupMapper(organization, "mapper-test-group", IdentityProviderMapperSyncMode.FORCE);
+
+        // Mappers are evaluated ordered by id: this one never applies and removes the user from the group first.
+        IdentityProviderMapperRepresentation mapper = IdentityProviderMapperBuilder.create()
+                .name("not-applicable-mapper")
+                .identityProviderMapper(AdvancedClaimToGroupMapper.PROVIDER_ID)
+                .identityProviderAlias(idpAlias)
+                .attribute(IdentityProviderMapperModel.SYNC_MODE, IdentityProviderMapperSyncMode.FORCE.toString())
+                .attribute(ConfigConstants.GROUP, organization.groups().group(groupId).toRepresentation(false).getPath())
+                .attribute(ConfigConstants.GROUP_TYPE, GroupModel.Type.ORGANIZATION.name())
+                .attribute(ConfigConstants.ORGANIZATION_ID, organization.toRepresentation().getId())
+                .attribute(AdvancedClaimToGroupMapper.CLAIM_PROPERTY_NAME, "[{\"key\":\"given_name\",\"value\":\"Nobody\"}]")
+                .build();
+        mapper.setId("0");
+        try (Response response = realm.admin().identityProviders().get(idpAlias).addMapper(mapper)) {
+            assertThat(response.getStatus(), is(Status.CREATED.getStatusCode()));
+        }
+
+        UserRepresentation user = loginViaBroker(aliceFromProviderRealm.getEmail(), aliceFromProviderRealm.getUsername(),
+                aliceFromProviderRealm.getPassword(), aliceFromProviderRealm.getEmail(),
+                oauth, loginUsernamePage, loginPage, loginUpdateProfilePage, providerRealm);
+        assertThat(organization.groups().group(groupId).getMembers(null, null, false), hasSize(1));
+        realm.admin().users().get(user.getId()).logout();
+        providerRealm.admin().logoutAll();
+
+        // From now on mappers must not add anybody to the group, because allowAdminRoleMapping is disabled.
+        String realmManagementId = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0).getId();
+        organization.groups().group(groupId).roles().clientLevel(realmManagementId).add(List.of(
+                realm.admin().clients().get(realmManagementId).roles().get(AdminRoles.MANAGE_USERS).toRepresentation()));
+
+        loginViaBroker(aliceFromProviderRealm.getEmail(), aliceFromProviderRealm.getUsername(),
+                aliceFromProviderRealm.getPassword(), aliceFromProviderRealm.getEmail(),
+                oauth, loginUsernamePage, loginPage, loginUpdateProfilePage, providerRealm);
+        assertThat("The mapper that applies must give back the membership", organization.groups().group(groupId).getMembers(null, null, false), hasSize(1));
     }
 
     @Test

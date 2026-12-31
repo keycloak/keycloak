@@ -1422,6 +1422,18 @@ For example, if an administrator marked the user's email as not verified, a late
 Previously, the flag was left unchanged for existing users with an unchanged address in this situation.
 If this behavior is not desired, set *Trust Email* to *OFF* for that identity provider. {project_name} then leaves the flag unchanged for existing users whose email address has not changed, and sets it to `false` for new users until the email is verified locally.
 
+=== Identity provider mappers revoke administrative roles again when granting them is disabled
+// https://github.com/keycloak/keycloak/issues/56611
+
+Since 26.8.0 and 26.6.8, role and group mappers of an identity provider that has *Allow granting admin roles via mappers* disabled have ignored administrative roles and groups that carry administrative roles.
+A mapper with the *Force* or *Legacy* sync mode therefore no longer removed such a role or group membership when the user lost the corresponding claim or attribute in the identity provider.
+
+The setting now only prevents granting.
+A mapper with the *Force* or *Legacy* sync mode that does not apply to a user removes the administrative role or the group membership when the user logs in through that identity provider or links an account with it, as it does for any other role or group and as it did before these releases.
+This includes assignments that were made manually.
+While the setting is disabled, the mapper does not assign the role or the group again if the claim or attribute returns.
+To keep such an assignment, delete the mapper.
+
 === Client roles managed through Admin API v2 emit client events instead of role events
 // https://github.com/keycloak/keycloak/issues/51326
 

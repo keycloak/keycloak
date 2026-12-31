@@ -93,13 +93,16 @@ public class HardcodedRoleMapper extends AbstractIdentityProviderMapper {
 
     @Override
     public void importNewUser(KeycloakSession session, RealmModel realm, UserModel user, IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {
-        grantUserRole(session, realm, user, mapperModel);
+        grantUserRole(session, realm, user, mapperModel, context);
     }
 
-    private void grantUserRole(KeycloakSession session, RealmModel realm, UserModel user, IdentityProviderMapperModel mapperModel) {
+    private void grantUserRole(KeycloakSession session, RealmModel realm, UserModel user, IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {
         RoleModel role = getRole(session, realm, mapperModel);
         if (role != null) {
-            user.grantRole(role);
+            context.addMapperGrantedRole(mapperModel.getConfig().get(ConfigConstants.ROLE));
+            if (isAdminRoleGrantAllowed(session, realm, role, mapperModel, context)) {
+                user.grantRole(role);
+            }
         }
     }
 
@@ -113,16 +116,12 @@ public class HardcodedRoleMapper extends AbstractIdentityProviderMapper {
             return null;
         }
 
-        if (!isAdminRoleGrantAllowed(session, realm, role, mapperModel)) {
-            return null;
-        }
-
         return role;
     }
 
     @Override
     public void updateBrokeredUser(KeycloakSession session, RealmModel realm, UserModel user, IdentityProviderMapperModel mapperModel, BrokeredIdentityContext context) {
-        grantUserRole(session, realm, user, mapperModel);
+        grantUserRole(session, realm, user, mapperModel, context);
     }
 
     @Override

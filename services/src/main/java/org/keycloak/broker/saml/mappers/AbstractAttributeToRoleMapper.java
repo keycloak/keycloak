@@ -46,7 +46,7 @@ public abstract class AbstractAttributeToRoleMapper extends AbstractIdentityProv
             return;
         }
 
-        if (this.applies(mapperModel, context)) {
+        if (this.applies(mapperModel, context) && isAdminRoleGrantAllowed(session, realm, role, mapperModel)) {
             user.grantRole(role);
         }
     }
@@ -63,14 +63,15 @@ public abstract class AbstractAttributeToRoleMapper extends AbstractIdentityProv
         if (!context.hasMapperGrantedRole(roleName)) {
             if (this.applies(mapperModel, context)) {
                 context.addMapperGrantedRole(roleName);
-                if ((!role.isClientRole() && user.getRealmRoleMappingsStream().noneMatch(r -> r.equals(role)))
-                    || (role.isClientRole() && user.getClientRoleMappingsStream(session.clients().getClientById(realm, role.getContainerId())).noneMatch(r -> r.equals(role)))) {
+                if (((!role.isClientRole() && user.getRealmRoleMappingsStream().noneMatch(r -> r.equals(role)))
+                    || (role.isClientRole() && user.getClientRoleMappingsStream(session.clients().getClientById(realm, role.getContainerId())).noneMatch(r -> r.equals(role))))
+                    && isAdminRoleGrantAllowed(session, realm, role, mapperModel, context)) {
                     user.grantRole(role);
                 }
             } else {
                 if ((!role.isClientRole() && user.getRealmRoleMappingsStream().anyMatch(r -> r.equals(role)))
                     || (role.isClientRole() && user.getClientRoleMappingsStream(session.clients().getClientById(realm, role.getContainerId())).anyMatch(r -> r.equals(role)))) {
-                    user.deleteRoleMapping(role);
+                    revokeRole(user, role, context);
                 }
             }
         }
@@ -103,10 +104,6 @@ public abstract class AbstractAttributeToRoleMapper extends AbstractIdentityProv
         if (role == null) {
             LOG.warnf("Unable to find role '%s' for mapper '%s' on realm '%s'.", roleName, mapperModel.getName(),
                     realm.getName());
-            return null;
-        }
-
-        if (!isAdminRoleGrantAllowed(session, realm, role, mapperModel)) {
             return null;
         }
 
