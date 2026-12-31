@@ -44,16 +44,9 @@ const switchTheme = (theme: ThemeType) => {
     document
       .querySelector('meta[name="color-scheme"]')!
       .setAttribute("content", "light");
-    document.documentElement.classList.remove(
-      "pf-v6-theme-dark",
-      "pf-v5-theme-dark",
-    );
+    document.documentElement.classList.remove("pf-v6-theme-dark");
   } else {
-    // Generated theme-styles.css emits both dark selectors; toggle both.
-    document.documentElement.classList.add(
-      "pf-v6-theme-dark",
-      "pf-v5-theme-dark",
-    );
+    document.documentElement.classList.add("pf-v6-theme-dark");
   }
 };
 

@@ -2,5 +2,5 @@
 export function getAdminPreviewBackgroundColor(
   cssVars: Record<string, string>,
 ): string | undefined {
-  return cssVars["BackgroundColor--light-100"];
+  return cssVars["--pf-t--global--background--color--primary--default"];
 }
