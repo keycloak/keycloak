@@ -1,4 +1,3 @@
-import OrganizationDomainRepresentation from "@keycloak/keycloak-admin-client/lib/defs/organizationDomainRepresentation";
 import OrganizationRepresentation from "@keycloak/keycloak-admin-client/lib/defs/organizationRepresentation";
 import {
   FormErrorText,
@@ -17,23 +16,17 @@ import { MultiLineInput } from "../components/multi-line-input/MultiLineInput";
 export type OrganizationFormType = AttributeForm &
   Omit<OrganizationRepresentation, "domains" | "attributes"> & {
     domains?: string[];
-    serverDomains?: OrganizationDomainRepresentation[];
   };
 
 export const convertToOrg = (
   org: OrganizationFormType,
-): OrganizationRepresentation => {
-  const { serverDomains, ...rest } = org;
-  return {
-    ...rest,
-    domains: org.domains
-      ? org.domains
-          .filter((d) => d.trim() !== "")
-          .map((d) => ({ name: d.trim(), verified: false }))
-      : serverDomains,
-    attributes: keyValueToArray(org.attributes),
-  };
-};
+): OrganizationRepresentation => ({
+  ...org,
+  domains: org.domains
+    ?.filter((d) => d.trim() !== "")
+    .map((d) => ({ name: d.trim(), verified: false })),
+  attributes: keyValueToArray(org.attributes),
+});
 
 // Mirrors OrganizationsValidation on the server: an alias cannot contain ASCII
 // spaces, control characters or backslashes, and "*" alone is reserved.
