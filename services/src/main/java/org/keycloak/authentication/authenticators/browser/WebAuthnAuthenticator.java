@@ -185,9 +185,11 @@ public class WebAuthnAuthenticator implements Authenticator, CredentialValidator
 
         Origin origin = new Origin(baseUrl);
         final String challengeNote = context.getAuthenticationSession().getAuthNote(WebAuthnConstants.AUTH_CHALLENGE_NOTE);
-        if (challengeNote != null) {
-            context.getAuthenticationSession().removeAuthNote(WebAuthnConstants.AUTH_CHALLENGE_NOTE);
+        if (challengeNote == null) {
+            setErrorResponse(context, WEBAUTHN_ERROR_API_GET, "WebAuthn challenge is missing, it may have already been consumed by another request");
+            return;
         }
+        context.getAuthenticationSession().removeAuthNote(WebAuthnConstants.AUTH_CHALLENGE_NOTE);
         Challenge challenge = new DefaultChallenge(challengeNote);
         ServerProperty server = ServerProperty.builder()
                 .origin(origin)
