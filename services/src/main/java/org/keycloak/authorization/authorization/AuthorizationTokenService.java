@@ -40,6 +40,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
+import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.common.DefaultEvaluationContext;
@@ -69,6 +70,7 @@ import org.keycloak.http.HttpRequest;
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientSessionContext;
+import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
@@ -79,6 +81,7 @@ import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.TokenManager;
 import org.keycloak.protocol.oidc.TokenManager.AccessTokenResponseBuilder;
+import org.keycloak.protocol.oidc.token.TokenInterceptorException;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.AccessToken.Authorization;
 import org.keycloak.representations.IDToken;
@@ -279,7 +282,7 @@ public class AuthorizationTokenService {
                 fireErrorEvent(event, Errors.ACCESS_DENIED, notAuthorizedException);
                 throw notAuthorizedException;
             }
-        } catch (ErrorResponseException | CorsErrorResponseException cause) {
+        } catch (ErrorResponseException | CorsErrorResponseException | TokenInterceptorException cause) {
             if (logger.isDebugEnabled()) {
                 logger.debug("Error while evaluating permissions", cause);
             }
@@ -379,6 +382,8 @@ public class AuthorizationTokenService {
             clientSessionCtx = DefaultClientSessionContext.fromClientSessionScopeParameter(clientSession, keycloakSession);
         }
 
+        clientSessionCtx.setAttribute(Constants.GRANT_TYPE, OAuth2Constants.UMA_GRANT_TYPE);
+        clientSessionCtx.setAttribute(OAuth2Constants.RESOURCE, request.getResource());
         TokenManager tokenManager = request.getTokenManager();
         EventBuilder event = request.getEvent();
         AccessTokenResponseBuilder responseBuilder = tokenManager.responseBuilder(realm, client, event, keycloakSession, userSessionModel, clientSessionCtx)
@@ -847,6 +852,7 @@ public class AuthorizationTokenService {
         private final HttpRequest httpRequest;
         private final Cors cors;
         private final ClientConnection clientConnection;
+        private String resource;
 
         public KeycloakAuthorizationRequest(AuthorizationProvider authorization, TokenManager tokenManager, EventBuilder event, HttpRequest request, Cors cors, ClientConnection clientConnection) {
             this.authorization = authorization;
@@ -887,6 +893,14 @@ public class AuthorizationTokenService {
 
         ClientConnection getClientConnection() {
             return clientConnection;
+        }
+
+        public String getResource() {
+            return resource;
+        }
+
+        public void setResource(String resource) {
+            this.resource = resource;
         }
 
         public void addPermissions(List<String> permissionList, String permissionResourceFormat, boolean matchingUri, Integer maxResults) {

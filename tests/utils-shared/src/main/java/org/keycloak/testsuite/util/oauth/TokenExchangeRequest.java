@@ -58,7 +58,12 @@ public class TokenExchangeRequest extends AbstractHttpPostRequest<TokenExchangeR
         this.actorTokenType = actorTokenType;
         return this;
     }
-
+    
+    public TokenExchangeRequest resource(String resource) {
+        parameter(OAuth2Constants.RESOURCE, resource);
+        return this;
+    }
+    
     protected void initRequest() {
         parameter(OAuth2Constants.GRANT_TYPE, OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE);
 

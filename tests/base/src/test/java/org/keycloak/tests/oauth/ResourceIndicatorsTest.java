@@ -256,6 +256,39 @@ public class ResourceIndicatorsTest {
         MatcherAssert.assertThat(tokenMetadata.getAudience(), Matchers.hasItemInArray("https://custom-api"));
     }
 
+    @Test
+    public void testTokenExchangeWithValidResource() {
+        AccessTokenResponse subjectTokenResponse = oauth.passwordGrantRequest("user", "pass").send();
+        Assertions.assertTrue(subjectTokenResponse.isSuccess());
+
+        AccessTokenResponse exchangedByUrn = oauth.tokenExchangeRequest(subjectTokenResponse.getAccessToken())
+                .resource("urn:client:theservice")
+                .send();
+        assertValidResponse(exchangedByUrn, "theservice");
+
+        AccessTokenResponse exchangedByUrl = oauth.tokenExchangeRequest(subjectTokenResponse.getAccessToken())
+                .resource("https://theservice")
+                .send();
+        assertValidResponse(exchangedByUrl, "https://theservice");
+    }
+
+    @Test
+    public void testTokenExchangeWithInvalidResource() {
+        AccessTokenResponse subjectTokenResponse = oauth.passwordGrantRequest("user", "pass").send();
+        Assertions.assertTrue(subjectTokenResponse.isSuccess());
+
+        AccessTokenResponse invalidUrn = oauth.tokenExchangeRequest(subjectTokenResponse.getAccessToken())
+                .resource("urn:client:somethingelse")
+                .send();
+        assertErrorResponse(invalidUrn, INVALID_TARGET, ERROR_INVALID_RESOURCE);
+
+        AccessTokenResponse invalidSyntax = oauth.tokenExchangeRequest(subjectTokenResponse.getAccessToken())
+                .resource("/invalid")
+                .send();
+        assertErrorResponse(invalidSyntax, INVALID_TARGET, ERROR_INVALID_RESOURCE);
+    }
+    
+
     private static final class ResourceIndicatorsRealm implements RealmConfig {
 
         @Override
@@ -296,6 +329,7 @@ public class ResourceIndicatorsTest {
         @Override
         public ClientBuilder configure(ClientBuilder client) {
             return super.configure(client).fullScopeEnabled(true)
+                .attribute("standard.token.exchange.enabled", "true")
                     .protocolMappers(
                             createCustomAudienceMapper("custom-audience-mapper-1", "https://custom-api"),
                             createCustomAudienceMapper("custom-audience-mapper-2", "https://custom-api-2"),
