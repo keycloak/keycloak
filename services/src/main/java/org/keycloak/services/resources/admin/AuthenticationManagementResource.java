@@ -1298,10 +1298,18 @@ public class AuthenticationManagementResource {
         if (model == null) {
             throw new NotFoundException("Failed to find required action");
         }
+
+        if (rep.getAlias() != null && !rep.getAlias().equals(model.getAlias())) {
+            throw new BadRequestException("The required action alias cannot be changed");
+        }
+        if (rep.getProviderId() != null && !rep.getProviderId().equals(model.getProviderId())) {
+            throw new BadRequestException("The required action providerId cannot be changed");
+        }
+
         RequiredActionProviderModel update = new RequiredActionProviderModel();
         update.setId(model.getId());
         update.setName(rep.getName());
-        update.setAlias(rep.getAlias());
+        update.setAlias(model.getAlias());
         update.setProviderId(model.getProviderId());
         update.setDefaultAction(rep.isDefaultAction());
         update.setPriority(rep.getPriority());

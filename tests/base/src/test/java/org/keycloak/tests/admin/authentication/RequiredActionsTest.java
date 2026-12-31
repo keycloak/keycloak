@@ -24,6 +24,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ClientErrorException;
 import jakarta.ws.rs.NotFoundException;
 
@@ -183,6 +184,30 @@ public class RequiredActionsTest extends AbstractAuthenticationTest {
         authMgmtResource.removeRequiredAction(DummyRequiredActionFactory.PROVIDER_ID);
         AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.DELETE, AdminEventPaths.authRequiredActionPath(rep.getAlias()), ResourceType.REQUIRED_ACTION);
 
+    }
+
+    @Test
+    public void testUpdateCannotChangeAliasOrProviderId() {
+        String alias = "UPDATE_PASSWORD";
+        RequiredActionProviderRepresentation original = authMgmtResource.getRequiredAction(alias);
+
+        RequiredActionProviderRepresentation changedAlias = authMgmtResource.getRequiredAction(alias);
+        changedAlias.setAlias("changed");
+        Assertions.assertThrows(BadRequestException.class, () -> authMgmtResource.updateRequiredAction(alias, changedAlias));
+
+        RequiredActionProviderRepresentation changedProviderId = authMgmtResource.getRequiredAction(alias);
+        changedProviderId.setProviderId("VERIFY_EMAIL");
+        Assertions.assertThrows(BadRequestException.class, () -> authMgmtResource.updateRequiredAction(alias, changedProviderId));
+
+        // the alias and providerId can be left out, they are kept as they are
+        RequiredActionProviderRepresentation withoutIds = authMgmtResource.getRequiredAction(alias);
+        withoutIds.setAlias(null);
+        withoutIds.setProviderId(null);
+        authMgmtResource.updateRequiredAction(alias, withoutIds);
+
+        RequiredActionProviderRepresentation updated = authMgmtResource.getRequiredAction(alias);
+        Assertions.assertEquals(original.getAlias(), updated.getAlias());
+        Assertions.assertEquals(original.getProviderId(), updated.getProviderId());
     }
 
     @Test
