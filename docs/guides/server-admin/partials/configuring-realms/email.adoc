@@ -42,7 +42,8 @@ Port::
 
 Encryption::
 Tick one of these checkboxes to support sending emails for recovering usernames and passwords, especially if the SMTP server is on an external network.
-You will most likely need to change the *Port* to 465, the default port for SSL/TLS.
+Use the *Port* your mail provider specifies for the option you choose.
+For SSL/TLS this is usually 465, and for StartTLS it is usually 587.
 
 Authentication::
 Set this switch to *ON* if your SMTP server requires authentication.
@@ -114,6 +115,12 @@ Port::
 
 Encryption::
 Check Start TLS
+
+Authentication::
+Set to *ON*.
+
+Authentication Type::
+'token'
 
 Username::
 `<some>@<domain>` (might be the same of a different value than the sender value)
