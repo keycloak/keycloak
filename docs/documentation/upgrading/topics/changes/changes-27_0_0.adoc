@@ -116,6 +116,15 @@ Resource servers must create permission tickets with their own service account o
 Update applications that create permission tickets using the access token of an ordinary user.
 The Policy API (`/authz/protection/uma-policy`) is not affected, and still accepts the access token of the resource owner.
 
+=== Permission requests compare resource URIs case-sensitively
+// https://github.com/keycloak/keycloak/issues/56423
+
+When a client requests permissions with `permission_resource_format=uri`, only resources registered with exactly the requested URI, including its letter case, are now considered an exact match.
+Previously, a request for `/admin/secret` also matched a resource registered as `/Admin/secret`, and the policies of both contributed to the decision.
+
+If a request no longer resolves to any resource, the token endpoint rejects it with an `invalid_resource` error.
+In that case, change the client to request the URI as it is registered, or register the URI that the client requests.
+
 === Allow UTF-8 email setting requires SMTPUTF8 server support
 // https://github.com/keycloak/keycloak/issues/55267
 
