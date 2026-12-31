@@ -53,7 +53,7 @@ public final class OIDCClientModelSchema extends BaseClientModelSchema<OIDCClien
     protected void addProtocolAttributes(Map<String, Attribute<ClientModel, OIDCClientRepresentation>> map) {
         map.put("loginFlows",          multivaluedStringAttr("loginFlows",          null,           (rep, v) -> rep.setLoginFlows(toFlowSet(v)), (BiConsumer<ClientModel, Set<OIDCClientRepresentation.Flow>>) (model, flows) -> setModelFromFlows(flows, model)));
         map.put("auth",                customAttr           ("auth",                null,           OIDCClientRepresentation::setAuth,           (model, auth) -> setAuth(model, (OIDCClientRepresentation.Auth) auth)));
-        map.put("webOrigins",          multivaluedStringAttr("webOrigins",          "webOrigins",   (rep, v) -> rep.setWebOrigins(v),            (BiConsumer<ClientModel, Set<String>>) (model, origins) -> model.setWebOrigins(origins != null ? new LinkedHashSet<>(origins) : null)));
+        map.put("webOrigins",          multivaluedStringAttr("webOrigins",          "webOrigins",   (rep, v) -> rep.setWebOrigins(v),            (BiConsumer<ClientModel, Set<String>>) (model, origins) -> model.setWebOrigins(origins != null ? new LinkedHashSet<>(origins) : new LinkedHashSet<>())));
         map.put("serviceAccountRoles", multivaluedStringAttr("serviceAccountRoles", null,           (rep, v) -> rep.setServiceAccountRoles(v),  null));
     }
 
@@ -75,7 +75,7 @@ public final class OIDCClientModelSchema extends BaseClientModelSchema<OIDCClien
         return switch (name) {
             case "loginFlows"          -> getLoginFlowNames(model);
             case "auth"                -> getAuth(model);
-            case "webOrigins"          -> model.getWebOrigins() != null ? new LinkedHashSet<>(model.getWebOrigins()) : null;
+            case "webOrigins"          -> model.getWebOrigins() != null ? new LinkedHashSet<>(model.getWebOrigins()) : new LinkedHashSet<>();
             case "serviceAccountRoles" -> getServiceAccountRoles(model);
             default                    -> super.getAttributeValue(model, name);
         };
@@ -114,11 +114,10 @@ public final class OIDCClientModelSchema extends BaseClientModelSchema<OIDCClien
     }
 
     private void setModelFromFlows(Set<OIDCClientRepresentation.Flow> flows, ClientModel model) {
-        if (flows != null) {
-            model.setStandardFlowEnabled(flows.contains(OIDCClientRepresentation.Flow.STANDARD));
-            model.setImplicitFlowEnabled(flows.contains(OIDCClientRepresentation.Flow.IMPLICIT));
-            model.setDirectAccessGrantsEnabled(flows.contains(OIDCClientRepresentation.Flow.DIRECT_GRANT));
-        }
+        Set<OIDCClientRepresentation.Flow> effectiveFlows = flows != null ? flows : Collections.emptySet();
+        model.setStandardFlowEnabled(effectiveFlows.contains(OIDCClientRepresentation.Flow.STANDARD));
+        model.setImplicitFlowEnabled(effectiveFlows.contains(OIDCClientRepresentation.Flow.IMPLICIT));
+        model.setDirectAccessGrantsEnabled(effectiveFlows.contains(OIDCClientRepresentation.Flow.DIRECT_GRANT));
     }
 
     private Set<String> getLoginFlowNames(ClientModel model) {
