@@ -18,6 +18,7 @@ import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.events.Events;
+import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.mail.MailServer;
 import org.keycloak.testframework.mail.annotations.InjectMailServer;
 import org.keycloak.testframework.oauth.OAuthClient;
@@ -55,7 +56,7 @@ class EmailPlainAuthTest {
     @InjectRealm(config = VerifyEmailRealmConfig.class)
     ManagedRealm realm;
 
-    @InjectUser(config = TestUser.class)
+    @InjectUser(config = TestUser.class, lifecycle = LifeCycle.METHOD)
     ManagedUser user;
 
     @InjectEvents
