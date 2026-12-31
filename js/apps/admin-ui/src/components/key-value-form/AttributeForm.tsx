@@ -58,7 +58,12 @@ export const AttributesForm = ({
         />
       </FormProvider>
       {showActions && (
-        <FixedButtonsGroup name="attributes" reset={reset} isSubmit />
+        <FixedButtonsGroup
+          name="attributes"
+          reset={reset}
+          isSubmit
+          isDisabled={isDisabled}
+        />
       )}
     </FormAccess>
   );
