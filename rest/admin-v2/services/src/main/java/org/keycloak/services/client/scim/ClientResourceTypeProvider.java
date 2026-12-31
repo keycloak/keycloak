@@ -197,6 +197,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             throw ProblemException.invalid("protocol", "cannot be changed for an existing client");
         }
         validator.validate(client, context, Default.class);
+        schema.applyDefaults(client, model, context == PatchClient.class);
         var proposedRepresentation = getProposedOldRepresentation(realm, client, schema);
         if (client instanceof SAMLClientRepresentation samlClient) {
             proposedRepresentation.setStandardFlowEnabled(null);

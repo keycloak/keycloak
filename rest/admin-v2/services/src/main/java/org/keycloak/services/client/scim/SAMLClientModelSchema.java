@@ -67,14 +67,14 @@ public final class SAMLClientModelSchema extends BaseClientModelSchema<SAMLClien
         return switch (name) {
             case "nameIdFormat"                  -> model.getAttribute(SAML_NAME_ID_FORMAT);
             case "forceNameIdFormat"             -> getBooleanAttribute(model, SAML_FORCE_NAME_ID_FORMAT);
-            case "includeAuthnStatement"         -> getBooleanAttribute(model, SAML_AUTHN_STATEMENT);
-            case "signDocuments"                 -> getBooleanAttribute(model, SAML_SERVER_SIGNATURE);
+            case "includeAuthnStatement"         -> getEffectiveBooleanAttribute(model, SAML_AUTHN_STATEMENT);
+            case "signDocuments"                 -> getEffectiveBooleanAttribute(model, SAML_SERVER_SIGNATURE);
             case "signAssertions"                -> getBooleanAttribute(model, SAML_ASSERTION_SIGNATURE);
-            case "clientSignatureRequired"       -> getBooleanAttribute(model, SAML_CLIENT_SIGNATURE);
+            case "clientSignatureRequired"       -> getEffectiveBooleanAttribute(model, SAML_CLIENT_SIGNATURE);
             case "signatureAlgorithm"            -> model.getAttribute(SAML_SIGNATURE_ALGORITHM);
             case "signatureCanonicalizationMethod" -> model.getAttribute(SAML_SIGNATURE_CANONICALIZATION);
             case "signingCertificate"            -> model.getAttribute(SAML_SIGNING_CERTIFICATE);
-            case "forcePostBinding"              -> getBooleanAttribute(model, SAML_FORCE_POST_BINDING);
+            case "forcePostBinding"              -> getEffectiveBooleanAttribute(model, SAML_FORCE_POST_BINDING);
             case "frontChannelLogout"            -> model.isFrontchannelLogout();
             case "allowEcpFlow"                  -> getBooleanAttribute(model, SAML_ALLOW_ECP_FLOW);
             default                              -> super.getAttributeValue(model, name);
@@ -100,6 +100,12 @@ public final class SAMLClientModelSchema extends BaseClientModelSchema<SAMLClien
         };
     }
 
+    // these default to true, so for a client with no stored value, which the runtime treats as false,
+    // report false such that a patch that omits the field does not silently enable it
+    private Boolean getEffectiveBooleanAttribute(ClientModel model, String key) {
+        return Boolean.parseBoolean(model.getAttribute(key));
+    }
+
     private Boolean getBooleanAttribute(ClientModel model, String key) {
         String value = model.getAttribute(key);
         return value != null ? Boolean.parseBoolean(value) : null;
@@ -118,6 +124,42 @@ public final class SAMLClientModelSchema extends BaseClientModelSchema<SAMLClien
             model.setAttribute(key, value.toString());
         } else {
             model.removeAttribute(key);
+        }
+    }
+
+    /**
+     * Only the fields where unset behaves differently from the default are defaulted here.
+     * <p>
+     * The fields that are true by default are effectively false at runtime when unset (see {@link #getEffectiveBooleanAttribute}).
+     * <p>
+     * {@code forceNameIdFormat}, {@code signAssertions} and {@code allowEcpFlow} are intentionally not defaulted,
+     * because unset is effectively false, which is what SamlProtocolFactory stores on create.
+     */
+    @Override
+    public void applyDefaults(SAMLClientRepresentation rep, ClientModel existing, boolean patch) {
+        super.applyDefaults(rep, existing, patch);
+        // nameIdFormat is not a simple default because unset is not equivalent to username: a legacy client without a
+        // stored name id format negotiates the format with the request (see SamlClient).
+        // A create or replace (which may also be a create) is always defaulted, as SamlProtocolFactory does on create.
+        // On a patch the merged representation cannot distinguish an omitted field from an explicit null for such a client,
+        // so the default is only applied when there is a stored format to reset.
+        if (rep.getNameIdFormat() == null && (!patch || (existing != null && existing.getAttribute(SAML_NAME_ID_FORMAT) != null))) {
+            rep.setNameIdFormat(SAMLClientRepresentation.NameIdFormat.USERNAME);
+        }
+        if (rep.getIncludeAuthnStatement() == null) {
+            rep.setIncludeAuthnStatement(Boolean.valueOf(SAMLClientRepresentation.DEFAULT_INCLUDE_AUTHN_STATEMENT));
+        }
+        if (rep.getSignDocuments() == null) {
+            rep.setSignDocuments(Boolean.valueOf(SAMLClientRepresentation.DEFAULT_SIGN_DOCUMENTS));
+        }
+        if (rep.getClientSignatureRequired() == null) {
+            rep.setClientSignatureRequired(Boolean.valueOf(SAMLClientRepresentation.DEFAULT_CLIENT_SIGNATURE_REQUIRED));
+        }
+        if (rep.getForcePostBinding() == null) {
+            rep.setForcePostBinding(Boolean.valueOf(SAMLClientRepresentation.DEFAULT_FORCE_POST_BINDING));
+        }
+        if (rep.getFrontChannelLogout() == null) {
+            rep.setFrontChannelLogout(Boolean.valueOf(SAMLClientRepresentation.DEFAULT_FRONT_CHANNEL_LOGOUT));
         }
     }
 

@@ -36,6 +36,7 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.keycloak.admin.api.ListOptions;
 import org.keycloak.admin.api.PatchTypeNames;
+import org.keycloak.admin.client.CreatedResponseUtil;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.authentication.authenticators.client.ClientIdAndSecretAuthenticator;
 import org.keycloak.authentication.authenticators.client.JWTClientAuthenticator;
@@ -48,6 +49,7 @@ import org.keycloak.provider.ProviderEventListener;
 import org.keycloak.representations.admin.v2.BaseClientRepresentation;
 import org.keycloak.representations.admin.v2.OIDCClientRepresentation;
 import org.keycloak.representations.admin.v2.SAMLClientRepresentation;
+import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.services.client.ClientSortField;
 import org.keycloak.services.error.ProblemDetail;
 import org.keycloak.services.error.ProblemType;
@@ -1048,6 +1050,140 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
         rep.setClientId("client-invalid-root-url");
         rep.setAppUrl("http://localhost:3000#fragment");
         assertClientCreationFailsWithError(rep, "Redirect URI must be an absolute URI (include scheme like https://) when Root URL is not set");
+    }
+
+    @Test
+    public void samlBooleanDefaultsAreAppliedByPostPutAndPatch() throws Exception {
+        String clientId = "saml-boolean-defaults";
+        SAMLClientRepresentation rep = new SAMLClientRepresentation();
+        rep.setClientId(clientId);
+        rep.setRedirectUris(Set.of("http://localhost/callback"));
+        try (var response = getClientsApi().createClient(rep)) {
+            assertEquals(201, response.getStatus());
+            SAMLClientRepresentation created = response.readEntity(SAMLClientRepresentation.class);
+            testRealm.cleanup().add(realm -> realm.clients().delete(created.getUuid()));
+            assertSamlBooleanDefaults(created);
+        }
+
+        // explicitly disable the values
+        rep.setEnabled(false);
+        rep.setIncludeAuthnStatement(false);
+        rep.setSignDocuments(false);
+        rep.setClientSignatureRequired(false);
+        rep.setForcePostBinding(false);
+        rep.setFrontChannelLogout(false);
+        try (var response = getClientsApi().client(clientId).createOrUpdateClient(rep)) {
+            assertEquals(200, response.getStatus());
+            var replaced = response.readEntity(SAMLClientRepresentation.class);
+            assertThat(replaced.getEnabled(), is(false));
+            assertThat(replaced.getIncludeAuthnStatement(), is(false));
+            assertThat(replaced.getFrontChannelLogout(), is(false));
+        }
+
+        // an unrelated patch leaves them alone
+        var unrelated = (SAMLClientRepresentation) getClientsApi().client(clientId).patchClient(
+                new ByteArrayInputStream("{\"description\":\"changed\"}".getBytes(StandardCharsets.UTF_8)));
+        assertThat(unrelated.getEnabled(), is(false));
+        assertThat(unrelated.getIncludeAuthnStatement(), is(false));
+        assertThat(unrelated.getSignDocuments(), is(false));
+        assertThat(unrelated.getClientSignatureRequired(), is(false));
+        assertThat(unrelated.getForcePostBinding(), is(false));
+        assertThat(unrelated.getFrontChannelLogout(), is(false));
+
+        // explicit nulls on a patch reset to the defaults
+        String nulls = "{\"enabled\":null,\"includeAuthnStatement\":null,\"signDocuments\":null,"
+                + "\"clientSignatureRequired\":null,\"forcePostBinding\":null,\"frontChannelLogout\":null}";
+        assertSamlBooleanDefaults((SAMLClientRepresentation) getClientsApi().client(clientId).patchClient(
+                new ByteArrayInputStream(nulls.getBytes(StandardCharsets.UTF_8))));
+
+        // omitted values on a put resolve to the defaults
+        SAMLClientRepresentation replacement = new SAMLClientRepresentation();
+        replacement.setClientId(clientId);
+        replacement.setRedirectUris(Set.of("http://localhost/callback"));
+        try (var response = getClientsApi().client(clientId).createOrUpdateClient(replacement)) {
+            assertEquals(200, response.getStatus());
+            assertSamlBooleanDefaults(response.readEntity(SAMLClientRepresentation.class));
+        }
+    }
+
+    private void assertSamlBooleanDefaults(SAMLClientRepresentation rep) {
+        assertThat(rep.getEnabled(), is(true));
+        assertThat(rep.getIncludeAuthnStatement(), is(true));
+        assertThat(rep.getSignDocuments(), is(true));
+        assertThat(rep.getClientSignatureRequired(), is(true));
+        assertThat(rep.getForcePostBinding(), is(true));
+        assertThat(rep.getFrontChannelLogout(), is(true));
+        assertThat(rep.getSignAssertions(), nullValue());
+    }
+
+    @Test
+    public void samlNameIdFormatDefaultIsTheSameForPutCreateAndPutUpdate() throws Exception {
+        String clientId = "saml-put-name-id-format";
+        SAMLClientRepresentation rep = new SAMLClientRepresentation();
+        rep.setClientId(clientId);
+        rep.setRedirectUris(Set.of("http://localhost/callback"));
+
+        // a put that creates the client
+        try (var response = getClientsApi().client(clientId).createOrUpdateClient(rep)) {
+            assertEquals(201, response.getStatus());
+            SAMLClientRepresentation created = response.readEntity(SAMLClientRepresentation.class);
+            testRealm.cleanup().add(realm -> realm.clients().delete(created.getUuid()));
+            assertThat(created.getNameIdFormat(), is(SAMLClientRepresentation.NameIdFormat.USERNAME));
+        }
+
+        // a put that replaces the client resolves the same default
+        rep.setNameIdFormat(SAMLClientRepresentation.NameIdFormat.EMAIL);
+        try (var response = getClientsApi().client(clientId).createOrUpdateClient(rep)) {
+            assertEquals(200, response.getStatus());
+            assertThat(response.readEntity(SAMLClientRepresentation.class).getNameIdFormat(), is(SAMLClientRepresentation.NameIdFormat.EMAIL));
+        }
+        rep.setNameIdFormat(null);
+        try (var response = getClientsApi().client(clientId).createOrUpdateClient(rep)) {
+            assertEquals(200, response.getStatus());
+            assertThat(response.readEntity(SAMLClientRepresentation.class).getNameIdFormat(), is(SAMLClientRepresentation.NameIdFormat.USERNAME));
+        }
+
+        // an explicit null on a patch resets a stored format to the default
+        getClientsApi().client(clientId).patchClient(
+                new ByteArrayInputStream("{\"nameIdFormat\":\"email\"}".getBytes(StandardCharsets.UTF_8)));
+        var reset = (SAMLClientRepresentation) getClientsApi().client(clientId).patchClient(
+                new ByteArrayInputStream("{\"nameIdFormat\":null}".getBytes(StandardCharsets.UTF_8)));
+        assertThat(reset.getNameIdFormat(), is(SAMLClientRepresentation.NameIdFormat.USERNAME));
+    }
+
+    @Test
+    public void legacySamlClientWithoutNameIdFormatIsNotChangedByPatch() throws Exception {
+        String clientId = "saml-patch-legacy-name-id";
+        var v1 = new ClientRepresentation();
+        v1.setClientId(clientId);
+        v1.setProtocol("saml");
+        v1.setRedirectUris(List.of("http://localhost/callback"));
+        try (var response = testRealm.admin().clients().create(v1)) {
+            assertEquals(201, response.getStatus());
+            String uuid = CreatedResponseUtil.getCreatedId(response);
+            testRealm.cleanup().add(realm -> realm.clients().get(uuid).remove());
+
+            // simulate a legacy client with no stored name id format
+            var stored = testRealm.admin().clients().get(uuid).toRepresentation();
+            stored.getAttributes().put("saml_name_id_format", "");
+            testRealm.admin().clients().get(uuid).update(stored);
+            assertThat(testRealm.admin().clients().get(uuid).toRepresentation().getAttributes().get("saml_name_id_format"), nullValue());
+        }
+
+        // an unrelated patch leaves the absent format alone
+        var unrelated = (SAMLClientRepresentation) getClientsApi().client(clientId).patchClient(
+                new ByteArrayInputStream("{\"description\":\"changed\"}".getBytes(StandardCharsets.UTF_8)));
+        assertThat(unrelated.getNameIdFormat(), nullValue());
+
+        // and so does an explicit null, which cannot be told apart from an omitted value
+        var explicitNull = (SAMLClientRepresentation) getClientsApi().client(clientId).patchClient(
+                new ByteArrayInputStream("{\"nameIdFormat\":null}".getBytes(StandardCharsets.UTF_8)));
+        assertThat(explicitNull.getNameIdFormat(), nullValue());
+
+        // a patch with a value sets it
+        var set = (SAMLClientRepresentation) getClientsApi().client(clientId).patchClient(
+                new ByteArrayInputStream("{\"nameIdFormat\":\"email\"}".getBytes(StandardCharsets.UTF_8)));
+        assertThat(set.getNameIdFormat(), is(SAMLClientRepresentation.NameIdFormat.EMAIL));
     }
 
     @Test

@@ -15,7 +15,7 @@
             "type" : "string",
             "minLength" : 6,
             "maxLength" : 255,
-            "description" : "Secret used to authenticate this client with Secret authentication. Validation: size must be between 6 and 255; on update: Client secret must not be blank"
+            "description" : "Secret used to authenticate this client with Secret authentication. Only applicable to secret-based authentication methods. When omitted on create, the server generates a secret. A replace requires the secret to be provided. When set to null on a partial update, the server generates a new secret, even if the client did not have one. Validation: size must be between 6 and 255; on update: Client secret must not be blank"
           },
           "certificate" : {
             "type" : "string",
@@ -52,6 +52,7 @@
           },
           "enabled" : {
             "type" : "boolean",
+            "default" : true,
             "description" : "Whether this client is enabled"
           },
           "appUrl" : {
@@ -167,7 +168,7 @@
         "properties" : {
           "nameIdFormat" : {
             "$ref" : "#/components/schemas/NameIdFormat",
-            "description" : "Name ID format to use for the subject"
+            "description" : "Name ID format to use for the subject when the SAML request does not specify one, or always when forceNameIdFormat is true. Set to username when a client is created or replaced without a value. A client without a stored format, such as one created before this setting was always populated, uses the format requested by the SAML client, which a partial update leaves unchanged unless a value is provided."
           },
           "forceNameIdFormat" : {
             "type" : "boolean",
@@ -175,10 +176,12 @@
           },
           "includeAuthnStatement" : {
             "type" : "boolean",
+            "default" : true,
             "description" : "Include AuthnStatement in the SAML response"
           },
           "signDocuments" : {
             "type" : "boolean",
+            "default" : true,
             "description" : "Sign SAML documents on the server side"
           },
           "signAssertions" : {
@@ -187,14 +190,17 @@
           },
           "clientSignatureRequired" : {
             "type" : "boolean",
+            "default" : true,
             "description" : "Require client to sign SAML requests"
           },
           "forcePostBinding" : {
             "type" : "boolean",
+            "default" : true,
             "description" : "Force POST binding for SAML responses"
           },
           "frontChannelLogout" : {
             "type" : "boolean",
+            "default" : true,
             "description" : "Use front-channel logout (browser redirect)"
           },
           "signatureAlgorithm" : {

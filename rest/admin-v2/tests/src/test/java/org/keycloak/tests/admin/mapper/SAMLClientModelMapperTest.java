@@ -202,7 +202,7 @@ public class SAMLClientModelMapperTest {
     }
 
     @TestOnServer
-    public void fromModel_nullBooleanAttributesReturnNull(KeycloakSession session) {
+    public void fromModel_absentAttributesReturnEffectiveValues(KeycloakSession session) {
         RealmModel realm = session.realms().getRealmByName("master");
         session.getContext().setRealm(realm);
 
@@ -216,10 +216,13 @@ public class SAMLClientModelMapperTest {
 
             assertThat(rep.getNameIdFormat(), nullValue());
             assertThat(rep.getForceNameIdFormat(), nullValue());
-            assertThat(rep.getIncludeAuthnStatement(), nullValue());
-            assertThat(rep.getSignDocuments(), nullValue());
+            // the runtime treats an absent attribute as false, which is reported such that an unrelated patch
+            // does not apply the true default
+            assertThat(rep.getIncludeAuthnStatement(), is(false));
+            assertThat(rep.getSignDocuments(), is(false));
             assertThat(rep.getSignAssertions(), nullValue());
-            assertThat(rep.getClientSignatureRequired(), nullValue());
+            assertThat(rep.getClientSignatureRequired(), is(false));
+            assertThat(rep.getForcePostBinding(), is(false));
             assertThat(rep.getSignatureAlgorithm(), nullValue());
             assertThat(rep.getAllowEcpFlow(), nullValue());
         } finally {
