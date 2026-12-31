@@ -102,15 +102,15 @@ public class LinkedAccountsResource {
      * account to.When the {@code linked} param is {@code true}, all providers currently linked to the user are returned in
      * the form of {@link LinkedAccountRepresentation} objects, including those associated with organizations.
      * </p>
-     * When the {@code linked} param is {@code false}, only the identity providers not linked to organizations (i.e. realm
-     * level providers) will be returned and be made available for linking.
+     * When the {@code linked} param is {@code false}, available realm-level providers are returned for users who are not
+     * managed members of an enabled organization. Organization-associated providers are not offered for linking.
      *
      * @param linked a {@link Boolean} indicating whether to return only the linked providers ({@code true}) or only the
      *               providers available for linking ({@code false}).
      * @param search Filter to search specific providers by name. Search can be prefixed (name*), contains (*name*) or exact (\"name\"). Default prefixed.
      * @param firstResult Pagination offset.
      * @param maxResults Maximum results size.
-     * @return a set of {@link LinkedAccountRepresentation} sorted by the {code guiOrder}.
+     * @return linked accounts sorted by {@code guiOrder}, or available providers sorted by alias.
      */
     @GET
     @Path("/")
@@ -139,7 +139,9 @@ public class LinkedAccountsResource {
                     .sorted(), firstResult, maxResults)
                     .toList();
         } else {
-            if (Organizations.resolveHomeBroker(session, user).isEmpty()) {
+            if (!Organizations.getManagedOrganizations(session, user).isEmpty()) {
+                linkedAccounts = List.of();
+            } else {
                 // we want all enabled, realm-level identity providers available (i.e. not already linked) for the user to link their accounts to.
                 String fedAliasesToExclude = session.users().getFederatedIdentitiesStream(realm, user).map(FederatedIdentityModel::getIdentityProvider)
                         .collect(Collectors.joining(","));
@@ -154,8 +156,6 @@ public class LinkedAccountsResource {
                 linkedAccounts = session.identityProviders().getAllStream(IdentityProviderQuery.userAuthentication().with(searchOptions), firstResult, maxResults)
                         .map(idp -> this.toLinkedAccount(idp, null, null))
                         .toList();
-            } else {
-                linkedAccounts = List.of();
             }
         }
         return Cors.builder().auth().checkAllowedOrigins(auth.getToken()).add(Response.ok(linkedAccounts));

@@ -82,6 +82,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelDuplicateException;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.ModelIllegalStateException;
+import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserConsentModel;
 import org.keycloak.models.UserCredentialModel;
@@ -582,9 +583,9 @@ public class UserResource {
     }
 
     private Stream<FederatedIdentityLinkRepresentation> getAvailableIdentityProviderLinks(String search, Integer firstResult, Integer maxResults) {
-        // mirror the account console's LinkedAccountsResource: a managed organization member cannot be linked
-        // to any further identity provider, and organization-scoped providers are never offered for linking
-        if (!Organizations.resolveHomeBroker(session, user).isEmpty()) {
+        // Mirror the account console: managed members are not offered providers, and organization-scoped
+        // providers are never offered for linking.
+        if (!Organizations.getManagedOrganizations(session, user).isEmpty()) {
             return Stream.empty();
         }
 
@@ -670,12 +671,12 @@ public class UserResource {
             throw ErrorResponse.exists("User is already linked with provider");
         }
 
-        if (!Organizations.resolveHomeBroker(session, user).isEmpty()) {
+        FederatedIdentityModel socialLink = new FederatedIdentityModel(provider, rep.getUserId(), rep.getUserName());
+        try {
+            session.users().addFederatedIdentity(realm, user, socialLink);
+        } catch (ModelValidationException e) {
             throw ErrorResponse.error("Cannot add identity provider link to a managed organization member.", Status.BAD_REQUEST);
         }
-
-        FederatedIdentityModel socialLink = new FederatedIdentityModel(provider, rep.getUserId(), rep.getUserName());
-        session.users().addFederatedIdentity(realm, user, socialLink);
         adminEvent.operation(OperationType.CREATE).resourcePath(session.getContext().getUri()).representation(rep).success();
         return Response.noContent().build();
     }

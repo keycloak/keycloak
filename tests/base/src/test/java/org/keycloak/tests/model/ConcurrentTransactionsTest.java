@@ -19,20 +19,27 @@ package org.keycloak.tests.model;
 
 import java.sql.Connection;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.keycloak.broker.oidc.OIDCIdentityProviderFactory;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientProvider;
 import org.keycloak.models.Constants;
+import org.keycloak.models.FederatedIdentityModel;
+import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
+import org.keycloak.models.ModelValidationException;
+import org.keycloak.models.OrganizationModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
+import org.keycloak.organization.OrganizationProvider;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ManagedRealm;
@@ -188,6 +195,120 @@ public class ConcurrentTransactionsTest {
             });
         } finally {
             tearDownRealm(session, "original");
+        }
+    }
+
+    @TestOnServer
+    public void addFederatedIdentitySerializesConcurrentLinks(KeycloakSession session) throws Exception {
+        String realmName = "federated-identity-lock";
+        String firstProvider = "first-provider";
+        String secondProvider = "second-provider";
+        AtomicReference<String> userId = new AtomicReference<>();
+        KeycloakSessionFactory sessionFactory = session.getKeycloakSessionFactory();
+
+        try {
+            KeycloakModelUtils.runJobInTransaction(sessionFactory, session.getContext(), setupSession -> {
+                RealmModel realm = setupSession.realms().createRealm(realmName);
+                setupSession.getContext().setRealm(realm);
+                realm.setDefaultRole(setupSession.roles().addRealmRole(realm, Constants.DEFAULT_ROLES_ROLE_PREFIX + "-" + realm.getName()));
+                realm.setOrganizationsEnabled(true);
+
+                OrganizationProvider organizations = setupSession.getProvider(OrganizationProvider.class);
+                OrganizationModel organization = organizations.create("test-org", "test-org");
+                UserModel member = setupSession.users().addUser(realm, "member");
+                Assertions.assertTrue(organizations.addManagedMember(organization, member));
+                userId.set(member.getId());
+
+                for (String alias : List.of(firstProvider, secondProvider)) {
+                    IdentityProviderModel idp = new IdentityProviderModel();
+                    idp.setAlias(alias);
+                    idp.setProviderId(OIDCIdentityProviderFactory.PROVIDER_ID);
+                    idp.setEnabled(true);
+                    Assertions.assertTrue(organizations.addIdentityProvider(organization, setupSession.identityProviders().create(idp)));
+                }
+            });
+
+            CountDownLatch firstLinkAdded = new CountDownLatch(1);
+            CountDownLatch allowFirstCommit = new CountDownLatch(1);
+            CountDownLatch secondAddAttempted = new CountDownLatch(1);
+            CountDownLatch secondAttemptFinished = new CountDownLatch(1);
+            AtomicReference<Throwable> exceptionHolder = new AtomicReference<>();
+
+            Thread first = new Thread(() -> {
+                try {
+                    KeycloakModelUtils.runJobInTransaction(sessionFactory, currentSession -> {
+                        RealmModel realm = currentSession.realms().getRealmByName(realmName);
+                        currentSession.getContext().setRealm(realm);
+                        UserModel user = currentSession.users().getUserById(realm, userId.get());
+                        currentSession.users().addFederatedIdentity(realm, user,
+                                new FederatedIdentityModel(firstProvider, "first-subject", "first-user"));
+                        firstLinkAdded.countDown();
+                        await(allowFirstCommit);
+                    });
+                } catch (Throwable t) {
+                    exceptionHolder.compareAndSet(null, t);
+                } finally {
+                    firstLinkAdded.countDown();
+                }
+            });
+
+            Thread second = new Thread(() -> {
+                try {
+                    await(firstLinkAdded);
+                    Assertions.assertThrows(ModelValidationException.class,
+                            () -> KeycloakModelUtils.runJobInTransaction(sessionFactory, currentSession -> {
+                                RealmModel realm = currentSession.realms().getRealmByName(realmName);
+                                currentSession.getContext().setRealm(realm);
+                                UserModel user = currentSession.users().getUserById(realm, userId.get());
+                                secondAddAttempted.countDown();
+                                currentSession.users().addFederatedIdentity(realm, user,
+                                        new FederatedIdentityModel(secondProvider, "second-subject", "second-user"));
+                            }), "The second link must be rejected for the managed member");
+                } catch (Throwable t) {
+                    exceptionHolder.compareAndSet(null, t);
+                } finally {
+                    secondAttemptFinished.countDown();
+                }
+            });
+
+            first.start();
+            second.start();
+            try {
+                Assertions.assertTrue(firstLinkAdded.await(LATCH_TIMEOUT_MS, TimeUnit.MILLISECONDS));
+                Assertions.assertTrue(secondAddAttempted.await(LATCH_TIMEOUT_MS, TimeUnit.MILLISECONDS));
+                Assertions.assertFalse(secondAttemptFinished.await(200, TimeUnit.MILLISECONDS),
+                        "The second link validation must wait for the first transaction's user lock");
+            } finally {
+                allowFirstCommit.countDown();
+                first.join(LATCH_TIMEOUT_MS);
+                second.join(LATCH_TIMEOUT_MS);
+            }
+
+            Assertions.assertFalse(first.isAlive(), "First transaction did not complete");
+            Assertions.assertFalse(second.isAlive(), "Second transaction did not complete");
+            Assertions.assertNull(exceptionHolder.get(), "Concurrent link transaction failed");
+
+            KeycloakModelUtils.runJobInTransaction(sessionFactory, currentSession -> {
+                RealmModel realm = currentSession.realms().getRealmByName(realmName);
+                currentSession.getContext().setRealm(realm);
+                UserModel user = currentSession.users().getUserById(realm, userId.get());
+                try (var identities = currentSession.users().getFederatedIdentitiesStream(realm, user)) {
+                    Assertions.assertEquals(List.of(firstProvider), identities.map(FederatedIdentityModel::getIdentityProvider).toList());
+                }
+            });
+        } finally {
+            tearDownRealm(session, realmName);
+        }
+    }
+
+    private void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(LATCH_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                throw new IllegalStateException("Timed out waiting for concurrent transaction");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
         }
     }
 
@@ -371,7 +492,13 @@ public class ConcurrentTransactionsTest {
     private void tearDownRealm(KeycloakSession session, String realmName) {
         RealmModel realm = session.realms().getRealmByName(realmName);
         if (realm != null) {
-            session.realms().removeRealm(realm.getId());
+            RealmModel previousRealm = session.getContext().getRealm();
+            try {
+                session.getContext().setRealm(realm);
+                session.realms().removeRealm(realm.getId());
+            } finally {
+                session.getContext().setRealm(previousRealm);
+            }
         }
     }
 

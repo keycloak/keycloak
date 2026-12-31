@@ -38,6 +38,13 @@ public class IdentityProviderTypeUtil {
         return listTypesFromClass(providerType);
     }
 
+    public static boolean isUserAuthenticationFactory(KeycloakSession session, String factoryId) {
+        KeycloakSessionFactory sf = session.getKeycloakSessionFactory();
+
+        return isUserAuthenticationFactory(sf.getProviderFactory(IdentityProvider.class, factoryId))
+                || isUserAuthenticationFactory(sf.getProviderFactory(SocialIdentityProvider.class, factoryId));
+    }
+
     public static List<String> listFactoriesByCapability(KeycloakSession session, IdentityProviderCapability capability) {
         Set<IdentityProviderType> types = Arrays.stream(IdentityProviderType.values()).filter(t -> t.getCapabilities().contains(capability)).collect(Collectors.toSet());
         return listFactoriesByTypes(session, types);
@@ -66,6 +73,10 @@ public class IdentityProviderTypeUtil {
         return factories.filter(f -> typeClasses.stream().anyMatch(t -> t.isAssignableFrom(getType(f))))
                 .map(ProviderFactory::getId)
                 .toList();
+    }
+
+    private static boolean isUserAuthenticationFactory(ProviderFactory<?> factory) {
+        return factory != null && UserAuthenticationIdentityProvider.class.isAssignableFrom(getType(factory));
     }
 
     private static Class<? extends IdentityProvider> getType(ProviderFactory<?> f) {

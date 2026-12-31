@@ -41,6 +41,13 @@ In this case, the single source of truth for the identity is the organization an
 by the organization.
 If you remove the organization or the member, the account is also removed from the realm.
 
+Managed members can have only one linked identity provider, and it must be associated with one of their managing organizations.
+This applies to first broker login, account-linking actions, and Admin REST API link creation.
+Existing links are not removed.
+A managed member with more than one linked identity provider, or with a link to a provider that is not associated with a managing organization, cannot authenticate through an identity provider until the links are corrected.
+The Account Console and Admin REST API do not list organization-associated providers as available for linking.
+For managed members, these available-provider lists are empty.
+
 On the other hand, unmanaged members are those that can exist without the organization. For instance, when adding an existing
 realm user to an organization, the account belongs to the realm first and foremost and eventually linked to an organization. In this case,
 removing an organization or a member will not remove the account from the realm; the realm is

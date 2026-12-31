@@ -23,8 +23,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.core.MultivaluedMap;
@@ -156,15 +158,8 @@ public class Organizations {
     }
 
     public static List<IdentityProviderModel> resolveHomeBroker(KeycloakSession session, UserModel user) {
-        if (!isEnabled(session)) {
-            return List.of();
-        }
-        OrganizationProvider provider = getProvider(session);
         RealmModel realm = session.getContext().getRealm();
-        List<OrganizationModel> organizations = Optional.ofNullable(user).stream().flatMap(provider::getByMember)
-                .filter(OrganizationModel::isEnabled)
-                .filter((org) -> org.isManaged(user))
-                .toList();
+        List<OrganizationModel> organizations = getManagedOrganizations(session, user);
 
         if (organizations.isEmpty()) {
             return List.of();
@@ -195,6 +190,43 @@ public class Organizations {
         }
 
         return brokers;
+    }
+
+    public static List<OrganizationModel> getManagedOrganizations(KeycloakSession session, UserModel user) {
+        if (!isEnabled(session) || user == null) {
+            return List.of();
+        }
+
+        try (Stream<OrganizationModel> organizations = getProvider(session).getByMember(user)) {
+            return organizations
+                    .filter(OrganizationModel::isEnabled)
+                    .filter(organization -> organization.isManaged(user))
+                    .toList();
+        }
+    }
+
+    public static Set<String> getIdentityProviderAliases(List<OrganizationModel> organizations) {
+        return organizations.stream()
+                .flatMap(OrganizationModel::getIdentityProviders)
+                .map(IdentityProviderModel::getAlias)
+                .collect(Collectors.toSet());
+    }
+
+    public static boolean isBrokerLinkAllowed(KeycloakSession session, RealmModel realm, UserModel user, String providerAlias) {
+        List<OrganizationModel> managedOrganizations = getManagedOrganizations(session, user);
+
+        if (managedOrganizations.isEmpty()) {
+            return true;
+        }
+
+        try (Stream<FederatedIdentityModel> federatedIdentities = session.users().getFederatedIdentitiesStream(realm, user)) {
+            List<FederatedIdentityModel> links = federatedIdentities.limit(2).toList();
+            if (links.size() > 1 || (!links.isEmpty() && !Objects.equals(links.getFirst().getIdentityProvider(), providerAlias))) {
+                return false;
+            }
+        }
+
+        return getIdentityProviderAliases(managedOrganizations).contains(providerAlias);
     }
 
     public static void stripOrganizationId(IdentityProviderRepresentation representation) {

@@ -42,10 +42,15 @@ import org.keycloak.models.OrganizationModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.organization.OrganizationProvider;
 import org.keycloak.representations.idm.ErrorRepresentation;
+import org.keycloak.representations.idm.FederatedIdentityRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
+import org.keycloak.representations.idm.MemberRepresentation;
+import org.keycloak.representations.idm.MembershipType;
 import org.keycloak.representations.idm.OrganizationDomainRepresentation;
+import org.keycloak.representations.idm.OrganizationIdentityProviderLinkRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
+import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -53,6 +58,7 @@ import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
+import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.ui.annotations.InjectPage;
@@ -854,6 +860,58 @@ public class OrganizationTest extends AbstractOrganizationTest {
                     containsInAnyOrder(unicode.getAlias(), quoted.getAlias()));
         } finally {
             adminClient.realm(importedRealm.getRealm()).remove();
+        }
+    }
+
+    @Test
+    public void testRealmImportPreservesManagedMemberFederatedIdentity() {
+        OrganizationRepresentation org = createRepresentation("imported-org", "imported.example");
+        IdentityProviderRepresentation broker = createOrgBroker(org.getAlias());
+        String brokerAlias = broker.getAlias();
+        String username = "managed-member";
+        String externalSubject = "external-subject";
+        UserRepresentation user = UserBuilder.create(username)
+                .email("managed-member@imported.example")
+                .name("Managed", "Member")
+                .federatedLink(brokerAlias, externalSubject, "external-member")
+                .build();
+
+        MemberRepresentation member = new MemberRepresentation(user);
+        member.setMembershipType(MembershipType.MANAGED);
+        org.setMembers(List.of(member));
+        IdentityProviderRepresentation orgBroker = new IdentityProviderRepresentation();
+        orgBroker.setAlias(brokerAlias);
+        OrganizationIdentityProviderLinkRepresentation orgBrokerLink = new OrganizationIdentityProviderLinkRepresentation();
+        orgBrokerLink.setAutoMembership(true);
+        orgBrokerLink.setMembershipType(MembershipType.MANAGED.name());
+        orgBroker.setOrganizationLinks(List.of(orgBrokerLink));
+        org.addIdentityProvider(orgBroker);
+
+        RealmRepresentation realmRep = RealmBuilder.create()
+                .name("managed-member-import-" + KeycloakModelUtils.generateId())
+                .organizationsEnabled(true)
+                .build();
+        realmRep.setIdentityProviders(List.of(broker));
+        realmRep.setUsers(List.of(user));
+        realmRep.setOrganizations(List.of(org));
+
+        adminClient.realms().create(realmRep);
+        RealmResource importedRealm = adminClient.realm(realmRep.getRealm());
+        try {
+            String orgId = importedRealm.organizations().list(null, null).getFirst().getId();
+            String userId = importedRealm.users().search(username, true).getFirst().getId();
+            OrganizationResource importedOrg = importedRealm.organizations().get(orgId);
+            assertEquals(MembershipType.MANAGED, importedOrg.members().member(userId).toRepresentation().getMembershipType());
+            assertEquals(List.of(brokerAlias), importedOrg.identityProviders().getIdentityProviders().stream()
+                    .map(IdentityProviderRepresentation::getAlias)
+                    .toList());
+
+            List<FederatedIdentityRepresentation> links = importedRealm.users().get(userId).getFederatedIdentity();
+            assertEquals(1, links.size());
+            assertEquals(brokerAlias, links.getFirst().getIdentityProvider());
+            assertEquals(externalSubject, links.getFirst().getUserId());
+        } finally {
+            importedRealm.remove();
         }
     }
 

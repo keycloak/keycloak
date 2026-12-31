@@ -3,6 +3,7 @@ package org.keycloak.tests.admin.identityprovider;
 import java.util.List;
 
 import org.keycloak.broker.oidc.OIDCIdentityProviderFactory;
+import org.keycloak.broker.provider.util.IdentityProviderTypeUtil;
 import org.keycloak.broker.saml.SAMLIdentityProviderFactory;
 import org.keycloak.broker.spiffe.SpiffeIdentityProviderConfig;
 import org.keycloak.broker.spiffe.SpiffeIdentityProviderFactory;
@@ -10,6 +11,7 @@ import org.keycloak.models.IdentityProviderCapability;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.IdentityProviderType;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
+import org.keycloak.social.github.GitHubIdentityProviderFactory;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.IdentityProviderBuilder;
@@ -23,6 +25,9 @@ import org.keycloak.tests.client.authentication.external.SpiffeClientAuthTest;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @KeycloakIntegrationTest(config = SpiffeClientAuthTest.SpiffeServerConfig.class)
 public class IdentityProviderTypeTest {
@@ -51,6 +56,16 @@ public class IdentityProviderTypeTest {
         runOnServer.run(s -> {
             List<String> idps = s.identityProviders().getAllStream().map(IdentityProviderModel::getAlias).toList();
             MatcherAssert.assertThat(idps, Matchers.containsInAnyOrder("myoidc", "mysaml"));
+        });
+    }
+
+    @Test
+    public void testIsUserAuthenticationFactory() {
+        runOnServer.run(session -> {
+            assertTrue(IdentityProviderTypeUtil.isUserAuthenticationFactory(session, OIDCIdentityProviderFactory.PROVIDER_ID));
+            assertTrue(IdentityProviderTypeUtil.isUserAuthenticationFactory(session, GitHubIdentityProviderFactory.PROVIDER_ID));
+            assertFalse(IdentityProviderTypeUtil.isUserAuthenticationFactory(session, SpiffeIdentityProviderFactory.PROVIDER_ID));
+            assertFalse(IdentityProviderTypeUtil.isUserAuthenticationFactory(session, "unknown-factory"));
         });
     }
 

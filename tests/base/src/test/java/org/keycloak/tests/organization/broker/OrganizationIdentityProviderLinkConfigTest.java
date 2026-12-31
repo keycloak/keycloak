@@ -20,14 +20,20 @@ package org.keycloak.tests.organization.broker;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
+import org.keycloak.models.FederatedIdentityModel;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.ModelException;
 import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.OrganizationIdentityProviderLinkModel;
 import org.keycloak.models.OrganizationModel;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserModel;
+import org.keycloak.models.UserProvider;
 import org.keycloak.organization.OrganizationProvider;
+import org.keycloak.organization.utils.Organizations;
 import org.keycloak.representations.idm.MembershipType;
 import org.keycloak.representations.idm.OrganizationRepresentation;
+import org.keycloak.storage.UserStoragePrivateUtil;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
@@ -49,6 +55,40 @@ public class OrganizationIdentityProviderLinkConfigTest extends AbstractOrganiza
 
     @InjectRunOnServer
     RunOnServerClient runOnServer;
+
+    @Test
+    public void testExistingFederatedLinkRequiresManagingOrganizationAssociation() {
+        String orgId = createOrganization().getId();
+        String idpAlias = organizationName + "-identity-provider";
+        String userId = addMember(realm.admin().organizations().get(orgId)).getId();
+
+        runOnServer.run(session -> {
+            RealmModel realmModel = session.getContext().getRealm();
+            UserModel member = session.users().getUserById(realmModel, userId);
+            OrganizationProvider provider = session.getProvider(OrganizationProvider.class);
+            OrganizationModel organization = provider.getById(orgId);
+            IdentityProviderModel idp = session.identityProviders().getByAlias(idpAlias);
+
+            assertTrue(provider.updateMembershipType(organization, member, MembershipType.MANAGED));
+
+            try {
+                session.getContext().setRealm(null);
+                UserProvider localUsers = UserStoragePrivateUtil.userLocalStorage(session);
+                assertThrows(ModelValidationException.class, () -> localUsers.addFederatedIdentity(realmModel, member,
+                        new FederatedIdentityModel("unassociated", "subject", "external-user")));
+                localUsers.addFederatedIdentity(realmModel, member, new FederatedIdentityModel(idpAlias, "subject", "external-user"));
+            } finally {
+                session.getContext().setRealm(realmModel);
+            }
+
+            assertTrue(Organizations.isBrokerLinkAllowed(session, realmModel, member, idpAlias));
+
+            assertTrue(provider.removeIdentityProvider(organization, idp));
+
+            assertNotNull(session.users().getFederatedIdentity(realmModel, member, idpAlias));
+            assertFalse(Organizations.isBrokerLinkAllowed(session, realmModel, member, idpAlias));
+        });
+    }
 
     @Test
     public void testC2ValidationAutoMembershipFalseWithManagedRejected() {
