@@ -17,11 +17,14 @@
 
 package org.keycloak.quarkus.runtime.configuration;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.stream.Collectors;
 
 import org.keycloak.config.Option;
+import org.keycloak.quarkus.runtime.cli.PropertyException;
 import org.keycloak.quarkus.runtime.configuration.mappers.PropertyMapper;
 import org.keycloak.utils.StringUtil;
 
@@ -66,7 +69,11 @@ public final class Configuration {
     }
 
     public static boolean isSet(Option<?> option) {
-        return Optional.ofNullable(getKcConfigValue(option.getKey()))
+        return isSet(option.getKey());
+    }
+
+    public static boolean isSet(String key) {
+        return Optional.ofNullable(getKcConfigValue(key))
                 .filter(Configuration::isUserModifiable)
                 .isPresent();
     }
@@ -83,6 +90,26 @@ public final class Configuration {
         return getOptionalKcValue(option.getKey())
                 .map(StringUtil::isBlank)
                 .orElse(true);
+    }
+
+    @SafeVarargs
+    public static void rejectCombinedOptions(Option<?> primary, Option<?>... conflicting) {
+        rejectCombinedOptions(primary.getKey(),
+                Arrays.stream(conflicting).map(Option::getKey).toArray(String[]::new));
+    }
+
+    public static void rejectCombinedOptions(String primaryKey, String... conflictingKeys) {
+        if (!isSet(primaryKey)) {
+            return;
+        }
+        String combined = Arrays.stream(conflictingKeys)
+                .filter(Configuration::isSet)
+                .map(key -> "'" + key + "'")
+                .collect(Collectors.joining(", "));
+        if (!combined.isEmpty()) {
+            throw new PropertyException(
+                    "The option '%s' can't be combined with %s.".formatted(primaryKey, combined));
+        }
     }
 
     public static boolean contains(Option<?> option, String value) {
