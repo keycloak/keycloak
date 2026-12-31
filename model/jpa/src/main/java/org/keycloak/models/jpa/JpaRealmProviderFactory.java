@@ -40,12 +40,14 @@ import org.keycloak.provider.ProviderEventListener;
 public class JpaRealmProviderFactory implements RealmProviderFactory, ProviderEventListener {
 
     private Runnable onClose;
+    private boolean strictNameMatching = true;
 
     public static final String PROVIDER_ID = "jpa";
     public static final int PROVIDER_PRIORITY = 1;
 
     @Override
     public void init(Config.Scope config) {
+        strictNameMatching = StrictNameMatching.isStrict(config, "realm");
     }
 
     @Override
@@ -62,7 +64,7 @@ public class JpaRealmProviderFactory implements RealmProviderFactory, ProviderEv
     @Override
     public JpaRealmProvider create(KeycloakSession session) {
         EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
-        return new JpaRealmProvider(session, em, null, null);
+        return new JpaRealmProvider(session, em, null, null).strictNameMatching(strictNameMatching);
     }
 
     @Override

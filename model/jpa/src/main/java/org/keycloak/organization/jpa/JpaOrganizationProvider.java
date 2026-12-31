@@ -54,6 +54,7 @@ import org.keycloak.models.OrganizationModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserProvider;
+import org.keycloak.models.jpa.StrictNameMatching;
 import org.keycloak.models.jpa.entities.GroupAttributeEntity;
 import org.keycloak.models.jpa.entities.GroupEntity;
 import org.keycloak.models.jpa.entities.IdentityProviderEntity;
@@ -91,9 +92,15 @@ public class JpaOrganizationProvider implements OrganizationProvider {
     private final GroupProvider groupProvider;
     private final UserProvider userProvider;
     private final KeycloakSession session;
+    private final boolean strictNameMatching;
     private final JpaInvitationManager invitationManager;
 
     public JpaOrganizationProvider(KeycloakSession session) {
+        this(session, true);
+    }
+
+    public JpaOrganizationProvider(KeycloakSession session, boolean strictNameMatching) {
+        this.strictNameMatching = strictNameMatching;
         this.session = session;
         em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
         groupProvider = session.groups();
@@ -119,11 +126,11 @@ public class JpaOrganizationProvider implements OrganizationProvider {
             throw new ModelValidationException(e.getMessage());
         }
 
-        if (getByName(name) != null) {
+        if (findByName(name) != null) {
             throw new ModelDuplicateException("A organization with the same name already exists.");
         }
 
-        if (getByAliasEntity(alias) != null) {
+        if (findByAlias(alias) != null) {
             throw new ModelDuplicateException("A organization with the same alias already exists");
         }
 
@@ -298,7 +305,10 @@ public class JpaOrganizationProvider implements OrganizationProvider {
             return null;
         }
 
-        OrganizationEntity entity = getByAliasEntity(alias);
+        OrganizationEntity entity = findByAlias(alias);
+        if (entity != null && !StrictNameMatching.matches(strictNameMatching, "organization alias", alias, entity.getAlias())) {
+            entity = null;
+        }
 
         return entity == null ? null : new OrganizationAdapter(session, getRealm(), entity, this);
     }
@@ -1129,7 +1139,7 @@ public class JpaOrganizationProvider implements OrganizationProvider {
         }
     }
 
-    private OrganizationEntity getByName(String name) {
+    private OrganizationEntity findByName(String name) {
         TypedQuery<OrganizationEntity> query = em.createNamedQuery("getByOrgName", OrganizationEntity.class);
 
         query.setParameter("name", name);
@@ -1142,7 +1152,7 @@ public class JpaOrganizationProvider implements OrganizationProvider {
         }
     }
 
-    private OrganizationEntity getByAliasEntity(String alias) {
+    private OrganizationEntity findByAlias(String alias) {
         TypedQuery<OrganizationEntity> query = em.createNamedQuery("getByOrgAlias", OrganizationEntity.class);
 
         query.setParameter("alias", alias);

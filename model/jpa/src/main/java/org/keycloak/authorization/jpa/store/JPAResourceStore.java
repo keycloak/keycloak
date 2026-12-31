@@ -41,6 +41,7 @@ import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.model.Scope;
 import org.keycloak.authorization.store.ResourceStore;
 import org.keycloak.authorization.store.StoreFactory;
+import org.keycloak.models.jpa.StrictNameMatching;
 import org.keycloak.models.utils.KeycloakModelUtils;
 
 import static org.keycloak.models.jpa.PaginationUtils.paginateQuery;
@@ -54,9 +55,12 @@ public class JPAResourceStore implements ResourceStore {
     private final EntityManager entityManager;
     private final AuthorizationProvider provider;
 
-    public JPAResourceStore(EntityManager entityManager, AuthorizationProvider provider) {
+    private final boolean strictNameMatching;
+
+    public JPAResourceStore(EntityManager entityManager, AuthorizationProvider provider, boolean strictNameMatching) {
         this.entityManager = entityManager;
         this.provider = provider;
+        this.strictNameMatching = strictNameMatching;
     }
 
     @Override
@@ -245,6 +249,9 @@ public class JPAResourceStore implements ResourceStore {
 
         try {
             ResourceEntity resource = query.getSingleResult();
+            if (!StrictNameMatching.matches(strictNameMatching, "authorization resource", name, resource.getName())) {
+                return null;
+            }
             return provider.getStoreFactory().getResourceStore().findById(resourceServer, resource.getId());
         } catch (NoResultException ex) {
             return null;

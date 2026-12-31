@@ -26,6 +26,7 @@ import org.keycloak.authorization.store.AuthorizationStoreFactory;
 import org.keycloak.authorization.store.StoreFactory;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.jpa.StrictNameMatching;
 
 import static org.keycloak.models.jpa.JpaRealmProviderFactory.PROVIDER_PRIORITY;
 
@@ -37,12 +38,14 @@ public class JPAAuthorizationStoreFactory implements AuthorizationStoreFactory {
     @Override
     public StoreFactory create(KeycloakSession session) {
         AuthorizationProvider provider = session.getProvider(AuthorizationProvider.class);
-        return new JPAStoreFactory(getEntityManager(session), provider);
+        return new JPAStoreFactory(getEntityManager(session), provider, strictNameMatching);
     }
+
+    private boolean strictNameMatching = true;
 
     @Override
     public void init(Config.Scope config) {
-
+        strictNameMatching = StrictNameMatching.isStrict(config, "authorization-persister");
     }
 
     @Override

@@ -48,6 +48,7 @@ import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.model.Scope;
 import org.keycloak.authorization.store.PolicyStore;
 import org.keycloak.authorization.store.StoreFactory;
+import org.keycloak.models.jpa.StrictNameMatching;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.authorization.AbstractPolicyRepresentation;
 
@@ -63,9 +64,12 @@ public class JPAPolicyStore implements PolicyStore {
 
     private final EntityManager entityManager;
     private final AuthorizationProvider provider;
-    public JPAPolicyStore(EntityManager entityManager, AuthorizationProvider provider) {
+    private final boolean strictNameMatching;
+
+    public JPAPolicyStore(EntityManager entityManager, AuthorizationProvider provider, boolean strictNameMatching) {
         this.entityManager = entityManager;
         this.provider = provider;
+        this.strictNameMatching = strictNameMatching;
     }
 
     @Override
@@ -122,6 +126,9 @@ public class JPAPolicyStore implements PolicyStore {
 
         try {
             PolicyEntity policy = query.getSingleResult();
+            if (!StrictNameMatching.matches(strictNameMatching, "authorization policy", name, policy.getName())) {
+                return null;
+            }
             return provider.getStoreFactory().getPolicyStore().findById(resourceServer, policy.getId());
         } catch (NoResultException ex) {
             return null;

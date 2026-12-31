@@ -44,6 +44,7 @@ import static org.keycloak.models.jpa.JpaRealmProviderFactory.PROVIDER_PRIORITY;
 public class JpaClientProviderFactory implements ClientProviderFactory {
 
     private Set<String> clientSearchableAttributes = null;
+    private boolean strictNameMatching = true;
 
     private static final List<String> REQUIRED_SEARCHABLE_ATTRIBUTES = Arrays.asList(
         "saml_idp_initiated_sso_url_name",
@@ -54,6 +55,7 @@ public class JpaClientProviderFactory implements ClientProviderFactory {
 
     @Override
     public void init(Config.Scope config) {
+        strictNameMatching = StrictNameMatching.isStrict(config, "client");
         String[] searchableAttrsArr = config.getArray("searchableAttributes");
         if (searchableAttrsArr == null) {
             String s = System.getProperty("keycloak.client.searchableAttributes");
@@ -94,7 +96,7 @@ public class JpaClientProviderFactory implements ClientProviderFactory {
     @Override
     public ClientProvider create(KeycloakSession session) {
         EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
-        return new JpaRealmProvider(session, em, clientSearchableAttributes, null);
+        return new JpaRealmProvider(session, em, clientSearchableAttributes, null).strictNameMatching(strictNameMatching);
     }
 
     @Override

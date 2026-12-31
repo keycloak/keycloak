@@ -36,6 +36,7 @@ import org.keycloak.authorization.jpa.entities.ScopeEntity;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.model.Scope;
 import org.keycloak.authorization.store.ScopeStore;
+import org.keycloak.models.jpa.StrictNameMatching;
 import org.keycloak.models.utils.KeycloakModelUtils;
 
 import static org.keycloak.models.jpa.PaginationUtils.paginateQuery;
@@ -48,9 +49,12 @@ public class JPAScopeStore implements ScopeStore {
     private final EntityManager entityManager;
     private final AuthorizationProvider provider;
 
-    public JPAScopeStore(EntityManager entityManager, AuthorizationProvider provider) {
+    private final boolean strictNameMatching;
+
+    public JPAScopeStore(EntityManager entityManager, AuthorizationProvider provider, boolean strictNameMatching) {
         this.entityManager = entityManager;
         this.provider = provider;
+        this.strictNameMatching = strictNameMatching;
     }
 
     @Override
@@ -111,7 +115,11 @@ public class JPAScopeStore implements ScopeStore {
             query.setParameter("name", name);
 
             String id = query.getSingleResult();
-            return provider.getStoreFactory().getScopeStore().findById(resourceServer, id);
+            Scope scope = provider.getStoreFactory().getScopeStore().findById(resourceServer, id);
+            if (scope != null && !StrictNameMatching.matches(strictNameMatching, "authorization scope", name, scope.getName())) {
+                return null;
+            }
+            return scope;
         } catch (NoResultException nre) {
             return null;
         }

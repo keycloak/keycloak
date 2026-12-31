@@ -40,11 +40,11 @@ public class JPAStoreFactory implements StoreFactory {
     private final JPAPermissionTicketStore permissionTicketStore;
     private boolean readOnly;
 
-    public JPAStoreFactory(EntityManager entityManager, AuthorizationProvider provider) {
-        policyStore = new JPAPolicyStore(entityManager, provider);
+    public JPAStoreFactory(EntityManager entityManager, AuthorizationProvider provider, boolean strictNameMatching) {
+        policyStore = new JPAPolicyStore(entityManager, provider, strictNameMatching);
         resourceServerStore = new JPAResourceServerStore(entityManager, provider);
-        resourceStore = new JPAResourceStore(entityManager, provider);
-        scopeStore = new JPAScopeStore(entityManager, provider);
+        resourceStore = new JPAResourceStore(entityManager, provider, strictNameMatching);
+        scopeStore = new JPAScopeStore(entityManager, provider, strictNameMatching);
         permissionTicketStore = new JPAPermissionTicketStore(entityManager, provider);
     }
 
