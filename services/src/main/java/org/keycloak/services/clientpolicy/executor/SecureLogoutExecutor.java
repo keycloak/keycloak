@@ -19,10 +19,7 @@ package org.keycloak.services.clientpolicy.executor;
 
 import java.util.Optional;
 
-import jakarta.ws.rs.HttpMethod;
-
 import org.keycloak.events.Errors;
-import org.keycloak.http.HttpRequest;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.representations.idm.ClientPolicyExecutorConfigurationRepresentation;
@@ -30,6 +27,7 @@ import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.services.clientpolicy.ClientPolicyContext;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.ClientCRUDContext;
+import org.keycloak.services.clientpolicy.context.LogoutRequestContext;
 import org.keycloak.utils.StringUtil;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -87,9 +85,10 @@ public class SecureLogoutExecutor implements ClientPolicyExecutorProvider<Secure
 
                 return;
             case LOGOUT_REQUEST:
-                HttpRequest request = session.getContext().getHttpRequest();
+                LogoutRequestContext logoutContext = (LogoutRequestContext) context;
 
-                if (HttpMethod.GET.equalsIgnoreCase(request.getHttpMethod()) && !configuration.isAllowFrontChannelLogout()) {
+                // Browser logout events have no token form, regardless of the HTTP method.
+                if (logoutContext.getParams() == null && !configuration.isAllowFrontChannelLogout()) {
                     throwFrontChannelLogoutNotAllowed();
                 }
 
