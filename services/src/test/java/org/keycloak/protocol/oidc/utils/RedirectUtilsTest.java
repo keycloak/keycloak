@@ -270,6 +270,58 @@ public class RedirectUtilsTest {
     }
 
     @Test
+    public void testVerifyRedirectUriNativeWithRegisteredPort() {
+        Set<String> set = Stream.of(
+                "http://127.0.0.1:33418/",
+                "http://[::1]:33418/callback",
+                "http://localhost:33418/app/*",
+                "https://127.0.0.1:8443/secure"
+        ).collect(Collectors.toSet());
+
+        Assert.assertEquals("http://127.0.0.1:33418/", RedirectUtils.verifyRedirectUri(session, null, "http://127.0.0.1:33418/", set, false));
+        Assert.assertEquals("http://127.0.0.1:50999/", RedirectUtils.verifyRedirectUri(session, null, "http://127.0.0.1:50999/", set, false));
+        Assert.assertEquals("http://127.0.0.1/", RedirectUtils.verifyRedirectUri(session, null, "http://127.0.0.1/", set, false));
+        Assert.assertEquals("http://[::1]:50999/callback", RedirectUtils.verifyRedirectUri(session, null, "http://[::1]:50999/callback", set, false));
+        Assert.assertEquals("http://localhost:50999/app/child", RedirectUtils.verifyRedirectUri(session, null, "http://localhost:50999/app/child", set, false));
+
+        // The path still has to match
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "http://127.0.0.1:50999/other", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "http://[::1]:50999/other", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "http://localhost:50999/other", set, false));
+        // The exception is for http loopback hosts only
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "https://127.0.0.1:50999/secure", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "http://127.0.0.2:50999/", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "http://127.0.0.1:50999@invalid.com/", set, false));
+    }
+
+    @Test
+    public void testVerifyRedirectUriNativeWithRegisteredPortAndWildcard() {
+        Set<String> set = Stream.of("http://localhost:33418*").collect(Collectors.toSet());
+
+        Assert.assertEquals("http://localhost:33418/callback", RedirectUtils.verifyRedirectUri(session, null, "http://localhost:33418/callback", set, false));
+        Assert.assertEquals("http://localhost:50999/callback", RedirectUtils.verifyRedirectUri(session, null, "http://localhost:50999/callback", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "http://localhost.invalid.com:50999/callback", set, false));
+    }
+
+    @Test
+    public void testVerifyRequestUriKeepsRegisteredLoopbackPort() {
+        Set<String> set = Stream.of("http://127.0.0.1:8500/request.jwt").collect(Collectors.toSet());
+
+        Assert.assertEquals("http://127.0.0.1:8500/request.jwt", RedirectUtils.verifyRequestUri(session, null, "http://127.0.0.1:8500/request.jwt", set));
+        Assert.assertNull(RedirectUtils.verifyRequestUri(session, null, "http://127.0.0.1:8501/request.jwt", set));
+        // The redirect URI rules still allow any port
+        Assert.assertEquals("http://127.0.0.1:8501/request.jwt", RedirectUtils.verifyRedirectUri(session, null, "http://127.0.0.1:8501/request.jwt", set, false));
+    }
+
+    @Test
+    public void testVerifyRedirectUriRegisteredPortNotLoopback() {
+        Set<String> set = Stream.of("http://example.com:33418/").collect(Collectors.toSet());
+
+        Assert.assertEquals("http://example.com:33418/", RedirectUtils.verifyRedirectUri(session, null, "http://example.com:33418/", set, false));
+        Assert.assertNull(RedirectUtils.verifyRedirectUri(session, null, "http://example.com:50999/", set, false));
+    }
+
+    @Test
     public void testverifyRedirectUriMixedSchemes() {
         Set<String> set = Stream.of(
                 "https://keycloak.org/*",
