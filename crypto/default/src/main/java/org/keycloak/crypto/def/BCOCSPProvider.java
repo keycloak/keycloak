@@ -52,9 +52,11 @@ import org.bouncycastle.asn1.ASN1InputStream;
 import org.bouncycastle.asn1.ASN1Sequence;
 import org.bouncycastle.asn1.DERIA5String;
 import org.bouncycastle.asn1.DEROctetString;
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers;
 import org.bouncycastle.asn1.ocsp.OCSPObjectIdentifiers;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.asn1.x509.AccessDescription;
+import org.bouncycastle.asn1.x509.AlgorithmIdentifier;
 import org.bouncycastle.asn1.x509.AuthorityInformationAccess;
 import org.bouncycastle.asn1.x509.Extension;
 import org.bouncycastle.asn1.x509.Extensions;
@@ -117,7 +119,8 @@ public class BCOCSPProvider extends OCSPProvider {
 
             DigestCalculatorProvider dcp = new JcaDigestCalculatorProviderBuilder().build();
 
-            DigestCalculator digCalc = dcp.get(CertificateID.HASH_SHA1);
+            // RFC 9919 requires SHA-256 for CertID issuer hashes; BouncyCastle has no HASH_SHA256 constant
+            DigestCalculator digCalc = dcp.get(new AlgorithmIdentifier(NISTObjectIdentifiers.id_sha256));
 
             JcaCertificateID certificateID = new JcaCertificateID(digCalc, issuerCertificate, cert.getSerialNumber());
 
