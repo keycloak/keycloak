@@ -3,7 +3,6 @@ package org.keycloak.tests.broker;
 
 import java.util.List;
 
-import org.keycloak.common.Profile;
 import org.keycloak.models.Constants;
 import org.keycloak.representations.idm.ClientPoliciesRepresentation;
 import org.keycloak.representations.idm.ClientRepresentation;
@@ -22,8 +21,6 @@ import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.remote.timeoffset.InjectTimeOffSet;
 import org.keycloak.testframework.remote.timeoffset.TimeOffSet;
-import org.keycloak.testframework.server.KeycloakServerConfig;
-import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.ui.annotations.InjectPage;
 import org.keycloak.testframework.ui.page.LoginPage;
 import org.keycloak.testsuite.util.oauth.AbstractHttpResponse;
@@ -38,7 +35,7 @@ import org.junit.jupiter.api.Test;
  *
  * @author rmartinc
  */
-@KeycloakIntegrationTest(config = IdentityProviderStoreTokenV2Test.IdentityBrokeringAPIV2ServerConfig.class)
+@KeycloakIntegrationTest
 public class IdentityProviderStoreTokenV2Test implements InterfaceIdentityProviderStoreTokenV2Test, InterfaceOIDCIdentityProviderStoreTokenTest {
 
     @InjectRealm(config = IdpRealmConfig.class)
@@ -203,10 +200,4 @@ public class IdentityProviderStoreTokenV2Test implements InterfaceIdentityProvid
         checkSuccessfulTokenResponse(externalTokens);
     }
 
-    static class IdentityBrokeringAPIV2ServerConfig implements KeycloakServerConfig {
-        @Override
-        public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
-            return config.features(Profile.Feature.IDENTITY_BROKERING_API_V2);
-        }
-    }
 }

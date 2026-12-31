@@ -150,8 +150,7 @@ class BuildCommandDistTest {
     void deprecatedByDefaultWarning(KeycloakRunner runner) {
         CLIResult cliResult = runner.run("build", "--db=dev-file");
         cliResult.assertBuild();
-        cliResult.assertMessage("Deprecated features identity-brokering-api:v1 enabled by default. Check the upgrading guide for steps to use later versions if available.");
-        cliResult.assertNoMessage("Deprecated features enabled:");
+        cliResult.assertNoMessage("Deprecated features");
 
         cliResult = runner.run("build", "--db=dev-file", "--features=identity-brokering-api:v2");
         cliResult.assertBuild();
@@ -159,6 +158,10 @@ class BuildCommandDistTest {
 
         cliResult = runner.run("build", "--db=dev-file", "--features=identity-brokering-api");
         cliResult.assertBuild();
-        cliResult.assertMessage("Deprecated features identity-brokering-api:v1 enabled by default. Check the upgrading guide for steps to use later versions if available.");
+        cliResult.assertNoMessage("Deprecated features");
+
+        cliResult = runner.run("build", "--db=dev-file", "--features=identity-brokering-api:v1");
+        cliResult.assertBuild();
+        cliResult.assertMessage("Deprecated features enabled: identity-brokering-api:v1");
     }
 }

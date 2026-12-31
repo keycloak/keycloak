@@ -18,6 +18,7 @@ package org.keycloak.tests.broker;
 
 import java.security.PublicKey;
 
+import org.keycloak.common.Profile;
 import org.keycloak.common.VerificationException;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.protocol.saml.SamlProtocolUtils;
@@ -32,6 +33,8 @@ import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
 import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
+import org.keycloak.testframework.server.KeycloakServerConfig;
+import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.ui.annotations.InjectPage;
 import org.keycloak.testframework.ui.page.LoginPage;
 import org.keycloak.testsuite.util.oauth.AbstractHttpResponse;
@@ -43,7 +46,7 @@ import org.junit.jupiter.api.Assertions;
  *
  * @author rmartinc
  */
-@KeycloakIntegrationTest
+@KeycloakIntegrationTest(config = SamlIdentityProviderStoreTokenV1Test.IdentityBrokeringAPIV1ServerConfig.class)
 public class SamlIdentityProviderStoreTokenV1Test implements InterfaceIdentityProviderStoreTokenV1Test, InterfaceSamlIdentityProviderStoreTokenTest {
 
     @InjectRealm(config = IdpRealmConfig.class)
@@ -108,6 +111,13 @@ public class SamlIdentityProviderStoreTokenV1Test implements InterfaceIdentityPr
             SamlProtocolUtils.verifyDocumentSignature(holder.getSamlDocument(), new HardcodedKeyLocator(realmPubKey));
         } catch (VerificationException e) {
             throw new RuntimeException(e);
+        }
+    }
+
+    static class IdentityBrokeringAPIV1ServerConfig implements KeycloakServerConfig {
+        @Override
+        public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
+            return config.features(Profile.Feature.IDENTITY_BROKERING_API_V1);
         }
     }
 }
