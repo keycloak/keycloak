@@ -17,8 +17,6 @@
 
 package org.keycloak.testsuite.drone;
 
-import java.io.File;
-import java.net.MalformedURLException;
 import java.time.Duration;
 
 import org.keycloak.testsuite.util.WaitUtils;
@@ -45,9 +43,6 @@ import org.openqa.selenium.remote.RemoteWebDriver;
  * @author <a href="mailto:mposolda@redhat.com">Marek Posolda</a>
  */
 public class KeycloakDronePostSetup {
-    public static final String HTML_UNIT_SSL_KEYSTORE_PROP = "htmlunit-ssl-keystore";
-    public static final String HTML_UNIT_SSL_KEYSTORE_PASSWORD_PROP = "htmlunit-ssl-keystore-password";
-    public static final String HTML_UNIT_SSL_KEYSTORE_TYPE_PROP = "htmlunit-ssl-keystore-type";
 
     @Inject
     @ClassScoped // needed in BrowserDriverIgnoreDecider
@@ -113,24 +108,6 @@ public class KeycloakDronePostSetup {
             int timeoutMillis = Integer.parseInt(System.getProperty("htmlunit.timeout", "60000"));
             log.infof("Setting HtmlUnit timeout: %d ms", timeoutMillis);
             options.setTimeout(timeoutMillis);
-
-            // Configure TLS settings if provided
-            final var keystore = System.getProperty(HTML_UNIT_SSL_KEYSTORE_PROP);
-            final var keystorePassword = System.getProperty(HTML_UNIT_SSL_KEYSTORE_PASSWORD_PROP);
-            final var keystoreType = System.getProperty(HTML_UNIT_SSL_KEYSTORE_TYPE_PROP);
-
-            log.info("Check HtmlUnit driver TLS settings");
-
-            if (keystore != null && keystorePassword != null && keystoreType != null) {
-                log.infof("Keystore '%s', password '%s', type '%s'", keystore, keystorePassword, keystoreType);
-
-                options.setUseInsecureSSL(true);
-                try {
-                    options.setSSLClientCertificateKeyStore(new File(keystore).toURI().toURL(), keystorePassword, keystoreType);
-                } catch (MalformedURLException e) {
-                    throw new RuntimeException(e);
-                }
-            }
         }
     }
 

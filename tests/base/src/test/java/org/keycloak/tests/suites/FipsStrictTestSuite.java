@@ -20,8 +20,17 @@ import org.keycloak.tests.forms.LoginSSLTest;
 import org.keycloak.tests.forms.LoginTest;
 import org.keycloak.tests.keys.JavaKeystoreKeyProviderTest;
 import org.keycloak.tests.oid4vc.issuance.signing.OID4VCSdJwtIssuingEndpointTest;
+import org.keycloak.tests.x509.X509BrowserCRLTest;
+import org.keycloak.tests.x509.X509BrowserLoginIssuerDnTest;
+import org.keycloak.tests.x509.X509BrowserLoginSubjectAltNameTest;
+import org.keycloak.tests.x509.X509BrowserLoginSubjectDnTest;
 import org.keycloak.tests.x509.X509BrowserLoginTest;
 import org.keycloak.tests.x509.X509DirectGrantTest;
+import org.keycloak.tests.x509.X509MaxConsumedResponseSizeTest;
+import org.keycloak.tests.x509.X509OCSPResponderFailOpenTest;
+import org.keycloak.tests.x509.X509OCSPResponderSpecificCertTest;
+import org.keycloak.tests.x509.X509OCSPResponderTest;
+import org.keycloak.tests.x509.X509SingleCertificateBrowserCRLTest;
 
 import org.junit.platform.suite.api.AfterSuite;
 import org.junit.platform.suite.api.BeforeSuite;
@@ -41,8 +50,17 @@ import org.junit.platform.suite.api.Suite;
         KcAdmCreateTest.class,
         KcRegTest.class,
         KcRegCreateTest.class,
+        X509BrowserCRLTest.class,
+        X509BrowserLoginIssuerDnTest.class,
+        X509BrowserLoginSubjectAltNameTest.class,
+        X509BrowserLoginSubjectDnTest.class,
         X509BrowserLoginTest.class,
         X509DirectGrantTest.class,
+        X509MaxConsumedResponseSizeTest.class,
+        X509OCSPResponderFailOpenTest.class,
+        X509OCSPResponderSpecificCertTest.class,
+        X509OCSPResponderTest.class,
+        X509SingleCertificateBrowserCRLTest.class,
 })
 public class FipsStrictTestSuite {
 
@@ -65,6 +83,7 @@ public class FipsStrictTestSuite {
 
         @Override
         public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
+            FipsNonStrictTestSuite.configureTruststoreSpi(config);
             return config.features(Profile.Feature.FIPS)
                 .option("fips-mode", "strict")
                 .option("spi-password-hashing-pbkdf2-max-padding-length", "14")
@@ -81,11 +100,13 @@ public class FipsStrictTestSuite {
 
         @Override
         public CertificatesConfigBuilder configure(CertificatesConfigBuilder config) {
+            // This config is applied on top of the config of the test, which keeps the client keystore it selected.
+            String clientKeystore = config.getClientKeystore() != null ? config.getClientKeystore() : "client.bcfks";
             return config
                     .tlsEnabled(true)
                     .mTlsEnabled(true)
                     .keystoreFormat(KeystoreUtil.KeystoreFormat.BCFKS)
-                    .stores("keycloak.bcfks", "keycloak-truststore.bcfks", "client.bcfks", "keycloak-truststore.bcfks");
+                    .stores("keycloak.bcfks", "keycloak-truststore.bcfks", clientKeystore, "keycloak-truststore.bcfks");
         }
     }
 }

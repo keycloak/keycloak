@@ -36,7 +36,6 @@ import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.events.Events;
 import org.keycloak.testframework.https.CertificatesConfig;
 import org.keycloak.testframework.https.CertificatesConfigBuilder;
-import org.keycloak.testframework.https.InjectCertificates;
 import org.keycloak.testframework.https.ManagedCertificates;
 import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.oauth.OAuthClient;
@@ -61,6 +60,9 @@ import org.keycloak.testsuite.util.userprofile.UserProfileUtil;
 import org.keycloak.truststore.FileTruststoreProviderFactory;
 import org.keycloak.truststore.TruststoreProvider;
 
+import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.HttpClientBuilder;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Assertions;
@@ -68,6 +70,9 @@ import org.junit.jupiter.api.Assertions;
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.IdentityMapperType.USERNAME_EMAIL;
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.IdentityMapperType.USER_ATTRIBUTE;
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.ISSUERDN;
+import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTALTNAME_EMAIL;
+import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTALTNAME_OTHERNAME;
+import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTDN;
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTDN_CN;
 import static org.keycloak.authentication.authenticators.x509.X509AuthenticatorConfigModel.MappingSourceType.SUBJECTDN_EMAIL;
 import static org.keycloak.models.AuthenticationExecutionModel.Requirement.ALTERNATIVE;
@@ -79,13 +84,25 @@ import static org.keycloak.models.AuthenticationExecutionModel.Requirement.REQUI
  */
 public class AbstractX509AuthenticationTest {
 
+    static final String EMPTY_CRL_PATH = "empty.crl";
+    static final String EMPTY_EXPIRED_CRL_PATH = "empty-expired.crl";
     public static final String INTERMEDIATE_CA_CRL_PATH = "intermediate-ca.crl";
+    static final String INTERMEDIATE_CA_INVALID_SIGNATURE_CRL_PATH = "intermediate-ca-invalid-signature.crl";
+    static final String INTERMEDIATE_CA_3_CRL_PATH = "intermediate-ca-3.crl";
+    static final String INVALID_CRL_PATH = "invalid.crl";
+
+    // ManagedCertificates resolves a keystore from the classpath root, so these are full classpath paths and not file names.
+    static final String CLIENT_CA_KEYSTORE = "org/keycloak/tests/x509/client-ca.bcfks";
+    static final String TEST_USER_CERT_INTERMEDIARY_CA_KEYSTORE = "org/keycloak/tests/x509/test-user-cert-intermediary-ca.bcfks";
+    static final String TEST_USER_SAN_KEYSTORE = "org/keycloak/tests/x509/test-user-san.bcfks";
+
+    // Serial numbers of the certificates in these keystores, in the decimal form of the login event detail.
+    static final String CLIENT_CA_CERTIFICATE_SERIAL_NUMBER = "4097";
+    static final String TEST_USER_CERT_INTERMEDIARY_CA_CERTIFICATE_SERIAL_NUMBER = "8203";
+    static final String TEST_USER_SAN_CERTIFICATE_SERIAL_NUMBER = "4103";
 
     @InjectRealm(config = X509RealmConfig.class)
     ManagedRealm managedRealm;
-
-    @InjectCertificates(config = X509CertificatesEnabled.class)
-    ManagedCertificates managedCertificates;
 
     @InjectOAuthClient
     OAuthClient oauth;
@@ -262,6 +279,24 @@ public class AbstractX509AuthenticationTest {
                 .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
     }
 
+    protected static X509AuthenticatorConfigModel createLoginSubjectAltNameEmail2UserAttributeConfig() {
+        return new X509AuthenticatorConfigModel()
+                .setConfirmationPageAllowed(true)
+                .setMappingSourceType(SUBJECTALTNAME_EMAIL)
+                .setUserIdentityMapperType(USER_ATTRIBUTE)
+                .setCustomAttributeName("alternative_email")
+                .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
+    }
+
+    protected static X509AuthenticatorConfigModel createLoginSubjectAltNameOtherName2UserAttributeConfig() {
+        return new X509AuthenticatorConfigModel()
+                .setConfirmationPageAllowed(true)
+                .setMappingSourceType(SUBJECTALTNAME_OTHERNAME)
+                .setUserIdentityMapperType(USER_ATTRIBUTE)
+                .setCustomAttributeName("upn")
+                .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
+    }
+
     protected static X509AuthenticatorConfigModel createLoginSubjectEmailWithKeyUsage(String keyUsage) {
         return createLoginSubjectEmail2UsernameOrEmailConfig()
                 .setKeyUsage(keyUsage);
@@ -341,7 +376,42 @@ public class AbstractX509AuthenticationTest {
                 .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
     }
 
-    protected void x509BrowserLogin(X509AuthenticatorConfigModel config, String userId, String username, String attemptedUsername) {
+    protected static X509AuthenticatorConfigModel createLoginSubjectDNToCustomAttributeConfig(boolean canonicalDnEnabled) {
+        return new X509AuthenticatorConfigModel()
+                .setConfirmationPageAllowed(true)
+                .setCanonicalDnEnabled(canonicalDnEnabled)
+                .setMappingSourceType(SUBJECTDN)
+                .setRegularExpression("(.*?)(?:$)")
+                .setUserIdentityMapperType(USER_ATTRIBUTE)
+                .setCustomAttributeName("x509_certificate_identity")
+                .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
+    }
+
+    protected static X509AuthenticatorConfigModel createLoginIssuerDNToCustomAttributeConfig(boolean canonicalDnEnabled) {
+        return new X509AuthenticatorConfigModel()
+                .setConfirmationPageAllowed(true)
+                .setCanonicalDnEnabled(canonicalDnEnabled)
+                .setMappingSourceType(ISSUERDN)
+                .setRegularExpression("(.*?)(?:$)")
+                .setUserIdentityMapperType(USER_ATTRIBUTE)
+                .setCustomAttributeName("x509_certificate_identity")
+                .setCASubjectDN(List.of(AbstractMutualTLSClientTest.CA_CERTIFICATE_SUBJECT_DN));
+    }
+
+    /**
+     * Creates an HTTP client that presents the certificate of another client keystore than the one of the certificates
+     * config. Set it with {@code oauth.httpClient().set(client)} and restore the default with {@code oauth.httpClient().reset()}.
+     *
+     * @param clientKeystore classpath path of the keystore, for example {@link #CLIENT_CA_KEYSTORE}
+     */
+    static CloseableHttpClient newCloseableHttpClient(ManagedCertificates managedCertificates, String clientKeystore) {
+        return HttpClientBuilder.create()
+                .setSSLSocketFactory(new SSLConnectionSocketFactory(
+                        managedCertificates.createClientSSLContext(clientKeystore, "keycloak-truststore.bcfks", true)))
+                .build();
+    }
+
+    protected EventRepresentation x509BrowserLogin(X509AuthenticatorConfigModel config, String userId, String username, String attemptedUsername) {
 
         AuthenticatorConfigRepresentation cfg = newConfig("x509-browser-config", config.getConfig());
         String cfgId = createConfig(browserExecution.getId(), cfg);
@@ -364,9 +434,10 @@ public class AbstractX509AuthenticationTest {
         MatcherAssert.assertThat(eventRep.getDetails().get(Details.X509_CERTIFICATE_SERIAL_NUMBER), Matchers.not(Matchers.is(Matchers.emptyOrNullString())));
         MatcherAssert.assertThat(eventRep.getDetails().get(Details.X509_CERTIFICATE_SUBJECT_DISTINGUISHED_NAME), Matchers.startsWith("EMAILADDRESS=test-user@localhost"));
         MatcherAssert.assertThat(eventRep.getDetails().get(Details.X509_CERTIFICATE_ISSUER_DISTINGUISHED_NAME), Matchers.startsWith("EMAILADDRESS=contact@keycloak.org"));
+        return eventRep;
     }
 
-    private static class X509CertificatesEnabled implements CertificatesConfig {
+    static class X509CertificatesEnabled implements CertificatesConfig {
 
         @Override
         public CertificatesConfigBuilder configure(CertificatesConfigBuilder config) {
@@ -375,7 +446,29 @@ public class AbstractX509AuthenticationTest {
                     .tlsEnabled(true)
                     .mTlsEnabled(true)
                     .keystoreFormat(KeystoreUtil.KeystoreFormat.BCFKS)
-                    .stores("keycloak.bcfks", "keycloak-truststore.pem", "client.bcfks", "keycloak-truststore.bcfks");
+                    .stores("keycloak.bcfks", "keycloak-truststore.pem", clientKeystore(), "keycloak-truststore.bcfks");
+        }
+
+        String clientKeystore() {
+            return "client.bcfks";
+        }
+    }
+
+    // The client certificate has subject alternative names and no CA certificate in its chain.
+    static class X509SanCertificatesEnabled extends X509CertificatesEnabled {
+
+        @Override
+        String clientKeystore() {
+            return TEST_USER_SAN_KEYSTORE;
+        }
+    }
+
+    // The client certificate is issued by the root CA and has no CA certificate in its chain.
+    static class X509SingleCertificatesEnabled extends X509CertificatesEnabled {
+
+        @Override
+        String clientKeystore() {
+            return CLIENT_CA_KEYSTORE;
         }
     }
 

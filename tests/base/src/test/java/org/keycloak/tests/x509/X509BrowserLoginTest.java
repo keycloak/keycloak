@@ -30,6 +30,8 @@ import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
 import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.events.EventAssertion;
+import org.keycloak.testframework.https.InjectCertificates;
+import org.keycloak.testframework.https.ManagedCertificates;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.client.AbstractMutualTLSClientTest;
@@ -64,6 +66,9 @@ import static org.hamcrest.Matchers.startsWith;
 public class X509BrowserLoginTest extends AbstractX509AuthenticationTest {
 
     protected static final Logger log = Logger.getLogger(X509BrowserLoginTest.class);
+
+    @InjectCertificates(config = X509CertificatesEnabled.class)
+    ManagedCertificates managedCertificates;
 
     @Test
     public void loginAsUserFromCertSubjectEmail() {
