@@ -1122,6 +1122,23 @@ This affects custom extensions that use these internal APIs:
 Notable changes may include internal behavior changes that prevent common misconfigurations, bugs that are fixed, or changes to simplify running {project_name}.
 It also lists significant changes to internal APIs.
 
+=== Identity-first login reveals less about accounts
+// https://github.com/keycloak/keycloak/issues/56698
+
+In realms with organizations enabled, entering the username or email of a disabled user on the identity-first login page no longer shows that the account is disabled.
+The login now shows the same pages and messages as for an unknown username, also after a password is entered on that page.
+A disabled user who logs in at a linked identity provider is still told that the account is disabled.
+The `user_disabled` login error event is still recorded.
+
+For an organization domain that does not redirect to an identity provider, and unless *Requires user membership* is enabled, an address without an account now gets its password form from the next authenticator of the flow, the one that serves existing users.
+Such an address therefore also sees the identity providers of the realm that are shown on login, next to the public ones of the organization.
+Custom browser flows need *Username Password Form* after *Organization* for such an address, because *Username Form* and *Password Form* do not work without an account.
+When *Requires user membership* is enabled, an address without an account on an organization domain gets the same password form as before, so that membership is checked for whoever signs in there.
+In that case an existing account can still be told from an unknown address of the domain.
+Also with *Requires user membership*, the password form shown for an unknown address outside of the organization domains offers no passkey.
+Users can still sign in with a passkey on the first page.
+If the client sends a login hint for such an address, the first page is skipped and no passkey is offered.
+
 === Cache transport certificate uses RSA 3072 bits
 
 The automatically generated certificate that secures the communication between {project_name} nodes now uses a 3072-bit RSA key instead of a 2048-bit RSA key.

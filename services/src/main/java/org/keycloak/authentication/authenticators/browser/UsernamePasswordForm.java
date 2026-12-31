@@ -58,7 +58,7 @@ public class UsernamePasswordForm extends AbstractUsernameFormAuthenticator impl
         if (formData.containsKey("cancel")) {
             context.cancelLogin();
             return;
-        } else if (webauthnAuth != null && webauthnAuth.isPasskeysEnabled()
+        } else if (webauthnAuth != null && webauthnAuth.isPasskeysEnabled() && !isPasskeyLoginDisabled(context)
                 && (formData.containsKey(WebAuthnConstants.AUTHENTICATOR_DATA) || formData.containsKey(WebAuthnConstants.ERROR))) {
             // webauth form submission, try to action using the webauthn authenticator
             webauthnAuth.action(context);
@@ -115,7 +115,7 @@ public class UsernamePasswordForm extends AbstractUsernameFormAuthenticator impl
             }
         }
         // setup webauthn data when passkeys enabled
-        if (isConditionalPasskeysEnabled(context.getUser())) {
+        if (isConditionalPasskeysEnabled(context.getUser()) && !isPasskeyLoginDisabled(context)) {
             webauthnAuth.fillContextForm(context);
         }
         Response challengeResponse = challenge(context, formData);
@@ -143,7 +143,7 @@ public class UsernamePasswordForm extends AbstractUsernameFormAuthenticator impl
 
     @Override
     protected Response challenge(AuthenticationFlowContext context, String error, String field) {
-        if (isConditionalPasskeysEnabled(context.getUser())) {
+        if (isConditionalPasskeysEnabled(context.getUser()) && !isPasskeyLoginDisabled(context)) {
             // setup webauthn data when possible
             webauthnAuth.fillContextForm(context);
         }
@@ -164,6 +164,10 @@ public class UsernamePasswordForm extends AbstractUsernameFormAuthenticator impl
     @Override
     public void close() {
 
+    }
+
+    private boolean isPasskeyLoginDisabled(AuthenticationFlowContext context) {
+        return Boolean.parseBoolean(context.getAuthenticationSession().getAuthNote(PASSKEYS_DISABLED));
     }
 
     protected boolean isConditionalPasskeysEnabled(UserModel currentUser) {

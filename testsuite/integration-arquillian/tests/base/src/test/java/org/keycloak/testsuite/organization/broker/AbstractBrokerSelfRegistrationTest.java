@@ -1348,14 +1348,14 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
         oauth.realm(bc.consumerRealmName());
         oauth.openLoginForm();
         loginPage.loginUsername("test@" + org1.getDomains().iterator().next().getName());
-        // only org idp
+        // the org idp and the realm idp, as for an existing user
         assertTrue(loginPage.isSocialButtonPresent(orgIdp.getAlias()));
-        assertFalse(loginPage.isSocialButtonPresent(realmIdp.getAlias()));
+        assertTrue(loginPage.isSocialButtonPresent(realmIdp.getAlias()));
 
         driver.navigate().refresh();
-        // still only org idp
+        // still the org idp and the realm idp, as for an existing user
         assertTrue(loginPage.isSocialButtonPresent(orgIdp.getAlias()));
-        assertFalse(loginPage.isSocialButtonPresent(realmIdp.getAlias()));
+        assertTrue(loginPage.isSocialButtonPresent(realmIdp.getAlias()));
 
         driver.navigate().back();
         // chrome requires refresh, otherwise Sign in button is not active
@@ -1371,9 +1371,9 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
         oauth.realm(bc.consumerRealmName());
         oauth.openLoginForm();
         loginPage.loginUsername("test@" + org1.getDomains().iterator().next().getName());
-        // only org idp
+        // the org idp and the realm idp, as for an existing user
         assertTrue(loginPage.isSocialButtonPresent(orgIdp.getAlias()));
-        assertFalse(loginPage.isSocialButtonPresent(realmIdp.getAlias()));
+        assertTrue(loginPage.isSocialButtonPresent(realmIdp.getAlias()));
 
         String org2Name = "org-2";
         OrganizationResource org2 = managedRealm.admin().organizations().get(createOrganization(org2Name).getId());
@@ -1385,7 +1385,7 @@ public abstract class AbstractBrokerSelfRegistrationTest extends AbstractOrganiz
         loginPage.loginUsername("test@" + org2.toRepresentation().getDomains().iterator().next().getName());
         // resolves to brokers from another organization
         assertFalse(loginPage.isSocialButtonPresent(orgIdp.getAlias()));
-        assertFalse(loginPage.isSocialButtonPresent(realmIdp.getAlias()));
+        assertTrue(loginPage.isSocialButtonPresent(realmIdp.getAlias()));
         assertTrue(loginPage.isSocialButtonPresent(org2Idp.getAlias()));
     }
 
