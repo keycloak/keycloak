@@ -111,6 +111,21 @@ public class ParEndpointTest {
     }
 
     /**
+     * All the values of the {@code resource} parameter are stored, not only the first one.
+     */
+    @Test
+    public void testMultipleResourcesStored() {
+        AuthorizationEndpointRequest req = new AuthorizationEndpointRequest();
+        MultivaluedHashMap<String, String> form = new MultivaluedHashMap<>();
+        form.add(OIDCLoginProtocol.RESOURCE_PARAM, "https://service1");
+        form.add(OIDCLoginProtocol.RESOURCE_PARAM, "https://service2");
+
+        Map<String, String> params = ParEndpoint.flattenDecodedFormParametersToParamsMap(req, form, lenientConfig());
+
+        assertEquals("https://service1 https://service2", params.get(OIDCLoginProtocol.RESOURCE_PARAM));
+    }
+
+    /**
      * The {@code display} parameter is stored as a known parameter.
      */
     @Test
