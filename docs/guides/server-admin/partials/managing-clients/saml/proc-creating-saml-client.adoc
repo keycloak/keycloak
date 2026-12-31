@@ -181,7 +181,7 @@ This tab has many fields for specific situations.  Some fields are covered in ot
 
 ==== Advanced settings
 
-*Assertion Lifespan*:: Specific client lifespan set in the SAML assertion conditions. After that time the assertion will be invalid. If not specified the realm *Access Token Lifespan* is used. The `SessionNotOnOrAfter` attribute is not modified and continue using the *SSO Session Max* time defined at realm level.
+*Assertion Lifespan*:: Specific client lifespan set in the SAML assertion conditions. After that time the assertion will be invalid. If not specified the realm *Access Token Lifespan* is used. The `SessionNotOnOrAfter` attribute uses the realm *SSO Session Max* setting for regular sessions. When a session has *Remember Me* enabled and *SSO Session Max Remember Me* is configured with a value greater than *SSO Session Max*, the remember-me lifespan is used instead.
 
 *ACR to LoA Mapping*:: Define which ACR (Authentication Context Class Reference) value is mapped to which LoA (Level of Authentication). The ACR for SAML is an URI, whereas the LoA must be numeric. This mapping overrides the <@links.serveradmin id="configuring-realms" anchor="_mapping-acr-to-loa-realm" title="ACR to Level of Authentication (LoA) Mapping"/> defined at realm level. Only present if <@links.serveradmin id="authentication" anchor="_step-up-authentication-saml" title="Step-up authentication for SAML"/> feature is enabled.
 
