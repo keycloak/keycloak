@@ -344,8 +344,13 @@ public class LDAPUtils {
     }
 
 
+    // Filters are parsed recursively, so the nesting is limited to keep the stack bounded.
+    private static final int LDAP_FILTER_MAX_DEPTH = 64;
+
     /**
-     * Validate configured customFilter matches the requested format
+     * Validate configured customFilter matches the requested format: it must be enclosed in parentheses and be
+     * a syntactically valid LDAP search filter (RFC 4515), so that a broken filter is rejected when it is saved
+     * and not only when the directory is queried.
      *
      * @param customFilter
      * @throws ComponentValidationException
@@ -361,7 +366,173 @@ public class LDAPUtils {
             if (!customFilter.startsWith("(") || !customFilter.endsWith(")")) {
                 throw new ComponentValidationException("ldapErrorInvalidCustomFilter");
             }
+
+            if (parseLdapFilter(customFilter, 0, 0) != customFilter.length()) {
+                throw new ComponentValidationException("ldapErrorInvalidCustomFilterSyntax");
+            }
         }
+    }
+
+    /**
+     * Checks the structure of the LDAP filter starting at the given index.
+     *
+     * @return the index just after the filter, or -1 if the filter is malformed or nested too deeply
+     */
+    private static int parseLdapFilter(String filter, int start, int depth) {
+        if (depth > LDAP_FILTER_MAX_DEPTH || start >= filter.length() || filter.charAt(start) != '(') {
+            return -1;
+        }
+        int i = start + 1;
+        if (i >= filter.length()) {
+            return -1;
+        }
+
+        char first = filter.charAt(i);
+        if (first == '&' || first == '|' || first == '!') {
+            i++;
+            // The JNDI LDAP provider refuses tabs and newlines right after the operator, but accepts spaces.
+            while (i < filter.length() && filter.charAt(i) == ' ') {
+                i++;
+            }
+            int count = 0;
+            while (i < filter.length() && filter.charAt(i) == '(') {
+                i = parseLdapFilter(filter, i, depth + 1);
+                if (i < 0) {
+                    return -1;
+                }
+                count++;
+                i = skipWhitespace(filter, i);
+            }
+            if (first == '!' && count != 1) {
+                return -1;
+            }
+            return i < filter.length() && filter.charAt(i) == ')' ? i + 1 : -1;
+        }
+
+        int itemStart = i;
+        while (i < filter.length() && filter.charAt(i) != '(' && filter.charAt(i) != ')') {
+            if (filter.charAt(i) == '\\') {
+                i++; // skip the escaped character
+            }
+            i++;
+        }
+        if (i >= filter.length() || filter.charAt(i) != ')') {
+            return -1;
+        }
+        return isValidFilterItem(filter, itemStart, i) ? i + 1 : -1;
+    }
+
+    /**
+     * Checks a single filter item (RFC 4515) between start and end (exclusive): a simple, presence or substring
+     * match, or an extensible match. Whitespace around the attribute is refused, as the JNDI LDAP provider does.
+     * Everything after the "=" is the assertion value and is not checked further.
+     */
+    private static boolean isValidFilterItem(String s, int start, int end) {
+        int i = start;
+        boolean hasAttribute = i < end && s.charAt(i) != ':';
+        if (hasAttribute) {
+            i = scanAttributeDescription(s, i, end);
+            if (i < 0 || i >= end) {
+                return false;
+            }
+            char c = s.charAt(i);
+            if (c == '=') {
+                return true;
+            }
+            if ((c == '~' || c == '<' || c == '>') && i + 1 < end && s.charAt(i + 1) == '=') {
+                return true;
+            }
+        }
+
+        // Extensible match: [attr][":dn"][":" rule]":="
+        boolean dn = false;
+        boolean rule = false;
+        while (i < end && s.charAt(i) == ':') {
+            i++;
+            if (i < end && s.charAt(i) == '=') {
+                return hasAttribute || rule;
+            }
+            int j = i;
+            while (j < end && (isAsciiAlnum(s.charAt(j)) || s.charAt(j) == '.' || s.charAt(j) == '-')) {
+                j++;
+            }
+            if (j == i) {
+                return false;
+            }
+            if (!dn && !rule && j - i == 2 && s.regionMatches(true, i, "dn", 0, 2)) {
+                dn = true;
+            } else if (!rule) {
+                rule = true;
+            } else {
+                return false;
+            }
+            i = j;
+        }
+        return false;
+    }
+
+    /**
+     * Scans an attribute description (RFC 4512): a descriptor or a numeric OID, followed by optional ";option"
+     * parts. It is a plain loop, so long input cannot overflow the stack.
+     *
+     * @return the index just after the description, or -1 if there is none at the start index
+     */
+    private static int scanAttributeDescription(String s, int i, int end) {
+        if (i >= end) {
+            return -1;
+        }
+        char c = s.charAt(i);
+        if (isAsciiAlpha(c)) {
+            while (i < end && (isAsciiAlnum(s.charAt(i)) || s.charAt(i) == '-')) {
+                i++;
+            }
+        } else if (isAsciiDigit(c)) {
+            while (true) {
+                int digits = i;
+                while (i < end && isAsciiDigit(s.charAt(i))) {
+                    i++;
+                }
+                if (i == digits) {
+                    return -1;
+                }
+                if (i < end && s.charAt(i) == '.') {
+                    i++;
+                } else {
+                    break;
+                }
+            }
+        } else {
+            return -1;
+        }
+        while (i < end && s.charAt(i) == ';') {
+            int option = ++i;
+            while (i < end && (isAsciiAlnum(s.charAt(i)) || s.charAt(i) == '-')) {
+                i++;
+            }
+            if (i == option) {
+                return -1;
+            }
+        }
+        return i;
+    }
+
+    private static boolean isAsciiAlpha(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    private static boolean isAsciiAlnum(char c) {
+        return isAsciiAlpha(c) || isAsciiDigit(c);
+    }
+
+    private static int skipWhitespace(String s, int i) {
+        while (i < s.length() && Character.isWhitespace(s.charAt(i))) {
+            i++;
+        }
+        return i;
     }
 
     private static LDAPQuery createLdapQueryForRangeAttribute(LDAPStorageProvider ldapProvider, LDAPObject ldapObject, String name) {
