@@ -20,6 +20,8 @@ package org.keycloak.tests.conformance;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.keycloak.common.Profile;
 import org.keycloak.testframework.conformance.ConformanceTls;
@@ -39,41 +41,51 @@ import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
  * <li>the requests Keycloak sends to the URLs the suite publishes on its container internal host, e.g. the jwks_uri,
  * request_uri or sector_identifier_uri of a dynamically registered client, go through a tunnel to the suite, see
  * {@link OpenIdConformanceServer#keycloakProxyMapping()}</li>
- * <li>the conformance test adjustment of the ID tokens, a script based protocol mapper of this module
- * (src/main/resources/conformance-adjustment-oidc-id-token.js), see there for what it changes and why</li>
+ * <li>the conformance test adjustments of the ID tokens, script based protocol mappers of this module
+ * (src/main/resources/conformance-adjustment-oidc-id-token.js and conformance-adjustment-fapi-id-token.js), see there
+ * for what they change and why</li>
  * </ul>
+ * The FAPI 2.0 tests extend it with mutual TLS ({@link org.keycloak.tests.conformance.fapi2.Fapi2ServerConfig}), so
+ * they run on a server of their own.
  */
 public class ConformanceServerConfig implements KeycloakServerConfig {
 
-    // Written once, as a different path on every configuration would restart the server for every test class
-    private static Path truststore;
+    // Written once per content, as a different path on every configuration would restart the server for every test
+    // class
+    private static final Map<String, Path> TRUSTSTORES = new HashMap<>();
 
     @Override
     public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
         // The scripts feature and the deployment of this module as a provider are only there for the conformance test
-        // adjustment of the ID tokens, which is a script based protocol mapper of this module
+        // adjustments of the ID tokens, which are script based protocol mappers of this module
         return config.features(Profile.Feature.SCRIPTS)
                 .dependencyCurrentProject()
                 .option("https-protocols", ConformanceTls.PROTOCOLS)
                 .option("https-cipher-suites", ConformanceTls.BCP195_CIPHERS)
                 .option("hostname", OpenIdConformanceServer.KEYCLOAK_BASE_URI.toString())
-                .option("truststore-paths", truststore().toString())
+                .option("truststore-paths", truststore(trustedCertificatesPem()).toString())
                 .option("tls-hostname-verifier", "ANY")
                 .option("spi-connections-http-client--default--proxy-mappings",
                         OpenIdConformanceServer.instance().keycloakProxyMapping());
     }
 
-    private static synchronized Path truststore() {
-        if (truststore == null) {
+    /**
+     * The PEM encoded certificates Keycloak trusts, by default the suite's TLS certificate.
+     */
+    protected String trustedCertificatesPem() {
+        return OpenIdConformanceServer.instance().certificatePem() + "\n";
+    }
+
+    private static synchronized Path truststore(String certificatesPem) {
+        return TRUSTSTORES.computeIfAbsent(certificatesPem, pem -> {
             try {
                 Path path = Files.createTempFile("keycloak-conformance-truststore", ".pem");
                 path.toFile().deleteOnExit();
-                Files.writeString(path, OpenIdConformanceServer.instance().certificatePem() + "\n");
-                truststore = path;
+                Files.writeString(path, pem);
+                return path;
             } catch (IOException e) {
                 throw new RuntimeException("Failed to write the conformance truststore", e);
             }
-        }
-        return truststore;
+        });
     }
 }
