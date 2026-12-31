@@ -21,6 +21,7 @@ import java.lang.reflect.Proxy;
 
 import org.keycloak.broker.oidc.OIDCIdentityProvider;
 import org.keycloak.broker.oidc.OIDCIdentityProviderConfig;
+import org.keycloak.broker.oidc.OIDCIdentityProviderFactory;
 import org.keycloak.broker.provider.AbstractIdentityProvider;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.models.IdentityProviderModel;
@@ -49,6 +50,17 @@ public class OIDCIdentityProviderTest {
     private static final String SESSION_STATE_FROM_TOKEN_RESPONSE = "session-state-from-token-response";
 
     private static final ResteasyKeycloakSessionFactory sessionFactory = new ResteasyKeycloakSessionFactory();
+
+    @Test
+    public void validateSignature_defaultsToTrueWhenAbsent() {
+        OIDCIdentityProviderConfig config = new OIDCIdentityProviderConfig(new IdentityProviderModel());
+        config.setProviderId(OIDCIdentityProviderFactory.PROVIDER_ID);
+
+        Assert.assertTrue(config.isValidateSignature());
+
+        config.setValidateSignature(false);
+        Assert.assertFalse(config.isValidateSignature());
+    }
 
     @Test
     public void extractIdentity_sidInIdToken_noSessionState_usesSid() throws IOException {
