@@ -153,6 +153,30 @@ public class OID4VPDirectPostJwtTest extends OID4VPVerifierTestBase {
     }
 
     @Test
+    public void encryptedWalletErrorReturnsToTheLoginPage() {
+        JsonNode request = requestObject();
+
+        Oid4vpDirectPostResponse response =
+                wallet.directPostJwt(request, wallet.encryptedError(request, "access_denied", "Refused"));
+        assertEquals(200, response.getStatusCode());
+
+        driver.open(response.getRedirectUri());
+        assertReturnedToLoginPage("Access denied when authenticating with " + IDP_ALIAS);
+    }
+
+    @Test
+    public void unencryptedWalletErrorIsAccepted() {
+        JsonNode request = requestObject();
+
+        // A wallet that cannot encrypt may still send an error (OID4VP 1.0 section 8.3.1).
+        Oid4vpDirectPostResponse response = wallet.directPostError(request, "invalid_request", null);
+        assertEquals(200, response.getStatusCode());
+
+        driver.open(response.getRedirectUri());
+        assertReturnedToLoginPage("Unexpected error when authenticating with identity provider");
+    }
+
+    @Test
     public void directPostRejectsUnencryptedPresentation() throws Exception {
         OID4VCTestContext credential = issueCredential();
         JsonNode request = requestObject();

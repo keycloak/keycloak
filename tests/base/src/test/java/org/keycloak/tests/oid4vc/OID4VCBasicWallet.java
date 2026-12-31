@@ -373,6 +373,13 @@ public class OID4VCBasicWallet {
                 .send();
     }
 
+    public Oid4vpDirectPostResponse directPostError(JsonNode request, String error, String errorDescription) {
+        return oauth.oid4vc().oid4vpDirectPostRequest(request.path("response_uri").asText())
+                .error(error, errorDescription)
+                .state(request.path("state").asText())
+                .send();
+    }
+
     public Oid4vpDirectPostResponse directPostJwt(JsonNode request, String encryptedResponse) {
         return oauth.oid4vc().oid4vpDirectPostRequest(request.path("response_uri").asText())
                 .response(encryptedResponse)
@@ -388,6 +395,15 @@ public class OID4VCBasicWallet {
         return encryptResponse(request, vpToken, request.path("state").asText(), jwk, jwk.path("kid").asText());
     }
 
+    public String encryptedError(JsonNode request, String error, String errorDescription) {
+        JsonNode jwk = encryptionJwk(request);
+        ObjectNode payload = JsonSerialization.mapper.createObjectNode();
+        payload.put("error", error);
+        payload.put("error_description", errorDescription);
+        payload.put("state", request.path("state").asText());
+        return encryptPayload(request, payload, jwk, jwk.path("kid").asText(), JWEConstants.A128GCM);
+    }
+
     // Encrypts as a HAIP wallet would (apv bound to the request nonce).
     public String encryptResponse(JsonNode request, String vpToken, String state, JsonNode jwkNode, String kid) {
         return encryptResponse(request, vpToken, state, jwkNode, kid, JWEConstants.A128GCM);
@@ -395,13 +411,16 @@ public class OID4VCBasicWallet {
 
     public String encryptResponse(JsonNode request, String vpToken, String state, JsonNode jwkNode, String kid,
             String enc) {
+        ObjectNode payload = JsonSerialization.mapper.createObjectNode();
+        payload.put(OID4VCConstants.VP_TOKEN, vpToken);
+        payload.put("state", state);
+        return encryptPayload(request, payload, jwkNode, kid, enc);
+    }
+
+    private static String encryptPayload(JsonNode request, ObjectNode payload, JsonNode jwkNode, String kid, String enc) {
         try {
             JWK jwk = JsonSerialization.mapper.convertValue(jwkNode, JWK.class);
             PublicKey publicKey = JWKParser.create(jwk).toPublicKey();
-
-            ObjectNode payload = JsonSerialization.mapper.createObjectNode();
-            payload.put(OID4VCConstants.VP_TOKEN, vpToken);
-            payload.put("state", state);
 
             JWEHeader header = JWEHeader.builder()
                     .algorithm(JWEConstants.ECDH_ES)
