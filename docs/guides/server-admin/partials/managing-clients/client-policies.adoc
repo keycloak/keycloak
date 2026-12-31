@@ -129,6 +129,7 @@ on the OIDC authorization request). Events are:
 * Sending a token revocation request
 * Sending a token introspection request
 * Sending a userinfo request
+* Sending an OpenID Connect RP-Initiated Logout request to the logout endpoint (the event is triggered when the client is identified by the `client_id` or `id_token_hint` parameter, before the user is logged out)
 * Sending a logout request with a refresh token (note that logout with refresh token is proprietary {project_name} functionality unsupported by any specification. It is rather recommended to rely on the <@links.serveradmin id="sso-protocols" anchor="_oidc-logout" title="official OIDC logout"/>).
 
 On each event, an executor can work in multiple phases. For example, on creating/updating a client, the executor can modify the client configuration by autoconfigure specific client

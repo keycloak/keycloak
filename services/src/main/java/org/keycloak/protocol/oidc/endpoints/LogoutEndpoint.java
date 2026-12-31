@@ -79,9 +79,11 @@ import org.keycloak.representations.LogoutToken;
 import org.keycloak.representations.RefreshToken;
 import org.keycloak.services.CorsErrorResponseException;
 import org.keycloak.services.ErrorPage;
+import org.keycloak.services.ErrorPageException;
 import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.LogoutRequestContext;
+import org.keycloak.services.clientpolicy.context.RpInitiatedLogoutRequestContext;
 import org.keycloak.services.cors.Cors;
 import org.keycloak.services.managers.AuthenticationManager;
 import org.keycloak.services.managers.AuthenticationSessionManager;
@@ -255,6 +257,18 @@ public class LogoutEndpoint {
                 return ErrorPage.error(session, null, Response.Status.BAD_REQUEST, Messages.CLIENT_DISABLED);
             }
             session.getContext().setClient(client);
+
+            // Apply client policies before any logout session is created or any user session is logged out
+            try {
+                session.clientPolicy().triggerOnEvent(new RpInitiatedLogoutRequestContext(client, idToken, postLogoutRedirectUri));
+            } catch (ClientPolicyException cpe) {
+                event.event(EventType.LOGOUT);
+                event.detail(Details.REASON, Details.CLIENT_POLICY_ERROR);
+                event.detail(Details.CLIENT_POLICY_ERROR, cpe.getError());
+                event.detail(Details.CLIENT_POLICY_ERROR_DETAIL, cpe.getErrorDetail());
+                event.error(cpe.getError());
+                throw ErrorPageException.oauthError(session, null, cpe.getErrorStatus(), cpe.getError(), cpe.getErrorDetail());
+            }
         }
 
         String validatedRedirectUri = null;
