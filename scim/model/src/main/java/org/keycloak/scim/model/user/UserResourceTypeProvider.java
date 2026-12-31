@@ -25,12 +25,14 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.Permissions;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserManager;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserProvider;
 import org.keycloak.models.jpa.entities.GroupEntity;
 import org.keycloak.models.jpa.entities.UserEntity;
 import org.keycloak.models.jpa.entities.UserGroupMembershipEntity;
+import org.keycloak.models.jpa.entities.UserRoleMappingEntity;
 import org.keycloak.scim.filter.ScimFilterParser;
 import org.keycloak.scim.filter.ScimFilterParser.FilterContext;
 import org.keycloak.scim.model.filter.ScimAttributeJpaExpressionResolver;
@@ -309,6 +311,14 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
                 }
                 return permissions.hasPermission(group, AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, AdminPermissionsSchema.VIEW);
             }
+            // the same rules apply to roles: operators other than eq require permission to view all roles
+            if ("roles.value".equalsIgnoreCase(path) || "roles".equalsIgnoreCase(path)) {
+                if (value == null) {
+                    return permissions.hasPermission(AdminPermissionsSchema.ROLES_RESOURCE_TYPE, AdminPermissionsSchema.VIEW);
+                }
+                RoleModel role = session.roles().getRoleById(realm, value);
+                return role != null && permissions.hasPermission(role, AdminPermissionsSchema.ROLES_RESOURCE_TYPE, AdminPermissionsSchema.VIEW);
+            }
             return true;
         };
 
@@ -345,6 +355,12 @@ public class UserResourceTypeProvider extends AbstractScimResourceTypeProvider<U
                     cb.equal(group.get("type"), GroupModel.Type.REALM.intValue())
             );
             return membership.get("groupId");
+        }
+        if ("roles".equals(attribute.getName())) {
+            Root<UserRoleMappingEntity> mapping = subquery.from(UserRoleMappingEntity.class);
+
+            subquery.where(cb.equal(mapping.get("user").get("id"), root.get("id")));
+            return mapping.get("roleId");
         }
         return null;
     }

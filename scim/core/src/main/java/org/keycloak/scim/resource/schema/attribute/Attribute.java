@@ -9,6 +9,7 @@ import java.util.function.Function;
 
 import org.keycloak.common.util.TriConsumer;
 import org.keycloak.models.Model;
+import org.keycloak.scim.resource.ResourceTypeRepresentation;
 import org.keycloak.scim.resource.schema.ModelSchema;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,6 +29,9 @@ public class Attribute<M extends Model, R> {
     public static final String RETURNED_DEFAULT = "default";
     public static final String RETURNED_REQUEST = "request";
     public static final String RETURNED_NEVER = "never";
+
+    /** Default mutability of an attribute, else immutable or readOnly */
+    private static final String READ_WRITE = "readWrite";
 
     public static String getSchema(String name) {
         requireNonNull(name, "name is required");
@@ -100,7 +104,7 @@ public class Attribute<M extends Model, R> {
     private String resolvedModelAttributeName;
     private boolean modelAttributeNameResolved;
     private String type;
-    private String mutability;
+    private String mutability = READ_WRITE;
     private String returned = RETURNED_DEFAULT;
     private boolean multivalued;
     private Class<?> complexType;
@@ -176,8 +180,16 @@ public class Attribute<M extends Model, R> {
         this.mutability = mutability;
     }
 
+    public String getMutability() {
+        return mutability;
+    }
+
     public boolean isImmutable() {
         return Objects.equals(mutability, "immutable");
+    }
+
+    public boolean isReadOnly() {
+        return Objects.equals(mutability, "readOnly");
     }
 
     public String getReturned() {
@@ -470,6 +482,11 @@ public class Attribute<M extends Model, R> {
 
         public Builder<M, R> immutable() {
             this.mutability = "immutable";
+            return this;
+        }
+
+        public Builder<M, R> readOnly() {
+            this.mutability = "readOnly";
             return this;
         }
 

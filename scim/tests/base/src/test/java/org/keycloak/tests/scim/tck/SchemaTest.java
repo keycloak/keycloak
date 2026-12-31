@@ -105,7 +105,7 @@ public class SchemaTest extends AbstractScimTest {
                 .map(Schema.Attribute::getName)
                 .collect(Collectors.toSet());
 
-        assertEquals(14, attributeNames.size(), "User schema should have exactly 14 attributes");
+        assertEquals(15, attributeNames.size(), "User schema should have exactly 15 attributes");
 
         assertAttribute(findAttribute(schema, "userName"), "string", false, true, false, "readWrite", "server");
         assertAttribute(findAttribute(schema, "emails"), "complex", true, false, false, "readWrite", "global");
@@ -121,8 +121,10 @@ public class SchemaTest extends AbstractScimTest {
         assertAttribute(findAttribute(schema, "profileUrl"), "string", false, false, false, "readWrite", "none");
         assertAttribute(findAttribute(schema, "active"), "boolean", false, false, false, "readWrite", "none");
         assertAttribute(findAttribute(schema, "groups"), "complex", true, false, false, "readWrite", "none");
+        assertAttribute(findAttribute(schema, "roles"), "complex", true, false, false, "readOnly", "none");
         assertEquals("default", findAttribute(schema, "emails").getReturned());
         assertEquals("request", findAttribute(schema, "groups").getReturned());
+        assertEquals("request", findAttribute(schema, "roles").getReturned());
         assertNull(findAttribute(schema, "userName").getSubAttributes());
 
         // Verify name sub-attributes
@@ -143,6 +145,7 @@ public class SchemaTest extends AbstractScimTest {
 
         assertMultiValuedComplexSubAttributes(findAttribute(schema, "emails"), "readWrite", false, null);
         assertMultiValuedComplexSubAttributes(findAttribute(schema, "groups"), "immutable", true, List.of("Group"));
+        assertMultiValuedComplexSubAttributes(findAttribute(schema, "roles"), "readOnly", false, null);
     }
 
     @Test

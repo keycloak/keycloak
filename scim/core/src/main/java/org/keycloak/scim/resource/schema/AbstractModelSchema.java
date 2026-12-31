@@ -440,6 +440,15 @@ public abstract class AbstractModelSchema<M extends Model, R extends ResourceTyp
         Objects.requireNonNull(attribute, "attribute cannot be null");
         Objects.requireNonNull(operation, "operation cannot be null");
 
+        if (attribute.isReadOnly()) {
+            if (operation == SET) {
+                // values for readOnly attributes are ignored on create (RFC 7644, section 3.3) and PUT (RFC 7644, section 3.5.1)
+                return;
+            }
+            // clients must not modify readOnly attributes using PATCH (RFC 7644, section 3.5.2)
+            throw new ScimMutabilityException("Attribute '" + attribute.getName() + "' is read-only");
+        }
+
         if (attribute.isImmutable()) {
             String modelAttrName = attribute.getModelAttributeName();
             Object currentValue = modelAttrName == null ? null : getAttributeValue(model, modelAttrName);

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
@@ -35,6 +36,7 @@ import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.OrganizationDomainRepresentation;
 import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
+import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.userprofile.config.UPAttribute;
 import org.keycloak.representations.userprofile.config.UPAttributePermissions;
@@ -52,6 +54,7 @@ import org.keycloak.scim.resource.user.EnterpriseUser;
 import org.keycloak.scim.resource.user.EnterpriseUser.Manager;
 import org.keycloak.scim.resource.user.GroupMembership;
 import org.keycloak.scim.resource.user.Name;
+import org.keycloak.scim.resource.user.Role;
 import org.keycloak.scim.resource.user.User;
 import org.keycloak.testframework.annotations.InjectHttpClient;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
@@ -2071,6 +2074,131 @@ public class UserTest extends AbstractScimTest {
         assertNotNull(resources.getResources().stream()
                 .filter(u -> u.getId().equals(expected1.getId()))
                 .findFirst().orElse(null));
+    }
+
+    @Test
+    public void testFetchRoles() {
+        RoleRepresentation realmRole = createRealmRole("scim-realm-role");
+        ClientRepresentation roleClient = createRoleClient();
+        RoleRepresentation clientRole = createClientRole(roleClient, "scim-client-role");
+        User user = client.users().create(createUser());
+
+        realm.admin().users().get(user.getId()).roles().realmLevel().add(List.of(realmRole));
+        realm.admin().users().get(user.getId()).roles().clientLevel(roleClient.getId()).add(List.of(clientRole));
+
+        // only returned on request, like groups
+        assertNull(client.users().get(user.getId()).getRoles());
+
+        List<Role> roles = client.users().get(user.getId(), List.of("roles")).getRoles();
+        assertNotNull(roles);
+        // the two roles above and the default roles of the realm
+        assertEquals(3, roles.size());
+        assertRole(roles, realmRole.getId(), "scim-realm-role", "realm");
+        assertRole(roles, clientRole.getId(), "scim-role-client.scim-client-role", "client");
+
+        roles = client.users().getAll(List.of("roles"), null).getResources().stream()
+                .filter(u -> u.getId().equals(user.getId()))
+                .findFirst().orElseThrow().getRoles();
+        assertNotNull(roles);
+        assertEquals(3, roles.size());
+    }
+
+    @Test
+    public void testRolesAreReadOnly() {
+        RoleRepresentation roleA = createRealmRole("scim-read-only-a");
+        RoleRepresentation roleB = createRealmRole("scim-read-only-b");
+        Role value = new Role();
+        value.setValue(roleB.getId());
+
+        // ignored on create
+        User user = createUser();
+        user.addRole(value);
+        user = client.users().create(user);
+        String id = user.getId();
+        assertRoleIds(id, roleB.getId(), false);
+
+        realm.admin().users().get(id).roles().realmLevel().add(List.of(roleA));
+
+        // ignored on update
+        user = client.users().get(id);
+        user.addRole(value);
+        client.users().update(user);
+        assertRoleIds(id, roleA.getId(), true);
+        assertRoleIds(id, roleB.getId(), false);
+
+        // rejected on patch
+        for (PatchRequest request : List.of(
+                PatchRequest.create().add("roles", roleB.getId()).build(),
+                PatchRequest.create().replace("roles", roleB.getId()).build(),
+                PatchRequest.create().remove("roles").build(),
+                PatchRequest.create().remove("roles[value eq \"" + roleA.getId() + "\"]").build())) {
+            ScimClientException e = assertThrows(ScimClientException.class, () -> client.users().patch(id, request));
+            assertEquals(400, e.getError().getStatusInt());
+            assertEquals("mutability", e.getError().getScimType());
+        }
+        assertRoleIds(id, roleA.getId(), true);
+        assertRoleIds(id, roleB.getId(), false);
+    }
+
+    @Test
+    public void testFilterByRoles() {
+        RoleRepresentation realmRole = createRealmRole("scim-filter-realm-role");
+        ClientRepresentation roleClient = createRoleClient();
+        RoleRepresentation clientRole = createClientRole(roleClient, "scim-filter-client-role");
+        User both = client.users().create(createUser());
+        User realmOnly = client.users().create(createUser());
+        client.users().create(createUser());
+
+        realm.admin().users().get(both.getId()).roles().realmLevel().add(List.of(realmRole));
+        realm.admin().users().get(both.getId()).roles().clientLevel(roleClient.getId()).add(List.of(clientRole));
+        realm.admin().users().get(realmOnly.getId()).roles().realmLevel().add(List.of(realmRole));
+
+        String hasRealmRole = "roles.value eq \"" + realmRole.getId() + "\"";
+        String hasClientRole = "roles.value eq \"" + clientRole.getId() + "\"";
+
+        assertEquals(Set.of(both.getId(), realmOnly.getId()), searchIds(hasRealmRole));
+        assertEquals(Set.of(both.getId(), realmOnly.getId()), searchIds("roles eq \"" + realmRole.getId() + "\""));
+        assertEquals(Set.of(both.getId(), realmOnly.getId()), searchIds("roles[value eq \"" + realmRole.getId() + "\"]"));
+        assertEquals(Set.of(both.getId()), searchIds(hasClientRole));
+        assertEquals(Set.of(both.getId()), searchIds("(" + hasRealmRole + ") and (" + hasClientRole + ")"));
+        assertEquals(Set.of(both.getId(), realmOnly.getId()), searchIds("(" + hasRealmRole + ") or (" + hasClientRole + ")"));
+        assertEquals(Set.of(), searchIds("roles.value eq \"" + KeycloakModelUtils.generateId() + "\""));
+    }
+
+    private Set<String> searchIds(String filter) {
+        return client.users().search(filter).getResources().stream().map(User::getId).collect(Collectors.toSet());
+    }
+
+    private void assertRole(List<Role> roles, String id, String display, String type) {
+        Role role = roles.stream().filter(r -> id.equals(r.getValue())).findFirst().orElse(null);
+        assertNotNull(role);
+        assertEquals(display, role.getDisplay());
+        assertEquals(type, role.getType());
+    }
+
+    private void assertRoleIds(String userId, String roleId, boolean assigned) {
+        assertEquals(assigned, client.users().get(userId, List.of("roles")).getRoles().stream()
+                .anyMatch(r -> roleId.equals(r.getValue())));
+    }
+
+    private RoleRepresentation createRealmRole(String name) {
+        realm.admin().roles().create(new RoleRepresentation(name, null, false));
+        realm.cleanup().add(r -> r.roles().deleteRole(name));
+        return realm.admin().roles().get(name).toRepresentation();
+    }
+
+    private ClientRepresentation createRoleClient() {
+        ClientRepresentation rep = ClientBuilder.create().clientId("scim-role-client").build();
+        try (Response response = realm.admin().clients().create(rep)) {
+            rep.setId(ApiUtil.getCreatedId(response));
+        }
+        realm.cleanup().add(r -> r.clients().get(rep.getId()).remove());
+        return rep;
+    }
+
+    private RoleRepresentation createClientRole(ClientRepresentation roleClient, String name) {
+        realm.admin().clients().get(roleClient.getId()).roles().create(new RoleRepresentation(name, null, false));
+        return realm.admin().clients().get(roleClient.getId()).roles().get(name).toRepresentation();
     }
 
     @Test

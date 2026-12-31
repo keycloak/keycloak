@@ -12,12 +12,15 @@ import java.util.stream.Collectors;
 
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.common.util.TriConsumer;
+import org.keycloak.models.ClientModel;
 import org.keycloak.models.GroupModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.Permissions;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.RoleModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.RoleUtils;
 import org.keycloak.scim.protocol.ForbiddenException;
 import org.keycloak.scim.resource.Scim;
@@ -26,6 +29,7 @@ import org.keycloak.scim.resource.spi.MembershipChange;
 import org.keycloak.scim.resource.user.Email;
 import org.keycloak.scim.resource.user.GroupMembership;
 import org.keycloak.scim.resource.user.Name;
+import org.keycloak.scim.resource.user.Role;
 import org.keycloak.scim.resource.user.User;
 import org.keycloak.utils.GroupUtils;
 import org.keycloak.utils.KeycloakSessionUtil;
@@ -260,8 +264,43 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                     }
                 })
                 .build());
+        attributes.addAll(Attribute.<UserModel, User>complex("roles", Role.class)
+                .multivalued()
+                .readOnly()
+                .returned(Attribute.RETURNED_REQUEST)
+                .modelAttributeResolver(Attribute::getName)
+                .withModelSetter(null, (BiConsumer<User, Collection<RoleModel>>) (user, roles) -> {
+                    for (RoleModel role : roles) {
+                        String clientId = role.getContainer() instanceof ClientModel client ? client.getClientId() : null;
+                        Role rep = new Role();
+
+                        rep.setValue(role.getId());
+                        rep.setDisplay(KeycloakModelUtils.buildRoleQualifier(clientId, role.getName()));
+                        rep.setType(role.isClientRole() ? "client" : "realm");
+
+                        user.addRole(rep);
+                    }
+                })
+                .build());
 
         return attributes.stream().collect(Collectors.toMap(Attribute::getName, Function.identity()));
+    }
+
+    @Override
+    protected Object getAttributeValue(UserModel model, String name) {
+        if ("roles".equals(name)) {
+            Permissions permissions = KeycloakSessionUtil.getKeycloakSession().getContext().getPermissions();
+
+            if (permissions.hasPermission(model, AdminPermissionsSchema.USERS_RESOURCE_TYPE, AdminPermissionsSchema.VIEW)) {
+                // only direct role mappings, consistent with what can be matched when filtering
+                return model.getRoleMappingsStream()
+                        .filter(role -> permissions.hasPermission(role, AdminPermissionsSchema.ROLES_RESOURCE_TYPE, AdminPermissionsSchema.VIEW))
+                        .toList();
+            }
+
+            return List.of();
+        }
+        return super.getAttributeValue(model, name);
     }
 
     @Override
