@@ -491,14 +491,19 @@ export class Users extends Resource<{ realm?: string }> {
     urlParamKeys: ["id"],
   });
 
+  /**
+   * With an S256 `codeChallenge`, returns a one-time `code` to redeem at `landingUrl` instead of starting the session.
+   */
   public impersonation = this.makeUpdateRequest<
-    { id: string },
+    { id: string; codeChallenge?: string },
     { user: string; realm: string },
     Record<string, any>
   >({
     method: "POST",
     path: "/{id}/impersonation",
     urlParamKeys: ["id"],
+    queryParamKeys: ["codeChallenge"],
+    keyTransform: { codeChallenge: "code_challenge" },
   });
 
   /**
