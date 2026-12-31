@@ -20,10 +20,7 @@ The migration path depends on the legacy token exchange scenario:
 * **Internal-internal exchange**: Follow <<_migration-internal-internal,Migrating internal-internal Token Exchange V1 to V2>> below.
 * **Internal-external exchange**: Follow <<_migration-internal-external,Migrating internal-external Token Exchange V1>> below.
 * **External-internal exchange**: Follow <<_migration-external-internal,Migrating external-internal Token Exchange V1>> below.
-* **Subject impersonation** with `requested_subject`, including direct naked impersonation, is unavailable in V2.
-For a separate flow based on user consent, see the preview delegation feature in <@links.securingapps id="token-exchange" anchor="_token-exchange-delegation" />.
-
-Delegation is not a direct replacement for `requested_subject`. It requires the `token-exchange-delegation` and `parameterized-scopes` features, FGAP V2 delegation permissions, user consent, and an `actor_token` in the exchange request. Follow the complete delegation flow in the linked documentation.
+* **Subject impersonation and delegation**: Follow <<_migration-subject-impersonation,Migrating Token Exchange V1 subject impersonation to delegation>> below.
 
 [[_migration-overview]]
 == Comparing Token Exchange V1 and V2
@@ -707,5 +704,132 @@ Check the migrated configuration in a test realm:
 * [ ] Assertions with an invalid signature, an unaccepted audience, or an invalid expiration are rejected.
 * [ ] The application handles assertion reuse according to the configured provider's rules.
 * [ ] The application handles the absence of a refresh token.
+
+[[_migration-subject-impersonation]]
+== Migrating Token Exchange V1 subject impersonation to delegation
+
+This chapter covers applications that used the `requested_subject` parameter to obtain a token for another user before upgrading to {project_name} 27.
+Standard Token Exchange V2 follows more closely the OAuth 2.0 Token Exchange (RFC 8693) and does not support selecting another user through `requested_subject`.
+The <@links.securingapps id="token-exchange" anchor="_token-exchange-delegation" title="token exchange delegation"/> preview feature supports related use cases when a user authorizes an actor to act on their behalf.
+Delegation follows the specification rather than the proprietary V1 extension.
+It changes the authorization flow and token semantics, so it is not a direct replacement for a V1 impersonation request.
+
+For the existing setup procedures, more request examples, and validation rules, see <@links.securingapps id="token-exchange" anchor="_token-exchange-delegation" title="Token exchange delegation" />.
+
+The main differences between impersonation in V1 and delegation in V2 are illustrated by the following V1 impersonation request:
+
+[source,bash]
+.Impersonation request example in Token Exchange V1
+----
+curl -X POST \
+    --data-urlencode "client_id=starting-client" \
+    --data-urlencode "client_secret=the client secret" \
+    --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
+    --data-urlencode "audience=target-client" \
+    --data-urlencode "subject_token=...." \
+    --data-urlencode "requested_token_type=urn:ietf:params:oauth:token-type:access_token" \
+    --data-urlencode "requested_subject=wburke" \
+    http://localhost:8080/realms/myrealm/protocol/openid-connect/token
+----
+
+The `subject_token` is the access token that identifies the administrator who wants to impersonate the `requested_subject` user. The resulting token is issued for the `requested_subject` without any extra claims. It is indistinguishable from a regular token that was not obtained through impersonation.
+
+Using delegation in V2, the request is different:
+
+[source,bash]
+.Delegation request example
+----
+curl -X POST \
+    --data-urlencode "client_id=starting-client" \
+    --data-urlencode "client_secret=the client secret" \
+    --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
+    --data-urlencode "audience=target-client" \
+    --data-urlencode "subject_token_type=urn:ietf:params:oauth:token-type:access_token" \
+    --data-urlencode "subject_token=..." \
+    --data-urlencode "actor_token_type=urn:ietf:params:oauth:token-type:access_token" \
+    --data-urlencode "actor_token=..." \
+    http://localhost:8080/realms/myrealm/protocol/openid-connect/token
+----
+
+The `subject_token` identifies the user who delegates authority to the actor. In other words, the actor acts on behalf of the subject user. The `subject_token` must also contain a `may_act` claim that identifies the actor authorized to act on the subject user's behalf. In {project_name}, this claim is automatically added when the application requests the delegation scope (`delegation:user:<username>` for admin delegation or `delegation:client:<client_id>` for client delegation), the actor has the required delegation permission, and the user consents.
+
+The `actor_token` identifies the actor, either an administrator or a client service account, and must match the actor identified in the subject token's `may_act` claim. The actor user or client must have the `delegate` permission for the subject user. The resulting token contains an `act` claim that identifies both the actor and that the token was issued through delegation.
+
+In summary, V2 requests require two access tokens: `actor_token` and `subject_token`. In V1, the only token passed was `subject_token`, which represented the administrator. In V2, the administrator or client is represented by `actor_token`, and `subject_token` must contain a `may_act` claim that authorizes that actor.
+
+Finally, Direct Naked Impersonation has no equivalent in the delegation flow. Both tokens must always be presented.
+
+The remaining differences are easier for applications to accommodate.
+
+=== Decide whether delegation fits the application
+
+In V2, the application requires two access tokens for delegation, and the `subject_token` must contain a `may_act` claim that identifies the actor authorized to act on behalf of the user. The following scenarios describe three ways an application can obtain those tokens.
+
+==== Using CIBA to obtain the second access token
+
+An application can use the <@links.serveradmin id="sso-protocols" anchor="_client_initiated_backchannel_authentication_grant" title="Client initiated backchannel authentication grant (CIBA)"/> to request the second token when it is not received directly. CIBA allows the application to initiate the authentication flow directly with the OpenID Provider, without using a browser.
+
+If the user initiates the application flow and the application receives the `subject_token`, it must request the administrator's token through CIBA. The application must initially request the `subject_token` with the appropriate delegation scope for the user, `delegation:user:<actor_username>`.
+
+If the administrator initiates the application flow and the application receives the `actor_token`, it must request the `subject_token` through CIBA. Add the delegation scope, `delegation:user:<actor_username>`, to the CIBA request so that the resulting token includes the appropriate `may_act` claim.
+
+This scenario is suitable for an administrator acting on behalf of a user. For more information, see <@links.securingapps id="token-exchange" anchor="_admin_delegation" title="Admin delegation" />.
+
+==== Using client delegation to obtain the actor token
+
+The second option is client delegation. In this case, the actor token represents the client application rather than an administrator. The application receives a `subject_token` with a `may_act` claim that identifies the client because it initially requested the token with the `delegation:client:<client_id>` delegation scope.
+
+Once it has the `subject_token`, the application can use <@links.serveradmin id="sso-protocols" anchor="_client_credentials_grant" title="the client credentials grant"/> to obtain its own `actor_token`. The `may_act` claim in the `subject_token` must match the `actor_token`.
+
+For more information, see <@links.securingapps id="token-exchange" anchor="_client-delegation" title="Client delegation" />.
+
+==== Using external or customized Security Token Service (STS)
+
+The final scenario is more complex and is not directly integrated with {project_name}. If the previous two options are not suitable, an external Security Token Service (STS) can issue the missing token. The token can be obtained by a different technique implemented through a {project_name} extension, for example by using <@links.extensions id="realm-resource-spi"/>, or through a separate application that has access to the realm keys. This scenario is not provided by default and requires customization.
+
+=== Review the changes to authorization and token handling
+
+[cols="2,3", options="header"]
+|===
+|Previous V1 behavior |Migration consideration
+
+|`requested_subject` selected the user to impersonate.
+|The user on whose behalf the actor acts is identified by the `subject_token`. That token must authorize the actor through `may_act`; a username or user ID is insufficient.
+
+|When supplied, the V1 `subject_token` represented the user whose permissions allowed impersonation.
+|That user becomes the actor in a delegation request and is represented by `actor_token`. The delegation `subject_token` belongs to the user on whose behalf the actor acts. Removing `requested_subject` from the old request does not make this change.
+
+|Impersonation was authorized through admin roles or legacy fine-grained admin permissions.
+|The delegation client scopes check FGAP V2 delegation permissions and require user consent. Impersonation permissions do not grant access to those scopes.
+
+|V1 could return a refresh token for an impersonation request.
+|Delegated tokens are access tokens issued in a transient session, without a refresh token. Review token renewal and session handling against the delegated exchange's response behavior.
+
+|The legacy Direct Naked Impersonation flow has no equivalent in the delegation flow.
+|A client cannot obtain a delegated user token using only its credentials and the target user's username or ID.
+Client credentials can obtain the actor's service account token, but the exchange still requires the user's subject token authorizing that actor.
+
+|Chaining the impersonation.
+|V1 could chain impersonated tokens because they were indistinguishable from regular tokens.
+In V2, only client delegation can be chained, subject to client policies. For more information, see <@links.securingapps id="token-exchange" anchor="_delegation-chaining" title="Chaining the delegation" />.
+
+| The impersonated token was indistinguishable from regular tokens.
+| The delegated access token includes an `act` claim built from the subject token's `may_act` claim.
+Review resource servers that need to identify the actor as well as the user represented by `sub`.
+
+|===
+
+=== Follow the existing delegation procedures
+
+Use the following sections of <@links.securingapps id="token-exchange" /> for the implementation steps:
+
+* *Enabling delegation* and *Granting delegation permission*: Feature activation, client consent requirements, and FGAP V2 permissions.
+* *Admin delegation* or *Client delegation*: Actor-specific configuration and obtaining the subject's authorization.
+* *Performing the delegated exchange*: Client authentication, the two-token request, audience checks, and the response format.
+* *Restricting the `may_act` claim with a client policy*: Additional validation of claims produced by protocol mappers.
+* *Troubleshooting*: Diagnosing missing delegation claims and failed exchange requests.
+
+When validating the migration, verify that the returned token identifies the intended user and actor, and that the application's required scopes and audiences are present.
+Check that the application handles a subject token without delegation authorization instead of falling back to a V1 `requested_subject` request.
 
 </@tmpl.guide>
