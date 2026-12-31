@@ -514,7 +514,8 @@ public class RepresentationToModel {
 
         resource.updateClient();
 
-        if (!Objects.equals(newClientId, previousClientId)) {
+        // a representation without a client ID (partial update) does not change the client ID, so no event is published
+        if (newClientId != null && !newClientId.equals(previousClientId)) {
             ClientModel finalResource = resource;
             ClientModel.ClientIdChangeEvent event = new ClientModel.ClientIdChangeEvent() {
                 @Override
