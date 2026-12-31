@@ -1,7 +1,7 @@
 package org.keycloak.scim.resource.schema.attribute;
 
 import java.io.IOException;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -99,7 +99,8 @@ public class AttributeMapper<M extends Model, R> {
 
                 modelSetter.accept(model, name, values);
             } else if (value != null) {
-                Set<Object> values = new HashSet<>();
+                // keep the submitted order, as single-valued model attributes such as the email take the first value
+                Set<Object> values = new LinkedHashSet<>();
 
                 if (value.isArray()) {
                     for (JsonNode v : value) {

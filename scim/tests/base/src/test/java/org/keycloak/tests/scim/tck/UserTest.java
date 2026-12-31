@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.IntStream;
 
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
@@ -169,6 +170,38 @@ public class UserTest extends AbstractScimTest {
         actual = client.users().get(actual.getId());
         assertEquals(1, actual.getSchemas().size());
         assertRootAttributes(actual, expected);
+    }
+
+    @Test
+    public void testFirstOfMultipleEmailsIsStored() {
+        User user = new User();
+        user.setUserName(KeycloakModelUtils.generateId());
+        user.setEmails(createEmails("create"));
+        String id = client.users().create(user).getId();
+        assertEquals("create0@keycloak.org", client.users().get(id).getEmail());
+
+        user = client.users().get(id);
+        user.setEmails(createEmails("update"));
+        client.users().update(user);
+        assertEquals("update0@keycloak.org", client.users().get(id).getEmail());
+
+        client.users().patch(id, PatchRequest.create()
+                .add("emails", JsonSerialization.valueAsString(createEmails("add")))
+                .build());
+        assertEquals("add0@keycloak.org", client.users().get(id).getEmail());
+
+        client.users().patch(id, PatchRequest.create()
+                .replace("emails", JsonSerialization.valueAsString(createEmails("replace")))
+                .build());
+        assertEquals("replace0@keycloak.org", client.users().get(id).getEmail());
+    }
+
+    private static List<Email> createEmails(String prefix) {
+        // enough values to make it unlikely that the first one is stored by chance
+        // the last one is the primary, as the first one is stored regardless of which one is the primary
+        return IntStream.range(0, 10)
+                .mapToObj(i -> new Email(prefix + i + "@keycloak.org", "work", i == 9))
+                .toList();
     }
 
     @Test
