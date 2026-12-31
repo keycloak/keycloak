@@ -20,6 +20,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.regex.Pattern;
 
 /**
  * @author <a href="mailto:psilva@redhat.com">Pedro Igor</a>
@@ -29,6 +30,7 @@ public abstract class PathMatcher<P> {
     private static final char WILDCARD = '*';
     private static final String SUFFIX_WILDCARD = "/*.";
     private static final String SCHEME_AUTHORITY_SEPARATOR = "://";
+    private static final Pattern ENCODED_BACKSLASH = Pattern.compile("%5C", Pattern.CASE_INSENSITIVE);
 
     public P matches(final String targetUri) {
         final String normalizedUri = normalizeUri(targetUri);
@@ -415,7 +417,10 @@ public abstract class PathMatcher<P> {
         int slash = withoutQueryOrFragment.indexOf('/');
         if (colon > 0 && (slash == -1 || colon < slash)) {
             try {
-                URI parsed = new URI(withoutQueryOrFragment.replace("{", "%7B").replace("}", "%7D"));
+                // a raw backslash is not a legal URI character, so encode it for this probe only - a backslash in
+                // the path must not make an absolute URI unmatchable (it is a separator below), while one inside the
+                // scheme or authority is still rejected after the prefix is sliced off
+                URI parsed = new URI(withoutQueryOrFragment.replace("{", "%7B").replace("}", "%7D").replace("\\", "%5C"));
                 String scheme = parsed.getScheme();
                 if (scheme != null) {
                     String authority = parsed.getRawAuthority();
@@ -431,6 +436,9 @@ public abstract class PathMatcher<P> {
                     // the authority itself (unsupported - templates are always path-only) must not overrun it
                     int prefixLength = Math.min(scheme.length() + SCHEME_AUTHORITY_SEPARATOR.length() + authority.length(), withoutQueryOrFragment.length());
                     prefix = withoutQueryOrFragment.substring(0, prefixLength);
+                    if (prefix.indexOf('\\') != -1) {
+                        return null;
+                    }
                     path = withoutQueryOrFragment.substring(prefixLength);
                 }
                 // scheme == null: the colon did not introduce a valid scheme; treat the value as a plain path
@@ -440,8 +448,12 @@ public abstract class PathMatcher<P> {
             }
         }
 
-        // strip matrix params — prevents bypass via /api/admin;x=1 which Servlet/JAX-RS silently ignores when routing
-        String result = stripMatrixParams(path);
+        // strip matrix params — prevents bypass via /api/admin;x=1 which Servlet/JAX-RS silently ignores when routing.
+        // A backslash is treated as a path separator first - containers that accept it (e.g. Tomcat with
+        // allowBackslash=true) route /api\admin to /api/admin, so it must not read as a different path here
+        // The same holds for an encoded backslash: it is replaced before dot segments are resolved, so that
+        // /api%5cfoo/../admin resolves to /api/admin as the container sees it, not to /admin
+        String result = stripMatrixParams(ENCODED_BACKSLASH.matcher(path.replace('\\', '/')).replaceAll("/"));
 
         // collapse double slashes before URI parsing — //foo is interpreted as a URI authority, not a path
         while (result.contains("//")) {
@@ -465,8 +477,9 @@ public abstract class PathMatcher<P> {
         }
 
         // repeat cleanup on decoded result - %3B decodes to ; and %2F decodes to / (introducing new // when
-        // adjacent to existing slashes or after matrix param stripping removes content between two slashes)
-        result = stripMatrixParams(result);
+        // adjacent to existing slashes or after matrix param stripping removes content between two slashes),
+        // and %5C decodes to a backslash, which is a path separator as above
+        result = stripMatrixParams(result.replace('\\', '/'));
         while (result.contains("//")) {
             result = result.replace("//", "/");
         }
