@@ -15,13 +15,14 @@ import org.keycloak.services.clientpolicy.ClientPolicyVote;
 import org.keycloak.services.clientpolicy.condition.AbstractClientPolicyConditionProvider;
 import org.keycloak.services.clientpolicy.context.AuthorizationRequestRedirectUriContext;
 import org.keycloak.services.clientpolicy.context.PreAuthorizationRequestContext;
+import org.keycloak.services.clientpolicy.context.PreTokenRequestContext;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.jboss.logging.Logger;
 
 /**
- * The class is a condition of client policies. On {@code PRE_AUTHORIZATION_REQUEST} and
- * {@code AUTHORIZATION_REQUEST_REDIRECT_URI} events, it checks if the client ID is a URI and
+ * The class is a condition of client policies. On {@code PRE_AUTHORIZATION_REQUEST},
+ * {@code AUTHORIZATION_REQUEST_REDIRECT_URI} and {@code PRE_TOKEN_REQUEST} events, it checks if the client ID is a URI and
  * the scheme part of the URI is the one defined in its configuration.
  *
  * @author <a href="mailto:takashi.norimatsu.ws@hitachi.com">Takashi Norimatsu</a>
@@ -77,6 +78,9 @@ public class ClientIdUriSchemeCondition extends AbstractClientPolicyConditionPro
                 break;
             case AUTHORIZATION_REQUEST_REDIRECT_URI:
                 clientId = ((AuthorizationRequestRedirectUriContext) context).getClient().getClientId();
+                break;
+            case PRE_TOKEN_REQUEST:
+                clientId = ((PreTokenRequestContext) context).getClientId();
                 break;
             default:
                 return ClientPolicyVote.ABSTAIN;

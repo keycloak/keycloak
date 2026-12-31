@@ -19,6 +19,7 @@ package org.keycloak.protocol.oidc.grants;
 
 import java.util.Set;
 
+import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuth2Constants;
@@ -26,10 +27,12 @@ import org.keycloak.OAuthErrorException;
 import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
+import org.keycloak.models.KeycloakSession;
 import org.keycloak.protocol.oidc.TokenExchangeContext;
 import org.keycloak.protocol.oidc.TokenExchangeProvider;
 import org.keycloak.services.CorsErrorResponseException;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
+import org.keycloak.services.clientpolicy.context.PreTokenRequestContext;
 import org.keycloak.services.clientpolicy.context.TokenExchangeRequestContext;
 
 import static org.keycloak.OAuth2Constants.ACTOR_TOKEN;
@@ -48,6 +51,11 @@ public class TokenExchangeGrantType extends OAuth2GrantTypeBase {
     @Override
     public boolean isConfidentialOnlyGrantType() {
         return true;
+    }
+
+    @Override
+    public void preProcess(KeycloakSession session, MultivaluedMap<String, String> formParams) throws ClientPolicyException {
+        session.clientPolicy().triggerOnEvent(new PreTokenRequestContext(session, formParams));
     }
 
     @Override

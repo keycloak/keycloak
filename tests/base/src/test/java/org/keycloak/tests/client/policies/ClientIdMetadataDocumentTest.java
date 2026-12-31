@@ -1,5 +1,6 @@
 package org.keycloak.tests.client.policies;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -7,6 +8,7 @@ import java.util.Map;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuth2Constants;
+import org.keycloak.OAuthErrorException;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Time;
 import org.keycloak.jose.jwk.JSONWebKeySet;
@@ -33,6 +35,8 @@ import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.representations.oidc.OIDCClientRepresentation;
 import org.keycloak.services.clientpolicy.condition.AnyClientConditionFactory;
+import org.keycloak.services.clientpolicy.condition.ClientAccessTypeCondition;
+import org.keycloak.services.clientpolicy.condition.ClientAccessTypeConditionFactory;
 import org.keycloak.services.clientpolicy.executor.PKCEEnforcerExecutor;
 import org.keycloak.services.clientpolicy.executor.PKCEEnforcerExecutorFactory;
 import org.keycloak.services.clientpolicy.executor.RejectImplicitGrantExecutor;
@@ -70,6 +74,7 @@ import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.ui.annotations.InjectPage;
 import org.keycloak.testframework.ui.page.ErrorPage;
 import org.keycloak.testframework.ui.page.OAuthGrantPage;
+import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.oauth.AbstractJWTAuthorizationGrantTest;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 import org.keycloak.testsuite.util.oauth.IntrospectionResponse;
@@ -78,9 +83,12 @@ import org.keycloak.testsuite.util.oauth.TokenRevocationResponse;
 import org.keycloak.util.JsonSerialization;
 
 import org.apache.http.HttpHeaders;
+import org.apache.http.client.entity.UrlEncodedFormEntity;
 import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpGet;
+import org.apache.http.client.methods.HttpPost;
 import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.message.BasicNameValuePair;
 import org.apache.http.util.EntityUtils;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
@@ -619,6 +627,371 @@ public class ClientIdMetadataDocumentTest {
 
         // cleanup
         deleteClientByAdmin(clientRepresentation.getId());
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorForClientCredentialsGrant() throws Exception {
+        // register profiles
+        ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
+        conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
+        conditionConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
+        executorConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
+        executorConfig.setAllowHttpScheme(true);
+        executorConfig.setOnlyAllowConfidentialClient(true);
+        updatePolicy(conditionConfig, executorConfig);
+
+        // set Client Metadata for a confidential client with client_credentials grant
+        cimd.getRepresentation().setGrantTypes(List.of("client_credentials"));
+
+        // send a client_credentials token request with private_key_jwt
+        String signedJwt = createSignedRequestToken();
+        AccessTokenResponse tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(signedJwt).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        AccessToken accessToken = oauth.verifyToken(tokenResponse.getAccessToken());
+        Assertions.assertEquals(CLIENT_ID, accessToken.getIssuedFor());
+
+        // check the persisted client settings
+        ClientRepresentation clientRepresentation = findByClientIdByAdmin();
+        Assertions.assertFalse(clientRepresentation.isPublicClient());
+        Assertions.assertTrue(clientRepresentation.isServiceAccountsEnabled());
+        Assertions.assertEquals("client-jwt", clientRepresentation.getClientAuthenticatorType());
+
+        // delete the persisted client
+        deleteClientByAdmin(clientRepresentation.getId());
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorForClientCredentialsGrantWithoutClientIdParam() throws Exception {
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        executorConfig.setOnlyAllowConfidentialClient(true);
+        updatePolicy(createDefaultConditionConfig(), executorConfig);
+
+        cimd.getRepresentation().setGrantTypes(List.of("client_credentials"));
+
+        try {
+            // a malformed client assertion does not identify the client: no client metadata is fetched
+            AccessTokenResponse tokenResponse = oauth.clientCredentialsGrantRequest().clientJwt("malformed-assertion").send();
+            Assertions.assertFalse(tokenResponse.isSuccess());
+            Assertions.assertTrue(realm.admin().clients().findByClientId(CLIENT_ID).isEmpty());
+
+            // a client assertion with an invalid signature: the client authentication fails and no token is issued
+            String signedJwt = createSignedRequestToken();
+            int signatureIndex = signedJwt.lastIndexOf('.') + 1;
+            String invalidSignatureJwt = signedJwt.substring(0, signatureIndex)
+                    + (signedJwt.charAt(signatureIndex) == 'A' ? 'B' : 'A') + signedJwt.substring(signatureIndex + 1);
+            tokenResponse = oauth.clientCredentialsGrantRequest().clientJwt(invalidSignatureJwt).send();
+            Assertions.assertFalse(tokenResponse.isSuccess());
+            Assertions.assertNull(tokenResponse.getAccessToken());
+            realm.admin().clients().findByClientId(CLIENT_ID).forEach(client -> deleteClientByAdmin(client.getId()));
+
+            // a not yet registered client identifies itself only by the subject of its client assertion
+            tokenResponse = oauth.clientCredentialsGrantRequest().clientJwt(createSignedRequestToken()).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+            AccessToken accessToken = oauth.verifyToken(tokenResponse.getAccessToken());
+            Assertions.assertEquals(CLIENT_ID, accessToken.getIssuedFor());
+
+            ClientRepresentation clientRepresentation = findByClientIdByAdmin();
+            Assertions.assertFalse(clientRepresentation.isPublicClient());
+            Assertions.assertTrue(clientRepresentation.isServiceAccountsEnabled());
+        } finally {
+            realm.admin().clients().findByClientId(CLIENT_ID).forEach(client -> deleteClientByAdmin(client.getId()));
+        }
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorIgnoresTokenRequestWithoutClientId() throws Exception {
+        // the executor is applied to every client
+        updatePolicy(AnyClientConditionFactory.PROVIDER_ID, null,
+                ClientIdMetadataDocumentExecutorFactory.PROVIDER_ID, createDefaultExecutorConfig());
+
+        // client_secret_basic: neither client_id parameter nor client assertion, so the executor does nothing
+        AccessTokenResponse tokenResponse = oauth.clientCredentialsGrantRequest().client("test-app", "test-secret").send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorUpdateOnTokenRequestWithClientAccessTypeCondition() throws Exception {
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        executorConfig.setOnlyAllowConfidentialClient(true);
+        updatePolicy(createDefaultConditionConfig(), executorConfig);
+
+        cimd.getRepresentation().setGrantTypes(List.of("client_credentials"));
+        cimd.setCacheControlHeader("no-store");
+
+        try {
+            // register the client
+            AccessTokenResponse tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+            Assertions.assertEquals(LOGO_URI, findByClientIdByAdmin().getAttributes().get("logoUri"));
+
+            // the policy is now evaluated on the existing client, not on its client ID
+            ClientAccessTypeCondition.Configuration accessTypeConditionConfig = new ClientAccessTypeCondition.Configuration();
+            accessTypeConditionConfig.setType(List.of(ClientAccessTypeConditionFactory.TYPE_CONFIDENTIAL));
+            updatePolicy(ClientAccessTypeConditionFactory.PROVIDER_ID, accessTypeConditionConfig,
+                    ClientIdMetadataDocumentExecutorFactory.PROVIDER_ID, executorConfig);
+
+            // the client modifies its own client metadata, and the cached client metadata expires
+            cimd.getRepresentation().setLogoUri("http://localhost:8500/logo2.png");
+            timeOffSet.set(CIMD_EXECUTOR_MIN_CACHE_TIME_SEC + 3);
+
+            // keycloak fetches the modified client metadata on the token request
+            tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+            Assertions.assertEquals("http://localhost:8500/logo2.png", findByClientIdByAdmin().getAttributes().get("logoUri"));
+
+            // a code parameter, which the client credentials grant ignores, does not change how the client is resolved
+            cimd.getRepresentation().setLogoUri("http://localhost:8500/logo3.png");
+            timeOffSet.set(2 * (CIMD_EXECUTOR_MIN_CACHE_TIME_SEC + 3));
+
+            HttpPost post = new HttpPost(oauth.getEndpoints().getToken());
+            post.setEntity(new UrlEncodedFormEntity(List.of(
+                    new BasicNameValuePair(OAuth2Constants.GRANT_TYPE, OAuth2Constants.CLIENT_CREDENTIALS),
+                    new BasicNameValuePair(OAuth2Constants.CLIENT_ID, CLIENT_ID),
+                    new BasicNameValuePair(OAuth2Constants.CLIENT_ASSERTION_TYPE, OAuth2Constants.CLIENT_ASSERTION_TYPE_JWT),
+                    new BasicNameValuePair(OAuth2Constants.CLIENT_ASSERTION, createSignedRequestToken()),
+                    new BasicNameValuePair(OAuth2Constants.CODE, "invalid")), StandardCharsets.UTF_8));
+            try (CloseableHttpResponse response = httpClient.execute(post)) {
+                Assertions.assertEquals(200, response.getStatusLine().getStatusCode());
+                EntityUtils.consumeQuietly(response.getEntity());
+            }
+            Assertions.assertEquals("http://localhost:8500/logo3.png", findByClientIdByAdmin().getAttributes().get("logoUri"));
+        } finally {
+            realm.admin().clients().findByClientId(CLIENT_ID).forEach(client -> deleteClientByAdmin(client.getId()));
+        }
+    }
+
+    @Test
+    public void testResourceIndicatorOnClientCredentialsGrant() throws Exception {
+        String otherResource = "https://mcp.example.com/other-api";
+        ClientIdUriSchemeCondition.Configuration conditionConfig = createDefaultConditionConfig();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        executorConfig.setOnlyAllowConfidentialClient(true);
+        executorConfig.setResourceIndicatorAllowList(List.of(RESOURCE));
+        updatePolicy(conditionConfig, executorConfig);
+
+        cimd.getRepresentation().setGrantTypes(List.of("client_credentials"));
+
+        try {
+            // not yet registered client, not allowed resource -> invalid_target, and the client is not persisted
+            AccessTokenResponse tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).resource(otherResource).send();
+            Assertions.assertEquals(400, tokenResponse.getStatusCode());
+            Assertions.assertEquals(OAuthErrorException.INVALID_TARGET, tokenResponse.getError());
+            Assertions.assertTrue(realm.admin().clients().findByClientId(CLIENT_ID).isEmpty());
+
+            // not yet registered client, allowed resource -> the client is registered with an audience mapper for the resource
+            tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).resource(RESOURCE).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+            AccessToken accessToken = oauth.verifyToken(tokenResponse.getAccessToken());
+            Assertions.assertArrayEquals(new String[] { RESOURCE }, accessToken.getAudience());
+            ClientRepresentation clientRepresentation = findByClientIdByAdmin();
+            Assertions.assertTrue(hasResourceIndicatorAudienceMapper(clientRepresentation.getId(), RESOURCE));
+
+            // registered client whose client metadata is still cached, allowed resource
+            tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).resource(RESOURCE).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+            accessToken = oauth.verifyToken(tokenResponse.getAccessToken());
+            Assertions.assertArrayEquals(new String[] { RESOURCE }, accessToken.getAudience());
+
+            // registered client whose client metadata is still cached, not allowed resource -> invalid_target
+            tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).resource(otherResource).send();
+            Assertions.assertEquals(400, tokenResponse.getStatusCode());
+            Assertions.assertEquals(OAuthErrorException.INVALID_TARGET, tokenResponse.getError());
+            Assertions.assertFalse(hasResourceIndicatorAudienceMapper(clientRepresentation.getId(), otherResource));
+
+            // the resource is removed from the allow list -> invalid_target, and its audience mapper is removed
+            // while the client metadata remains cached
+            executorConfig.setResourceIndicatorAllowList(List.of());
+            updatePolicy(conditionConfig, executorConfig);
+            tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).resource(RESOURCE).send();
+            Assertions.assertEquals(400, tokenResponse.getStatusCode());
+            Assertions.assertEquals(OAuthErrorException.INVALID_TARGET, tokenResponse.getError());
+            Assertions.assertEquals(clientRepresentation.getId(), findByClientIdByAdmin().getId());
+            Assertions.assertFalse(hasResourceIndicatorAudienceMapper(clientRepresentation.getId(), RESOURCE));
+        } finally {
+            realm.admin().clients().findByClientId(CLIENT_ID).forEach(client -> deleteClientByAdmin(client.getId()));
+        }
+    }
+
+    @Test
+    public void testResourceIndicatorClientUrnOnClientCredentialsGrant() throws Exception {
+        String audienceClientId = "theservice";
+        String resource = ResourceIndicatorConstants.URN_CLIENT_PREFIX + audienceClientId;
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        executorConfig.setOnlyAllowConfidentialClient(true);
+        executorConfig.setResourceIndicatorAllowList(List.of(resource));
+        updatePolicy(createDefaultConditionConfig(), executorConfig);
+
+        cimd.getRepresentation().setGrantTypes(List.of("client_credentials"));
+
+        try {
+            // a client URN resource is resolved to the client ID as the audience
+            AccessTokenResponse tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).resource(resource).send();
+            Assertions.assertEquals(200, tokenResponse.getStatusCode());
+            AccessToken accessToken = oauth.verifyToken(tokenResponse.getAccessToken());
+            Assertions.assertArrayEquals(new String[] { audienceClientId }, accessToken.getAudience());
+            Assertions.assertTrue(hasResourceIndicatorAudienceMapper(findByClientIdByAdmin().getId(), audienceClientId));
+        } finally {
+            realm.admin().clients().findByClientId(CLIENT_ID).forEach(client -> deleteClientByAdmin(client.getId()));
+        }
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorModifiedMetadataOnTokenRequest() throws Exception {
+        // register profiles
+        ClientIdUriSchemeCondition.Configuration conditionConfig = new ClientIdUriSchemeCondition.Configuration();
+        conditionConfig.setClientIdUriSchemes(List.of("http", "https"));
+        conditionConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = newExecutorConfig();
+        executorConfig.setTrustedDomains(List.of("*.example.com", "localhost"));
+        executorConfig.setAllowHttpScheme(true);
+        executorConfig.setOnlyAllowConfidentialClient(true);
+        updatePolicy(conditionConfig, executorConfig);
+
+        // set Client Metadata with no-store Cache-Control directive and grant_types including client_credentials
+        cimd.getRepresentation().setGrantTypes(List.of("authorization_code", "refresh_token", "client_credentials"));
+        cimd.setCacheControlHeader("no-store");
+
+        // a client redirects a user to send an authorization request in CIMD with no-store directive
+        String code = loginUserAndGetCode(true);
+
+        // get an access token
+        String signedJwt = createSignedRequestToken();
+        AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).signedJwt(signedJwt).send();
+        oauth.verifyToken(tokenResponse.getAccessToken());
+
+        // check the persisted client settings
+        ClientRepresentation clientRepresentation = findByClientIdByAdmin();
+        Assertions.assertFalse(clientRepresentation.isPublicClient());
+        Assertions.assertTrue(clientRepresentation.isServiceAccountsEnabled());
+        Assertions.assertEquals("client-jwt", clientRepresentation.getClientAuthenticatorType());
+        Assertions.assertEquals(LOGO_URI, clientRepresentation.getAttributes().get("logoUri"));
+
+        // logout
+        logout(tokenResponse.getIdToken());
+
+        // the client modifies its own client metadata
+        cimd.getRepresentation().setLogoUri("http://localhost:8500/logo2.png");
+        cimd.getRepresentation().setScope("profile");
+
+        // move the time ahead so that the cached client metadata (no-store = min cache time) expires
+        timeOffSet.set(CIMD_EXECUTOR_MIN_CACHE_TIME_SEC + 3);
+
+        // the client sends a token request to keycloak
+        // keycloak fetches the modified client metadata because the cache has expired
+        signedJwt = createSignedRequestToken();
+        tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(signedJwt).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        oauth.verifyToken(tokenResponse.getAccessToken());
+
+        // keycloak confirms that the client metadata is different from the one
+        // retrieved when keycloak received the first authorization request
+        clientRepresentation = findByClientIdByAdmin();
+        Map<String, String> m = clientRepresentation.getAttributes();
+        List<String> optionalScopeList = clientRepresentation.getOptionalClientScopes();
+        Assertions.assertEquals("http://localhost:8500/logo2.png", m.get("logoUri"));
+        Assertions.assertEquals(1, optionalScopeList.size());
+        Assertions.assertTrue(optionalScopeList.contains("profile"));
+
+        // delete the persisted client
+        deleteClientByAdmin(clientRepresentation.getId());
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorModifiedMetadataOnTokenExchange() throws Exception {
+        // register profiles
+        ClientIdUriSchemeCondition.Configuration conditionConfig = createDefaultConditionConfig();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        executorConfig.setOnlyAllowConfidentialClient(true);
+        updatePolicy(conditionConfig, executorConfig);
+
+        // set Client Metadata with no-store Cache-Control directive and grant_types including token exchange
+        cimd.getRepresentation().setGrantTypes(List.of("authorization_code", "refresh_token", OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE));
+        cimd.setCacheControlHeader("no-store");
+
+        // a client redirects a user to send an authorization request in CIMD with no-store directive
+        String code = loginUserAndGetCode(true);
+
+        // get an access token
+        AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).signedJwt(createSignedRequestToken()).send();
+        oauth.verifyToken(tokenResponse.getAccessToken());
+
+        // check the persisted client settings
+        ClientRepresentation clientRepresentation = findByClientIdByAdmin();
+        Assertions.assertFalse(clientRepresentation.isPublicClient());
+        Assertions.assertEquals("true", clientRepresentation.getAttributes().get(OIDCConfigAttributes.STANDARD_TOKEN_EXCHANGE_ENABLED));
+        Assertions.assertEquals(LOGO_URI, clientRepresentation.getAttributes().get("logoUri"));
+
+        // the client modifies its own client metadata
+        cimd.getRepresentation().setLogoUri("http://localhost:8500/logo2.png");
+
+        // move the time ahead so that the cached client metadata (no-store = min cache time) expires
+        timeOffSet.set(CIMD_EXECUTOR_MIN_CACHE_TIME_SEC + 3);
+
+        // the client refreshes its tokens to get a subject token
+        // keycloak does not fetch the modified client metadata because CIMD is not enforced on the refresh token grant
+        tokenResponse = oauth.refreshRequest(tokenResponse.getRefreshToken()).client(CLIENT_ID).clientJwt(createSignedRequestToken()).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        Assertions.assertEquals(LOGO_URI, findByClientIdByAdmin().getAttributes().get("logoUri"));
+
+        // the client sends a token exchange request to keycloak
+        // keycloak fetches the modified client metadata because the cache has expired
+        AccessTokenResponse exchangeResponse = oauth.tokenExchangeRequest(tokenResponse.getAccessToken()).client(CLIENT_ID).clientJwt(createSignedRequestToken()).send();
+        Assertions.assertEquals(200, exchangeResponse.getStatusCode());
+        AccessToken exchangedToken = oauth.verifyToken(exchangeResponse.getAccessToken());
+        Assertions.assertEquals(CLIENT_ID, exchangedToken.getIssuedFor());
+
+        // keycloak confirms that the client metadata is different from the one
+        // retrieved when keycloak received the first authorization request
+        clientRepresentation = findByClientIdByAdmin();
+        Assertions.assertEquals("http://localhost:8500/logo2.png", clientRepresentation.getAttributes().get("logoUri"));
+        Assertions.assertEquals("true", clientRepresentation.getAttributes().get(OIDCConfigAttributes.STANDARD_TOKEN_EXCHANGE_ENABLED));
+
+        // logout and delete the persisted client
+        logoutAndDelete(clientRepresentation.getId(), tokenResponse.getIdToken());
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorForTokenExchangeByUnregisteredClient() throws Exception {
+        // register profiles
+        ClientIdUriSchemeCondition.Configuration conditionConfig = createDefaultConditionConfig();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        executorConfig.setOnlyAllowConfidentialClient(true);
+        executorConfig.setRestrictSameDomain(true);
+        updatePolicy(conditionConfig, executorConfig);
+
+        // set Client Metadata for a confidential client with token exchange grant
+        cimd.getRepresentation().setGrantTypes(List.of("authorization_code", OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE));
+
+        // a subject token issued to another client, whose audience includes the not yet registered CIMD client
+        String mapperId;
+        try (Response response = oauth.clientResource().getProtocolMappers().createMapper(ModelToRepresentation.toRepresentation(
+                AudienceProtocolMapper.createClaimMapper("cimd-client-audience", null, CLIENT_ID, true, false, false)))) {
+            mapperId = ApiUtil.getCreatedId(response);
+        }
+        realm.cleanup().add(r -> oauth.clientResource().getProtocolMappers().delete(mapperId));
+        AccessTokenResponse tokenResponse = oauth.passwordGrantRequest(user.getUsername(), user.getPassword()).client("test-app", "test-secret").send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        String subjectToken = tokenResponse.getAccessToken();
+
+        // one of URI properties is not under the same domain as client_id:
+        // keycloak fetches the client metadata on the token exchange request and rejects it
+        cimd.getRepresentation().setTosUri("https://www.example.com/tos");
+        AccessTokenResponse exchangeResponse = oauth.tokenExchangeRequest(subjectToken).client(CLIENT_ID).clientJwt(createSignedRequestToken()).send();
+        Assertions.assertEquals(400, exchangeResponse.getStatusCode());
+        Assertions.assertEquals(OAuthErrorException.INVALID_REQUEST, exchangeResponse.getError());
+        Assertions.assertEquals(ClientIdMetadataDocumentExecutor.ERR_METADATA_NO_ALL_URIS_SAMEDOMAIN, exchangeResponse.getErrorDescription());
+        Assertions.assertTrue(realm.admin().clients().findByClientId(CLIENT_ID).isEmpty());
+
+        // all URIs under the same domain as client_id:
+        // keycloak accepts the client metadata and authenticates the client, but the user has never given consent to
+        // the client. Therefore, the token exchange is rejected and the client is not persisted.
+        cimd.getRepresentation().setTosUri("https://localhost:8500/tos");
+        exchangeResponse = oauth.tokenExchangeRequest(subjectToken).client(CLIENT_ID).clientJwt(createSignedRequestToken()).send();
+        Assertions.assertEquals(400, exchangeResponse.getStatusCode());
+        Assertions.assertEquals(OAuthErrorException.INVALID_SCOPE, exchangeResponse.getError());
+        Assertions.assertEquals("Missing consents for Token Exchange in client " + CLIENT_ID, exchangeResponse.getErrorDescription());
+        Assertions.assertTrue(realm.admin().clients().findByClientId(CLIENT_ID).isEmpty());
     }
 
     @Test
@@ -1583,6 +1956,42 @@ public class ClientIdMetadataDocumentTest {
         } finally {
             realm.admin().clients().findByClientId(CLIENT_ID).forEach(client -> deleteClientByAdmin(client.getId()));
         }
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorValidateClientMetadataRestrictSameDomainOnTokenRequest() throws Exception {
+        ClientIdUriSchemeCondition.Configuration conditionConfig = createDefaultConditionConfig();
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        executorConfig.setOnlyAllowConfidentialClient(true);
+        executorConfig.setRestrictSameDomain(true);
+        updatePolicy(conditionConfig, executorConfig);
+
+        cimd.getRepresentation().setGrantTypes(List.of("authorization_code", "client_credentials"));
+
+        // one of redirect_uris is not under the same domain as client_id:
+        // the client must not be registered through the token endpoint, otherwise it would be used
+        // for authorization requests later without the same domain policy being enforced.
+        cimd.getRepresentation().setRedirectUris(List.of(REDIRECT_URI, "https://www.example.com/callback"));
+        AccessTokenResponse tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).send();
+        Assertions.assertEquals(400, tokenResponse.getStatusCode());
+        Assertions.assertEquals(OAuthErrorException.INVALID_REQUEST, tokenResponse.getError());
+        Assertions.assertEquals(ClientIdMetadataDocumentExecutor.ERR_METADATA_NO_ALL_URIS_SAMEDOMAIN, tokenResponse.getErrorDescription());
+        Assertions.assertTrue(realm.admin().clients().findByClientId(CLIENT_ID).isEmpty());
+
+        // another URI property is not under the same domain as client_id
+        cimd.getRepresentation().setRedirectUris(List.of(REDIRECT_URI));
+        cimd.getRepresentation().setTosUri("https://www.example.com/tos");
+        tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).send();
+        Assertions.assertEquals(400, tokenResponse.getStatusCode());
+        Assertions.assertEquals(ClientIdMetadataDocumentExecutor.ERR_METADATA_NO_ALL_URIS_SAMEDOMAIN, tokenResponse.getErrorDescription());
+        Assertions.assertTrue(realm.admin().clients().findByClientId(CLIENT_ID).isEmpty());
+
+        // all URIs under the same domain as client_id
+        cimd.getRepresentation().setTosUri("https://localhost:8500/tos");
+        tokenResponse = oauth.clientCredentialsGrantRequest().client(CLIENT_ID).clientJwt(createSignedRequestToken()).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+
+        deleteClientByAdmin(findByClientIdByAdmin().getId());
     }
 
     @Test
