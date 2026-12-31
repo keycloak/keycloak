@@ -2,6 +2,7 @@ package org.keycloak.services.client.scim;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,6 +21,7 @@ import jakarta.persistence.criteria.Subquery;
 import jakarta.validation.groups.Default;
 
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.client.clienttype.ClientTypeException;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.connections.jpa.support.EntityManagers;
 import org.keycloak.events.admin.OperationType;
@@ -27,6 +29,7 @@ import org.keycloak.events.admin.ResourceType;
 import org.keycloak.events.admin.v2.AdminEventV2Builder;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.ClientSecretConstants;
+import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
@@ -202,10 +205,12 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             proposedRepresentation.setStandardFlowEnabled(null);
             proposedRepresentation.setFrontchannelLogout(samlClient.getFrontChannelLogout());
         }
-        
+        proposedRepresentation.startRecording();
+
         try {
             if (create) {
                 session.clientPolicy().triggerOnEvent(new AdminClientRegisterContext(proposedRepresentation, permissions.adminAuth()));
+                rejectUnsupportedPolicyChanges(proposedRepresentation);
                 // Add basic attributes
                 model = realm.addClient(client.getClientId());
                 model.setProtocol(client.getProtocol());
@@ -215,12 +220,22 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             String currentSecret = generateClientSecretIfNeeded(client, model, context == PatchClient.class);
             if (!create) {
                 session.clientPolicy().triggerOnEvent(new AdminClientUpdateContext(proposedRepresentation, model, permissions.adminAuth()));
+                rejectUnsupportedPolicyChanges(proposedRepresentation);
             }
-            schema.populate(model, client);
+            // the values that the executors wrote win over the payload, and are applied below
+            Set<String> policyAttributes = changedAttributes(proposedRepresentation).keySet();
+            schema.populate(new PolicyAwareClientModel(model, proposedRepresentation::hasWrittenValue, policyAttributes::contains), client);
             if (create) {
                 setupClientDefaults(client, model, proposedRepresentation);
             }
-    
+            try {
+                applyPolicyChanges(proposedRepresentation, model);
+            } catch (ClientTypeException e) {
+                // a policy write conflicting with a client type constraint is rejected, like the
+                // classic Admin REST API maps ClientTypeException to a bad request
+                throw new ProblemException(ProblemType.VALIDATION_FAILED, e.getMessage());
+            }
+
             // Validate the fully populated model
             ValidationUtil.validateClient(session, model, create, r -> {
                 session.getTransactionManager().setRollbackOnly();
@@ -456,18 +471,160 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
     /**
      * Creates a temporary client to convert BaseClientRepresentation to ClientRepresentation.
      * Required because client policy contexts expect ClientRepresentation (v1), but there's no
-     * direct converter from BaseClientRepresentation (v2 API).
+     * direct converter from BaseClientRepresentation (v2 API). The returned representation records
+     * the writes client policy executors make, so that they can be applied to the stored client.
      * <p>
      * For more details, see the <a href="https://github.com/keycloak/keycloak/issues/47576">keycloak#47576</a>.
      */
-    private ClientRepresentation getProposedOldRepresentation(RealmModel realm, BaseClientRepresentation client, BaseClientModelSchema schema) {
+    private RecordingClientRepresentation getProposedOldRepresentation(RealmModel realm, BaseClientRepresentation client, BaseClientModelSchema schema) {
         String clientId = client.getClientId();
         SimpleClientModel tempModel = new SimpleClientModel("", realm);
         schema.populate(tempModel, client);
         var proposedRepresentation = ModelToRepresentation.toRepresentation(tempModel, session);
         proposedRepresentation.setClientId(clientId);
         proposedRepresentation.setId(null);
-        return proposedRepresentation;
+        return RecordingClientRepresentation.copyOf(proposedRepresentation);
+    }
+
+    /**
+     * Applies to the model the changes client policy executors made on the proposed
+     * representation, and nothing else. The guaranteed scope is the writes every executor shipped
+     * with Keycloak makes when auto-configuring a client: non-null writes of a field, and
+     * attribute puts. A written field with a non-null final value wins over the v2 payload, and a
+     * changed or added attribute is set, while the computed realm_client attribute is excluded,
+     * like the classic client update excludes it (RepresentationToModel.updateClientProperties).
+     * The simple fields that are easy to apply are recorded as well. A change to any other field is
+     * rejected by rejectUnsupportedPolicyChanges, as it cannot be applied to the stored client: none of
+     * the shipped executors makes one, and supporting them belongs to #47576. A null value is ignored, as in the classic client
+     * update. The model update and the events are left to the existing code in onCreateOrUpdate,
+     * so they fire once. Every write is recorded, including writes of a value
+     * the representation already has: the temporary representation is built from the v2 payload
+     * alone, so a value that is unchanged for the representation may still differ from what the
+     * stored client has.
+     */
+    private void applyPolicyChanges(RecordingClientRepresentation rep, ClientModel model) {
+        // every field that RecordingClientRepresentation records must be applied below: a recorded field is
+        // treated as supported by rejectUnsupportedPolicyChanges, so a missing branch would drop the change
+        if (rep.isTouched(RecordingClientRepresentation.NAME) && rep.getName() != null) {
+            model.setName(rep.getName());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.DESCRIPTION) && rep.getDescription() != null) {
+            model.setDescription(rep.getDescription());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.ROOT_URL) && rep.getRootUrl() != null) {
+            model.setRootUrl(rep.getRootUrl());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.ADMIN_URL) && rep.getAdminUrl() != null) {
+            model.setManagementUrl(rep.getAdminUrl());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.BASE_URL) && rep.getBaseUrl() != null) {
+            model.setBaseUrl(rep.getBaseUrl());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.ENABLED) && rep.isEnabled() != null) {
+            model.setEnabled(rep.isEnabled());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.ALWAYS_DISPLAY_IN_CONSOLE) && rep.isAlwaysDisplayInConsole() != null) {
+            model.setAlwaysDisplayInConsole(rep.isAlwaysDisplayInConsole());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.NOT_BEFORE) && rep.getNotBefore() != null) {
+            model.setNotBefore(rep.getNotBefore());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.NODE_RE_REGISTRATION_TIMEOUT) && rep.getNodeReRegistrationTimeout() != null) {
+            model.setNodeReRegistrationTimeout(rep.getNodeReRegistrationTimeout());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.WEB_ORIGINS) && rep.getWebOrigins() != null) {
+            model.setWebOrigins(rep.getWebOrigins().stream()
+                    .filter(origin -> origin != null && !origin.isBlank())
+                    .collect(Collectors.toSet()));
+        }
+        if (rep.isTouched(RecordingClientRepresentation.FULL_SCOPE_ALLOWED) && rep.isFullScopeAllowed() != null) {
+            model.setFullScopeAllowed(rep.isFullScopeAllowed());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.CONSENT_REQUIRED) && rep.isConsentRequired() != null) {
+            model.setConsentRequired(rep.isConsentRequired());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.STANDARD_FLOW_ENABLED) && rep.isStandardFlowEnabled() != null) {
+            model.setStandardFlowEnabled(rep.isStandardFlowEnabled());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.IMPLICIT_FLOW_ENABLED) && rep.isImplicitFlowEnabled() != null) {
+            model.setImplicitFlowEnabled(rep.isImplicitFlowEnabled());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.DIRECT_ACCESS_GRANTS_ENABLED) && rep.isDirectAccessGrantsEnabled() != null) {
+            model.setDirectAccessGrantsEnabled(rep.isDirectAccessGrantsEnabled());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.FRONTCHANNEL_LOGOUT) && rep.isFrontchannelLogout() != null) {
+            model.setFrontchannelLogout(rep.isFrontchannelLogout());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.CLIENT_AUTHENTICATOR_TYPE) && rep.getClientAuthenticatorType() != null) {
+            model.setClientAuthenticatorType(rep.getClientAuthenticatorType());
+        }
+        if (rep.isTouched(RecordingClientRepresentation.REDIRECT_URIS) && rep.getRedirectUris() != null) {
+            // like the classic client update, null and blank redirect uris are filtered out
+            // (RepresentationToModel.filterEmptyValues)
+            model.setRedirectUris(rep.getRedirectUris().stream()
+                    .filter(uri -> uri != null && !uri.isBlank())
+                    .collect(Collectors.toSet()));
+        }
+        applyChangedAttributes(rep, model);
+        if ((rep.isTouched(RecordingClientRepresentation.REDIRECT_URIS)
+                || rep.isTouched(RecordingClientRepresentation.STANDARD_FLOW_ENABLED)
+                || rep.isTouched(RecordingClientRepresentation.IMPLICIT_FLOW_ENABLED))
+                && (model.isStandardFlowEnabled() || model.isImplicitFlowEnabled())
+                && OIDCClientRepresentation.PROTOCOL.equals(model.getProtocol())
+                && (model.getRedirectUris() == null || model.getRedirectUris().isEmpty())) {
+            // as the payload validation requires, which does not see the executor changes. Only checked when the
+            // executors changed one of the values it depends on, so a stored client is not rejected for its state
+            throw ProblemException.invalid("redirectUris", "an enabled redirect flow requires at least one redirect URI");
+        }
+    }
+
+    /**
+     * Rejects the request when the executors changed a field that cannot be applied to the stored
+     * client, rather than silently storing the client without the change. Checked right after the
+     * policy events, so that nothing is written for a rejected request.
+     */
+    private void rejectUnsupportedPolicyChanges(RecordingClientRepresentation rep) {
+        List<String> unsupported = rep.unsupportedChanges();
+        if (!unsupported.isEmpty()) {
+            throw new ProblemException(ProblemType.POLICY_VIOLATION,
+                    "Client policy executors changed fields that Admin API v2 does not support: " + unsupported);
+        }
+    }
+
+    private void applyChangedAttributes(RecordingClientRepresentation rep, ClientModel model) {
+        changedAttributes(rep).forEach(model::setAttribute);
+    }
+
+    /**
+     * The attributes that the executors added or changed, and that are applied to the stored client.
+     */
+    private static Map<String, String> changedAttributes(RecordingClientRepresentation rep) {
+        Map<String, String> changed = new LinkedHashMap<>();
+        Map<String, String> attributes = rep.getAttributes();
+        if (attributes == null) {
+            return changed;
+        }
+        Map<String, String> attributesBeforeEvent = rep.attributesBeforeEvent();
+        for (Map.Entry<String, String> entry : attributes.entrySet()) {
+            String key = entry.getKey();
+            // the classic client update excludes the computed realm_client attribute
+            // (RepresentationToModel.updateClientProperties), and so does applying the executor
+            // changes here
+            if (Constants.REALM_CLIENT.equals(key)) {
+                continue;
+            }
+            // client private keys must not be persisted, as in the classic client update
+            // (RepresentationToModel.updateClientProperties)
+            if (key.endsWith("." + Constants.PRIVATE_KEY_ATTR_SUFFIX)) {
+                continue;
+            }
+            String value = entry.getValue();
+            String valueBeforeEvent = attributesBeforeEvent == null ? null : attributesBeforeEvent.get(key);
+            if (value != null && !Objects.equals(valueBeforeEvent, value)) {
+                changed.put(key, value);
+            }
+        }
+        return changed;
     }
 
     private String generateClientSecretIfNeeded(BaseClientRepresentation client, ClientModel model, boolean rotateSecret) {
