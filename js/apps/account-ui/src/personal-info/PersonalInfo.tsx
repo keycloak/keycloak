@@ -53,7 +53,7 @@ export const PersonalInfo = () => {
       ]),
     ([personalInfo, supportedLocales]) => {
       setUserProfileMetadata(personalInfo.userProfileMetadata);
-      setSupportedLocales(supportedLocales);
+      setSupportedLocales(supportedLocales.length > 1 ? supportedLocales : []);
       reset(personalInfo);
       Object.entries(personalInfo.attributes || {}).forEach(([k, v]) =>
         setValue(`attributes[${beerify(k)}]`, v),

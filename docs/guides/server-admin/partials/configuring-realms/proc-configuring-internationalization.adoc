@@ -18,6 +18,7 @@ will be.
 image::localization.png[Localization tab]
 +
 The next time a user logs in, that user can choose a language on the login page to use for the login screens, Account Console, and Admin Console.
+The *Personal info* page in the Account Console shows a language selector only when the realm supports more than one locale.
 
 .Additional resources
 
