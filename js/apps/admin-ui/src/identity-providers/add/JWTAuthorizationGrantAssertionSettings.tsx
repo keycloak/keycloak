@@ -1,15 +1,23 @@
 import { useTranslation } from "react-i18next";
 import { DefaultSwitchControl } from "../../components/SwitchControl";
 import { FormGroup } from "@patternfly/react-core";
-import { useFormContext, Controller } from "react-hook-form";
+import { useFormContext, useWatch, Controller } from "react-hook-form";
 import { TimeSelector } from "../../components/time-selector/TimeSelector";
-import { SelectControl, HelpItem } from "@keycloak/keycloak-ui-shared";
+import {
+  SelectControl,
+  HelpItem,
+  TextControl,
+} from "@keycloak/keycloak-ui-shared";
 import { useServerInfo } from "../../context/server-info/ServerInfoProvider";
 
 export const JWTAuthorizationGrantAssertionSettings = () => {
   const { t } = useTranslation();
   const { cryptoInfo } = useServerInfo();
   const { control } = useFormContext();
+  const assertionReuseAllowed = useWatch({
+    control,
+    name: "config.jwtAuthorizationGrantAssertionReuseAllowed",
+  });
 
   const asymmetricAlgorithms =
     cryptoInfo?.clientSignatureAsymmetricAlgorithms ?? [];
@@ -22,6 +30,14 @@ export const JWTAuthorizationGrantAssertionSettings = () => {
         labelIcon={t("jwtAuthorizationGrantAssertionReuseAllowedHelp")}
         stringify
       />
+      {assertionReuseAllowed !== "true" && (
+        <TextControl
+          name="config.jwtAuthorizationGrantAssertionIdClaim"
+          label={t("jwtAuthorizationGrantAssertionIdClaim")}
+          labelIcon={t("jwtAuthorizationGrantAssertionIdClaimHelp")}
+          placeholder="jti"
+        />
+      )}
 
       <FormGroup
         label={t("jwtAuthorizationGrantMaxAllowedAssertionExpiration")}

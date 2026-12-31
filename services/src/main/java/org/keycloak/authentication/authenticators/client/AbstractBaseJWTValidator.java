@@ -61,6 +61,17 @@ public abstract class AbstractBaseJWTValidator {
     }
 
     public boolean validateTokenActive(int allowedClockSkew, int maxExp, boolean reusePermitted) {
+        return doValidateTokenActive(allowedClockSkew, maxExp, reusePermitted, JsonWebToken.JTI);
+    }
+
+    /**
+     * @param tokenIdClaim name of the claim holding the unique token identifier used to detect reuse
+     */
+    public boolean validateTokenActive(int allowedClockSkew, int maxExp, boolean reusePermitted, String tokenIdClaim) {
+        return doValidateTokenActive(allowedClockSkew, maxExp, reusePermitted, tokenIdClaim);
+    }
+
+    private boolean doValidateTokenActive(int allowedClockSkew, int maxExp, boolean reusePermitted, String tokenIdClaim) {
         JsonWebToken token = clientAssertionState.getToken();
         long lifespan;
 
@@ -92,11 +103,12 @@ public abstract class AbstractBaseJWTValidator {
         }
 
         if (!reusePermitted) {
-            if (token.getId() == null) {
-                return failure("Token jti claim is required");
+            String tokenId = getTokenId(token, tokenIdClaim);
+            if (tokenId == null) {
+                return failure("Token " + tokenIdClaim + " claim is required");
             }
 
-            if (!validateTokenReuse(lifespan)) {
+            if (!validateTokenReuse(tokenId, lifespan)) {
                 return false;
             }
         }
@@ -104,9 +116,20 @@ public abstract class AbstractBaseJWTValidator {
         return true;
     }
 
+    private static String getTokenId(JsonWebToken token, String tokenIdClaim) {
+        if (JsonWebToken.JTI.equals(tokenIdClaim)) {
+            return token.getId();
+        }
+        Object value = token.getOtherClaims().get(tokenIdClaim);
+        return value instanceof String s && !s.isEmpty() ? s : null;
+    }
+
     protected boolean validateTokenReuse(long lifespanInSecs) {
+        return validateTokenReuse(clientAssertionState.getToken().getId(), lifespanInSecs);
+    }
+
+    private boolean validateTokenReuse(String tokenId, long lifespanInSecs) {
         final JsonWebToken token = clientAssertionState.getToken();
-        final String tokenId = token.getId();
         final String namespacePrefix = getJtiCacheKeyPrefix();
         final String cacheKey = namespacePrefix + ":" + tokenId;
         SingleUseObjectProvider singleUseCache = session.singleUseObjects();

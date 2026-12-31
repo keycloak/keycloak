@@ -59,6 +59,11 @@ public class JWTAuthorizationGrantIdentityProvider implements JWTAuthorizationGr
     }
 
     @Override
+    public String getAssertionIdClaim() {
+        return config.getJWTAuthorizationGrantAssertionIdClaim();
+    }
+
+    @Override
     public List<String> getAllowedAudienceForJWTGrant() {
         RealmModel realm = session.getContext().getRealm();
 

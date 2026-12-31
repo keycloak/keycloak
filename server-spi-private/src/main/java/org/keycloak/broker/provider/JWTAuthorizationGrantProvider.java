@@ -19,6 +19,7 @@ import java.util.List;
 
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.protocol.oidc.JWTAuthorizationGrantValidationContext;
+import org.keycloak.representations.JsonWebToken;
 
 public interface JWTAuthorizationGrantProvider <C extends IdentityProviderModel> extends IdentityProvider<C> {
 
@@ -27,6 +28,13 @@ public interface JWTAuthorizationGrantProvider <C extends IdentityProviderModel>
     int getAllowedClockSkew();
 
     boolean isAssertionReuseAllowed();
+
+    /**
+     * @return name of the claim used as the unique assertion identifier when assertion reuse is not allowed
+     */
+    default String getAssertionIdClaim() {
+        return JsonWebToken.JTI;
+    }
 
     /**
      * @return list of allowed audience values. JWT assertion is considered valid if it's audience is one of the audiences returned from this method
