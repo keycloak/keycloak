@@ -48,6 +48,14 @@ public enum EmitEventStatus {
     /** The stream exists but has no delivery configuration. */
     NO_DELIVERY_CONFIG("no_delivery_config"),
 
+    /**
+     * The request passed every check, but the SET could not be shaped
+     * for the receiver, signed or enqueued — e.g. the receiver's
+     * pairwise subject identifier mappers yield different subjects. A
+     * transmitter-side failure; the cause is in the server log.
+     */
+    DELIVERY_FAILED("delivery_failed"),
+
     /** Event type alias / URI is not registered with the transmitter. */
     UNKNOWN_EVENT_TYPE("unknown_event_type"),
 

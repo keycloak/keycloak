@@ -13,6 +13,7 @@ import org.keycloak.ssf.SsfException;
 import org.keycloak.ssf.event.SsfEvent;
 import org.keycloak.ssf.event.SsfEventRegistry;
 import org.keycloak.ssf.event.SsfEventValidationException;
+import org.keycloak.ssf.event.caep.CaepEvent;
 import org.keycloak.ssf.event.token.SsfSecurityEventToken;
 import org.keycloak.ssf.metadata.DefaultSubjects;
 import org.keycloak.ssf.subject.ComplexSubjectId;
@@ -261,6 +262,14 @@ public class EventEmitterService {
             return EmitEventResult.dropped(EmitEventStatus.INVALID_EVENT_DATA, "Event payload is not an ssf event");
         }
 
+        // The subject of a synthetic event is the request's sub_id, which
+        // is resolved, gated and shaped for the receiver. A subject inside
+        // the event payload would reach the receiver without any of that.
+        if (carriesLegacySubject(typedEvent)) {
+            return EmitEventResult.dropped(EmitEventStatus.INVALID_EVENT_DATA,
+                    "The event payload must not carry a 'subject'; provide the subject as sub_id");
+        }
+
         try {
             typedEvent.validate();
         } catch (SsfEventValidationException e) {
@@ -277,7 +286,12 @@ public class EventEmitterService {
         // Filters above mirror what dispatcher.dispatchEvent would run,
         // so deliverEvent is the right entry point — same async outbox
         // path native events take, no double filtering.
-        eventTokenDispatcher.deliverEvent(token, stream);
+        // The dispatcher logs the cause. It stays out of the result:
+        // emit is callable by role-scoped service accounts, which must
+        // not learn about the receiver's configuration.
+        if (!eventTokenDispatcher.deliverEvent(token, stream)) {
+            return EmitEventResult.dropped(EmitEventStatus.DELIVERY_FAILED);
+        }
 
         log.debugf("SSF synthetic event dispatched. receiverClientId=%s streamId=%s eventType=%s jti=%s",
                 receiverClient.getClientId(), stream.getStreamId(), eventTypeUri, token.getJti());
@@ -313,6 +327,19 @@ public class EventEmitterService {
 
         UserModel user = SubjectUserLookup.lookupUser(session, realm, subjectId);
         return new EmitSubjectResolution(user, null);
+    }
+
+    /**
+     * Returns {@code true} if the event payload carries the pre-SSF 1.0
+     * {@code subject} member, either as the legacy field of a CAEP event
+     * or as an extension attribute of any other event.
+     */
+    protected boolean carriesLegacySubject(SsfEvent event) {
+        if (event instanceof CaepEvent caepEvent && caepEvent.getSubjectId() != null) {
+            return true;
+        }
+        Map<String, Object> attributes = event.getAttributes();
+        return attributes != null && attributes.containsKey("subject");
     }
 
     protected OrganizationModel resolveOrganization(SubjectId tenantSubjectMember) {

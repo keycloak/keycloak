@@ -29,6 +29,7 @@ import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.ssf.Ssf;
 import org.keycloak.ssf.event.caep.CaepCredentialChange;
 import org.keycloak.ssf.event.caep.CaepSessionRevoked;
+import org.keycloak.ssf.event.risc.RiscAccountDisabled;
 import org.keycloak.ssf.transmitter.DefaultSsfTransmitterProviderFactory;
 import org.keycloak.ssf.transmitter.SsfScopes;
 import org.keycloak.ssf.transmitter.SsfTransmitterConfig;
@@ -416,6 +417,35 @@ public class SsfTransmitterEventEmitterTests {
                     "eventType is required at the top level");
             Assertions.assertEquals("invalid_request", res.asJson().get("error").asText());
         }
+    }
+
+    @Test
+    public void emit_legacySubjectInCaepEventPayload_returnsInvalidEventData() throws Exception {
+        // The pre-SSF 1.0 location of the subject. It would reach the
+        // receiver verbatim, past the subject gates and the receiver's
+        // pairwise subject, so it is rejected instead of forwarded.
+        String mgmtToken = obtainServiceAccountToken(MGMT_EMITTER, MGMT_EMITTER_SECRET);
+        try (SimpleHttpResponse res = emit(mgmtToken, "CaepCredentialChange", TEST_EMAIL,
+                Map.of("credential_type", "password", "change_type", "update",
+                        "subject", Map.of("format", "opaque", "id", "some-internal-user-id")))) {
+            Assertions.assertEquals(400, res.getStatus(), "a subject inside the event payload must be rejected");
+            Assertions.assertEquals("invalid_event_data", res.asJson().get("error").asText());
+        }
+        Assertions.assertNull(pushes.poll(1, TimeUnit.SECONDS), "a rejected event must not be delivered");
+    }
+
+    @Test
+    public void emit_legacySubjectInRiscEventPayload_returnsInvalidEventData() throws Exception {
+        // Non-CAEP events have no subject field; there it would pass
+        // through as an extension attribute.
+        setStreamEventsRequested(Set.of(RiscAccountDisabled.TYPE));
+        String mgmtToken = obtainServiceAccountToken(MGMT_EMITTER, MGMT_EMITTER_SECRET);
+        try (SimpleHttpResponse res = emit(mgmtToken, "RiscAccountDisabled", TEST_EMAIL,
+                Map.of("subject", Map.of("format", "opaque", "id", "some-internal-user-id")))) {
+            Assertions.assertEquals(400, res.getStatus(), "a subject inside the event payload must be rejected");
+            Assertions.assertEquals("invalid_event_data", res.asJson().get("error").asText());
+        }
+        Assertions.assertNull(pushes.poll(1, TimeUnit.SECONDS), "a rejected event must not be delivered");
     }
 
     @Test

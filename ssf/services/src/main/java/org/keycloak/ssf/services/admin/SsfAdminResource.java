@@ -980,7 +980,8 @@ public class SsfAdminResource {
             @APIResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = SsfEmitEventResponse.class))),
             @APIResponse(responseCode = "400", description = "Bad Request — malformed payload or unknown event type"),
             @APIResponse(responseCode = "403", description = "Forbidden — receiver did not opt in, role not configured, caller is not a service account, or caller missing role"),
-            @APIResponse(responseCode = "404", description = "Receiver client not found or has no SSF stream registered")
+            @APIResponse(responseCode = "404", description = "Receiver client not found or has no SSF stream registered"),
+            @APIResponse(responseCode = "500", description = "Internal Server Error — the event could not be queued for delivery")
     })
     public Response emitEvent(
             @Parameter(description = "OAuth client_id of the receiver (not the internal UUID)")
@@ -1177,6 +1178,12 @@ public class SsfAdminResource {
                 // Stream exists but is not deliverable
                 return invalidRequest(emitErrorCode, emitMessage,
                         "Stream has no delivery configuration", emitParams);
+            case DELIVERY_FAILED:
+                // Not the caller's fault: the SET could not be shaped,
+                // signed or enqueued. The cause is in the server log.
+                return errorResponse(Response.Status.INTERNAL_SERVER_ERROR, emitErrorCode,
+                        emitMessage != null ? emitMessage : "The event could not be queued for delivery",
+                        emitParams);
             case DISPATCHED:
             case DROPPED_UNSUBSCRIBED:
             case DROPPED_FILTERED:
