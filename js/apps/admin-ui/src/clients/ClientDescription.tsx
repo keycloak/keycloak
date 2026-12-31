@@ -1,8 +1,10 @@
+import { HelpItem, TextControl } from "@keycloak/keycloak-ui-shared";
+import { FormGroup } from "@patternfly/react-core";
 import { useTranslation } from "react-i18next";
-import { TextControl, TextAreaControl } from "@keycloak/keycloak-ui-shared";
 
 import { FormAccess } from "../components/form/FormAccess";
 import { DefaultSwitchControl } from "../components/SwitchControl";
+import { TranslatableField } from "../realm-settings/user-profile/attribute/TranslatableField";
 
 type ClientDescriptionProps = {
   protocol?: string;
@@ -21,22 +23,36 @@ export const ClientDescription = ({
         labelIcon={t("clientIdHelp")}
         rules={{ required: t("required") }}
       />
-      <TextControl
-        name="name"
+      <FormGroup
         label={t("name")}
-        labelIcon={t("clientNameHelp")}
-      />
-      <TextAreaControl
-        name="description"
+        fieldId="kc-attribute-name"
+        labelHelp={
+          <HelpItem helpText={t("clientNameHelp")} fieldLabelId="name" />
+        }
+      >
+        <TranslatableField fieldName="name" />
+      </FormGroup>
+      <FormGroup
         label={t("description")}
-        labelIcon={t("clientDescriptionHelp")}
-        rules={{
-          maxLength: {
-            value: 255,
-            message: t("maxLength", { length: 255 }),
-          },
-        }}
-      />
+        fieldId="kc-attribute-description"
+        labelHelp={
+          <HelpItem
+            helpText={t("clientDescriptionHelp")}
+            fieldLabelId="description"
+          />
+        }
+      >
+        <TranslatableField
+          fieldName="description"
+          inputType="textarea"
+          rules={{
+            maxLength: {
+              value: 255,
+              message: t("maxLength", { length: 255 }),
+            },
+          }}
+        />
+      </FormGroup>
       <DefaultSwitchControl
         name="alwaysDisplayInConsole"
         label={t("alwaysDisplayInUI")}
