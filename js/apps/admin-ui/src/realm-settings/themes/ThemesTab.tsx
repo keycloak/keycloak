@@ -13,7 +13,7 @@ import { ThemeSettingsTab } from "./ThemeSettings";
 
 type ThemesTabProps = {
   realm: RealmRepresentation;
-  save: (realm: RealmRepresentation) => void;
+  save: (realm: RealmRepresentation) => Promise<boolean>;
 };
 
 export default function ThemesTab({ realm, save }: ThemesTabProps) {

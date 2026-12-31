@@ -57,6 +57,7 @@ import { ClientPoliciesTab, toClientPolicies } from "./routes/ClientPolicies";
 import { RealmSettingsTab, toRealmSettings } from "./routes/RealmSettings";
 import { SecurityDefenses } from "./security-defences/SecurityDefenses";
 import { UserProfileTab } from "./user-profile/UserProfileTab";
+import { useChangedAttributes } from "./useChangedAttributes";
 
 export interface UIRealmRepresentation extends RealmRepresentation {
   upConfig?: UserProfileConfig;
@@ -192,6 +193,7 @@ export const RealmSettingsTabs = () => {
     mode: "onChange",
   });
   const { control, setValue, getValues } = form;
+  const { updateLoaded, updateSaved, getChanged } = useChangedAttributes(form);
   const [key, setKey] = useState(0);
   const refreshHeader = () => {
     setKey(key + 1);
@@ -199,6 +201,7 @@ export const RealmSettingsTabs = () => {
 
   const setupForm = (r: RealmRepresentation = realm!) => {
     convertToFormValues(r, setValue);
+    updateLoaded(r.attributes);
   };
 
   useEffect(() => {
@@ -229,7 +232,14 @@ export const RealmSettingsTabs = () => {
     void fetchLocalizationTexts();
   }, [setValue, realm]);
 
+  /**
+   * Saves the realm. `attributes` must only contain the attributes that the user changed, all other
+   * attributes keep the value that is currently stored on the server.
+   *
+   * @returns whether the realm was saved
+   */
   const save = async (r: UIRealmRepresentation) => {
+    let saved = false;
     r = convertFormValuesToObject(r);
     if (
       r.attributes?.["acr.loa.map"] &&
@@ -253,21 +263,25 @@ export const RealmSettingsTabs = () => {
       );
     }
 
-    // The DEF compression switch uses "" when off; older versions stored "true"/"false".
-    if (r.attributes?.["oid4vci.request.zip.algorithms"] === "true") {
-      r.attributes["oid4vci.request.zip.algorithms"] = DEFLATE_COMPRESSION;
-    } else if (
-      r.attributes?.["oid4vci.request.zip.algorithms"] === "false" ||
-      r.attributes?.["oid4vci.request.zip.algorithms"] === ""
-    ) {
-      delete r.attributes["oid4vci.request.zip.algorithms"];
-    }
-
     try {
+      const currentRealm = await adminClient.realms.findOne({
+        realm: realmName,
+      });
+      const attributes = { ...currentRealm?.attributes, ...r.attributes };
+
+      // The DEF compression switch uses "" when off; older versions stored "true"/"false".
+      const zipAlgorithms = attributes["oid4vci.request.zip.algorithms"];
+      if (zipAlgorithms === "true") {
+        attributes["oid4vci.request.zip.algorithms"] = DEFLATE_COMPRESSION;
+      } else if (zipAlgorithms === "false" || zipAlgorithms === "") {
+        delete attributes["oid4vci.request.zip.algorithms"];
+      }
+
       const savedRealm: UIRealmRepresentation = {
         ...realm,
         ...r,
         id: r.realm,
+        attributes,
       };
 
       // For the default value, null is expected instead of an empty string.
@@ -287,6 +301,7 @@ export const RealmSettingsTabs = () => {
         adminClient.getFetch(),
       );
       if (!response.ok) throw new Error(response.statusText);
+      saved = true;
       addAlert(t("realmSaveSuccess"), AlertVariant.success);
     } catch (error) {
       addError("realmSaveError", error);
@@ -297,6 +312,14 @@ export const RealmSettingsTabs = () => {
       void navigate(toRealmSettings({ realm: r.realm!, tab: "general" }));
     }
     refresh();
+    return saved;
+  };
+
+  const saveForm = async (r: UIRealmRepresentation) => {
+    const attributes = getChanged(r.attributes);
+    if (await save({ ...r, attributes })) {
+      updateSaved(attributes);
+    }
   };
 
   const tab = (tab: RealmSettingsTab) =>
@@ -353,7 +376,7 @@ export const RealmSettingsTabs = () => {
                   realmName,
                 )}
                 refresh={refreshHeader}
-                save={() => save(getValues())}
+                save={() => saveForm(getValues())}
               />
             )}
           />
@@ -386,7 +409,10 @@ export const RealmSettingsTabs = () => {
             data-testid="rs-email-tab"
             {...emailTab}
           >
-            <RealmSettingsEmailTab realm={realm!} save={save} />
+            <RealmSettingsEmailTab
+              realm={realm!}
+              save={(r) => save({ ...r, attributes: {} })}
+            />
           </Tab>
           <Tab
             title={<TabTitleText>{t("themes")}</TabTitleText>}
@@ -418,7 +444,7 @@ export const RealmSettingsTabs = () => {
           >
             <LocalizationTab
               key={key}
-              save={save}
+              save={saveForm}
               realm={realm!}
               tableData={tableData}
             />
@@ -428,21 +454,25 @@ export const RealmSettingsTabs = () => {
             data-testid="rs-security-defenses-tab"
             {...securityDefensesTab}
           >
-            <SecurityDefenses realm={realm!} save={save} />
+            <SecurityDefenses realm={realm!} save={saveForm} />
           </Tab>
           <Tab
             title={<TabTitleText>{t("sessions")}</TabTitleText>}
             data-testid="rs-sessions-tab"
             {...sessionsTab}
           >
-            <RealmSettingsSessionsTab key={key} realm={realm!} save={save} />
+            <RealmSettingsSessionsTab
+              key={key}
+              realm={realm!}
+              save={saveForm}
+            />
           </Tab>
           <Tab
             title={<TabTitleText>{t("tokens")}</TabTitleText>}
             data-testid="rs-tokens-tab"
             {...tokensTab}
           >
-            <RealmSettingsTokensTab save={save} realm={realm!} />
+            <RealmSettingsTokensTab save={saveForm} realm={realm!} />
           </Tab>
           {isFeatureEnabled(Feature.ClientPolicies) && (
             <Tab

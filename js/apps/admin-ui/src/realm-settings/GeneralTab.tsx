@@ -34,11 +34,13 @@ import { RealmLoAMapping } from "../components/realm-loa-mapping/RealmLoAMapping
 import { useRealm } from "../context/realm-context/RealmContext";
 import {
   addTrailingSlash,
+  beerify,
   convertAttributeNameToForm,
   convertToFormValues,
 } from "../util";
 import useIsFeatureEnabled, { Feature } from "../utils/useIsFeatureEnabled";
 import { UIRealmRepresentation } from "./RealmSettingsTabs";
+import { useChangedAttributes } from "./useChangedAttributes";
 import { SIGNATURE_ALGORITHMS } from "../clients/add/SamlSignature";
 import type { RealmLoAMappingType } from "../components/realm-loa-mapping/RealmLoAMapping";
 import {
@@ -48,7 +50,7 @@ import {
 
 type RealmSettingsGeneralTabProps = {
   realm: UIRealmRepresentation;
-  save: (realm: UIRealmRepresentation) => Promise<void>;
+  save: (realm: UIRealmRepresentation) => Promise<boolean>;
 };
 
 export const RealmSettingsGeneralTab = ({
@@ -82,7 +84,7 @@ export const RealmSettingsGeneralTab = ({
 
 type RealmSettingsGeneralTabFormProps = {
   realm: UIRealmRepresentation;
-  save: (realm: UIRealmRepresentation) => Promise<void>;
+  save: (realm: UIRealmRepresentation) => Promise<boolean>;
   userProfileConfig: UserProfileConfig;
 };
 
@@ -120,6 +122,8 @@ function RealmSettingsGeneralTabForm({
     setValue,
     formState: { errors },
   } = form;
+  const { initBaseline, updateLoaded, updateSaved, getChanged } =
+    useChangedAttributes(form);
   const isFeatureEnabled = useIsFeatureEnabled();
   const isOrganizationsEnabled = isFeatureEnabled(Feature.Organizations);
   const isAdminPermissionsV2Enabled = isFeatureEnabled(
@@ -212,20 +216,22 @@ function RealmSettingsGeneralTabForm({
         acrLoaMap,
       );
     }
+    updateLoaded(realm.attributes);
   };
 
-  useEffect(setupForm, []);
+  useEffect(() => {
+    setupForm();
+    initBaseline();
+  }, []);
 
   const onSubmit = handleSubmit(
     async ({ unmanagedAttributePolicy, ...data }) => {
+      const changed = getChanged(data.attributes);
+      const attributes = { ...changed };
       // Convert multi-select array back to comma-delimited string for the server.
-      const allowedMapperArray: string[] | undefined = (data as any)
-        .attributes?.[ALLOWED_MAPPER_TYPES_ATTR];
-      if (data.attributes) {
-        (data as any).attributes[ALLOWED_MAPPER_TYPES_ATTR] =
-          Array.isArray(allowedMapperArray) && allowedMapperArray.length > 0
-            ? allowedMapperArray.join(",")
-            : undefined;
+      if (ALLOWED_MAPPER_TYPES_ATTR in attributes) {
+        attributes[ALLOWED_MAPPER_TYPES_ATTR] =
+          attributes[ALLOWED_MAPPER_TYPES_ATTR]?.join(",") || undefined;
       }
       const upConfig = { ...userProfileConfig };
 
@@ -239,13 +245,18 @@ function RealmSettingsGeneralTabForm({
       // toggle so we can drop queued events as part of the same save
       // flow. Compare the persisted previous state to the new form
       // value — captured before save() so the comparison is well-defined
-      // regardless of when the actual write happens.
+      // regardless of when the actual write happens. The form can be older
+      // than the realm, so the user must have changed the toggle.
       const wasSsfTransmitterEnabled =
         realm.attributes?.["ssf.transmitterEnabled"] === "true";
       const isSsfTransmitterEnabledAfter =
         ssfTransmitterEnabled?.toString() === "true";
 
-      if (wasSsfTransmitterEnabled && !isSsfTransmitterEnabledAfter) {
+      if (
+        beerify("ssf.transmitterEnabled") in changed &&
+        wasSsfTransmitterEnabled &&
+        !isSsfTransmitterEnabledAfter
+      ) {
         // Cleanup runs BEFORE save while the SSF admin resource is
         // still reachable. Once save() persists transmitterEnabled=false,
         // SsfAdminRealmResourceProviderFactory gates /ssf/* off and the
@@ -260,7 +271,9 @@ function RealmSettingsGeneralTabForm({
         }
       }
 
-      await save({ ...data, upConfig });
+      if (await save({ ...data, attributes, upConfig })) {
+        updateSaved(changed);
+      }
     },
   );
 

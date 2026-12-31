@@ -78,7 +78,7 @@ export const BruteForceDetection = ({
       <FormAccess
         role="manage-realm"
         isHorizontal
-        onSubmit={handleSubmit(save)}
+        onSubmit={handleSubmit((r) => save({ ...r, attributes: {} }))}
       >
         <FormGroup
           label={t("bruteForceMode")}
