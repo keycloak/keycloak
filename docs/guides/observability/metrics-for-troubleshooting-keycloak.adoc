@@ -47,6 +47,37 @@ keycloak_user_events_total{client_id="security-admin-console",error="none",event
 keycloak_user_events_total{client_id="security-admin-console",error="invalid_user_credentials",event="login",idp="none",realm="master",} 1.0
 ----
 
+=== Admin Event Metrics
+
+Admin event metrics are disabled by default. See <@links.observability id="event-metrics"/> on how to enable them.
+
+|===
+|Metric |Description
+
+m| keycloak_admin_events_total
+| Counting the occurrence of admin events.
+
+|===
+
+====
+*Tags*
+
+`realm`:: Realm
+`operation`:: Operation type of the admin event, one of `create`, `update`, `delete` or `action`.
+`resource`:: Resource type of the admin event, for example `user`, `client` or `realm_role`.
+`error`:: Error specific to the event. `none` if no error occurred.
+====
+
+The snippet below is an example of a response provided by the metric endpoint:
+
+[source]
+----
+# HELP keycloak_admin_events_total Keycloak admin events
+# TYPE keycloak_admin_events_total counter
+keycloak_admin_events_total{error="none",operation="create",realm="master",resource="user",} 1.0
+keycloak_admin_events_total{error="none",operation="update",realm="master",resource="client",} 2.0
+----
+
 === Password hashing
 
 |===

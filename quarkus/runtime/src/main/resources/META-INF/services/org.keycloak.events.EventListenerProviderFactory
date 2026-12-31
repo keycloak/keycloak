@@ -16,3 +16,4 @@
 #
 
 org.keycloak.quarkus.runtime.services.metrics.events.MicrometerUserEventMetricsEventListenerProviderFactory
+org.keycloak.quarkus.runtime.services.metrics.events.MicrometerAdminEventMetricsEventListenerProviderFactory

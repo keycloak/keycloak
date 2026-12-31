@@ -5,11 +5,11 @@
 
 <@tmpl.guide
 title="Monitoring user activities with event metrics"
-summary="Event metrics provide an aggregated view of user activities in a {project_name} instance."
-includedOptions="metrics-enabled event-metrics-user-*">
+summary="Event metrics provide an aggregated view of user and administrative activities in a {project_name} instance."
+includedOptions="metrics-enabled event-metrics-user-* event-metrics-admin-*">
 
-For now, only metrics for user events are captured.
-For example, you can monitor the number of logins, login failures, or token refreshes performed.
+Metrics can be captured for user events and for admin events.
+For example, you can monitor the number of logins, login failures, or token refreshes performed, or the number of changes made through the Admin REST API and the Admin Console.
 
 The metrics are exposed using the standard metrics endpoint, and you can use it in your own metrics collection system to create dashboards and alerts.
 
@@ -51,6 +51,24 @@ To change the limit, use the SPI options of the `micrometer-user-event-metrics` 
 Tags that have no value for an event, for example `idp` for a login without an identity provider, are set to `none`.
 The value `unknown` is used when a value exists but must not be exposed, for example the `client.id` of a client that was not found or an `idp` that does not exist.
 This keeps the metrics compliant with the https://prometheus.io/docs/specs/prw/remote_write_spec/#labels[Prometheus Remote-Write specification], which does not allow empty label values.
+
+== Enable admin event metrics
+
+Admin events are created when an administrator changes the configuration of {project_name}, for example by creating a user or updating a client.
+Counting these events can help you to detect unexpected changes, for example changes made outside of your usual deployment pipeline, and to support audit and compliance requirements.
+
+To start collecting admin event metrics, enable metrics and enable the metrics for admin events.
+
+<@kc.start parameters="--metrics-enabled=true --event-metrics-admin-enabled=true ..."/>
+
+The admin events are counted independently of the realm setting for saving admin events.
+The metrics are broken down by realm, operation type, resource type, and error.
+No details like the resource path, the representation, or the user who made the change are added to the metrics to avoid a high cardinality.
+As for user events, tags without a value are set to `none`.
+If you need these details for auditing, enable saving admin events for the realm.
+
+By default, the `resource` and `error` tags are limited to 10000 unique entries.
+To change the limit, use the SPI options of the `micrometer-admin-event-metrics` provider.
 
 See <@links.observability id="metrics-for-troubleshooting-keycloak"/> for a description of the metrics collected.
 

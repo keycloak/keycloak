@@ -7,6 +7,7 @@ import java.util.List;
 import org.keycloak.common.Profile;
 import org.keycloak.events.EventType;
 
+import static org.keycloak.config.EventOptions.ADMIN_EVENT_METRICS_ENABLED;
 import static org.keycloak.config.EventOptions.USER_EVENT_METRICS_ENABLED;
 import static org.keycloak.config.EventOptions.USER_EVENT_METRICS_EVENTS;
 import static org.keycloak.config.EventOptions.USER_EVENT_METRICS_TAGS;
@@ -21,6 +22,10 @@ final class EventPropertyMappers implements PropertyMapperGrouping {
     @Override
     public List<PropertyMapper<?>> getPropertyMappers() {
         return List.of(
+                fromOption(ADMIN_EVENT_METRICS_ENABLED)
+                        .to("kc.spi-events-listener--micrometer-admin-event-metrics--enabled")
+                        .isEnabled(MetricsPropertyMappers::metricsEnabled, METRICS_ENABLED_MSG)
+                        .build(),
                 fromOption(USER_EVENT_METRICS_ENABLED)
                         .to("kc.spi-events-listener--micrometer-user-event-metrics--enabled")
                         .isEnabled(EventPropertyMappers::userEventsMetricsEnabled, METRICS_ENABLED_MSG + " and feature " + Profile.Feature.USER_EVENT_METRICS.getKey() + " is enabled")

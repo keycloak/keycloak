@@ -961,6 +961,9 @@ Tracing:
 
 Events:
 
+--event-metrics-admin-enabled <true|false>
+                     Create metrics based on admin events. Default: false. Available only when
+                       metrics are enabled.
 --event-metrics-user-enabled <true|false>
                      Create metrics based on user events. Default: false. Available only when
                        metrics are enabled and feature user-event-metrics is enabled.
