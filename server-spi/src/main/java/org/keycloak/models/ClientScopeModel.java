@@ -82,6 +82,7 @@ public interface ClientScopeModel extends ProtocolMapperContainerModel, ScopeCon
 
     String DISPLAY_ON_CONSENT_SCREEN = "display.on.consent.screen";
     String CONSENT_SCREEN_TEXT = "consent.screen.text";
+    String CONSENT_SCREEN_TEXT_PARAMETER = "consent.screen.text.parameter";
     String GUI_ORDER = "gui.order";
     String INCLUDE_IN_TOKEN_SCOPE = "include.in.token.scope";
     String IS_PARAMETERIZED_SCOPE = "is.parameterized.scope";

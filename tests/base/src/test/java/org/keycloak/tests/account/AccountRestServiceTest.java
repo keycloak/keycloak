@@ -1504,6 +1504,48 @@ public class AccountRestServiceTest extends AbstractRestServiceTest {
         return applications.stream().collect(Collectors.toMap(ClientRepresentation::getClientId, x -> x));
     }
 
+    @Test
+    public void listApplicationsThirdPartyWithCimdConsentText() throws Exception {
+        String appId = "third-party";
+        String token = oauth.client("direct-grant", "password").doPasswordGrantRequest("view-applications-access", "password").getAccessToken();
+
+        ClientScopeRepresentation clientScopeRepresentation = managedRealm.admin().clientScopes().findAll().stream()
+                .filter(s -> s.getName().equals("profile"))
+                .findFirst().get();
+        managedRealm.updateClientScope(clientScopeRepresentation.getId(), scope -> scope
+                .attribute(ClientScopeModel.CONSENT_SCREEN_TEXT, "${cimdClientHostname}")
+                .attribute(ClientScopeModel.CONSENT_SCREEN_TEXT_PARAMETER, "localhost"));
+
+        simpleHttp
+                .doPost(getAccountUrl("applications/" + appId + "/consent"))
+                .header("Accept", "application/json")
+                .json(createRequestedConsent(List.of(clientScopeRepresentation)))
+                .auth(token)
+                .asJson(ConsentRepresentation.class);
+
+        try {
+            List<ClientRepresentation> applications = simpleHttp
+                    .doGet(getAccountUrl("applications"))
+                    .header("Accept", "application/json")
+                    .auth(token)
+                    .asJson(new TypeReference<List<ClientRepresentation>>() {
+                    });
+
+            ClientRepresentation app = applications.stream()
+                    .filter(a -> a.getClientId().equals(appId))
+                    .findFirst()
+                    .orElseThrow();
+
+            Assertions.assertEquals("The client's hostname is localhost", app.getConsent().getGrantedScopes().get(0).getDisplayText());
+        } finally {
+            simpleHttp
+                    .doDelete(getAccountUrl("applications/" + appId + "/consent"))
+                    .header("Accept", "application/json")
+                    .auth(token)
+                    .asResponse().close();
+        }
+    }
+
     private void assertClientRep(ClientRepresentation clientRep, String name, String description, boolean userConsentRequired, boolean inUse, boolean offlineAccess, String rootUrl, String baseUrl) {
         Assertions.assertNotNull(clientRep);
         Assertions.assertEquals(name, clientRep.getClientName());

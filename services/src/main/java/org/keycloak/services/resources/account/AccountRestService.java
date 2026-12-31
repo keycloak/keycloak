@@ -321,8 +321,11 @@ public class AccountRestService {
         AdvancedMessageFormatterMethod method = new AdvancedMessageFormatterMethod(locale, getProperties());
         List<String> inputs = new ArrayList<>();
         inputs.add(clientScopeModel.getConsentScreenText());
-        if (parameter != null) {
-            inputs.add(parameter);
+        String consentScreenTextParameter = parameter != null
+                ? parameter
+                : clientScopeModel.getAttribute(ClientScopeModel.CONSENT_SCREEN_TEXT_PARAMETER);
+        if (consentScreenTextParameter != null) {
+            inputs.add(consentScreenTextParameter);
         }
         try {
             return (String) method.exec(inputs);

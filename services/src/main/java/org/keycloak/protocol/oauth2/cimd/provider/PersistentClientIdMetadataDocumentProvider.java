@@ -10,6 +10,7 @@ import org.keycloak.representations.idm.ClientRepresentation;
 import org.jboss.logging.Logger;
 
 import static org.keycloak.models.ClientScopeModel.CONSENT_SCREEN_TEXT;
+import static org.keycloak.models.ClientScopeModel.CONSENT_SCREEN_TEXT_PARAMETER;
 import static org.keycloak.models.ClientScopeModel.DISPLAY_ON_CONSENT_SCREEN;
 
 /**
@@ -64,6 +65,7 @@ public class PersistentClientIdMetadataDocumentProvider extends AbstractPersiste
         // The authorization server SHOULD display the hostname of the client_id on the authorization interface,
         // in addition to displaying the fetched client information if any.
         // TODO: better show other information on a client but not determined what information should be shown.
-        clientRep.getAttributes().put(CONSENT_SCREEN_TEXT, "The client's hostname is " + uri.getHost());
+        clientRep.getAttributes().put(CONSENT_SCREEN_TEXT, "${cimdClientHostname}");
+        clientRep.getAttributes().put(CONSENT_SCREEN_TEXT_PARAMETER, uri.getHost());
     }
 }
