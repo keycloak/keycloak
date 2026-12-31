@@ -17,6 +17,7 @@
 
 package org.keycloak.models.cache.infinispan.entities;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -280,15 +281,27 @@ public class CachedRealm extends AbstractExtendableRevisioned {
         internationalizationEnabled = model.isInternationalizationEnabled();
         supportedLocales = model.getSupportedLocalesStream().collect(Collectors.toSet());
         defaultLocale = model.getDefaultLocale();
-        authenticationFlowList = model.getAuthenticationFlowsStream().collect(Collectors.toList());
+        authenticationFlowList = model.getAuthenticationFlowsStream().collect(Collectors.toCollection(ArrayList::new));
         for (AuthenticationFlowModel flow : authenticationFlowList) {
             this.authenticationFlows.put(flow.getId(), flow);
+        }
+        // The flows and the executions of each flow are read with separate queries, so an execution can reference a sub-flow
+        // that was committed after the flows were read. Such sub-flows are added to the list while iterating over it.
+        for (int i = 0; i < authenticationFlowList.size(); i++) {
+            AuthenticationFlowModel flow = authenticationFlowList.get(i);
             authenticationExecutions.put(flow.getId(), new LinkedList<>());
             model.getAuthenticationExecutionsStream(flow.getId()).forEachOrdered(execution -> {
                 authenticationExecutions.add(flow.getId(), execution);
                 executionsById.put(execution.getId(), execution);
                 if (execution.getFlowId() != null) {
                     executionsByFlowId.put(execution.getFlowId(), execution);
+                    if (!authenticationFlows.containsKey(execution.getFlowId())) {
+                        AuthenticationFlowModel subFlow = model.getAuthenticationFlowById(execution.getFlowId());
+                        if (subFlow != null) {
+                            authenticationFlows.put(subFlow.getId(), subFlow);
+                            authenticationFlowList.add(subFlow);
+                        }
+                    }
                 }
             });
         }
