@@ -57,6 +57,7 @@ public class AuthenticatedClientSessionStore {
         return authenticatedClientSessionIds.containsKey(key);
     }
 
+    @SuppressWarnings("argument") // false positive: FormatterChecker @FormatBottom annotation leaks into generic type bounds
     public void forEach(BiConsumer<? super String, ? super UUID> action) {
         authenticatedClientSessionIds.forEach(action);
     }

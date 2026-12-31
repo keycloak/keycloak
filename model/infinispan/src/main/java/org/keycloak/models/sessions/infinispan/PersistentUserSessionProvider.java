@@ -418,7 +418,7 @@ public class PersistentUserSessionProvider implements UserSessionProvider, Sessi
         Cache<String, SessionEntityWrapper<UserSessionEntity>> localCache = CacheDecorators.localCache(getCache(offline));
         var localClientSessionCache = CacheDecorators.localCache(getClientSessionCache(offline));
         int removed = LocalSessionRemoval.removeUserSessionsByRealm(realmId, localCache, localClientSessionCache);
-        log.debugf("Removed %d sessions in realm %s. Offline: %b", (Object) removed, realmId, offline);
+        log.debugf("Removed %s sessions in realm %s. Offline: %b", (Object) removed, realmId, offline);
     }
 
     @Override

@@ -347,6 +347,8 @@ public final class JGroupsConfigurator {
         return insertSequenceInTable(cp, clusterName, tableName, mySequence);
     }
 
+    @SuppressWarnings("type.argument")
+    // Connection's @MustCall("close") is incompatible with the generic bound; the connection is managed by EntityManager
     private static long findHighestSequenceInTable(JpaConnectionProvider cp, String clusterName, String tableName) {
         return cp.getEntityManager().<Connection, Long>callWithConnection(con -> {
             long maxSequence = -1;
@@ -379,6 +381,8 @@ public final class JGroupsConfigurator {
         });
     }
 
+    @SuppressWarnings("type.argument")
+    // Connection's @MustCall("close") is incompatible with the generic bound; the connection is managed by EntityManager
     private static Address insertSequenceInTable(JpaConnectionProvider cp, String clusterName, String tableName, long mySequence) {
         ExtendedUUID address = new ExtendedUUID(0, mySequence);
         cp.getEntityManager().<Connection>runWithConnection(con -> {
