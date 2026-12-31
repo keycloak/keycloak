@@ -47,8 +47,6 @@ public class EmailValidator extends AbstractStringValidator implements Configure
 
     public static final String MESSAGE_NON_ASCII_EMAIL = "error-non-ascii-email";
 
-    public static final String MESSAGE_NON_ASCII_LOCAL_PART_EMAIL = "error-non-ascii-local-part-email";
-
     public static final String MAX_LOCAL_PART_LENGTH_PROPERTY = "max-local-length";
 
     @Override
@@ -82,17 +80,7 @@ public class EmailValidator extends AbstractStringValidator implements Configure
             return;
         }
 
-        final int idx = value.lastIndexOf('@');
-        if (idx < 0) {
-            return;
-        }
-
-        final EmailSenderProvider emailSender = session.getProvider(EmailSenderProvider.class);
-        final boolean allowLegacyIdnConversion = emailSender != null && emailSender.isAllowLegacyIdnConversion();
-
-        if (allowLegacyIdnConversion && !value.substring(0, idx).chars().allMatch(c -> c < 128)) {
-            context.addError(new ValidationError(ID, inputHint, MESSAGE_NON_ASCII_LOCAL_PART_EMAIL));
-        } else if (!allowLegacyIdnConversion && !value.chars().allMatch(c -> c < 128)) {
+        if (value.chars().anyMatch(c -> c > 127)) {
             context.addError(new ValidationError(ID, inputHint, MESSAGE_NON_ASCII_EMAIL));
         }
     }
