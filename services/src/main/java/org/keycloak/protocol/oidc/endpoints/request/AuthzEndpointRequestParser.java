@@ -198,7 +198,7 @@ public abstract class AuthzEndpointRequestParser {
           final String value = getParameter(paramName);
 
           if (value == null || value.trim().isEmpty()) {
-            logger.debugv("The additional OIDC param ''{0}'' ignored because it's value is null or blank.", paramName);
+            logger.debugv("The additional OIDC param ''{0}'' ignored because its value is null or blank.", paramName);
             continue;
           }
 
@@ -241,10 +241,10 @@ public abstract class AuthzEndpointRequestParser {
           if (paramSize - replacedSize + currentAdditionalReqParamMaxOverallSize > additionalReqParamsMaxOverallSize) {
 
             if (additionalReqParamsFailFast) {
-              logger.debugv("The OIDC additional parameter '{0}''s size ({1}) exceeds the maximum allowed size of all parameters ({2}).", paramName, paramSize, additionalReqParamsMaxOverallSize);
+              logger.debugv("The OIDC additional parameter ''{0}''s size ({1}) exceeds the maximum allowed size of all parameters ({2}).", paramName, paramSize, additionalReqParamsMaxOverallSize);
               throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "The OIDC additional parameter '" + paramName + "'s size (" + paramSize + ") exceeds the maximum allowed size of all parameters (" + additionalReqParamsMaxOverallSize + ").", Response.Status.BAD_REQUEST);
             } else {
-              logger.debugv("The OIDC additional parameter '{0}''s size exceeds ({1}) the maximum allowed size of all parameters ({2}).", paramName, paramSize, additionalReqParamsMaxOverallSize);
+              logger.debugv("The OIDC additional parameter ''{0}''s size exceeds ({1}) the maximum allowed size of all parameters ({2}).", paramName, paramSize, additionalReqParamsMaxOverallSize);
               continue;
             }
 
@@ -253,10 +253,10 @@ public abstract class AuthzEndpointRequestParser {
           if (sanitizedValue.length() > additionalReqParamsMaxSize) {
 
             if (additionalReqParamsFailFast) {
-              logger.debugv("The OIDC additional parameter '{0}''s size is longer ({1}) than allowed ({2}).", paramName, sanitizedValue.length(), additionalReqParamsMaxSize);
+              logger.debugv("The OIDC additional parameter ''{0}''s size is longer ({1}) than allowed ({2}).", paramName, sanitizedValue.length(), additionalReqParamsMaxSize);
               throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST, "The OIDC additional parameter '" + paramName + "'s size is longer (" + sanitizedValue.length() + ") than allowed (" + additionalReqParamsMaxSize + ").", Response.Status.BAD_REQUEST);
             } else {
-              logger.debugv("The OIDC additional parameter '{0}''s size is longer ({1}) than allowed ({2}).", paramName, sanitizedValue.length(), additionalReqParamsMaxSize);
+              logger.debugv("The OIDC additional parameter ''{0}''s size is longer ({1}) than allowed ({2}).", paramName, sanitizedValue.length(), additionalReqParamsMaxSize);
               continue;
             }
 
