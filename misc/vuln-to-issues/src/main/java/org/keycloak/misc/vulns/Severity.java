@@ -1,11 +1,13 @@
 package org.keycloak.misc.vulns;
 
+import java.util.Locale;
+
 public enum Severity {
 
     CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN;
 
     public static Severity of(String severity) {
-        return Severity.valueOf(severity.toUpperCase());
+        return Severity.valueOf(severity.toUpperCase(Locale.ROOT));
     }
 
     @Override
