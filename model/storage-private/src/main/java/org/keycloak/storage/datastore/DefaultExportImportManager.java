@@ -948,8 +948,11 @@ public class DefaultExportImportManager implements ExportImportManager {
             realm.setWebAuthnPolicyPasswordless(webAuthnPolicy);
         }
 
-        updateCibaSettings(rep, realm);
-        updateParSettings(rep, realm);
+        // CIBA and PAR settings are realm attributes, leave them untouched when the representation has no attributes
+        if (rep.getAttributes() != null) {
+            updateCibaSettings(rep, realm);
+            updateParSettings(rep, realm);
+        }
         validateClientAndRealmTimeouts(realm);
         session.clientPolicy().updateRealmModelFromRepresentation(realm, rep);
 
