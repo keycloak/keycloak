@@ -46,7 +46,8 @@ public class EmptyPasswordHashTest {
             "existing-user, '', encode:1000",
             "nonexistent-user, '', encode:1000",
             "existing-user, wrong-password, verify:1000",
-            "nonexistent-user, wrong-password, encode:1000"
+            "nonexistent-user, wrong-password, encode:1000",
+            "no-password-user, wrong-password, encode:1000"
     })
     public void rejectedLoginPerformsOneHash(String username, String password, String expectedOperation) {
         oauth.openLoginForm();
@@ -87,7 +88,10 @@ public class EmptyPasswordHashTest {
                     .users(UserBuilder.create("existing-user")
                             .password("correct-password")
                             .email("existing-user@localhost")
-                            .name("First", "Last"));
+                            .name("First", "Last"),
+                            UserBuilder.create("no-password-user")
+                                    .email("no-password-user@localhost")
+                                    .name("First", "Last"));
         }
     }
 }

@@ -34,6 +34,8 @@ import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.ManagedUser;
 import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
+import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testframework.realm.UserConfig;
 import org.keycloak.tests.utils.admin.AdminEventPaths;
 
 import org.junit.jupiter.api.Test;
@@ -52,10 +54,11 @@ public class AttackDetectionResourceTest {
     @InjectRealm(config = AttackDetectionResourceRealmConfig.class)
     ManagedRealm managedRealm;
 
-    @InjectUser
+    // Brute force detection counts wrong passwords only for users who have a password
+    @InjectUser(config = UserWithPasswordConfig.class)
     ManagedUser testUser;
 
-    @InjectUser(ref = "testUser2")
+    @InjectUser(ref = "testUser2", config = UserWithPasswordConfig.class)
     ManagedUser testUser2;
 
     @InjectAdminEvents
@@ -124,6 +127,14 @@ public class AttackDetectionResourceTest {
             realm.failureFactor(2);
 
             return realm;
+        }
+    }
+
+    private static class UserWithPasswordConfig implements UserConfig {
+
+        @Override
+        public UserBuilder configure(UserBuilder user) {
+            return user.password("password");
         }
     }
 
