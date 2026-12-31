@@ -320,7 +320,7 @@ public class DefaultExportImportManager implements ExportImportManager {
         deviceConfig.setOAuth2DevicePollingInterval(newRealm, rep.getOAuth2DevicePollingInterval());
 
         if (rep.getSslRequired() != null)
-            newRealm.setSslRequired(SslRequired.valueOf(rep.getSslRequired().toUpperCase()));
+            newRealm.setSslRequired(parseSslRequired(rep.getSslRequired()));
         if (rep.isRegistrationAllowed() != null) newRealm.setRegistrationAllowed(rep.isRegistrationAllowed());
         if (rep.isRegistrationEmailAsUsername() != null)
             newRealm.setRegistrationEmailAsUsername(rep.isRegistrationEmailAsUsername());
@@ -875,7 +875,7 @@ public class DefaultExportImportManager implements ExportImportManager {
         if (rep.isScimApiEnabled() != null) realm.setScimApiEnabled(rep.isScimApiEnabled());
         if (rep.isAdminPermissionsEnabled() != null) realm.setAdminPermissionsEnabled(rep.isAdminPermissionsEnabled());
         if (rep.isVerifiableCredentialsEnabled() != null) realm.setVerifiableCredentialsEnabled(rep.isVerifiableCredentialsEnabled());
-        if (rep.getSslRequired() != null) realm.setSslRequired(SslRequired.valueOf(rep.getSslRequired().toUpperCase()));
+        if (rep.getSslRequired() != null) realm.setSslRequired(parseSslRequired(rep.getSslRequired()));
         if (rep.getAccessCodeLifespan() != null) realm.setAccessCodeLifespan(rep.getAccessCodeLifespan());
         if (rep.getAccessCodeLifespanUserAction() != null)
             realm.setAccessCodeLifespanUserAction(rep.getAccessCodeLifespanUserAction());
@@ -1018,25 +1018,25 @@ public class DefaultExportImportManager implements ExportImportManager {
             realm.setDefaultLocale(rep.getDefaultLocale());
         }
         if (rep.getBrowserFlow() != null) {
-            realm.setBrowserFlow(realm.getFlowByAlias(rep.getBrowserFlow()));
+            realm.setBrowserFlow(getFlowBinding(realm, "browserFlow", rep.getBrowserFlow()));
         }
         if (rep.getRegistrationFlow() != null) {
-            realm.setRegistrationFlow(realm.getFlowByAlias(rep.getRegistrationFlow()));
+            realm.setRegistrationFlow(getFlowBinding(realm, "registrationFlow", rep.getRegistrationFlow()));
         }
         if (rep.getDirectGrantFlow() != null) {
-            realm.setDirectGrantFlow(realm.getFlowByAlias(rep.getDirectGrantFlow()));
+            realm.setDirectGrantFlow(getFlowBinding(realm, "directGrantFlow", rep.getDirectGrantFlow()));
         }
         if (rep.getResetCredentialsFlow() != null) {
-            realm.setResetCredentialsFlow(realm.getFlowByAlias(rep.getResetCredentialsFlow()));
+            realm.setResetCredentialsFlow(getFlowBinding(realm, "resetCredentialsFlow", rep.getResetCredentialsFlow()));
         }
         if (rep.getClientAuthenticationFlow() != null) {
-            realm.setClientAuthenticationFlow(realm.getFlowByAlias(rep.getClientAuthenticationFlow()));
+            realm.setClientAuthenticationFlow(getFlowBinding(realm, "clientAuthenticationFlow", rep.getClientAuthenticationFlow()));
         }
         if (rep.getDockerAuthenticationFlow() != null) {
-            realm.setDockerAuthenticationFlow(realm.getFlowByAlias(rep.getDockerAuthenticationFlow()));
+            realm.setDockerAuthenticationFlow(getFlowBinding(realm, "dockerAuthenticationFlow", rep.getDockerAuthenticationFlow()));
         }
         if (rep.getFirstBrokerLoginFlow() != null) {
-            realm.setFirstBrokerLoginFlow(realm.getFlowByAlias(rep.getFirstBrokerLoginFlow()));
+            realm.setFirstBrokerLoginFlow(getFlowBinding(realm, "firstBrokerLoginFlow", rep.getFirstBrokerLoginFlow()));
         }
     }
 
@@ -1553,7 +1553,7 @@ public class DefaultExportImportManager implements ExportImportManager {
                 newRealm.setBrowserFlow(defaultFlow);
             }
         } else {
-            newRealm.setBrowserFlow(newRealm.getFlowByAlias(rep.getBrowserFlow()));
+            newRealm.setBrowserFlow(getFlowBinding(newRealm, "browserFlow", rep.getBrowserFlow()));
         }
         if (rep.getRegistrationFlow() == null) {
             AuthenticationFlowModel defaultFlow = newRealm.getFlowByAlias(DefaultAuthenticationFlows.REGISTRATION_FLOW);
@@ -1561,7 +1561,7 @@ public class DefaultExportImportManager implements ExportImportManager {
                 newRealm.setRegistrationFlow(defaultFlow);
             }
         } else {
-            newRealm.setRegistrationFlow(newRealm.getFlowByAlias(rep.getRegistrationFlow()));
+            newRealm.setRegistrationFlow(getFlowBinding(newRealm, "registrationFlow", rep.getRegistrationFlow()));
         }
         if (rep.getDirectGrantFlow() == null) {
             AuthenticationFlowModel defaultFlow = newRealm.getFlowByAlias(DefaultAuthenticationFlows.DIRECT_GRANT_FLOW);
@@ -1569,7 +1569,7 @@ public class DefaultExportImportManager implements ExportImportManager {
                 newRealm.setDirectGrantFlow(defaultFlow);
             }
         } else {
-            newRealm.setDirectGrantFlow(newRealm.getFlowByAlias(rep.getDirectGrantFlow()));
+            newRealm.setDirectGrantFlow(getFlowBinding(newRealm, "directGrantFlow", rep.getDirectGrantFlow()));
         }
 
         // reset credentials + client flow needs to be more defensive as they were added later (in 1.5 )
@@ -1581,7 +1581,7 @@ public class DefaultExportImportManager implements ExportImportManager {
                 newRealm.setResetCredentialsFlow(resetFlow);
             }
         } else {
-            newRealm.setResetCredentialsFlow(newRealm.getFlowByAlias(rep.getResetCredentialsFlow()));
+            newRealm.setResetCredentialsFlow(getFlowBinding(newRealm, "resetCredentialsFlow", rep.getResetCredentialsFlow()));
         }
         if (rep.getClientAuthenticationFlow() == null) {
             AuthenticationFlowModel clientFlow = newRealm.getFlowByAlias(DefaultAuthenticationFlows.CLIENT_AUTHENTICATION_FLOW);
@@ -1591,7 +1591,7 @@ public class DefaultExportImportManager implements ExportImportManager {
                 newRealm.setClientAuthenticationFlow(clientFlow);
             }
         } else {
-            newRealm.setClientAuthenticationFlow(newRealm.getFlowByAlias(rep.getClientAuthenticationFlow()));
+            newRealm.setClientAuthenticationFlow(getFlowBinding(newRealm, "clientAuthenticationFlow", rep.getClientAuthenticationFlow()));
         }
         if (rep.getFirstBrokerLoginFlow() == null) {
             AuthenticationFlowModel firstBrokerLoginFlow = newRealm.getFlowByAlias(DefaultAuthenticationFlows.FIRST_BROKER_LOGIN_FLOW);
@@ -1601,7 +1601,7 @@ public class DefaultExportImportManager implements ExportImportManager {
                 newRealm.setFirstBrokerLoginFlow(firstBrokerLoginFlow);
             }
         } else {
-            newRealm.setFirstBrokerLoginFlow(newRealm.getFlowByAlias(rep.getFirstBrokerLoginFlow()));
+            newRealm.setFirstBrokerLoginFlow(getFlowBinding(newRealm, "firstBrokerLoginFlow", rep.getFirstBrokerLoginFlow()));
         }
 
         // Added in 2.2
@@ -1624,12 +1624,28 @@ public class DefaultExportImportManager implements ExportImportManager {
                 newRealm.setDockerAuthenticationFlow(dockerAuthenticationFlow);
             }
         } else {
-            newRealm.setDockerAuthenticationFlow(newRealm.getFlowByAlias(rep.getDockerAuthenticationFlow()));
+            newRealm.setDockerAuthenticationFlow(getFlowBinding(newRealm, "dockerAuthenticationFlow", rep.getDockerAuthenticationFlow()));
         }
 
         DefaultAuthenticationFlows.addIdentityProviderAuthenticator(newRealm, defaultProvider);
 
         return mappedFlows;
+    }
+
+    private static SslRequired parseSslRequired(String sslRequired) {
+        try {
+            return SslRequired.valueOf(sslRequired.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new ModelException("Invalid value for sslRequired: " + sslRequired, e);
+        }
+    }
+
+    private static AuthenticationFlowModel getFlowBinding(RealmModel realm, String field, String alias) {
+        AuthenticationFlowModel flow = realm.getFlowByAlias(alias);
+        if (flow == null) {
+            throw new ModelException("Invalid value for " + field + ": authentication flow '" + alias + "' not found");
+        }
+        return flow;
     }
 
     private static AuthenticationExecutionModel toModel(KeycloakSession session, RealmModel realm, AuthenticationFlowModel parentFlow, AuthenticationExecutionExportRepresentation rep) {

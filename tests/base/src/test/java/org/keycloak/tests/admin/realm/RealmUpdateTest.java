@@ -164,6 +164,37 @@ public class RealmUpdateTest extends AbstractRealmTest {
     }
 
     @Test
+    public void updateRealmWithInvalidSslRequired() {
+        RealmRepresentation before = managedRealm.admin().toRepresentation();
+
+        RealmRepresentation rep = new RealmRepresentation();
+        rep.setDisplayName("changed");
+        rep.setSslRequired("bogus");
+        assertBadRequest("Invalid value for sslRequired: bogus", () -> managedRealm.admin().update(rep));
+
+        RealmRepresentation after = managedRealm.admin().toRepresentation();
+        assertEquals(before.getDisplayName(), after.getDisplayName());
+        assertEquals(before.getSslRequired(), after.getSslRequired());
+        Assertions.assertNull(adminEvents.poll());
+    }
+
+    @Test
+    public void updateRealmWithUnknownFlowBinding() {
+        String displayName = managedRealm.admin().toRepresentation().getDisplayName();
+
+        FLOW_BINDINGS.forEach((field, setter) -> {
+            RealmRepresentation rep = new RealmRepresentation();
+            rep.setDisplayName("changed");
+            setter.accept(rep, "nope");
+            assertBadRequest("Invalid value for " + field + ": authentication flow 'nope' not found",
+                    () -> managedRealm.admin().update(rep));
+        });
+
+        assertEquals(displayName, managedRealm.admin().toRepresentation().getDisplayName());
+        Assertions.assertNull(adminEvents.poll());
+    }
+
+    @Test
     @DatabaseTest
     public void updateRealm() {
         // first change
