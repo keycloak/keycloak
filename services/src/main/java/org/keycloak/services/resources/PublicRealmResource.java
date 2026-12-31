@@ -25,6 +25,9 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 
 import org.keycloak.common.util.PemUtils;
+import org.keycloak.crypto.Algorithm;
+import org.keycloak.crypto.KeyUse;
+import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.http.HttpRequest;
 import org.keycloak.http.HttpResponse;
 import org.keycloak.models.KeycloakSession;
@@ -90,7 +93,14 @@ public class PublicRealmResource {
         rep.setRealm(realm.getName());
         rep.setTokenServiceUrl(OIDCLoginProtocolService.tokenServiceBaseUrl(uriInfo).build(realm.getName()).toString());
         rep.setAccountServiceUrl(Urls.accountBase(uriInfo.getBaseUri()).build(realm.getName()).toString());
-        rep.setPublicKeyPem(PemUtils.encodeKey(session.keys().getActiveRsaKey(realm).getPublicKey()));
+        // Only publish an existing active RSA key: getActiveRsaKey() would generate and
+        // persist a fallback RS256 key as a side effect of this read-only request when
+        // the realm has none (e.g. an ES256-only realm).
+        session.keys().getKeysStream(realm, KeyUse.SIG, Algorithm.RS256)
+                .filter(key -> key.getStatus().isActive())
+                .map(KeyWrapper::getPublicKey)
+                .findFirst()
+                .ifPresent(publicKey -> rep.setPublicKeyPem(PemUtils.encodeKey(publicKey)));
         rep.setNotBefore(realm.getNotBefore());
         return rep;
     }
