@@ -5,6 +5,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,6 +24,7 @@ import org.keycloak.client.cli.config.ConfigData;
 import org.keycloak.client.cli.config.FileConfigHandler;
 import org.keycloak.client.cli.config.InMemoryConfigHandler;
 import org.keycloak.client.cli.util.ConfigUtil;
+import org.keycloak.client.cli.util.Header;
 import org.keycloak.client.cli.util.Headers;
 import org.keycloak.client.cli.util.HeadersBody;
 import org.keycloak.client.cli.util.HeadersBodyStatus;
@@ -45,6 +48,8 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
     static final String MERGE_PATCH_JSON = "application/merge-patch+json";
     static final String API_VERSION = "v2";
     static final String DEFAULT_REALM = "master";
+    // every Admin API v2 endpoint of a realm lives under this path
+    static final String ADMIN_API_ROOT = "/admin/api/{realmName}/";
 
     // Maps resource name to the JSON field that holds its ID, used to extract
     // the path parameter from --file content when no positional <id> is given
@@ -53,11 +58,13 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
     );
 
     protected final CommandSpec spec;
-    protected final AbstractTargetAuthOptionsCmd root;
+    protected final KcAdmV2Cmd root;
     private final CommandDescriptor descriptor;
     private final VariantDescriptor variant;
+    private String requestServerUrl;
+    private String requestRealm;
 
-    KcAdmV2RequestExecutor(AbstractTargetAuthOptionsCmd root, CommandDescriptor descriptor, VariantDescriptor variant) {
+    KcAdmV2RequestExecutor(KcAdmV2Cmd root, CommandDescriptor descriptor, VariantDescriptor variant) {
         super();
         this.spec = CommandSpec.wrapWithoutInspection(this);
         this.root = root;
@@ -124,6 +131,14 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
                     "Invalid server URL: " + configData.getServerUrl() + ". URL must start with http:// or https://");
         }
 
+        // The commands, their paths and their options come from the descriptor, so one cached for another server
+        // must not shape a request (and carry credentials) to this one.
+        String descriptorServerUrl = root.getDescriptorServerUrl();
+        if (descriptorServerUrl != null && !descriptorServerUrl.equals(configData.getServerUrl())) {
+            throw new RuntimeException("Refusing to send request to " + configData.getServerUrl()
+                    + " because the command descriptor in use was cached for " + descriptorServerUrl + ".");
+        }
+
         setupTruststore(configData);
 
         // Set fields so ensureAuthInfo/BaseConfigCredentialsCmd can use them
@@ -142,11 +157,12 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
             token = ensureToken(configData);
         }
 
-        String requestRealm = getTargetRealm(configData);
+        requestRealm = getTargetRealm(configData);
         if (requestRealm == null) {
             requestRealm = DEFAULT_REALM;
         }
         configData.setRealm(requestRealm);
+        requestServerUrl = configData.getServerUrl();
 
         return new RequestContext(configData, token);
     }
@@ -198,6 +214,11 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
 
     protected final HeadersBodyStatus executeRequest(String method, String url, String token,
                                                String body, String contentType) throws IOException {
+        if (requestServerUrl == null) {
+            throw new IllegalStateException("prepareRequest() must be called before executeRequest()");
+        }
+        verifyTargetsAdminApi(requestServerUrl, requestRealm, url);
+
         Headers headers = new Headers();
         if (token != null) {
             headers.add(HttpHeaders.AUTHORIZATION, "Bearer " + token);
@@ -210,12 +231,21 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
             bodyStream = new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8));
         }
 
-        HeadersBodyStatus response = HttpUtil.doRequest(method, url, new HeadersBody(headers, bodyStream), true);
+        // Redirects are not followed: the HTTP client would forward the Authorization header to the redirect target.
+        HeadersBodyStatus response = HttpUtil.doRequest(method, url, new HeadersBody(headers, bodyStream), true, false);
+        int status = response.getStatusCode();
+        if (status >= 300 && status < 400) {
+            Header location = response.getHeaders().get(HttpHeaders.LOCATION);
+            closeQuietly(response.getBody());
+            throw new RuntimeException("Request was unsuccessful as the server responded with a redirect to "
+                    + (location != null ? location.getValue() : "UNKNOWN") + " - please check that your server URL is correct.");
+        }
         response.checkSuccess();
         return response;
     }
 
     protected final String buildUrl(ConfigData configData, String body) {
+        verifyNoDotSegment("realm name", configData.getRealm());
         String path = descriptor.getPath()
                 .replace("{realmName}", HttpUtil.urlencode(configData.getRealm()))
                 .replace("{version}", API_VERSION);
@@ -225,11 +255,140 @@ class KcAdmV2RequestExecutor extends AbstractTargetAuthOptionsCmd implements Run
             if (id == null) {
                 id = extractIdFromBody(body);
             }
+            verifyNoDotSegment("identifier", id);
             path = path.replace(KcAdmV2DescriptorBuilder.ID_PATH_PARAM, HttpUtil.urlencode(id));
         }
 
         String baseUrl = configData.getServerUrl() + path;
         return baseUrl + buildQueryString();
+    }
+
+    /**
+     * Ensures that a request URL built from a (possibly cached or externally supplied) descriptor still
+     * points at the Admin API of the configured server and realm before any credentials are attached to it.
+     * The descriptor path is appended to the server URL as a string, so a path such as {@code @evil.example/...}
+     * or {@code .evil.example/...} would otherwise change the host the bearer token is sent to, and any other
+     * path would let a command reach an endpoint outside the Admin API it is meant for.
+     */
+    static void verifyTargetsAdminApi(String serverUrl, String realm, String requestUrl) {
+        String adminApiRoot = ADMIN_API_ROOT.replace("{realmName}", HttpUtil.urlencode(realm));
+
+        boolean valid = requestUrl.startsWith(serverUrl + adminApiRoot);
+        if (valid) {
+            try {
+                URI server = new URI(serverUrl);
+                URI target = new URI(requestUrl);
+                String serverPath = server.getRawPath() == null ? "" : server.getRawPath();
+                valid = server.getRawAuthority() != null
+                        && server.getRawAuthority().equals(target.getRawAuthority())
+                        && target.getRawPath() != null
+                        && isAscii(target.getRawPath())
+                        && !containsDotSegment(target.getRawPath())
+                        && target.getRawPath().startsWith(serverPath + adminApiRoot);
+            } catch (URISyntaxException e) {
+                valid = false;
+            }
+        }
+
+        if (!valid) {
+            throw new IllegalArgumentException("Refusing to send request to " + requestUrl
+                    + " because it is outside the Admin API of the configured server, " + serverUrl + adminApiRoot
+                    + ". The cached command descriptor may be invalid; refresh it with 'config openapi'.");
+        }
+    }
+
+    /**
+     * A realm name or an identifier is percent-encoded into the request path, where a server or a proxy in front
+     * of it may decode it again. One that reads as a {@code .} or {@code ..} path segment, such as the SAML client
+     * ID {@code https://sp.example.com/a/./metadata}, is refused like any other dot segment in the path (see
+     * {@link #containsDotSegment(String)}). It is refused here, so that the error names the value as the reason
+     * rather than the command descriptor. Control characters are not printed as they are, since the value may
+     * come from a file.
+     */
+    static void verifyNoDotSegment(String what, String value) {
+        if (value != null && containsDotSegment(HttpUtil.urlencode(value))) {
+            throw new IllegalArgumentException("Refusing to send the request because the " + what + " '"
+                    + value.replaceAll("\\p{Cntrl}", "?")
+                    + "' contains a path segment that reads as '.' or '..', which a server or a proxy in front of it"
+                    + " could resolve to a different path. Admin CLI v2 does not support this " + what + ".");
+        }
+    }
+
+    /**
+     * Only ASCII is allowed in the path of a request. Realm names and identifiers are percent-encoded when the URL
+     * is built and Admin API paths are ASCII, so anything else comes from the descriptor. The HTTP client does not
+     * send such characters as they are: when the path has an empty segment it decodes and re-encodes every segment,
+     * keeping only the low byte of a character, so that for example U+042E is sent as {@code .} and a segment of
+     * two of them as {@code ..}, which {@link #containsDotSegment(String)} cannot see.
+     */
+    private static boolean isAscii(String rawPath) {
+        return rawPath.chars().allMatch(c -> c < 0x80);
+    }
+
+    private static final int MAX_DECODE_PASSES = 10;
+
+    /**
+     * Returns true if any path segment could be read as {@code .} or {@code ..} by the server or a proxy in
+     * front of it. Each segment is percent-decoded repeatedly (catching {@code %2e} and {@code %252e}),
+     * split on any decoded {@code /} or {@code \}, and cut at {@code ;} path parameters. Control characters
+     * and whitespace are ignored. Decoding stops after a fixed number of passes, so that the work stays linear
+     * in the path length; a segment that is still changing after the last pass is treated as a dot segment.
+     * Admin API paths never contain such segments, so they are rejected rather than resolved.
+     */
+    static boolean containsDotSegment(String rawPath) {
+        for (String segment : rawPath.split("/", -1)) {
+            String decoded = segment;
+            int passes = 0;
+            while (true) {
+                String next = percentDecode(decoded);
+                if (next.equals(decoded)) {
+                    break;
+                }
+                if (++passes > MAX_DECODE_PASSES) {
+                    // still changing after the limit: fail closed rather than check a partially decoded path
+                    return true;
+                }
+                decoded = next;
+            }
+            for (String part : decoded.split("[/\\\\]", -1)) {
+                int semicolon = part.indexOf(';');
+                String name = (semicolon >= 0 ? part.substring(0, semicolon) : part)
+                        .replaceAll("[\\p{Cntrl}\\s]", "");
+                if (name.equals(".") || name.equals("..")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void closeQuietly(InputStream body) {
+        if (body == null) {
+            return;
+        }
+        try {
+            body.close();
+        } catch (IOException ignored) {
+            // the request has already failed; nothing more to release
+        }
+    }
+
+    private static String percentDecode(String value) {
+        StringBuilder out = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '%' && i + 2 < value.length()) {
+                int hi = Character.digit(value.charAt(i + 1), 16);
+                int lo = Character.digit(value.charAt(i + 2), 16);
+                if (hi >= 0 && lo >= 0) {
+                    out.append((char) (hi * 16 + lo));
+                    i += 2;
+                    continue;
+                }
+            }
+            out.append(c);
+        }
+        return out.toString();
     }
 
     private String buildQueryString() {

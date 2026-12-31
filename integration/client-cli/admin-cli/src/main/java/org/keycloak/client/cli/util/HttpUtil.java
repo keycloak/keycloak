@@ -39,6 +39,7 @@ import org.apache.http.HeaderIterator;
 import org.apache.http.HttpHeaders;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.HttpClient;
+import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.HttpEntityEnclosingRequestBase;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpHead;
@@ -126,6 +127,11 @@ public class HttpUtil {
     }
 
     public static HeadersBodyStatus doRequest(String type, String url, HeadersBody request, boolean allowJakartaValidation) throws IOException {
+        return doRequest(type, url, request, allowJakartaValidation, true);
+    }
+
+    public static HeadersBodyStatus doRequest(String type, String url, HeadersBody request, boolean allowJakartaValidation,
+                                              boolean followRedirects) throws IOException {
         HttpRequestBase req;
         switch (type) {
             case "get":
@@ -153,6 +159,9 @@ public class HttpUtil {
                 throw new RuntimeException("Method not supported: " + type);
         }
         addHeaders(req, request.getHeaders());
+        if (!followRedirects) {
+            req.setConfig(RequestConfig.custom().setRedirectsEnabled(false).build());
+        }
 
         if (request.getBody() != null) {
             if (req instanceof HttpEntityEnclosingRequestBase == false) {
