@@ -90,6 +90,7 @@ public final class QuarkusHttpRequest implements HttpRequest {
     }
 
     @Override
+    @SuppressWarnings("required.method.not.called")
     public MultivaluedMap<String, FormPartValue> getMultiPartFormParameters() {
         FormData formData = context.getFormData();
 
@@ -99,29 +100,41 @@ public final class QuarkusHttpRequest implements HttpRequest {
 
         MultivaluedMap<String, FormPartValue> params = new QuarkusMultivaluedHashMap<>();
 
-        for (String name : formData) {
-            Deque<FormValue> formValues = formData.get(name);
+        try {
+            for (String name : formData) {
+                Deque<FormValue> formValues = formData.get(name);
 
-            if (formValues != null) {
-                Iterator<FormValue> iterator = formValues.iterator();
+                if (formValues != null) {
+                    Iterator<FormValue> iterator = formValues.iterator();
 
-                while (iterator.hasNext()) {
-                    FormValue formValue = iterator.next();
+                    while (iterator.hasNext()) {
+                        FormValue formValue = iterator.next();
 
-                    if (formValue.isFileItem()) {
-                        try {
+                        if (formValue.isFileItem()) {
                             params.add(name, new FormPartValueImpl(formValue.getFileItem().getInputStream()));
-                        } catch (IOException cause) {
-                            throw new RuntimeException("Failed to parse multipart file parameter", cause);
+                        } else {
+                            params.add(name, new FormPartValueImpl(formValue.getValue()));
                         }
-                    } else {
-                        params.add(name, new FormPartValueImpl(formValue.getValue()));
                     }
                 }
             }
+        } catch (IOException cause) {
+            closeFormPartStreams(params);
+            throw new RuntimeException("Failed to parse multipart file parameter", cause);
         }
 
         return params;
+    }
+
+    private static void closeFormPartStreams(MultivaluedMap<String, FormPartValue> params) {
+        for (var values : params.values()) {
+            for (FormPartValue fpv : values) {
+                try {
+                    fpv.asInputStream().close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
     }
 
     @Override

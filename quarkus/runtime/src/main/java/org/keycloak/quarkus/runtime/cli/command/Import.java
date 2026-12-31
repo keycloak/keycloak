@@ -32,6 +32,7 @@ public final class Import extends AbstractNonServerCommand {
     public static final String NAME = "import";
 
     @Override
+    @SuppressWarnings("required.method.not.called")
     protected void doBeforeRun() {
         if (System.getProperty(ExportImportConfig.REPLACE_PLACEHOLDERS) == null) {
             ExportImportConfig.setReplacePlaceholders(true);

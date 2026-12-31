@@ -33,10 +33,12 @@ import org.keycloak.quarkus.runtime.configuration.Configuration;
 import org.keycloak.tracing.TracingProvider;
 
 import io.opentelemetry.instrumentation.apachehttpclient.v4_3.ApacheHttpClientTelemetry;
+import org.checkerframework.checker.mustcall.qual.MustCall;
 
 /**
  * The traced {@link HttpClientFactory} for {@link HttpClientProvider HttpClientProvider's} used by Keycloak for outbound HTTP calls which are traced.
  */
+@MustCall("close")
 public class OTelHttpClientFactory extends DefaultHttpClientFactory implements EnvironmentDependentProviderFactory {
     public static final String PROVIDER_ID = "opentelemetry";
 

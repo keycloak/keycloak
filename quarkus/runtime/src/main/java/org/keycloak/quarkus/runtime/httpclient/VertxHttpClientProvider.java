@@ -29,6 +29,8 @@ import io.vertx.core.net.ProxyType;
 import io.vertx.ext.web.client.WebClient;
 import io.vertx.ext.web.codec.BodyCodec;
 import org.apache.http.impl.client.CloseableHttpClient;
+import org.checkerframework.checker.mustcall.qual.MustCall;
+import org.checkerframework.checker.mustcall.qual.NotOwning;
 import org.jboss.logging.Logger;
 
 public class VertxHttpClientProvider implements HttpClientProvider {
@@ -48,6 +50,7 @@ public class VertxHttpClientProvider implements HttpClientProvider {
     private final double jitterFactor;
     private final ProxyMappings proxyMappings;
 
+    @SuppressWarnings("required.method.not.called")
     VertxHttpClientProvider(WebClient webClient, HttpClient httpClient,
                             long maxConsumedResponseSize, long socketTimeoutMs, int maxRetries,
                             long initialBackoffMillis, double backoffMultiplier, boolean useJitter, double jitterFactor,
@@ -66,6 +69,8 @@ public class VertxHttpClientProvider implements HttpClientProvider {
     }
 
     @Override
+    @NotOwning
+    @MustCall({})
     public CloseableHttpClient getHttpClient() {
         return bridge;
     }
@@ -144,6 +149,7 @@ public class VertxHttpClientProvider implements HttpClientProvider {
     }
 
     @Override
+    @SuppressWarnings("required.method.not.called")
     public InputStream getInputStream(String uri) throws IOException {
         return doGet(uri, null, (resp, future) -> {
             resp.pause();
@@ -196,7 +202,19 @@ public class VertxHttpClientProvider implements HttpClientProvider {
                 clientReq.end();
             });
 
-            return awaitResult(future);
+            try {
+                return awaitResult(future);
+            } catch (IOException e) {
+                future.thenAccept(result -> {
+                    if (result instanceof AutoCloseable closeable) {
+                        try {
+                            closeable.close();
+                        } catch (Exception ignored) {
+                        }
+                    }
+                });
+                throw e;
+            }
         });
     }
 

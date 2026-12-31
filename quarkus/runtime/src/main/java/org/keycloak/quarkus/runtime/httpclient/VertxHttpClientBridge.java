@@ -36,8 +36,6 @@ import org.apache.http.message.BasicHttpResponse;
 import org.apache.http.message.BasicStatusLine;
 import org.apache.http.params.HttpParams;
 import org.apache.http.protocol.HttpContext;
-
-
 public class VertxHttpClientBridge extends CloseableHttpClient {
 
     private final HttpClient httpClient;
@@ -49,6 +47,7 @@ public class VertxHttpClientBridge extends CloseableHttpClient {
     }
 
     @Override
+    @SuppressWarnings({"required.method.not.called", "type.arguments.not.inferred"})
     protected CloseableHttpResponse doExecute(HttpHost target, HttpRequest request, HttpContext context) throws IOException {
         if (context != null) {
             throw new UnsupportedOperationException(
@@ -58,6 +57,7 @@ public class VertxHttpClientBridge extends CloseableHttpClient {
         return provider.executeWithRetry(() -> doExecuteInternal(target, request));
     }
 
+    @SuppressWarnings({"type.argument", "type.arguments.not.inferred", "required.method.not.called"})
     private CloseableHttpResponse doExecuteInternal(HttpHost target, HttpRequest request) throws IOException {
         URI uri = resolveUri(target, request);
         String method = request.getRequestLine().getMethod();
@@ -267,6 +267,7 @@ public class VertxHttpClientBridge extends CloseableHttpClient {
         }
 
         @Override
+        @SuppressWarnings("required.method.not.called")
         public void close() throws IOException {
             HttpEntity entity = getEntity();
             if (entity != null && entity.getContent() != null) {
