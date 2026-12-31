@@ -191,6 +191,56 @@ public class UmaGrantTypeTest {
         assertResolvesToResource("admin-all", "public-json", "/admin//secret.json");
     }
 
+    /**
+     * Resource URIs are case-sensitive, so only the resource registered with the requested URI may contribute to the
+     * decision.
+     */
+    @Test
+    public void resourceUriDifferingOnlyByCaseIsNotAnExactMatch() {
+        createResource("a-upper", "/Admin/secret");
+        createResource("b-lower", "/admin/secret");
+        grantAccessTo("a-upper", "b-lower");
+
+        assertResolvesToResource("b-lower", "a-upper", "/admin/secret");
+        assertResolvesToResource("a-upper", "b-lower", "/Admin/secret");
+    }
+
+    @Test
+    public void resourceUriDifferingOnlyByCaseDoesNotPreventPatternMatching() {
+        createResource("upper", "/Admin/secret");
+        createResource("admin-all", "/admin/*");
+        grantAccessTo("upper", "admin-all");
+
+        assertResolvesToResource("admin-all", "upper", "/admin/secret");
+    }
+
+    @Test
+    public void resourceUriDifferingOnlyByCaseIsNotFoundWithoutPatternMatching() {
+        createResource("upper", "/Admin/secret");
+        grantAccessTo("upper");
+
+        AccessTokenResponse response = requestPermissionByUri("/admin/secret", Map.of());
+
+        assertNull(response.getAccessToken());
+        assertEquals("invalid_resource", response.getError());
+    }
+
+    /**
+     * Resources are looked up ordered by name, so the one that differs by case comes first and must not use up the limit.
+     */
+    @Test
+    public void resourceUriDifferingOnlyByCaseDoesNotCountTowardsLimit() {
+        createResource("a-upper", "/Admin/secret");
+        createResource("b-lower", "/admin/secret");
+        grantAccessTo("a-upper", "b-lower");
+
+        AccessTokenResponse response = requestPermissionByUri("/admin/secret", Map.of("response_permissions_limit", "1"));
+
+        assertNotNull(response.getAccessToken(), "expected an RPT but got error [" + response.getError() + "]");
+        Set<String> resources = getPermittedResources(response);
+        assertEquals(Set.of("b-lower"), resources);
+    }
+
     private void createResource(String name, String uri) {
         ResourceRepresentation resource = new ResourceRepresentation();
 
@@ -216,33 +266,42 @@ public class UmaGrantTypeTest {
      * check could not tell a correct deny from the request failing to resolve at all.
      */
     private void assertResolvesToResource(String expectedResource, String unexpectedResource, String uri) {
-        String accessToken = oauth.client(rs1.getClientId(), rs1.getSecret())
-                .doPasswordGrantRequest(user.getUsername(), user.getPassword())
-                .getAccessToken();
-        assertNotNull(accessToken);
-
-        AccessTokenResponse response = oauth.client(rs1.getClientId(), rs1.getSecret())
-                .permissionGrantRequest()
-                .bearerToken(accessToken)
-                .param("permission", uri)
-                .param("permission_resource_format", "uri")
-                .param("permission_resource_matching_uri", "true")
-                .send();
+        AccessTokenResponse response = requestPermissionByUri(uri, Map.of("permission_resource_matching_uri", "true"));
 
         assertNotNull(response.getAccessToken(),
                 "expected an RPT for [" + uri + "] but got error [" + response.getError() + "]");
 
-        Authorization authorization = oauth.parseToken(response.getAccessToken(), AccessToken.class).getAuthorization();
-        assertNotNull(authorization, "RPT for [" + uri + "] carries no authorization claim");
-
-        Set<String> resources = authorization.getPermissions().stream()
-                .map(org.keycloak.representations.idm.authorization.Permission::getResourceName)
-                .collect(Collectors.toSet());
+        Set<String> resources = getPermittedResources(response);
 
         assertTrue(resources.contains(expectedResource),
                 "[" + uri + "] should have resolved to [" + expectedResource + "] but resolved to " + resources);
         assertFalse(resources.contains(unexpectedResource),
                 "[" + uri + "] must not resolve to [" + unexpectedResource + "], resolved to " + resources);
+    }
+
+    private AccessTokenResponse requestPermissionByUri(String uri, Map<String, String> params) {
+        String accessToken = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .doPasswordGrantRequest(user.getUsername(), user.getPassword())
+                .getAccessToken();
+        assertNotNull(accessToken);
+
+        PermissionGrantRequest request = oauth.client(rs1.getClientId(), rs1.getSecret())
+                .permissionGrantRequest()
+                .bearerToken(accessToken)
+                .param("permission", uri)
+                .param("permission_resource_format", "uri");
+        params.forEach(request::param);
+
+        return request.send();
+    }
+
+    private Set<String> getPermittedResources(AccessTokenResponse response) {
+        Authorization authorization = oauth.parseToken(response.getAccessToken(), AccessToken.class).getAuthorization();
+        assertNotNull(authorization, "RPT carries no authorization claim");
+
+        return authorization.getPermissions().stream()
+                .map(org.keycloak.representations.idm.authorization.Permission::getResourceName)
+                .collect(Collectors.toSet());
     }
 
     private AuthzClient authzClient(ManagedClient client) {

@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import jakarta.ws.rs.HttpMethod;
 import jakarta.ws.rs.core.MediaType;
@@ -975,7 +976,16 @@ public class AuthorizationTokenService {
             ResourceServer resourceServer = storeFactory.getResourceServerStore()
                 .findByClient(getRealm().getClientByClientId(getAudience()));
 
-            List<Resource> resources = storeFactory.getResourceStore().find(resourceServer, search, -1, maxResults);
+            // The store ignores letter case, as may the database collation. Limit only after comparing the exact URI,
+            // otherwise resources that differ by case could take the place of the requested one.
+            Stream<Resource> exactMatches = storeFactory.getResourceStore().find(resourceServer, search, -1, -1).stream()
+                    .filter(resource -> resource.getUris().contains(uri));
+
+            if (maxResults != null && maxResults >= 0) {
+                exactMatches = exactMatches.limit(maxResults);
+            }
+
+            List<Resource> resources = exactMatches.collect(Collectors.toList());
 
             if (!matchingUri || !resources.isEmpty()) {
                 return resources;
