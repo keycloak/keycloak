@@ -72,12 +72,21 @@ public class SAMLIdentityProviderConfig extends IdentityProviderModel {
     public static final String ONE_TIME_USE_MAX_AGE_SECONDS = "oneTimeUseMaxAgeSeconds";
     public static final long DEFAULT_ONE_TIME_USE_MAX_AGE_SECONDS = 60 * 60;
     public static final String PROXY_RESTRICTION_VALIDATION = "proxyRestrictionValidation";
+    public static final String LOGIN_QUERY_HINT = "loginQueryHint";
 
     public SAMLIdentityProviderConfig() {
     }
 
     public SAMLIdentityProviderConfig(IdentityProviderModel identityProviderModel) {
         super(identityProviderModel);
+    }
+
+    public boolean isLoginQueryHint() {
+        return Boolean.valueOf(getConfig().get(LOGIN_QUERY_HINT));
+    }
+
+    public void setLoginQueryHint(boolean loginQueryHint) {
+        getConfig().put(LOGIN_QUERY_HINT, String.valueOf(loginQueryHint));
     }
 
     public String getEntityId() {
