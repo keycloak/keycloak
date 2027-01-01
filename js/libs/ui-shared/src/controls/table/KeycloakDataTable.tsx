@@ -20,7 +20,7 @@ import {
   Thead,
   Tr,
 } from "@patternfly/react-table";
-import { cloneDeep, get, intersectionBy } from "lodash-es";
+import { cloneDeep, get, intersectionBy, unionBy } from "lodash-es";
 import {
   ComponentClass,
   ReactNode,
@@ -189,7 +189,11 @@ function DataTable<T>({
         );
         updateSelectedRows(
           isSelected
-            ? [...selectedRows, ...selectableRows.map((row) => row.data)]
+            ? unionBy(
+                selectedRows,
+                selectableRows.map((row) => row.data),
+                "id",
+              )
             : selectedRows.filter(
                 (v) => !rowsSelectedOnPageIds.includes(get(v, "id")),
               ),
