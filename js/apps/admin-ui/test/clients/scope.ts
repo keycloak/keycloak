@@ -8,6 +8,7 @@ export async function goToClientScopesTab(page: Page) {
 
 export async function goToClientScopeEvaluateTab(page: Page) {
   await page.getByTestId("clientScopesEvaluateTab").click();
+  await expect(page.getByTestId("effective-protocol-mappers")).toBeVisible();
 }
 
 export async function goToEffectiveRoleScopeMappingsTab(page: Page) {
