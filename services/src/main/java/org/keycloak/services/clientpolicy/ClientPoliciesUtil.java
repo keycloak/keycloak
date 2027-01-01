@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
@@ -319,6 +320,43 @@ public class ClientPoliciesUtil {
         proposedProfilesRep.setGlobalProfiles(null);
 
         return proposedProfilesRep;
+    }
+
+    /**
+     * Checks that the proposed client profiles keep every realm profile that a realm client policy uses.
+     * Renaming or removing such a profile would leave the policy pointing at a profile that does not exist,
+     * so the policy would no longer apply its executors and could not be saved again unchanged.
+     * A policy that already pointed at a missing profile before this update does not block it.
+     */
+    static void validateProfilesUsedByPolicies(KeycloakSession session, RealmModel realm,
+                                               ClientProfilesRepresentation proposedProfilesRep) throws ClientPolicyException {
+        Set<String> removedProfileNames = profileNames(getClientProfilesRepresentation(session, realm).getProfiles());
+        removedProfileNames.removeAll(profileNames(proposedProfilesRep.getProfiles()));
+        if (removedProfileNames.isEmpty()) {
+            return;
+        }
+
+        List<ClientPolicyRepresentation> policies = getClientPoliciesRepresentation(session, realm).getPolicies();
+        if (policies == null) {
+            return;
+        }
+        for (ClientPolicyRepresentation policy : policies) {
+            if (policy.getProfiles() == null) {
+                continue;
+            }
+            for (String profile : policy.getProfiles()) {
+                if (removedProfileNames.contains(profile)) {
+                    throw new ClientPolicyException("Client profile " + profile + " is used by client policy " + policy.getName());
+                }
+            }
+        }
+    }
+
+    private static Set<String> profileNames(List<ClientProfileRepresentation> profiles) {
+        if (profiles == null) {
+            return new HashSet<>();
+        }
+        return profiles.stream().map(ClientProfileRepresentation::getName).collect(Collectors.toCollection(HashSet::new));
     }
 
     private static boolean isGlobalProfilesUpdated(List<ClientProfileRepresentation> proposedGlobalProfiles, List<ClientProfileRepresentation> origGlobalProfiles) {

@@ -1163,8 +1163,8 @@ public abstract class StandardTokenExchangeV2Test extends AbstractClientPolicies
         }
 
         ClientAttributeUpdater.forClient(adminClient, TEST, "subject-client").protocolMappers().removeByName(claimName).update();
-        revertToBuiltinProfiles();
         revertToBuiltinPolicies();
+        revertToBuiltinProfiles();
     }
 
     @Test

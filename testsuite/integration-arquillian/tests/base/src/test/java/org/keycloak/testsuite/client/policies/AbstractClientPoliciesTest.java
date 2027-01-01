@@ -278,8 +278,8 @@ public abstract class AbstractClientPoliciesTest extends AbstractKeycloakTest {
     @After
     public void after() throws Exception {
         reg.close();
-        revertToBuiltinProfiles();
         revertToBuiltinPolicies();
+        revertToBuiltinProfiles();
         pkceGenerator = null;
         request = null;
         requestUri = null;

@@ -112,8 +112,8 @@ public class ClientPoliciesV2Test extends AbstractClientApiV2Test {
         cleanupClient("test-patch-update-client");
         
         // Revert to builtin profiles/policies
-        revertToBuiltinProfiles();
         revertToBuiltinPolicies();
+        revertToBuiltinProfiles();
 
         cleanupTrackEventsClientPolicyExecutor();
     }
