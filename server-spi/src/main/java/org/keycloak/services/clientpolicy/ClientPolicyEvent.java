@@ -75,4 +75,11 @@ public enum ClientPolicyEvent {
      * validation should ignore it and perform their checks during the regular authorization event.
      */
     AUTHORIZATION_REQUEST_REDIRECT_URI,
+
+    /**
+     * Validate the post-logout redirect URI parameter of an RP-initiated logout request before the
+     * logout response can redirect to it. Executors unrelated to redirect URI validation should
+     * ignore it and perform their checks during the regular logout event.
+     */
+    POST_LOGOUT_REDIRECT_URI,
 }

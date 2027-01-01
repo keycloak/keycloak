@@ -39,8 +39,9 @@ public class RejectRequestExecutor implements ClientPolicyExecutorProvider<Clien
 
     @Override
     public void executeOnEvent(ClientPolicyContext context) throws ClientPolicyException {
-        // Validate the callback before rejecting the request during the regular authorization event.
-        if (context.getEvent() == ClientPolicyEvent.AUTHORIZATION_REQUEST_REDIRECT_URI) {
+        // Validate the callback before rejecting the request during the regular authorization and logout events.
+        if (context.getEvent() == ClientPolicyEvent.AUTHORIZATION_REQUEST_REDIRECT_URI
+                || context.getEvent() == ClientPolicyEvent.POST_LOGOUT_REDIRECT_URI) {
             return;
         }
         throw new ClientPolicyException(OAuthErrorException.INVALID_REQUEST, "Request not allowed");
