@@ -59,7 +59,7 @@ export function toUserFormFields(
     ([k, v]) => (attributes[beerify(k)] = v),
   );
 
-  const unmanagedAttributes = arrayToKeyValue(data.unmanagedAttributes);
+  const unmanagedAttributes = arrayToKeyValue(data.unmanagedAttributes ?? {});
   return { ...data, attributes, unmanagedAttributes };
 }
 
@@ -96,12 +96,13 @@ export function toUserRepresentation(
 }
 
 export function filterManagedAttributes(
-  attributes: Record<string, string[]> = {},
-  unmanagedAttributes: Record<string, string[]> = {},
+  attributes?: Record<string, string[]> | null,
+  unmanagedAttributes?: Record<string, string[]> | null,
 ) {
+  const safeUnmanaged = unmanagedAttributes ?? {};
   return Object.fromEntries(
-    Object.entries(attributes).filter(
-      ([key]) => !Object.hasOwn(unmanagedAttributes, key),
+    Object.entries(attributes ?? {}).filter(
+      ([key]) => !Object.hasOwn(safeUnmanaged, key),
     ),
   );
 }

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { toUserFormFields, toUserRepresentation } from "./form-state";
+import {
+  filterManagedAttributes,
+  toUserFormFields,
+  toUserRepresentation,
+} from "./form-state";
 
 const metadata = {
   attributes: [
@@ -75,5 +79,32 @@ describe("toUserRepresentation", () => {
     });
 
     expect(user.attributes).toEqual({ l2: [] });
+  });
+});
+
+describe("filterManagedAttributes", () => {
+  it("handles null attributes and unmanagedAttributes", () => {
+    expect(filterManagedAttributes(null, {})).toEqual({});
+    expect(filterManagedAttributes(undefined, null)).toEqual({});
+    expect(filterManagedAttributes({ managed: ["1"] }, null)).toEqual({
+      managed: ["1"],
+    });
+    expect(
+      filterManagedAttributes(
+        { managed: ["1"], unmanaged: ["2"] },
+        { unmanaged: ["2"] },
+      ),
+    ).toEqual({ managed: ["1"] });
+  });
+
+  it("handles null unmanagedAttributes in toUserFormFields", () => {
+    const formFields = toUserFormFields({
+      username: "alice",
+      attributes: null as unknown as Record<string, string[]>,
+      unmanagedAttributes: null as unknown as Record<string, string[]>,
+    });
+
+    expect(formFields.attributes).toEqual({});
+    expect(formFields.unmanagedAttributes).toEqual([]);
   });
 });
