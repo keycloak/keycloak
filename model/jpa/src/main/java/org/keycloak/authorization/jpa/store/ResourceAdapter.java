@@ -211,14 +211,14 @@ public class ResourceAdapter extends AbstractAuthorizationModel implements Resou
         if (name == null) {
             throw new ModelValidationException("Attribute name must not be null");
         }
-        if (name.length() > ResourceAttributeEntity.NAME_MAX_LENGTH) {
-            throw new ModelValidationException("Attribute name must not exceed " + ResourceAttributeEntity.NAME_MAX_LENGTH + " characters");
+        if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > ResourceAttributeEntity.NAME_MAX_LENGTH) {
+            throw new ModelValidationException("Attribute name must not exceed " + ResourceAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes");
         }
         if (value == null) {
             throw new ModelValidationException("Attribute value must not be null");
         }
-        if (value.length() > ResourceAttributeEntity.VALUE_MAX_LENGTH) {
-            throw new ModelValidationException("Attribute value must not exceed " + ResourceAttributeEntity.VALUE_MAX_LENGTH + " characters");
+        if (value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > ResourceAttributeEntity.VALUE_MAX_LENGTH) {
+            throw new ModelValidationException("Attribute value must not exceed " + ResourceAttributeEntity.VALUE_MAX_LENGTH + " UTF-8 bytes");
         }
     }
 
@@ -240,8 +240,8 @@ public class ResourceAdapter extends AbstractAuthorizationModel implements Resou
         if (name == null) {
             throw new ModelValidationException("Attribute name must not be null");
         }
-        if (name.length() > ResourceAttributeEntity.NAME_MAX_LENGTH) {
-            throw new ModelValidationException("Attribute name must not exceed " + ResourceAttributeEntity.NAME_MAX_LENGTH + " characters");
+        if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > ResourceAttributeEntity.NAME_MAX_LENGTH) {
+            throw new ModelValidationException("Attribute name must not exceed " + ResourceAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes");
         }
 
         if (values != null && !values.isEmpty()) {

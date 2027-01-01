@@ -39,13 +39,15 @@ import org.hibernate.annotations.Nationalized;
 @IdClass(ClientAttributeEntity.Key.class)
 public class ClientAttributeEntity {
 
+    public static final int NAME_MAX_LENGTH = 255;
+
     @Id
     @ManyToOne(fetch= FetchType.LAZY)
     @JoinColumn(name = "CLIENT_ID")
     protected ClientEntity client;
 
     @Id
-    @Column(name="NAME")
+    @Column(name = "NAME", length = NAME_MAX_LENGTH)
     protected String name;
 
     @Nationalized

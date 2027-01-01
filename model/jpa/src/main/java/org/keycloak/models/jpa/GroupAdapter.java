@@ -257,13 +257,13 @@ public class GroupAdapter implements GroupModel , JpaModel<GroupEntity> {
         if (name == null) {
             throw new ModelValidationException("Attribute name must not be null");
         }
-        if (name.length() > GroupAttributeEntity.NAME_MAX_LENGTH) {
-            throw new ModelValidationException("Attribute name must not exceed " + GroupAttributeEntity.NAME_MAX_LENGTH + " characters");
+        if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > GroupAttributeEntity.NAME_MAX_LENGTH) {
+            throw new ModelValidationException("Attribute name must not exceed " + GroupAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes");
         }
         if (value == null) {
             throw new ModelValidationException("Attribute value must not be null");
         }
-        if (value.length() > GroupAttributeEntity.VALUE_MAX_LENGTH) {
+                if (value.length() > GroupAttributeEntity.VALUE_MAX_LENGTH) {
             throw new ModelValidationException("Attribute value must not exceed " + GroupAttributeEntity.VALUE_MAX_LENGTH + " characters");
         }
     }
@@ -303,8 +303,8 @@ public class GroupAdapter implements GroupModel , JpaModel<GroupEntity> {
         if (name == null) {
             throw new ModelValidationException("Attribute name must not be null");
         }
-        if (name.length() > GroupAttributeEntity.NAME_MAX_LENGTH) {
-            throw new ModelValidationException("Attribute name must not exceed " + GroupAttributeEntity.NAME_MAX_LENGTH + " characters");
+        if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > GroupAttributeEntity.NAME_MAX_LENGTH) {
+            throw new ModelValidationException("Attribute name must not exceed " + GroupAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes");
         }
 
         List<String> current = getAttributes().getOrDefault(name, List.of());
