@@ -11,7 +11,7 @@ import {
   TabTitleText,
   Tooltip,
 } from "@patternfly/react-core";
-import { useEffect, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { Controller, FormProvider, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -57,9 +57,61 @@ import { ClientPoliciesTab, toClientPolicies } from "./routes/ClientPolicies";
 import { RealmSettingsTab, toRealmSettings } from "./routes/RealmSettings";
 import { SecurityDefenses } from "./security-defences/SecurityDefenses";
 import { UserProfileTab } from "./user-profile/UserProfileTab";
+import "./realm-settings-section.css";
 
 export interface UIRealmRepresentation extends RealmRepresentation {
   upConfig?: UserProfileConfig;
+}
+
+type PendingTabScroll = { list: HTMLElement; left: number };
+
+const BACK_SCROLL_LABEL = "Scroll back";
+const FORWARD_SCROLL_LABEL = "Scroll forward";
+
+// PatternFly scrolls by a tab's width, which can snap back to the same
+// position when adjacent tabs have very different widths. Find the scroll
+// target before PatternFly's own click handler runs, so it can be applied
+// afterwards without stopping the click from reaching window listeners.
+function getRealmTabsScrollTarget(
+  event: MouseEvent<HTMLElement>,
+): PendingTabScroll | null {
+  const button = (event.target as Element).closest("button:enabled");
+  const list =
+    event.currentTarget.querySelector<HTMLElement>('[role="tablist"]');
+  if (!button || !list) return null;
+
+  const label = button.getAttribute("aria-label");
+  const forward = label === FORWARD_SCROLL_LABEL;
+  if (!forward && label !== BACK_SCROLL_LABEL) return null;
+
+  const rtl = getComputedStyle(list).direction === "rtl";
+  const bounds = list.getBoundingClientRect();
+  const tabs = Array.from(list.children);
+  if (!forward) tabs.reverse();
+
+  const target = tabs.find((tab) => {
+    const rect = tab.getBoundingClientRect();
+    // Ignore fractional pixels at the current snap position.
+    const clipped = forward
+      ? rtl
+        ? bounds.left - rect.left
+        : rect.right - bounds.right
+      : rtl
+        ? rect.right - bounds.right
+        : bounds.left - rect.left;
+    return clipped > 1;
+  });
+
+  if (!target) {
+    // Nothing is clipped past that edge, so clamp to the matching list end.
+    const end = Math.max(0, list.scrollWidth - list.clientWidth);
+    return { list, left: forward ? (rtl ? -end : end) : 0 };
+  }
+
+  // Scroll the list itself so using the arrows never moves the outer page.
+  const rect = target.getBoundingClientRect();
+  const offset = rtl ? bounds.right - rect.right : rect.left - bounds.left;
+  return { list, left: list.scrollLeft + (rtl ? -offset : offset) };
 }
 
 type RealmSettingsHeaderProps = {
@@ -195,6 +247,19 @@ export const RealmSettingsTabs = () => {
   const [key, setKey] = useState(0);
   const refreshHeader = () => {
     setKey(key + 1);
+  };
+  const pendingTabScroll = useRef<PendingTabScroll | null>(null);
+  const handleTabsClickCapture = (event: MouseEvent<HTMLElement>) => {
+    pendingTabScroll.current = getRealmTabsScrollTarget(event);
+  };
+  const handleTabsClick = () => {
+    const pending = pendingTabScroll.current;
+    pendingTabScroll.current = null;
+    if (pending) {
+      // Apply after PatternFly's handler so the click still reaches window
+      // listeners such as the Actions menu's outside-click handler.
+      pending.list.scrollLeft = pending.left;
+    }
   };
 
   const setupForm = (r: RealmRepresentation = realm!) => {
@@ -361,6 +426,11 @@ export const RealmSettingsTabs = () => {
       >
         <RoutableTabs
           mountOnEnter
+          className="kc-realm-settings-tabs"
+          backScrollAriaLabel={BACK_SCROLL_LABEL}
+          forwardScrollAriaLabel={FORWARD_SCROLL_LABEL}
+          onClickCapture={handleTabsClickCapture}
+          onClick={handleTabsClick}
           aria-label="realm-settings-tabs"
           defaultLocation={toRealmSettings({
             realm: realmName,

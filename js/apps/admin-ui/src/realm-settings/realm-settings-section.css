@@ -1,3 +1,18 @@
+.pf-v6-c-tabs.kc-realm-settings-tabs {
+  /* Align the first visible tab so the back button can reveal the preceding tab. */
+  --pf-v6-c-tabs__item--ScrollSnapAlign: start;
+}
+
+.pf-v6-c-tabs.kc-realm-settings-tabs .pf-v6-c-tabs__item {
+  /* Keep every tab reachable by the scroll arrows when its label is very long. */
+  max-width: 100%;
+}
+
+.pf-v6-c-tabs.kc-realm-settings-tabs .pf-v6-c-tabs__link {
+  /* Plain string titles have no item-text wrapper, so wrap at the link. */
+  overflow-wrap: anywhere;
+}
+
 .pf-v6-c-data-list__item-row.test {
   font-weight: bold;
 }
