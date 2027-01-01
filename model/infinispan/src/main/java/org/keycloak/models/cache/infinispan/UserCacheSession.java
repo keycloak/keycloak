@@ -601,6 +601,11 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
     }
 
     @Override
+    public Stream<String> getGroupMemberIdsStream(RealmModel realm, GroupModel group) {
+        return getDelegate().getGroupMemberIdsStream(realm, group);
+    }
+
+    @Override
     public Stream<UserModel> getRoleMembersStream(RealmModel realm, RoleModel role, Integer firstResult, Integer maxResults) {
         return getDelegate().getRoleMembersStream(realm, role, firstResult, maxResults);
     }

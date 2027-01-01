@@ -206,6 +206,25 @@ public interface UserQueryMethodsProvider {
     }
 
     /**
+     * Obtains the ids of the users that belong to a specific group.
+     * <p>
+     * Unlike {@link #getGroupMembersStream(RealmModel, GroupModel)}, this does not require loading a {@link UserModel}
+     * for every member. The default implementation does load each member; storage that can project ids, and the
+     * storage manager that aggregates local and federated membership, override it.
+     * <p>
+     * Results must follow the same fine-grained admin permission filtering as {@code getGroupMembersStream}.
+     * The same id may appear more than once when more than one storage provider reports the membership. Callers that
+     * need a set of users must deduplicate.
+     *
+     * @param realm a reference to the realm.
+     * @param group a reference to the group.
+     * @return a non-null {@link Stream} of user ids that belong to the group.
+     */
+    default Stream<String> getGroupMemberIdsStream(RealmModel realm, GroupModel group) {
+        return getGroupMembersStream(realm, group).map(UserModel::getId);
+    }
+
+    /**
      * Obtains users that have the specified role.
      *
      * @param realm a reference to the realm.

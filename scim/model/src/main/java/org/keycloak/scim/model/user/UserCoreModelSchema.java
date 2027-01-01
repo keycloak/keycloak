@@ -166,43 +166,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                 .multivalued()
                 .returned(Attribute.RETURNED_REQUEST)
                 .modelAttributeResolver(Attribute::getName)
-                .withModelSetter((TriConsumer<UserModel, String, Set<GroupMembership>>) (model, name, values) -> {
-                    KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
-                    RealmModel realm = session.getContext().getRealm();
-                    checkUserMembershipPermission(session.getContext().getPermissions(), model);
-                    List<GroupModel> remove = new ArrayList<>();
-
-                    for (GroupUtils.GroupMembership membership : GroupUtils.getAllMemberships(session, model.getGroupsStream().toList())) {
-                        if (values.stream().noneMatch(m -> membership.group().getId().equals(m.getValue()))) {
-                            remove.add(membership.group());
-                        }
-                    }
-
-                    for (GroupMembership membership : values) {
-                        if (isBlank(membership.getValue())) {
-                            throw new ModelValidationException("Group value is required");
-                        }
-                        GroupModel group = session.groups().getGroupById(realm, membership.getValue());
-
-                        if (group == null || !canViewGroup(group)) {
-                            throw new ModelValidationException("Group with id " + membership.getValue() + " not found");
-                        }
-
-                        checkGroupMembershipPermission(session.getContext().getPermissions(), group);
-                        if (!RoleUtils.isDirectMember(model.getGroupsStream(), group)) {
-                            model.joinGroup(group);
-                            membershipChanges.add(new MembershipChange(group, model, true));
-                        }
-                    }
-
-                    for (GroupModel group : remove) {
-                        checkGroupMembershipPermission(session.getContext().getPermissions(), group);
-                        if (RoleUtils.isDirectMember(model.getGroupsStream(), group)) {
-                            model.leaveGroup(group);
-                            membershipChanges.add(new MembershipChange(group, model, false));
-                        }
-                    }
-                }, (BiConsumer<User, Collection<GroupModel>>) (user, groups) -> {
+                .withModelSetter((TriConsumer<UserModel, String, Set<GroupMembership>>) this::replaceGroupMemberships, (BiConsumer<User, Collection<GroupModel>>) (user, groups) -> {
                     KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
 
                     for (GroupUtils.GroupMembership membership : GroupUtils.getAllMemberships(session, groups)) {
@@ -259,6 +223,7 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
                         }
                     }
                 })
+                .withModelReplacer((TriConsumer<UserModel, String, Set<GroupMembership>>) this::replaceGroupMemberships)
                 .build());
 
         return attributes.stream().collect(Collectors.toMap(Attribute::getName, Function.identity()));
@@ -274,6 +239,51 @@ public final class UserCoreModelSchema extends AbstractUserModelSchema {
     public void populate(User resource, UserModel model, List<String> requestedAttributes, List<String> excludedAttributes) {
         super.populate(resource, model, requestedAttributes, excludedAttributes);
         setTimestamps(resource, model);
+    }
+
+    /**
+     * Replaces the user's direct group membership with {@code values}. Joins are applied before leaves, matching PUT.
+     * Groups already in the target produce no membership event.
+     */
+    private void replaceGroupMemberships(UserModel model, String name, Set<GroupMembership> values) {
+        KeycloakSession session = KeycloakSessionUtil.getKeycloakSession();
+        RealmModel realm = session.getContext().getRealm();
+        checkUserMembershipPermission(session.getContext().getPermissions(), model);
+        // Read the direct memberships from the model: GroupUtils.getAllMemberships reports a group the user joined directly
+        // as indirect when it reaches it through a child group first. Groups hidden from SCIM (organization groups and
+        // groups the caller cannot view) are left untouched.
+        List<GroupModel> remove = model.getGroupsStream()
+                .filter(group -> !isOrganizationGroup(group))
+                .filter(this::canViewGroup)
+                .filter(group -> values.stream().noneMatch(m -> group.getId().equals(m.getValue())))
+                .toList();
+
+        for (GroupMembership membership : values) {
+            if (isBlank(membership.getValue())) {
+                throw new ModelValidationException("Group value is required");
+            }
+            GroupModel group = session.groups().getGroupById(realm, membership.getValue());
+
+            if (group == null || !canViewGroup(group)) {
+                throw new ModelValidationException("Group with id " + membership.getValue() + " not found");
+            }
+
+            // An unchanged direct membership is not authorized again. That includes a child group whose parent
+            // the caller cannot manage, and an admin parent the user is not a direct member of.
+            if (!RoleUtils.isDirectMember(model.getGroupsStream(), group)) {
+                checkGroupMembershipPermission(session.getContext().getPermissions(), group);
+                model.joinGroup(group);
+                membershipChanges.add(new MembershipChange(group, model, true));
+            }
+        }
+
+        for (GroupModel group : remove) {
+            checkGroupMembershipPermission(session.getContext().getPermissions(), group);
+            if (RoleUtils.isDirectMember(model.getGroupsStream(), group)) {
+                model.leaveGroup(group);
+                membershipChanges.add(new MembershipChange(group, model, false));
+            }
+        }
     }
 
     List<MembershipChange> getMembershipChanges() {

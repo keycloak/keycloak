@@ -23,17 +23,19 @@ public class AttributeMapper<M extends Model, R> {
     private final TriConsumer<M, String, ?> modelSetter;
     private TriConsumer<M, String, ?> modelRemover;
     private TriConsumer<M, String, ?> modelAdder;
+    private TriConsumer<M, String, ?> modelReplacer;
     private final TriConsumer<Attribute<M, R>, R, ?> representationSetter;
 
     AttributeMapper(TriConsumer<M, String, ?> modelSetter, TriConsumer<Attribute<M, R>, R, ?> representationSetter) {
-        this(modelSetter, representationSetter, null, null);
+        this(modelSetter, representationSetter, null, null, null);
     }
 
-    AttributeMapper(TriConsumer<M, String, ?> modelSetter, TriConsumer<Attribute<M, R>, R, ?> representationSetter, TriConsumer<M, String, ?> modelRemover, TriConsumer<M, String, ?> modelAdder) {
+    AttributeMapper(TriConsumer<M, String, ?> modelSetter, TriConsumer<Attribute<M, R>, R, ?> representationSetter, TriConsumer<M, String, ?> modelRemover, TriConsumer<M, String, ?> modelAdder, TriConsumer<M, String, ?> modelReplacer) {
         this.modelSetter = modelSetter;
         this.representationSetter = representationSetter;
         this.modelRemover = modelRemover;
         this.modelAdder = modelAdder;
+        this.modelReplacer = modelReplacer;
     }
 
     public void setValue(R representation, Object value) {
@@ -67,6 +69,14 @@ public class AttributeMapper<M extends Model, R> {
         } else {
             setValue(model, value, (TriConsumer<M, String, Object>) modelRemover);
         }
+    }
+
+    public boolean hasModelReplacer() {
+        return modelReplacer != null;
+    }
+
+    public void replaceValue(M model, JsonNode value) {
+        setValue(model, value, (TriConsumer<M, String, Object>) modelReplacer);
     }
 
     private void setValue(M model, JsonNode value, TriConsumer<M, String, Object> modelSetter) {

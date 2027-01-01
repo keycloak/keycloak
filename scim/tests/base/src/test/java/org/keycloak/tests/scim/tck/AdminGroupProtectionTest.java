@@ -230,6 +230,30 @@ public class AdminGroupProtectionTest {
     }
 
     @Test
+    public void testCannotReplaceUserGroupsWithAdminGroup() {
+        String userId = getUserId(REGULAR_USER);
+        String adminGroupId = getGroupId(ADMIN_GROUP);
+        String regularGroupId = getGroupId(REGULAR_GROUP);
+        realm.admin().users().get(userId).joinGroup(regularGroupId);
+
+        try {
+            client.users().patch(userId, PatchRequest.create()
+                    .replace("groups", "[{\"value\":\"" + adminGroupId + "\"}]")
+                    .build());
+            fail("Should not be able to replace user groups with an admin group via user PATCH");
+        } catch (ScimClientException sce) {
+            assertEquals(403, sce.getError().getStatusInt());
+            List<String> groups = Optional.ofNullable(realm.admin().users().get(userId).groups()).orElse(List.of()).stream()
+                    .map(GroupRepresentation::getId)
+                    .toList();
+            assertTrue(groups.contains(regularGroupId), "Regular group membership must stay when replace is denied");
+            assertFalse(groups.contains(adminGroupId), "Admin group must not be joined when replace is denied");
+        } finally {
+            realm.admin().users().get(userId).leaveGroup(regularGroupId);
+        }
+    }
+
+    @Test
     public void testCannotRemoveUserFromAdminGroupViaUserPatch() {
         String userId = getUserId(REGULAR_USER);
         String adminGroupId = getGroupId(ADMIN_GROUP);
@@ -264,6 +288,26 @@ public class AdminGroupProtectionTest {
     }
 
     @Test
+    public void testCannotReplaceMembersOnAdminGroup() {
+        String userId = getUserId(REGULAR_USER);
+        String adminGroupId = getGroupId(ADMIN_GROUP);
+
+        try {
+            client.groups().patch(adminGroupId, PatchRequest.create()
+                    .replace("members", "[{\"value\":\"" + userId + "\"}]")
+                    .build());
+            fail("Should not be able to replace members on an admin group via group PATCH");
+        } catch (ScimClientException sce) {
+            assertEquals(403, sce.getError().getStatusInt());
+        }
+
+        List<String> groups = Optional.ofNullable(realm.admin().users().get(userId).groups()).orElse(List.of()).stream()
+                .map(GroupRepresentation::getId)
+                .toList();
+        assertFalse(groups.contains(adminGroupId), "User must not become a member of the admin group");
+    }
+
+    @Test
     public void testCannotAddAdminUserToRegularGroupViaGroupPatch() {
         String adminUserId = getUserId(ADMIN_USER);
         String regularGroupId = getGroupId(REGULAR_GROUP);
@@ -275,6 +319,28 @@ public class AdminGroupProtectionTest {
             fail("Should not be able to add admin user to regular group via group PATCH");
         } catch (ScimClientException sce) {
             assertEquals(403, sce.getError().getStatusInt());
+        }
+    }
+
+    @Test
+    public void testCannotReplaceMembersKeepingAdminUser() {
+        String adminUserId = getUserId(ADMIN_USER);
+        String regularGroupId = getGroupId(REGULAR_GROUP);
+        realm.admin().users().get(adminUserId).joinGroup(regularGroupId);
+
+        try {
+            client.groups().patch(regularGroupId, PatchRequest.create()
+                    .replace("members", "[{\"value\":\"" + adminUserId + "\"}]")
+                    .build());
+            fail("A retained admin user in the replace payload should be rejected, as add is");
+        } catch (ScimClientException sce) {
+            assertEquals(403, sce.getError().getStatusInt());
+            List<String> groups = Optional.ofNullable(realm.admin().users().get(adminUserId).groups()).orElse(List.of()).stream()
+                    .map(GroupRepresentation::getId)
+                    .toList();
+            assertTrue(groups.contains(regularGroupId), "Admin user must stay in the group when replace is rejected");
+        } finally {
+            realm.admin().users().get(adminUserId).leaveGroup(regularGroupId);
         }
     }
 
