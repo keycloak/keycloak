@@ -31,6 +31,7 @@ import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.UserSessionModel;
 import org.keycloak.organization.protocol.mappers.oidc.OrganizationScope;
 import org.keycloak.organization.utils.Organizations;
 import org.keycloak.protocol.LoginProtocol;
@@ -58,6 +59,11 @@ public class CookieAuthenticator implements Authenticator {
             if (restartIfAuthenticationSessionRootRemoved(context)) {
                 return;
             }
+            context.attempted();
+        } else if (authResult.session().getState() != UserSessionModel.State.LOGGED_IN) {
+            // A session that is logging out (e.g. waiting for the identity provider to
+            // return from its logout endpoint) must not be revived by cookie SSO, as
+            // that would cancel the pending logout and re-enable its refresh tokens.
             context.attempted();
         } else {
             AuthenticationSessionModel authSession = context.getAuthenticationSession();
