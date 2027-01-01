@@ -4,8 +4,11 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import jakarta.ws.rs.BadRequestException;
@@ -13,19 +16,34 @@ import jakarta.ws.rs.NotFoundException;
 
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.RealmResource;
+import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.AdminRoles;
+import org.keycloak.models.ClientModel;
 import org.keycloak.models.Constants;
+import org.keycloak.provider.ProviderEventListener;
 import org.keycloak.representations.idm.ClientRepresentation;
+import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
+import org.keycloak.representations.idm.RoleRepresentation;
+import org.keycloak.representations.idm.RolesRepresentation;
+import org.keycloak.representations.idm.ScopeMappingRepresentation;
+import org.keycloak.services.managers.RealmManager;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.realm.ClientBuilder;
+import org.keycloak.testframework.realm.RealmBuilder;
+import org.keycloak.testframework.realm.RoleBuilder;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.tests.utils.Assert;
 import org.keycloak.util.JsonSerialization;
 
 import com.google.common.collect.ImmutableSet;
+import org.hibernate.Session;
+import org.hibernate.SessionEventListener;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -130,6 +148,116 @@ public class RealmCreateTest extends AbstractRealmTest {
         rep.setRealm("new-realm");
         rep.setId("invalid;id");
         assertThrows(BadRequestException.class, () -> adminClient.realms().create(rep));
+    }
+
+    @Test
+    public void clientCreationListenerCanQueryImportedClient() {
+        runOnServer.run(session -> {
+            ClientRepresentation client = new ClientRepresentation();
+            client.setClientId("listener-client");
+            RealmRepresentation rep = new RealmRepresentation();
+            rep.setRealm("client-creation-listener");
+            rep.setClients(List.of(client));
+
+            AtomicBoolean visible = new AtomicBoolean();
+            ProviderEventListener listener = event -> {
+                if (event instanceof ClientModel.ClientCreationEvent creation && creation.getKeycloakSession() == session) {
+                    ClientModel created = creation.getCreatedClient();
+                    if (client.getClientId().equals(created.getClientId())) {
+                        ClientModel found = created.getRealm().getClientByClientId(created.getClientId());
+                        visible.set(found != null && created.getId().equals(found.getId()));
+                    }
+                }
+            };
+            session.getKeycloakSessionFactory().register(listener);
+            try {
+                new RealmManager(session).importRealm(rep);
+                assertTrue(visible.get(), "The imported client must be queryable during ClientCreationEvent");
+            } finally {
+                session.getKeycloakSessionFactory().unregister(listener);
+                session.getTransactionManager().setRollbackOnly();
+            }
+        });
+    }
+
+    @Test
+    public void clientValidationDoesNotFlushParentPerBatch() {
+        int singleBatch = countParentFlushes(1);
+        assertTrue(singleBatch > 0);
+        assertEquals(singleBatch, countParentFlushes(201));
+    }
+
+    private int countParentFlushes(int clientCount) {
+        return runOnServer.fetch(session -> {
+            RealmRepresentation rep = realmWithClients("client-validation-" + clientCount, clientCount).build();
+            RolesRepresentation roles = new RolesRepresentation();
+            roles.setClient(rep.getClients().stream().collect(Collectors.toMap(ClientRepresentation::getClientId, c -> List.of())));
+            rep.setRoles(roles);
+
+            ParentFlushCounter counter = new ParentFlushCounter();
+            session.getProvider(JpaConnectionProvider.class).getEntityManager().unwrap(Session.class).addEventListeners(counter);
+            try {
+                new RealmManager(session).importRealm(rep);
+                return counter.count;
+            } finally {
+                session.getTransactionManager().setRollbackOnly();
+            }
+        }, Integer.class);
+    }
+
+    private static class ParentFlushCounter implements SessionEventListener {
+        private int count;
+
+        @Override
+        public void flushStart() {
+            count++;
+        }
+    }
+
+    @Test
+    public void createRealmPreservesClientScopeMappingsAcrossBatches() {
+        RealmRepresentation rep = realmWithClients("client-batch-mappings", 101)
+                .clientRoles("client-0", RoleBuilder.create("reader").description("Read access"))
+                .build();
+        ScopeMappingRepresentation mapping = new ScopeMappingRepresentation();
+        mapping.setClient("client-100");
+        mapping.role("reader");
+        rep.setClientScopeMappings(Map.of("client-0", List.of(mapping)));
+
+        adminClient.realms().create(rep);
+        RealmResource realm = adminClient.realm(rep.getRealm());
+        managedRealm.cleanup().add(r -> realm.remove());
+
+        Map<String, String> clientIds = realm.clients().findAll("client-", null, true, null, null).stream()
+                .collect(Collectors.toMap(ClientRepresentation::getClientId, ClientRepresentation::getId));
+        Assert.assertNames(clientIds.keySet(), rep.getClients().stream().map(ClientRepresentation::getClientId).toArray(String[]::new));
+        List<RoleRepresentation> mappings = realm.clients().get(clientIds.get("client-100"))
+                .getScopeMappings().clientLevel(clientIds.get("client-0")).listAll();
+        Assert.assertNames(mappings, "reader");
+        assertEquals("Read access", mappings.get(0).getDescription());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 100})
+    public void createRealmRejectsInvalidClientAcrossBatches(int invalidIndex) {
+        RealmRepresentation rep = realmWithClients("invalid-client-batch-" + invalidIndex, 101).build();
+        ClientRepresentation invalidClient = rep.getClients().get(invalidIndex);
+        invalidClient.setProtocol("invalid-protocol");
+
+        BadRequestException error = assertThrows(BadRequestException.class, () -> {
+            adminClient.realms().create(rep);
+            managedRealm.cleanup().add(r -> adminClient.realm(rep.getRealm()).remove());
+        });
+        String message = error.getResponse().readEntity(ErrorRepresentation.class).getErrorMessage();
+        assertThat(message, containsString("Invalid client " + invalidClient.getClientId() + ":"));
+        assertThat(message, containsString("Invalid protocol: " + invalidClient.getProtocol()));
+        assertThrows(NotFoundException.class, () -> adminClient.realm(rep.getRealm()).toRepresentation());
+    }
+
+    private static RealmBuilder realmWithClients(String name, int clientCount) {
+        return RealmBuilder.create().name(name).clients(IntStream.range(0, clientCount)
+                .mapToObj(i -> ClientBuilder.create("client-" + i))
+                .toArray(ClientBuilder[]::new));
     }
 
     @Test

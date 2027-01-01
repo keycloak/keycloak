@@ -96,9 +96,22 @@ public class EntityManagers {
      *   that will get persisted must not already be associated with an open EntityManager.
      */
     public static void runInBatch(KeycloakSession session, Runnable runnable, boolean nestedEntityManagers) {
+        runWithPreFlush(session, () -> runInBatchMode(runnable), nestedEntityManagers);
+    }
+
+    /**
+     * Isolate the task's persistence contexts within the current transaction without enabling
+     * batch mode. Queries keep their normal flush behavior, including those issued by providers.
+     * Entities persisted by the task must not already be managed by the parent context.
+     */
+    public static void runWithNestedEntityManagers(KeycloakSession session, Runnable runnable) {
+        runWithPreFlush(session, runnable, true);
+    }
+
+    private static void runWithPreFlush(KeycloakSession session, Runnable runnable, boolean nestedEntityManagers) {
         Map<EntityManagerProxy, Session> previous = new HashMap<EntityManagerProxy, Session>();
 
-        flush(session, false); // make sure the state entering the batch processing is committed
+        flush(session, false);
 
         // create a localized entitymanager with a shared transaction coordinator, so nothing is left behind
         if (nestedEntityManagers) {
@@ -114,7 +127,7 @@ public class EntityManagers {
         }
 
         try {
-            runInBatchMode(runnable);
+            runnable.run();
             if (nestedEntityManagers) {
                 flush(session, true);
             }
