@@ -10,6 +10,7 @@ import org.keycloak.OAuth2Constants;
 import org.keycloak.common.Profile;
 import org.keycloak.common.util.Time;
 import org.keycloak.jose.jwk.JSONWebKeySet;
+import org.keycloak.jose.jws.JWSBuilder;
 import org.keycloak.models.CibaConfig;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.utils.ModelToRepresentation;
@@ -73,6 +74,7 @@ import org.keycloak.testframework.ui.page.OAuthGrantPage;
 import org.keycloak.tests.oauth.AbstractJWTAuthorizationGrantTest;
 import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 import org.keycloak.testsuite.util.oauth.IntrospectionResponse;
+import org.keycloak.testsuite.util.oauth.ParResponse;
 import org.keycloak.testsuite.util.oauth.PkceGenerator;
 import org.keycloak.testsuite.util.oauth.TokenRevocationResponse;
 import org.keycloak.util.JsonSerialization;
@@ -577,6 +579,83 @@ public class ClientIdMetadataDocumentTest {
     }
 
     @Test
+    public void testResourceIndicatorWithPar() throws Exception {
+        // the resource parameter is only pushed, so the allow list is enforced on the pushed authorization request
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        executorConfig.setResourceIndicatorAllowList(List.of(RESOURCE));
+        updatePolicy(createDefaultConditionConfig(), executorConfig);
+        setCimdPublicClient();
+
+        String code = loginUserAndGetCode(true);
+        AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        ClientRepresentation clientRepresentation = findByClientIdByAdmin();
+        Assertions.assertFalse(hasResourceIndicatorAudienceMapper(clientRepresentation.getId(), RESOURCE));
+
+        // not allow-listed -> invalid_target at the authorization endpoint
+        ParResponse parResponse = oauth.client(CLIENT_ID).pushedAuthorizationRequest().resource("https://mcp.example.com/other-api").send();
+        Assertions.assertEquals(201, parResponse.getStatusCode());
+        openPushedAuthorizationRequest(parResponse.getRequestUri());
+        errorPage.assertCurrent();
+        Assertions.assertEquals(ResourceIndicatorConstants.ERROR_INVALID_RESOURCE, errorPage.getError());
+
+        // not pushed but sent in the query -> the authorization endpoint uses it, so it is enforced too
+        parResponse = oauth.client(CLIENT_ID).doPushedAuthorizationRequest();
+        Assertions.assertEquals(201, parResponse.getStatusCode());
+        openPushedAuthorizationRequest(parResponse.getRequestUri(), "https://mcp.example.com/other-api");
+        errorPage.assertCurrent();
+        Assertions.assertEquals(ResourceIndicatorConstants.ERROR_INVALID_RESOURCE, errorPage.getError());
+
+        // pushed and sent in the query -> the pushed resource wins, as at the authorization endpoint
+        parResponse = oauth.client(CLIENT_ID).pushedAuthorizationRequest().resource("https://mcp.example.com/other-api").send();
+        Assertions.assertEquals(201, parResponse.getStatusCode());
+        openPushedAuthorizationRequest(parResponse.getRequestUri(), RESOURCE);
+        errorPage.assertCurrent();
+        Assertions.assertEquals(ResourceIndicatorConstants.ERROR_INVALID_RESOURCE, errorPage.getError());
+
+        // allow-listed -> the audience mapper is attached and the token is issued for the resource
+        parResponse = oauth.client(CLIENT_ID).pushedAuthorizationRequest().resource(RESOURCE).send();
+        Assertions.assertEquals(201, parResponse.getStatusCode());
+        openPushedAuthorizationRequest(parResponse.getRequestUri());
+        code = oauth.parseLoginResponse().getCode();
+        Assertions.assertNotNull(code);
+        tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).resource(RESOURCE).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        MatcherAssert.assertThat(Arrays.asList(oauth.verifyToken(tokenResponse.getAccessToken()).getAudience()), Matchers.hasItem(RESOURCE));
+        Assertions.assertTrue(hasResourceIndicatorAudienceMapper(clientRepresentation.getId(), RESOURCE));
+
+        logoutAndDelete(clientRepresentation.getId(), tokenResponse.getIdToken());
+    }
+
+    @Test
+    public void testResourceIndicatorWithParRequestObject() throws Exception {
+        // a pushed request object overrides the query, so a resource that is only in the query is ignored
+        ClientIdMetadataDocumentExecutor.Configuration executorConfig = createDefaultExecutorConfig();
+        executorConfig.setResourceIndicatorAllowList(List.of(RESOURCE));
+        updatePolicy(createDefaultConditionConfig(), executorConfig);
+        setCimdPublicClient();
+
+        String code = loginUserAndGetCode(true);
+        AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+
+        String requestObject = new JWSBuilder().jsonContent(Map.of(
+                OAuth2Constants.CLIENT_ID, CLIENT_ID,
+                OAuth2Constants.RESPONSE_TYPE, OAuth2Constants.CODE,
+                OAuth2Constants.REDIRECT_URI, REDIRECT_URI,
+                OAuth2Constants.SCOPE, "openid")).none();
+        ParResponse parResponse = oauth.client(CLIENT_ID).pushedAuthorizationRequest().request(requestObject).send();
+        Assertions.assertEquals(201, parResponse.getStatusCode());
+        openPushedAuthorizationRequest(parResponse.getRequestUri(), "https://mcp.example.com/other-api");
+        code = oauth.parseLoginResponse().getCode();
+        Assertions.assertNotNull(code);
+        tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+
+        logoutAndDelete(findByClientIdByAdmin().getId(), tokenResponse.getIdToken());
+    }
+
+    @Test
     public void testSecureRedirectUrisEnforcerOnCimdUpdate() throws Exception {
         // register CIMD policy and SecureRedirectUrisEnforcer policy
         ClientIdUriSchemeCondition.Configuration conditionConfig = createDefaultConditionConfig();
@@ -926,6 +1005,81 @@ public class ClientIdMetadataDocumentTest {
         oauth.redirectUri(null);
         assertLoginAndError(AbstractClientIdMetadataDocumentExecutor.ERR_INVALID_PARAMETER);
         oauth.redirectUri(REDIRECT_URI);
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorVerifyAuthorizationRequestWithPar() throws Exception {
+        updatePolicy(createDefaultConditionConfig(), createDefaultExecutorConfig());
+        setCimdPublicClient();
+
+        // the PAR endpoint authenticates the client, so the client is registered by a plain authorization request first
+        String code = loginUserAndGetCode(true);
+        AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        ClientRepresentation client = findByClientIdByAdmin();
+
+        // the redirect_uri is only pushed, the authorization request carries just client_id and request_uri
+        ParResponse parResponse = oauth.client(CLIENT_ID).doPushedAuthorizationRequest();
+        Assertions.assertEquals(201, parResponse.getStatusCode());
+        openPushedAuthorizationRequest(parResponse.getRequestUri());
+        code = oauth.parseLoginResponse().getCode();
+        Assertions.assertNotNull(code);
+        tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+        Assertions.assertEquals(CLIENT_ID, oauth.verifyToken(tokenResponse.getAccessToken()).getIssuedFor());
+        logout(tokenResponse.getIdToken());
+
+        // the client metadata no longer includes the redirect_uri, which the persisted client still allows, so the
+        // PAR endpoint accepts it, but the executor verifies the pushed redirect_uri against the re-fetched metadata
+        cimd.getRepresentation().setRedirectUris(List.of("http://localhost:8500/other"));
+        timeOffSet.set(CIMD_EXECUTOR_MIN_CACHE_TIME_SEC + 3);
+        parResponse = oauth.client(CLIENT_ID).doPushedAuthorizationRequest();
+        Assertions.assertEquals(201, parResponse.getStatusCode());
+        openPushedAuthorizationRequest(parResponse.getRequestUri());
+        errorPage.assertCurrent();
+        Assertions.assertEquals(AbstractClientIdMetadataDocumentExecutor.ERR_METADATA_REDIRECTURI, errorPage.getError());
+
+        deleteClientByAdmin(client.getId());
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorVerifyAuthorizationRequestWithUnknownPar() throws Exception {
+        updatePolicy(createDefaultConditionConfig(), createDefaultExecutorConfig());
+        setCimdPublicClient();
+
+        String code = loginUserAndGetCode(true);
+        AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+
+        openPushedAuthorizationRequest("urn:ietf:params:oauth:request_uri:unknown");
+        errorPage.assertCurrent();
+        Assertions.assertEquals(AbstractClientIdMetadataDocumentExecutor.ERR_PAR_NOT_FOUND, errorPage.getError());
+
+        logoutAndDelete(findByClientIdByAdmin().getId(), tokenResponse.getIdToken());
+    }
+
+    @Test
+    public void testClientIdMetadataDocumentExecutorVerifyAuthorizationRequestWithParMalformedParameter() throws Exception {
+        updatePolicy(createDefaultConditionConfig(), createDefaultExecutorConfig());
+        setCimdPublicClient();
+
+        String code = loginUserAndGetCode(true);
+        AccessTokenResponse tokenResponse = oauth.client(CLIENT_ID).accessTokenRequest(code).send();
+        Assertions.assertEquals(200, tokenResponse.getStatusCode());
+
+        // a malformed query parameter is rejected as an invalid request, as without PAR
+        ParResponse parResponse = oauth.client(CLIENT_ID).doPushedAuthorizationRequest();
+        Assertions.assertEquals(201, parResponse.getStatusCode());
+        try {
+            oauth.redirectUri(null).responseType(null).openid(false);
+            oauth.loginForm().requestUri(parResponse.getRequestUri()).param(OIDCLoginProtocol.MAX_AGE_PARAM, "abc").open();
+        } finally {
+            oauth.redirectUri(REDIRECT_URI).responseType(OAuth2Constants.CODE).openid(true);
+        }
+        errorPage.assertCurrent();
+        Assertions.assertEquals(AbstractClientIdMetadataDocumentExecutor.ERR_MALFORMED_PARAMETER, errorPage.getError());
+
+        logoutAndDelete(findByClientIdByAdmin().getId(), tokenResponse.getIdToken());
     }
 
     @Test
@@ -1642,6 +1796,20 @@ public class ClientIdMetadataDocumentTest {
         String code = oauth.parseLoginResponse().getCode();
         Assertions.assertNotNull(code);
         return code;
+    }
+
+    // RFC 9126: the authorization request carries only client_id and request_uri
+    private void openPushedAuthorizationRequest(String requestUri) {
+        openPushedAuthorizationRequest(requestUri, null);
+    }
+
+    private void openPushedAuthorizationRequest(String requestUri, String resource) {
+        try {
+            oauth.redirectUri(null).responseType(null).openid(false);
+            oauth.loginForm().requestUri(requestUri).resource(resource).open();
+        } finally {
+            oauth.redirectUri(REDIRECT_URI).responseType(OAuth2Constants.CODE).openid(true);
+        }
     }
 
     private void assertLoginAndError(String errorMessage) {

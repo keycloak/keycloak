@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuth2Constants;
@@ -31,10 +32,17 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ProtocolMapperModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.utils.KeycloakModelUtils;
+import org.keycloak.protocol.LoginProtocol;
 import org.keycloak.protocol.oauth2.cimd.provider.ClientIdMetadataDocumentProvider;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
+import org.keycloak.protocol.oidc.OIDCProviderConfig;
+import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequest;
+import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequestParserProcessor;
+import org.keycloak.protocol.oidc.endpoints.request.AuthzEndpointQueryStringParser;
+import org.keycloak.protocol.oidc.endpoints.request.RequestUriType;
 import org.keycloak.protocol.oidc.mappers.AudienceProtocolMapper;
+import org.keycloak.protocol.oidc.par.endpoints.request.AuthzEndpointParParser;
 import org.keycloak.protocol.oidc.resourceindicators.ResourceIndicatorConstants;
 import org.keycloak.protocol.oidc.utils.RedirectUtils;
 import org.keycloak.representations.idm.ClientPolicyExecutorConfigurationRepresentation;
@@ -393,8 +401,12 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
             return;
         }
 
+        // RFC 9126: with PAR, the authorization endpoint takes its parameters from the pushed authorization request,
+        // so verify the parameters as the authorization endpoint resolves them.
+        AuthorizationEndpointRequest parRequest = getParAuthorizationRequest(preAuthorizationRequestContext);
+
         // Authorization Request verification
-        URI redirectUriURI = verifyAuthorizationRequest(preAuthorizationRequestContext);
+        URI redirectUriURI = verifyAuthorizationRequest(preAuthorizationRequestContext, parRequest);
 
         // Client ID verification
         URI clientIdURI = verifyClientId(clientId);
@@ -406,7 +418,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
             // no update, but the persisted client metadata and the resource parameter still need to be verified on every authorization request.
             ClientModel clientModel = session.getContext().getRealm().getClientByClientId(clientId);
             verifyPersistedClientMetadata(redirectUriURI, clientModel);
-            enforceResourceIndicator(preAuthorizationRequestContext, clientModel);
+            enforceResourceIndicator(preAuthorizationRequestContext, parRequest, clientModel);
             return;
         }
 
@@ -416,7 +428,7 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
             // fetched but no update
             ClientModel clientModel = session.getContext().getRealm().getClientByClientId(clientId);
             verifyPersistedClientMetadata(redirectUriURI, clientModel);
-            enforceResourceIndicator(preAuthorizationRequestContext, clientModel);
+            enforceResourceIndicator(preAuthorizationRequestContext, parRequest, clientModel);
             return;
         }
 
@@ -437,11 +449,13 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
 
         // an update does not remove every property that the fetched client metadata no longer includes
         verifyPersistedClientMetadata(redirectUriURI, clientModel);
-        enforceResourceIndicator(preAuthorizationRequestContext, clientModel);
+        enforceResourceIndicator(preAuthorizationRequestContext, parRequest, clientModel);
     }
 
     // Authorization Request Verification Errors
     public static final String ERR_INVALID_PARAMETER = "Invalid Authorization Request: it does not include redirect_uri parameter";
+    public static final String ERR_PAR_NOT_FOUND = "Invalid Authorization Request: PAR not found, not issued or used multiple times.";
+    public static final String ERR_MALFORMED_PARAMETER = "Invalid Authorization Request: it includes a malformed parameter.";
 
     // Client ID Verification Errors
     public static final String ERR_CLIENTID_MALFORMED_URL = "Invalid Client ID: malformed URL.";
@@ -487,10 +501,11 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
      * Verifies an authorization request to check if the request includes required parameters and follows the expected format.
      *
      * @param preAuthorizationRequestContext an authorization request
+     * @param parRequest the authorization request as the authorization endpoint resolves it from the pushed authorization request, or {@code null} if the authorization request does not use PAR
      * @return {@code URI} {@code redirect_uri} parameter value as {@link URI}
      * @throws ClientPolicyException when verification of an authorization request fails.
      */
-    protected URI verifyAuthorizationRequest(PreAuthorizationRequestContext preAuthorizationRequestContext) throws ClientPolicyException {
+    protected URI verifyAuthorizationRequest(PreAuthorizationRequestContext preAuthorizationRequestContext, AuthorizationEndpointRequest parRequest) throws ClientPolicyException {
         if (preAuthorizationRequestContext.getRequestParameters() == null) {
             getLogger().warn("authorization request does not include any parameter.");
             throw invalidClientIdMetadata(ERR_INVALID_PARAMETER);
@@ -501,7 +516,9 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
             throw invalidClientIdMetadata(ERR_INVALID_PARAMETER);
         }
 
-        String redirectUri = preAuthorizationRequestContext.getRequestParameters().getFirst(OIDCLoginProtocol.REDIRECT_URI_PARAM);
+        String redirectUri = parRequest != null
+                ? parRequest.getRedirectUri()
+                : preAuthorizationRequestContext.getRequestParameters().getFirst(OIDCLoginProtocol.REDIRECT_URI_PARAM);
         if (redirectUri == null) {
             getLogger().warn("authorization request does not include redirect_uri parameter.");
             throw invalidClientIdMetadata(ERR_INVALID_PARAMETER);
@@ -516,6 +533,52 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
         }
 
         return uri;
+    }
+
+    /**
+     * Resolves an authorization request that uses PAR the way the authorization endpoint does: the query parameters,
+     * overridden by the parameters of the pushed authorization request that the {@code request_uri} parameter refers to.
+     *
+     * @param preAuthorizationRequestContext an authorization request
+     * @return the resolved authorization request, or {@code null} if the authorization request does not use PAR
+     * @throws ClientPolicyException when the pushed authorization request cannot be used.
+     */
+    protected AuthorizationEndpointRequest getParAuthorizationRequest(PreAuthorizationRequestContext preAuthorizationRequestContext) throws ClientPolicyException {
+        MultivaluedMap<String, String> requestParameters = preAuthorizationRequestContext.getRequestParameters();
+        String requestUri = requestParameters == null ? null : requestParameters.getFirst(OIDCLoginProtocol.REQUEST_URI_PARAM);
+        if (requestUri == null || AuthorizationEndpointRequestParserProcessor.getRequestUriType(requestUri) != RequestUriType.PAR) {
+            return null;
+        }
+
+        // the authorization endpoint checks the length of request_uri before it looks up the pushed authorization request
+        OIDCProviderConfig oidcConfig = ((OIDCLoginProtocol) session.getProvider(LoginProtocol.class, OIDCLoginProtocol.LOGIN_PROTOCOL)).getConfig();
+        if (oidcConfig.isLongerThanAllowed(OIDCLoginProtocol.REQUEST_URI_PARAM, requestUri)) {
+            getLogger().warnv("request_uri parameter is longer than allowed: length = {0}", requestUri.length());
+            throw new ClientPolicyException(OAuthErrorException.INVALID_REQUEST_URI, ERR_PAR_NOT_FOUND);
+        }
+
+        // a PAR can only be issued to a client that already exists, as the PAR endpoint authenticates the client
+        String clientId = preAuthorizationRequestContext.getClientId();
+        ClientModel client = session.getContext().getRealm().getClientByClientId(clientId);
+        if (client == null) {
+            getLogger().warnv("pushed authorization request for an unknown client: clientId = {0}", clientId);
+            throw new ClientPolicyException(OAuthErrorException.INVALID_REQUEST_URI, ERR_PAR_NOT_FOUND);
+        }
+
+        AuthorizationEndpointRequest parRequest = new AuthorizationEndpointRequest();
+        try {
+            new AuthzEndpointQueryStringParser(session, requestParameters, false).parseRequest(parRequest);
+        } catch (RuntimeException e) {
+            getLogger().warnv("authorization request cannot be parsed: {0}", e.getMessage());
+            throw invalidClientIdMetadata(ERR_MALFORMED_PARAMETER);
+        }
+        try {
+            new AuthzEndpointParParser(session, client, requestUri).parseRequest(parRequest);
+        } catch (RuntimeException e) {
+            getLogger().warnv("pushed authorization request cannot be used: {0}", e.getMessage());
+            throw new ClientPolicyException(OAuthErrorException.INVALID_REQUEST_URI, ERR_PAR_NOT_FOUND);
+        }
+        return parRequest;
     }
 
     /**
@@ -994,15 +1057,18 @@ public abstract class AbstractClientIdMetadataDocumentExecutor<CONFIG extends Ab
      * request does not include the {@code resource} parameter.
      *
      * @param preAuthorizationRequestContext an authorization request
+     * @param parRequest the authorization request as the authorization endpoint resolves it from the pushed authorization request, or {@code null} if the authorization request does not use PAR
      * @param clientModel the client looked up, created, or updated by CIMD for this authorization request, not {@code null}
      * @throws ClientPolicyException when the {@code resource} parameter value is not allowed.
      */
-    protected void enforceResourceIndicator(PreAuthorizationRequestContext preAuthorizationRequestContext, ClientModel clientModel) throws ClientPolicyException {
+    protected void enforceResourceIndicator(PreAuthorizationRequestContext preAuthorizationRequestContext, AuthorizationEndpointRequest parRequest, ClientModel clientModel) throws ClientPolicyException {
         if (!Profile.isFeatureEnabled(Profile.Feature.RESOURCE_INDICATORS)) {
             return;
         }
 
-        String resource = preAuthorizationRequestContext.getRequestParameters().getFirst(OAuth2Constants.RESOURCE);
+        String resource = parRequest != null
+                ? parRequest.getResource()
+                : preAuthorizationRequestContext.getRequestParameters().getFirst(OAuth2Constants.RESOURCE);
         if (resource == null) {
             // permissive mode: the executor does not require the resource parameter.
             return;
