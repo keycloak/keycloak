@@ -17,6 +17,7 @@
 
 package org.keycloak.models.jpa;
 
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Collections;
 import java.util.HashMap;
@@ -35,6 +36,7 @@ import org.keycloak.models.ClientScopeModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.ModelDuplicateException;
 import org.keycloak.models.ModelException;
+import org.keycloak.models.ModelValidationException;
 import org.keycloak.models.ProtocolMapperModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.RoleModel;
@@ -304,7 +306,9 @@ public class ClientAdapter implements ClientModel, JpaModel<ClientEntity> {
 
     @Override
     public void setAttribute(String name, String value) {
-        if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > ClientAttributeEntity.NAME_MAX_LENGTH) { throw new org.keycloak.models.ModelValidationException("Client attribute name length must not exceed 255 characters"); }
+        if (name == null || name.getBytes(StandardCharsets.UTF_8).length > ClientAttributeEntity.NAME_MAX_LENGTH) {
+            throw new ModelValidationException("Client attribute name length must not exceed 255 characters");
+        }
         boolean valueUndefined = value == null || "".equals(value.trim());
 
         for (ClientAttributeEntity attr : entity.getAttributes()) {
