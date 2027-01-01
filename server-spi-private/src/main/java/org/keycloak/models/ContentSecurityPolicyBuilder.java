@@ -17,6 +17,7 @@
 package org.keycloak.models;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 public class ContentSecurityPolicyBuilder {
@@ -98,7 +99,8 @@ public class ContentSecurityPolicyBuilder {
     private ContentSecurityPolicyBuilder add(String name, String value) {
         if (name != null && value != null) {
             String current = directives.get(name);
-            if (current != null && !current.isEmpty()) {
+            // 'none' must be the only source expression, so adding a source replaces it
+            if (current != null && !current.isEmpty() && !DIRECTIVE_VALUE_NONE.equalsIgnoreCase(current)) {
                 value = current + " " + value;
             }
             directives.put(name, value);
@@ -107,7 +109,6 @@ public class ContentSecurityPolicyBuilder {
     }
 
     // W3C Working Draft: https://www.w3.org/TR/CSP/
-    // Only managing spaces not the other whitespaces defined in the spec
     private ContentSecurityPolicyBuilder parse(String value) {
         if (value == null) {
             return this;
@@ -116,14 +117,30 @@ public class ContentSecurityPolicyBuilder {
         if (values != null) {
             for (String directive : values) {
                 directive = directive.trim();
-                int idx = directive.indexOf(' ');
-                if (idx > 0) {
-                    add(directive.substring(0, idx), directive.substring(idx + 1, directive.length()).trim());
-                } else if (!directive.isEmpty()) {
-                    add(directive, "");
+                int idx = indexOfWhitespace(directive);
+                String name = (idx > 0 ? directive.substring(0, idx) : directive).toLowerCase(Locale.ROOT);
+                // as browsers do, a duplicate directive is ignored and the first one is kept
+                if (name.isEmpty() || directives.containsKey(name)) {
+                    continue;
                 }
+                put(name, idx > 0 ? directive.substring(idx + 1).trim() : "");
             }
         }
         return this;
+    }
+
+    // the name ends at the first ASCII whitespace, so the source list that follows keeps its case
+    private static int indexOfWhitespace(String directive) {
+        for (int i = 0; i < directive.length(); i++) {
+            switch (directive.charAt(i)) {
+                case ' ':
+                case '\t':
+                case '\n':
+                case '\r':
+                case '\f':
+                    return i;
+            }
+        }
+        return -1;
     }
 }
