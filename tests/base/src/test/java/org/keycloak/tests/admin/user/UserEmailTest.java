@@ -8,6 +8,10 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -47,11 +51,13 @@ import org.keycloak.testframework.remote.timeoffset.InjectTimeOffSet;
 import org.keycloak.testframework.remote.timeoffset.TimeOffSet;
 import org.keycloak.testframework.server.KeycloakUrls;
 import org.keycloak.testframework.ui.annotations.InjectPage;
+import org.keycloak.testframework.ui.annotations.InjectWebDriver;
 import org.keycloak.testframework.ui.page.ErrorPage;
 import org.keycloak.testframework.ui.page.InfoPage;
 import org.keycloak.testframework.ui.page.LoginPasswordUpdatePage;
 import org.keycloak.testframework.ui.page.ProceedPage;
 import org.keycloak.testframework.ui.page.TermsAndConditionsPage;
+import org.keycloak.testframework.ui.webdriver.ManagedWebDriver;
 import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.utils.MailUtils;
 import org.keycloak.tests.utils.admin.AdminEventPaths;
@@ -101,6 +107,21 @@ public class UserEmailTest extends AbstractUserTest {
 
     @InjectPage
     ErrorPage errorPage;
+
+    @InjectWebDriver(ref = "secondBrowser")
+    ManagedWebDriver secondDriver;
+
+    @InjectPage(ref = "secondProceedPage", webDriverRef = "secondBrowser")
+    ProceedPage secondProceedPage;
+
+    @InjectPage(ref = "secondPasswordUpdatePage", webDriverRef = "secondBrowser")
+    LoginPasswordUpdatePage secondPasswordUpdatePage;
+
+    @InjectPage(ref = "secondInfoPage", webDriverRef = "secondBrowser")
+    InfoPage secondInfoPage;
+
+    @InjectPage(ref = "secondErrorPage", webDriverRef = "secondBrowser")
+    ErrorPage secondErrorPage;
 
     @Test
     public void sendResetPasswordEmail() {
@@ -276,6 +297,187 @@ public class UserEmailTest extends AbstractUserTest {
 
         assertEquals("Your account has been updated.", infoPage.getInfo());
 
+        Assertions.assertTrue(user.toRepresentation().isEmailVerified());
+    }
+
+    @Test
+    public void sendExecuteActionsEmailTokenInvalidatedAfterFirstRequiredAction() throws IOException {
+        UserRepresentation userRep = UserBuilder.create()
+                .username("user1").name("User", "One").email("user1@test.com").emailVerified(false).build();
+
+        String id = createUser(userRep);
+
+        UserResource user = managedRealm.admin().users().get(id);
+        user.executeActionsEmail(Arrays.asList(
+                UserModel.RequiredAction.VERIFY_EMAIL.name(),
+                UserModel.RequiredAction.UPDATE_PASSWORD.name()));
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.ACTION, AdminEventPaths.userResourcePath(id) + "/execute-actions-email", ResourceType.USER);
+
+        String link = MailUtils.getPasswordResetEmailLink(mailServer.getReceivedMessages()[0]);
+
+        driver.open(link);
+        proceedPage.assertCurrent();
+        proceedPage.clickProceedLink();
+        passwordUpdatePage.assertCurrent();
+
+        // The consuming session must still be able to finish the required actions.
+        passwordUpdatePage.changePassword("new-pass", "new-pass");
+        assertEquals("Your account has been updated.", infoPage.getInfo());
+
+        // The token was consumed by the first session. A second session started
+        // from the very same link must not be able to run the remaining actions.
+        driver.cookies().deleteAll();
+        driver.open("about:blank");
+        driver.open(link);
+        errorPage.assertCurrent();
+    }
+
+    @Test
+    public void sendExecuteActionsEmailTokenConfirmedBeforeExpiryCannotCompleteAfterExpiry() throws IOException {
+        UserRepresentation userRep = UserBuilder.create()
+                .username("user1").name("User", "One").email("user1@test.com").emailVerified(false).build();
+
+        String id = createUser(userRep);
+
+        RealmRepresentation realmRep = managedRealm.admin().toRepresentation();
+        int originalLifespan = realmRep.getActionTokenGeneratedByAdminLifespan();
+        realmRep.setActionTokenGeneratedByAdminLifespan(60);
+        managedRealm.admin().update(realmRep);
+        AdminEventAssertion.assertSuccess(adminEvents.poll()).operationType(OperationType.UPDATE).representation(realmRep).resourceType(ResourceType.REALM);
+
+        try {
+            UserResource user = managedRealm.admin().users().get(id);
+            user.executeActionsEmail(Arrays.asList(
+                    UserModel.RequiredAction.VERIFY_EMAIL.name(),
+                    UserModel.RequiredAction.UPDATE_PASSWORD.name()));
+            AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.ACTION, AdminEventPaths.userResourcePath(id) + "/execute-actions-email", ResourceType.USER);
+
+            String link = MailUtils.getPasswordResetEmailLink(mailServer.getReceivedMessages()[0]);
+
+            // Confirm before expiry: this session revokes the token and keeps the
+            // expiry metadata on its authentication session.
+            driver.open(link);
+            proceedPage.assertCurrent();
+            proceedPage.clickProceedLink();
+            passwordUpdatePage.assertCurrent();
+
+            timeOffSet.set(70);
+
+            // The consuming session must still be rejected once the token has expired.
+            passwordUpdatePage.changePassword("new-pass", "new-pass");
+            errorPage.assertCurrent();
+            assertEquals("Action expired.", errorPage.getError());
+
+            // The second session is rejected as well.
+            driver.cookies().deleteAll();
+            driver.open("about:blank");
+            driver.open(link);
+            errorPage.assertCurrent();
+        } finally {
+            realmRep.setActionTokenGeneratedByAdminLifespan(originalLifespan);
+            managedRealm.admin().update(realmRep);
+        }
+    }
+
+    @Test
+    public void sendExecuteActionsEmailTokenInvalidatedMidFlow() throws IOException {
+        UserRepresentation userRep = UserBuilder.create()
+                .username("user1").name("User", "One").email("user1@test.com").emailVerified(false).build();
+
+        String id = createUser(userRep);
+
+        UserResource user = managedRealm.admin().users().get(id);
+        user.executeActionsEmail(Arrays.asList(
+                UserModel.RequiredAction.VERIFY_EMAIL.name(),
+                UserModel.RequiredAction.UPDATE_PASSWORD.name()));
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.ACTION, AdminEventPaths.userResourcePath(id) + "/execute-actions-email", ResourceType.USER);
+
+        String link = MailUtils.getPasswordResetEmailLink(mailServer.getReceivedMessages()[0]);
+
+        driver.open(link);
+        proceedPage.assertCurrent();
+        proceedPage.clickProceedLink();
+        passwordUpdatePage.assertCurrent();
+
+        // The first required action completed, so the token is already revoked.
+        // A second session presenting the same link must be rejected now, not
+        // only after the consuming session has finished every action.
+        driver.cookies().deleteAll();
+        driver.open("about:blank");
+        driver.open(link);
+        errorPage.assertCurrent();
+    }
+
+    @Test
+    public void sendExecuteActionsEmailConcurrentConfirmationsOnlyOneWins() throws Exception {
+        UserRepresentation userRep = UserBuilder.create()
+                .username("user1").name("User", "One").email("user1@test.com").emailVerified(false).build();
+
+        String id = createUser(userRep);
+
+        UserResource user = managedRealm.admin().users().get(id);
+        user.executeActionsEmail(Arrays.asList(
+                UserModel.RequiredAction.VERIFY_EMAIL.name(),
+                UserModel.RequiredAction.UPDATE_PASSWORD.name()));
+        AdminEventAssertion.assertEvent(adminEvents.poll(), OperationType.ACTION, AdminEventPaths.userResourcePath(id) + "/execute-actions-email", ResourceType.USER);
+
+        String link = MailUtils.getPasswordResetEmailLink(mailServer.getReceivedMessages()[0]);
+
+        // Prepare two independent authentication sessions on their confirmation
+        // pages before either one confirms the token.
+        driver.open(link);
+        proceedPage.assertCurrent();
+        secondDriver.cookies().deleteAll();
+        secondDriver.open("about:blank");
+        secondDriver.open(link);
+        secondProceedPage.assertCurrent();
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+            Future<?> firstClick = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                proceedPage.clickProceedLink();
+                return null;
+            });
+            Future<?> secondClick = executor.submit(() -> {
+                ready.countDown();
+                start.await();
+                secondProceedPage.clickProceedLink();
+                return null;
+            });
+
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            firstClick.get(30, TimeUnit.SECONDS);
+            secondClick.get(30, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        String firstPage = driver.page().getCurrentPageId();
+        String secondPage = secondDriver.page().getCurrentPageId();
+        boolean firstWon = "login-login-update-password".equals(firstPage);
+        boolean secondWon = "login-login-update-password".equals(secondPage);
+
+        // Only the session whose atomic put won may enter required actions;
+        // the other must stop on the expired-action error page.
+        assertTrue(firstWon ^ secondWon, "expected exactly one confirmation to enter required actions, got " + firstPage + " and " + secondPage);
+        if (firstWon) {
+            passwordUpdatePage.assertCurrent();
+            assertEquals("login-error", secondPage);
+            secondErrorPage.assertCurrent();
+            passwordUpdatePage.changePassword("new-pass", "new-pass");
+            assertEquals("Your account has been updated.", infoPage.getInfo());
+        } else {
+            secondPasswordUpdatePage.assertCurrent();
+            assertEquals("login-error", firstPage);
+            errorPage.assertCurrent();
+            secondPasswordUpdatePage.changePassword("new-pass", "new-pass");
+            assertEquals("Your account has been updated.", secondInfoPage.getInfo());
+        }
         Assertions.assertTrue(user.toRepresentation().isEmailVerified());
     }
 
@@ -563,8 +765,6 @@ public class UserEmailTest extends AbstractUserTest {
 
         proceedPage.assertCurrent();
         assertThat(proceedPage.getInfo(), Matchers.containsString("Update Password"));
-        proceedPage.clickProceedLink();
-        passwordUpdatePage.assertCurrent();
 
         driver.cookies().deleteAll();
         driver.open("about:blank");
