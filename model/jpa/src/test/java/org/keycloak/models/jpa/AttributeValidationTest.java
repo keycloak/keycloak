@@ -37,7 +37,7 @@ import static org.junit.Assert.assertThrows;
 public class AttributeValidationTest {
 
     @Test
-    public void testRoleAttributeValidation() {
+    public void testAttributeValidationCountsUtf8Bytes() { String multibyte = "\u00e9".repeat(128); assertThrows(ModelValidationException.class, () -> new GroupAdapter(null, null, new GroupEntity()).setSingleAttribute(multibyte, "val")); assertThrows(ModelValidationException.class, () -> new GroupAdapter(null, null, new GroupEntity()).setSingleAttribute("name", multibyte)); assertThrows(ModelValidationException.class, () -> new RoleAdapter(null, null, null, new RoleEntity()).setSingleAttribute(multibyte, "val")); assertThrows(ModelValidationException.class, () -> new RoleAdapter(null, null, null, new RoleEntity()).setSingleAttribute("name", multibyte)); } @Test public void testRoleAttributeValidation() {
         RoleEntity entity = new RoleEntity();
         RoleAdapter adapter = new RoleAdapter(null, null, null, entity);
 
