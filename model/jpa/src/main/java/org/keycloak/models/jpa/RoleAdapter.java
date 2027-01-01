@@ -152,13 +152,13 @@ public class RoleAdapter implements RoleModel, JpaModel<RoleEntity> {
         if (name == null) {
             throw new ModelValidationException("Attribute name must not be null");
         }
-        if (name.length() > RoleAttributeEntity.NAME_MAX_LENGTH) {
+        if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > RoleAttributeEntity.NAME_MAX_LENGTH) {
             throw new ModelValidationException("Attribute name must not exceed " + RoleAttributeEntity.NAME_MAX_LENGTH + " characters");
         }
         if (value == null) {
             throw new ModelValidationException("Attribute value must not be null");
         }
-        if (value.length() > RoleAttributeEntity.VALUE_MAX_LENGTH) {
+        if (value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > RoleAttributeEntity.VALUE_MAX_LENGTH) {
             throw new ModelValidationException("Attribute value must not exceed " + RoleAttributeEntity.VALUE_MAX_LENGTH + " characters");
         }
     }
@@ -205,7 +205,7 @@ public class RoleAdapter implements RoleModel, JpaModel<RoleEntity> {
         if (name == null) {
             throw new ModelValidationException("Attribute name must not be null");
         }
-        if (name.length() > RoleAttributeEntity.NAME_MAX_LENGTH) {
+        if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > RoleAttributeEntity.NAME_MAX_LENGTH) {
             throw new ModelValidationException("Attribute name must not exceed " + RoleAttributeEntity.NAME_MAX_LENGTH + " characters");
         }
 
