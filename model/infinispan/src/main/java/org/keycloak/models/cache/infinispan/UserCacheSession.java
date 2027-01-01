@@ -1030,13 +1030,14 @@ public class UserCacheSession implements UserCache, OnCreateComponent, OnUpdateC
     public void setNotBeforeForUser(RealmModel realm, UserModel user, int notBefore) {
         if (!isRegisteredForInvalidation(realm, user.getId())) {
             UserModel foundUser = getUserById(realm, user.getId());
-            if (foundUser instanceof UserAdapter) {
-                ((UserAdapter) foundUser).invalidate();
+            if (foundUser == null || (foundUser instanceof UserAdapter adapter && !adapter.invalidateAndCheckExists())) {
+                return;
             }
+        } else if (getDelegate().getUserById(realm, user.getId()) == null) {
+            return;
         }
 
         getDelegate().setNotBeforeForUser(realm, user, notBefore);
-
     }
 
     @Override
