@@ -221,6 +221,11 @@ public class UserSearchTest extends AbstractUserTest {
         //case-insensitive search
         assertThat(managedRealm.admin().users().searchByAttributes(mapToSearchQuery(Map.of("test1", longValue, "test2", longValue2.toLowerCase(Locale.ENGLISH)))).stream().map(UserRepresentation::getUsername).collect(Collectors.toList()),
                 contains("user2"));
+
+        // the count endpoint must handle long values too, on their own and combined with search
+        String longValueQuery = mapToSearchQuery(Map.of("test1", longValue));
+        assertEquals(2, managedRealm.admin().users().count(null, null, null, null, null, null, null, null, null, null, longValueQuery));
+        assertEquals(1, managedRealm.admin().users().count("user1", null, null, null, null, null, null, null, null, null, longValueQuery));
     }
 
     @Test
@@ -341,6 +346,51 @@ public class UserSearchTest extends AbstractUserTest {
 
         List<UserRepresentation> searchInvalidSizeAndDisabled = managedRealm.admin().users().search(null, null, null, null, 10, 20, null, false);
         assertEquals(0, searchInvalidSizeAndDisabled.size());
+    }
+
+    @Test
+    @DatabaseTest
+    public void searchStacksWithOtherFilters() {
+        // The 'search' query param must combine with the other filters instead of overriding them, see
+        // https://github.com/keycloak/keycloak/issues/49995
+        UserRepresentation alice = new UserRepresentation();
+        alice.setUsername("stackalice");
+        alice.setEmail("alice@stackbug.test");
+        alice.setFirstName("Alice");
+        alice.setLastName("Stackbugcommon");
+        alice.setEmailVerified(true);
+        alice.setRequiredActions(Collections.emptyList());
+        alice.setEnabled(true);
+        createUser(alice);
+
+        UserRepresentation bob = new UserRepresentation();
+        bob.setUsername("stackbob");
+        bob.setEmail("bob@stackbug.test");
+        bob.setFirstName("Bob");
+        bob.setLastName("Stackbugcommon");
+        bob.setEmailVerified(true);
+        bob.setRequiredActions(Collections.emptyList());
+        bob.setEnabled(true);
+        createUser(bob);
+
+        // sanity check: the search term on its own matches both users via their last name
+        List<UserRepresentation> bySearchOnly = managedRealm.admin().users().search("Stackbugcommon", null, null, null, true, null, null, null);
+        assertThat(bySearchOnly, hasSize(2));
+
+        // search combined with username must narrow down to a single user, not ignore the username filter
+        List<UserRepresentation> bySearchAndUsername = managedRealm.admin().users().search("Stackbugcommon", null, null, null, true, "stackalice", null, null);
+        assertThat(bySearchAndUsername, hasSize(1));
+        assertEquals("stackalice", bySearchAndUsername.get(0).getUsername());
+
+        // search combined with email must narrow down as well
+        List<UserRepresentation> bySearchAndEmail = managedRealm.admin().users().search("Stackbugcommon", null, null, "bob@stackbug.test", true, null, null, null);
+        assertThat(bySearchAndEmail, hasSize(1));
+        assertEquals("stackbob", bySearchAndEmail.get(0).getUsername());
+
+        // the count endpoint must apply the same filter composition so pagination totals match the results
+        assertEquals(2, managedRealm.admin().users().count("Stackbugcommon", null, null, null, true, null, null, null));
+        assertEquals(1, managedRealm.admin().users().count("Stackbugcommon", null, null, null, true, "stackalice", null, null));
+        assertEquals(1, managedRealm.admin().users().count("Stackbugcommon", null, null, "bob@stackbug.test", true, null, null, null));
     }
 
     @Test
