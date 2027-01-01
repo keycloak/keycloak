@@ -49,6 +49,14 @@ export async function selectOrganizations(page: Page) {
   await switchOn(page, page.getByTestId("organizations-checkbox"));
 }
 
+export async function selectIdentityProviders(page: Page) {
+  await switchOn(page, page.getByTestId("identityProviders-checkbox"));
+}
+
+export async function selectIdentityProviderMappers(page: Page) {
+  await switchOn(page, page.getByTestId("identityProviderMappers-checkbox"));
+}
+
 function assertVisible(page: Page, locator: Locator, visible = true) {
   return expect(locator).toBeVisible({ visible });
 }
