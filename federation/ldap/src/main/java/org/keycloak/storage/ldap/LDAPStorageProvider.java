@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -75,6 +76,7 @@ import org.keycloak.storage.ReadOnlyException;
 import org.keycloak.storage.StorageId;
 import org.keycloak.storage.StorageUnavailableException;
 import org.keycloak.storage.StoreManagers;
+import org.keycloak.storage.UserAttributeBulkLookupProvider;
 import org.keycloak.storage.UserStoragePrivateUtil;
 import org.keycloak.storage.UserStorageProvider;
 import org.keycloak.storage.UserStorageProviderModel;
@@ -304,20 +306,28 @@ public class LDAPStorageProvider implements UserStorageProvider,
             }
         }
 
-        return ldapObjects.stream().map(ldapUser -> {
-            String ldapUsername = LDAPUtils.getUsername(ldapUser, this.ldapIdentityStore.getConfig());
-            UserModel localUser = UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, ldapUsername);
-            if (localUser == null) {
-                return importUserFromLDAP(session, realm, ldapUser);
-            } else if (model.getId().equals(localUser.getFederationLink())) {
-                return proxy(realm, localUser, ldapUser, false);
-            } else {
-                // never expose a local user of another provider (or an unlinked one) as an entry of this provider
-                logger.warnf("User with username [%s] already exists in Keycloak but is not linked to provider [%s]. LDAP Entry DN: [%s]. The user is not returned",
-                        ldapUsername, model.getName(), ldapUser.getDn());
-                return null;
-            }
-        }).filter(Objects::nonNull);
+        return StreamsUtil.chunkedStream(ldapObjects.stream(), ldapIdentityStore.getConfig().getMaxConditions())
+                .flatMap(chunk -> mapChunk(realm, chunk, this::hasSameUsername, ldapUser -> findOrImportByUsername(realm, ldapUser)))
+                .filter(Objects::nonNull);
+    }
+
+    private boolean hasSameUsername(LDAPObject ldapUser, UserModel user) {
+        return LDAPUtils.getUsername(ldapUser, ldapIdentityStore.getConfig()).equals(user.getUsername());
+    }
+
+    private UserModel findOrImportByUsername(RealmModel realm, LDAPObject ldapUser) {
+        String ldapUsername = LDAPUtils.getUsername(ldapUser, this.ldapIdentityStore.getConfig());
+        UserModel localUser = UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, ldapUsername);
+        if (localUser == null) {
+            return importUserFromLDAP(session, realm, ldapUser);
+        } else if (model.getId().equals(localUser.getFederationLink())) {
+            return proxy(realm, localUser, ldapUser, false);
+        } else {
+            // never expose a local user of another provider (or an unlinked one) as an entry of this provider
+            logger.warnf("User with username [%s] already exists in Keycloak but is not linked to provider [%s]. LDAP Entry DN: [%s]. The user is not returned",
+                    ldapUsername, model.getName(), ldapUser.getDn());
+            return null;
+        }
     }
 
     public boolean synchronizeRegistrations() {
@@ -462,6 +472,36 @@ public class LDAPStorageProvider implements UserStorageProvider,
         return result;
     }
 
+    /**
+     * Looks up the imported users of a chunk with one query. Users that {@code canUse} refuses go through {@code otherwise},
+     * like the users that are not found.
+     */
+    private Stream<UserModel> mapChunk(RealmModel realm, Collection<LDAPObject> ldapUsers, BiPredicate<LDAPObject, UserModel> canUse,
+            Function<LDAPObject, UserModel> otherwise) {
+        Map<String, List<UserModel>> localUsers = findLocalUsersByLdapId(realm, ldapUsers);
+        return ldapUsers.stream().map(ldapUser -> localUsers.getOrDefault(ldapUser.getUuid(), List.of()).stream()
+                // users of other providers, or unlinked users, must never be used
+                .filter(user -> model.getId().equals(user.getFederationLink()) && canUse.test(ldapUser, user))
+                .findFirst()
+                .map(user -> proxy(realm, user, ldapUser, false))
+                .orElseGet(() -> otherwise.apply(ldapUser)));
+    }
+
+    private Stream<UserModel> importChunk(RealmModel realm, Stream<LDAPObject> ldapUsers) {
+        // do not force the import and return the current existing user if available
+        return mapChunk(realm, ldapUsers.toList(), (ldapUser, user) -> true,
+                ldapUser -> importUserFromLDAP(session, realm, ldapUser, ImportType.NOT_FORCED_RETURN_EXISTING));
+    }
+
+    private Map<String, List<UserModel>> findLocalUsersByLdapId(RealmModel realm, Collection<LDAPObject> ldapUsers) {
+        if (model.isImportEnabled()
+                && UserStoragePrivateUtil.userLocalStorage(session) instanceof UserAttributeBulkLookupProvider lookup) {
+            return lookup.findUsersByAttributeValues(realm, LDAPConstants.LDAP_ID, ldapUsers.stream().map(LDAPObject::getUuid).toList());
+        }
+        // not Map.of(), it refuses null keys, and an LDAP user can have no UUID
+        return Collections.emptyMap();
+    }
+
     private Stream<LDAPObject> loadUsersByDNsChunk(RealmModel realm, String rdnAttr, Collection<LDAPDn> dns) {
         try (LDAPQuery ldapQuery = LDAPUtils.createQueryForUserSearch(this, realm)) {
             final LDAPQueryConditionsBuilder conditionsBuilder = new LDAPQueryConditionsBuilder();
@@ -481,10 +521,7 @@ public class LDAPStorageProvider implements UserStorageProvider,
         return StreamsUtil.chunkedStream(
                         dns.stream().filter(dn -> dn.getFirstRdn().getAttrValue(rdnAttr) != null && dn.isDescendantOf(usersDn)),
                         chunkSize)
-                .map(chunk -> loadUsersByDNsChunk(realm, rdnAttr, chunk))
-                .flatMap(Function.identity())
-                // do no force the import and return the current existing user if available
-                .map(ldapUser -> importUserFromLDAP(session, realm, ldapUser, ImportType.NOT_FORCED_RETURN_EXISTING))
+                .flatMap(chunk -> importChunk(realm, loadUsersByDNsChunk(realm, rdnAttr, chunk)))
                 // the import is refused when the user already exists linked to a different provider; filter before
                 // paginating so a refused entry does not shrink the page or shift pagination of valid members
                 .filter(Objects::nonNull)
@@ -506,10 +543,7 @@ public class LDAPStorageProvider implements UserStorageProvider,
     public Stream<UserModel> loadUsersByUniqueAttribute(RealmModel realm, String uidName, Collection<String> uids, int firstResult, int maxResults) {
         final int chunkSize = ldapIdentityStore.getConfig().getMaxConditions();
         return StreamsUtil.chunkedStream(uids.stream(), chunkSize)
-                .map(chunk -> loadUsersByUniqueAttributeChunk(realm, uidName, chunk))
-                .flatMap(Function.identity())
-                // do no force the import and return the current existing user if available
-                .map(ldapUser -> importUserFromLDAP(session, realm, ldapUser, ImportType.NOT_FORCED_RETURN_EXISTING))
+                .flatMap(chunk -> importChunk(realm, loadUsersByUniqueAttributeChunk(realm, uidName, chunk)))
                 // the import is refused when the user already exists linked to a different provider; filter before
                 // paginating so a refused entry does not shrink the page or shift pagination of valid members
                 .filter(Objects::nonNull)
