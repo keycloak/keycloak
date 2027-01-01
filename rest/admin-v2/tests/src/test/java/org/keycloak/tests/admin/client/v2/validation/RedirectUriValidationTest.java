@@ -36,6 +36,27 @@ class RedirectUriValidationTest {
             }
 
             @Test
+            @DisplayName("rejects javascript pseudo-scheme - javascript:alert(1)")
+            void rejectsJavascriptPseudoScheme() {
+                assertFalse(ValidRedirectUrisValidator.isValidRedirectUri("javascript:alert(1)", hasRootUrl));
+                assertNotNull(ValidRedirectUrisValidator.validateRedirectUri("javascript:alert(1)", hasRootUrl));
+            }
+
+            @Test
+            @DisplayName("rejects data pseudo-scheme - data:text/html")
+            void rejectsDataPseudoScheme() {
+                assertFalse(ValidRedirectUrisValidator.isValidRedirectUri("data:text/html,<script>alert(1)</script>", hasRootUrl));
+                assertNotNull(ValidRedirectUrisValidator.validateRedirectUri("data:text/html,<script>alert(1)</script>", hasRootUrl));
+            }
+
+            @Test
+            @DisplayName("rejects vbscript pseudo-scheme - vbscript:msgbox(1)")
+            void rejectsVbscriptPseudoScheme() {
+                assertFalse(ValidRedirectUrisValidator.isValidRedirectUri("vbscript:msgbox(1)", hasRootUrl));
+                assertNotNull(ValidRedirectUrisValidator.validateRedirectUri("vbscript:msgbox(1)", hasRootUrl));
+            }
+
+            @Test
             @DisplayName("rejects relative path with wildcard - foo/*")
             void rejectsRelativePathWithWildcard() {
                 assertFalse(ValidRedirectUrisValidator.isValidRedirectUri("foo/*", hasRootUrl));
@@ -150,6 +171,28 @@ class RedirectUriValidationTest {
             @DisplayName("accepts http URL - http://example.com/callback")
             void acceptsHttpUrl() {
                 assertTrue(ValidRedirectUrisValidator.isValidRedirectUri("http://example.com/callback", hasRootUrl));
+            }
+
+
+            @Test
+            @DisplayName("accepts RFC 8252 private-use scheme redirect URI - com.example.app:/oauth2redirect")
+            void acceptsPrivateUseSchemeUri() {
+                assertTrue(ValidRedirectUrisValidator.isValidRedirectUri("com.example.app:/oauth2redirect", hasRootUrl));
+                assertNull(ValidRedirectUrisValidator.validateRedirectUri("com.example.app:/oauth2redirect", hasRootUrl));
+            }
+
+            @Test
+            @DisplayName("accepts private-use scheme redirect URI with path - com.example.app:/oauth2redirect/example-provider")
+            void acceptsPrivateUseSchemeUriWithPath() {
+                assertTrue(ValidRedirectUrisValidator.isValidRedirectUri("com.example.app:/oauth2redirect/example-provider", hasRootUrl));
+                assertNull(ValidRedirectUrisValidator.validateRedirectUri("com.example.app:/oauth2redirect/example-provider", hasRootUrl));
+            }
+
+            @Test
+            @DisplayName("accepts undotted scheme with path-absolute part - myapp:/callback")
+            void acceptsUndottedSchemeWithPath() {
+                assertTrue(ValidRedirectUrisValidator.isValidRedirectUri("myapp:/callback", hasRootUrl));
+                assertNull(ValidRedirectUrisValidator.validateRedirectUri("myapp:/callback", hasRootUrl));
             }
 
             @Test
