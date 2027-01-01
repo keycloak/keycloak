@@ -78,6 +78,7 @@ import org.keycloak.models.jpa.entities.UserGroupMembershipEntity;
 import org.keycloak.models.jpa.entities.UserRoleMappingEntity;
 import org.keycloak.models.jpa.entities.UserVerifiableCredentialEntity;
 import org.keycloak.models.utils.KeycloakModelUtils;
+import org.keycloak.storage.LimitedUserCountProvider;
 import org.keycloak.storage.StorageId;
 import org.keycloak.storage.UserStorageProvider;
 import org.keycloak.storage.client.ClientStorageProvider;
@@ -89,6 +90,11 @@ import org.keycloak.util.JsonSerialization;
 import org.keycloak.utils.StringUtil;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
+import org.hibernate.query.criteria.JpaCriteriaQuery;
+import org.hibernate.query.criteria.JpaPath;
+import org.hibernate.query.criteria.JpaRoot;
+import org.hibernate.query.criteria.JpaSubQuery;
 
 import static org.keycloak.models.jpa.PaginationUtils.paginateQuery;
 import static org.keycloak.storage.jpa.JpaHashUtils.predicateForFilteringUsersByAttributes;
@@ -100,7 +106,7 @@ import static org.keycloak.utils.StreamsUtil.closing;
  * @version $Revision: 1 $
  */
 @SuppressWarnings("JpaQueryApiInspection")
-public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUserPartialEvaluationProvider {
+public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUserPartialEvaluationProvider, LimitedUserCountProvider {
 
     private static final String EMAIL = "email";
     private static final String EMAIL_VERIFIED = "emailVerified";
@@ -861,6 +867,56 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
         Long result = query.getSingleResult();
 
         return result.intValue();
+    }
+
+    @Override
+    public int getLimitedUsersCount(RealmModel realm, Map<String, String> params, int limit) {
+        HibernateCriteriaBuilder cb = (HibernateCriteriaBuilder) em.getCriteriaBuilder();
+        JpaCriteriaQuery<Long> query = cb.createQuery(Long.class);
+        JpaSubQuery<String> users = query.subquery(String.class);
+        JpaRoot<UserEntity> from = users.from(UserEntity.class);
+
+        List<Predicate> restrictions = predicates(params, from, Map.of());
+        restrictions.add(cb.equal(from.get("realmId"), realm.getId()));
+        // the filters apply to the subquery, they use the outer query only to create their own subqueries
+        restrictions.addAll(AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(session, AdminPermissionsSchema.USERS, this, realm, cb, query, from));
+
+        // see countQuery(), distinct is only required when joining other tables
+        users.distinct(!from.getJoins().isEmpty()).where(restrictions.toArray(Predicate[]::new));
+
+        return limitedCount(cb, query, users, from.get("id"), limit);
+    }
+
+    @Override
+    public int getLimitedUsersCount(RealmModel realm, Set<String> groupIds, int limit) {
+        if (groupIds == null || groupIds.isEmpty()) {
+            return 0;
+        }
+
+        HibernateCriteriaBuilder cb = (HibernateCriteriaBuilder) em.getCriteriaBuilder();
+        JpaCriteriaQuery<Long> query = cb.createQuery(Long.class);
+        JpaSubQuery<String> users = query.subquery(String.class);
+        JpaRoot<UserGroupMembershipEntity> from = users.from(UserGroupMembershipEntity.class);
+        JpaPath<UserEntity> user = from.get("user");
+
+        users.where(cb.equal(user.get("realmId"), realm.getId()), from.get("groupId").in(groupIds));
+
+        return limitedCount(cb, query, users, user.get("id"), limit);
+    }
+
+    /**
+     * Counts the rows of the {@code users} subquery. The database stops reading rows when it reaches the {@code limit}.
+     */
+    private int limitedCount(HibernateCriteriaBuilder cb, JpaCriteriaQuery<Long> query, JpaSubQuery<String> users, JpaPath<String> id, int limit) {
+        id.alias("id");
+        users.select(id);
+        if (limit >= 0) {
+            users.fetch(limit);
+        }
+        query.from(users);
+        query.select(cb.count());
+
+        return em.createQuery(query).getSingleResult().intValue();
     }
 
     @Override

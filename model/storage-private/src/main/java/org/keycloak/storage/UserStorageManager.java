@@ -612,6 +612,9 @@ public class UserStorageManager extends AbstractStorageManager<UserStorageProvid
                     return Stream.empty();
                 },
                 (provider, firstResultInQuery, maxResultsInQuery) -> {
+                    if (provider instanceof LimitedUserCountProvider) {
+                        return ((LimitedUserCountProvider) provider).getLimitedUsersCount(realm, Set.of(group.getId()), maxResultsInQuery);
+                    }
                     if (provider instanceof UserCountMethodsProvider) {
                         return ((UserCountMethodsProvider) provider).getUsersCount(realm, Set.of(group.getId()));
                     }
@@ -746,6 +749,9 @@ public class UserStorageManager extends AbstractStorageManager<UserStorageProvid
             return Stream.empty();
         },
         (provider, firstResultInQuery, maxResultsInQuery) -> {
+            if (provider instanceof LimitedUserCountProvider) {
+                return ((LimitedUserCountProvider)provider).getLimitedUsersCount(realm, attributes, maxResultsInQuery);
+            }
             if (provider instanceof UserCountMethodsProvider) {
                 return ((UserCountMethodsProvider)provider).getUsersCount(realm, attributes);
             }
