@@ -57,6 +57,8 @@ public abstract class AbstractUsernameFormAuthenticator extends AbstractFormAuth
      * is kept when this authenticator is executed on subsequent requests.
      */
     public static final String USERNAME_HIDDEN = "USERNAME_HIDDEN";
+    // set when the next form must not sign anyone in with a passkey
+    public static final String PASSKEYS_DISABLED = "PASSKEYS_DISABLED";
     public static final String SESSION_INVALID = "SESSION_INVALID";
 
     // Flag is true if user was already set in the authContext before this authenticator was triggered. In this case we skip clearing of the user after unsuccessful password authentication
@@ -162,8 +164,12 @@ public abstract class AbstractUsernameFormAuthenticator extends AbstractFormAuth
     }
 
     private UserModel getUserFromForm(AuthenticationFlowContext context, MultivaluedMap<String, String> inputData) {
-        String username = inputData.getFirst(AuthenticationManager.FORM_USERNAME);
+        // a form with a hidden username is submitted without one, and no user is behind the name that was typed before
+        boolean usernameHidden = Boolean.parseBoolean(context.getAuthenticationSession().getAuthNote(USERNAME_HIDDEN));
+        String username = usernameHidden ? null : inputData.getFirst(AuthenticationManager.FORM_USERNAME);
         if (username == null || username.isEmpty()) {
+            // take as long as for a wrong password, so that the response time does not tell whether the account exists
+            AuthenticatorUtils.dummyHash(context);
             context.getEvent().error(Errors.USER_NOT_FOUND);
             Response challengeResponse = challenge(context, getDefaultChallengeMessage(context), FIELD_USERNAME);
             context.failureChallenge(AuthenticationFlowError.INVALID_USER, challengeResponse);

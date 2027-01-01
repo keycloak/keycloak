@@ -24,10 +24,16 @@ import org.keycloak.events.EventType;
 import org.keycloak.models.Constants;
 import org.keycloak.models.credential.WebAuthnCredentialModel;
 import org.keycloak.models.utils.DefaultAuthenticationFlows;
+import org.keycloak.organization.authentication.authenticators.browser.OrganizationAuthenticatorFactory;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
+import org.keycloak.representations.idm.AuthenticationExecutionInfoRepresentation;
+import org.keycloak.representations.idm.AuthenticatorConfigRepresentation;
 import org.keycloak.representations.idm.CredentialRepresentation;
+import org.keycloak.representations.idm.OrganizationDomainRepresentation;
+import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.events.EventAssertion;
+import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.utils.admin.AdminApiUtil;
 import org.keycloak.tests.webauthn.AbstractWebAuthnVirtualTest;
 import org.keycloak.tests.webauthn.authenticators.DefaultVirtualAuthOptions;
@@ -37,8 +43,10 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openqa.selenium.By;
+import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.NoSuchElementException;
 
 /**
@@ -540,5 +548,90 @@ public class PasskeysUsernamePasswordFormTest extends AbstractWebAuthnVirtualTes
                     .details(WebAuthnConstants.USER_VERIFICATION_CHECKED, "true")
                     .withoutDetails(Details.REMEMBER_ME);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "true, nobody@example.test",
+            "true, nobody@outside.test",
+            "false, nobody@example.test",
+            "false, nobody@outside.test"
+    })
+    public void unknownAddressWithMembershipRequired(boolean membershipRequired, String address) {
+        // use a default resident key which is not shown in conditional UI
+        getVirtualAuthManager().useAuthenticator(DefaultVirtualAuthOptions.DEFAULT_RESIDENT_KEY.getOptions());
+
+        managedRealm.updateWithCleanup(r -> r.webAuthn(true, builder ->
+                builder.rpEntityName("localhost")
+                        .residentKey(Constants.WEBAUTHN_POLICY_OPTION_REQUIRED)
+                        .userVerificationRequirement(Constants.WEBAUTHN_POLICY_OPTION_REQUIRED)
+                        .passkeysEnabled(true)
+        ));
+
+        // the user has a passkey but is not a member of any organization
+        registerDefaultUser();
+        logout();
+
+        managedRealm.updateWithCleanup(r -> r.organizationsEnabled(true));
+        OrganizationRepresentation organization = new OrganizationRepresentation();
+        organization.setName("org");
+        organization.setAlias("org");
+        organization.addDomain(new OrganizationDomainRepresentation("example.test"));
+        String organizationId = ApiUtil.getCreatedId(managedRealm.admin().organizations().create(organization));
+        try {
+            setRequiresUserMembership(membershipRequired);
+            events.clear();
+
+            oAuthClient.openLoginForm();
+            loginUsernamePage.assertCurrent();
+            loginUsernamePage.fillLoginWithUsernameOnly(address);
+            loginUsernamePage.submit();
+
+            loginPage.assertCurrent();
+            // outside of the organization domains no passkey is offered when membership is required
+            boolean passkeyOffered = !membershipRequired || address.endsWith("@example.test");
+            Assertions.assertEquals(passkeyOffered, !driver.driver().findElements(By.id("webauth")).isEmpty());
+
+            if (!membershipRequired) {
+                return;
+            }
+
+            if (passkeyOffered) {
+                // on an organization domain the passkey is offered, and membership is checked for its owner
+                webAuthnLoginPage.clickAuthenticate();
+                errorPage.assertCurrent();
+                MatcherAssert.assertThat(errorPage.getError(), Matchers.containsString("not a member of"));
+            } else {
+                // a passkey response posted to this page anyway is not processed
+                ((JavascriptExecutor) driver.driver()).executeScript("""
+                        const form = document.createElement('form');
+                        form.method = 'post';
+                        form.action = document.getElementById('kc-form-login').action;
+                        const error = document.createElement('input');
+                        error.name = 'error';
+                        error.value = 'NotAllowedError';
+                        form.appendChild(error);
+                        document.body.appendChild(form);
+                        form.submit();
+                        """);
+                Assertions.assertEquals("Invalid username or password.", loginPage.waitForPasswordInputError());
+            }
+        } finally {
+            // has to run while organizations are still enabled for the realm
+            managedRealm.admin().organizations().get(organizationId).delete().close();
+        }
+    }
+
+    private void setRequiresUserMembership(boolean value) {
+        AuthenticationExecutionInfoRepresentation execution = managedRealm.admin().flows()
+                .getExecutions(DefaultAuthenticationFlows.BROWSER_FLOW).stream()
+                .filter(e -> OrganizationAuthenticatorFactory.ID.equals(e.getProviderId()))
+                .findFirst()
+                .orElseThrow();
+        AuthenticatorConfigRepresentation config = new AuthenticatorConfigRepresentation();
+        config.setAlias("organization-membership");
+        config.getConfig().put(OrganizationAuthenticatorFactory.REQUIRES_USER_MEMBERSHIP, Boolean.toString(value));
+        String configId = ApiUtil.getCreatedId(managedRealm.admin().flows().newExecutionConfig(execution.getId(), config));
+        managedRealm.cleanup().add(r -> r.flows().removeAuthenticatorConfig(configId));
     }
 }

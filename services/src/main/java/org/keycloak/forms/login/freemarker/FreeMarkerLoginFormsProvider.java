@@ -529,6 +529,9 @@ public class FreeMarkerLoginFormsProvider implements LoginFormsProvider {
             if (authenticationSession != null && Boolean.parseBoolean(authenticationSession.getAuthNote(AbstractUsernameFormAuthenticator.USERNAME_HIDDEN))) {
                 attributes.put(LoginFormsProvider.USERNAME_HIDDEN, Boolean.TRUE.toString());
             }
+            if (authenticationSession != null && Boolean.parseBoolean(authenticationSession.getAuthNote(LoginFormsProvider.REGISTRATION_DISABLED))) {
+                attributes.put(LoginFormsProvider.REGISTRATION_DISABLED, true);
+            }
             setAttribute(Constants.EXECUTION, execution);
 
             if (realm.isInternationalizationEnabled()) {

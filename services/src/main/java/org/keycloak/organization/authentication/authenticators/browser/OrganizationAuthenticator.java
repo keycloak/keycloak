@@ -35,6 +35,7 @@ import org.keycloak.authentication.authenticators.browser.IdentityProviderAuthen
 import org.keycloak.authentication.authenticators.browser.WebAuthnConditionalUIAuthenticator;
 import org.keycloak.authentication.authenticators.util.AuthenticatorUtils;
 import org.keycloak.email.freemarker.beans.ProfileBean;
+import org.keycloak.events.Details;
 import org.keycloak.events.Errors;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.forms.login.freemarker.model.AuthenticationContextBean;
@@ -203,6 +204,10 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
             }
 
             clearAuthenticationSession(context);
+            if (user == null && isRequiresMembership(context)) {
+                // the password page shown for an unknown address offers no passkey when membership is required
+                context.getAuthenticationSession().setAuthNote(AbstractUsernameFormAuthenticator.PASSKEYS_DISABLED, Boolean.TRUE.toString());
+            }
             // request does not map to any organization, go to the next step/sub-flow
             attempted(context, username);
             return;
@@ -223,7 +228,19 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
         }
 
         if (user == null) {
-            unknownUserChallenge(context, organization, realm, username);
+            // when membership is required, keep the form in this execution, so that it checks whoever signs in there
+            if (username == null || isRequiresMembership(context)) {
+                unknownUserChallenge(context, organization, realm, username);
+                return;
+            }
+
+            if (hasPublicBrokers(organization)) {
+                // users who do not exist yet are expected to register through the identity provider of the organization
+                authSession.setAuthNote(LoginFormsProvider.REGISTRATION_DISABLED, Boolean.TRUE.toString());
+            }
+
+            // go on as for a known user, so that the same execution renders the password form
+            attempted(context, username);
             return;
         }
 
@@ -395,6 +412,13 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
 
         // make sure the organization will be resolved based on the username provided
         clearAuthenticationSession(context);
+
+        if (user != null && !user.isEnabled()) {
+            // answer as for an unknown name, so that the state of an account does not show before a password
+            context.getEvent().clone().user(user).detail(Details.USERNAME, user.getUsername()).error(Errors.USER_DISABLED);
+            return null;
+        }
+
         context.setUser(user);
 
         return user;
@@ -548,6 +572,8 @@ public class OrganizationAuthenticator extends IdentityProviderAuthenticator {
     private void clearAuthenticationSession(AuthenticationFlowContext context) {
         AuthenticationSessionModel authenticationSession = context.getAuthenticationSession();
         authenticationSession.removeAuthNote(OrganizationModel.ORGANIZATION_ATTRIBUTE);
+        authenticationSession.removeAuthNote(LoginFormsProvider.REGISTRATION_DISABLED);
+        authenticationSession.removeAuthNote(AbstractUsernameFormAuthenticator.PASSKEYS_DISABLED);
     }
 
     private boolean isMembershipRequired(AuthenticationFlowContext context, OrganizationModel organization, UserModel user) {

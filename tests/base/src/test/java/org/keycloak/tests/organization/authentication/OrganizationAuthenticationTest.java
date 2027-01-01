@@ -40,6 +40,9 @@ import org.keycloak.authentication.authenticators.browser.UsernamePasswordFormFa
 import org.keycloak.authentication.authenticators.conditional.ConditionalLoaAuthenticator;
 import org.keycloak.authentication.authenticators.conditional.ConditionalLoaAuthenticatorFactory;
 import org.keycloak.common.util.UriUtils;
+import org.keycloak.events.Details;
+import org.keycloak.events.Errors;
+import org.keycloak.events.EventType;
 import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.OrganizationModel;
@@ -64,8 +67,11 @@ import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.services.validation.Validation;
+import org.keycloak.testframework.annotations.InjectEvents;
 import org.keycloak.testframework.annotations.InjectRealm;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.events.EventAssertion;
+import org.keycloak.testframework.events.Events;
 import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.CredentialBuilder;
@@ -157,6 +163,9 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
 
     @InjectTimeOffSet
     TimeOffSet timeOffSet;
+
+    @InjectEvents
+    Events events;
 
     @BeforeEach
     public void resetOAuthScope() {
@@ -565,6 +574,108 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
         assertTrue(selectOrganizationPage.isOrganizationButtonPresent(orgA.getAlias()));
         assertTrue(selectOrganizationPage.isOrganizationButtonPresent(orgC.getAlias()));
         assertFalse(selectOrganizationPage.isOrganizationButtonPresent(orgB.getAlias()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "member@neworg.org, true",
+            "not-a-member@neworg.org, false",
+            "somebody@other.org, false"
+    })
+    public void testDisabledUserIsAnsweredAsUnknownUser(String email, boolean member) {
+        OrganizationRepresentation representation = createOrganization();
+        // no redirect to the identity provider of the domain, so that the password page is reached
+        representation.getDomains().forEach(domain -> domain.setAutoRedirect(false));
+        OrganizationResource organization = realm.admin().organizations().get(representation.getId());
+        organization.update(representation).close();
+        String userId;
+
+        if (member) {
+            userId = addMember(organization, email).getId();
+        } else {
+            String createdId;
+            try (Response response = realm.admin().users().create(UserBuilder.create(email)
+                    .email(email)
+                    .name("First", "Last")
+                    .password(memberPassword)
+                    .build())) {
+                createdId = ApiUtil.getCreatedId(response);
+            }
+            realm.cleanup().add(r -> r.users().get(createdId).remove());
+            userId = createdId;
+        }
+
+        disableUser(userId);
+
+        // neither a wrong nor the right password may tell that the account exists and is disabled
+        for (String password : List.of("wrong-password", memberPassword)) {
+            events.clear();
+            oauth.openLoginForm();
+            loginUsernamePage.fillLoginWithUsernameOnly(email);
+            loginUsernamePage.submit();
+
+            assertTrue(loginPage.isPasswordInputPresent());
+            assertTrue(loginPage.getPasswordInputError().isEmpty());
+            EventAssertion.assertError(events.poll())
+                    .type(EventType.LOGIN_ERROR)
+                    .userId(userId)
+                    .error(Errors.USER_DISABLED);
+
+            loginPage.fillPassword(password);
+            loginPage.submit();
+
+            assertThat(loginPage.getPasswordInputError().orElse(null), is("Invalid username or password."));
+        }
+    }
+
+    @Test
+    public void testDisabledUserEventCarriesTheUsernameOfTheAccount() {
+        createOrganization();
+        String userId;
+        try (Response response = realm.admin().users().create(UserBuilder.create("jdoe")
+                .email("jane@neworg.org")
+                .name("Jane", "Doe")
+                .enabled(false)
+                .build())) {
+            userId = ApiUtil.getCreatedId(response);
+        }
+        realm.cleanup().add(r -> r.users().get(userId).remove());
+
+        events.clear();
+        oauth.openLoginForm();
+        loginUsernamePage.fillLoginWithUsernameOnly("jane@neworg.org");
+        loginUsernamePage.submit();
+
+        EventAssertion.assertError(events.poll())
+                .type(EventType.LOGIN_ERROR)
+                .userId(userId)
+                .details(Details.USERNAME, "jdoe")
+                .error(Errors.USER_DISABLED);
+    }
+
+    @Test
+    public void testDisabledUserIsRedirectedToBrokerAsUnknownUser() {
+        OrganizationResource organization = createOrganizationWithBroker(providerRealm, false, MembershipType.UNMANAGED);
+        String email = "member@neworg.org";
+        String userId = addMember(organization, email).getId();
+        disableUser(userId);
+
+        events.clear();
+        oauth.openLoginForm();
+        loginUsernamePage.fillLoginWithUsernameOnly(email);
+        loginUsernamePage.submit();
+
+        assertTrue(driver.getCurrentUrl().startsWith(providerRealm.getBaseUrl()), "should be redirected to the identity provider of the domain");
+        EventAssertion.assertError(events.poll())
+                .type(EventType.LOGIN_ERROR)
+                .userId(userId)
+                .error(Errors.USER_DISABLED);
+    }
+
+    private void disableUser(String userId) {
+        UserRepresentation user = realm.admin().users().get(userId).toRepresentation();
+        user.setEnabled(false);
+        realm.admin().users().get(userId).update(user);
     }
 
     @Test
@@ -1726,6 +1837,64 @@ public class OrganizationAuthenticationTest extends AbstractOrganizationTest {
         assertEquals(nonOrgErrorPresent, orgErrorPresent, "error message presence must match");
         assertEquals(nonOrgBrokerPresent, orgBrokerPresent, "org broker button presence must match");
         assertEquals(nonOrgRegisterPresent, orgRegisterPresent, "registration link presence must match");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void testUnknownOrgUserGetsSamePasswordFormAsKnownUser(boolean publicBroker) {
+        // with a public organization broker the registration link is hidden, and must stay hidden after a wrong password
+        realm.updateWithCleanup(r -> r.registrationAllowed(publicBroker));
+        OrganizationResource organization = realm.admin().organizations().get(createOrganization(organizationName, publicBroker).getId());
+        clearDomainRouting(organization);
+        addMember(organization);
+        // a broker of the realm that belongs to no organization
+        IdentityProviderRepresentation realmBroker = createOrgBroker("realm-level");
+        realmBroker.setHideOnLogin(false);
+        realm.admin().identityProviders().create(realmBroker).close();
+        realm.cleanup().add(r -> r.identityProviders().get(realmBroker.getAlias()).remove());
+
+        List<Object> known = submitUsernameAndWrongPassword(memberEmail, realmBroker.getAlias());
+        List<Object> unknown = submitUsernameAndWrongPassword("nobody@neworg.org", realmBroker.getAlias());
+
+        assertEquals(known, unknown, "the password form must not tell whether the account exists");
+    }
+
+    // what the password form shows, before and after a wrong password
+    private List<Object> submitUsernameAndWrongPassword(String username, String realmBrokerAlias) {
+        List<Object> seen = new ArrayList<>();
+        submitUsername(username);
+        seen.add("before: execution=" + formExecution() + " register=" + loginPage.isRegisterLinkPresent()
+                + " broker=" + loginPage.isSocialButtonPresent(orgBrokerAlias())
+                + " realmBroker=" + loginPage.isSocialButtonPresent(realmBrokerAlias));
+        loginPage.fillPassword("wrong-password");
+        loginPage.submit();
+        seen.add("after: execution=" + formExecution() + " register=" + loginPage.isRegisterLinkPresent()
+                + " broker=" + loginPage.isSocialButtonPresent(orgBrokerAlias())
+                + " realmBroker=" + loginPage.isSocialButtonPresent(realmBrokerAlias)
+                + " error=" + loginPage.getPasswordInputError().orElse(null));
+        return seen;
+    }
+
+    private String formExecution() {
+        String action = driver.findElement(By.id("kc-form-login")).getAttribute("action");
+        return UriUtils.decodeQueryString(URI.create(action).getRawQuery()).getFirst("execution");
+    }
+
+    @Test
+    public void testUsernameAddedToTheFormOfAnUnknownUserIsIgnored() {
+        OrganizationResource organization = realm.admin().organizations().get(createOrganization().getId());
+        clearDomainRouting(organization);
+        addMember(organization);
+
+        submitUsername("nobody@neworg.org");
+        ((JavascriptExecutor) driver.driver()).executeScript(
+                "var input = document.createElement('input'); input.type = 'hidden'; input.name = 'username'; input.value = arguments[0];"
+                        + "document.getElementById('kc-form-login').appendChild(input);", memberEmail);
+        loginPage.fillPassword(memberPassword);
+        loginPage.submit();
+
+        assertEquals("Invalid username or password.", loginPage.getPasswordInputError().orElse(null),
+                "the form of an unknown user must not authenticate another one");
     }
 
     @Test
