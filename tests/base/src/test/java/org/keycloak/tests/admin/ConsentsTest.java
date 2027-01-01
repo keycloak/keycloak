@@ -20,6 +20,8 @@ package org.keycloak.tests.admin;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.ws.rs.core.Response;
+
 import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.admin.client.resource.ClientResource;
@@ -59,6 +61,7 @@ import org.keycloak.testframework.ui.annotations.InjectWebDriver;
 import org.keycloak.testframework.ui.page.ConsentPage;
 import org.keycloak.testframework.ui.page.LoginPage;
 import org.keycloak.testframework.ui.webdriver.ManagedWebDriver;
+import org.keycloak.testframework.util.ApiUtil;
 import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.tests.utils.admin.AdminApiUtil;
 import org.keycloak.testsuite.util.AccountHelper;
@@ -248,6 +251,38 @@ public class ConsentsTest {
         assertFalse(consents.isEmpty(), "Consents should not be empty");
 
         assertTrue(consents.toString().contains("Offline Token"));
+    }
+
+    @Test
+    public void testRevokeConsentForClientWithUrlClientId() {
+        String clientId = "https://client.example.org/oauth/client-metadata.json";
+        ClientRepresentation rep = ClientBuilder.create()
+                .clientId(clientId)
+                .secret(CLIENT_SECRET)
+                .directAccessGrantsEnabled()
+                .build();
+        String clientUuid;
+        try (Response response = providerRealm.admin().clients().create(rep)) {
+            clientUuid = ApiUtil.getCreatedId(response);
+        }
+        providerRealm.cleanup().add(r -> r.clients().delete(clientUuid).close());
+
+        try {
+            AccessTokenResponse response = providerRealmOAuth.scope(OAuth2Constants.OFFLINE_ACCESS)
+                    .passwordGrantRequest(userFromProviderRealm.getUsername(), userFromProviderRealm.getPassword())
+                    .client(clientId, CLIENT_SECRET)
+                    .send();
+            assertNotNull(response.getRefreshToken());
+        } finally {
+            providerRealmOAuth.scope(null);
+        }
+
+        UserResource user = providerRealm.admin().users().get(userFromProviderRealm.getId());
+        assertTrue(user.getConsents().stream().anyMatch(c -> clientId.equals(c.get("clientId"))));
+
+        user.revokeConsent(clientId);
+
+        assertFalse(user.getConsents().stream().anyMatch(c -> clientId.equals(c.get("clientId"))));
     }
 
     @Test
