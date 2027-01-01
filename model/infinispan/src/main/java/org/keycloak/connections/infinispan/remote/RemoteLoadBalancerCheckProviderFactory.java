@@ -29,6 +29,7 @@ import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 import org.keycloak.Config;
+import org.keycloak.common.Profile;
 import org.keycloak.common.util.MultiSiteUtils;
 import org.keycloak.connections.infinispan.InfinispanConnectionProvider;
 import org.keycloak.health.LoadBalancerCheckProvider;
@@ -67,7 +68,7 @@ public class RemoteLoadBalancerCheckProviderFactory implements LoadBalancerCheck
 
     @Override
     public boolean isSupported(Config.Scope config) {
-        return MultiSiteUtils.isMultiSiteEnabled();
+        return MultiSiteUtils.isMultiSiteEnabled() || Profile.isFeatureEnabled(Profile.Feature.STATELESS);
     }
 
     @Override
@@ -91,14 +92,17 @@ public class RemoteLoadBalancerCheckProviderFactory implements LoadBalancerCheck
             }
             this.connectionProvider = provider;
 
-            var remoteCacheChecks = skipSessionsCacheIfRequired(Arrays.stream(REMOTE_CACHE_NAMES))
-                    .map(s -> new RemoteCacheCheck(s, provider))
-                    .collect(Collectors.toList());
-            var sequencer = new ActionSequencer(connectionProvider.getExecutor("load-balancer-check"), false, null);
+            // Stateless mode uses embedded local caches only; remote caches are not available.
+            if (InfinispanUtils.isRemoteInfinispan()) {
+                var remoteCacheChecks = skipSessionsCacheIfRequired(Arrays.stream(REMOTE_CACHE_NAMES))
+                        .map(s -> new RemoteCacheCheck(s, provider))
+                        .collect(Collectors.toList());
+                var sequencer = new ActionSequencer(connectionProvider.getExecutor("load-balancer-check"), false, null);
 
-            this.remoteCacheCheckList = new RemoteCacheCheckList(remoteCacheChecks, sequencer);
-            this.availabilityFuture = provider.getScheduledExecutor()
-                    .scheduleAtFixedRate(remoteCacheCheckList, pollIntervalMillis, pollIntervalMillis, TimeUnit.MILLISECONDS);
+                this.remoteCacheCheckList = new RemoteCacheCheckList(remoteCacheChecks, sequencer);
+                this.availabilityFuture = provider.getScheduledExecutor()
+                        .scheduleAtFixedRate(remoteCacheCheckList, pollIntervalMillis, pollIntervalMillis, TimeUnit.MILLISECONDS);
+            }
 
             this.provider = this::isAnyCacheDown;
         }
@@ -142,7 +146,7 @@ public class RemoteLoadBalancerCheckProviderFactory implements LoadBalancerCheck
     }
 
     private boolean isAnyCacheDown() {
-        return isEmbeddedCachesDown() || remoteCacheCheckList.isDown();
+        return isEmbeddedCachesDown() || (remoteCacheCheckList != null && remoteCacheCheckList.isDown());
     }
 
     private boolean isEmbeddedCachesDown() {
