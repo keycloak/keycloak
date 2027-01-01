@@ -153,7 +153,7 @@ public class RoleAdapter implements RoleModel, JpaModel<RoleEntity> {
             throw new ModelValidationException("Attribute name must not be null");
         }
         if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > RoleAttributeEntity.NAME_MAX_LENGTH) {
-            throw new ModelValidationException("Attribute name must not exceed " + RoleAttributeEntity.NAME_MAX_LENGTH + " characters");
+            throw new ModelValidationException("Attribute name must not exceed " + RoleAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes");
         }
         if (value == null) {
             throw new ModelValidationException("Attribute value must not be null");
@@ -206,7 +206,7 @@ public class RoleAdapter implements RoleModel, JpaModel<RoleEntity> {
             throw new ModelValidationException("Attribute name must not be null");
         }
         if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > RoleAttributeEntity.NAME_MAX_LENGTH) {
-            throw new ModelValidationException("Attribute name must not exceed " + RoleAttributeEntity.NAME_MAX_LENGTH + " characters");
+            throw new ModelValidationException("Attribute name must not exceed " + RoleAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes");
         }
 
         List<String> current = getAttributes().getOrDefault(name, List.of());
