@@ -57,25 +57,40 @@ public interface JpaUserPartialEvaluationProvider extends PartialEvaluationStora
     @Override
     default List<Predicate> getFilters(PartialEvaluationContext context) {
         KeycloakSession session = getSession();
+        List<Predicate> filters;
 
         if (Profile.isFeatureEnabled(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ)) {
             // support for FGAP v1, remove once v1 is removed
             Set<String> userGroups = (Set<String>) session.getAttribute(UserModel.GROUPS);
 
-
             if (userGroups != null) {
-                return List.of(getFilterByGroupMembership(session, context, userGroups));
+                filters = List.of(getFilterByGroupMembership(session, context, userGroups));
+            } else {
+                filters = List.of();
             }
-
-            return List.of();
+        } else {
+            filters = Optional.ofNullable(getAllowedGroupFilters(context)).map(List::of).orElse(List.of());
         }
 
-        return Optional.ofNullable(getAllowedGroupFilters(context)).map(List::of).orElse(List.of());
+        return includeFederatedUsersForPermissionCheck(context, filters);
     }
 
     @Override
     default List<Predicate> getNegateFilters(PartialEvaluationContext context) {
-        return Optional.ofNullable(getDeniedGroupsFilters(context)).map(List::of).orElse(List.of());
+        List<Predicate> filters = Optional.ofNullable(getDeniedGroupsFilters(context)).map(List::of).orElse(List.of());
+        return includeFederatedUsersForPermissionCheck(context, filters);
+    }
+
+    private List<Predicate> includeFederatedUsersForPermissionCheck(PartialEvaluationContext context, List<Predicate> filters) {
+        if (filters.isEmpty() || context.getResourceType() == null
+                || !USERS_RESOURCE_TYPE.equals(context.getResourceType().getType())
+                || !PartialEvaluationContext.isFederatedUsersPermissionCheckRequired(getSession())) {
+            return filters;
+        }
+
+        CriteriaBuilder cb = context.getCriteriaBuilder();
+        Predicate federatedUser = cb.isNotNull(context.getPath().get("federationLink"));
+        return filters.stream().map(filter -> cb.or(federatedUser, filter)).toList();
     }
 
     private Predicate getAllowedGroupFilters(PartialEvaluationContext context) {
