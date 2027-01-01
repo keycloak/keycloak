@@ -43,6 +43,7 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
+import org.keycloak.common.util.CollectionUtil;
 import org.keycloak.common.util.SecretGenerator;
 import org.keycloak.common.util.Time;
 import org.keycloak.component.ComponentModel;
@@ -79,6 +80,7 @@ import org.keycloak.models.jpa.entities.UserRoleMappingEntity;
 import org.keycloak.models.jpa.entities.UserVerifiableCredentialEntity;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.storage.StorageId;
+import org.keycloak.storage.UserAttributeBulkLookupProvider;
 import org.keycloak.storage.UserStorageProvider;
 import org.keycloak.storage.client.ClientStorageProvider;
 import org.keycloak.storage.jpa.JpaHashUtils;
@@ -100,7 +102,7 @@ import static org.keycloak.utils.StreamsUtil.closing;
  * @version $Revision: 1 $
  */
 @SuppressWarnings("JpaQueryApiInspection")
-public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUserPartialEvaluationProvider {
+public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUserPartialEvaluationProvider, UserAttributeBulkLookupProvider {
 
     private static final String EMAIL = "email";
     private static final String EMAIL_VERIFIED = "emailVerified";
@@ -1030,6 +1032,24 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
                 // following check verifies that there are no collisions with hashes
                 .filter(longAttribute ? predicateForFilteringUsersByAttributes(Map.of(attrName, attrValue), JpaHashUtils::compareSourceValue) : u -> true)
                 .map(userEntity -> new UserAdapter(session, realm, em, userEntity)));
+    }
+
+    @Override
+    public Map<String, List<UserModel>> findUsersByAttributeValues(RealmModel realm, String name, Collection<String> values) {
+        // longer values are stored in another column and found by their hash
+        List<String> shortValues = values.stream().filter(value -> value != null && value.length() <= 255).distinct().toList();
+        Map<String, List<UserModel>> users = new HashMap<>();
+        // databases limit the number of parameters of a query
+        for (List<String> chunk : CollectionUtil.partition(shortValues, JpaRealmProvider.JPA_IN_PARAMETERS_LIMIT_THRESHOLD)) {
+            em.createNamedQuery("getRealmUsersByAttributeNameAndValues", Object[].class)
+                    .setParameter("realmId", realm.getId())
+                    .setParameter("name", name)
+                    .setParameter("values", chunk)
+                    .getResultList()
+                    .forEach(row -> users.computeIfAbsent((String) row[0], value -> new ArrayList<>())
+                            .add(new UserAdapter(session, realm, em, (UserEntity) row[1])));
+        }
+        return users;
     }
 
     private FederatedIdentityEntity findFederatedIdentity(UserModel user, String identityProvider, LockModeType lockMode) {
