@@ -4,10 +4,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.ws.rs.core.Response;
+
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.saml.SamlProtocol;
 import org.keycloak.representations.idm.ClientRepresentation;
+import org.keycloak.representations.idm.PartialImportRepresentation;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.condition.AnyClientConditionFactory;
 import org.keycloak.services.clientpolicy.condition.ClientAccessTypeCondition;
@@ -34,6 +37,7 @@ import static org.keycloak.tests.utils.ClientPoliciesUtil.createRejectisResource
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
@@ -267,5 +271,43 @@ public class ClientPoliciesClientCRUDTest extends AbstractClientPoliciesTest {
         // Verify fullScopeAllowed is still false on the client (update was rolled back)
         foundRep = realm.admin().clients().get(clientUUID).toRepresentation();
         assertFalse(foundRep.isFullScopeAllowed());
+    }
+
+    @Test
+    public void testFullScopeDisabledExecutorPartialImport() throws Exception {
+        setupPolicy(realm, FullScopeDisabledExecutorFactory.PROVIDER_ID, createFullScopeDisabledExecutorConfig(Boolean.FALSE),
+                AnyClientConditionFactory.PROVIDER_ID, createAnyClientConditionConfig());
+
+        // Import a client with fullScopeAllowed=true. Should fail and create nothing.
+        try (Response response = realm.admin().partialImport(partialImport("imported-client", Boolean.TRUE, PartialImportRepresentation.Policy.FAIL))) {
+            assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+        assertTrue(realm.admin().clients().findByClientId("imported-client").isEmpty());
+
+        // Import a client with fullScopeAllowed=false. Should succeed.
+        try (Response response = realm.admin().partialImport(partialImport("imported-client", Boolean.FALSE, PartialImportRepresentation.Policy.FAIL))) {
+            assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+        }
+        assertFalse(realm.admin().clients().findByClientId("imported-client").get(0).isFullScopeAllowed());
+
+        // Overwrite the client with fullScopeAllowed=true. Should fail and keep the existing client.
+        try (Response response = realm.admin().partialImport(partialImport("imported-client", Boolean.TRUE, PartialImportRepresentation.Policy.OVERWRITE))) {
+            assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), response.getStatus());
+        }
+        ClientRepresentation imported = realm.admin().clients().findByClientId("imported-client").get(0);
+        assertFalse(imported.isFullScopeAllowed());
+        realm.admin().clients().get(imported.getId()).remove();
+    }
+
+    private static PartialImportRepresentation partialImport(String clientId, Boolean fullScopeAllowed, PartialImportRepresentation.Policy policy) {
+        ClientRepresentation client = new ClientRepresentation();
+        client.setClientId(clientId);
+        client.setProtocol(OIDCLoginProtocol.LOGIN_PROTOCOL);
+        client.setFullScopeAllowed(fullScopeAllowed);
+
+        PartialImportRepresentation rep = new PartialImportRepresentation();
+        rep.setIfResourceExists(policy.name());
+        rep.setClients(List.of(client));
+        return rep;
     }
 }
