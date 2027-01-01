@@ -315,8 +315,11 @@ public class ProtocolMappersResource {
         if (client instanceof ClientModel) {
             triggerClientPolicy(new ClientProtocolMapperRemoveContext(client, model, auth.adminAuth()));
         }
+        ProtocolMapperRepresentation rep = new ProtocolMapperRepresentation();
+        rep.setId(model.getId());
+        rep.setName(model.getName());
         client.removeProtocolMapper(model);
-        adminEvent.operation(OperationType.DELETE).resourcePath(session.getContext().getUri()).success();
+        adminEvent.operation(OperationType.DELETE).representation(rep).resourcePath(session.getContext().getUri()).success();
 
     }
 
