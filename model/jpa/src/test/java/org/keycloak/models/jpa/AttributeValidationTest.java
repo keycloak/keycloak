@@ -90,7 +90,7 @@ public class AttributeValidationTest {
 
         ModelValidationException ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setSingleAttribute(tooLongName, "val"));
-        assertEquals("Attribute name must not exceed " + RoleAttributeEntity.NAME_MAX_LENGTH + " characters", ex.getMessage());
+        assertEquals("Attribute name must not exceed " + RoleAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes", ex.getMessage());
 
         ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setSingleAttribute("key", tooLongValue));
@@ -98,7 +98,7 @@ public class AttributeValidationTest {
 
         ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setAttribute(tooLongName, List.of("val")));
-        assertEquals("Attribute name must not exceed " + RoleAttributeEntity.NAME_MAX_LENGTH + " characters", ex.getMessage());
+        assertEquals("Attribute name must not exceed " + RoleAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes", ex.getMessage());
 
         ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setAttribute("key", List.of(tooLongValue)));
@@ -135,7 +135,7 @@ public class AttributeValidationTest {
 
         ModelValidationException ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setSingleAttribute(tooLongName, "val"));
-        assertEquals("Attribute name must not exceed " + GroupAttributeEntity.NAME_MAX_LENGTH + " characters", ex.getMessage());
+        assertEquals("Attribute name must not exceed " + GroupAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes", ex.getMessage());
 
         ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setSingleAttribute("key", tooLongValue));
@@ -143,7 +143,7 @@ public class AttributeValidationTest {
 
         ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setAttribute(tooLongName, List.of("val")));
-        assertEquals("Attribute name must not exceed " + GroupAttributeEntity.NAME_MAX_LENGTH + " characters", ex.getMessage());
+        assertEquals("Attribute name must not exceed " + GroupAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes", ex.getMessage());
 
         ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setAttribute("key", List.of(tooLongValue)));
@@ -171,6 +171,30 @@ public class AttributeValidationTest {
     }
 
     @Test
+    public void testResourceAttributeValidationCountsUtf8Bytes() {
+        ResourceEntity entity = new ResourceEntity();
+        org.keycloak.authorization.store.StoreFactory storeFactory = (org.keycloak.authorization.store.StoreFactory) java.lang.reflect.Proxy.newProxyInstance(
+                org.keycloak.authorization.store.StoreFactory.class.getClassLoader(),
+                new Class<?>[]{org.keycloak.authorization.store.StoreFactory.class},
+                (proxy, method, args) -> "isReadOnly".equals(method.getName()) ? Boolean.FALSE : null
+        );
+        ResourceAdapter adapter = new ResourceAdapter(entity, null, storeFactory);
+
+        // 128 two-byte characters are 256 UTF-8 bytes, exceeding the 255-byte name limit.
+        String multibyteName = "é".repeat(128);
+        ModelValidationException ex = assertThrows(ModelValidationException.class, () ->
+                adapter.setAttribute(multibyteName, List.of("val")));
+        assertEquals("Attribute name must not exceed " + ResourceAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes", ex.getMessage());
+
+        // Half the value limit plus one two-byte character exceeds the byte limit,
+        // even though the character count is within it.
+        String multibyteValue = "é".repeat(ResourceAttributeEntity.VALUE_MAX_LENGTH / 2 + 1);
+        ex = assertThrows(ModelValidationException.class, () ->
+                adapter.setAttribute("key", List.of(multibyteValue)));
+        assertEquals("Attribute value must not exceed " + ResourceAttributeEntity.VALUE_MAX_LENGTH + " UTF-8 bytes", ex.getMessage());
+    }
+
+    @Test
     public void testResourceAttributeValidation() {
         ResourceEntity entity = new ResourceEntity();
         org.keycloak.authorization.store.StoreFactory storeFactory = (org.keycloak.authorization.store.StoreFactory) java.lang.reflect.Proxy.newProxyInstance(
@@ -185,11 +209,11 @@ public class AttributeValidationTest {
 
         ModelValidationException ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setAttribute(tooLongName, List.of("val")));
-        assertEquals("Attribute name must not exceed " + ResourceAttributeEntity.NAME_MAX_LENGTH + " characters", ex.getMessage());
+        assertEquals("Attribute name must not exceed " + ResourceAttributeEntity.NAME_MAX_LENGTH + " UTF-8 bytes", ex.getMessage());
 
         ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setAttribute("key", List.of(tooLongValue)));
-        assertEquals("Attribute value must not exceed " + ResourceAttributeEntity.VALUE_MAX_LENGTH + " characters", ex.getMessage());
+        assertEquals("Attribute value must not exceed " + ResourceAttributeEntity.VALUE_MAX_LENGTH + " UTF-8 bytes", ex.getMessage());
 
         ex = assertThrows(ModelValidationException.class, () ->
                 adapter.setAttribute(null, List.of("val")));
