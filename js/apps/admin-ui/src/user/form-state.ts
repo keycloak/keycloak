@@ -59,7 +59,7 @@ export function toUserFormFields(
     ([k, v]) => (attributes[beerify(k)] = v),
   );
 
-  const unmanagedAttributes = arrayToKeyValue(data.unmanagedAttributes);
+  const unmanagedAttributes = arrayToKeyValue(data.unmanagedAttributes ?? {});
   return { ...data, attributes, unmanagedAttributes };
 }
 
