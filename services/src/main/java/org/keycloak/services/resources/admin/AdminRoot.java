@@ -201,7 +201,16 @@ public class AdminRoot {
         } catch (JWSInputException e) {
             throw new NotAuthorizedException("Bearer token format error");
         }
-        String realmName = Encode.decodePath(token.getIssuer().substring(token.getIssuer().lastIndexOf('/') + 1));
+        String issuer = token.getIssuer();
+        if (issuer == null) {
+            throw new NotAuthorizedException("Bearer");
+        }
+        String realmName;
+        try {
+            realmName = Encode.decodePath(issuer.substring(issuer.lastIndexOf('/') + 1));
+        } catch (RuntimeException e) {
+            throw new NotAuthorizedException("Bearer");
+        }
         RealmManager realmManager = new RealmManager(session);
         RealmModel realm = realmManager.getRealmByName(realmName);
         if (realm == null) {
