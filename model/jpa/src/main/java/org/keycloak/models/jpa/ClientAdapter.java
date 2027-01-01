@@ -304,6 +304,7 @@ public class ClientAdapter implements ClientModel, JpaModel<ClientEntity> {
 
     @Override
     public void setAttribute(String name, String value) {
+        if (name.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > ClientAttributeEntity.NAME_MAX_LENGTH) { throw new org.keycloak.models.ModelValidationException("Client attribute name length must not exceed 255 characters"); }
         boolean valueUndefined = value == null || "".equals(value.trim());
 
         for (ClientAttributeEntity attr : entity.getAttributes()) {
