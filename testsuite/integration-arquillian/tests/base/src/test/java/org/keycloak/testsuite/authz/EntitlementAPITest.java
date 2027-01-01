@@ -2139,8 +2139,8 @@ public class EntitlementAPITest extends AbstractAuthzTest {
                 AuthorizationResponse authorizationResponse = getAuthzClient(PUBLIC_TEST_CLIENT_CONFIG).authorization(accessTokenResponse.getAccessToken()).authorize(request);
                 AccessToken refreshToken = toAccessToken(authorizationResponse.getRefreshToken());
                 AccessToken accessTokenToken = toAccessToken(authorizationResponse.getToken());
-                assertEquals(refreshToken.getExp() - refreshToken.getIat(), 1800);
-                assertEquals(accessTokenToken.getExp() - accessTokenToken.getIat(), 300);
+                assertEquals(1800, refreshToken.getExp() - refreshToken.getIat());
+                assertEquals(300, accessTokenToken.getExp() - accessTokenToken.getIat());
                 timeOffSet.set(i);
             }
         } finally {
