@@ -298,6 +298,12 @@ public class LoggingOptions {
                     "If not set, the default value is 2048 when 'log-syslog-type' is rfc5424 (default) and 1024 when 'log-syslog-type' is rfc3164.")
             .build();
 
+    public static final Option<Boolean> LOG_SYSLOG_TRUNCATE = new OptionBuilder<>("log-syslog-truncate", Boolean.class)
+            .category(OptionCategory.LOGGING)
+            .description("Set to 'true' to truncate the Syslog message if it exceeds maximum length.")
+            .defaultValue(true)
+            .build();
+
     public static final Option<String> LOG_SYSLOG_APP_NAME = new OptionBuilder<>("log-syslog-app-name", String.class)
             .category(OptionCategory.LOGGING)
             .description("Set the app name used when formatting the message in RFC5424 format.")

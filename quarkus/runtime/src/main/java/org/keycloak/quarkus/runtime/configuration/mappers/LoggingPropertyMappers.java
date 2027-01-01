@@ -252,6 +252,10 @@ public final class LoggingPropertyMappers implements PropertyMapperGrouping {
                         .validator(LoggingPropertyMappers::validateSyslogMaxLength)
                         .paramLabel("max-length")
                         .build(),
+                fromOption(LoggingOptions.LOG_SYSLOG_TRUNCATE)
+                        .isEnabled(LoggingPropertyMappers::isSyslogEnabled, SYSLOG_ENABLED_MSG)
+                        .to("quarkus.log.syslog.truncate")
+                        .build(),
                 fromOption(LoggingOptions.LOG_SYSLOG_PROTOCOL)
                         .isEnabled(LoggingPropertyMappers::isSyslogEnabled, SYSLOG_ENABLED_MSG)
                         .to("quarkus.log.syslog.protocol")
