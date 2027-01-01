@@ -55,6 +55,10 @@ public class ClientHostUtils {
      * <p>
      * Registered nodes are trusted here; if the {@code secure-client-node-hostname}
      * executor is active, hostnames will have been validated at registration time.
+     * <p>
+     * The value has to be a plain {@code host} or {@code host:port}. A value with a port is only
+     * allowed if {@code host:port} is itself a registered node, or if it is the host and the port
+     * (explicit, or the default of the scheme) of the management URL.
      *
      * @param hostname the hostname (or {@code host:port}) to validate
      * @param client   the client model containing registered nodes and management URL
@@ -71,8 +75,8 @@ public class ClientHostUtils {
             return false;
         }
 
-        // Extract just the hostname (strip port if present)
-        String bareHostname = extractHostname(hostname);
+        // Bare host, or host:port when a port is present. The port is part of what gets matched.
+        String hostAndPort = normalizeHostAndPort(hostname);
 
         // Start with hosts from registered cluster nodes and add the host from the management URL as a fallback.
         List<String> allowedHosts = extractHostsFromRegisteredNodes(client);
@@ -80,7 +84,7 @@ public class ClientHostUtils {
 
         // Check if the hostname matches any allowed host (case-insensitive)
         for (String allowedHost : allowedHosts) {
-            if (allowedHost != null && allowedHost.equalsIgnoreCase(bareHostname)) {
+            if (allowedHost != null && allowedHost.equalsIgnoreCase(hostAndPort)) {
                 logger.debugf("Host '%s' matches allowed host '%s' for client '%s'",
                         hostname, allowedHost, client.getClientId());
                 return true;
@@ -91,7 +95,12 @@ public class ClientHostUtils {
         return false;
     }
 
-    private static String extractHostname(String hostPort) {
+    /**
+     * Returns the form of a {@code host} or {@code host:port} value that is compared with the allowed hosts:
+     * the host without IPv6 brackets when there is no port, and {@code host:port} (IPv6 in brackets) when there is one.
+     * Returns {@code null} for anything else, for example a value with user info, a path, a query or a fragment.
+     */
+    private static String normalizeHostAndPort(String hostPort) {
         if (hostPort == null) {
             return null;
         }
@@ -100,10 +109,23 @@ public class ClientHostUtils {
             // Bare IPv6 (e.g. "2001:db8::1") must be bracketed for the URI parser;
             // bracketed input (e.g. "[2001:db8::1]") is left as-is.
             String uriAuthority = looksLikeBareIpv6(hostPort) ? "[" + hostPort + "]" : hostPort;
-            String host = new URI("https://" + uriAuthority).getHost();
+            URI uri = new URI("https://" + uriAuthority);
+            String host = uri.getHost();
+            if (host == null) {
+                logger.debugf("Could not parse hostname: %s", hostPort);
+                return null;
+            }
+            int port = uri.getPort();
+            String parsed = port == -1 ? host : host + ":" + port;
+            // The value is later placed into a URL as it is, so it must not carry anything
+            // other than the host and the port the parser found.
+            if (!parsed.equals(uriAuthority)) {
+                logger.debugf("Not a plain host or host:port: %s", hostPort);
+                return null;
+            }
             // URI.getHost() preserves brackets for IPv6 (e.g. "[2001:db8::1]");
             // strip them so the value round-trips to the bare form used as the node key.
-            return stripBrackets(host);
+            return port == -1 ? stripBrackets(host) : parsed;
         } catch (URISyntaxException e) {
             logger.debugf("Could not parse hostname: %s", hostPort);
             return null;
@@ -131,11 +153,17 @@ public class ClientHostUtils {
         }
 
         try {
-            String resolved = ResolveRelative.resolveRelativeUri(session, client.getRootUrl(), url);
-            String host = stripBrackets(new URL(resolved).getHost());
+            URL resolved = new URL(ResolveRelative.resolveRelativeUri(session, client.getRootUrl(), url));
+            String host = stripBrackets(resolved.getHost());
             if (host != null) {
                 if (!hosts.contains(host)) {
                     hosts.add(host);
+                }
+                // Also allow the host together with the port the URL points to
+                int port = resolved.getPort() != -1 ? resolved.getPort() : resolved.getDefaultPort();
+                String hostAndPort = resolved.getHost() + ":" + port;
+                if (port != -1 && !hosts.contains(hostAndPort)) {
+                    hosts.add(hostAndPort);
                 }
             }
         } catch (MalformedURLException e) {
