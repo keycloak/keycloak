@@ -1577,6 +1577,28 @@ To change the priority of an execution, send the new value in the request.
 The `getPriority()` and `setPriority()` methods of `AuthenticationExecutionInfoRepresentation` now use `Integer` instead of `int`.
 The value is `null` when a representation is created without a priority.
 
+=== Stored password hashes with excessive parameters are not verified
+// https://github.com/keycloak/keycloak/issues/56432
+
+When a password is verified, {project_name} now checks the parameters stored with the password hash before it computes the hash.
+A stored password with missing parameters or with parameters above the following limits is not verified, and a warning is logged.
+
+[%autowidth,cols="m,"]
+|===
+|Hashing algorithm |Limits
+
+| argon2
+| 64 MiB of memory, 100 iterations, a parallelism of 64, and a hash length of 512 bytes
+
+| pbkdf2-sha512, pbkdf2-sha256, pbkdf2
+| 10,000,000 iterations and a hash length of 1024 bits
+
+|===
+
+Password hashes created by {project_name} with the default settings are far below these limits.
+Values configured with the options of the `argon2` password hashing provider are accepted even when they are above the limits.
+Users with a password hash above the limits, for example after an import from another system or with a `Hashing Iterations` password policy above 10,000,000 for a PBKDF2 algorithm, cannot log in with their password until it is reset.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 

@@ -31,12 +31,24 @@ import org.keycloak.common.util.PaddingUtils;
 import org.keycloak.models.PasswordPolicy;
 import org.keycloak.models.credential.PasswordCredentialModel;
 
+import org.jboss.logging.Logger;
+
 /**
  * Implementation PBKDF2 password hash algorithm.
  *
  * @author <a href="mailto:me@tsudot.com">Kunal Kerkar</a>
  */
 public class Pbkdf2PasswordHashProvider implements PasswordHashProvider {
+
+    private static final Logger logger = Logger.getLogger(Pbkdf2PasswordHashProvider.class);
+
+    /**
+     * Upper bounds for the iterations and the derived key size (in bits) of a stored credential. A credential is only
+     * verified when it is within these bounds or within the values configured for the provider, as they determine the
+     * CPU time spent on a single verification.
+     */
+    public static final int MAX_ITERATIONS = 10_000_000;
+    public static final int MAX_DERIVED_KEY_SIZE = 1024;
 
     private final String providerId;
 
@@ -84,7 +96,24 @@ public class Pbkdf2PasswordHashProvider implements PasswordHashProvider {
 
     @Override
     public boolean verify(String rawPassword, PasswordCredentialModel credential) {
-        return encodedCredential(rawPassword, credential.getPasswordCredentialData().getHashIterations(), credential.getPasswordSecretData().getSalt(), keySize(credential)).equals(credential.getPasswordSecretData().getValue());
+        int iterations = credential.getPasswordCredentialData().getHashIterations();
+        int keySize = keySize(credential);
+
+        // The stored iterations and the length of the stored hash determine the CPU time, so they are checked before they are used
+        if (!isWithinLimit("number of iterations", iterations, Math.max(defaultIterations, MAX_ITERATIONS)) ||
+                !isWithinLimit("key size", keySize, Math.max(derivedKeySize, MAX_DERIVED_KEY_SIZE))) {
+            return false;
+        }
+
+        return encodedCredential(rawPassword, iterations, credential.getPasswordSecretData().getSalt(), keySize).equals(credential.getPasswordSecretData().getValue());
+    }
+
+    private boolean isWithinLimit(String name, int value, int limit) {
+        if (value < 1 || value > limit) {
+            logger.warnf("Stored %s credential has an unsupported %s (maximum is %d), password not verified", providerId, name, limit);
+            return false;
+        }
+        return true;
     }
 
     private int keySize(PasswordCredentialModel credential) {
