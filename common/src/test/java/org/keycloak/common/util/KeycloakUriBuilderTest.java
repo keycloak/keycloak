@@ -121,6 +121,14 @@ public class KeycloakUriBuilderTest {
         Assertions.assertEquals("http://localhost/path?state=val",
                 KeycloakUriBuilder.fromUri("http://localhost/path?state=val", false)
                         .removeQueryParamByDecodedName("other").buildAsString());
+
+        Assertions.assertEquals("http://localhost/path?other=keep",
+                KeycloakUriBuilder.fromUri("http://localhost/path??code=evil&other=keep", false)
+                        .removeQueryParamByDecodedName("code").buildAsString());
+
+        Assertions.assertEquals("http://localhost/path?other=keep",
+                KeycloakUriBuilder.fromUri("http://localhost/path?%3Fcode=evil&other=keep", false)
+                        .removeQueryParamByDecodedName("code").buildAsString());
     }
 
     @Test
@@ -144,5 +152,20 @@ public class KeycloakUriBuilderTest {
         Assertions.assertEquals("http://localhost/path#state=val",
                 KeycloakUriBuilder.fromUri("http://localhost/path#state=val", false)
                         .removeFragmentParamByDecodedName("other").buildAsString());
+
+        Assertions.assertEquals("http://localhost/path#other=keep",
+                KeycloakUriBuilder.fromUri("http://localhost/path#?code=evil&other=keep", false)
+                        .removeFragmentParamByDecodedName("code").buildAsString());
+    }
+
+    @Test
+    public void testStripLeadingQueryDelimiters() {
+        Assertions.assertNull(UriUtils.stripLeadingQueryDelimiters(null));
+        Assertions.assertEquals("", UriUtils.stripLeadingQueryDelimiters(""));
+        Assertions.assertEquals("code", UriUtils.stripLeadingQueryDelimiters("code"));
+        Assertions.assertEquals("code", UriUtils.stripLeadingQueryDelimiters("?code"));
+        Assertions.assertEquals("code", UriUtils.stripLeadingQueryDelimiters("??code"));
+        Assertions.assertEquals("code", UriUtils.stripLeadingQueryDelimiters("#?code"));
+        Assertions.assertEquals("state", UriUtils.stripLeadingQueryDelimiters("##state"));
     }
 }

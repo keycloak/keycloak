@@ -350,6 +350,33 @@ public class UriUtils {
         return parseQueryParameters(queryString, true);
     }
 
+    /**
+     * Strips leading {@code '?'} and {@code '#'} characters from a decoded query or fragment parameter name.
+     * <p>
+     * A doubled delimiter in a redirect URI (for example {@code ??code=} or {@code #?code=}) or a
+     * percent-encoded delimiter ({@code %3Fcode=}) leaves those characters on the parameter name.
+     * Some clients treat the leading delimiter as separators and then read the bare name, so callers
+     * that match OIDC response parameter names should normalize first.
+     *
+     * @param name decoded parameter name, may be {@code null}
+     * @return {@code name} without leading {@code '?'} / {@code '#'}, or {@code name} itself when none
+     */
+    public static String stripLeadingQueryDelimiters(String name) {
+        if (name == null || name.isEmpty()) {
+            return name;
+        }
+        int i = 0;
+        while (i < name.length()) {
+            char c = name.charAt(i);
+            if (c == '?' || c == '#') {
+                i++;
+            } else {
+                break;
+            }
+        }
+        return i == 0 ? name : name.substring(i);
+    }
+
     public static String stripQueryParam(String url, String name){
         return url.replaceFirst("[\\?&]"+name+"=[^&]*$|"+name+"=[^&]*&", "");
     }
