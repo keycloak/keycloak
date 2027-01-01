@@ -21,6 +21,7 @@ import jakarta.ws.rs.core.Response;
 import org.keycloak.events.Details;
 import org.keycloak.events.EventType;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.UserSessionModel;
 import org.keycloak.models.credential.PasswordCredentialModel;
 import org.keycloak.representations.IDToken;
 import org.keycloak.representations.idm.EventRepresentation;
@@ -40,6 +41,8 @@ import org.keycloak.testframework.realm.RealmBuilder;
 import org.keycloak.testframework.realm.RealmConfig;
 import org.keycloak.testframework.realm.UserBuilder;
 import org.keycloak.testframework.realm.UserConfig;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.ui.annotations.InjectPage;
 import org.keycloak.testframework.ui.annotations.InjectWebDriver;
 import org.keycloak.testframework.ui.page.LoginPage;
@@ -97,6 +100,9 @@ public class SSOTest {
     @InjectUser(ref="johnDoh", config = JohnDohUserConfig.class)
     ManagedUser johnDohUser;
 
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
+
     @Test
     public void loginSuccess() {
 
@@ -148,6 +154,30 @@ public class SSOTest {
         EventAssertion.assertSuccess(loginEvent3).type(EventType.LOGIN);
         String sessionId3 = loginEvent3.getSessionId();
         assertNotEquals(sessionId1, sessionId3);
+    }
+
+    @Test
+    public void cookieSsoDoesNotReviveLoggingOutSession() {
+        oauth.doLogin(testUser.getUsername(), testUser.getPassword());
+        Assertions.assertTrue(oauth.parseLoginResponse().isSuccess());
+        EventRepresentation loginEvent = events.poll();
+        EventAssertion.assertSuccess(loginEvent).type(EventType.LOGIN);
+        String sessionId = loginEvent.getSessionId();
+
+        // Simulate a brokered logout that never returned from the identity provider:
+        // the session stays in LOGGING_OUT while the identity cookie is still present.
+        runOnServer.run(session -> session.sessions()
+                .getUserSession(session.getContext().getRealm(), sessionId)
+                .setState(UserSessionModel.State.LOGGING_OUT));
+
+        // Cookie SSO must not revive the session; the login form is shown instead.
+        oauth.openLoginForm();
+        loginPage.assertCurrent();
+
+        String state = runOnServer.fetchString(session -> session.sessions()
+                .getUserSession(session.getContext().getRealm(), sessionId)
+                .getState().name());
+        assertEquals(UserSessionModel.State.LOGGING_OUT.name(), state);
     }
 
     @Test
