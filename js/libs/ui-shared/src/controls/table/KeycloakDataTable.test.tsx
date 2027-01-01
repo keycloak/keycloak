@@ -5,7 +5,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ErrorBoundaryFallback,
   ErrorBoundaryProvider,
@@ -39,6 +39,12 @@ const PROFILES: Profile[] = [
   },
 ];
 
+const USERS = [
+  { id: "1", username: "alice" },
+  { id: "2", username: "bob" },
+  { id: "3", username: "carol" },
+];
+
 const NameLink = ({ name }: Profile) => <a href="#">{name}</a>;
 
 const Fallback = ({ error }: FallbackProps) => (
@@ -52,7 +58,10 @@ const search = (value: string) => {
 };
 
 describe("KeycloakDataTable", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
 
   it("searches rows that contain null values", async () => {
     render(
@@ -77,5 +86,52 @@ describe("KeycloakDataTable", () => {
     await waitFor(() => expect(screen.queryByText("other-profile")).toBeNull());
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("my-profile")).toBeTruthy();
+  });
+
+  it("does not select a row twice when selecting all rows", async () => {
+    const onSelect = vi.fn();
+    render(
+      <ErrorBoundaryProvider>
+        <KeycloakDataTable
+          ariaLabelKey="users"
+          loader={USERS}
+          columns={[{ name: "username" }]}
+          canSelectAll
+          onSelect={onSelect}
+        />
+      </ErrorBoundaryProvider>,
+    );
+    await screen.findByText("alice");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select row 1" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all rows" }));
+
+    expect(onSelect).toHaveBeenLastCalledWith([USERS[1], USERS[0], USERS[2]]);
+  });
+
+  it("keeps the selection of other pages when selecting all rows", async () => {
+    localStorage.setItem("pageSize", "2");
+    const onSelect = vi.fn();
+    render(
+      <ErrorBoundaryProvider>
+        <KeycloakDataTable
+          ariaLabelKey="users"
+          loader={USERS}
+          columns={[{ name: "username" }]}
+          canSelectAll
+          onSelect={onSelect}
+        />
+      </ErrorBoundaryProvider>,
+    );
+    await screen.findByText("alice");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select row 0" }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Go to next page" })[0],
+    );
+    await screen.findByText("carol");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all rows" }));
+
+    expect(onSelect).toHaveBeenLastCalledWith([USERS[0], USERS[2]]);
   });
 });
