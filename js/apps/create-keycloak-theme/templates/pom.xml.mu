@@ -6,9 +6,9 @@
 
     <groupId>org.keycloak</groupId>
     <version>{{version}}</version>
-    <artifactId>my-account-ui</artifactId>
-    <name>My Account UI</name>
-    <description>The user inferface to manage an account on the Keycloak server.</description>
+    <artifactId>my-{{type}}-ui</artifactId>
+    <name>My {{Type}} UI</name>
+    <description>The user interface for the Keycloak {{type}} console.</description>
 
     <properties>
         <node.version>v20.13.0</node.version>
@@ -20,7 +20,7 @@
             </resource>
             <resource>
                 <directory>dist</directory>
-                <targetPath>theme/my-account/account/resources</targetPath>
+                <targetPath>theme/my-{{type}}/{{type}}/resources</targetPath>
             </resource>
         </resources>
 
