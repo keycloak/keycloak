@@ -263,7 +263,7 @@ public class GroupAdapter implements GroupModel , JpaModel<GroupEntity> {
         if (value == null) {
             throw new ModelValidationException("Attribute value must not be null");
         }
-        if (value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > GroupAttributeEntity.VALUE_MAX_LENGTH) {
+                if (value.length() > GroupAttributeEntity.VALUE_MAX_LENGTH) {
             throw new ModelValidationException("Attribute value must not exceed " + GroupAttributeEntity.VALUE_MAX_LENGTH + " characters");
         }
     }
