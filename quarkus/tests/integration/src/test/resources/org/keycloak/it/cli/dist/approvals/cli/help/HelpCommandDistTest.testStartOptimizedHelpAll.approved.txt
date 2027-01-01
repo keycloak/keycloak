@@ -750,6 +750,9 @@ Logging:
 --log-syslog-protocol <protocol>
                      Set the protocol used to connect to the Syslog server. Possible values are:
                        tcp, udp, ssl-tcp. Default: tcp. Available only when Syslog is activated.
+--log-syslog-truncate <true|false>
+                     Set to 'true' to truncate the Syslog message if it exceeds maximum length.
+                       Default: true. Available only when Syslog is activated.
 --log-syslog-type <type>
                      Set the Syslog type used to format the sent message. Possible values are:
                        rfc5424, rfc3164. Default: rfc5424. Available only when Syslog is activated.
