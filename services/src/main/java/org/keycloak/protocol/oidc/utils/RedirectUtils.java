@@ -176,7 +176,7 @@ public class RedirectUtils {
             return false;
         }
         //Check query string
-        String query = originalRedirect.getRawQuery();
+        String query = originalRedirect.isOpaque() ? opaqueQuery(originalRedirect) : originalRedirect.getRawQuery();
         if (hasForbiddenParams(query, forbiddenParams, "query", originalRedirect)) {
             return true;
         }
@@ -184,6 +184,16 @@ public class RedirectUtils {
         // Check fragment (response_mode=fragment puts OIDC params here)
         String fragment = originalRedirect.getRawFragment();
         return hasForbiddenParams(fragment, forbiddenParams, "fragment", originalRedirect);
+    }
+
+    /**
+     * {@link URI#getRawQuery()} is null for an opaque URI such as {@code myapp:callback?code=x}: its query is
+     * part of the scheme-specific part.
+     */
+    static String opaqueQuery(URI uri) {
+        String ssp = uri.getRawSchemeSpecificPart();
+        int queryStart = ssp == null ? -1 : ssp.indexOf('?');
+        return queryStart < 0 ? null : ssp.substring(queryStart + 1);
     }
 
     private static boolean hasForbiddenParams(String paramString, Set<String> forbiddenParams, String component, URI originalRedirect) {

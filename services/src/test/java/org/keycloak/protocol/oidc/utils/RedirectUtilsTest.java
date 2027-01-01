@@ -502,6 +502,12 @@ public class RedirectUtilsTest {
         Assert.assertNull("Should reject URL-encoded forbidden param in fragment", RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback#st%61te=evil", set, false));
         Assert.assertEquals("Should allow legitimate fragment without forbidden params", "https://example.com/callback#section1", RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback#section1", set, false));
 
+        // Opaque custom-scheme URIs keep their query in the scheme-specific part
+        Set<String> opaque = Stream.of("myapp:callback*").collect(Collectors.toSet());
+        Assert.assertNull("Should reject forbidden 'code' parameter in an opaque URI", RedirectUtils.verifyRedirectUri(session, null, "myapp:callback?code=evil", opaque, false));
+        Assert.assertNull("Should reject forbidden 'state' parameter in an opaque URI", RedirectUtils.verifyRedirectUri(session, null, "myapp:callback?legit=1&st%61te=evil", opaque, false));
+        Assert.assertNull("Should reject forbidden param in the fragment of an opaque URI", RedirectUtils.verifyRedirectUri(session, null, "myapp:callback#code=evil", opaque, false));
+
         // URL-encoded variants of forbidden params in query
         Assert.assertNull("Should reject URL-encoded 'state' (st%61te)", RedirectUtils.verifyRedirectUri(session, null, "https://example.com/callback?st%61te=evil", set, false));
 
