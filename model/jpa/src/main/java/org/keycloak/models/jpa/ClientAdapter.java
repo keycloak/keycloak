@@ -307,7 +307,7 @@ public class ClientAdapter implements ClientModel, JpaModel<ClientEntity> {
     @Override
     public void setAttribute(String name, String value) {
         if (name == null || name.getBytes(StandardCharsets.UTF_8).length > ClientAttributeEntity.NAME_MAX_LENGTH) {
-            throw new ModelValidationException("Client attribute name length must not exceed 255 characters");
+            throw new ModelValidationException("Client attribute name length must not exceed 255 UTF-8 bytes");
         }
         boolean valueUndefined = value == null || "".equals(value.trim());
 
