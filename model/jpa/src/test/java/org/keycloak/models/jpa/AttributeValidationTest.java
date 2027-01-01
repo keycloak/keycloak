@@ -24,6 +24,8 @@ import org.keycloak.authorization.jpa.entities.ResourceAttributeEntity;
 import org.keycloak.authorization.jpa.entities.ResourceEntity;
 import org.keycloak.authorization.jpa.store.ResourceAdapter;
 import org.keycloak.models.ModelValidationException;
+import org.keycloak.models.jpa.entities.ClientAttributeEntity;
+import org.keycloak.models.jpa.entities.ClientEntity;
 import org.keycloak.models.jpa.entities.GroupAttributeEntity;
 import org.keycloak.models.jpa.entities.GroupEntity;
 import org.keycloak.models.jpa.entities.RoleAttributeEntity;
@@ -37,7 +39,49 @@ import static org.junit.Assert.assertThrows;
 public class AttributeValidationTest {
 
     @Test
-    public void testAttributeValidationCountsUtf8Bytes() { String multibyte = "\u00e9".repeat(128); assertThrows(ModelValidationException.class, () -> new GroupAdapter(null, null, null, new GroupEntity()).setSingleAttribute(multibyte, "val"));  assertThrows(ModelValidationException.class, () -> new RoleAdapter(null, null, null, new RoleEntity()).setSingleAttribute(multibyte, "val")); assertThrows(ModelValidationException.class, () -> new ClientAdapter(null, null, null, new org.keycloak.models.jpa.entities.ClientEntity()).setAttribute(multibyte, "val")); ClientAdapter client = new ClientAdapter(null, null, null, new org.keycloak.models.jpa.entities.ClientEntity()); client.setAttribute("name", multibyte); assertEquals(multibyte, client.getAttribute("name")); RoleEntity roleEntity = new RoleEntity(); RoleAttributeEntity roleAttribute = new RoleAttributeEntity(); roleAttribute.setName("name"); roleAttribute.setValue("old"); roleEntity.getAttributes().add(roleAttribute); new RoleAdapter(null, null, null, roleEntity).setSingleAttribute("name", multibyte); assertEquals(multibyte, roleAttribute.getValue()); } @Test public void testRoleAttributeValidation() {
+    public void testAttributeValidationCountsUtf8Bytes() {
+        // 128 two-byte characters are 256 UTF-8 bytes, exceeding the 255-byte name limit.
+        String multibyte = "é".repeat(128);
+        // 127 two-byte characters are 254 UTF-8 bytes, within the limit.
+        String withinLimitName = "é".repeat(127);
+
+        assertThrows(ModelValidationException.class,
+                () -> new GroupAdapter(null, null, null, new GroupEntity()).setSingleAttribute(multibyte, "val"));
+        assertThrows(ModelValidationException.class,
+                () -> new RoleAdapter(null, null, null, new RoleEntity()).setSingleAttribute(multibyte, "val"));
+        assertThrows(ModelValidationException.class,
+                () -> new ClientAdapter(null, null, null, new ClientEntity()).setAttribute(multibyte, "val"));
+
+        // Seed existing attributes so updating them does not require an EntityManager.
+        ClientEntity clientEntity = new ClientEntity();
+        ClientAttributeEntity clientAttribute = new ClientAttributeEntity();
+        clientAttribute.setName("name");
+        clientAttribute.setValue("old");
+        clientAttribute.setClient(clientEntity);
+        clientEntity.getAttributes().add(clientAttribute);
+        ClientAttributeEntity withinLimitAttribute = new ClientAttributeEntity();
+        withinLimitAttribute.setName(withinLimitName);
+        withinLimitAttribute.setValue("old");
+        withinLimitAttribute.setClient(clientEntity);
+        clientEntity.getAttributes().add(withinLimitAttribute);
+
+        ClientAdapter client = new ClientAdapter(null, null, null, clientEntity);
+        client.setAttribute(withinLimitName, "val");
+        assertEquals("val", client.getAttribute(withinLimitName));
+        client.setAttribute("name", multibyte);
+        assertEquals(multibyte, client.getAttribute("name"));
+
+        RoleEntity roleEntity = new RoleEntity();
+        RoleAttributeEntity roleAttribute = new RoleAttributeEntity();
+        roleAttribute.setName("name");
+        roleAttribute.setValue("old");
+        roleEntity.getAttributes().add(roleAttribute);
+        new RoleAdapter(null, null, null, roleEntity).setSingleAttribute("name", multibyte);
+        assertEquals(multibyte, roleAttribute.getValue());
+    }
+
+    @Test
+    public void testRoleAttributeValidation() {
         RoleEntity entity = new RoleEntity();
         RoleAdapter adapter = new RoleAdapter(null, null, null, entity);
 
