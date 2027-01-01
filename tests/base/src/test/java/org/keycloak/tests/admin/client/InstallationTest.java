@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.xml.parsers.DocumentBuilder;
@@ -375,6 +376,39 @@ public class InstallationTest {
 
         Assertions.assertNotNull(clientCert, "certificate should be included in export");
         assertRfc7468Cert(clientCert);
+    }
+
+    @Test
+    public void testModAuthMellonExportMetadataIsIndented() throws Exception {
+        Response response = samlClient.admin().getInstallationProviderAsResponse("mod-auth-mellon");
+        byte[] result = response.readEntity(byte[].class);
+
+        Map<String, String> metadata = new HashMap<>();
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(result))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                String name = entry.getName().substring(entry.getName().lastIndexOf('/') + 1);
+                if (name.endsWith("-metadata.xml")) {
+                    metadata.put(name, new String(zis.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
+        }
+
+        Map<String, String> expectedDescriptors = Map.of(
+                "idp-metadata.xml", "IDPSSODescriptor",
+                "sp-metadata.xml", "SPSSODescriptor");
+        for (Map.Entry<String, String> expected : expectedDescriptors.entrySet()) {
+            String name = expected.getKey();
+            String descriptor = expected.getValue();
+            String xml = metadata.get(name);
+            Assertions.assertNotNull(xml, name + " should be included in export");
+            Assertions.assertTrue(Pattern.compile("(?m)^[ \\t]+<(\\w+:)?" + descriptor + "\\b").matcher(xml).find(),
+                    name + " should contain an indented " + descriptor);
+            Document doc = getDocumentFromXmlString(xml);
+            assertThat(doc.getDocumentElement().getNamespaceURI(), equalTo(METADATA_NSURI.get()));
+            assertThat(doc.getDocumentElement().getLocalName(), equalTo("EntityDescriptor"));
+            assertThat(doc.getElementsByTagNameNS(METADATA_NSURI.get(), descriptor).getLength(), equalTo(1));
+        }
     }
 
     private void assertRfc7468Cert(String result) {
