@@ -431,6 +431,10 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
                 return null;
             }
 
+            if (vendor == Vendor.POSTGRES && AWS_JDBC_WRAPPER_DRIVER.equals(getDatasourceOptionValue(DatabaseOptions.DB_DRIVER, datasource).orElse(null))) {
+                // The AWS JDBC Wrapper expects milliseconds and converts them to seconds for the PostgreSQL driver
+                return durationToMillis(value);
+            }
             if (vendor == Vendor.MSSQL || vendor == Vendor.POSTGRES) {
                 return durationToSeconds(value);
             }

@@ -1050,8 +1050,12 @@ public class ConfigurationTest extends AbstractConfigurationTest {
         assertNull(config.getConfigValue(DatabasePropertyMappers.CONNECT_TIMEOUT).getValue());
 
         // AWS JDBC Wrapper -> connectTimeout still set (wrapper passes through to underlying PG driver)
+        // the wrapper expects milliseconds and converts them to seconds for the PostgreSQL driver
         config = createConfigFromCliArguments("--db=postgres", "--db-driver=software.amazon.jdbc.Driver");
-        assertEquals("10", config.getConfigValue(DatabasePropertyMappers.CONNECT_TIMEOUT).getValue());
+        assertEquals("10000", config.getConfigValue(DatabasePropertyMappers.CONNECT_TIMEOUT).getValue());
+
+        config = createConfigFromCliArguments("--db=postgres", "--db-driver=software.amazon.jdbc.Driver", "--db-connect-timeout=30s");
+        assertEquals("30000", config.getConfigValue(DatabasePropertyMappers.CONNECT_TIMEOUT).getValue());
 
         // unknown custom JDBC driver -> connectTimeout disabled
         config = createConfigFromCliArguments("--db=postgres", "--db-driver=com.custom.CustomDriver");
