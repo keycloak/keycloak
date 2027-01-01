@@ -92,10 +92,22 @@ public class Argon2PasswordHashProvider implements PasswordHashProvider {
 
         String version = parameters.getFirst(VERSION_KEY);
         String type = parameters.getFirst(TYPE_KEY);
-        int hashLength = Integer.parseInt(parameters.getFirst(Argon2PasswordHashProviderFactory.HASH_LENGTH_KEY));
-        int parallelism = Integer.parseInt(parameters.getFirst(PARALLELISM_KEY));
-        int memory = Integer.parseInt(parameters.getFirst(MEMORY_KEY));
+        int hashLength = parseCredData(Argon2PasswordHashProviderFactory.HASH_LENGTH_KEY, data);
+        int parallelism = parseCredData(PARALLELISM_KEY, data);
+        int memory = parseCredData(MEMORY_KEY, data);
         int iterations = data.getHashIterations();
+
+        // The stored parameters determine the memory and CPU time of the hash, so they are checked before they are used
+        if (!Argon2Parameters.listVersions().contains(version) || !Argon2Parameters.listTypes().contains(type)) {
+            logger.warn("Stored Argon2 credential has an unknown version or type, password not verified");
+            return false;
+        }
+        if (!isWithinLimit(Argon2PasswordHashProviderFactory.HASH_LENGTH_KEY, hashLength, Math.max(this.hashLength, Argon2Parameters.MAX_HASH_LENGTH)) ||
+                !isWithinLimit(PARALLELISM_KEY, parallelism, Math.max(this.parallelism, Argon2Parameters.MAX_PARALLELISM)) ||
+                !isWithinLimit(MEMORY_KEY, memory, Math.max(this.memory, Argon2Parameters.MAX_MEMORY)) ||
+                !isWithinLimit(Argon2PasswordHashProviderFactory.ITERATIONS_KEY, iterations, Math.max(this.iterations, Argon2Parameters.MAX_ITERATIONS))) {
+            return false;
+        }
 
         String encoded = encode(rawPassword, secretData.getSalt(), version, type, hashLength, parallelism, memory, iterations);
         return encoded.equals(secretData.getValue());
@@ -147,6 +159,26 @@ public class Argon2PasswordHashProvider implements PasswordHashProvider {
      */
     private int expectedIterations(int policyIterations) {
         return policyIterations == -1 || policyIterations > 100 ? this.iterations : policyIterations;
+    }
+
+    /**
+     * @return the stored value of the parameter, or -1 if it is missing or not a number
+     */
+    private int parseCredData(String key, PasswordCredentialData data) {
+        String s = data.getAdditionalParameters().getFirst(key);
+        try {
+            return s != null ? Integer.parseInt(s) : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private boolean isWithinLimit(String key, int value, int limit) {
+        if (value < 1 || value > limit) {
+            logger.warnf("Stored Argon2 credential has a missing or unsupported %s (maximum is %d), password not verified", key, limit);
+            return false;
+        }
+        return true;
     }
 
     private boolean checkCredData(String key, int expectedValue, PasswordCredentialData data) {

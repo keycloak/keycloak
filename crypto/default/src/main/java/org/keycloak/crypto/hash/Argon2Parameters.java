@@ -13,6 +13,16 @@ public class Argon2Parameters {
     public static int DEFAULT_ITERATIONS = 5;
     public static int DEFAULT_PARALLELISM = 1;
 
+    /**
+     * Upper bounds for the parameters of a stored credential, with the hash length in bytes and the memory in KB. A
+     * credential is only verified when its parameters are within these bounds or within the values configured for the
+     * provider, as they determine the memory and CPU time spent on a single verification.
+     */
+    public static final int MAX_HASH_LENGTH = 512;
+    public static final int MAX_MEMORY = 64 * 1024;
+    public static final int MAX_ITERATIONS = 100;
+    public static final int MAX_PARALLELISM = 64;
+
     private static Map<String, Integer> types = new LinkedHashMap<>();
 
     static {
