@@ -55,6 +55,7 @@ import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.endpoints.AuthorizationEndpointChecker;
 import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequest;
 import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequestParserProcessor;
+import org.keycloak.protocol.oidc.endpoints.request.AuthzEndpointRequestObjectParser;
 import org.keycloak.protocol.oidc.grants.device.DeviceGrantType;
 import org.keycloak.protocol.oidc.grants.device.clientpolicy.context.DeviceAuthorizationRequestContext;
 import org.keycloak.protocol.oidc.utils.AcrUtils;
@@ -139,6 +140,15 @@ public class DeviceEndpoint extends AuthorizationEndpointBase implements RealmRe
             event.error(Errors.INVALID_REQUEST);
             throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST,
                 request.getInvalidRequestMessage(), Response.Status.BAD_REQUEST);
+        }
+
+        try {
+            AuthzEndpointRequestObjectParser.validateRegisteredClaims(session, client);
+        } catch (RuntimeException e) {
+            event.detail(Details.REASON, e.getMessage());
+            event.error(OAuthErrorException.INVALID_REQUEST_OBJECT);
+            throw new ErrorResponseException(OAuthErrorException.INVALID_REQUEST_OBJECT,
+                e.getMessage(), Response.Status.BAD_REQUEST);
         }
 
         if (!TokenUtil.isOIDCRequest(request.getScope())) {

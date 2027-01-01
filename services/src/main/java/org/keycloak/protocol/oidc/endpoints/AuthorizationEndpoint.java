@@ -50,6 +50,7 @@ import org.keycloak.protocol.AuthorizationEndpointBase;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequest;
 import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequestParserProcessor;
+import org.keycloak.protocol.oidc.endpoints.request.AuthzEndpointRequestObjectParser;
 import org.keycloak.protocol.oidc.endpoints.request.RequestUriType;
 import org.keycloak.protocol.oidc.grants.device.endpoints.DeviceEndpoint;
 import org.keycloak.protocol.oidc.utils.AcrUtils;
@@ -231,6 +232,15 @@ public class AuthorizationEndpoint extends AuthorizationEndpointBase {
                 throw ErrorPageException.oauthError(session, null, cpe.getErrorStatus(), cpe.getError(), cpe.getErrorDetail());
             }
             return redirectErrorToClient(parsedResponseMode, cpe.getError(), cpe.getErrorDetail());
+        }
+
+        try {
+            AuthzEndpointRequestObjectParser.validateRegisteredClaims(session, client);
+        } catch (RuntimeException e) {
+            event.detail(Details.REASON, e.getMessage());
+            event.error(OAuthErrorException.INVALID_REQUEST_OBJECT);
+            new AuthenticationSessionManager(session).removeAuthenticationSession(realm, authenticationSession, false);
+            return redirectErrorToClient(parsedResponseMode, OAuthErrorException.INVALID_REQUEST_OBJECT, e.getMessage());
         }
 
         updateAuthenticationSession();

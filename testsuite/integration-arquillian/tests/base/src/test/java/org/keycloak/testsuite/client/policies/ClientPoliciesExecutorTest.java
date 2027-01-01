@@ -923,9 +923,8 @@ public class ClientPoliciesExecutorTest extends AbstractClientPoliciesTest {
         requestObject = createValidRequestObjectForSecureRequestObjectExecutor(clientId);
         requestObject.audience("https://www.other1.example.com/");
         pResp = oauth.pushedAuthorizationRequest().request(signRequestObject(requestObject)).send();
-        requestUri = pResp.getRequestUri();
-        oauth.loginForm().requestUri(requestUri).open();
-        assertEquals(OAuthErrorException.INVALID_REQUEST_URI, oauth.parseLoginResponse().getError());
+        assertEquals(400, pResp.getStatusCode());
+        assertEquals(OAuthErrorException.INVALID_REQUEST_OBJECT, pResp.getError());
 
         requestObject = createValidRequestObjectForSecureRequestObjectExecutor(clientId);
         requestObject.setOtherClaims(OIDCLoginProtocol.REQUEST_URI_PARAM, "foo");
