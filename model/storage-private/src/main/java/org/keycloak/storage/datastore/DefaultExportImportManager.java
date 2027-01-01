@@ -42,6 +42,7 @@ import org.keycloak.common.enums.SslRequired;
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.component.ComponentModel;
 import org.keycloak.connections.jpa.support.EntityManagers;
+import org.keycloak.credential.CredentialModel;
 import org.keycloak.deployment.DeployedConfigurationsManager;
 import org.keycloak.exportimport.ExportAdapter;
 import org.keycloak.exportimport.ExportOptions;
@@ -1728,8 +1729,20 @@ public class DefaultExportImportManager implements ExportImportManager {
             }
         }
         if (userRep.getCredentials() != null) {
+            List<String> createdCredentialIds = new ArrayList<>();
             for (CredentialRepresentation cred : userRep.getCredentials()) {
-                federatedStorage.createCredential(newRealm, userRep.getId(), RepresentationToModel.toModel(cred));
+                CredentialModel created = federatedStorage.createCredential(newRealm, userRep.getId(), RepresentationToModel.toModel(cred));
+                if (created != null) {
+                    createdCredentialIds.add(created.getId());
+                }
+            }
+            // The store decides where a new credential is placed (for example, recovery codes are kept last). When
+            // importing, the order of the representation is authoritative, so re-apply it. Same as
+            // RepresentationToModel.createCredentials() does for local users.
+            for (int i = 1; i < createdCredentialIds.size(); i++) {
+                if (!federatedStorage.moveCredentialTo(newRealm, userRep.getId(), createdCredentialIds.get(i), createdCredentialIds.get(i - 1))) {
+                    logger.debugf("Could not restore the order of credential %s of federated user %s", createdCredentialIds.get(i), userRep.getId());
+                }
             }
         }
         createFederatedRoleMappings(federatedStorage, userRep, newRealm);

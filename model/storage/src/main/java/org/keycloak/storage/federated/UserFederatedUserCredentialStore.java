@@ -44,6 +44,23 @@ public interface UserFederatedUserCredentialStore extends Provider {
 
     CredentialModel createCredential(RealmModel realm, String userId, CredentialModel cred);
     boolean removeStoredCredential(RealmModel realm, String userId, String id);
+
+    /**
+     * Moves a credential of the federated user to the position right after another credential, or to the first
+     * position.
+     *
+     * @param realm the realm
+     * @param userId the user id
+     * @param id the id of the credential to move
+     * @param newPreviousCredentialId the id of the credential after which the moved credential is placed, or
+     *        {@code null} to move it to the first position
+     * @return {@code true} if the credential was moved, {@code false} if it or the new previous credential was not
+     *         found, or if the implementation does not support ordering credentials
+     */
+    default boolean moveCredentialTo(RealmModel realm, String userId, String id, String newPreviousCredentialId) {
+        return false;
+    }
+
     CredentialModel getStoredCredentialById(RealmModel realm, String userId, String id);
 
     /**
