@@ -12,6 +12,9 @@ import jakarta.ws.rs.core.Response;
 import org.keycloak.admin.client.resource.OrganizationGroupResource;
 import org.keycloak.admin.client.resource.OrganizationResource;
 import org.keycloak.admin.client.resource.RealmResource;
+import org.keycloak.broker.provider.ConfigConstants;
+import org.keycloak.broker.provider.HardcodedGroupMapper;
+import org.keycloak.models.GroupModel;
 import org.keycloak.models.RealmModel;
 import org.keycloak.organization.OrganizationProvider;
 import org.keycloak.partialimport.PartialImportResult;
@@ -20,6 +23,7 @@ import org.keycloak.partialimport.ResourceType;
 import org.keycloak.representations.idm.AdminEventRepresentation;
 import org.keycloak.representations.idm.ErrorRepresentation;
 import org.keycloak.representations.idm.GroupRepresentation;
+import org.keycloak.representations.idm.IdentityProviderMapperRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
 import org.keycloak.representations.idm.MemberRepresentation;
 import org.keycloak.representations.idm.MembershipType;
@@ -80,6 +84,49 @@ public class PartialImportOrganizationTest extends AbstractPartialImportTest {
         assertEquals(organizationDefinitions(sourceRealm), organizationDefinitions(managedRealm));
         List<String> createdPaths = Stream.generate(adminEvents::poll).limit(results.getAdded()).map(AdminEventRepresentation::getResourcePath).toList();
         assertThat(createdPaths, hasItem("organizations/" + organizationId(results)));
+    }
+
+    @Test
+    public void testGroupMapperFollowsTheImportedOrganization() {
+        setFail();
+        RealmRepresentation exported = exportOrganizationWithGroupMapper();
+        piRep.setIdentityProviders(exported.getIdentityProviders());
+        piRep.setIdentityProviderMappers(exported.getIdentityProviderMappers());
+        piRep.setOrganizations(exported.getOrganizations());
+
+        PartialImportResults results = doImport();
+
+        assertEquals(4, results.getAdded(), results.getErrorMessage());
+        assertEquals(organizationId("acme"), organizationIdOfGroupMapper());
+    }
+
+    @Test
+    public void testGroupMapperFollowsTheSkippedOrganization() {
+        setSkip();
+        RealmRepresentation exported = exportOrganizationWithGroupMapper();
+        piRep.setIdentityProviders(exported.getIdentityProviders());
+        piRep.setOrganizations(exported.getOrganizations());
+        doImport();
+        piRep.setIdentityProviderMappers(exported.getIdentityProviderMappers());
+
+        PartialImportResults results = doImport();
+
+        assertEquals(1, results.getAdded(), results.getErrorMessage());
+        assertEquals(3, results.getSkipped());
+        assertEquals(organizationId("acme"), organizationIdOfGroupMapper());
+    }
+
+    @Test
+    public void testGroupMapperKeepsAnOrganizationMissingFromTheFile() {
+        setFail();
+        RealmRepresentation exported = exportOrganizationWithGroupMapper();
+        piRep.setIdentityProviders(exported.getIdentityProviders());
+        piRep.setIdentityProviderMappers(exported.getIdentityProviderMappers());
+
+        PartialImportResults results = doImport();
+
+        assertEquals(2, results.getAdded(), results.getErrorMessage());
+        assertEquals(organizationId(exported.getIdentityProviderMappers()), organizationIdOfGroupMapper());
     }
 
     @Test
@@ -274,6 +321,21 @@ public class PartialImportOrganizationTest extends AbstractPartialImportTest {
         assertEquals(1, results.getAdded(), results.getErrorMessage());
     }
 
+    @Test
+    public void testGroupMapperIsImportedWhenOrganizationsAreDisabled() {
+        managedRealm.updateWithCleanup(realm -> realm.organizationsEnabled(false));
+        setFail();
+        RealmRepresentation exported = exportOrganizationWithGroupMapper();
+        piRep.setIdentityProviders(exported.getIdentityProviders());
+        piRep.setIdentityProviderMappers(exported.getIdentityProviderMappers());
+        piRep.setOrganizations(exported.getOrganizations());
+
+        PartialImportResults results = doImport();
+
+        assertEquals(2, results.getAdded(), results.getErrorMessage());
+        assertEquals(organizationId(exported.getIdentityProviderMappers()), organizationIdOfGroupMapper());
+    }
+
     private ErrorRepresentation assertImportFails(Response.Status status) {
         return assertImportFails(status, ErrorRepresentation.class);
     }
@@ -316,6 +378,41 @@ public class PartialImportOrganizationTest extends AbstractPartialImportTest {
         GroupRepresentation group = new GroupRepresentation();
         group.setName(name);
         return group;
+    }
+
+    private RealmRepresentation exportOrganizationWithGroupMapper() {
+        RealmResource realm = sourceRealm.admin();
+        assertStatus(Response.Status.CREATED, realm.organizations().create(organization("Abc Corp", "abc")));
+        String organizationId = ApiUtil.getCreatedId(realm.organizations().create(organization("Acme Corp", "acme")));
+        assertStatus(Response.Status.CREATED, realm.organizations().get(organizationId).groups().addTopLevelGroup(group("engineering")));
+        assertStatus(Response.Status.CREATED, realm.identityProviders().create(broker("github")));
+        assertStatus(Response.Status.NO_CONTENT, realm.organizations().get(organizationId).identityProviders().addIdentityProvider("github"));
+        IdentityProviderMapperRepresentation mapper = new IdentityProviderMapperRepresentation();
+        mapper.setName("engineering");
+        mapper.setIdentityProviderAlias("github");
+        mapper.setIdentityProviderMapper(HardcodedGroupMapper.PROVIDER_ID);
+        mapper.setConfig(Map.of(
+                ConfigConstants.GROUP, "/engineering",
+                ConfigConstants.GROUP_TYPE, GroupModel.Type.ORGANIZATION.name(),
+                ConfigConstants.ORGANIZATION_ID, organizationId));
+        assertStatus(Response.Status.CREATED, realm.identityProviders().get("github").addMapper(mapper));
+        return partialExport(sourceRealm);
+    }
+
+    private String organizationId(String alias) {
+        return managedRealm.admin().organizations().getAll().stream()
+                .filter(organization -> alias.equals(organization.getAlias()))
+                .map(OrganizationRepresentation::getId)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private String organizationIdOfGroupMapper() {
+        return organizationId(managedRealm.admin().identityProviders().get("github").getMappers());
+    }
+
+    private static String organizationId(List<IdentityProviderMapperRepresentation> mappers) {
+        return mappers.get(0).getConfig().get(ConfigConstants.ORGANIZATION_ID);
     }
 
     private static void createOrganizationWithBrokersAndGroups(RealmResource realm) {

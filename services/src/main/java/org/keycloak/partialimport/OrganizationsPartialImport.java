@@ -45,7 +45,7 @@ public class OrganizationsPartialImport extends AbstractPartialImport<Organizati
 
     @Override
     public String getName(OrganizationRepresentation orgRep) {
-        return StringUtil.isNullOrEmpty(orgRep.getAlias()) ? orgRep.getName() : orgRep.getAlias();
+        return effectiveAlias(orgRep);
     }
 
     @Override
@@ -97,6 +97,10 @@ public class OrganizationsPartialImport extends AbstractPartialImport<Organizati
         } catch (IllegalArgumentException e) {
             throw ErrorResponse.error("Invalid configuration for organization '" + getName(orgRep) + "': " + e.getMessage(), Response.Status.BAD_REQUEST);
         }
+    }
+
+    static String effectiveAlias(OrganizationRepresentation orgRep) {
+        return StringUtil.isNullOrEmpty(orgRep.getAlias()) ? orgRep.getName() : orgRep.getAlias();
     }
 
     private OrganizationModel findOrganization(KeycloakSession session, OrganizationRepresentation orgRep) {
