@@ -1150,7 +1150,7 @@ public class TokenManager {
         ClientScopeModel offlineAccessScope = KeycloakModelUtils.getClientScopeByName(realm, OAuth2Constants.OFFLINE_ACCESS);
         boolean offlineTokenRequested = offlineAccessScope == null ? false
                 : clientSessionCtx.getClientScopeIds().contains(offlineAccessScope.getId());
-        token.exp(getTokenExpiration(realm, client, userSession, clientSession, offlineTokenRequested));
+        token.exp(getTokenExpiration(realm, client, userSession, clientSession, offlineTokenRequested, token.getIat()));
 
         // Tracing
         var tracing = session.getProvider(TracingProvider.class);
@@ -1179,7 +1179,7 @@ public class TokenManager {
     }
 
     private Long getTokenExpiration(RealmModel realm, ClientModel client, UserSessionModel userSession,
-        AuthenticatedClientSessionModel clientSession, boolean offlineTokenRequested) {
+        AuthenticatedClientSessionModel clientSession, boolean offlineTokenRequested, long issuedAt) {
         boolean implicitFlow = false;
         String responseType = clientSession.getNote(OIDCLoginProtocol.RESPONSE_TYPE_PARAM);
         if (responseType != null) {
@@ -1206,7 +1206,8 @@ public class TokenManager {
                             ? realm.getSsoSessionMaxLifespanRememberMe()
                             : realm.getSsoSessionMaxLifespan()));
         } else {
-            expiration = Time.currentTimeMillis() + TimeUnit.SECONDS.toMillis(tokenLifespan);
+            // Based on "iat" so that a second clock read cannot add an extra second to the lifespan
+            expiration = TimeUnit.SECONDS.toMillis(issuedAt + tokenLifespan);
         }
 
         final boolean offline = userSession.isOffline() || offlineTokenRequested ||
