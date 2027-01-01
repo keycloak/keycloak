@@ -1797,6 +1797,10 @@ public class RealmAdapter implements CachedRealmModel {
     public void removeComponent(ComponentModel component) {
         getDelegateForUpdate();
         executeEvictions(component);
+        if (UserStorageProvider.class.getName().equals(component.getProviderType())) {
+            // the users of the storage are removed from their organizations, whose member counts are kept in the realm cache
+            cacheSession.evictRealmOnRemoval(this);
+        }
         updated.removeComponent(component);
 
     }

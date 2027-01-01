@@ -84,6 +84,7 @@ import static org.keycloak.organization.utils.Organizations.isReadOnlyOrganizati
 import static org.keycloak.organization.utils.Organizations.isValidDomain;
 import static org.keycloak.organization.utils.Organizations.resolveByDomain;
 import static org.keycloak.utils.StreamsUtil.closing;
+import static org.keycloak.utils.StreamsUtil.paginatedStream;
 
 public class JpaOrganizationProvider implements OrganizationProvider {
 
@@ -535,20 +536,61 @@ public class JpaOrganizationProvider implements OrganizationProvider {
     @Override
     public Stream<UserModel> getMembersStream(OrganizationModel organization, Map<String, String> filters, Boolean exact, Integer first, Integer max) {
         throwExceptionIfObjectIsNull(organization, "Organization");
+        GroupModel group = getOrganizationGroup(organization);
+        Map<String, String> memberFilters = Optional.ofNullable(filters).orElse(Map.of());
+        List<String> localMembers = getLocalMemberIds(group, memberFilters, exact, first, max);
+        boolean pageFilled = max != null && max >= 0 && localMembers.size() >= max;
+        Stream<UserModel> members = localMembers.stream().map(this::getMember);
+
+        if (!pageFilled && canReturnFederatedMembers(memberFilters)) {
+            // federated members come after the local ones, so any offset left after skipping the local members applies to them
+            int federatedFirst = 0;
+
+            if (localMembers.isEmpty() && first != null && first > 0) {
+                federatedFirst = Math.toIntExact(first - countLocalMembers(group, memberFilters, exact));
+            }
+
+            Integer federatedMax = max == null || max < 0 ? null : max - localMembers.size();
+
+            members = Stream.concat(members, getFederatedMembers(group, memberFilters.get(UserModel.SEARCH), exact, federatedFirst, federatedMax));
+        }
+
+        return closing(members.filter(Objects::nonNull));
+    }
+
+    private List<String> getLocalMemberIds(GroupModel group, Map<String, String> filters, Boolean exact, Integer first, Integer max) {
         CriteriaBuilder builder = em.getCriteriaBuilder();
         CriteriaQuery<String> queryBuilder = builder.createQuery(String.class);
         Root<UserGroupMembershipEntity> groupMembership = queryBuilder.from(UserGroupMembershipEntity.class);
+        From<UserGroupMembershipEntity, UserEntity> userJoin = groupMembership.join("user");
 
-        queryBuilder.select(groupMembership.get("user").get("id"));
+        queryBuilder.select(userJoin.get("id"));
+        queryBuilder.where(buildLocalMemberPredicates(builder, queryBuilder, groupMembership, userJoin, group, filters, exact));
+        queryBuilder.orderBy(builder.asc(userJoin.get(USERNAME)));
 
+        return paginateQuery(em.createQuery(queryBuilder), first, max).getResultList();
+    }
+
+    private long countLocalMembers(GroupModel group, Map<String, String> filters, Boolean exact) {
+        CriteriaBuilder builder = em.getCriteriaBuilder();
+        CriteriaQuery<Long> countQuery = builder.createQuery(Long.class);
+        Root<UserGroupMembershipEntity> groupMembership = countQuery.from(UserGroupMembershipEntity.class);
+        From<UserGroupMembershipEntity, UserEntity> userJoin = groupMembership.join("user");
+
+        countQuery.select(builder.count(userJoin));
+        countQuery.where(buildLocalMemberPredicates(builder, countQuery, groupMembership, userJoin, group, filters, exact));
+
+        return em.createQuery(countQuery).getSingleResult();
+    }
+
+    private Predicate[] buildLocalMemberPredicates(CriteriaBuilder builder, CriteriaQuery<?> query, Root<UserGroupMembershipEntity> groupMembership,
+                                                   From<UserGroupMembershipEntity, UserEntity> userJoin, GroupModel group,
+                                                   Map<String, String> filters, Boolean exact) {
         List<Predicate> predicates = new ArrayList<>();
-        GroupModel group = getOrganizationGroup(organization);
 
         predicates.add(builder.equal(groupMembership.get("groupId"), group.getId()));
 
-        From<UserGroupMembershipEntity, UserEntity> userJoin = groupMembership.join("user");
-
-        for (Entry<String, String> filter : Optional.ofNullable(filters).orElse(Map.of()).entrySet()) {
+        for (Entry<String, String> filter : filters.entrySet()) {
             switch (filter.getKey()) {
                 case UserModel.SEARCH -> predicates.add(builder
                         .or(getSearchOptionPredicateArray(filter.getValue(), Optional.ofNullable(exact).orElse(false), builder, userJoin)));
@@ -558,25 +600,94 @@ public class JpaOrganizationProvider implements OrganizationProvider {
         }
 
         PartialEvaluationStorageProvider storageProvider = (PartialEvaluationStorageProvider) UserStoragePrivateUtil.userLocalStorage(session);
-        predicates.addAll(AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(session, AdminPermissionsSchema.USERS, storageProvider, getRealm(), builder, queryBuilder, userJoin));
+        predicates.addAll(AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(session, AdminPermissionsSchema.USERS, storageProvider, getRealm(), builder, query, userJoin));
 
-        queryBuilder.where(predicates.toArray(new Predicate[0]));
-        queryBuilder.orderBy(builder.asc(userJoin.get(USERNAME)));
+        return predicates.toArray(Predicate[]::new);
+    }
 
-        return closing(paginateQuery(em.createQuery(queryBuilder), first, max).getResultStream().map(id -> {
-            UserModel user = userProvider.getUserById(getRealm(), id);
+    private boolean canReturnFederatedMembers(Map<String, String> filters) {
+        // same as for any other user query, permissions can not be evaluated for users that are not in the local storage
+        if (AdminPermissionsSchema.SCHEMA.isPartialEvaluationActive(session, AdminPermissionsSchema.USERS)) {
+            return false;
+        }
 
-            if (isReadOnlyOrganizationMember(session, user)) {
-                return new ReadOnlyUserModelDelegate(user) {
-                    @Override
-                    public boolean isEnabled() {
-                        return false;
-                    }
-                };
+        // federated users are never managed members, see isManagedMember
+        String membershipType = filters.get(MembershipType.NAME);
+        return membershipType == null || MembershipType.UNMANAGED.name().equalsIgnoreCase(membershipType);
+    }
+
+    private Stream<UserModel> getFederatedMembers(GroupModel group, String search, Boolean exact, Integer first, Integer max) {
+        CriteriaBuilder builder = em.getCriteriaBuilder();
+        CriteriaQuery<String> queryBuilder = builder.createQuery(String.class);
+        Root<FederatedUserGroupMembershipEntity> groupMembership = queryBuilder.from(FederatedUserGroupMembershipEntity.class);
+
+        queryBuilder.select(groupMembership.get("userId"));
+        queryBuilder.where(builder.equal(groupMembership.get("groupId"), group.getId()));
+        // the username is not available in the database
+        queryBuilder.orderBy(builder.asc(groupMembership.get("userId")));
+
+        // users may no longer exist in the external storage, and their attributes are not available in the database either,
+        // so they need to be loaded before applying the offset and the limit
+        Stream<UserModel> members = em.createQuery(queryBuilder).getResultList().stream()
+                .map(this::getMember)
+                .filter(Objects::nonNull);
+
+        if (search != null) {
+            members = members.filter(createSearchFilter(search, Boolean.TRUE.equals(exact)));
+        }
+
+        return paginatedStream(members, first, max);
+    }
+
+    /**
+     * Filters users in the same way as {@link #getSearchOptionPredicateArray(String, boolean, CriteriaBuilder, From)}.
+     */
+    private java.util.function.Predicate<UserModel> createSearchFilter(String search, boolean exact) {
+        String value = search.toLowerCase();
+        java.util.function.Predicate<String> matcher;
+
+        if (exact) {
+            matcher = value::equals;
+        } else {
+            String[] segments = value.split("\\*", -1);
+            matcher = attribute -> containsInOrder(attribute, segments);
+        }
+
+        return user -> Stream.of(user.getUsername(), user.getEmail(), user.getFirstName(), user.getLastName())
+                .filter(Objects::nonNull)
+                .map(String::toLowerCase)
+                .anyMatch(matcher);
+    }
+
+    private static boolean containsInOrder(String value, String[] segments) {
+        int position = 0;
+
+        for (String segment : segments) {
+            int index = value.indexOf(segment, position);
+
+            if (index == -1) {
+                return false;
             }
 
-            return user;
-        }));
+            position = index + segment.length();
+        }
+
+        return true;
+    }
+
+    private UserModel getMember(String id) {
+        UserModel user = userProvider.getUserById(getRealm(), id);
+
+        if (isReadOnlyOrganizationMember(session, user)) {
+            return new ReadOnlyUserModelDelegate(user) {
+                @Override
+                public boolean isEnabled() {
+                    return false;
+                }
+            };
+        }
+
+        return user;
     }
 
     private Predicate[] getSearchOptionPredicateArray(String value, boolean exact, CriteriaBuilder builder, From<?, UserEntity> from) {
@@ -608,19 +719,22 @@ public class JpaOrganizationProvider implements OrganizationProvider {
     public long getMembersCount(OrganizationModel organization) {
         throwExceptionIfObjectIsNull(organization, "Organization");
         GroupModel group = getOrganizationGroup(organization);
+        long count = countLocalMembers(group, Map.of(), null);
+
+        if (canReturnFederatedMembers(Map.of())) {
+            count += countFederatedMembers(group);
+        }
+
+        return count;
+    }
+
+    private long countFederatedMembers(GroupModel group) {
         CriteriaBuilder builder = em.getCriteriaBuilder();
         CriteriaQuery<Long> countQuery = builder.createQuery(Long.class);
-        Root<UserGroupMembershipEntity> groupMembership = countQuery.from(UserGroupMembershipEntity.class);
-        From<UserGroupMembershipEntity, UserEntity> userJoin = groupMembership.join("user");
+        Root<FederatedUserGroupMembershipEntity> groupMembership = countQuery.from(FederatedUserGroupMembershipEntity.class);
 
-        List<Predicate> predicates = new ArrayList<Predicate>();
-        predicates.add(builder.equal(groupMembership.get("groupId"), group.getId()));
-
-        PartialEvaluationStorageProvider storageProvider = (PartialEvaluationStorageProvider) UserStoragePrivateUtil.userLocalStorage(session);
-        predicates.addAll(AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(session, AdminPermissionsSchema.USERS, storageProvider, getRealm(), builder, countQuery, userJoin));
-
-        countQuery.select(builder.count(userJoin));
-        countQuery.where(predicates.toArray(new Predicate[0]));
+        countQuery.select(builder.count(groupMembership.get("userId")));
+        countQuery.where(builder.equal(groupMembership.get("groupId"), group.getId()));
 
         return em.createQuery(countQuery).getSingleResult();
     }
