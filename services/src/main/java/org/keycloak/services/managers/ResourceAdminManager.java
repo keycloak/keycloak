@@ -152,6 +152,12 @@ public class ResourceAdminManager {
                 for (Map.Entry<String, List<String>> entry : adapterSessionIds.entrySet()) {
                     String host = entry.getKey();
                     List<String> sessionIds = entry.getValue();
+                    // The host comes from the client session, check it again as the client could have changed since it was stored
+                    if (!ClientHostUtils.isHostAllowedForClient(host, resource, session)) {
+                        logger.warnf("Skipping logout request for client '%s'. Host '%s' is missing or not allowed by the client.",
+                                resource.getClientId(), host);
+                        continue;
+                    }
                     String currentHostMgmtUrl = managementUrl.replace(CLIENT_SESSION_HOST_PROPERTY, ClientHostUtils.formatAsUriHost(host));
                     sendLogoutRequest(realm, resource, sessionIds, userSessions, 0, currentHostMgmtUrl);
                 }

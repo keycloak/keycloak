@@ -151,7 +151,8 @@ public class ClientHostUtilsTest {
         client.setManagementUrl("http://[2001:db8:85a3::8a2e:370:7334]/callback");
         assertTrue(ClientHostUtils.isHostAllowedForClient("[2001:db8:85a3::8a2e:370:7334]", client, session));
         assertTrue(ClientHostUtils.isHostAllowedForClient("2001:db8:85a3::8a2e:370:7334", client, session));
-        assertTrue(ClientHostUtils.isHostAllowedForClient("[2001:db8:85a3::8a2e:370:7334]:443", client, session));
+        assertTrue(ClientHostUtils.isHostAllowedForClient("[2001:db8:85a3::8a2e:370:7334]:80", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("[2001:db8:85a3::8a2e:370:7334]:443", client, session));
     }
 
     @Test
@@ -177,11 +178,11 @@ public class ClientHostUtilsTest {
         // SecureClientNodeExecutor persists the original (bare) input as the node key.
         client.registerNode("2001:db8::1", (int) java.time.Instant.now().getEpochSecond());
 
-        // Bare IPv6 as client_session_host: extractHostname must bracket before URI construction.
+        // Bare IPv6 as client_session_host: it must be bracketed before URI construction.
         assertTrue(ClientHostUtils.isHostAllowedForClient("2001:db8::1", client, session),
                 "Bare client_session_host '2001:db8::1' must match stored node key '2001:db8::1'");
 
-        // Bracketed IPv6 as client_session_host: extractHostname must strip brackets from URI.getHost().
+        // Bracketed IPv6 as client_session_host: the brackets from URI.getHost() must be stripped.
         assertTrue(ClientHostUtils.isHostAllowedForClient("[2001:db8::1]", client, session),
                 "Bracketed client_session_host '[2001:db8::1]' must match stored node key '2001:db8::1'");
     }
@@ -311,6 +312,62 @@ public class ClientHostUtilsTest {
         assertTrue(ClientHostUtils.isHostAllowedForClient("10.0.0.5", client, session));
         assertFalse(ClientHostUtils.isHostAllowedForClient("evil.com", client, session));
         assertFalse(ClientHostUtils.isHostAllowedForClient("192.168.1.101", client, session));
+    }
+
+    @Test
+    public void testPortMustMatchManagementUrl() {
+        TestClientModel client = new TestClientModel("test-client");
+        client.setManagementUrl("http://localhost:8080/mgmt");
+        assertTrue(ClientHostUtils.isHostAllowedForClient("localhost:8080", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("localhost:9999", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("localhost:80", client, session));
+        // without an explicit port the default port of the scheme is the one that matches
+        client.setManagementUrl("https://admin.example.com/mgmt");
+        assertTrue(ClientHostUtils.isHostAllowedForClient("admin.example.com:443", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("admin.example.com:8443", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("admin.example.com:80", client, session));
+    }
+
+    @Test
+    public void testPortMustMatchManagedNode() {
+        TestClientModel client = new TestClientModel("test-client");
+        client.registerNode("app.example.com", (int) Instant.now().getEpochSecond());
+        client.registerNode("127.0.0.1", (int) Instant.now().getEpochSecond());
+        client.registerNode("app2.example.com:8443", (int) Instant.now().getEpochSecond());
+        assertTrue(ClientHostUtils.isHostAllowedForClient("app.example.com", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("app.example.com:9999", client, session));
+        assertTrue(ClientHostUtils.isHostAllowedForClient("127.0.0.1", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("127.0.0.1:9999", client, session));
+        assertTrue(ClientHostUtils.isHostAllowedForClient("app2.example.com:8443", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("app2.example.com:9999", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("app2.example.com", client, session));
+    }
+
+    @Test
+    public void testIPv6PortMustMatch() {
+        TestClientModel client = new TestClientModel("test-client");
+        client.registerNode("2001:db8::2", (int) Instant.now().getEpochSecond());
+        client.setManagementUrl("http://[2001:db8::1]:8443/callback");
+        assertTrue(ClientHostUtils.isHostAllowedForClient("[2001:db8::1]:8443", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("[2001:db8::1]:9999", client, session));
+        assertTrue(ClientHostUtils.isHostAllowedForClient("[2001:db8::2]", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("[2001:db8::2]:9999", client, session));
+    }
+
+    @Test
+    public void testOnlyHostAndPortAreAccepted() {
+        TestClientModel client = new TestClientModel("test-client");
+        client.registerNode("app.example.com", (int) Instant.now().getEpochSecond());
+        client.setManagementUrl("https://admin.example.com/mgmt");
+        assertFalse(ClientHostUtils.isHostAllowedForClient("app.example.com/path", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("app.example.com?query", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("app.example.com#fragment", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("user@app.example.com", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("evil.com:80@app.example.com", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("app.example.com:", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("admin.example.com:443/path", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("admin.example.com:443#fragment", client, session));
+        assertFalse(ClientHostUtils.isHostAllowedForClient("admin.example.com:0443", client, session));
     }
 
     @Test

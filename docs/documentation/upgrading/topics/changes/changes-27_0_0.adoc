@@ -1577,6 +1577,15 @@ To change the priority of an execution, send the new value in the request.
 The `getPriority()` and `setPriority()` methods of `AuthenticationExecutionInfoRepresentation` now use `Integer` instead of `int`.
 The value is `null` when a representation is created without a priority.
 
+=== Validation of `client_session_host` includes the port
+// https://github.com/keycloak/keycloak/issues/55373
+
+The `client_session_host` parameter of the token endpoint, which replaces the `${application.session.host}` placeholder in the Admin URL or the backchannel logout URL of a client, is now accepted only as a plain `host` or `host:port` value.
+Previously, only the host part was compared with the registered nodes and the Admin URL of the client, so any port was accepted.
+A value with a port is now accepted only when `host:port` is a registered node of the client, or when it matches the host and the port of the Admin URL.
+The default port of the scheme is used when the Admin URL has no port.
+Values without a port are matched as before.
+
 // ------------------------ Deprecated features ------------------------ //
 == Deprecated features
 
