@@ -20,7 +20,6 @@ package org.keycloak.util;
 import java.io.IOException;
 import java.security.PublicKey;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -31,6 +30,7 @@ import org.keycloak.crypto.KeyType;
 import org.keycloak.crypto.KeyUse;
 import org.keycloak.crypto.KeyWrapper;
 import org.keycloak.crypto.PublicKeysWrapper;
+import org.keycloak.jose.jwk.AKPPublicJWK;
 import org.keycloak.jose.jwk.ECPublicJWK;
 import org.keycloak.jose.jwk.JSONWebKeySet;
 import org.keycloak.jose.jwk.JWK;
@@ -50,13 +50,6 @@ public class JWKSUtils {
     private static final Logger logger = Logger.getLogger(JWKSUtils.class.getName());
 
     private static final String JWK_THUMBPRINT_DEFAULT_HASH_ALGORITHM = "SHA-256";
-    private static final Map<String, String[]> JWK_THUMBPRINT_REQUIRED_MEMBERS = new HashMap<>();
-
-    static {
-        JWK_THUMBPRINT_REQUIRED_MEMBERS.put(KeyType.RSA, new String[] { RSAPublicJWK.MODULUS, RSAPublicJWK.PUBLIC_EXPONENT });
-        JWK_THUMBPRINT_REQUIRED_MEMBERS.put(KeyType.EC, new String[] { ECPublicJWK.CRV, ECPublicJWK.X, ECPublicJWK.Y });
-        JWK_THUMBPRINT_REQUIRED_MEMBERS.put(KeyType.OKP, new String[] { OKPPublicJWK.CRV, OKPPublicJWK.X });
-    }
 
     /**
      * @deprecated Use {@link #getKeyWrappersForUse(JSONWebKeySet, JWK.Use)}
@@ -152,25 +145,35 @@ public class JWKSUtils {
         return computeThumbprint(key, JWK_THUMBPRINT_DEFAULT_HASH_ALGORITHM);
     }
 
-    // TreeMap uses the natural ordering of the keys.
-    // Therefore, it follows the way of hash value calculation for a public key defined by RFC 7638
-    public static String computeThumbprint(JWK key, String hashAlg)  {
+    public static String computeThumbprint(JWK key, String hashAlg) {
         String kty = key.getKeyType();
-        String[] requiredMembers = JWK_THUMBPRINT_REQUIRED_MEMBERS.get(kty);
-
-        // e.g. `oct`, see RFC 7638 Section 3.2
-        if (requiredMembers == null) {
-            throw new UnsupportedOperationException("Unsupported key type: " + kty);
-        }
 
         Map<String, String> members = new TreeMap<>();
         members.put(JWK.KEY_TYPE, kty);
 
-        try {
-            for (String member : requiredMembers) {
-                members.put(member, key.getOtherClaim(member, String.class));
-            }
+        switch (kty) {
+            case KeyType.RSA:
+                members.put(RSAPublicJWK.MODULUS, key.getOtherClaim(RSAPublicJWK.MODULUS, String.class));
+                members.put(RSAPublicJWK.PUBLIC_EXPONENT, key.getOtherClaim(RSAPublicJWK.PUBLIC_EXPONENT, String.class));
+                break;
+            case KeyType.EC:
+                members.put(ECPublicJWK.CRV, key.getOtherClaim(ECPublicJWK.CRV, String.class));
+                members.put(ECPublicJWK.X, key.getOtherClaim(ECPublicJWK.X, String.class));
+                members.put(ECPublicJWK.Y, key.getOtherClaim(ECPublicJWK.Y, String.class));
+                break;
+            case KeyType.OKP:
+                members.put(OKPPublicJWK.CRV, key.getOtherClaim(OKPPublicJWK.CRV, String.class));
+                members.put(OKPPublicJWK.X, key.getOtherClaim(OKPPublicJWK.X, String.class));
+                break;
+            case KeyType.AKP:
+                members.put(JWK.ALGORITHM, key.getAlgorithm());
+                members.put(AKPPublicJWK.PUB, key.getOtherClaim(AKPPublicJWK.PUB, String.class));
+                break;
+            default:
+                throw new UnsupportedOperationException("Unsupported key type: " + kty);
+        }
 
+        try {
             byte[] bytes = KeycloakJsonMapperFactory.mapper().writeValueAsBytes(members);
             byte[] hash = HashUtils.hash(hashAlg, bytes);
             return Base64Url.encode(hash);
