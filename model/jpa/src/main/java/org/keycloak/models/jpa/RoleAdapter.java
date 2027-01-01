@@ -158,7 +158,7 @@ public class RoleAdapter implements RoleModel, JpaModel<RoleEntity> {
         if (value == null) {
             throw new ModelValidationException("Attribute value must not be null");
         }
-        if (value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > RoleAttributeEntity.VALUE_MAX_LENGTH) {
+        if (value.length() > RoleAttributeEntity.VALUE_MAX_LENGTH) {
             throw new ModelValidationException("Attribute value must not exceed " + RoleAttributeEntity.VALUE_MAX_LENGTH + " characters");
         }
     }
