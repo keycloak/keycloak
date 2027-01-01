@@ -28,6 +28,8 @@ import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpResponse;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.idm.authorization.ClientPolicyRepresentation;
+import org.keycloak.representations.idm.authorization.ClientScopePolicyRepresentation;
+import org.keycloak.representations.idm.authorization.Logic;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.RegexPolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourcePermissionRepresentation;
@@ -49,6 +51,7 @@ import org.keycloak.testframework.oauth.OAuthClient;
 import org.keycloak.testframework.oauth.annotations.InjectOAuthClient;
 import org.keycloak.testframework.realm.ClientBuilder;
 import org.keycloak.testframework.realm.ClientConfig;
+import org.keycloak.testframework.realm.ClientScopeBuilder;
 import org.keycloak.testframework.realm.ManagedClient;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.RealmBuilder;
@@ -76,6 +79,7 @@ public class AuthZenEvaluationTest {
 
     private static final String ADMIN_USER = "admin-user";
     private static final String REGULAR_USER = "regular-user";
+    private static final String REQUIRED_CLIENT_SCOPE = "reports";
 
     @InjectRealm(config = TestRealmConfig.class)
     ManagedRealm realm;
@@ -454,6 +458,50 @@ public class AuthZenEvaluationTest {
                     .subject(CLIENT, "subject-id-client")
                     .action("read")
                     .resource("endpoint", "/subject-only")
+                    .build());
+
+        assertEquals(200, result.statusCode());
+        assertFalse(result.decision());
+    }
+
+    // A USER subject identity is not built from a token, so it has no client scopes and a required client scope denies
+    @Test
+    public void testClientScopePolicyDeniesUserSubject() throws IOException {
+        EvaluationResult result = authzenClient()
+              .evaluate(AuthZenClient.evaluationRequest()
+                    .subject(USER, ADMIN_USER)
+                    .action("read")
+                    .resource("endpoint", "/client-scope-protected")
+                    .build());
+
+        assertEquals(200, result.statusCode());
+        assertFalse(result.decision());
+    }
+
+    @Test
+    public void testNegativeClientScopePolicyGrantsUserSubject() throws IOException {
+        EvaluationResult result = authzenClient()
+              .evaluate(AuthZenClient.evaluationRequest()
+                    .subject(USER, ADMIN_USER)
+                    .action("read")
+                    .resource("endpoint", "/client-scope-negative")
+                    .build());
+
+        assertEquals(200, result.statusCode());
+        assertTrue(result.decision());
+    }
+
+    @Test
+    public void testClientScopePolicyDeniesClientSubject() throws IOException {
+        AccessTokenResponse tokenResponse = oauth
+              .client(subjectClient.getClientId(), subjectClient.getSecret())
+              .doClientCredentialsGrantAccessTokenRequest();
+
+        EvaluationResult result = authZenClient.withAccessToken(tokenResponse.getAccessToken())
+              .evaluate(AuthZenClient.evaluationRequest()
+                    .subject(CLIENT, "subject-id-client")
+                    .action("read")
+                    .resource("endpoint", "/subject-client-scope-protected")
                     .build());
 
         assertEquals(200, result.statusCode());
@@ -1060,6 +1108,14 @@ public class AuthZenEvaluationTest {
         createResource(authz, "/reserved-attribute-protected", "endpoint", "read");
         String reservedAttributePolicyId = createReservedAttributePolicy(authz);
         createResourcePermission(authz, "Reserved Attribute Protected Permission", "/reserved-attribute-protected", reservedAttributePolicyId);
+
+        createResource(authz, "/client-scope-protected", "endpoint", "read");
+        String clientScopePolicyId = createClientScopePolicy(authz, "Required Client Scope Policy", Logic.POSITIVE);
+        createResourcePermission(authz, "Client Scope Protected Permission", "/client-scope-protected", clientScopePolicyId);
+
+        createResource(authz, "/client-scope-negative", "endpoint", "read");
+        String negativeClientScopePolicyId = createClientScopePolicy(authz, "Negative Client Scope Policy", Logic.NEGATIVE);
+        createResourcePermission(authz, "Client Scope Negative Permission", "/client-scope-negative", negativeClientScopePolicyId);
     }
 
     // subject-id-client is used as the subject in CLIENT-type evaluations (subject.id = "subject-id-client").
@@ -1075,6 +1131,10 @@ public class AuthZenEvaluationTest {
         // /subject-only - only exists on subject-id-client's resource server
         createResource(authz, "/subject-only", "endpoint", "read");
         createResourcePermission(authz, "Subject Only Permission", "/subject-only", alwaysGrantId);
+
+        createResource(authz, "/subject-client-scope-protected", "endpoint", "read");
+        String clientScopePolicyId = createClientScopePolicy(authz, "Required Client Scope Policy", Logic.POSITIVE);
+        createResourcePermission(authz, "Subject Client Scope Permission", "/subject-client-scope-protected", clientScopePolicyId);
     }
 
     // disableable-client is a dedicated client used to test that a disabled client with a
@@ -1137,6 +1197,17 @@ public class AuthZenEvaluationTest {
         return authz.policies().client().findByName(name).getId();
     }
 
+    private static String createClientScopePolicy(AuthorizationResource authz, String name, Logic logic) {
+        ClientScopePolicyRepresentation policy = new ClientScopePolicyRepresentation();
+        policy.setName(name);
+        policy.setLogic(logic);
+        policy.addClientScope(REQUIRED_CLIENT_SCOPE, true);
+        try (Response response = authz.policies().clientScope().create(policy)) {
+            assertEquals(Response.Status.CREATED.getStatusCode(), response.getStatus());
+        }
+        return authz.policies().findByName(name).getId();
+    }
+
     private static String createReservedAttributePolicy(AuthorizationResource authz) {
         PolicyRepresentation policy = new PolicyRepresentation();
         policy.setName("Reserved Attribute Policy");
@@ -1188,6 +1259,8 @@ public class AuthZenEvaluationTest {
         @Override
         public RealmBuilder configure(RealmBuilder realm) {
             realm.realmRoles("admin");
+
+            realm.clientScopes(ClientScopeBuilder.create().name(REQUIRED_CLIENT_SCOPE).protocol("openid-connect"));
 
             realm.users(UserBuilder.create("admin-user")
                   .username(ADMIN_USER)

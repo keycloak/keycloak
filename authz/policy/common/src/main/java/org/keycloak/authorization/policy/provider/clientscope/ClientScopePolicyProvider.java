@@ -22,6 +22,7 @@ import java.util.function.BiFunction;
 
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.Decision.Effect;
+import org.keycloak.authorization.attribute.Attributes;
 import org.keycloak.authorization.identity.Identity;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.policy.evaluation.Evaluation;
@@ -109,8 +110,13 @@ public class ClientScopePolicyProvider implements PolicyProvider {
     }
 
     private boolean hasClientScope(Identity identity, ClientScopeModel clientScope) {
+        // Identities not built from a token (e.g. AuthZEN subjects) have no scope attribute, so they have no client scopes
+        Attributes.Entry scopeAttribute = identity.getAttributes().getValue("scope");
+        if (scopeAttribute == null || scopeAttribute.isEmpty()) {
+            return false;
+        }
         String clientScopeName = clientScope.getName();
-        String[] clientScopes = identity.getAttributes().getValue("scope").asString(0).split(" ");
+        String[] clientScopes = scopeAttribute.asString(0).split(" ");
         for (String scope : clientScopes) {
             if (clientScopeName.equals(scope))
                 return true;

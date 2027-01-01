@@ -477,4 +477,7 @@ authenticated the request, so client policies are evaluated against the caller.
 
 Subject properties specified in `subject.properties` are also merged into the subject's identity attributes for policy evaluation.
 
+The subject's identity is built from the user or client stored in {project_name}, not from an access token, so it has no client scopes.
+A client scope policy therefore evaluates as if the subject has none of the client scopes in the policy: with positive logic, a policy with a required client scope denies access.
+
 </@tmpl.guide>
