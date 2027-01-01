@@ -24,6 +24,10 @@ const Fields = ({ readOnly, isOIDC }: DiscoverySettingsProps) => {
     control,
     name: "config.validateSignature",
   });
+  const issuer = useWatch({
+    control,
+    name: "config.issuer",
+  });
   const isPkceEnabled = useWatch({
     control,
     name: "config.pkceEnabled",
@@ -82,6 +86,8 @@ const Fields = ({ readOnly, isOIDC }: DiscoverySettingsProps) => {
         <TextControl
           name="config.issuer"
           label={t("issuer")}
+          labelIcon={t("issuerHelp")}
+          helperText={issuer ? undefined : t("issuerNotSetWarning")}
           readOnly={readOnly}
         />
       )}

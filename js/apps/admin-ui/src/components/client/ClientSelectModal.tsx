@@ -59,6 +59,7 @@ export const ClientSelectModal = ({
       <ModalHeader title={t("selectClient")} />
       <ModalBody>
         <KeycloakDataTable
+          hasNoFooterToolbarPadding
           onSelect={(rows) => setSelectedClients([...rows])}
           searchPlaceholderKey="searchForClient"
           isPaginated

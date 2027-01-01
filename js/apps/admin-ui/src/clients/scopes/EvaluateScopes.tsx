@@ -12,7 +12,6 @@ import {
   useHelp,
 } from "@keycloak/keycloak-ui-shared";
 import {
-  ClipboardCopy,
   Form,
   FormGroup,
   Grid,
@@ -33,6 +32,7 @@ import { FormProvider, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { useAdminClient } from "../../admin-client";
 import { ClientSelect } from "../../components/client/ClientSelect";
+import { CopyToClipboardButton } from "../../components/copy-to-clipboard-button/CopyToClipboardButton";
 import { UserSelect } from "../../components/users/UserSelect";
 import { useAccess } from "../../context/access/Access";
 import { useRealm } from "../../context/realm-context/RealmContext";
@@ -341,9 +341,11 @@ export const EvaluateScopes = ({ clientId, protocol }: EvaluateScopesProps) => {
                   </KeycloakSelect>
                 </SplitItem>
                 <SplitItem>
-                  <ClipboardCopy className="keycloak__scopes_evaluate__clipboard-copy">
-                    {selected.join(" ")}
-                  </ClipboardCopy>
+                  <CopyToClipboardButton
+                    id="scope-parameter"
+                    text={selected.join(" ")}
+                    variant="control"
+                  />
                 </SplitItem>
               </Split>
             </FormGroup>

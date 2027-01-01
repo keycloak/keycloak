@@ -20,7 +20,6 @@ import java.util.Map;
 
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.Resource;
-import org.keycloak.models.ClientModel;
 import org.keycloak.models.UserModel;
 
 /**
@@ -47,8 +46,6 @@ public interface UserPermissionManagement {
     Policy adminImpersonatingPermission();
 
     Policy userImpersonatedPermission();
-
-    boolean canClientImpersonate(ClientModel client, UserModel user);
 
     boolean isImpersonatable(UserModel user);
 }

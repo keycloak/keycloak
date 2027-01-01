@@ -388,7 +388,7 @@ public class JdbcPing2Test {
             Cache<String, Object> workCache = cacheManager.getCache(InfinispanConnectionProvider.WORK_CACHE_NAME);
             Cache<String, String> realmCache = cacheManager.getCache(InfinispanConnectionProvider.REALM_CACHE_NAME);
 
-            var cp = new InfinispanClusterProvider(0, new NodeInfo("test-node", null, "test-cluster"), workCache, executor);
+            var cp = new InfinispanClusterProvider(0, new NodeInfo("test-node", null, "test-cluster"), workCache, executor, 100);
             workCache.addListener(cp.new CacheEntryListener());
             cp.registerListener(InfinispanClusterProviderFactory.CLEAR_ALL_LOCAL_CACHES_EVENT, event ->
                     Arrays.stream(InfinispanConnectionProvider.LOCAL_CACHE_NAMES)

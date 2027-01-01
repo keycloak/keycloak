@@ -430,12 +430,6 @@ public class ClientHostUtilsTest {
         public void setAlwaysDisplayInConsole(boolean alwaysDisplayInConsole) { }
 
         @Override
-        public boolean isSurrogateAuthRequired() { return false; }
-
-        @Override
-        public void setSurrogateAuthRequired(boolean surrogateAuthRequired) { }
-
-        @Override
         public Set<String> getWebOrigins() { return null; }
 
         @Override

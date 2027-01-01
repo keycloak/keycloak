@@ -27,6 +27,7 @@ import java.util.stream.Stream;
 
 import jakarta.ws.rs.BadRequestException;
 
+import org.keycloak.common.Profile;
 import org.keycloak.common.util.TriFunction;
 import org.keycloak.models.AuthenticatedClientSessionModel;
 import org.keycloak.models.ClientModel;
@@ -93,8 +94,7 @@ public enum OrganizationScope {
      */
     SPECIFIC(StringUtil::isNotBlank,
             (user, scopes, session) -> {
-                List<OrganizationModel> organizations = parseScopeParameter(session, scopes)
-                        .map((String scope) -> parseScopeValue(session, scope))
+                List<OrganizationModel> organizations = parseScopeValues(session, scopes)
                         .map(alias -> getProvider(session).getByAlias(alias))
                         .filter(Objects::nonNull)
                         .filter(org -> user == null || org.isMember(user))
@@ -173,6 +173,7 @@ public enum OrganizationScope {
 
     private static final String ORGANIZATION_SCOPES_SESSION_ATTRIBUTE = "kc.org.client.scope";
     private static final String UNSUPPORTED_ORGANIZATION_SCOPES_ATTRIBUTE = "kc.org.client.scope.unsupported";
+    private static final String GRANTED_ORGANIZATIONS_FILTER = "kc.org.granted.filter";
     private static final String EMPTY_SCOPE = "";
 
     /**
@@ -185,6 +186,14 @@ public enum OrganizationScope {
      */
     private static boolean isAnyScope(OrganizationScope scope) {
         return OrganizationScope.ANY.equals(scope);
+    }
+
+    private static Predicate<OrganizationModel> getGrantedOrganizationsFilter(KeycloakSession session) {
+        return session.getAttributeOrDefault(GRANTED_ORGANIZATIONS_FILTER, organization -> true);
+    }
+
+    static void setGrantedOrganizationsFilter(KeycloakSession session, Predicate<OrganizationModel> filter) {
+        session.setAttribute(GRANTED_ORGANIZATIONS_FILTER, filter);
     }
 
 
@@ -229,7 +238,10 @@ public enum OrganizationScope {
         if (!Organizations.isEnabled(session)) {
             return Stream.empty();
         }
-        return valueResolver.apply(user, Optional.ofNullable(scope).orElse(EMPTY_SCOPE), session).filter(OrganizationModel::isEnabled);
+
+        return valueResolver.apply(user, Optional.ofNullable(scope).orElse(EMPTY_SCOPE), session)
+                .filter(OrganizationModel::isEnabled)
+                .filter(getGrantedOrganizationsFilter(session));
     }
 
     /**
@@ -304,6 +316,24 @@ public enum OrganizationScope {
         return null;
     }
 
+    public static OrganizationScope tryResolveOrganizationScope(KeycloakSession session, String scopeParam, UserModel user) {
+        if (!Profile.isFeatureEnabled(Profile.Feature.ORGANIZATION)) {
+            return null;
+        }
+
+        if (user != null && !Organizations.isEnabled(session)) {
+            return null;
+        }
+
+        OrganizationScope orgScope = valueOfScope(session, scopeParam);
+
+        if (orgScope == null || (orgScope != ALL && user != null && orgScope.resolveOrganizations(user, scopeParam, session).findAny().isEmpty())) {
+            return null;
+        }
+
+        return orgScope;
+    }
+
     /**
      * Returns a {@link OrganizationScope} instance based on the given {@code rawScope}.
      *
@@ -371,6 +401,10 @@ public enum OrganizationScope {
         }
 
         return scope.substring(clientScope.getName().length() + VALUE_SEPARATOR.length());
+    }
+
+    static Stream<String> parseScopeValues(KeycloakSession session, String scopes) {
+        return parseScopeParameter(session, scopes).map(scope -> parseScopeValue(session, scope));
     }
 
     private static Stream<String> parseScopeParameter(KeycloakSession session, String rawScope) {

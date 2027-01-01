@@ -52,11 +52,17 @@ export default function DetailOrganization() {
   const { t } = useTranslation();
 
   const form = useForm<OrganizationFormType>();
+  const [hasSavedAttributes, setHasSavedAttributes] = useState(false);
 
   const save = async (org: OrganizationFormType) => {
     try {
       const organization = convertToOrg(org);
       await adminClient.organizations.updateById({ id }, organization);
+      setHasSavedAttributes(
+        Object.values(organization.attributes ?? {}).some(
+          (values) => values.length > 0,
+        ),
+      );
       addAlert(t("organizationSaveSuccess"));
     } catch (error) {
       addError("organizationSaveError", error);
@@ -73,6 +79,9 @@ export default function DetailOrganization() {
       if (!org) {
         throw new Error(t("notFound"));
       }
+      setHasSavedAttributes(
+        Object.values(org.attributes ?? {}).some((values) => values.length > 0),
+      );
       form.reset({
         ...org,
         domains: undefined,
@@ -158,6 +167,7 @@ export default function DetailOrganization() {
             <PageSection hasBodyWrapper={false}>
               <AttributesForm
                 form={form}
+                hasSavedAttributes={hasSavedAttributes}
                 save={save}
                 reset={() =>
                   form.reset({

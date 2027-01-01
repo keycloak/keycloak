@@ -72,6 +72,22 @@ public class UserCreateTest extends AbstractUserTest {
         createUser();
     }
 
+    @Test
+    public void createUserWithUnknownGroupPath() {
+        UserRepresentation user = new UserRepresentation();
+        user.setUsername("user-unknown-group");
+        user.setGroups(List.of("/nope"));
+
+        try (Response response = managedRealm.admin().users().create(user)) {
+            assertEquals(400, response.getStatus());
+            ErrorRepresentation error = response.readEntity(ErrorRepresentation.class);
+            Assertions.assertEquals("Unable to find group specified by path: /nope", error.getErrorMessage());
+        }
+
+        Assertions.assertTrue(managedRealm.admin().users().search("user-unknown-group").isEmpty());
+        Assertions.assertNull(adminEvents.poll());
+    }
+
     /**
      * See KEYCLOAK-11003
      */

@@ -476,6 +476,31 @@ public class UserAttributeLDAPStorageMapper extends AbstractLDAPStorageMapper {
                 }
 
                 @Override
+                public String getUsername() {
+                    if (UserModel.USERNAME.equalsIgnoreCase(userModelAttrName)) {
+                        return toLowerCaseIfImportEnabled(ldapUser.getAttributeAsString(ldapAttrName));
+                    } else {
+                        return super.getUsername();
+                    }
+                }
+
+                @Override
+                public String getEmail() {
+                    if (UserModel.EMAIL.equalsIgnoreCase(userModelAttrName)) {
+                        return toLowerCaseIfImportEnabled(ldapUser.getAttributeAsString(ldapAttrName));
+                    } else {
+                        return super.getEmail();
+                    }
+                }
+
+                private String toLowerCaseIfImportEnabled(String value) {
+                    if (value != null && ldapProvider.getModel().isImportEnabled()) {
+                        return value.toLowerCase();
+                    }
+                    return value;
+                }
+
+                @Override
                 public String getLastName() {
                     if (UserModel.LAST_NAME.equalsIgnoreCase(userModelAttrName)) {
                         return ldapUser.getAttributeAsString(ldapAttrName);

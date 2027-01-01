@@ -216,8 +216,8 @@ public class DatabaseIndexCheckerTest {
         String qualifiedTable = schemaPrefix + "\"" + tableId.replace("\"", "\"\"") + "\"";
         String qualifiedIndex = schemaPrefix + "\"" + indexId.replace("\"", "\"\"") + "\"";
 
-        String columns = "user_session_id, offline_flag, user_id, realm_id, created_on, last_session_refresh, version, session_bucket, last_session_refresh_coarse";
-        String values = "'%s', '0', '__test', '__test', 0, 0, 0, 0, 0";
+        String columns = "user_session_id, offline_flag, user_id, realm_id, created_on, last_session_refresh, version, session_bucket, last_session_refresh_coarse, remember_me";
+        String values = "'%s', '0', '__test', '__test', 0, 0, 0, 0, 0, false";
 
         var failure = new AtomicReference<RuntimeException>();
         Thread thread = new Thread(() -> {

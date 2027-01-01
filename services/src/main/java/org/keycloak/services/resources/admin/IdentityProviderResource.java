@@ -41,7 +41,6 @@ import org.keycloak.broker.provider.IdentityProvider;
 import org.keycloak.broker.provider.IdentityProviderFactory;
 import org.keycloak.broker.provider.IdentityProviderMapper;
 import org.keycloak.broker.social.SocialIdentityProvider;
-import org.keycloak.common.Profile;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
 import org.keycloak.models.AdminRoles;
@@ -62,14 +61,10 @@ import org.keycloak.representations.idm.ComponentRepresentation;
 import org.keycloak.representations.idm.IdentityProviderMapperRepresentation;
 import org.keycloak.representations.idm.IdentityProviderMapperTypeRepresentation;
 import org.keycloak.representations.idm.IdentityProviderRepresentation;
-import org.keycloak.representations.idm.ManagementPermissionReference;
 import org.keycloak.services.ErrorResponse;
 import org.keycloak.services.resources.IdentityBrokerService;
 import org.keycloak.services.resources.KeycloakOpenAPI;
 import org.keycloak.services.resources.admin.fgap.AdminPermissionEvaluator;
-import org.keycloak.services.resources.admin.fgap.AdminPermissionManagement;
-import org.keycloak.services.resources.admin.fgap.AdminPermissions;
-import org.keycloak.utils.ProfileHelper;
 
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.extensions.Extension;
@@ -517,71 +512,6 @@ public class IdentityProviderResource {
         session.identityProviders().removeMapper(model);
         adminEvent.operation(OperationType.DELETE).resource(ResourceType.IDENTITY_PROVIDER_MAPPER).resourcePath(session.getContext().getUri()).success();
 
-    }
-
-    /**
-     * Return object stating whether client Authorization permissions have been initialized or not and a reference
-     *
-     * @return
-     */
-    @Path("management/permissions")
-    @GET
-    @Produces(MediaType.APPLICATION_JSON)
-    @NoCache
-    @Tag(name = KeycloakOpenAPI.Admin.Tags.IDENTITY_PROVIDERS)
-    @Operation( summary = "Return object stating whether client Authorization permissions have been initialized or not and a reference")
-    public ManagementPermissionReference getManagementPermissions() {
-        ProfileHelper.requireFeature(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ);
-        this.auth.realm().requireViewIdentityProviders();
-
-        if (identityProviderModel == null) {
-            throw new jakarta.ws.rs.NotFoundException();
-        }
-
-        AdminPermissionManagement permissions = AdminPermissions.management(session, realm);
-        if (!permissions.idps().isPermissionsEnabled(identityProviderModel)) {
-            return new ManagementPermissionReference();
-        }
-        return toMgmtRef(identityProviderModel, permissions);
-    }
-
-    private ManagementPermissionReference toMgmtRef(IdentityProviderModel model, AdminPermissionManagement permissions) {
-        ManagementPermissionReference ref = new ManagementPermissionReference();
-        ref.setEnabled(true);
-        ref.setResource(permissions.idps().resource(model).getId());
-        ref.setScopePermissions(permissions.idps().getPermissions(model));
-        return ref;
-    }
-
-
-    /**
-     * Return object stating whether client Authorization permissions have been initialized or not and a reference
-     *
-     *
-     * @return initialized manage permissions reference
-     */
-    @Path("management/permissions")
-    @PUT
-    @Produces(MediaType.APPLICATION_JSON)
-    @Consumes(MediaType.APPLICATION_JSON)
-    @NoCache
-    @Tag(name = KeycloakOpenAPI.Admin.Tags.IDENTITY_PROVIDERS)
-    @Operation( summary = "Return object stating whether client Authorization permissions have been initialized or not and a reference")
-    public ManagementPermissionReference setManagementPermissionsEnabled(ManagementPermissionReference ref) {
-        ProfileHelper.requireFeature(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ);
-        this.auth.realm().requireManageIdentityProviders();
-        AdminPermissionManagement permissions = AdminPermissions.management(session, realm);
-
-        if (identityProviderModel == null) {
-            throw new jakarta.ws.rs.NotFoundException();
-        }
-
-        permissions.idps().setPermissionsEnabled(identityProviderModel, ref.isEnabled());
-        if (ref.isEnabled()) {
-            return toMgmtRef(identityProviderModel, permissions);
-        } else {
-            return new ManagementPermissionReference();
-        }
     }
 
     @GET

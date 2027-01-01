@@ -29,15 +29,16 @@ import org.keycloak.OAuthErrorException;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
+import org.keycloak.protocol.LoginProtocol;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.oidc.endpoints.AuthorizationEndpoint;
 import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequest;
 import org.keycloak.protocol.oidc.endpoints.request.AuthorizationEndpointRequestParserProcessor;
-import org.keycloak.protocol.oidc.endpoints.request.AuthzEndpointRequestObjectParser;
 import org.keycloak.protocol.oidc.endpoints.request.AuthzEndpointRequestParser;
 import org.keycloak.protocol.oidc.endpoints.request.RequestUriType;
 import org.keycloak.protocol.oidc.par.clientpolicy.context.PushedAuthorizationRequestContext;
 import org.keycloak.protocol.oidc.par.endpoints.request.AuthzEndpointParParser;
+import org.keycloak.protocol.oidc.par.endpoints.request.ParEndpointRequestObjectParser;
 import org.keycloak.representations.idm.ClientPolicyExecutorConfigurationRepresentation;
 import org.keycloak.services.clientpolicy.ClientPolicyContext;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
@@ -92,6 +93,13 @@ public class SecureParContentsExecutor implements ClientPolicyExecutorProvider<C
             throw new ClientPolicyException(OAuthErrorException.INVALID_REQUEST, "PAR request_uri not included.");
         }
 
+        // the request_uri is used as the key of the single use object lookup, so it is checked before that happens:
+        // this executor runs before the authorization endpoint's own length check
+        OIDCLoginProtocol loginProtocol = (OIDCLoginProtocol) session.getProvider(LoginProtocol.class, OIDCLoginProtocol.LOGIN_PROTOCOL);
+        if (loginProtocol.getConfig().isLongerThanAllowed(OIDCLoginProtocol.REQUEST_URI_PARAM, requestUri)) {
+            throw new ClientPolicyException(OAuthErrorException.INVALID_REQUEST_URI, "The size of parameter 'request_uri' is longer than allowed.");
+        }
+
         Map<String, String> requestParametersFromPAR = AuthzEndpointParParser.getRequestObject(session, requestUri);
         if (requestParametersFromPAR == null) {
             throw new ClientPolicyException(OAuthErrorException.INVALID_REQUEST_URI, "PAR not found, not issued or used multiple times.");
@@ -127,7 +135,8 @@ public class SecureParContentsExecutor implements ClientPolicyExecutorProvider<C
         RealmModel realm = session.getContext().getRealm();
         ClientModel client = realm.getClientByClientId(clientId);
 
-        new AuthzEndpointRequestObjectParser(session, requestObjectString, client).parseRequest(request);
+        // Use the PAR parser so the request object is counted exactly as when the PAR endpoint accepted it
+        new ParEndpointRequestObjectParser(session, requestObjectString, client).parseRequest(request);
 
         // from PAR request parameters other than ones included in a request object
         for (String param : requestParametersFromPAR.keySet()) {

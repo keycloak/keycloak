@@ -155,6 +155,7 @@ export const AddTranslationsDialog = ({
                   </Content>
                 </Content>
                 <PaginatingTableToolbar
+                  hasNoFooterToolbarPadding
                   count={translations.length}
                   first={first}
                   max={max}

@@ -124,5 +124,3 @@ UserInfo endpoint restriction::
 +
 * Call the token introspection endpoint instead of UserInfo - the introspection endpoint is designed for lightweight tokens and returns the full claims
 * Exchange the lightweight access token for a full access token using <@links.securingapps id="token-exchange" title="Token Exchange"/> (see *Converting a lightweight access token to a regular access token* above), then call UserInfo with the full token
-+
-If you must use lightweight tokens with the UserInfo endpoint during migration, you can enable a backwards compatibility option in *OpenID Connect Compatibility Modes* by enabling *Allow UserInfo with lightweight access token* on the client that issues the lightweight tokens.

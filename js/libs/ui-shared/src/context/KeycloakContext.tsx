@@ -19,18 +19,15 @@ import { BaseEnvironment } from "./environment";
 const ACTION_UPDATE = "action-update";
 
 /**
- * keycloak-js restores the application hash with `history.replaceState` after an
- * OAuth callback. That does not fire `popstate`, and React Router's hash history
- * listens only to `popstate`, so hash-based routers keep the pre-callback
- * location. Notify the router without rewriting the URL or pushing history.
+ * keycloak-js updates the URL with `history.replaceState` after an OAuth
+ * callback (query cleanup with `responseMode: "query"`, or hash restore for
+ * hash routers). That does not fire `popstate`, so React Router keeps the
+ * pre-callback location — including stale `code`/`state` search params that
+ * later `setSearchParams` calls can re-apply. Notify the router without
+ * rewriting the URL or pushing history.
  * Remove once https://github.com/keycloak/keycloak-js/issues/388 is fixed.
  */
-function syncHashAfterReplaceState() {
-  const { hash } = window.location;
-  if (hash.length <= 1) {
-    return;
-  }
-
+function syncRouterAfterReplaceState() {
   window.dispatchEvent(
     new PopStateEvent("popstate", { state: window.history.state }),
   );
@@ -86,7 +83,7 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
   const calledOnce = useRef(false);
   const [init, setInit] = useState(!!externalKeycloak);
   const [error, setError] = useState<unknown>();
-  const pendingActionUpdate = useRef<ActionUpdate>();
+  const pendingActionUpdate = useRef<ActionUpdate | undefined>(undefined);
   const actionUpdates = useRef(new EventTarget());
   const subscribeActionUpdate = useCallback(
     (listener: (update: ActionUpdate) => void) => {
@@ -148,10 +145,9 @@ export const KeycloakProvider = <T extends BaseEnvironment>({
 
     init()
       .then(() => {
-        // keycloak-js restores the application hash via history.replaceState after
-        // login, which does not emit popstate. Notify hash-based routers
-        // (Admin Console createHashRouter) so they observe deep links.
-        syncHashAfterReplaceState();
+        // keycloak-js may have rewritten the URL via replaceState (no popstate).
+        // Sync React Router to the final location before children mount.
+        syncRouterAfterReplaceState();
         setInit(true);
       })
       .catch((error) => setError(error));

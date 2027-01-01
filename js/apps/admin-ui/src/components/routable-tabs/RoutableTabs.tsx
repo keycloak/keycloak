@@ -2,6 +2,7 @@ import { Tab, TabProps, TabsComponent } from "@patternfly/react-core";
 import {
   Children,
   JSXElementConstructor,
+  MouseEvent as ReactMouseEvent,
   PropsWithChildren,
   ReactElement,
   isValidElement,
@@ -38,7 +39,6 @@ type RoutableTabsProps = {
 export const RoutableTabs = ({
   children,
   defaultLocation,
-  onSelect,
   ...otherProps
 }: RoutableTabsProps) => {
   const { pathname } = useLocation();
@@ -79,6 +79,8 @@ export const RoutableTabs = ({
     .sort((a, b) => a.length - b.length)
     .pop();
 
+  const { onSelect, ...tabsProps } = otherProps;
+
   return (
     <AdminTabs
       activeKey={
@@ -87,12 +89,30 @@ export const RoutableTabs = ({
       component={TabsComponent.nav}
       unmountOnExit
       mountOnEnter
-      {...otherProps}
+      {...tabsProps}
       // PF6 nav tabs call preventDefault + history.pushState on href clicks, which
       // bypasses React Router. Navigate here so the route/active tab stay in sync.
       onSelect={(event, eventKey) => {
-        void navigate(eventKey.toString(), { replace: true });
         onSelect?.(event, eventKey);
+
+        // Nav tabs render as anchors. Let modified clicks (new tab/window) follow
+        // the href; otherwise cancel navigation so the active tab does not reload
+        // the console and ordinary clicks stay client-side.
+        const mouse = event as ReactMouseEvent;
+        if (
+          mouse.button > 0 ||
+          mouse.ctrlKey ||
+          mouse.metaKey ||
+          mouse.shiftKey ||
+          mouse.altKey
+        ) {
+          return;
+        }
+
+        event.preventDefault();
+        if (typeof eventKey === "string" && eventKey !== decodeURI(pathname)) {
+          void navigate(eventKey);
+        }
       }}
     >
       {children as any}

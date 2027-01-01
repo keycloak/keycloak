@@ -90,6 +90,7 @@ export const AddClientProfileModal = (props: AddClientProfileModalProps) => {
       <ModalHeader title={t("addClientProfile")} />
       <ModalBody>
         <KeycloakDataTable
+          hasNoFooterToolbarPadding
           loader={loader}
           ariaLabelKey="profilesList"
           searchPlaceholderKey="searchProfile"

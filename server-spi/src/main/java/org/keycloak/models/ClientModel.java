@@ -122,10 +122,6 @@ public interface ClientModel extends ClientScopeModel, RoleContainerModel, Proto
 
     void setAlwaysDisplayInConsole(boolean alwaysDisplayInConsole);
 
-    boolean isSurrogateAuthRequired();
-
-    void setSurrogateAuthRequired(boolean surrogateAuthRequired);
-
     Set<String> getWebOrigins();
 
     void setWebOrigins(Set<String> webOrigins);

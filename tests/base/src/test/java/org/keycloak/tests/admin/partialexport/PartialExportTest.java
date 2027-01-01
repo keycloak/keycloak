@@ -8,11 +8,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.common.constants.ServiceAccountConstants;
 import org.keycloak.common.util.MultivaluedHashMap;
+import org.keycloak.component.ComponentModel;
+import org.keycloak.exportimport.util.ExportUtils;
 import org.keycloak.models.ClientSecretConstants;
+import org.keycloak.models.RealmModel;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ComponentExportRepresentation;
 import org.keycloak.representations.idm.ComponentRepresentation;
@@ -24,12 +29,15 @@ import org.keycloak.representations.idm.ScopeMappingRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.tests.utils.Assert;
 import org.keycloak.util.JsonSerialization;
 
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -47,6 +55,9 @@ public class PartialExportTest {
     @InjectAdminClient
     private Keycloak adminClient;
 
+    @InjectRunOnServer
+    private RunOnServerClient runOnServer;
+
     @BeforeEach
     public void initializeRealm() {
         RealmRepresentation realmRepresentation = loadJson(PartialExportTest.class.getResourceAsStream("partialexport-testrealm.json"), RealmRepresentation.class);
@@ -56,6 +67,25 @@ public class PartialExportTest {
     @AfterEach
     public void cleanupRealm() {
         adminClient.realms().realm(EXPORT_TEST_REALM).remove();
+    }
+
+    @Test
+    public void testExportDoesNotExposeCachedComponentConfig() {
+        runOnServer.run(session -> {
+            RealmModel realm = session.realms().getRealmByName(EXPORT_TEST_REALM);
+            Map<String, ComponentModel> cached = realm.getComponentsStream(realm.getId())
+                    .collect(Collectors.toMap(ComponentModel::getId, Function.identity()));
+            Assertions.assertFalse(cached.isEmpty());
+
+            MultivaluedHashMap<String, ComponentExportRepresentation> exported = ExportUtils.exportComponents(realm, realm.getId());
+
+            exported.values().stream().flatMap(List::stream).forEach(rep -> {
+                ComponentModel model = cached.get(rep.getId());
+                Assertions.assertEquals(model.getConfig(), rep.getConfig());
+                Assertions.assertNotSame(model.getConfig(), rep.getConfig(),
+                        "Exported config of component " + rep.getName() + " must be a copy of the cached config");
+            });
+        });
     }
 
     @Test

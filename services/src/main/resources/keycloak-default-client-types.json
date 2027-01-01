@@ -179,9 +179,6 @@
         "saml.encryption.certificate": {
           "applicable": true
         },
-        "saml.encryption.private.key": {
-          "applicable": true
-        },
         "saml.force.post.binding": {
           "applicable": true
         },
@@ -213,9 +210,6 @@
           "applicable": true
         },
         "saml.signing.certificate": {
-          "applicable": true
-        },
-        "saml.signing.private.key": {
           "applicable": true
         },
         "saml_single_logout_service_url_artifact": {

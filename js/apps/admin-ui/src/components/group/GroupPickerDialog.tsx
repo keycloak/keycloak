@@ -253,6 +253,7 @@ export const GroupPickerDialog = ({
       />
       <ModalBody>
         <PaginatingTableToolbar
+          hasNoFooterToolbarPadding
           count={count}
           first={first}
           max={max}

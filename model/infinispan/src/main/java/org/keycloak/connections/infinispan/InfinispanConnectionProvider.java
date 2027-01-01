@@ -169,13 +169,6 @@ public interface InfinispanConnectionProvider extends Provider {
     <K, V> RemoteCache<K, V> getRemoteCache(String name);
 
     /**
-     * @return Information about cluster topology
-     * @deprecated The logic in {@link TopologyInfo} is not used anymore in Keycloak. To get the node or site name, use {@link #getNodeInfo()}.
-     */
-    @Deprecated(since = "26.5", forRemoval = true)
-    TopologyInfo getTopologyInfo();
-
-    /**
      * @return The information about the local node.
      */
     NodeInfo getNodeInfo();

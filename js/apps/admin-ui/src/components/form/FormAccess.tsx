@@ -77,12 +77,15 @@ export const FormAccess = ({
       }
 
       if (child.props) {
-        const element = child as ReactElement;
-        if (child.type === Controller) {
-          return cloneElement(child, {
+        // React 19 types ReactElement.props as unknown unless parameterized.
+        const element = child as ReactElement<Record<string, any>>;
+        if (element.type === Controller) {
+          return cloneElement(element, {
             ...element.props,
             render: (props: any) => {
-              const renderElement = element.props.render(props);
+              const renderElement = element.props.render(props) as ReactElement<
+                Record<string, any>
+              >;
               return cloneElement(renderElement, {
                 ...renderElement.props,
                 ...newProps,
@@ -94,25 +97,25 @@ export const FormAccess = ({
           element.props.children,
           newProps,
         );
-        if (child.type === TextArea) {
-          return cloneElement(child, {
+        if (element.type === TextArea) {
+          return cloneElement(element, {
             readOnly: newProps.isDisabled,
             children,
-          } as any);
+          });
         }
 
         return cloneElement(
-          child,
-          child.type === FormGroup ||
-            child.type === FormSection ||
-            child.type === FormSectionStack ||
-            child.type === TitledFormSection ||
-            child.type === GridItem ||
-            child.type === Grid ||
-            child.type === ActionGroup ||
-            child.type === ClipboardCopy ||
-            child.type === Stack ||
-            child.type === StackItem
+          element,
+          element.type === FormGroup ||
+            element.type === FormSection ||
+            element.type === FormSectionStack ||
+            element.type === TitledFormSection ||
+            element.type === GridItem ||
+            element.type === Grid ||
+            element.type === ActionGroup ||
+            element.type === ClipboardCopy ||
+            element.type === Stack ||
+            element.type === StackItem
             ? { children }
             : { ...newProps, children },
         );

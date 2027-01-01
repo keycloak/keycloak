@@ -148,6 +148,7 @@ export const AddMapperDialog = (props: AddMapperDialogProps) => {
         )}
         {isBuiltIn && (
           <KeycloakDataTable
+            hasNoFooterToolbarPadding
             loader={rows}
             onSelect={setSelectedRows}
             canSelectAll

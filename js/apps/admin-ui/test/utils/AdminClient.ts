@@ -109,6 +109,23 @@ class AdminClient {
     ).at(0);
   }
 
+  async updateClient(
+    clientName: string,
+    payload: ClientRepresentation,
+    realmName: string = this.#client.realmName,
+  ) {
+    const client = await this.getClient(clientName, realmName);
+    if (!client?.id) {
+      throw new Error(
+        `Client ${clientName} was not found in realm ${realmName}`,
+      );
+    }
+    await this.#client.clients.update(
+      { id: client.id, realm: realmName },
+      { ...client, ...payload },
+    );
+  }
+
   async deleteClient(
     clientName: string,
     realmName: string = this.#client.realmName,

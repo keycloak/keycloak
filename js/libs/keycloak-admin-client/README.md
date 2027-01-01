@@ -282,11 +282,8 @@ Demo code: https://github.com/keycloak/keycloak/blob/main/js/libs/keycloak-admin
 ### [Client Attribute Certificate](https://www.keycloak.org/docs-api/20.0.2/rest-api/index.html#_client_attribute_certificate_resource)
 
 - Get key info (`GET /{realm}/clients/{id}/certificates/{attr}`)
-- Get a keystore file for the client, containing private key and public certificate (`POST /{realm}/clients/{id}/certificates/{attr}/download`)
-- Generate a new certificate with new key pair (`POST /{realm}/clients/{id}/certificates/{attr}/generate`)
-- Generate a new keypair and certificate, and get the private key file Generates a keypair and certificate and serves the private key in a specified keystore format. (`POST /{realm}/clients/{id}/certificates/{attr}/generate-and-download`)
-- Upload certificate and eventually private key (`POST /{realm}/clients/{id}/certificates/{attr}/upload`)
-- Upload only certificate, not private key (`POST /{realm}/clients/{id}/certificates/{attr}/upload-certificate`)
+- Upload a certificate or, where supported, a public key or JSON Web Key Set (`POST /{realm}/clients/{id}/certificates/{attr}/upload-certificate`). SAML signing and encryption require an X.509 certificate.
+- The legacy upload endpoint (`POST /{realm}/clients/{id}/certificates/{attr}/upload`) is deprecated.
 
 ### [Identity Providers](https://www.keycloak.org/docs-api/20.0.2/rest-api/index.html#_identity_providers_resource)
 

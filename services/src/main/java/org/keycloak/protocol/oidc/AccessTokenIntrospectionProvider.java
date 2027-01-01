@@ -23,6 +23,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuth2Constants;
+import org.keycloak.OAuthErrorException;
 import org.keycloak.TokenVerifier;
 import org.keycloak.common.VerificationException;
 import org.keycloak.crypto.CryptoUtils;
@@ -38,11 +39,11 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
-import org.keycloak.protocol.LoginProtocol;
 import org.keycloak.protocol.oidc.verifier.TokenVerifierProvider;
 import org.keycloak.protocol.oidc.verifier.TokenVerifierProviderManager;
 import org.keycloak.representations.AccessToken;
 import org.keycloak.representations.oidc.TokenMetadataRepresentation;
+import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.Urls;
 import org.keycloak.services.util.DefaultClientSessionContext;
 import org.keycloak.services.util.UserSessionUtil;
@@ -230,12 +231,31 @@ public class AccessTokenIntrospectionProvider<T extends AccessToken> implements 
             return false;
         }
 
-        transformedToken = transformAccessToken(this.token, userSession);
+        if (!verifyTokenGrant()) {
+            return false;
+        }
+
+        try {
+            transformedToken = transformAccessToken(this.token, userSession);
+        } catch (ErrorResponseException e) {
+            if (!OAuthErrorException.INVALID_GRANT.equals(e.getError())) {
+                throw e;
+            }
+
+            logger.debugf("Introspection access token for %s client: %s", token.getIssuedFor(), e.getErrorDescription());
+            eventBuilder.detail(Details.REASON, e.getErrorDescription());
+            eventBuilder.error(Errors.INVALID_TOKEN);
+            return false;
+        }
 
         if (!verifyAudience()) {
             return false;
         }
 
+        return true;
+    }
+
+    protected boolean verifyTokenGrant() {
         return true;
     }
 
@@ -307,7 +327,6 @@ public class AccessTokenIntrospectionProvider<T extends AccessToken> implements 
         }
     }
 
-    // Note: This might be possibly removed once option for skip-audience-check for introspection is removed from client and server options
     protected void addAdditionalVerifications(TokenVerifier<T> verifier) {
         TokenVerifierProvider.TokenVerifierProviderContext ctx = new TokenVerifierProvider.TokenVerifierProviderContext((TokenVerifier<AccessToken>) verifier, session, realm, session.getContext().getUri());
         new TokenVerifierProviderManager().additionalAccessTokenVerifications(ctx);
@@ -319,25 +338,6 @@ public class AccessTokenIntrospectionProvider<T extends AccessToken> implements 
         // Check if the authenticated client is in the token's audience (original or transformed)
         String[] audiences = token.getAudience() != null ? token.getAudience() : transformedToken.getAudience();
         if (audiences != null && Arrays.asList(audiences).contains(authenticatedClient.getClientId())) {
-            return true;
-        }
-
-        // Get server-wide configuration from OIDCLoginProtocol
-        OIDCLoginProtocol loginProtocol = (OIDCLoginProtocol) session.getProvider(LoginProtocol.class, OIDCLoginProtocol.LOGIN_PROTOCOL);
-        OIDCProviderConfig config = loginProtocol.getConfig();
-
-        // Check if server-wide backwards compatibility option is enabled
-        if (config.isAllowTokenIntrospectionWithoutAudienceCheck()) {
-            logger.warnf("Client '%s' introspecting token for '%s' without audience check (server-wide setting)",
-                    authenticatedClient.getClientId(), token.getIssuedFor());
-            return true;
-        }
-
-        // Check client option on the authenticated client
-        OIDCAdvancedConfigWrapper clientConfig = OIDCAdvancedConfigWrapper.fromClientModel(authenticatedClient);
-        if (clientConfig.isAllowTokenIntrospectionWithoutAudienceCheck()) {
-            logger.warnf("Client '%s' introspecting token for '%s' without audience check (per-client setting on '%s')",
-                    authenticatedClient.getClientId(), token.getIssuedFor(), authenticatedClient.getClientId());
             return true;
         }
 

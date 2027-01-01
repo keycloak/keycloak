@@ -32,9 +32,7 @@ export const SearchInputComponent = ({
         <TextInputGroupMain
           icon={<SearchIcon />}
           value={value}
-          onChange={(event: React.FormEvent<HTMLInputElement>) =>
-            onChange(event.currentTarget.value)
-          }
+          onChange={(event) => onChange(event.currentTarget.value)}
           onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
             if (event.key === "Enter") {
               event.preventDefault();

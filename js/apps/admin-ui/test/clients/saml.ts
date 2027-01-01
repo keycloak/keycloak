@@ -1,10 +1,10 @@
 import { type Locator, type Page, expect } from "@playwright/test";
+import { chooseFileByLocator } from "../utils/file-chooser.ts";
 import {
   assertSelectValue,
   clickSwitch,
   selectItem,
   switchOff,
-  switchOn,
 } from "../utils/form.ts";
 
 function getTermsOfServiceUrl(page: Page) {
@@ -83,23 +83,17 @@ export async function clickClientSignature(page: Page) {
   await clickSwitch(page, clientSignatureSwitch);
 }
 
-// Assert that the number of certificates enabled matches the number of certificates displayed
-export async function assertCertificates(page: Page) {
-  const certsEnabled = [
-    await page.getByTestId("encryptAssertions").isChecked(),
-    await page.getByTestId("clientSignature").isChecked(),
-  ].filter(Boolean).length;
-
-  await expect(page.getByTestId("certificate")).toHaveCount(certsEnabled);
+export async function assertCertificates(page: Page, expectedCount: number) {
+  await expect(page.getByTestId("certificate")).toHaveCount(expectedCount, {
+    timeout: 5000,
+  });
 }
 
 export async function clickEncryptionAssertions(page: Page) {
   await waitForOpenModalBackdropCleared(page);
-  await switchOn(page, "#encryptAssertions");
-  // Enabling encryption opens SamlKeysDialog; wait for Generate specifically so
-  // we do not match a leftover/animating dialog without that action.
+  await clickSwitch(page, "#encryptAssertions");
   await expect(
-    page.getByRole("dialog").getByTestId("generate").filter({ visible: true }),
+    page.getByRole("dialog").getByTestId("confirm").filter({ visible: true }),
   ).toBeVisible({ timeout: 15_000 });
 }
 
@@ -111,19 +105,16 @@ export async function clickOffEncryptionAssertions(page: Page) {
   await clickSwitch(page, encryptAssertionsSwitch);
 }
 
-export async function clickGenerate(page: Page) {
-  const generate = page
-    .getByRole("dialog")
-    .getByTestId("generate")
-    .filter({ visible: true });
-  await expect(generate).toBeVisible({ timeout: 15_000 });
-  const responsePromise = page.waitForResponse(
-    (res) => res.url().includes("/generate") && res.status() === 200,
-    { timeout: 60000 },
+export async function importCertificate(
+  page: Page,
+  certificatePath = "../../../../../testsuite/integration-arquillian/tests/base/src/test/resources/keys/certificate.pem",
+) {
+  await selectItem(page, page.locator("#format"), "Certificate PEM");
+  await chooseFileByLocator(
+    page,
+    certificatePath,
+    page.getByRole("dialog").getByRole("button", { name: "Browse" }),
   );
-  // PF6 can leave an animating modal backdrop above the dialog actions.
-  await generate.click({ force: true });
-  await responsePromise;
 }
 
 export async function assertNameIdFormatDropdown(page: Page) {

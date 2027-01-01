@@ -35,12 +35,7 @@ import { useConfirmDialog } from "../confirm-dialog/ConfirmDialog";
 
 import "./permissions-tab.css";
 
-type PermissionScreenType =
-  | "clients"
-  | "users"
-  | "groups"
-  | "roles"
-  | "identityProviders";
+type PermissionScreenType = "clients" | "users" | "groups" | "roles";
 
 type PermissionsTabProps = {
   id?: string;
@@ -78,11 +73,6 @@ export const PermissionsTab = ({ id, type }: PermissionsTabProps) => {
         return adminClient.groups.updatePermission({ id: id! }, { enabled });
       case "roles":
         return adminClient.roles.updatePermission({ id: id! }, { enabled });
-      case "identityProviders":
-        return adminClient.identityProviders.updatePermission(
-          { alias: id! },
-          { enabled },
-        );
     }
   };
 
@@ -105,10 +95,6 @@ export const PermissionsTab = ({ id, type }: PermissionsTabProps) => {
               return adminClient.groups.listPermissions({ id: id! });
             case "roles":
               return adminClient.roles.listPermissions({ id: id! });
-            case "identityProviders":
-              return adminClient.identityProviders.listPermissions({
-                alias: id!,
-              });
           }
         })(),
       ]),

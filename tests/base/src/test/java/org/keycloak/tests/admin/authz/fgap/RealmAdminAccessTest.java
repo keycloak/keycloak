@@ -24,6 +24,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.client.Client;
 import jakarta.ws.rs.client.WebTarget;
 import jakarta.ws.rs.core.GenericType;
@@ -32,6 +33,8 @@ import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.BearerAuthFilter;
+import org.keycloak.admin.client.resource.OrganizationResource;
+import org.keycloak.admin.client.resource.OrganizationsResource;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.RoleMappingResource;
 import org.keycloak.admin.client.resource.RoleResource;
@@ -40,10 +43,14 @@ import org.keycloak.authorization.fgap.AdminPermissionsSchema;
 import org.keycloak.common.Profile.Feature;
 import org.keycloak.models.AdminRoles;
 import org.keycloak.models.Constants;
+import org.keycloak.models.RealmModel;
 import org.keycloak.protocol.oidc.mappers.HardcodedRole;
 import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.ClientScopeRepresentation;
+import org.keycloak.representations.idm.GroupRepresentation;
 import org.keycloak.representations.idm.MappingsRepresentation;
+import org.keycloak.representations.idm.MembershipType;
+import org.keycloak.representations.idm.OrganizationRepresentation;
 import org.keycloak.representations.idm.ProtocolMapperRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
@@ -57,8 +64,11 @@ import org.keycloak.testframework.annotations.InjectAdminClientFactory;
 import org.keycloak.testframework.annotations.InjectKeycloakUrls;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.realm.ClientBuilder;
+import org.keycloak.testframework.realm.GroupBuilder;
 import org.keycloak.testframework.realm.OrganizationBuilder;
 import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testframework.remote.runonserver.InjectRunOnServer;
+import org.keycloak.testframework.remote.runonserver.RunOnServerClient;
 import org.keycloak.testframework.server.KeycloakServerConfig;
 import org.keycloak.testframework.server.KeycloakServerConfigBuilder;
 import org.keycloak.testframework.server.KeycloakUrls;
@@ -69,6 +79,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.keycloak.models.utils.ModelToRepresentation.toRepresentation;
 import static org.keycloak.tests.utils.admin.AdminApiUtil.addAdminApiClientScope;
@@ -83,6 +94,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -97,6 +109,9 @@ public class RealmAdminAccessTest extends AbstractPermissionTest {
 
     @InjectKeycloakUrls
     KeycloakUrls keycloakUrls;
+
+    @InjectRunOnServer
+    RunOnServerClient runOnServer;
 
     @Test
     public void testRealmAdminAccess() {
@@ -165,11 +180,95 @@ public class RealmAdminAccessTest extends AbstractPermissionTest {
     }
 
     @Test
+    public void testSameRealmManageRealmRoleCanViewOrganizationCollections() {
+        realm.updateWithCleanup(r -> r.organizationsEnabled(true));
+        String orgId = ApiUtil.getCreatedId(realm.admin().organizations().create(OrganizationBuilder.create("example").build()));
+        UserRepresentation admin = createUser("manage-realm-admin", "password");
+        ClientRepresentation realmManagement = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0);
+        RoleRepresentation manageRealm = realm.admin().clients().get(realmManagement.getId())
+                .roles().get(AdminRoles.MANAGE_REALM).toRepresentation();
+        realm.admin().users().get(admin.getId()).roles().clientLevel(realmManagement.getId()).add(List.of(manageRealm));
+
+        try (Keycloak client = adminClientFactory.create().realm(realm.getName())
+                .username(admin.getUsername()).password("password").clientId(Constants.ADMIN_CLI_CLIENT_ID).build()) {
+            OrganizationsResource organizations = client.realm(realm.getName()).organizations();
+
+            assertThat(organizations.get(orgId).toRepresentation().getId(), is(orgId));
+            assertThat(organizations.list(0, 10).stream().map(OrganizationRepresentation::getId).toList(), is(List.of(orgId)));
+            assertThat(organizations.search("example").stream().map(OrganizationRepresentation::getId).toList(), is(List.of(orgId)));
+            assertThat(organizations.count(null), is(1L));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { AdminRoles.MANAGE_REALM, AdminRoles.MANAGE_ORGANIZATIONS })
+    public void testOrganizationDeletionCleansUpMembersAndGroupsWithoutUserViewRole(String adminRole) {
+        realm.updateWithCleanup(r -> r.organizationsEnabled(true));
+        String realmName = realm.getName();
+        String orgId = ApiUtil.getCreatedId(realm.admin().organizations().create(OrganizationBuilder.create("example").build()));
+        OrganizationResource organization = realm.admin().organizations().get(orgId);
+        String managedId = createUser("managed-member").getId();
+        String unmanagedId = createUser("unmanaged-member").getId();
+        try (Response response = organization.members().addMember(managedId)) {
+            assertThat(response.getStatus(), is(Response.Status.CREATED.getStatusCode()));
+        }
+        try (Response response = organization.members().member(managedId).updateMembershipType(MembershipType.MANAGED)) {
+            assertThat(response.getStatus(), is(Response.Status.NO_CONTENT.getStatusCode()));
+        }
+        try (Response response = organization.members().addMember(unmanagedId)) {
+            assertThat(response.getStatus(), is(Response.Status.CREATED.getStatusCode()));
+        }
+
+        String groupId = ApiUtil.getCreatedId(organization.groups().addTopLevelGroup(GroupBuilder.create("parent").build()));
+        String subgroupId;
+        try (Response response = organization.groups().group(groupId).addSubGroup(GroupBuilder.create("child").build())) {
+            assertThat(response.getStatus(), is(Response.Status.CREATED.getStatusCode()));
+            subgroupId = response.readEntity(GroupRepresentation.class).getId();
+        }
+        organization.groups().group(subgroupId).addMember(unmanagedId);
+
+        UserRepresentation admin = createUser("organization-admin", "password");
+        ClientRepresentation realmManagement = realm.admin().clients().findByClientId(Constants.REALM_MANAGEMENT_CLIENT_ID).get(0);
+        RoleRepresentation role = realm.admin().clients().get(realmManagement.getId()).roles().get(adminRole).toRepresentation();
+        realm.admin().users().get(admin.getId()).roles().clientLevel(realmManagement.getId()).add(List.of(role));
+
+        try (Keycloak client = adminClientFactory.create().realm(realmName)
+                .username(admin.getUsername()).password("password").clientId(Constants.ADMIN_CLI_CLIENT_ID).build();
+                Response response = client.realm(realmName).organizations().get(orgId).delete()) {
+            assertThat(response.getStatus(), is(Response.Status.NO_CONTENT.getStatusCode()));
+        }
+
+        assertThrows(NotFoundException.class, organization::toRepresentation);
+        assertThrows(NotFoundException.class, () -> realm.admin().users().get(managedId).toRepresentation());
+        assertThat(realm.admin().users().get(unmanagedId).toRepresentation().getId(), is(unmanagedId));
+
+        runOnServer.run(session -> {
+            RealmModel realmModel = session.realms().getRealmByName(realmName);
+            assertNull(session.groups().getGroupById(realmModel, groupId));
+            assertNull(session.groups().getGroupById(realmModel, subgroupId));
+        });
+    }
+
+    @Test
     public void testMasterRealmAdminListsResourcesByDelegatedRole() {
         realm.updateWithCleanup(r -> r.organizationsEnabled(true));
         ApiUtil.getCreatedId(realm.admin().organizations().create(OrganizationBuilder.create("example").build()));
         createGroup("example-group");
         UserRepresentation myadmin = realm.admin().users().search("myadmin").get(0);
+        ClientRepresentation myclient = realm.admin().clients().findByClientId("myclient").get(0);
+        RealmResource localTarget = realmAdminClient.realm(realm.getName());
+
+        assertThat(localTarget.users().list(), is(empty()));
+        assertThat(localTarget.users().search(myadmin.getUsername()), is(empty()));
+        assertThat(localTarget.users().searchByUsername(myadmin.getUsername(), true), is(empty()));
+        assertThat(localTarget.users().count(), is(0));
+        assertThat(localTarget.users().count(null, null, null, myadmin.getUsername()), is(0));
+        assertThrows(ForbiddenException.class, () -> localTarget.users().get(myadmin.getId()).toRepresentation());
+        assertThat(localTarget.clients().findAll(), is(empty()));
+        assertThat(localTarget.clients().findByClientId(myclient.getClientId()), is(empty()));
+        assertThat(localTarget.clients().findAll(myclient.getClientId(), null, true, null, null), is(empty()));
+        assertThrows(ForbiddenException.class, () -> localTarget.clients().get(myclient.getId()).toRepresentation());
+
         UserPolicyRepresentation localAdmin = createUserPolicy(realm, adminPermissionsClient, "Local administrator", myadmin.getId());
         createAllPermission(adminPermissionsClient, AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE, localAdmin, Set.of(AdminPermissionsSchema.VIEW));
         assertThat(realmAdminClient.realm(realm.getName()).clients().findAll(), is(not(empty())));
@@ -194,6 +293,34 @@ public class RealmAdminAccessTest extends AbstractPermissionTest {
 
                 RolesResource roles = serverAdmin.realm("master").clients().get(realmClient.getId()).roles();
                 var delegatedRoles = serverAdmin.realm("master").users().get(masterAdmin.getId()).roles().clientLevel(realmClient.getId());
+
+                for (String queryRole : List.of(AdminRoles.QUERY_USERS, AdminRoles.QUERY_CLIENTS)) {
+                    RoleRepresentation role = roles.get(queryRole).toRepresentation();
+                    delegatedRoles.add(List.of(role));
+
+                    try (Keycloak masterQueryClient = adminClientFactory.create().realm("master")
+                            .username("masterqueryadmin").password("password")
+                            .clientId(Constants.ADMIN_CLI_CLIENT_ID).build()) {
+                        RealmResource target = masterQueryClient.realm(realm.getName());
+
+                        if (AdminRoles.QUERY_USERS.equals(queryRole)) {
+                            assertThat(target.users().list(), is(empty()));
+                            assertThat(target.users().search(myadmin.getUsername()), is(empty()));
+                            assertThat(target.users().searchByUsername(myadmin.getUsername(), true), is(empty()));
+                            assertThat(target.users().count(), is(0));
+                            assertThat(target.users().count(null, null, null, myadmin.getUsername()), is(0));
+                            assertThrows(ForbiddenException.class, () -> target.users().get(myadmin.getId()).toRepresentation());
+                        } else {
+                            assertThat(target.clients().findAll(), is(empty()));
+                            assertThat(target.clients().findByClientId(myclient.getClientId()), is(empty()));
+                            assertThat(target.clients().findAll(myclient.getClientId(), null, true, null, null), is(empty()));
+                            assertThrows(ForbiddenException.class, () -> target.clients().get(myclient.getId()).toRepresentation());
+                        }
+                    } finally {
+                        delegatedRoles.remove(List.of(role));
+                    }
+                }
+
                 delegatedRoles.add(Stream.of(AdminRoles.QUERY_USERS, AdminRoles.QUERY_GROUPS, AdminRoles.QUERY_CLIENTS, AdminRoles.QUERY_ORGANIZATIONS)
                         .map(name -> roles.get(name).toRepresentation()).toList());
 

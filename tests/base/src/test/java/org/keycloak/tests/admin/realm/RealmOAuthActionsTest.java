@@ -6,10 +6,15 @@ import java.util.Map;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 
+import org.keycloak.admin.client.Keycloak;
+import org.keycloak.admin.client.resource.ClientResource;
+import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.common.util.Time;
 import org.keycloak.events.Details;
 import org.keycloak.events.admin.OperationType;
 import org.keycloak.events.admin.ResourceType;
+import org.keycloak.models.AdminRoles;
+import org.keycloak.models.Constants;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
 import org.keycloak.protocol.saml.SamlProtocol;
 import org.keycloak.representations.adapters.action.GlobalRequestResult;
@@ -19,6 +24,7 @@ import org.keycloak.representations.idm.ClientRepresentation;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
+import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.annotations.InjectEvents;
 import org.keycloak.testframework.annotations.InjectKeycloakUrls;
@@ -39,6 +45,8 @@ import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -142,6 +150,46 @@ public class RealmOAuthActionsTest extends AbstractRealmTest {
 
         managedRealm.admin().clients().get("test-app-new").remove();
         managedRealm.admin().users().get(AdminApiUtil.findUserByUsername(managedRealm.admin(), "testuser").getId()).remove();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { AdminRoles.MANAGE_REALM, AdminRoles.MANAGE_USERS })
+    public void realmActionsNotifyClientsWithoutClientViewRole(String adminRole) throws InterruptedException {
+        // Disabling FGAP does not remove its permissions client from the shared realm.
+        managedRealm.dirty();
+        int notBefore = Time.currentTime() - 60;
+        RealmRepresentation update = new RealmRepresentation();
+        update.setAdminPermissionsEnabled(true);
+        update.setNotBefore(notBefore);
+        managedRealm.admin().update(update);
+
+        ApiUtil.getCreatedId(managedRealm.admin().clients().create(ClientBuilder.create("notification-client")
+                .protocol(OIDCLoginProtocol.LOGIN_PROTOCOL).adminUrl(testApp.getAdminUri()).build()));
+        testApp.kcAdmin().clear();
+
+        String username = "realm-action-admin";
+        String adminId = ApiUtil.getCreatedId(managedRealm.admin().users().create(UserBuilder.create(username)
+                .name("Realm Action", "Admin").email("realm-action-admin@example.org").password("password").build()));
+        ClientResource realmManagement = AdminApiUtil.findClientByClientId(managedRealm.admin(), Constants.REALM_MANAGEMENT_CLIENT_ID);
+        RoleRepresentation role = realmManagement.roles().get(adminRole).toRepresentation();
+        managedRealm.admin().users().get(adminId).roles().clientLevel(realmManagement.toRepresentation().getId()).add(List.of(role));
+
+        boolean pushRevocation = AdminRoles.MANAGE_REALM.equals(adminRole);
+        try (Keycloak admin = adminClientFactory.create().realm(managedRealm.getName()).clientId(Constants.ADMIN_CLI_CLIENT_ID)
+                .username(username).password("password").build()) {
+            RealmResource realm = admin.realm(managedRealm.getName());
+            GlobalRequestResult result = pushRevocation ? realm.pushRevocation() : realm.logoutAll();
+            assertThat(result.getSuccessRequests(), containsInAnyOrder(testApp.getAdminUri()));
+            assertNull(result.getFailedRequests());
+        }
+
+        if (pushRevocation) {
+            PushNotBeforeAction action = testApp.kcAdmin().getAdminPushNotBefore();
+            assertNotNull(action);
+            assertEquals(notBefore, action.getNotBefore());
+        } else {
+            assertNotNull(testApp.kcAdmin().getAdminLogoutAction());
+        }
     }
 
     @Test

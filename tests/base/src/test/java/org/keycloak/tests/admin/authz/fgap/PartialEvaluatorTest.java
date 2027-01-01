@@ -20,6 +20,7 @@ import org.keycloak.authorization.fgap.evaluation.partial.PartialEvaluator;
 import org.keycloak.authorization.policy.provider.PolicyProvider;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.AdminRoles;
+import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
@@ -39,6 +40,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -81,6 +84,48 @@ public class PartialEvaluatorTest {
             Root<GroupEntity> group = query.from(GroupEntity.class);
             List<Predicate> filters = AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(checkedSession, AdminPermissionsSchema.GROUPS,
                     target, builder, query, group);
+            query.select(builder.count(group)).where(builder.equal(group.get("id"), groupId), builder.and(filters.toArray(Predicate[]::new)));
+            assertEquals(0L, em.createQuery(query).getSingleResult());
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { AdminRoles.QUERY_USERS, AdminRoles.QUERY_CLIENTS })
+    public void crossRealmQueryWithoutMasterAdminClientFailsClosed(String delegatedRole) {
+        realm.updateWithCleanup(r -> r.adminPermissionsEnabled(true));
+        String realmName = realm.getName();
+        runOnServer.run(session -> {
+            session.getTransactionManager().setRollbackOnly();
+            RealmModel target = session.realms().getRealmByName(realmName);
+            session.getContext().setRealm(target);
+            String groupId = target.createGroup("test-group").getId();
+            RealmModel master = target.getMasterAdminClient().getRealm();
+            session.getContext().setRealm(master);
+            UserModel admin = session.users().addUser(master, "partial-evaluation-query-admin");
+            admin.grantRole(target.getMasterAdminClient().getRole(delegatedRole));
+            AdminPermissionsSchema.setAdminUser(session, admin);
+            session.getContext().setRealm(target);
+
+            RealmModel unresolvedTarget = (RealmModel) Proxy.newProxyInstance(RealmModel.class.getClassLoader(),
+                    new Class<?>[] { RealmModel.class }, (proxy, method, args) -> method.getName().equals("getMasterAdminClient")
+                            ? null : method.invoke(target, args));
+            KeycloakContext context = (KeycloakContext) Proxy.newProxyInstance(KeycloakContext.class.getClassLoader(),
+                    new Class<?>[] { KeycloakContext.class }, (proxy, method, args) -> method.getName().equals("getRealm")
+                            ? unresolvedTarget : method.invoke(session.getContext(), args));
+            KeycloakSession unresolvedSession = (KeycloakSession) Proxy.newProxyInstance(KeycloakSession.class.getClassLoader(),
+                    new Class<?>[] { KeycloakSession.class }, (proxy, method, args) -> method.getName().equals("getContext")
+                            ? context : method.invoke(session, args));
+            assertNull(unresolvedSession.getContext().getRealm().getMasterAdminClient());
+
+            EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
+            CriteriaBuilder builder = em.getCriteriaBuilder();
+            CriteriaQuery<Long> query = builder.createQuery(Long.class);
+            Root<GroupEntity> group = query.from(GroupEntity.class);
+            ResourceType resourceType = AdminRoles.QUERY_USERS.equals(delegatedRole)
+                    ? AdminPermissionsSchema.USERS : AdminPermissionsSchema.CLIENTS;
+            List<Predicate> filters = AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(unresolvedSession, resourceType,
+                    target, builder, query, group);
+            assertFalse(filters.isEmpty());
             query.select(builder.count(group)).where(builder.equal(group.get("id"), groupId), builder.and(filters.toArray(Predicate[]::new)));
             assertEquals(0L, em.createQuery(query).getSingleResult());
         });

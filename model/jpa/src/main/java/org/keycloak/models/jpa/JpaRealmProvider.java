@@ -867,7 +867,8 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
 
         realm.removeDefaultGroup(group);
 
-        group.getSubGroupsStream().forEach(realm::removeGroup);
+        List<GroupModel> children = AdminPermissionsSchema.runWithoutAuthorization(session, () -> group.getSubGroupsStream().toList());
+        children.forEach(realm::removeGroup);
 
         GroupEntity groupEntity = em.find(GroupEntity.class, group.getId(), LockModeType.PESSIMISTIC_WRITE);
         if ((groupEntity == null) || (!groupEntity.getRealm().equals(realm.getId()))) {
@@ -987,10 +988,10 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
 
     @Override
     public Stream<ClientModel> getClientsStream(RealmModel realm, Integer firstResult, Integer maxResults) {
-        return closing(getClientIdsStream(realm, firstResult, maxResults).map(id -> new ClientModelLazyDelegate.WithId(session, realm, id)));
+        return closing(getClientIdsStream(realm, firstResult, maxResults, true).map(id -> new ClientModelLazyDelegate.WithId(session, realm, id)));
     }
 
-    private Stream<String> getClientIdsStream(RealmModel realm, Integer firstResult, Integer maxResults) {
+    private Stream<String> getClientIdsStream(RealmModel realm, Integer firstResult, Integer maxResults, boolean filterByPermissions) {
         CriteriaBuilder builder = em.getCriteriaBuilder();
         CriteriaQuery<String> queryBuilder = builder.createQuery(String.class);
         Root<ClientEntity> root = queryBuilder.from(ClientEntity.class);
@@ -999,7 +1000,9 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
         List<Predicate> predicates = new ArrayList<>();
 
         predicates.add(builder.equal(root.get("realmId"), realm.getId()));
-        predicates.addAll(AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(session, AdminPermissionsSchema.CLIENTS, realm, builder, queryBuilder, root));
+        if (filterByPermissions) {
+            predicates.addAll(AdminPermissionsSchema.SCHEMA.applyAuthorizationFilters(session, AdminPermissionsSchema.CLIENTS, realm, builder, queryBuilder, root));
+        }
 
         Predicate finalPredicate = builder.and(predicates.toArray(new Predicate[0]));
         queryBuilder.where(finalPredicate).orderBy(builder.asc(root.get("clientId")));
@@ -1179,7 +1182,7 @@ public class JpaRealmProvider implements RealmProvider, ClientProvider, ClientSc
 
     @Override
     public void removeClients(RealmModel realm) {
-        closing(getClientIdsStream(realm, -1, -1)).forEach((id) -> removeClient(realm, id));
+        closing(getClientIdsStream(realm, -1, -1, false)).forEach(id -> removeClient(realm, id));
     }
 
     @Override

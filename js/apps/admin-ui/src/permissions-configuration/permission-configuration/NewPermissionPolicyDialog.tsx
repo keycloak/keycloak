@@ -5,13 +5,13 @@ import PolicyRepresentation, {
 import PolicyProviderRepresentation from "@keycloak/keycloak-admin-client/lib/defs/policyProviderRepresentation";
 import { useTranslation } from "react-i18next";
 import {
-  ActionGroup,
   AlertVariant,
   Button,
   ButtonVariant,
   Content,
   ContentVariants,
   Form,
+  FormGroup,
   Modal,
   ModalBody,
   ModalHeader,
@@ -217,28 +217,21 @@ export const NewPermissionPolicyDialog = ({
             />
             <LogicSelector />
           </FormProvider>
-          <ActionGroup>
-            <div className="pf-v6-u-mt-md">
-              <Button
-                variant={ButtonVariant.primary}
-                className="pf-v6-u-mr-md"
-                type="submit"
-                data-testid="save"
-                isDisabled={
-                  policies.length === 0 && policyTypeSelector === "aggregate"
-                }
-              >
-                {t("save")}
-              </Button>
-              <Button
-                variant="link"
-                data-testid="cancel"
-                onClick={toggleDialog}
-              >
-                {t("cancel")}
-              </Button>
-            </div>
-          </ActionGroup>
+          <FormGroup isInline>
+            <Button
+              variant={ButtonVariant.primary}
+              type="submit"
+              data-testid="save"
+              isDisabled={
+                policies.length === 0 && policyTypeSelector === "aggregate"
+              }
+            >
+              {t("save")}
+            </Button>
+            <Button variant="link" data-testid="cancel" onClick={toggleDialog}>
+              {t("cancel")}
+            </Button>
+          </FormGroup>
         </Form>
       </ModalBody>
     </Modal>

@@ -18,21 +18,28 @@
 package org.keycloak.authorization.config;
 
 import org.keycloak.Config;
+import org.keycloak.common.Profile;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
+import org.keycloak.provider.EnvironmentDependentProviderFactory;
 import org.keycloak.wellknown.WellKnownProvider;
 import org.keycloak.wellknown.WellKnownProviderFactory;
 
 /**
  * @author <a href="mailto:psilva@redhat.com">Pedro Igor</a>
  */
-public class UmaWellKnownProviderFactory implements WellKnownProviderFactory {
+public class UmaWellKnownProviderFactory implements WellKnownProviderFactory, EnvironmentDependentProviderFactory {
 
     public static final String PROVIDER_ID = "uma2-configuration";
 
     @Override
     public WellKnownProvider create(KeycloakSession session) {
         return new UmaWellKnownProvider(session);
+    }
+
+    @Override
+    public boolean isSupported(Config.Scope config) {
+        return Profile.isFeatureEnabled(Profile.Feature.AUTHORIZATION);
     }
 
     @Override

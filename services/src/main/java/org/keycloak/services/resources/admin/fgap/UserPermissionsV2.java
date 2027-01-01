@@ -25,15 +25,14 @@ import jakarta.ws.rs.ForbiddenException;
 import org.keycloak.authorization.AuthorizationProvider;
 import org.keycloak.authorization.common.DefaultEvaluationContext;
 import org.keycloak.authorization.fgap.AdminPermissionsSchema;
-import org.keycloak.authorization.identity.UserModelIdentity;
 import org.keycloak.authorization.model.Policy;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.models.AdminRoles;
-import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.UserModel;
 import org.keycloak.services.resources.admin.fgap.ModelRecord.UserModelRecord;
 
+import static org.keycloak.authorization.fgap.AdminPermissionsSchema.getResourceViewRoles;
 import static org.keycloak.authorization.policy.evaluation.EvaluationContext.CLIENT_ID_ATTRIBUTE;
 
 class UserPermissionsV2 extends UserPermissions {
@@ -59,7 +58,7 @@ class UserPermissionsV2 extends UserPermissions {
 
     @Override
     public boolean canView(UserModel user) {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_USERS, AdminRoles.VIEW_USERS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.USERS))) {
             return true;
         }
 
@@ -68,7 +67,7 @@ class UserPermissionsV2 extends UserPermissions {
 
     @Override
     public boolean canView() {
-        if (root.hasOneAdminRole(AdminRoles.MANAGE_USERS, AdminRoles.VIEW_USERS)) {
+        if (root.hasOneAdminRole(getResourceViewRoles(AdminPermissionsSchema.USERS))) {
             return true;
         }
 
@@ -122,15 +121,13 @@ class UserPermissionsV2 extends UserPermissions {
     }
 
     @Override
-    public boolean canImpersonate(UserModel user, ClientModel requester) {
+    public boolean canImpersonate(UserModel user) {
         boolean hasImpersonationPermission;
 
         if (root.hasOneAdminRole(AdminRoles.IMPERSONATION)) {
             hasImpersonationPermission = true;
         } else {
-            DefaultEvaluationContext context = requester == null ? null :
-                    new DefaultEvaluationContext(new UserModelIdentity(root.realm, user), Map.of(CLIENT_ID_ATTRIBUTE, List.of(requester.getClientId())), session);
-            hasImpersonationPermission = eval.hasPermission(new UserModelRecord(user), context, AdminPermissionsSchema.IMPERSONATE);
+            hasImpersonationPermission = eval.hasPermission(new UserModelRecord(user), null, AdminPermissionsSchema.IMPERSONATE);
         }
 
         if (hasImpersonationPermission && hasHigherPrivilegesThanAdmin(user)) {
@@ -194,17 +191,6 @@ class UserPermissionsV2 extends UserPermissions {
         if (!canResetPassword(user)) {
             throw new ForbiddenException();
         }
-    }
-
-    // todo this method should be removed and replaced by canImpersonate(user, client); once V1 is removed
-    @Override
-    public boolean canClientImpersonate(ClientModel client, UserModel user) {
-        return canImpersonate(user, client);
-    }
-
-    @Override
-    public boolean isImpersonatable(UserModel user, ClientModel requester) {
-        throw new UnsupportedOperationException("Not supported in V2");
     }
 
     @Override

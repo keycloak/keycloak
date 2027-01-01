@@ -129,7 +129,7 @@ export const MultiLineInput = ({
   };
 
   return (
-    <div id={id}>
+    <div id={id} className="keycloak__multi-line-input">
       {fields.map((value, index) => (
         <Fragment key={index}>
           <InputGroup className="pf-v6-u-mb-xs">

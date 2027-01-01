@@ -67,9 +67,39 @@ public class SMTPUtil {
             return email;
         }
         try {
-            return email.substring(0, idx) + '@' + IDN.toASCII(email.substring(idx + 1));
+            String domain = email.substring(idx + 1);
+            String asciiDomain = IDN.toASCII(domain);
+            // Java's IDNA2003 conversion maps "straße.de" to "strasse.de", although these are distinct domains.
+            // The intended A-label is "xn--strae-oqa.de" under non-transitional IDNA processing.
+            // Ignore ASCII letter casing when checking the round trip, but keep non-ASCII characters exact.
+            // Reject a conversion that does not round-trip instead of delivering mail to the mapped domain.
+            // Such an address needs SMTPUTF8 or a non-transitional IDNA converter to preserve its destination.
+            if (!domain.chars().allMatch(c -> c < 128) && !equalsIgnoringAsciiCase(IDN.toUnicode(asciiDomain), domain)) {
+                return null;
+            }
+            return email.substring(0, idx) + '@' + asciiDomain;
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    private static boolean equalsIgnoringAsciiCase(String left, String right) {
+        if (left.length() != right.length()) {
+            return false;
+        }
+        for (int i = 0; i < left.length(); i++) {
+            char leftChar = left.charAt(i);
+            char rightChar = right.charAt(i);
+            if (leftChar >= 'A' && leftChar <= 'Z') {
+                leftChar += 'a' - 'A';
+            }
+            if (rightChar >= 'A' && rightChar <= 'Z') {
+                rightChar += 'a' - 'A';
+            }
+            if (leftChar != rightChar) {
+                return false;
+            }
+        }
+        return true;
     }
 }

@@ -40,7 +40,6 @@ import { useConfirmDialog } from "../../components/confirm-dialog/ConfirmDialog"
 import { DynamicComponents } from "../../components/dynamic/DynamicComponents";
 import { FixedButtonsGroup } from "../../components/form/FixedButtonGroup";
 import { FormAccess } from "../../components/form/FormAccess";
-import { PermissionsTab } from "../../components/permission-tab/PermissionTab";
 import {
   RoutableTabs,
   useRoutableTab,
@@ -391,7 +390,6 @@ export default function DetailSettings() {
   const settingsTab = useRoutableTab(toTab("settings"));
   const mappersTab = useRoutableTab(toTab("mappers"));
   const organizationsTab = useRoutableTab(toTab("organizations"));
-  const permissionsTab = useRoutableTab(toTab("permissions"));
   const eventsTab = useRoutableTab(toTab("events"));
 
   const save = async (savedProvider?: IdentityProviderRepresentation) => {
@@ -939,16 +937,6 @@ export default function DetailSettings() {
                   <IdpDomainsTab alias={alias} />
                 </Tab>
               </AdminTabs>
-            </Tab>
-          )}
-          {isFeatureEnabled(Feature.AdminFineGrainedAuthz) && (
-            <Tab
-              id="permissions"
-              data-testid="permissionsTab"
-              title={<TabTitleText>{t("permissions")}</TabTitleText>}
-              {...permissionsTab}
-            >
-              <PermissionsTab id={alias} type="identityProviders" />
             </Tab>
           )}
           {realmRepresentation.adminEventsEnabled &&

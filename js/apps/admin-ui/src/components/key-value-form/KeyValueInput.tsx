@@ -2,9 +2,6 @@ import {
   ActionList,
   ActionListItem,
   Button,
-  EmptyState,
-  EmptyStateBody,
-  EmptyStateFooter,
   Grid,
   GridItem,
   HelperText,
@@ -20,6 +17,7 @@ import {
   useWatch,
 } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { AttributeEmptyState } from "./AttributeEmptyState";
 
 export type DefaultValue = {
   key: string;
@@ -40,6 +38,7 @@ type KeyValueInputProps = PropsWithChildren & {
   name: string;
   label?: string;
   isDisabled?: boolean;
+  isEmptyStateCompact?: boolean;
   keyLabel?: string;
   valueLabel?: string;
   KeyComponent?: FunctionComponent<Field>;
@@ -51,6 +50,7 @@ export const KeyValueInput = ({
   name,
   label = "attributes",
   isDisabled = false,
+  isEmptyStateCompact = true,
   keyLabel = "key",
   valueLabel = "value",
   KeyComponent,
@@ -167,7 +167,6 @@ export const KeyValueInput = ({
         <ActionListItem>
           <Button
             data-testid={`${name}-add-row`}
-            className="pf-v6-u-px-0 pf-v6-u-mt-sm"
             variant="link"
             icon={<PlusCircleIcon />}
             onClick={appendNew}
@@ -179,24 +178,12 @@ export const KeyValueInput = ({
       </ActionList>
     </>
   ) : (
-    <EmptyState
-      data-testid={`${name}-empty-state`}
-      className="pf-v6-u-p-0"
-      variant="xs"
-    >
-      <EmptyStateBody>{t("missingAttributes", { label })}</EmptyStateBody>
-      <EmptyStateFooter>
-        <Button
-          data-testid={`${name}-add-row`}
-          variant="link"
-          icon={<PlusCircleIcon />}
-          size="sm"
-          onClick={appendNew}
-          isDisabled={isDisabled}
-        >
-          {t("addAttribute", { label })}
-        </Button>
-      </EmptyStateFooter>
-    </EmptyState>
+    <AttributeEmptyState
+      name={name}
+      label={label}
+      onAdd={appendNew}
+      isDisabled={isDisabled}
+      isCompact={isEmptyStateCompact}
+    />
   );
 };

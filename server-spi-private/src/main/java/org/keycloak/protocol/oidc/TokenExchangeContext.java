@@ -175,10 +175,6 @@ public class TokenExchangeContext {
             return formParams.getFirst(OAuth2Constants.SUBJECT_TOKEN_TYPE);
         }
 
-        public String getSubjectIssuer() {
-            return formParams.getFirst(OAuth2Constants.SUBJECT_ISSUER);
-        }
-
     }
 
 }

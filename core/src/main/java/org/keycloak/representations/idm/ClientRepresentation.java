@@ -35,6 +35,7 @@ public class ClientRepresentation {
     protected String rootUrl;
     protected String adminUrl;
     protected String baseUrl;
+    @Deprecated
     protected Boolean surrogateAuthRequired;
     protected Boolean enabled;
     protected Boolean alwaysDisplayInConsole;
@@ -139,10 +140,12 @@ public class ClientRepresentation {
         this.alwaysDisplayInConsole = alwaysDisplayInConsole;
     }
 
+    @Deprecated
     public Boolean isSurrogateAuthRequired() {
         return surrogateAuthRequired;
     }
 
+    @Deprecated
     public void setSurrogateAuthRequired(Boolean surrogateAuthRequired) {
         this.surrogateAuthRequired = surrogateAuthRequired;
     }

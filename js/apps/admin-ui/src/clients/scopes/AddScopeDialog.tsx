@@ -19,6 +19,7 @@ import {
   CaretUpIcon,
   FilterIcon,
 } from "@patternfly/react-icons";
+import { cellWidth, TableText } from "@patternfly/react-table";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -183,6 +184,7 @@ export const AddScopeDialog = ({
       />
       <ModalBody>
         <KeycloakDataTable
+          hasNoFooterToolbarPadding
           loader={clientScopes}
           ariaLabelKey="chooseAMapperType"
           searchPlaceholderKey={
@@ -270,6 +272,7 @@ export const AddScopeDialog = ({
           columns={[
             {
               name: "name",
+              transforms: [cellWidth(20)],
               cellRenderer: (row) => (
                 <>
                   {row.name}{" "}
@@ -280,11 +283,15 @@ export const AddScopeDialog = ({
             {
               name: "protocol",
               displayKey: "protocol",
+              transforms: [cellWidth(20)],
               cellRenderer: (client) =>
                 getProtocolName(t, client.protocol ?? "openid-connect"),
             },
             {
               name: "description",
+              cellRenderer: ({ description }) => (
+                <TableText wrapModifier="truncate">{description}</TableText>
+              ),
             },
           ]}
           emptyState={

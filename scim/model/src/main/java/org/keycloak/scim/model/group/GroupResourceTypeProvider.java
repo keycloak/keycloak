@@ -183,7 +183,8 @@ public class GroupResourceTypeProvider extends AbstractScimResourceTypeProvider<
     public boolean onDelete(GroupModel model) {
         RealmModel realm = session.getContext().getRealm();
         Permissions permissions = session.getContext().getPermissions();
-        rejectIfAdminDescendant(model, permissions);
+
+        AdminPermissionsSchema.runWithoutAuthorization(session, () -> rejectIfAdminDescendant(model, permissions));
         return session.groups().removeGroup(realm, model);
     }
 

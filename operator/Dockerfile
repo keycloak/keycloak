@@ -1,9 +1,9 @@
-FROM registry.access.redhat.com/ubi9 AS ubi-micro-build
+FROM registry.access.redhat.com/ubi10 AS ubi-micro-build
 
 ADD target/ubi-null.sh /tmp/
 RUN bash /tmp/ubi-null.sh java-25-openjdk-headless glibc-langpack-en
 
-FROM registry.access.redhat.com/ubi9-micro
+FROM registry.access.redhat.com/ubi10-micro
 ENV LANG=en_US.UTF-8
 
 COPY --from=ubi-micro-build /tmp/null/rootfs/ /

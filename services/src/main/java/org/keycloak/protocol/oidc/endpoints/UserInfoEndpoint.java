@@ -31,6 +31,7 @@ import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.OAuth2Constants;
+import org.keycloak.OAuthErrorException;
 import org.keycloak.TokenCategory;
 import org.keycloak.TokenVerifier;
 import org.keycloak.common.ClientConnection;
@@ -61,10 +62,8 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
-import org.keycloak.protocol.LoginProtocol;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
-import org.keycloak.protocol.oidc.OIDCProviderConfig;
 import org.keycloak.protocol.oidc.TokenManager;
 import org.keycloak.protocol.oidc.TokenManager.NotBeforeCheck;
 import org.keycloak.protocol.oidc.encode.AccessTokenContext;
@@ -73,6 +72,7 @@ import org.keycloak.protocol.oidc.utils.ContentTypeValidationUtil;
 import org.keycloak.protocol.oidc.verifier.TokenVerifierProvider;
 import org.keycloak.protocol.oidc.verifier.TokenVerifierProviderManager;
 import org.keycloak.representations.AccessToken;
+import org.keycloak.services.ErrorResponseException;
 import org.keycloak.services.Urls;
 import org.keycloak.services.clientpolicy.ClientPolicyException;
 import org.keycloak.services.clientpolicy.context.UserInfoRequestContext;
@@ -294,24 +294,10 @@ public class UserInfoEndpoint {
         boolean isAccessTokenLightweight = AccessTokenContext.TokenType.LIGHTWEIGHT.equals(tokenContext.getTokenType());
 
         if (isAccessTokenLightweight) {
-            OIDCLoginProtocol loginProtocol = (OIDCLoginProtocol) session.getProvider(LoginProtocol.class, OIDCLoginProtocol.LOGIN_PROTOCOL);
-            OIDCProviderConfig config = loginProtocol.getConfig();
-
-            if (!config.isAllowUserinfoWithLightweightAccessToken()) {
-                OIDCAdvancedConfigWrapper clientConfig = OIDCAdvancedConfigWrapper.fromClientModel(clientModel);
-                if (!clientConfig.isAllowUserinfoWithLightweightAccessToken()) {
-                    String errorMessage = "Lightweight access token not allowed for userinfo endpoint";
-                    event.detail(Details.REASON, errorMessage);
-                    event.error(Errors.INVALID_TOKEN);
-                    throw error.invalidToken(errorMessage);
-                } else {
-                    logger.warnf("Client '%s' using lightweight access token for userinfo (per-client setting on '%s')",
-                            clientModel.getClientId(), clientModel.getClientId());
-                }
-            } else {
-                logger.warnf("Client '%s' using lightweight access token for userinfo (server-wide setting)",
-                        clientModel.getClientId());
-            }
+            String errorMessage = "Lightweight access token not allowed for userinfo endpoint";
+            event.detail(Details.REASON, errorMessage);
+            event.error(Errors.INVALID_TOKEN);
+            throw error.invalidToken(errorMessage);
         }
 
         // Existence of authenticatedClientSession for our client already handled before
@@ -332,7 +318,18 @@ public class UserInfoEndpoint {
 
         AccessToken userInfo = new AccessToken();
 
-        userInfo = tokenManager.transformUserInfoAccessToken(session, token, userInfo, userSession, clientSessionCtx);
+        try {
+            userInfo = tokenManager.transformUserInfoAccessToken(session, token, userInfo, userSession, clientSessionCtx);
+        } catch (ErrorResponseException e) {
+            if (!OAuthErrorException.INVALID_GRANT.equals(e.getError())) {
+                throw e;
+            }
+
+            event.detail(Details.REASON, e.getErrorDescription());
+            event.error(Errors.INVALID_TOKEN);
+            throw error.invalidToken(e.getErrorDescription());
+        }
+
         Map<String, Object> claims = tokenManager.generateUserInfoClaims(userInfo, userModel);
 
         Response.ResponseBuilder responseBuilder;

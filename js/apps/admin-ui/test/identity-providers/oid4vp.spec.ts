@@ -61,7 +61,7 @@ test.describe.serial("OpenID4VP identity provider test", () => {
       `${SERVER_URL}/realms/master/protocol/openid-connect/certs`,
     );
     await page.goto(
-      `${SERVER_URL}/admin/master/console/#/${realmName}/identity-providers/oid4vp/add`,
+      `${SERVER_URL}/admin/master/console/${realmName}/identity-providers/oid4vp/add`,
     );
 
     await fillCredential(page, 0, "pid", "urn:eudi:pid:1");
@@ -99,7 +99,7 @@ test.describe.serial("OpenID4VP identity provider test", () => {
     page,
   }) => {
     await page.goto(
-      `${SERVER_URL}/admin/master/console/#/${realmName}/identity-providers/oid4vp/${alias}/settings`,
+      `${SERVER_URL}/admin/master/console/${realmName}/identity-providers/oid4vp/${alias}/settings`,
     );
 
     await page.getByTestId("addCredential").click();
@@ -131,7 +131,7 @@ test.describe.serial("OpenID4VP identity provider test", () => {
     page,
   }) => {
     await page.goto(
-      `${SERVER_URL}/admin/master/console/#/${realmName}/identity-providers/oid4vp/${alias}/settings`,
+      `${SERVER_URL}/admin/master/console/${realmName}/identity-providers/oid4vp/${alias}/settings`,
     );
     await goToMappersTab(page);
     await addMapper(page, "oid4vp-sd-jwt-user-attribute", "employee-mapper");
@@ -149,7 +149,7 @@ test.describe.serial("OpenID4VP identity provider test", () => {
     page,
   }) => {
     await page.goto(
-      `${SERVER_URL}/admin/master/console/#/${realmName}/identity-providers/oid4vp/${alias}/settings`,
+      `${SERVER_URL}/admin/master/console/${realmName}/identity-providers/oid4vp/${alias}/settings`,
     );
 
     await page.getByTestId("addCredentialSetOption0").click();
@@ -173,7 +173,7 @@ test.describe.serial("OpenID4VP identity provider test", () => {
     page,
   }) => {
     await page.goto(
-      `${SERVER_URL}/admin/master/console/#/${realmName}/identity-providers/oid4vp/add`,
+      `${SERVER_URL}/admin/master/console/${realmName}/identity-providers/oid4vp/add`,
     );
     await page.getByTestId("alias").fill("oid4vp-removed");
 

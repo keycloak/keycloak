@@ -312,13 +312,18 @@ public class SMTPConnectionTest {
                 null, null, null, null, null));
         assertStatus(response, 500);
 
-        // utf-8 on from but in domain part is allowed and transformed
+        // utf-8 on domain part is not allowed if allowutf8 not present
         response = adminClient.realms().realm(managedRealm.getName()).testSMTPConnection(settings("127.0.0.1", "3025", "auto@keycloakñ.org",
                 null, null, null, null, null));
-        assertStatus(response, 204);
-        assertMailReceived("auto@xn--keycloak-k3a.org");
+        assertStatus(response, 500);
 
-        // GreenMail advertises SMTPUTF8, so a UTF-8 sender is allowed
+        // GreenMail advertises SMTPUTF8, so a UTF-8 in domain is allowed if utf8 configured
+        response = adminClient.realms().realm(managedRealm.getName()).testSMTPConnection(smtpMap("127.0.0.1", "3025", "auto@keycloakñ.org",
+                null, null, null, null, null, null, null, "true"));
+        assertStatus(response, 204);
+        assertMailReceived();
+
+        // GreenMail advertises SMTPUTF8, so a UTF-8 in username is allowed if utf8 configured
         response = adminClient.realms().realm(managedRealm.getName()).testSMTPConnection(smtpMap("127.0.0.1", "3025", "autoñ@keycloak.org",
                 null, null, null, null, null, null, null, "true"));
         assertStatus(response, 204);

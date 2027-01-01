@@ -8,11 +8,11 @@ import {
   useFetch,
 } from "@keycloak/keycloak-ui-shared";
 import {
-  ActionGroup,
   AlertVariant,
   Button,
   ButtonVariant,
   Form,
+  FormGroup,
   Modal,
   ModalBody,
   ModalHeader,
@@ -131,7 +131,7 @@ export const RequiredActionConfigModal = ({
               properties={configDescription?.properties || []}
             />
           </FormProvider>
-          <ActionGroup>
+          <FormGroup isInline>
             <Button data-testid="save" variant="primary" type="submit">
               {t("save")}
             </Button>
@@ -159,7 +159,7 @@ export const RequiredActionConfigModal = ({
             >
               {t("clear")}
             </Button>
-          </ActionGroup>
+          </FormGroup>
         </Form>
       </ModalBody>
     </Modal>

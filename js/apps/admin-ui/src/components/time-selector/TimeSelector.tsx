@@ -10,7 +10,13 @@ import {
   TextInput,
   TextInputProps,
 } from "@patternfly/react-core";
-import { useEffect, useMemo, useState } from "react";
+import {
+  forwardRef,
+  type ForwardedRef,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 export type Unit = "second" | "minute" | "hour" | "day";
@@ -54,15 +60,18 @@ export const toHumanFormat = (value: number, locale: string) => {
   return formatter.format(value / timeUnit.multiplier);
 };
 
-export const TimeSelector = ({
-  value,
-  units = ["second", "minute", "hour", "day"],
-  onChange,
-  className,
-  min,
-  menuAppendTo,
-  ...rest
-}: TimeSelectorProps) => {
+function TimeSelectorInput(
+  {
+    value,
+    units = ["second", "minute", "hour", "day"],
+    onChange,
+    className,
+    min,
+    menuAppendTo,
+    ...rest
+  }: TimeSelectorProps,
+  ref: ForwardedRef<HTMLInputElement>,
+) {
   const { t } = useTranslation();
 
   const [lastMultiplier, setLastMultiplier] = useState<number>();
@@ -124,6 +133,7 @@ export const TimeSelector = ({
       <SplitItem>
         <TextInput
           {...rest}
+          ref={ref}
           type="number"
           aria-label="kc-time"
           min={min || 0}
@@ -165,4 +175,6 @@ export const TimeSelector = ({
       </SplitItem>
     </Split>
   );
-};
+}
+
+export const TimeSelector = forwardRef(TimeSelectorInput);

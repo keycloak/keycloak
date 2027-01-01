@@ -12,8 +12,8 @@ import org.keycloak.models.ClientScopeModel;
 import org.keycloak.models.Constants;
 import org.keycloak.models.ProtocolMapperModel;
 import org.keycloak.models.utils.ModelToRepresentation;
-import org.keycloak.protocol.oidc.OIDCConfigAttributes;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
+import org.keycloak.protocol.oidc.mappers.AudienceProtocolMapper;
 import org.keycloak.protocol.oidc.mappers.ParameterizedScopeMapper;
 import org.keycloak.protocol.oidc.mappers.ParameterizedScopeUserPropertyMapper;
 import org.keycloak.protocol.oidc.scope.StringScopeType;
@@ -458,7 +458,9 @@ public class ParameterizedScopeMapperTest {
                     .consentRequired(Boolean.TRUE)
                     .redirectUris("*")
                     .secret("password")
-                    .attribute(OIDCConfigAttributes.ALLOW_TOKEN_INTROSPECTION_WITHOUT_AUDIENCE_CHECK, "true");
+                    // Audience mapper so this client is in its own tokens' audience, which introspection requires
+                    .protocolMappers(ModelToRepresentation.toRepresentation(
+                            AudienceProtocolMapper.createClaimMapper("audience-to-itself", CLIENT_ID, null, true, false, true)));
         }
     }
 

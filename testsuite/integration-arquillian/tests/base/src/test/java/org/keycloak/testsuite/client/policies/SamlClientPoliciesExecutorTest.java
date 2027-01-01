@@ -191,6 +191,7 @@ public class SamlClientPoliciesExecutorTest extends AbstractTestRealmKeycloakTes
         final RealmResource realm = managedRealm.admin();
         try {
             final ClientRepresentation client = createSecureClient("test-saml-client");
+            client.getAttributes().put(SamlConfigAttributes.SAML_SIGNING_CERTIFICATE_ATTRIBUTE, CERTIFICATE);
             client.getAttributes().put(SamlConfigAttributes.SAML_CLIENT_SIGNATURE_ATTRIBUTE, Boolean.FALSE.toString());
 
             // create a client without client signature
@@ -233,7 +234,6 @@ public class SamlClientPoliciesExecutorTest extends AbstractTestRealmKeycloakTes
             client.getAttributes().put(SamlConfigAttributes.SAML_CLIENT_SIGNATURE_ATTRIBUTE, Boolean.TRUE.toString());
             client.getAttributes().put(SamlConfigAttributes.SAML_SERVER_SIGNATURE, Boolean.TRUE.toString());
             client.getAttributes().put(SamlConfigAttributes.SAML_ASSERTION_SIGNATURE, Boolean.FALSE.toString());
-            client.getAttributes().put(SamlConfigAttributes.SAML_SIGNING_CERTIFICATE_ATTRIBUTE, CERTIFICATE);
             testClientOperation(client, null, c -> updateClient(realm, c));
 
             testAuthenticationPostSignatureSuccess(realm, client, PRIVATE_KEY, CERTIFICATE);

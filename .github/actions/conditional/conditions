@@ -29,6 +29,7 @@ pom.xml                                     ci ci-quarkus ci-store ci-webauthn o
 federation/sssd/                            ci ci-sssd
 
 quarkus/                                    ci-quarkus guides
+quarkus/container/                          operator
 
 model/                                      ci-store
 testsuite/model/                            ci-store

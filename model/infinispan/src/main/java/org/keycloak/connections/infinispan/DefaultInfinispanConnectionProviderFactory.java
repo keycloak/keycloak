@@ -62,13 +62,11 @@ import org.keycloak.provider.ServerInfoAwareProviderFactory;
 import org.keycloak.services.resources.ShutdownDelayInitiatedEvent;
 import org.keycloak.spi.infinispan.CacheEmbeddedConfigProvider;
 import org.keycloak.spi.infinispan.CacheRemoteConfigProvider;
-import org.keycloak.spi.infinispan.impl.embedded.CacheConfigurator;
 
 import org.infinispan.client.hotrod.RemoteCacheManager;
 import org.infinispan.commons.configuration.io.ConfigurationWriter;
 import org.infinispan.commons.io.StringBuilderWriter;
 import org.infinispan.commons.util.Version;
-import org.infinispan.configuration.cache.Configuration;
 import org.infinispan.configuration.parsing.ConfigurationBuilderHolder;
 import org.infinispan.configuration.parsing.ParserRegistry;
 import org.infinispan.factories.GlobalComponentRegistry;
@@ -250,7 +248,6 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
                 return connectionProvider;
             }
             injectKeycloakTimeService(cacheManager);
-            var topologyInfo = new TopologyInfo(cacheManager);
             var nodeInfo = NodeInfo.of(cacheManager);
             logger.info(nodeInfo.printInfo());
 
@@ -258,8 +255,8 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
 
             this.remoteCacheManager = createRemoteCacheManager(keycloakSession);
             this.connectionProvider = InfinispanUtils.isRemoteInfinispan() ?
-                    new RemoteInfinispanConnectionProvider(cacheManager, remoteCacheManager, topologyInfo, nodeInfo) :
-                    new DefaultInfinispanConnectionProvider(cacheManager, topologyInfo, nodeInfo);
+                    new RemoteInfinispanConnectionProvider(cacheManager, remoteCacheManager, nodeInfo) :
+                    new DefaultInfinispanConnectionProvider(cacheManager, nodeInfo);
 
             clusterHealth = GlobalComponentRegistry.componentOf(cacheManager, ClusterHealth.class);
             return connectionProvider;
@@ -384,39 +381,6 @@ public class DefaultInfinispanConnectionProviderFactory implements InfinispanCon
         );
         KeycloakIndexSchemaUtil.uploadAndReindexCaches(rcm, KeycloakModelSchema.INSTANCE, entities);
         return rcm;
-    }
-
-    /**
-     * @deprecated not invoked anymore. Overwrite {@link #createEmbeddedCacheManager(KeycloakSession)}.
-     */
-    @Deprecated(since = "26.0", forRemoval = true)
-    protected EmbeddedCacheManager initContainerManaged(EmbeddedCacheManager cacheManager) {
-        throw new UnsupportedOperationException();
-    }
-
-    /**
-     * @deprecated not used anymore. Overwrite {@link #createEmbeddedCacheManager(KeycloakSession)} if you want to
-     * create a custom {@link EmbeddedCacheManager}.
-     */
-    @Deprecated(since = "26.3", forRemoval = true)
-    protected EmbeddedCacheManager initEmbedded() {
-        throw new UnsupportedOperationException();
-    }
-
-    /**
-     * @deprecated not used anymore
-     */
-    @Deprecated(since = "26.3", forRemoval = true)
-    protected Configuration getKeysCacheConfig() {
-        return CacheConfigurator.getCacheConfiguration(KEYS_CACHE_NAME, true).build();
-    }
-
-    /**
-     * @deprecated Use {@link CacheConfigurator#getCrlCacheConfig()}
-     */
-    @Deprecated(since = "26.3", forRemoval = true)
-    protected Configuration getCrlCacheConfig() {
-        return CacheConfigurator.getCrlCacheConfig().build();
     }
 
     private void registerSystemWideListeners(KeycloakSession session) {

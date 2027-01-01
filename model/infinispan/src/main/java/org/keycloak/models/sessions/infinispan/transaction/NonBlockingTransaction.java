@@ -46,6 +46,15 @@ public interface NonBlockingTransaction {
     void asyncCommit(AggregateCompletionStage<Void> stage, Consumer<DatabaseUpdate> databaseUpdates);
 
     /**
+     * Publishes cache changes that depend on a successful database commit.
+     * Transactions without database-backed cache changes need no action.
+     *
+     * @param stage collects the asynchronous cache writes
+     */
+    default void asyncPostDatabaseCommit(AggregateCompletionStage<Void> stage) {
+    }
+
+    /**
      * Asynchronously rollbacks the transaction.
      * <p>
      * The implementation should not block the thread and add any (or none) {@link CompletionStage} into the

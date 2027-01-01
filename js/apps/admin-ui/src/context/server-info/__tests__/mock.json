@@ -39,15 +39,13 @@
       "SCRIPTS",
       "OPENSHIFT_INTEGRATION",
       "ADMIN_FINE_GRAINED_AUTHZ",
-      "TOKEN_EXCHANGE",
       "CLIENT_TYPES"
     ],
     "previewFeatures": [
       "DECLARATIVE_USER_PROFILE",
       "SCRIPTS",
       "OPENSHIFT_INTEGRATION",
-      "ADMIN_FINE_GRAINED_AUTHZ",
-      "TOKEN_EXCHANGE"
+      "ADMIN_FINE_GRAINED_AUTHZ"
     ],
     "experimentalFeatures": ["ADMIN2", "MAP_STORAGE", "PARAMETERIZED_SCOPES", "CLIENT_TYPES"]
   },
@@ -757,7 +755,7 @@
     },
     "oauth2-token-exchange": {
       "internal": true,
-      "providers": { "default": { "order": 0 } }
+      "providers": { "standard": { "order": 10 } }
     },
     "oauth2-token-introspection": {
       "internal": true,

@@ -27,6 +27,9 @@ import org.keycloak.OAuth2Constants;
 import org.keycloak.OAuthErrorException;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.RealmResource;
+import org.keycloak.common.util.CertificateUtils;
+import org.keycloak.common.util.KeyUtils;
+import org.keycloak.common.util.PemUtils;
 import org.keycloak.models.Constants;
 import org.keycloak.protocol.oidc.OIDCAdvancedConfigWrapper;
 import org.keycloak.protocol.oidc.OIDCLoginProtocol;
@@ -186,9 +189,11 @@ public class LaxSecurityProfileTest {
     }
 
     @Test
-    public void testCreateSamlClientSecure() {
+    public void testCreateSamlClientSecure() throws Exception {
         RealmResource realm = masterRealm;
         // setup a perfect client for SAML secure
+        String signingCertificate = PemUtils.encodeCertificate(CertificateUtils.generateV1SelfSignedCertificate(
+                KeyUtils.generateRsaKeyPair(2048), "test-client-policy-app"));
         ClientRepresentation clientRep = ClientBuilder.create()
                 .name("test-client-policy-app")
                 .clientId("test-client-policy-app")
@@ -198,6 +203,7 @@ public class LaxSecurityProfileTest {
                 .adminUrl("https://www.keycloak.org")
                 .attribute(SamlConfigAttributes.SAML_FORCE_POST_BINDING, "true")
                 .attribute(SamlConfigAttributes.SAML_CLIENT_SIGNATURE_ATTRIBUTE, "true")
+                .attribute(SamlConfigAttributes.SAML_SIGNING_CERTIFICATE_ATTRIBUTE, signingCertificate)
                 .attribute(SamlConfigAttributes.SAML_SERVER_SIGNATURE, "true")
                 .build();
 

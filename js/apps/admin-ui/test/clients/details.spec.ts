@@ -93,6 +93,64 @@ test.describe.serial("Clients details test", () => {
     await assertKeyForCodeExchangeInput(page, "S256");
   });
 
+  test("Should save the form values captured when Save was clicked", async ({
+    page,
+  }) => {
+    await clickTableRowItem(page, clientId);
+    const client = await adminClient.getClient(clientId, realmName);
+    const updateUrl = `**/clients/${client!.id}`;
+
+    let firstUpdateStartedResolve!: () => void;
+    const firstUpdateStarted = new Promise<void>((resolve) => {
+      firstUpdateStartedResolve = resolve;
+    });
+    let continueFirstUpdateResolve!: () => void;
+    const continueFirstUpdate = new Promise<void>((resolve) => {
+      continueFirstUpdateResolve = resolve;
+    });
+
+    await page.route(updateUrl, async (route) => {
+      if (route.request().method() !== "PUT") {
+        await route.continue();
+        return;
+      }
+
+      if (route.request().postDataJSON().description === "First submitted") {
+        firstUpdateStartedResolve();
+        await continueFirstUpdate;
+      }
+      await route.continue();
+    });
+
+    await page.getByTestId("description").fill("First submitted");
+    await save(page);
+    await firstUpdateStarted;
+
+    await page.getByTestId("description").fill("Second submitted");
+    await save(page);
+    await page.getByTestId("description").fill("Edited after Save");
+
+    const firstResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/clients/${client!.id}`) &&
+        response.request().method() === "PUT" &&
+        response.request().postDataJSON().description === "First submitted",
+    );
+    const secondResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/clients/${client!.id}`) &&
+        response.request().method() === "PUT" &&
+        response.request().postDataJSON().description === "Second submitted",
+    );
+
+    continueFirstUpdateResolve();
+    await Promise.all([firstResponse, secondResponse]);
+    await page.unroute(updateUrl);
+
+    const savedClient = await adminClient.getClient(clientId, realmName);
+    expect(savedClient?.description).toBe("Second submitted");
+  });
+
   test("Should be able to set the resource URL", async ({ page }) => {
     const resourceUrl = "https://resource.example.com";
     await clickTableRowItem(page, clientId);
@@ -312,5 +370,61 @@ test.describe
     const options = await getJwtAuthorizationGrantIdpOptions(page);
     expect(options).toContain(realmIdpAlias);
     expect(options).toContain(orgIdpAlias);
+  });
+});
+
+test.describe.serial("Client viewer without manage-clients", () => {
+  const realmName = `clients-viewer-realm-${uuid()}`;
+  const clientId = `client-viewer-${uuid()}`;
+  const username = `client-viewer-${uuid()}`;
+  const password = "password";
+
+  test.beforeAll(async () => {
+    await adminClient.createRealm(realmName, { enabled: true });
+    await adminClient.createClient({
+      clientId,
+      protocol: "openid-connect",
+      publicClient: false,
+      realm: realmName,
+    });
+    const { id } = await adminClient.createUser({
+      realm: realmName,
+      username,
+      enabled: true,
+      emailVerified: true,
+      credentials: [{ type: "password", temporary: false, value: password }],
+      firstName: "Client",
+      lastName: "Viewer",
+      email: "client-viewer@keycloak.org",
+    });
+    await adminClient.addClientRoleToUser(
+      id!,
+      "realm-management",
+      ["view-clients"],
+      realmName,
+    );
+  });
+
+  test.afterAll(() => adminClient.deleteRealm(realmName));
+
+  test("Should open the credentials tab without reading the client secret", async ({
+    page,
+  }) => {
+    const secretRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/client-secret")) {
+        secretRequests.push(request.url());
+      }
+    });
+
+    await login(page, { realm: realmName, username, password });
+    await goToClients(page);
+    await searchItem(page, "Search for client", clientId);
+    await clickTableRowItem(page, clientId);
+    await goToCredentialsTab(page);
+
+    await expect(page.getByText("Client Authenticator")).toBeVisible();
+    await expect(page.locator("#kc-client-secret")).toHaveCount(0);
+    expect(secretRequests).toHaveLength(0);
   });
 });

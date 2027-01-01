@@ -1016,22 +1016,22 @@ public class RPInitiatedLogoutTest extends AbstractTestRealmKeycloakTest {
     }
 
     @Test
-    public void logoutWithIdTokenAndDisabledClientMustWork() throws Exception {
+    public void logoutWithDisabledClientIsRejected() throws Exception {
         AccessTokenResponse tokenResponse = loginUser();
 
-
-        try (Closeable accountClientUpdater = ClientAttributeUpdater.forClient(adminClient, "test", oauth.getClientId())
+        try (Closeable ignored = ClientAttributeUpdater.forClient(adminClient, "test", oauth.getClientId())
                 .setEnabled(false).update()) {
+            for (String logoutUrl : List.of(oauth.logoutForm().withClientId().build(),
+                    oauth.logoutForm().idTokenHint(tokenResponse.getIdToken()).build())) {
+                driver.navigate().to(logoutUrl);
 
-            oauth.logoutForm().postLogoutRedirectUri(APP_REDIRECT_URI).withClientId().open();
-            MatcherAssert.assertThat(true, is(isSessionActive(tokenResponse.getSessionState())));
-            Assertions.assertNull(events.poll());
-
-            logoutConfirmPage.confirmLogout();
-            EventAssertion.expectLogoutSuccess(events.poll()).sessionId(tokenResponse.getSessionState());
-            MatcherAssert.assertThat(false, is(isSessionActive(tokenResponse.getSessionState())));
+                errorPage.assertCurrent();
+                assertEquals("Client disabled.", errorPage.getError());
+                EventAssertion.assertError(events.poll()).type(EventType.LOGOUT_ERROR)
+                        .clientId(oauth.getClientId()).error(Errors.CLIENT_DISABLED);
+                assertTrue(isSessionActive(tokenResponse.getSessionState()));
+            }
         }
-
     }
 
     //Login and logout with account client disabled after login

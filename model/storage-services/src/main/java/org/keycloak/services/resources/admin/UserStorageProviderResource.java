@@ -42,6 +42,7 @@ import org.keycloak.services.ErrorResponse;
 import org.keycloak.services.ServicesLogger;
 import org.keycloak.services.managers.LDAPServerCapabilitiesManager;
 import org.keycloak.services.resources.admin.fgap.AdminPermissionEvaluator;
+import org.keycloak.storage.StorageUnavailableException;
 import org.keycloak.storage.UserStoragePrivateUtil;
 import org.keycloak.storage.UserStorageProvider;
 import org.keycloak.storage.UserStorageProviderModel;
@@ -81,7 +82,7 @@ public class UserStorageProviderResource {
     }
 
     public static String getErrorCode(Throwable throwable) {
-        if (throwable instanceof org.keycloak.models.ModelException) {
+        if (throwable instanceof org.keycloak.models.ModelException || throwable instanceof StorageUnavailableException) {
            if (throwable.getCause() != null) {
                 return getErrorCode(throwable.getCause());
             }
@@ -157,6 +158,7 @@ public class UserStorageProviderResource {
             try {
                 syncResult = UserStoragePrivateUtil.runFullSync(sessionFactory, providerModel);
             } catch(Exception e) {
+                logger.errorf(e, "Error occurred during manual full sync of users in realm %s and user provider %s", realm.getName(), id);
                 String errorMsg = getErrorCode(e);
                 throw ErrorResponse.error(errorMsg, Response.Status.BAD_REQUEST);
             }
@@ -164,6 +166,7 @@ public class UserStorageProviderResource {
             try {
                 syncResult = UserStoragePrivateUtil.runPeriodicSync(sessionFactory, providerModel);
             } catch(Exception e) {
+                logger.errorf(e, "Error occurred during manual changed users sync in realm %s and user provider %s", realm.getName(), id);
                 String errorMsg = getErrorCode(e);
                 throw ErrorResponse.error(errorMsg, Response.Status.BAD_REQUEST);
             }

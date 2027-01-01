@@ -1,5 +1,8 @@
 package org.keycloak.broker.spiffe;
 
+import java.util.concurrent.TimeUnit;
+
+import org.keycloak.common.util.Time;
 import org.keycloak.crypto.PublicKeysWrapper;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.jose.jwk.JWK;
@@ -24,7 +27,7 @@ public class SpiffeBundleEndpointLoader implements PublicKeyLoader {
         if (keysWrapper.getKeys().isEmpty()) {
             keysWrapper = JWKSUtils.getKeyWrappersForUse(jwks, JWK.Use.SIG, true);
         }
-        return jwks.getSpiffeRefreshHint() == null ? keysWrapper : new PublicKeysWrapper(keysWrapper.getKeys(), jwks.getSpiffeRefreshHint());
+        return jwks.getSpiffeRefreshHint() == null ? keysWrapper : new PublicKeysWrapper(keysWrapper.getKeys(), Time.currentTimeMillis() + TimeUnit.SECONDS.toMillis(jwks.getSpiffeRefreshHint()));
     }
 
 }

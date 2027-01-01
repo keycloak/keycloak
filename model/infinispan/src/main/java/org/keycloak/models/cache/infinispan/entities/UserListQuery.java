@@ -12,13 +12,6 @@ public class UserListQuery extends AbstractRevisioned implements UserQuery {
     private final String userId;
     private final String realm;
 
-    @Deprecated(forRemoval = true, since = "26.5")
-    public UserListQuery(long revisioned, String id, RealmModel realm, Set<String> users) {
-        super(revisioned, id);
-        this.realm = realm.getId();
-        this.userId = users.stream().findAny().orElse(null);
-    }
-
     public UserListQuery(long revisioned, String id, RealmModel realm, String userId) {
         super(revisioned, id);
         this.realm = realm.getId();

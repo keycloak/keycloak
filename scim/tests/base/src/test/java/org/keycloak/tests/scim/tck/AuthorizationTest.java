@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
 
@@ -42,6 +44,7 @@ import org.keycloak.testframework.annotations.InjectUser;
 import org.keycloak.testframework.annotations.KeycloakIntegrationTest;
 import org.keycloak.testframework.injection.LifeCycle;
 import org.keycloak.testframework.realm.ClientBuilder;
+import org.keycloak.testframework.realm.GroupBuilder;
 import org.keycloak.testframework.realm.ManagedRealm;
 import org.keycloak.testframework.realm.ManagedUser;
 import org.keycloak.testframework.realm.UserBuilder;
@@ -53,6 +56,8 @@ import org.apache.http.HttpHeaders;
 import org.apache.http.client.HttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.keycloak.scim.model.user.AbstractUserModelSchema.ANNOTATION_SCIM_SCHEMA_ATTRIBUTE;
 import static org.keycloak.scim.model.user.UserExtensionModelSchema.KEYCLOAK_USER_SCHEMA;
@@ -61,6 +66,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -863,6 +869,45 @@ public class AuthorizationTest extends AbstractScimTest {
         assertTrue(fetched.getMembers() == null || fetched.getMembers().isEmpty());
     }
 
+    @ParameterizedTest(name = "service account in a hidden subgroup: {0}")
+    @ValueSource(booleans = {false, true})
+    public void testRemovingAllGroupMembersIsRejectedWhenServiceAccountIsHidden(boolean inSubgroup) {
+        realm.updateWithCleanup(r -> r.adminPermissionsEnabled(true));
+        String groupId = createGroup("group-with-service-account").getId();
+        String serviceAccountGroupId = inSubgroup
+                ? ApiUtil.getCreatedId(realm.admin().groups().group(groupId).subGroup(GroupBuilder.create("hidden-subgroup").build()))
+                : groupId;
+        String clientId = ApiUtil.getCreatedId(realm.admin().clients().create(ClientBuilder.create("group-member-client")
+                .serviceAccountsEnabled(true).enabled(true).build()));
+        String serviceAccountId = realm.admin().clients().get(clientId).toRepresentation().getServiceAccountUserId();
+        realm.admin().users().get(serviceAccountId).joinGroup(serviceAccountGroupId);
+        managedUser.admin().joinGroup(groupId);
+
+        UserPolicyRepresentation policy = createUserPolicy(getServiceAccount().getId());
+        createPermission(AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, Set.of(groupId),
+                Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE, AdminPermissionsSchema.MANAGE_MEMBERSHIP),
+                policy.getName());
+        createPermission(AdminPermissionsSchema.USERS_RESOURCE_TYPE, Set.of(managedUser.getId()),
+                Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE_GROUP_MEMBERSHIP), policy.getName());
+
+        if (inSubgroup) {
+            assertAccessDenied(() -> noAccessClient.groups().get(serviceAccountGroupId));
+        }
+
+        ScimClientException error = assertThrows(ScimClientException.class, () -> noAccessClient.groups().patch(groupId,
+                PatchRequest.create().remove("members").build()));
+        assertEquals(Status.BAD_REQUEST.getStatusCode(), error.getError().getStatusInt());
+        assertEquals("Invalid group", error.getError().getDetail());
+
+        Set<String> expectedMembers = inSubgroup ? Set.of(managedUser.getId()) : Set.of(managedUser.getId(), serviceAccountId);
+        assertEquals(expectedMembers, realm.admin().groups().group(groupId).members().stream()
+                .map(UserRepresentation::getId).collect(Collectors.toSet()));
+        if (inSubgroup) {
+            assertEquals(List.of(serviceAccountId), realm.admin().groups().group(serviceAccountGroupId).members().stream()
+                    .map(UserRepresentation::getId).toList());
+        }
+    }
+
     @Test
     public void testGroupMembersAddDeniedWithoutManageGroupMembershipOnUserFGAP() {
         RealmRepresentation realmRep = this.realm.admin().toRepresentation();
@@ -1504,6 +1549,22 @@ public class AuthorizationTest extends AbstractScimTest {
     }
 
     @Test
+    public void testDeletingGroupRemovesAllDescendants() {
+        realm.updateWithCleanup(r -> r.adminPermissionsEnabled(true));
+        String parentId = ApiUtil.getCreatedId(realm.admin().groups().add(GroupBuilder.create("cascade-parent").build()));
+        String childId = ApiUtil.getCreatedId(realm.admin().groups().group(parentId).subGroup(GroupBuilder.create("cascade-child").build()));
+
+        UserPolicyRepresentation policy = createUserPolicy(getServiceAccount().getId());
+        createPermission(AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, Set.of(parentId),
+                Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE), policy.getName());
+
+        noAccessClient.groups().delete(parentId);
+
+        assertThrows(NotFoundException.class, () -> realm.admin().groups().group(parentId).toRepresentation());
+        assertThrows(NotFoundException.class, () -> realm.admin().groups().group(childId).toRepresentation());
+    }
+
+    @Test
     public void testDeletingRegularParentGroupIsRejectedWhenSubgroupIsAdminGroup() {
         realm.updateWithCleanup(realm -> realm.adminPermissionsEnabled(true));
 
@@ -1519,9 +1580,10 @@ public class AuthorizationTest extends AbstractScimTest {
         RoleRepresentation manageUsersRole = realm.admin().clients().get(realmMgmt.getId()).roles().get(AdminRoles.MANAGE_USERS).toRepresentation();
         realm.admin().groups().group(adminChild.getId()).roles().clientLevel(realmMgmt.getId()).add(List.of(manageUsersRole));
 
-        // Grant the restricted client MANAGE permission only on the parent group, not the child
+        // Grant access to the parent so the request reaches the descendant check.
         UserPolicyRepresentation policy = createUserPolicy(getServiceAccount().getId());
-        createPermission("groups", Set.of(regularParent.getId()), Set.of("manage"), policy.getName());
+        createPermission(AdminPermissionsSchema.GROUPS_RESOURCE_TYPE, Set.of(regularParent.getId()),
+                Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE), policy.getName());
 
         // Deleting the parent should be rejected because it has an admin child
         assertAccessDenied(() -> noAccessClient.groups().delete(regularParent.getId()));
