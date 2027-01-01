@@ -479,8 +479,8 @@ public class AuthorizationEndpoint extends AuthorizationEndpointBase {
         String kcActionParameter = null;
         if (kcAction != null && kcAction.contains(":")) {
             String[] splits = kcAction.split(":");
-            kcAction = splits[0];
-            kcActionParameter = splits[1];
+            kcAction = splits.length > 0 ? splits[0] : "";
+            kcActionParameter = splits.length > 1 ? splits[1] : null;
         }
         paramAction.accept(Constants.KC_ACTION, kcAction);
         paramAction.accept(Constants.KC_ACTION_PARAMETER, kcActionParameter);
