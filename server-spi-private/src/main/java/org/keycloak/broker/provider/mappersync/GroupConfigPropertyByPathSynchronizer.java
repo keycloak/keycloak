@@ -44,9 +44,19 @@ public class GroupConfigPropertyByPathSynchronizer implements ConfigSynchronizer
 
     @Override
     public void handleEvent(GroupModel.GroupPathChangeEvent event) {
+        if (event.getPreviousPath() == null || event.getNewPath() == null
+                || event.getPreviousPath().equals(event.getNewPath())) {
+            LOG.debugf("Ignoring group path change event without an actual change of the path (previous: '%s', new: '%s').",
+                    event.getPreviousPath(), event.getNewPath());
+            return;
+        }
+
+        String subPathPrefix = event.getPreviousPath() + GROUP_PATH_SEPARATOR;
 
         // first find all mappers that have a group config property that maps exactly to the changed path.
         event.getKeycloakSession().identityProviders().getMappersStream(Map.of(ConfigConstants.GROUP, event.getPreviousPath()), null, null)
+                // the search treats a trailing '*' as a wildcard, so make sure the match is exact
+                .filter(idpMapper -> event.getPreviousPath().equals(idpMapper.getConfig().get(ConfigConstants.GROUP)))
                 .forEach(idpMapper -> {
                     idpMapper.getConfig().put(ConfigConstants.GROUP, event.getNewPath());
                     logEventProcessed(ConfigConstants.GROUP, event.getPreviousPath(), event.getNewPath(), event.getRealm().getName(),
@@ -56,7 +66,12 @@ public class GroupConfigPropertyByPathSynchronizer implements ConfigSynchronizer
 
         // then find all mappers that have a group config that maps to a sub-path of the changed path.
         event.getKeycloakSession().identityProviders().getMappersStream(
-                Map.of(ConfigConstants.GROUP, event.getPreviousPath() + GROUP_PATH_SEPARATOR + "*"), null, null)
+                Map.of(ConfigConstants.GROUP, subPathPrefix + "*"), null, null)
+                // '*' characters inside the path are wildcards for the search too, so verify the prefix
+                .filter(idpMapper -> {
+                    String groupPath = idpMapper.getConfig().get(ConfigConstants.GROUP);
+                    return groupPath != null && groupPath.startsWith(subPathPrefix);
+                })
                 .forEach(idpMapper -> {
                     String currentGroupPath = idpMapper.getConfig().get(ConfigConstants.GROUP);
                     String newGroupPath = event.getNewPath() + currentGroupPath.substring(event.getPreviousPath().length());
