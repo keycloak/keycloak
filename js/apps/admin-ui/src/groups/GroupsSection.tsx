@@ -37,6 +37,7 @@ import { Members } from "./Members";
 import { useSubGroups } from "./SubGroupsContext";
 import { DeleteGroup } from "./components/DeleteGroup";
 import { GroupTree } from "./components/GroupTree";
+import { CHILD_GROUPS_TAB, getDefaultGroupTab } from "./defaultGroupTab";
 import { getId, getLastId } from "./groupIdUtils";
 import { toGroups } from "./routes/Groups";
 import { GroupResourceContext } from "../context/group-resource/GroupResourceContext";
@@ -145,6 +146,22 @@ export default function GroupsSection({ orgId }: { orgId?: string } = {}) {
       if (groups.length) setSubGroups(groups);
     },
     [id, orgId],
+  );
+
+  // Open on the Members tab when the group has members but no child groups.
+  useFetch(
+    async () => {
+      if (!id || !canViewMembers) {
+        return undefined;
+      }
+      const [childGroups, members] = await Promise.all([
+        groupResource.listSubGroups({ parentId: id, first: 0, max: 1 }),
+        groupResource.listMembers({ id, first: 0, max: 1 }),
+      ]);
+      return getDefaultGroupTab(childGroups.length, members.length);
+    },
+    (tab) => setActiveTab(tab ?? CHILD_GROUPS_TAB),
+    [id, orgId, !!canViewMembers],
   );
 
   return (
