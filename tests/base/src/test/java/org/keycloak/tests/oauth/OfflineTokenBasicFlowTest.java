@@ -4,6 +4,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.ws.rs.NotFoundException;
 
@@ -21,11 +23,17 @@ import org.keycloak.events.EventType;
 import org.keycloak.jose.jws.JWSHeader;
 import org.keycloak.jose.jws.JWSInput;
 import org.keycloak.models.AdminRoles;
+import org.keycloak.models.AuthenticatedClientSessionModel;
+import org.keycloak.models.ClientModel;
+import org.keycloak.models.ClientScopeModel;
 import org.keycloak.models.Constants;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserModel;
 import org.keycloak.models.UserSessionModel;
 import org.keycloak.models.session.UserSessionPersisterProvider;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.protocol.oidc.OIDCConfigAttributes;
+import org.keycloak.protocol.oidc.TokenManager;
 import org.keycloak.protocol.oidc.encode.AccessTokenContext;
 import org.keycloak.protocol.oidc.encode.TokenContextEncoderProvider;
 import org.keycloak.representations.AccessToken;
@@ -35,6 +43,8 @@ import org.keycloak.representations.idm.ClientScopeRepresentation;
 import org.keycloak.representations.idm.EventRepresentation;
 import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
+import org.keycloak.services.managers.UserSessionManager;
+import org.keycloak.services.util.DefaultClientSessionContext;
 import org.keycloak.testframework.admin.AdminClientFactory;
 import org.keycloak.testframework.annotations.InjectAdminClient;
 import org.keycloak.testframework.annotations.InjectAdminClientFactory;
@@ -206,6 +216,367 @@ public class OfflineTokenBasicFlowTest {
                 .sessionId(sessionId)
                 .error("not_allowed")
                 .details(Details.CODE_ID, codeId);
+    }
+
+    @Test
+    public void offlineTokenAllowedWhenScopeHasNoRoleScopeMappings() {
+        // Remove all role scope mappings from the offline_access scope, so every user is
+        // permitted to use it, including a user without the offline_access role.
+        // The mapping-exists negative case is covered by offlineTokenUserNotAllowed.
+        ClientScopeRepresentation offlineScope = adminClient.realm("test").clientScopes().findAll().stream()
+                .filter((ClientScopeRepresentation clientScope) -> OAuth2Constants.OFFLINE_ACCESS.equals(clientScope.getName()))
+                .findFirst().orElseThrow();
+
+        List<RoleRepresentation> scopeMappings = realm.admin().clientScopes().get(offlineScope.getId())
+                .getScopeMappings().realmLevel().listAll();
+        assertFalse(scopeMappings.isEmpty());
+        realm.cleanup().add(r -> r.clientScopes().get(offlineScope.getId()).getScopeMappings().realmLevel().add(scopeMappings));
+        realm.admin().clientScopes().get(offlineScope.getId()).getScopeMappings().realmLevel().remove(scopeMappings);
+
+        oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
+        oauth.client("offline-client", "secret1");
+        oauth.redirectUri(OFFLINE_CLIENT_APP_URI);
+        oauth.doLogin("keycloak-user@localhost", "password");
+
+        EventRepresentation loginEvent = events.poll();
+        EventAssertion.assertSuccess(loginEvent)
+                .type(EventType.LOGIN)
+                .clientId("offline-client")
+                .details(Details.REDIRECT_URI, OFFLINE_CLIENT_APP_URI);
+
+        String code = oauth.parseLoginResponse().getCode();
+        AccessTokenResponse tokenResponse = oauth.doAccessTokenRequest(code);
+
+        assertEquals(200, tokenResponse.getStatusCode());
+        RefreshToken offlineToken = oauth.parseRefreshToken(tokenResponse.getRefreshToken());
+        assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineToken.getType());
+    }
+
+    @Test
+    public void offlineTokenAllowedWithCustomRoleScopeMapping() {
+        // Replace the built-in offline_access mapping with a custom role. A user holding the
+        // custom role is permitted even without the built-in offline_access role, and a user
+        // with no matching role is denied.
+        RealmResource appRealm = adminClient.realm("test");
+        appRealm.roles().create(RoleBuilder.create().name("custom-offline-access").build());
+        RoleRepresentation customRole = appRealm.roles().get("custom-offline-access").toRepresentation();
+        replaceOfflineAccessScopeMappings(customRole);
+
+        UserResource user = findUserByUsernameId(appRealm, "keycloak-user@localhost");
+        realm.cleanup().add(r -> {
+            r.users().get(user.toRepresentation().getId()).roles().realmLevel()
+                    .remove(Collections.singletonList(customRole));
+            r.roles().get("custom-offline-access").remove();
+        });
+
+        assertOfflineTokenDenied("keycloak-user@localhost");
+
+        // Holding the built-in offline_access role does not help once the scope mapping has been
+        // replaced: the scope exists but is not permitted for this user, so the legacy realm-role
+        // check must not be reached.
+        assertOfflineTokenDenied("test-user@localhost");
+
+        user.roles().realmLevel().add(Collections.singletonList(customRole));
+        assertOfflineTokenPermitted("keycloak-user@localhost");
+    }
+
+    @Test
+    public void offlineTokenAllowedWithCompositeRoleScopeMapping() {
+        // Map a composite role on the offline_access scope. Holding only a child role of the
+        // mapped composite is permitted (mappings are composite-expanded), as is holding the
+        // composite itself; a user with no matching role is denied.
+        RealmResource appRealm = adminClient.realm("test");
+        appRealm.roles().create(RoleBuilder.create().name("offline-access-child").build());
+        RoleRepresentation childRole = appRealm.roles().get("offline-access-child").toRepresentation();
+        appRealm.roles().create(RoleBuilder.create().name("offline-access-composite").build());
+        RoleResource compositeRoleResource = appRealm.roles().get("offline-access-composite");
+        compositeRoleResource.addComposites(Collections.singletonList(childRole));
+        RoleRepresentation compositeRole = compositeRoleResource.toRepresentation();
+        replaceOfflineAccessScopeMappings(compositeRole);
+
+        UserResource user = findUserByUsernameId(appRealm, "keycloak-user@localhost");
+        realm.cleanup().add(r -> {
+            r.users().get(user.toRepresentation().getId()).roles().realmLevel()
+                    .remove(List.of(childRole, compositeRole));
+            r.roles().get("offline-access-composite").remove();
+            r.roles().get("offline-access-child").remove();
+        });
+
+        assertOfflineTokenDenied("keycloak-user@localhost");
+
+        user.roles().realmLevel().add(Collections.singletonList(childRole));
+        assertOfflineTokenPermitted("keycloak-user@localhost");
+
+        user.roles().realmLevel().remove(Collections.singletonList(childRole));
+        user.roles().realmLevel().add(Collections.singletonList(compositeRole));
+        assertOfflineTokenPermitted("keycloak-user@localhost");
+    }
+
+    @Test
+    public void offlineTokenNotAllowedWhenRealmScopeAbsentAndSameNamedClientExists() {
+        // Regression test: when the realm offline_access scope is absent, a client whose client ID
+        // is "offline_access" must not be treated as the scope. isOfflineTokenAllowed must fall
+        // through to the legacy realm-role check and deny a user without the offline_access role;
+        // treating the same-named client as the scope would permit the user, as the client has no
+        // role scope mappings. Renaming the scope simulates its absence by name without destroying
+        // its assignments or mappings. The check is evaluated directly on the server because a
+        // refresh request is rejected earlier, in TokenManager.validateToken, once the scope is
+        // absent, so it would never reach isOfflineTokenAllowed.
+        RealmResource appRealm = adminClient.realm("test");
+
+        ClientRepresentation sameNamedClient = new ClientRepresentation();
+        sameNamedClient.setClientId(OAuth2Constants.OFFLINE_ACCESS);
+        sameNamedClient.setSecret("secret1");
+        sameNamedClient.setRedirectUris(List.of(OFFLINE_CLIENT_APP_URI));
+        sameNamedClient.setEnabled(true);
+        realm.cleanup().add(r -> r.clients().findByClientId(OAuth2Constants.OFFLINE_ACCESS)
+                .forEach(client -> r.clients().delete(client.getId()).close()));
+        appRealm.clients().create(sameNamedClient).close();
+
+        ClientScopeRepresentation offlineScope = appRealm.clientScopes().findAll().stream()
+                .filter((ClientScopeRepresentation clientScope) -> OAuth2Constants.OFFLINE_ACCESS.equals(clientScope.getName()))
+                .findFirst().orElseThrow();
+        realm.cleanup().add(r -> {
+            ClientScopeRepresentation scope = r.clientScopes().get(offlineScope.getId()).toRepresentation();
+            scope.setName(OAuth2Constants.OFFLINE_ACCESS);
+            r.clientScopes().get(offlineScope.getId()).update(scope);
+        });
+        offlineScope.setName("offline-access-renamed");
+        appRealm.clientScopes().get(offlineScope.getId()).update(offlineScope);
+
+        UserResource user = findUserByUsernameId(appRealm, "test-user@localhost");
+        RoleRepresentation offlineAccessRole = findRealmRoleByName(appRealm, Constants.OFFLINE_ACCESS_ROLE).toRepresentation();
+        realm.cleanup().add(r -> r.users().get(user.toRepresentation().getId()).roles().realmLevel()
+                .add(Collections.singletonList(offlineAccessRole)));
+        user.roles().realmLevel().remove(Collections.singletonList(offlineAccessRole));
+
+        // Verify the setup the assertion depends on: no realm scope named offline_access, but a
+        // client with that client ID exists.
+        assertTrue(appRealm.clientScopes().findAll().stream()
+                .noneMatch(clientScope -> OAuth2Constants.OFFLINE_ACCESS.equals(clientScope.getName())));
+        assertFalse(appRealm.clients().findByClientId(OAuth2Constants.OFFLINE_ACCESS).isEmpty());
+
+        Boolean offlineTokenAllowed = runOnServer.fetch(session -> {
+            RealmModel realmModel = session.realms().getRealmByName("test");
+            UserModel userModel = session.users().getUserByUsername(realmModel, "test-user@localhost");
+            ClientModel client = realmModel.getClientByClientId("offline-client");
+            UserSessionModel userSession = session.sessions().createUserSession(
+                    null, realmModel, userModel, "test-user@localhost", "127.0.0.1",
+                    "form", false, null, null, UserSessionModel.SessionPersistenceState.PERSISTENT);
+            try {
+                AuthenticatedClientSessionModel clientSession = session.sessions()
+                        .createClientSession(realmModel, client, userSession);
+                DefaultClientSessionContext clientSessionCtx = DefaultClientSessionContext
+                        .fromClientSessionAndScopeParameter(clientSession, OAuth2Constants.OFFLINE_ACCESS, session);
+                return new UserSessionManager(session).isOfflineTokenAllowed(clientSessionCtx);
+            } finally {
+                session.sessions().removeUserSession(realmModel, userSession);
+            }
+        }, Boolean.class);
+        assertFalse(offlineTokenAllowed);
+    }
+
+    @Test
+    public void offlineTokenNotAllowedWhenScopeExcludedByRestrictedScopes() {
+        // Regression test: a downscope policy can exclude the offline_access scope from the
+        // allowed scopes during token exchange, while isOfflineTokenRequested() still returns
+        // true because it checks the unfiltered requested scope IDs. Even when the scope has
+        // no role scope mappings, which normally permits every user, an excluded scope must
+        // not permit an offline token. The check is evaluated directly on the server with a
+        // restricted-scopes context, as in StandardTokenExchangeProvider.
+        ClientScopeRepresentation offlineScope = adminClient.realm("test").clientScopes().findAll().stream()
+                .filter((ClientScopeRepresentation clientScope) -> OAuth2Constants.OFFLINE_ACCESS.equals(clientScope.getName()))
+                .findFirst().orElseThrow();
+        List<RoleRepresentation> scopeMappings = realm.admin().clientScopes().get(offlineScope.getId())
+                .getScopeMappings().realmLevel().listAll();
+        assertFalse(scopeMappings.isEmpty());
+        realm.cleanup().add(r -> r.clientScopes().get(offlineScope.getId()).getScopeMappings().realmLevel().add(scopeMappings));
+        realm.admin().clientScopes().get(offlineScope.getId()).getScopeMappings().realmLevel().remove(scopeMappings);
+
+        Boolean offlineTokenAllowed = runOnServer.fetch(session -> {
+            RealmModel realmModel = session.realms().getRealmByName("test");
+            UserModel userModel = session.users().getUserByUsername(realmModel, "keycloak-user@localhost");
+            ClientModel client = realmModel.getClientByClientId("offline-client");
+            UserSessionModel userSession = session.sessions().createUserSession(
+                    null, realmModel, userModel, "keycloak-user@localhost", "127.0.0.1",
+                    "form", false, null, null, UserSessionModel.SessionPersistenceState.PERSISTENT);
+            try {
+                AuthenticatedClientSessionModel clientSession = session.sessions()
+                        .createClientSession(realmModel, client, userSession);
+                Set<ClientScopeModel> requestedScopes = TokenManager
+                        .getRequestedClientScopes(session, OAuth2Constants.OFFLINE_ACCESS, client, userModel)
+                        .collect(Collectors.toSet());
+                // Restricted scopes exclude offline_access, as a downscope policy would when the
+                // subject token does not carry it.
+                DefaultClientSessionContext clientSessionCtx = DefaultClientSessionContext
+                        .fromClientSessionAndClientScopes(clientSession, requestedScopes, Set.of("openid"), session);
+                // Verify the setup the assertion depends on: offline_access was requested, so
+                // isOfflineTokenRequested() is true, but it is not among the allowed scopes.
+                if (!clientSessionCtx.isOfflineTokenRequested()
+                        || clientSessionCtx.getClientScopesStream()
+                                .anyMatch(clientScope -> OAuth2Constants.OFFLINE_ACCESS.equals(clientScope.getName()))) {
+                    throw new AssertionError("offline_access must be requested but excluded from the allowed scopes");
+                }
+                return new UserSessionManager(session).isOfflineTokenAllowed(clientSessionCtx);
+            } finally {
+                session.sessions().removeUserSession(realmModel, userSession);
+            }
+        }, Boolean.class);
+        assertFalse(offlineTokenAllowed);
+    }
+
+    @Test
+    public void offlineTokenRefreshDeniedAfterScopeMappingReplacedWithUnheldRole() {
+        // Mapping changes apply to existing offline tokens at their next refresh: replacing the
+        // offline_access scope mapping with a role the user does not hold denies the refresh.
+        // The scope is then no longer permitted for the user, so TokenManager.validateToken
+        // rejects the refresh with invalid_grant in UserSessionUtil.isOfflineAccessGranted
+        // before isOfflineTokenAllowed is evaluated.
+        AccessTokenResponse tokenResponse = requestOfflineToken("test-user@localhost");
+        assertEquals(200, tokenResponse.getStatusCode());
+        String offlineRefreshToken = tokenResponse.getRefreshToken();
+        assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, oauth.parseRefreshToken(offlineRefreshToken).getType());
+        String offlineRefreshTokenId = oauth.parseRefreshToken(offlineRefreshToken).getId();
+
+        RealmResource appRealm = adminClient.realm("test");
+        appRealm.roles().create(RoleBuilder.create().name("unheld-offline-access").build());
+        realm.cleanup().add(r -> r.roles().get("unheld-offline-access").remove());
+        RoleRepresentation unheldRole = appRealm.roles().get("unheld-offline-access").toRepresentation();
+        replaceOfflineAccessScopeMappings(unheldRole);
+
+        AccessTokenResponse refreshResponse = oauth.doRefreshTokenRequest(offlineRefreshToken);
+        assertEquals(400, refreshResponse.getStatusCode());
+        assertEquals("invalid_grant", refreshResponse.getError());
+
+        EventAssertion.assertError(events.poll())
+                .type(EventType.REFRESH_TOKEN_ERROR)
+                .clientId("offline-client")
+                .error(Errors.INVALID_TOKEN)
+                .details(Details.REFRESH_TOKEN_ID, offlineRefreshTokenId)
+                .details(Details.REFRESH_TOKEN_TYPE, TokenUtil.TOKEN_TYPE_OFFLINE);
+    }
+
+    @Test
+    public void offlineTokenRefreshAllowedAfterDeletingLastMappedRole() {
+        // Deleting the last role mapped on the offline_access scope cascade-removes the scope
+        // mapping, leaving the scope with no mappings, which permits offline tokens for every
+        // user. An existing offline token therefore still refreshes successfully, even for a
+        // user holding neither the deleted role nor the built-in offline_access role.
+        RealmResource appRealm = adminClient.realm("test");
+        appRealm.roles().create(RoleBuilder.create().name("deletable-offline-access").build());
+        RoleRepresentation customRole = appRealm.roles().get("deletable-offline-access").toRepresentation();
+        replaceOfflineAccessScopeMappings(customRole);
+
+        UserResource user = findUserByUsernameId(appRealm, "keycloak-user@localhost");
+        realm.cleanup().add(r -> {
+            try {
+                r.users().get(user.toRepresentation().getId()).roles().realmLevel()
+                        .remove(Collections.singletonList(customRole));
+            } catch (NotFoundException e) {
+                // The role was deleted by the test, so there is no mapping left to remove.
+            }
+            try {
+                r.roles().get("deletable-offline-access").remove();
+            } catch (NotFoundException e) {
+                // The role was already deleted by the test.
+            }
+        });
+        user.roles().realmLevel().add(Collections.singletonList(customRole));
+
+        AccessTokenResponse tokenResponse = requestOfflineToken("keycloak-user@localhost");
+        assertEquals(200, tokenResponse.getStatusCode());
+        String offlineRefreshToken = tokenResponse.getRefreshToken();
+        assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, oauth.parseRefreshToken(offlineRefreshToken).getType());
+        String offlineRefreshTokenId = oauth.parseRefreshToken(offlineRefreshToken).getId();
+
+        appRealm.roles().get("deletable-offline-access").remove();
+
+        // Verify the cascade left the scope with no role scope mappings.
+        ClientScopeRepresentation offlineScope = appRealm.clientScopes().findAll().stream()
+                .filter((ClientScopeRepresentation clientScope) -> OAuth2Constants.OFFLINE_ACCESS.equals(clientScope.getName()))
+                .findFirst().orElseThrow();
+        assertTrue(appRealm.clientScopes().get(offlineScope.getId()).getScopeMappings().realmLevel()
+                .listAll().isEmpty());
+
+        AccessTokenResponse refreshResponse = oauth.doRefreshTokenRequest(offlineRefreshToken);
+        assertEquals(200, refreshResponse.getStatusCode());
+        RefreshToken refreshedOfflineToken = oauth.parseRefreshToken(refreshResponse.getRefreshToken());
+        assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, refreshedOfflineToken.getType());
+
+        EventAssertion.assertSuccess(events.poll())
+                .type(EventType.REFRESH_TOKEN)
+                .clientId("offline-client")
+                .details(Details.REFRESH_TOKEN_ID, offlineRefreshTokenId)
+                .details(Details.REFRESH_TOKEN_TYPE, TokenUtil.TOKEN_TYPE_OFFLINE);
+    }
+
+    private void replaceOfflineAccessScopeMappings(RoleRepresentation mappedRole) {
+        ClientScopeRepresentation offlineScope = adminClient.realm("test").clientScopes().findAll().stream()
+                .filter((ClientScopeRepresentation clientScope) -> OAuth2Constants.OFFLINE_ACCESS.equals(clientScope.getName()))
+                .findFirst().orElseThrow();
+
+        List<RoleRepresentation> originalMappings = realm.admin().clientScopes().get(offlineScope.getId())
+                .getScopeMappings().realmLevel().listAll();
+        assertFalse(originalMappings.isEmpty());
+        // Register cleanup before mutating so a partial failure still restores the original mappings.
+        // Only remove/add mappings that are actually present/absent, so cleanup also works when
+        // the mapped role was deleted by the test (which cascade-removes its scope mapping).
+        realm.cleanup().add(r -> {
+            List<RoleRepresentation> currentMappings = r.clientScopes().get(offlineScope.getId())
+                    .getScopeMappings().realmLevel().listAll();
+            List<RoleRepresentation> mappedRolePresent = currentMappings.stream()
+                    .filter(mapping -> mapping.getId().equals(mappedRole.getId()))
+                    .toList();
+            if (!mappedRolePresent.isEmpty()) {
+                r.clientScopes().get(offlineScope.getId()).getScopeMappings().realmLevel()
+                        .remove(mappedRolePresent);
+            }
+            List<RoleRepresentation> missingOriginalMappings = originalMappings.stream()
+                    .filter(original -> currentMappings.stream()
+                            .noneMatch(mapping -> mapping.getId().equals(original.getId())))
+                    .toList();
+            if (!missingOriginalMappings.isEmpty()) {
+                r.clientScopes().get(offlineScope.getId()).getScopeMappings().realmLevel()
+                        .add(missingOriginalMappings);
+            }
+        });
+        realm.admin().clientScopes().get(offlineScope.getId()).getScopeMappings().realmLevel().remove(originalMappings);
+        realm.admin().clientScopes().get(offlineScope.getId()).getScopeMappings().realmLevel()
+                .add(Collections.singletonList(mappedRole));
+    }
+
+    private AccessTokenResponse requestOfflineToken(String username) {
+        oauth.scope(OAuth2Constants.OFFLINE_ACCESS);
+        oauth.client("offline-client", "secret1");
+        oauth.redirectUri(OFFLINE_CLIENT_APP_URI);
+        // Force reauthentication so repeated requests in one test still get a login form
+        // instead of an SSO redirect without one.
+        oauth.loginForm().prompt("login").doLogin(username, "password");
+
+        EventRepresentation loginEvent = events.poll();
+        EventAssertion.assertSuccess(loginEvent)
+                .type(EventType.LOGIN)
+                .clientId("offline-client")
+                .details(Details.REDIRECT_URI, OFFLINE_CLIENT_APP_URI);
+
+        String code = oauth.parseLoginResponse().getCode();
+        AccessTokenResponse tokenResponse = oauth.doAccessTokenRequest(code);
+        // Consume the code-to-token event so it cannot pollute the next login event poll.
+        events.poll();
+        return tokenResponse;
+    }
+
+    private void assertOfflineTokenPermitted(String username) {
+        AccessTokenResponse tokenResponse = requestOfflineToken(username);
+        assertEquals(200, tokenResponse.getStatusCode());
+        RefreshToken offlineToken = oauth.parseRefreshToken(tokenResponse.getRefreshToken());
+        assertEquals(TokenUtil.TOKEN_TYPE_OFFLINE, offlineToken.getType());
+    }
+
+    private void assertOfflineTokenDenied(String username) {
+        AccessTokenResponse tokenResponse = requestOfflineToken(username);
+        assertEquals(400, tokenResponse.getStatusCode());
+        assertEquals("not_allowed", tokenResponse.getError());
     }
 
     @Test
