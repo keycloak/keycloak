@@ -23,6 +23,7 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Locale;
 
 /**
  * The default implementation is compliant with <a href="https://datatracker.ietf.org/doc/html/rfc2617">RFC 2617</a>
@@ -41,7 +42,7 @@ public class BasicAuthHelper {
         if (header.length() < 6) return null;
 
         String type = header.substring(0, 5);
-        type = type.toLowerCase();
+        type = type.toLowerCase(Locale.ROOT);
         if (!type.equalsIgnoreCase("Basic")) return null;
 
         String val;
