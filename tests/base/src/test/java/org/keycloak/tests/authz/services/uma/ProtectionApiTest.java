@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
@@ -27,10 +28,13 @@ import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.authorization.AuthorizationRequest;
+import org.keycloak.representations.idm.authorization.Permission;
 import org.keycloak.representations.idm.authorization.PermissionRequest;
+import org.keycloak.representations.idm.authorization.PermissionTicketRepresentation;
 import org.keycloak.representations.idm.authorization.PolicyRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceRepresentation;
 import org.keycloak.representations.idm.authorization.ResourceServerRepresentation;
+import org.keycloak.representations.idm.authorization.ScopeRepresentation;
 import org.keycloak.representations.idm.authorization.UmaPermissionRepresentation;
 import org.keycloak.testframework.annotations.InjectAdminEvents;
 import org.keycloak.testframework.annotations.InjectClient;
@@ -62,6 +66,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @KeycloakIntegrationTest
 public class ProtectionApiTest {
@@ -87,6 +92,10 @@ public class ProtectionApiTest {
     RunOnServerClient runOnServer;
 
     private AuthzClient authzClient;
+
+    private ResourceRepresentation martaResource;
+
+    private ResourceRepresentation aliceOtherResource;
 
     @BeforeEach
     public void enableRemoteResourceManagement() {
@@ -360,6 +369,156 @@ public class ProtectionApiTest {
 
         PolicyRepresentation stored = resourceServer.admin().authorization().policies().policy(created.getId()).toRepresentation("*");
         assertEquals(1, stored.getResources().size());
+    }
+
+    // removing a scope from a resource must only remove the tickets of that resource; tickets for the same
+    // scope on resources owned by other users must be left untouched
+    @Test
+    public void testProtectionApiScopeRemovalKeepsTicketsOfOtherOwnersResources() {
+        ResourceRepresentation aliceResource = createSharedResources();
+
+        aliceResource.setScopes(Set.of(new ScopeRepresentation("delete")));
+        authzClient.protection("alice", "password").resource().update(aliceResource);
+
+        assertScopeRemovalIsolated(aliceResource);
+
+        aliceResource.setScopes(Set.of());
+        authzClient.protection("alice", "password").resource().update(aliceResource);
+
+        assertLastScopeRemovalDeletesPolicy(aliceResource);
+    }
+
+    @Test
+    public void testAdminApiScopeRemovalKeepsTicketsOfOtherOwnersResources() {
+        ResourceRepresentation aliceResource = createSharedResources();
+
+        aliceResource.setScopes(Set.of(new ScopeRepresentation("delete")));
+        resourceServer.admin().authorization().resources().resource(aliceResource.getId()).update(aliceResource);
+
+        assertScopeRemovalIsolated(aliceResource);
+
+        aliceResource.setScopes(Set.of());
+        resourceServer.admin().authorization().resources().resource(aliceResource.getId()).update(aliceResource);
+
+        assertLastScopeRemovalDeletesPolicy(aliceResource);
+    }
+
+    /**
+     * Alice owns two resources and marta one, all using the scopes "view" and "delete", and each grants the other
+     * access to both scopes of each of their own resources. Alice's first resource also has a pending (not granted)
+     * ticket for bob on the "view" scope.
+     *
+     * @return alice's first resource
+     */
+    private ResourceRepresentation createSharedResources() {
+        ResourceRepresentation aliceResource = createResourceWithScopes("alice", "alice-doc");
+        aliceOtherResource = createResourceWithScopes("alice", "alice-other-doc");
+        martaResource = createResourceWithScopes("marta", "marta-doc");
+
+        for (String scope : List.of("view", "delete")) {
+            grantTicket("alice", aliceResource, scope, "marta");
+            grantTicket("alice", aliceOtherResource, scope, "marta");
+            grantTicket("marta", martaResource, scope, "alice");
+        }
+        createTicket("alice", aliceResource, "view", "bob", false);
+
+        // warm the server-side cache of the tickets granted to marta, so the update below has to invalidate it
+        assertEquals(Set.of("view", "delete"), grantedScopes("marta", aliceResource));
+
+        return aliceResource;
+    }
+
+    private void assertScopeRemovalIsolated(ResourceRepresentation aliceResource) {
+        // only the ticket of the removed scope on the updated resource is gone
+        // (both the granted ticket of marta and the pending ticket of bob)
+        assertEquals(Set.of("delete"), ticketScopes("alice", aliceResource));
+
+        // tickets for the same scope on another resource of the same owner are untouched
+        assertEquals(Set.of("view", "delete"), ticketScopes("alice", aliceOtherResource));
+
+        // the backing policy only keeps the remaining grant
+        List<UmaPermissionRepresentation> policies = authzClient.protection("alice", "password").policy(aliceResource.getId()).find(null, null, null, null);
+        assertEquals(1, policies.size());
+        assertEquals(Set.of("delete"), policies.get(0).getScopes());
+
+        // the removed grant must also be gone from the (previously cached) tickets granted to marta
+        assertEquals(Set.of("delete"), grantedScopes("marta", aliceResource));
+
+        // tickets for the same scope on another owner's resource are untouched
+        assertEquals(Set.of("view", "delete"), ticketScopes("marta", martaResource));
+
+        // and the access they represent still works
+        AuthorizationRequest request = new AuthorizationRequest();
+        request.addPermission(martaResource.getId(), "view", "delete");
+        List<Permission> permissions = authzClient.authorization(authzClient.obtainAccessToken("alice", "password").getToken())
+                .getPermissions(request);
+        assertEquals(1, permissions.size());
+        assertTrue(permissions.get(0).getScopes().containsAll(Set.of("view", "delete")));
+    }
+
+    private void assertLastScopeRemovalDeletesPolicy(ResourceRepresentation aliceResource) {
+        // the updated resource has neither tickets nor a backing policy left
+        assertTrue(ticketScopes("alice", aliceResource).isEmpty());
+        assertTrue(grantedScopes("marta", aliceResource).isEmpty());
+        assertTrue(authzClient.protection("alice", "password").policy(aliceResource.getId()).find(null, null, null, null).isEmpty(),
+                "backing policy must be deleted when the last grant is removed");
+
+        // the tickets and the backing policy of the other resource of the same owner are untouched
+        assertEquals(Set.of("view", "delete"), ticketScopes("alice", aliceOtherResource));
+        List<UmaPermissionRepresentation> otherPolicies = authzClient.protection("alice", "password").policy(aliceOtherResource.getId()).find(null, null, null, null);
+        assertEquals(1, otherPolicies.size());
+        assertEquals(Set.of("view", "delete"), otherPolicies.get(0).getScopes());
+    }
+
+    private Set<String> ticketScopes(String owner, ResourceRepresentation resource) {
+        Map<String, String> scopeNames = resourceServer.admin().authorization().scopes().scopes().stream()
+                .collect(Collectors.toMap(ScopeRepresentation::getId, ScopeRepresentation::getName));
+
+        return authzClient.protection(owner, "password").permission().findByResource(resource.getId()).stream()
+                .map(ticket -> scopeNames.get(ticket.getScope()))
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * Reads the scopes of the tickets granted to the requester on the resource through the server-side
+     * {@code findGranted} lookup, which is cached, in a new server request.
+     */
+    private Set<String> grantedScopes(String requester, ResourceRepresentation resource) {
+        String realmName = realm.getName();
+        String resourceId = resource.getId();
+
+        String[] scopes = runOnServer.fetch(session -> grantedScopes(session, realmName, requester, resourceId), String[].class);
+        return Set.of(scopes);
+    }
+
+    private static String[] grantedScopes(KeycloakSession session, String realmName, String requester, String resourceId) {
+        AuthorizationProvider provider = getAuthorizationProvider(session, realmName);
+        ResourceServer resourceServer = provider.getStoreFactory().getResourceServerStore().findByClient(getResourceServerClient(session));
+        String requesterId = session.users().getUserByUsername(session.getContext().getRealm(), requester).getId();
+
+        return provider.getStoreFactory().getPermissionTicketStore().findGranted(resourceServer, requesterId).stream()
+                .filter(ticket -> ticket.getResource().getId().equals(resourceId))
+                .map(ticket -> ticket.getScope().getName())
+                .toArray(String[]::new);
+    }
+
+    private ResourceRepresentation createResourceWithScopes(String owner, String name) {
+        ResourceRepresentation resource = new ResourceRepresentation(name, "view", "delete");
+        resource.setOwnerManagedAccess(true);
+        return authzClient.protection(owner, "password").resource().create(resource);
+    }
+
+    private void grantTicket(String owner, ResourceRepresentation resource, String scope, String requester) {
+        createTicket(owner, resource, scope, requester, true);
+    }
+
+    private void createTicket(String owner, ResourceRepresentation resource, String scope, String requester, boolean granted) {
+        PermissionTicketRepresentation ticket = new PermissionTicketRepresentation();
+        ticket.setResource(resource.getId());
+        ticket.setScopeName(scope);
+        ticket.setRequesterName(requester);
+        ticket.setGranted(granted);
+        authzClient.protection(owner, "password").permission().create(ticket);
     }
 
     private ResourceRepresentation createAdminManagedResource(String name) {

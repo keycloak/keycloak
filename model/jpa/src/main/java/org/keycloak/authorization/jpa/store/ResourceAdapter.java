@@ -35,6 +35,7 @@ import org.keycloak.authorization.model.AbstractAuthorizationModel;
 import org.keycloak.authorization.model.Resource;
 import org.keycloak.authorization.model.ResourceServer;
 import org.keycloak.authorization.model.Scope;
+import org.keycloak.authorization.store.PermissionTicketStore;
 import org.keycloak.authorization.store.StoreFactory;
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.models.ModelValidationException;
@@ -165,14 +166,37 @@ public class ResourceAdapter extends AbstractAuthorizationModel implements Resou
         for (Scope scope : toUpdate) {
             ids.add(scope.getId());
         }
+        Set<String> removedScopeIds = new HashSet<>();
         Iterator<ScopeEntity> it = entity.getScopes().iterator();
         while (it.hasNext()) {
             ScopeEntity next = it.next();
-            if (!ids.contains(next.getId())) it.remove();
-            else ids.remove(next.getId());
+            if (!ids.contains(next.getId())) {
+                removedScopeIds.add(next.getId());
+                it.remove();
+            } else ids.remove(next.getId());
         }
         for (String addId : ids) {
             entity.getScopes().add(em.getReference(ScopeEntity.class, addId));
+        }
+        removeTicketsOfScopes(removedScopeIds);
+    }
+
+    private void removeTicketsOfScopes(Set<String> scopeIds) {
+        if (scopeIds.isEmpty()) {
+            return;
+        }
+        // only remove tickets of this resource, tickets of other resources using the same scopes must be left untouched
+        List<String> ticketIds = em.createNamedQuery("findPermissionIdByResourceAndScopes", String.class)
+                .setParameter("serverId", entity.getResourceServer())
+                .setParameter("resourceId", getId())
+                .setParameter("scopeIds", scopeIds)
+                .getResultList();
+
+        // delete through the configured store so that the tickets (and their backing policies) are also cleaned up
+        // in the cache when it is enabled
+        PermissionTicketStore ticketStore = storeFactory.getPermissionTicketStore();
+        for (String ticketId : ticketIds) {
+            ticketStore.delete(ticketId);
         }
     }
 
