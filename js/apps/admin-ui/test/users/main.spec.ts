@@ -378,6 +378,72 @@ test.describe("Existing users", () => {
 
     await expect(page.getByTestId("credentialType")).toHaveText("Password");
   });
+
+  const credentialLinkCases: {
+    name: string;
+    federationLink: string | null;
+    local: boolean;
+  }[] = [
+    { name: "null", federationLink: null, local: true },
+    { name: "an empty string", federationLink: "", local: true },
+    {
+      name: "a nonempty link",
+      federationLink: "https://idp.example/realms/demo",
+      local: false,
+    },
+  ];
+
+  for (const { name, federationLink, local } of credentialLinkCases) {
+    test(`partitions a password credential whose federationLink is ${name}`, async ({
+      page,
+    }) => {
+      await using testBed = await createTestBed({
+        users: [{ username: existingUserName }],
+      });
+      const user = await adminClient.findUserByUsername(
+        testBed.realm,
+        existingUserName,
+      );
+
+      let servedCredentials: () => void = () => {};
+      const credentialsServed = new Promise<void>((resolve) => {
+        servedCredentials = resolve;
+      });
+      await page.route(
+        `**/admin/realms/${testBed.realm}/users/${user.id}/credentials*`,
+        async (route) => {
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify([
+              {
+                id: "password-credential",
+                type: "password",
+                userLabel: "Password",
+                createdDate: 1700000000000,
+                credentialData: "{}",
+                federationLink,
+              },
+            ]),
+          });
+          servedCredentials();
+        },
+      );
+
+      await login(page, {
+        to: toUser({ realm: testBed.realm, id: user.id!, tab: "credentials" }),
+      });
+      await credentialsServed;
+
+      if (local) {
+        await expect(page.getByTestId("credentialType")).toHaveText("Password");
+        await expect(page.getByTestId("resetPasswordBtn")).toBeVisible();
+      } else {
+        await expect(page.getByTestId("credentialType")).toHaveCount(0);
+        await expect(page.getByTestId("resetPasswordBtn")).toHaveCount(0);
+      }
+    });
+  }
 });
 
 test.describe("User attribute search", () => {
