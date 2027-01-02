@@ -2,6 +2,7 @@ package org.keycloak.common.profile;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 
 import org.keycloak.common.Profile;
@@ -22,7 +23,7 @@ public class CommaSeparatedListProfileConfigResolver implements ProfileConfigRes
 
     @Override
     public Profile.ProfileName getProfileName() {
-        if (enabledFeatures != null && enabledFeatures.contains(Profile.ProfileName.PREVIEW.name().toLowerCase())) {
+        if (enabledFeatures != null && enabledFeatures.contains(Profile.ProfileName.PREVIEW.name().toLowerCase(Locale.ROOT))) {
             return Profile.ProfileName.PREVIEW;
         }
         return null;
