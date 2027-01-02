@@ -70,9 +70,11 @@ import org.keycloak.tests.admin.client.v2.ClientApiV2Test.ClientProviderEventLis
 import org.keycloak.tests.admin.client.v2.ClientApiV2Test.ClientProviderEventListener.EventType;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpOptions;
 import org.apache.http.client.methods.HttpPatch;
+import org.apache.http.client.methods.HttpPut;
 import org.apache.http.client.utils.URIBuilder;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -155,6 +157,80 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
         BaseClientRepresentation baseRep = getClientsApi().client(testClient.getClientId()).patchClient(new ByteArrayInputStream(mapper.writeValueAsBytes(patch)));
 
         assertEquals("I'm also a description", baseRep.getDescription());
+    }
+
+    @Test
+    public void explicitNullLoginFlowsClearsAllFlowsOnPutAndPatch() throws Exception {
+        OIDCClientRepresentation rep = new OIDCClientRepresentation();
+        rep.setClientId("null-login-flows-test");
+        rep.setEnabled(true);
+        rep.setLoginFlows(Set.of(
+                OIDCClientRepresentation.Flow.STANDARD,
+                OIDCClientRepresentation.Flow.IMPLICIT,
+                OIDCClientRepresentation.Flow.DIRECT_GRANT,
+                OIDCClientRepresentation.Flow.SERVICE_ACCOUNT));
+        rep.setRedirectUris(Set.of("http://localhost:3000/callback"));
+        var auth = new OIDCClientRepresentation.Auth();
+        auth.setMethod("client-secret");
+        auth.setSecret("test-null-flows-secret");
+        rep.setAuth(auth);
+
+        try (var response = getClientsApi().createClient(rep)) {
+            assertEquals(201, response.getStatus());
+            OIDCClientRepresentation created = response.readEntity(OIDCClientRepresentation.class);
+            testRealm.cleanup().add(realm -> realm.clients().delete(created.getUuid()));
+        }
+
+        OIDCClientRepresentation beforePut = (OIDCClientRepresentation) getClientsApi().client("null-login-flows-test").getClient();
+        assertThat(beforePut.getLoginFlows(), is(Set.of(
+                OIDCClientRepresentation.Flow.STANDARD,
+                OIDCClientRepresentation.Flow.IMPLICIT,
+                OIDCClientRepresentation.Flow.DIRECT_GRANT,
+                OIDCClientRepresentation.Flow.SERVICE_ACCOUNT)));
+
+        // PUT with explicit null loginFlows should succeed and clear all flows
+        rep.setLoginFlows(null);
+        var putNode = (ObjectNode) mapper.valueToTree(rep);
+        putNode.putNull("loginFlows");
+        HttpPut putRequest = new HttpPut(getClientApiUrl(getRealmName(), "null-login-flows-test"));
+        setAuthHeader(putRequest);
+        putRequest.setHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON);
+        putRequest.setEntity(new StringEntity(mapper.writeValueAsString(putNode)));
+        try (var response = client.execute(putRequest)) {
+            EntityUtils.consumeQuietly(response.getEntity());
+            assertEquals(200, response.getStatusLine().getStatusCode());
+        }
+        OIDCClientRepresentation afterPut = (OIDCClientRepresentation) getClientsApi().client("null-login-flows-test").getClient();
+        assertThat(afterPut.getLoginFlows(), is(Set.of()));
+
+        // Re-enable all flows
+        rep.setLoginFlows(Set.of(
+                OIDCClientRepresentation.Flow.STANDARD,
+                OIDCClientRepresentation.Flow.IMPLICIT,
+                OIDCClientRepresentation.Flow.DIRECT_GRANT,
+                OIDCClientRepresentation.Flow.SERVICE_ACCOUNT));
+        try (var response = getClientsApi().client("null-login-flows-test").createOrUpdateClient(rep)) {
+            assertEquals(200, response.getStatus());
+        }
+
+        OIDCClientRepresentation beforePatch = (OIDCClientRepresentation) getClientsApi().client("null-login-flows-test").getClient();
+        assertThat(beforePatch.getLoginFlows(), is(Set.of(
+                OIDCClientRepresentation.Flow.STANDARD,
+                OIDCClientRepresentation.Flow.IMPLICIT,
+                OIDCClientRepresentation.Flow.DIRECT_GRANT,
+                OIDCClientRepresentation.Flow.SERVICE_ACCOUNT)));
+
+        // PATCH with explicit null loginFlows should succeed and clear all flows
+        HttpPatch request = new HttpPatch(getClientApiUrl(getRealmName(), "null-login-flows-test"));
+        setAuthHeader(request);
+        request.setHeader(HttpHeaders.CONTENT_TYPE, PatchTypeNames.JSON_MERGE);
+        request.setEntity(new StringEntity("{\"loginFlows\":null}"));
+        try (var response = client.execute(request)) {
+            EntityUtils.consumeQuietly(response.getEntity());
+            assertEquals(200, response.getStatusLine().getStatusCode());
+        }
+        OIDCClientRepresentation afterPatch = (OIDCClientRepresentation) getClientsApi().client("null-login-flows-test").getClient();
+        assertThat(afterPatch.getLoginFlows(), is(Set.of()));
     }
 
     @Test
