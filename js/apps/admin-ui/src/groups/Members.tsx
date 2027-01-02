@@ -30,7 +30,6 @@ import { useRealm } from "../context/realm-context/RealmContext";
 import { toUser } from "../user/routes/User";
 import { emptyFormatter } from "../util";
 import { MemberModal } from "./MembersModal";
-import { useSubGroups } from "./SubGroupsContext";
 import { getLastId } from "./groupIdUtils";
 import { MembershipsModal } from "./MembershipsModal";
 import useToggle from "../utils/useToggle";
@@ -59,7 +58,6 @@ export const Members = () => {
   const location = useLocation();
   const id = getLastId(location.pathname);
   const [includeSubGroup, setIncludeSubGroup] = useState(false);
-  const { currentGroup: group } = useSubGroups();
   const [currentGroup, setCurrentGroup] = useState<GroupRepresentation>();
   const [addMembers, setAddMembers] = useState(false);
   const [isKebabOpen, setIsKebabOpen] = useState(false);
@@ -69,9 +67,12 @@ export const Members = () => {
   const { hasAccess } = useAccess();
 
   useFetch(
-    async () => (await groups.findOne({ id: group()!.id! })) ?? undefined,
+    async () => {
+      if (!id) return;
+      return (await groups.findOne({ id })) ?? undefined;
+    },
     setCurrentGroup,
-    [],
+    [id],
   );
 
   const isManager =
@@ -136,7 +137,7 @@ export const Members = () => {
     return members;
   };
 
-  if (!currentGroup) {
+  if (!currentGroup || currentGroup.id !== id) {
     return <KeycloakSpinner />;
   }
 
