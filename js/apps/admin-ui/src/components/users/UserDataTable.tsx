@@ -21,13 +21,9 @@ import {
   Tooltip,
 } from "@patternfly/react-core";
 
-import {
-  ExclamationCircleIcon,
-  InfoCircleIcon,
-  WarningTriangleIcon,
-} from "@patternfly/react-icons";
+import { InfoCircleIcon, WarningTriangleIcon } from "@patternfly/react-icons";
 import type { IRowData } from "@patternfly/react-table";
-import { JSX, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { useAdminClient } from "../../admin-client";
@@ -40,6 +36,7 @@ import { toUser } from "../../user/routes/User";
 import { emptyFormatter } from "../../util";
 import { useConfirmDialog } from "../confirm-dialog/ConfirmDialog";
 import { BruteUser, findUsers } from "../role-mapping/resource";
+import { ValidatedEmail } from "./ValidatedEmail";
 import { UserDataTableToolbarItems } from "./UserDataTableToolbarItems";
 import { NetworkError } from "@keycloak/keycloak-admin-client";
 
@@ -93,20 +90,6 @@ const StatusRow = ({ user }: StatusRowProps) => {
           {t("temporaryLocked")}
         </Label>
       )}
-    </>
-  );
-};
-
-const ValidatedEmail = (user: UserRepresentation) => {
-  const { t } = useTranslation();
-  return (
-    <>
-      {!user.emailVerified && (
-        <Tooltip content={t("notVerified")}>
-          <ExclamationCircleIcon className="keycloak__user-section__email-verified" />
-        </Tooltip>
-      )}{" "}
-      {emptyFormatter()(user.email) as JSX.Element}
     </>
   );
 };
