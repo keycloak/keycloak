@@ -282,17 +282,15 @@ public class LDAPStorageProvider implements UserStorageProvider,
         return type.equals(UserCredentialModel.KERBEROS) && kerberosConfig.isAllowKerberosAuthentication();
     }
 
-    @Override
-    public Stream<UserModel> searchForUserByUserAttributeStream(RealmModel realm, String attrName, String attrValue) {
-        List<LDAPObject> ldapObjects;
+    protected List<LDAPObject> queryLDAPByUserAttribute(RealmModel realm, String attrName, String attrValue) {
         if (LDAPConstants.LDAP_ID.equals(attrName)) {
             // search by UUID attribute
             LDAPObject ldapObject = loadLDAPUserByUuid(realm, attrValue);
-            ldapObjects = ldapObject == null? Collections.emptyList() : Collections.singletonList(ldapObject);
+            return ldapObject == null ? Collections.emptyList() : Collections.singletonList(ldapObject);
         } else if (LDAPConstants.LDAP_ENTRY_DN.equals(attrName)) {
             // search by DN attribute
             LDAPObject ldapObject = loadLDAPUserByDN(realm, LDAPDn.fromString(attrValue));
-            ldapObjects = ldapObject == null? Collections.emptyList() : Collections.singletonList(ldapObject);
+            return ldapObject == null ? Collections.emptyList() : Collections.singletonList(ldapObject);
         } else {
             try (LDAPQuery ldapQuery = LDAPUtils.createQueryForUserSearch(this, realm)) {
                 LDAPQueryConditionsBuilder conditionsBuilder = new LDAPQueryConditionsBuilder();
@@ -300,23 +298,35 @@ public class LDAPStorageProvider implements UserStorageProvider,
                 Condition attrCondition = conditionsBuilder.equal(attrName, attrValue);
                 ldapQuery.addWhereCondition(attrCondition);
 
-                ldapObjects = ldapQuery.getResultList();
+                return ldapQuery.getResultList();
             }
         }
+    }
+
+    @Override
+    public Stream<UserModel> searchForUserByUserAttributeStream(RealmModel realm, String attrName, String attrValue) {
+        List<LDAPObject> ldapObjects = queryLDAPByUserAttribute(realm, attrName, attrValue);
 
         return ldapObjects.stream().map(ldapUser -> {
             String ldapUsername = LDAPUtils.getUsername(ldapUser, this.ldapIdentityStore.getConfig());
-            UserModel localUser = UserStoragePrivateUtil.userLocalStorage(session).getUserByUsername(realm, ldapUsername);
+            UserModel localUser = getLocalUserByUsername(realm, ldapUsername);
             if (localUser == null) {
                 return importUserFromLDAP(session, realm, ldapUser);
-            } else if (model.getId().equals(localUser.getFederationLink())) {
-                return proxy(realm, localUser, ldapUser, false);
-            } else {
+            }
+            if (!model.getId().equals(localUser.getFederationLink())) {
                 // never expose a local user of another provider (or an unlinked one) as an entry of this provider
                 logger.warnf("User with username [%s] already exists in Keycloak but is not linked to provider [%s]. LDAP Entry DN: [%s]. The user is not returned",
                         ldapUsername, model.getName(), ldapUser.getDn());
                 return null;
             }
+            LDAPUtils.checkUuid(ldapUser, this.ldapIdentityStore.getConfig());
+            String localLdapId = localUser.getFirstAttribute(LDAPConstants.LDAP_ID);
+            if (!ldapUser.getUuid().equals(localLdapId)) {
+                logger.warnf("User with username [%s] already exists in Keycloak and is linked to provider [%s], but has a different LDAP ID [%s] than LDAP entry [%s] (DN: [%s]). The user is not returned",
+                        ldapUsername, model.getName(), localLdapId, ldapUser.getUuid(), ldapUser.getDn());
+                return null;
+            }
+            return proxy(realm, localUser, ldapUser, false);
         }).filter(Objects::nonNull);
     }
 
