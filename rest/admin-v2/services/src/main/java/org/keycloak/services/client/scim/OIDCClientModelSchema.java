@@ -114,11 +114,10 @@ public final class OIDCClientModelSchema extends BaseClientModelSchema<OIDCClien
     }
 
     private void setModelFromFlows(Set<OIDCClientRepresentation.Flow> flows, ClientModel model) {
-        if (flows != null) {
-            model.setStandardFlowEnabled(flows.contains(OIDCClientRepresentation.Flow.STANDARD));
-            model.setImplicitFlowEnabled(flows.contains(OIDCClientRepresentation.Flow.IMPLICIT));
-            model.setDirectAccessGrantsEnabled(flows.contains(OIDCClientRepresentation.Flow.DIRECT_GRANT));
-        }
+        Set<OIDCClientRepresentation.Flow> effectiveFlows = flows != null ? flows : Collections.emptySet();
+        model.setStandardFlowEnabled(effectiveFlows.contains(OIDCClientRepresentation.Flow.STANDARD));
+        model.setImplicitFlowEnabled(effectiveFlows.contains(OIDCClientRepresentation.Flow.IMPLICIT));
+        model.setDirectAccessGrantsEnabled(effectiveFlows.contains(OIDCClientRepresentation.Flow.DIRECT_GRANT));
     }
 
     private Set<String> getLoginFlowNames(ClientModel model) {
