@@ -7,6 +7,7 @@ import java.util.Map;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.admin.client.resource.RolesResource;
+import org.keycloak.admin.client.resource.WorkflowResource;
 import org.keycloak.admin.client.resource.WorkflowsResource;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
@@ -27,6 +28,8 @@ import org.keycloak.tests.workflow.config.WorkflowsBlockingServerConfig;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.keycloak.models.workflow.expression.EvaluatorUtils.MAX_EXPRESSION_DEPTH;
 import static org.keycloak.models.workflow.expression.EvaluatorUtils.MAX_EXPRESSION_LENGTH;
@@ -131,13 +134,13 @@ public class ExpressionConditionWorkflowTest extends AbstractWorkflowTest {
     @Test
     public void testExpressionLengthLimit() {
         // an expression exceeding the max length should be rejected
-        String expression = "has-role(" + "a".repeat(MAX_EXPRESSION_LENGTH) + ")";
+        String expression = "has-user-attribute(" + "a".repeat(MAX_EXPRESSION_LENGTH) + ":value)";
         String workflowId = createWorkflow(expression, false);
         assertThat(workflowId, nullValue());
 
         // an expression at the max length should be accepted
-        String padding = "a".repeat(MAX_EXPRESSION_LENGTH - "has-role()".length());
-        expression = "has-role(" + padding + ")";
+        String padding = "a".repeat(MAX_EXPRESSION_LENGTH - "has-user-attribute(:value)".length());
+        expression = "has-user-attribute(" + padding + ":value)";
         workflowId = createWorkflow(expression);
         assertNotNull(workflowId);
         managedRealm.admin().workflows().workflow(workflowId).delete().close();
@@ -146,15 +149,41 @@ public class ExpressionConditionWorkflowTest extends AbstractWorkflowTest {
     @Test
     public void testExpressionDepthLimit() {
         // an expression exceeding the max nesting depth should be rejected
-        String expression = "(".repeat(MAX_EXPRESSION_DEPTH + 1) + "has-role(admin)" + ")".repeat(MAX_EXPRESSION_DEPTH + 1);
+        String expression = "(".repeat(MAX_EXPRESSION_DEPTH + 1) + "has-user-attribute(key:value)" + ")".repeat(MAX_EXPRESSION_DEPTH + 1);
         String workflowId = createWorkflow(expression, false);
         assertThat(workflowId, nullValue());
 
         // an expression at the max nesting depth should be accepted
-        expression = "(".repeat(MAX_EXPRESSION_DEPTH) + "has-role(admin)" + ")".repeat(MAX_EXPRESSION_DEPTH);
+        expression = "(".repeat(MAX_EXPRESSION_DEPTH) + "has-user-attribute(key:value)" + ")".repeat(MAX_EXPRESSION_DEPTH);
         workflowId = createWorkflow(expression);
         assertNotNull(workflowId);
         managedRealm.admin().workflows().workflow(workflowId).delete().close();
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedUserAttributeParameters")
+    public void testCreateRejectsMalformedUserAttributeCondition(String parameter) {
+        createWorkflow("has-user-attribute(" + parameter + ")", false);
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedUserAttributeParameters")
+    public void testUpdateRejectsMalformedUserAttributeCondition(String parameter) {
+        String validCondition = "has-user-attribute(plan=gold)";
+        String workflowId = createWorkflow(validCondition);
+        WorkflowResource workflow = managedRealm.admin().workflows().workflow(workflowId);
+        WorkflowRepresentation update = workflow.toRepresentation();
+        update.setConditions("has-user-attribute(" + parameter + ")");
+
+        try (Response response = workflow.update(update)) {
+            assertThat(response.getStatus(), is(Response.Status.BAD_REQUEST.getStatusCode()));
+        }
+
+        assertThat(workflow.toRepresentation().getConditions(), is(validCondition));
+    }
+
+    private static List<String> malformedUserAttributeParameters() {
+        return List.of("", "#plan=gold", "plan=gold\ntier=silver", "plan=gold\nplan=silver", "plan=\\uZZZZ");
     }
 
     public void checkWorkflowRunsForUser(String username, boolean shouldHaveAttribute) {

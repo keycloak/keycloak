@@ -10,6 +10,7 @@ import org.keycloak.common.util.DurationConverter;
 import org.keycloak.common.util.MultivaluedHashMap;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.workflow.expression.BooleanConditionParser;
+import org.keycloak.models.workflow.expression.ConditionConfigurationValidator;
 import org.keycloak.models.workflow.expression.ConditionNameCollector;
 import org.keycloak.models.workflow.expression.ConditionTypeCollector;
 import org.keycloak.models.workflow.expression.EvaluatorUtils;
@@ -180,6 +181,10 @@ public class WorkflowValidator {
         } else if ("if".equals(fieldName)) {
             // try to get an instance of the provider factory -> method throws a WorkflowInvalidStateException if provider factory is not found
             collector.getConditionNames().forEach(name -> Workflows.getConditionProviderFactory(session, name.replace("_", "-").toLowerCase()));
+
+            // validate condition configurations at save-time (e.g., attribute condition parameters)
+            ConditionConfigurationValidator configValidator = new ConditionConfigurationValidator(session);
+            configValidator.visit(context);
         }
     }
 
