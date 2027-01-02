@@ -73,6 +73,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpOptions;
 import org.apache.http.client.methods.HttpPatch;
+import org.apache.http.client.methods.HttpPut;
 import org.apache.http.client.utils.URIBuilder;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -181,8 +182,15 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
 
         // PUT with explicit null loginFlows should succeed and clear all flows
         rep.setLoginFlows(null);
-        try (var response = getClientsApi().client("null-login-flows-test").createOrUpdateClient(rep)) {
-            assertEquals(200, response.getStatus());
+        var putNode = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(mapper.writeValueAsBytes(rep));
+        putNode.putNull("loginFlows");
+        HttpPut putRequest = new HttpPut(getClientApiUrl(getRealmName(), "null-login-flows-test"));
+        setAuthHeader(putRequest);
+        putRequest.setHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON);
+        putRequest.setEntity(new StringEntity(mapper.writeValueAsString(putNode)));
+        try (var response = client.execute(putRequest)) {
+            EntityUtils.consumeQuietly(response.getEntity());
+            assertEquals(200, response.getStatusLine().getStatusCode());
         }
         OIDCClientRepresentation afterPut = (OIDCClientRepresentation) getClientsApi().client("null-login-flows-test").getClient();
         assertThat(afterPut.getLoginFlows(), is(Set.of()));
