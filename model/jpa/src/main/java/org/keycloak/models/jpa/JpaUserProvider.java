@@ -745,20 +745,33 @@ public class JpaUserProvider implements UserProvider, UserCredentialStore, JpaUs
 
     @Override
     public UserModel getUserByFederatedIdentity(RealmModel realm, FederatedIdentityModel identity) {
-        TypedQuery<UserEntity> query = em.createNamedQuery("findUserByFederatedIdentityAndRealm", UserEntity.class);
+        String userId = identity.getUserId();
+        if (userId == null) {
+            return null;
+        }
+
+        TypedQuery<FederatedIdentityEntity> query = em.createNamedQuery("findFederatedIdentityCandidates", FederatedIdentityEntity.class);
         query.setParameter("realmId", realm.getId());
         query.setParameter("identityProvider", identity.getIdentityProvider());
-        query.setParameter("userId", identity.getUserId());
-        List<UserEntity> results = query.getResultList();
+        query.setParameter("userId", userId);
+        List<UserEntity> results = exactFederatedIdentityUsers(query.getResultList(), userId);
         if (results.isEmpty()) {
             return null;
         } else if (results.size() > 1) {
             throw new IllegalStateException("More results found for identityProvider=" + identity.getIdentityProvider() +
-                    ", userId=" + identity.getUserId() + ", results=" + results);
+                    ", userId=" + userId + ", results=" + results);
         } else {
             UserEntity user = results.get(0);
             return new UserAdapter(session, realm, em, user);
         }
+    }
+
+    /** The database may compare FEDERATED_USER_ID case-insensitively, so re-check the candidates exactly. */
+    static List<UserEntity> exactFederatedIdentityUsers(List<FederatedIdentityEntity> candidates, String userId) {
+        return candidates.stream()
+                .filter(link -> userId.equals(link.getUserId()))
+                .map(FederatedIdentityEntity::getUser)
+                .toList();
     }
 
     @Override

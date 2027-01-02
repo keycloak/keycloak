@@ -200,16 +200,25 @@ public class JpaUserFederatedStorageProvider implements
 
     @Override
     public String getUserByFederatedIdentity(FederatedIdentityModel link, RealmModel realm) {
-        TypedQuery<String> query = em.createNamedQuery("findUserByBrokerLinkAndRealm", String.class)
+        String brokerUserId = link.getUserId();
+        if (brokerUserId == null) {
+            return null;
+        }
+
+        TypedQuery<BrokerLinkEntity> query = em.createNamedQuery("findBrokerLinkCandidates", BrokerLinkEntity.class)
                 .setParameter("realmId", realm.getId())
                 .setParameter("identityProvider", link.getIdentityProvider())
-                .setParameter("brokerUserId", link.getUserId());
-        List<String> results = query.getResultList();
+                .setParameter("brokerUserId", brokerUserId);
+        // The database may compare BROKER_USER_ID case-insensitively, so re-check the candidates exactly.
+        List<String> results = query.getResultList().stream()
+                .filter(candidate -> brokerUserId.equals(candidate.getBrokerUserId()))
+                .map(BrokerLinkEntity::getUserId)
+                .toList();
         if (results.isEmpty()) {
             return null;
         } else if (results.size() > 1) {
             throw new IllegalStateException("More results found for identityProvider=" + link.getIdentityProvider() +
-                    ", userId=" + link.getUserId() + ", results=" + results);
+                    ", userId=" + brokerUserId + ", results=" + results);
         } else {
             return results.get(0);
         }
@@ -227,7 +236,6 @@ public class JpaUserFederatedStorageProvider implements
         entity.setBrokerUserName(link.getUserName());
         entity.setStorageProviderId(new StorageId(userId).getProviderId());
         em.persist(entity);
-
     }
 
     @Override

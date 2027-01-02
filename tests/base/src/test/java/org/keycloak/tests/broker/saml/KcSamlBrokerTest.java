@@ -60,7 +60,9 @@ import org.keycloak.tests.saml.SamlBrowserlessBrokerClient;
 import org.keycloak.tests.saml.SamlClient;
 import org.keycloak.tests.saml.SamlClientBuilder;
 import org.keycloak.tests.saml.SamlResponseDocument;
+import org.keycloak.tests.suites.DatabaseTest;
 import org.keycloak.testsuite.util.AccountHelper;
+import org.keycloak.testsuite.util.oauth.AccessTokenResponse;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -101,6 +103,19 @@ public class KcSamlBrokerTest extends AbstractKcSamlBrokerTest {
     private static final Logger logger = Logger.getLogger(KcSamlBrokerTest.class);
     private final AtomicBoolean signatureValidBeforeTampering = new AtomicBoolean();
     private final AtomicBoolean signatureValidAfterTampering = new AtomicBoolean();
+
+    @Override
+    @DatabaseTest
+    @Test
+    public void testLoginWithExistingUser() {
+        super.testLoginWithExistingUser();
+
+        AccessTokenResponse tokens = oauth.doAccessTokenRequest(oauth.parseLoginResponse().getCode());
+        assertTrue(tokens.isSuccess());
+        String linkedUserId = AccountHelper.getUserRepresentation(getConsumerRealm().admin(), getUserLogin()).getId();
+        assertEquals(linkedUserId, oauth.verifyToken(tokens.getAccessToken()).getSubject());
+    }
+
     @Test
     public void testRejectsSamlResponseWithoutSubject() throws Exception {
         assertInvalidSamlResponse(this::removeSubject);
