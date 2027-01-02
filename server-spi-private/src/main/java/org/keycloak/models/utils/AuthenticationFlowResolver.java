@@ -16,6 +16,7 @@
  */
 package org.keycloak.models.utils;
 
+import org.keycloak.authentication.AuthenticationFlow;
 import org.keycloak.models.AuthenticationFlowBindings;
 import org.keycloak.models.AuthenticationFlowModel;
 import org.keycloak.models.ClientModel;
@@ -89,6 +90,12 @@ public class AuthenticationFlowResolver {
         if (clientFlow != null) {
             AuthenticationFlowModel flow = client.getRealm().getAuthenticationFlowById(clientFlow);
             if (flow != null) {
+                if (AuthenticationFlow.CLIENT_FLOW.equals(flow.getProviderId())) {
+                    // rejected when the client is validated, but might have been stored by a previous version
+                    logger.warnf("Client %s has %s flow override, but configured override flow '%s' authenticates clients, " +
+                            "fallback to realm %s flow", client.getClientId(), flowBindingType, flow.getAlias(), flowBindingType);
+                    return null;
+                }
                 return flow;
             }
             logger.warnf("Client %s has %s flow override, but configured override flow '%s' does not exist, " +
