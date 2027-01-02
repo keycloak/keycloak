@@ -331,6 +331,11 @@ public class KeycloakIdentity implements Identity {
     }
 
     @Override
+    public boolean isClient() {
+        return this.resourceServer;
+    }
+
+    @Override
     public Attributes getAttributes() {
         return this.attributes;
     }

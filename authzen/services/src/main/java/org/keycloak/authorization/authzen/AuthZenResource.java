@@ -278,6 +278,11 @@ public class AuthZenResource {
             }
 
             @Override
+            public boolean isClient() {
+                return delegate.isClient();
+            }
+
+            @Override
             public Attributes getAttributes() {
                 Map<String, Collection<String>> merged = new HashMap<>(delegate.getAttributes().toMap());
                 merged.putAll(extra);
