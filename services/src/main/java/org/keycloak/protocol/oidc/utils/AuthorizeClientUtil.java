@@ -22,9 +22,11 @@ import java.util.Map;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
+import org.keycloak.OAuthErrorException;
 import org.keycloak.authentication.AuthenticationProcessor;
 import org.keycloak.authentication.ClientAuthenticator;
 import org.keycloak.authentication.ClientAuthenticatorFactory;
+import org.keycloak.authentication.authenticators.client.ClientAuthUtil;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.models.AuthenticationFlowModel;
@@ -46,7 +48,27 @@ public class AuthorizeClientUtil {
     private static final Logger logger = Logger.getLogger(AuthorizeClientUtil.class);
 
     public static ClientAuthResult authorizeClient(KeycloakSession session, EventBuilder event, Cors cors) {
-        AuthenticationProcessor processor = getAuthenticationProcessor(session, event);
+        AuthenticationProcessor processor;
+        try {
+            processor = getAuthenticationProcessor(session, event);
+        } catch (RuntimeException e) {
+            if (!ClientAuthUtil.isDatabaseFailure(e)) {
+                throw e;
+            }
+            // Loading the client authentication flow failed because of the database, which says nothing about the client.
+            // Report a server error, as the processor does for failures while authenticating the client.
+            logger.error("Failed to load the client authentication flow", e);
+            session.getTransactionManager().setRollbackOnly();
+            if (event != null) {
+                ClientAuthUtil.recordServerError(session, event);
+            }
+            if (cors != null) {
+                cors.allowAllOrigins();
+                cors.add();
+            }
+            throw new WebApplicationException(ClientAuthUtil.errorResponse(Response.Status.INTERNAL_SERVER_ERROR.getStatusCode(),
+                    OAuthErrorException.SERVER_ERROR, "Unexpected error when authenticating client"));
+        }
 
         Response response = processor.authenticateClient();
         if (response != null) {

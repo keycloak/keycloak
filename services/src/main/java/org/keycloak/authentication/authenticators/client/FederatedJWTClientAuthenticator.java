@@ -115,6 +115,10 @@ public class FederatedJWTClientAuthenticator extends AbstractClientAuthenticator
                 context.failure(AuthenticationFlowError.INVALID_CLIENT_CREDENTIALS);
             }
         } catch (Exception e) {
+            if (ClientAuthUtil.isDatabaseFailure(e)) {
+                // Not a problem with the client credentials: let it be reported as a server error
+                throw (e instanceof RuntimeException re) ? re : new RuntimeException(e);
+            }
             logger.warn("Authentication failed", e);
             context.failure(AuthenticationFlowError.INVALID_CLIENT_CREDENTIALS);
         }

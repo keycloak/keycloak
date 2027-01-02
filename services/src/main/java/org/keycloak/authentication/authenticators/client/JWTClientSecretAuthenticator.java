@@ -80,6 +80,10 @@ public class JWTClientSecretAuthenticator extends AbstractClientAuthenticator {
 
             context.success();
         } catch (Exception e) {
+            if (ClientAuthUtil.isDatabaseFailure(e)) {
+                // Not a problem with the client credentials: let it be reported as a server error
+                throw (e instanceof RuntimeException re) ? re : new RuntimeException(e);
+            }
             ServicesLogger.LOGGER.errorValidatingAssertion(e);
             Response challengeResponse = ClientAuthUtil.errorResponse(Response.Status.BAD_REQUEST.getStatusCode(), "unauthorized_client", "Client authentication with client secret signed JWT failed: " + e.getMessage());
             context.failure(AuthenticationFlowError.INVALID_CLIENT_CREDENTIALS, challengeResponse);
