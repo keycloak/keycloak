@@ -70,6 +70,7 @@ import org.keycloak.tests.admin.client.v2.ClientApiV2Test.ClientProviderEventLis
 import org.keycloak.tests.admin.client.v2.ClientApiV2Test.ClientProviderEventListener.EventType;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.http.client.methods.HttpGet;
 import org.apache.http.client.methods.HttpOptions;
 import org.apache.http.client.methods.HttpPatch;
@@ -180,9 +181,16 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
             testRealm.cleanup().add(realm -> realm.clients().delete(created.getUuid()));
         }
 
+        OIDCClientRepresentation beforePut = (OIDCClientRepresentation) getClientsApi().client("null-login-flows-test").getClient();
+        assertThat(beforePut.getLoginFlows(), is(Set.of(
+                OIDCClientRepresentation.Flow.STANDARD,
+                OIDCClientRepresentation.Flow.IMPLICIT,
+                OIDCClientRepresentation.Flow.DIRECT_GRANT,
+                OIDCClientRepresentation.Flow.SERVICE_ACCOUNT)));
+
         // PUT with explicit null loginFlows should succeed and clear all flows
         rep.setLoginFlows(null);
-        var putNode = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(mapper.writeValueAsBytes(rep));
+        var putNode = (ObjectNode) mapper.valueToTree(rep);
         putNode.putNull("loginFlows");
         HttpPut putRequest = new HttpPut(getClientApiUrl(getRealmName(), "null-login-flows-test"));
         setAuthHeader(putRequest);
@@ -204,6 +212,13 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
         try (var response = getClientsApi().client("null-login-flows-test").createOrUpdateClient(rep)) {
             assertEquals(200, response.getStatus());
         }
+
+        OIDCClientRepresentation beforePatch = (OIDCClientRepresentation) getClientsApi().client("null-login-flows-test").getClient();
+        assertThat(beforePatch.getLoginFlows(), is(Set.of(
+                OIDCClientRepresentation.Flow.STANDARD,
+                OIDCClientRepresentation.Flow.IMPLICIT,
+                OIDCClientRepresentation.Flow.DIRECT_GRANT,
+                OIDCClientRepresentation.Flow.SERVICE_ACCOUNT)));
 
         // PATCH with explicit null loginFlows should succeed and clear all flows
         HttpPatch request = new HttpPatch(getClientApiUrl(getRealmName(), "null-login-flows-test"));
