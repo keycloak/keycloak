@@ -611,6 +611,8 @@ public class AuthorizationTokenService {
                                 if (scope != null) {
                                     if (!permission.getScopes().contains(scope)) {
                                         permission.getScopes().add(scope);
+                                        // the added scope is not covered by the tickets granted by the owner and needs to be evaluated
+                                        permission.setGranted(false);
                                     }
                                 }
                             }
@@ -641,8 +643,13 @@ public class AuthorizationTokenService {
                     limit.decrementAndGet();
                 }
             } else {
+                int previousScopes = perm.getScopes().size();
                 for (Scope scope : requestedScopesModel) {
                     perm.addScope(scope);
+                }
+                if (perm.getScopes().size() > previousScopes) {
+                    // the added scopes are not covered by the tickets granted by the owner and need to be evaluated
+                    perm.setGranted(false);
                 }
             }
 
